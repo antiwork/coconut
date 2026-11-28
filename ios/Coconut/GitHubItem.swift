@@ -112,6 +112,20 @@ struct GitHubItem: Decodable, Equatable, Sendable {
         var mergeMethod: String? = nil
     }
 
+    /// A post for social media that waits for the person's review (backend github_items.py `_post`): its text and its
+    /// images. Each image has an address that loads without a GitHub login, or none when GitHub did not give one.
+    struct Post: Decodable, Equatable, Sendable {
+        struct Picture: Decodable, Equatable, Sendable, Identifiable {
+            /// The ID of GitHub's file: the address of a private image changes every few minutes, its ID does not.
+            let id: String
+            var alt: String? = nil
+            var url: String? = nil
+        }
+
+        let text: String
+        let images: [Picture]
+    }
+
     /// issue or pull.
     let kind: String
     let repository: String
@@ -134,6 +148,7 @@ struct GitHubItem: Decodable, Equatable, Sendable {
     /// Older comments that the page leaves out.
     var moreComments = 0
     var pull: Pull? = nil
+    var post: Post? = nil
 
     var isPull: Bool { kind == "pull" }
     var isOpen: Bool { state == "open" }
