@@ -102,7 +102,8 @@ struct GitHubItemView: View {
     @ViewBuilder private func conversation(_ item: GitHubItem) -> some View {
         VStack(alignment: .leading, spacing: BoardStyle.Space.m) {
             if let post = item.post {
-                GitHubPostTile(post: post, open: item.isOpen, busy: busy) {
+                GitHubPostTile(post: post, open: item.isOpen, sent: !item.isOpen && item.stateReason != "not_planned",
+                               busy: busy) {
                     Task { await setState("closed", reason: "completed") }
                 }
             }
@@ -317,10 +318,12 @@ struct GitHubEntryTile: View {
 
 /// A post for social media that waits for review (GitHubItem.Post): its images and its text as they post. Share hands
 /// both to an app such as X, where the person posts from their own account: Coconut posts nothing itself. Mark as sent
-/// closes the issue as completed.
+/// closes the issue as completed, and the post then says Sent and still shares, for another network.
 struct GitHubPostTile: View {
     let post: GitHubItem.Post
     let open: Bool
+    /// Closed as completed, which Mark as sent does; a post that closed as not planned was not sent.
+    let sent: Bool
     let busy: Bool
     let markSent: () -> Void
     /// The images that loaded, by ID, so a new address of the same image does not load it again.
@@ -333,13 +336,15 @@ struct GitHubPostTile: View {
             if !post.text.isEmpty {
                 Text(post.text).font(.body).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
             }
-            if open {
-                HStack(spacing: BoardStyle.Space.s) {
-                    share
+            HStack(spacing: BoardStyle.Space.s) {
+                share
+                if open {
                     Button("Mark as sent", action: markSent)
                         .buttonStyle(CoconutButtonStyle(kind: .quiet))
                         .disabled(busy)
                         .accessibilityIdentifier("github-post-sent")
+                } else if sent {
+                    Text("Sent").font(.callout).foregroundStyle(.secondary)
                 }
             }
         }
