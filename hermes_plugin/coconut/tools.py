@@ -99,8 +99,7 @@ MESSAGE_BOT = {'name': 'coconut_message_bot', 'description': (
 TEAM_MESSAGE = {'name': 'coconut_team_message', 'description': (
     'Write to an agent of another Mac in the Team chat of a team that your project is shared with, for example to ask '
     'the Gumroad agent on another Mac for something. That agent answers there, and its answer comes back to your chat. '
-    'Use coconut_message_bot for an agent of this Mac. Never pass on a secret. At most 4 agent messages follow each '
-    'other before a person writes.'),
+    'Use coconut_message_bot for an agent of this Mac. Never pass on a secret.'),
     'parameters': {'type': 'object', 'properties': {
         'agent': {'type': 'string', 'description': 'The name of the agent of the other Mac.'},
         'team': {'type': 'string', 'description': 'The name of the team, when two teams have an agent of that name.'},
