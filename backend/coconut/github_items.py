@@ -12,14 +12,21 @@ with that login (github_access.py), so GitHub and every agent see it as the pers
     POST  /v1/github/item/merge      {repository, number, sha}
 
 The repository and the number travel in the query or the body, so the request log keeps the route without them.
+
+An issue whose body holds a post for social media between `<!-- coconut-post -->` and `<!-- coconut-post-end -->`
+(the Gumroad posts that wait for review) gives it as `post`: its text and its images, each with an address that the
+apps load without a GitHub login. The apps show it as the post, with Share, in place of the body.
 """
 from __future__ import annotations
 
+import base64
 import hashlib
 import hmac
+import html
 import json
 import math
 import re
+import time
 
 from .github_preview import GitHubPreviews, OWNER, REPOSITORY, SHA, _count, _person, _text
 from .service_base import ServiceError, encoded
@@ -35,6 +42,17 @@ FILES_PAGE = 30
 MAX_PATCH = 20_000
 PATCH_BUDGET = 1_000_000
 MERGE_METHODS = (('squash', 'allow_squash_merge'), ('merge', 'allow_merge_commit'), ('rebase', 'allow_rebase_merge'))
+POST = re.compile(r'<!--\s*coconut-post\s*-->(.*?)<!--\s*coconut-post-end\s*-->', re.S | re.I)
+IMAGE = re.compile(r'!\[([^\]\n]*)\]\((https://[^\s()<>]+)(?:\s+"[^"\n]*")?\)')
+ASSET = r'[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}'
+# An image of a private repository: github.com shows it only to a signed-in browser.
+ATTACHMENT = re.compile(rf'https://github\.com/user-attachments/assets/({ASSET})', re.I)
+# The same image in GitHub's HTML of the body, at an address that works for a few minutes without a login.
+SIGNED = re.compile(rf'https://private-user-images\.githubusercontent\.com/[0-9]+/[0-9]+-({ASSET})\.[a-z0-9]+\?jwt=[\w.-]+',
+                    re.I)
+FULL = 'application/vnd.github.full+json'
+MAX_POST_IMAGES = 4
+MAX_SIGNED = 256
 
 
 def target(repository, number):
@@ -53,6 +71,27 @@ def target(repository, number):
 def clean(body):
     """The text of a body for a person: without Coconut's markers and the space they leave."""
     return MARKER.sub('', body if isinstance(body, str) else '').strip()
+
+
+def _post(body):
+    """The post of a body (POST) and the body without it, or None and the body. The images of the post are its
+    Markdown images, in order; the rest is its text."""
+    match = POST.search(body) if isinstance(body, str) else None
+    if not match:
+        return None, body
+    block = match.group(1)
+    images = [dict(alt=_text(alt.strip(), 1000) or None, source=source) for alt, source in IMAGE.findall(block)]
+    return (dict(text=clean(IMAGE.sub('', block)), images=images[:MAX_POST_IMAGES]),
+            body[:match.start()] + body[match.end():])
+
+
+def _expiry(address, now):
+    """When a signed address stops working: the expiry of its token, else five minutes from now."""
+    try:
+        payload = address.split('jwt=', 1)[1].split('.')[1]
+        return float(json.loads(base64.urlsafe_b64decode(payload + '=' * (-len(payload) % 4)))['exp'])
+    except (IndexError, KeyError, TypeError, ValueError):
+        return now + 300
 
 
 def _labels(issue):
@@ -79,8 +118,55 @@ class GitHubItems(GitHubPreviews):
     """The whole of an issue or a pull request, with the writes of a person. It reads through the GitHub login of
     the business views, as the previews do, and keeps nothing: each read goes to GitHub."""
 
+    def __init__(self, business, clock=time.monotonic):
+        super().__init__(business, clock)
+        # The signed address of each private image of a post, with the time it stops working (_signed).
+        self.signed = {}
+
     def _base(self, owner, name):
         return f'repos/{owner}/{name}'
+
+    def _post_images(self, base, number, post):
+        """The images of a post with the address that the apps load. A private image gets its signed address. Without
+        one (GitHub did not answer, or its HTML has no such image) the image has no address, and the apps show the
+        text alone."""
+        assets = {image['source']: match.group(1).lower() for image in post['images']
+                  if (match := ATTACHMENT.fullmatch(image['source']))}
+        signed = self._signed(base, number, set(assets.values())) if assets else {}
+        post['images'] = [dict(id=assets.get(image['source']) or hashlib.sha256(image['source'].encode()).hexdigest()[:32],
+                               alt=image['alt'],
+                               url=signed.get(assets[image['source']]) if image['source'] in assets else image['source'])
+                          for image in post.pop('images')]
+        return post
+
+    def _signed(self, base, number, assets):
+        """The signed addresses of private images of an issue body, by asset ID. The page reads every few seconds, so
+        each address is kept until a minute before it stops working, and GitHub's HTML of the body is read only once
+        in a few minutes. Another account may not see the image, so the account is part of the key."""
+        login = self.business().connection.account().get('login') or ''
+        now = time.time()
+        with self.lock:
+            found = {asset: kept[1] for asset in assets if (kept := self.signed.get((login, asset))) and kept[0] > now + 60}
+        if len(found) == len(assets):
+            return found
+        try:
+            issue = self.business()._call('GET', f'{base}/issues/{number}', accept=FULL)
+        except ServiceError as error:
+            if error.status == 409:
+                raise
+            return found
+        page = html.unescape(issue.get('body_html') or '') if isinstance(issue, dict) else ''
+        with self.lock:
+            for match in SIGNED.finditer(page):
+                asset = match.group(1).lower()
+                if asset in assets:
+                    found[asset] = match.group(0)
+                    self.signed[(login, asset)] = (_expiry(match.group(0), now), match.group(0))
+            if len(self.signed) > MAX_SIGNED:
+                self.signed = {key: kept for key, kept in self.signed.items() if kept[0] > now + 60}
+            while len(self.signed) > MAX_SIGNED:
+                del self.signed[min(self.signed, key=lambda key: self.signed[key][0])]
+        return found
 
     def _comments(self, base, number, total):
         """The newest comments, oldest first, and the count of older ones that the page leaves out."""
@@ -112,8 +198,10 @@ class GitHubItems(GitHubPreviews):
             raise ServiceError(502, 'GitHub returned an issue that Coconut cannot show.')
         entries, more = self._comments(base, number, _count(issue.get('comments')) or 0)
         state = 'open' if issue.get('state') == 'open' else 'closed'
+        post, body = _post(issue.get('body'))
         result: dict = dict(kind='issue', repository=f'{owner}/{name}', number=number, title=_text(issue.get('title'), 1000),
-                      body=clean(issue.get('body')), state=state, state_reason=issue.get('state_reason'),
+                      body=clean(body), post=self._post_images(base, number, post) if post else None,
+                      state=state, state_reason=issue.get('state_reason'),
                       author=_person(issue.get('user')), labels=_labels(issue),
                       assignees=[person for person in map(_person, issue.get('assignees') or []) if person],
                       created_at=issue.get('created_at'), updated_at=issue.get('updated_at'),

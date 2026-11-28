@@ -40,7 +40,11 @@ struct GitHubItemView: View {
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if let item {
-                ReplyBox(draftKey: "github:\(route.repository)#\(route.number)", placeholder: "Comment",
+                // A comment on a post asks its agent for edits, and the edited post shows here. The chip says Request
+                // edits, so the empty box asks what to change instead of repeating it.
+                let review = item.post != nil && item.isOpen
+                ReplyBox(draftKey: "github:\(route.repository)#\(route.number)",
+                         placeholder: review ? "Request edits" : "Comment", replyPrompt: review ? "What to change" : nil,
                          identifier: "github-comment", handoff: AgentHandoff(item)) { text, key in await comment(text, key: key) }
             }
         }
@@ -97,6 +101,11 @@ struct GitHubItemView: View {
 
     @ViewBuilder private func conversation(_ item: GitHubItem) -> some View {
         VStack(alignment: .leading, spacing: BoardStyle.Space.m) {
+            if let post = item.post {
+                GitHubPostTile(post: post, open: item.isOpen, busy: busy) {
+                    Task { await setState("closed", reason: "completed") }
+                }
+            }
             if !item.body.isEmpty {
                 GitHubEntryTile(author: item.author, verb: "wrote", date: item.createdAt, text: item.body,
                                 own: item.author?.login == item.viewer)
@@ -111,7 +120,7 @@ struct GitHubItemView: View {
                     // A comment on its way shows lighter until GitHub confirms it.
                     .opacity(entry.id.hasPrefix(Self.pendingPrefix) ? 0.55 : 1)
             }
-            if item.body.isEmpty && item.comments.isEmpty {
+            if item.body.isEmpty && item.comments.isEmpty && item.post == nil {
                 Text("No description or comments yet.").font(.subheadline).foregroundStyle(.secondary)
             }
         }
@@ -303,6 +312,97 @@ struct GitHubEntryTile: View {
         case "changes_requested": BoardStyle.destructive
         default: .secondary
         }
+    }
+}
+
+/// A post for social media that waits for review (GitHubItem.Post): its images and its text as they post. Share hands
+/// both to an app such as X, where the person posts from their own account: Coconut posts nothing itself. Mark as sent
+/// closes the issue as completed.
+struct GitHubPostTile: View {
+    let post: GitHubItem.Post
+    let open: Bool
+    let busy: Bool
+    let markSent: () -> Void
+    /// The images that loaded, by ID, so a new address of the same image does not load it again.
+    @State private var loaded: [String: PlatformImage] = [:]
+    @State private var failed: Set<String> = []
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: BoardStyle.Space.m) {
+            ForEach(post.images) { picture($0) }
+            if !post.text.isEmpty {
+                Text(post.text).font(.body).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+            }
+            if open {
+                HStack(spacing: BoardStyle.Space.s) {
+                    share
+                    Button("Mark as sent", action: markSent)
+                        .buttonStyle(CoconutButtonStyle(kind: .quiet))
+                        .disabled(busy)
+                        .accessibilityIdentifier("github-post-sent")
+                }
+            }
+        }
+        .padding(BoardStyle.Space.m)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(BoardStyle.surface, in: RoundedRectangle(cornerRadius: BoardStyle.Radius.small, style: .continuous))
+        // A container, so that its ID does not replace the IDs of Share and Mark as sent.
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("github-post")
+    }
+
+    private func picture(_ picture: GitHubItem.Post.Picture) -> some View {
+        Group {
+            if let image = loaded[picture.id] {
+                Image(platformImage: image).resizable().scaledToFit()
+            } else {
+                Rectangle().fill(.quaternary).aspectRatio(16 / 9, contentMode: .fit).overlay {
+                    if picture.url == nil || failed.contains(picture.id) {
+                        Text("Image unavailable").font(.footnote).foregroundStyle(.secondary)
+                    } else {
+                        CoconutLoader(.page).foregroundStyle(.secondary)
+                    }
+                }
+            }
+        }
+        .clipShape(RoundedRectangle(cornerRadius: BoardStyle.Radius.small / 2, style: .continuous))
+        // The edge of the image as it posts, which a light card would otherwise lose against the tile.
+        .overlay { RoundedRectangle(cornerRadius: BoardStyle.Radius.small / 2, style: .continuous).strokeBorder(BoardStyle.line) }
+        .accessibilityElement()
+        .accessibilityLabel(picture.alt ?? "Image")
+        // Until it loads, a new address tries again.
+        .task(id: loaded[picture.id] == nil ? picture.url ?? picture.id : picture.id) { await load(picture) }
+    }
+
+    private func load(_ picture: GitHubItem.Post.Picture) async {
+        guard loaded[picture.id] == nil, let address = picture.url, let url = URL(string: address) else { return }
+        if let image = await PhotoLoader.shared.image(url, size: .full) {
+            loaded[picture.id] = image
+            failed.remove(picture.id)
+        } else if !Task.isCancelled {
+            failed.insert(picture.id)
+        }
+    }
+
+    /// Share gives the images with the text. It waits for the images that can still load; without them it gives the
+    /// text.
+    @ViewBuilder private var share: some View {
+        let images = post.images.compactMap { loaded[$0.id] }.map { Image(platformImage: $0) }
+        let waiting = post.images.contains { loaded[$0.id] == nil && $0.url != nil && !failed.contains($0.id) }
+        Group {
+            if images.isEmpty {
+                ShareLink(item: post.text) { Label("Share", systemImage: "square.and.arrow.up") }
+            } else {
+                ShareLink(items: images, message: Text(post.text)) { image in
+                    SharePreview(post.images.first?.alt ?? "Post", image: image)
+                } label: {
+                    Label("Share", systemImage: "square.and.arrow.up")
+                }
+            }
+        }
+        .buttonStyle(CoconutButtonStyle())
+        .disabled(waiting)
+        .accessibilityIdentifier("github-post-share")
     }
 }
 

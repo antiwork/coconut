@@ -68,10 +68,10 @@ NO_LOGIN = 'This Mac has no GitHub login, so Coconut cannot read GitHub here.'
 REFUSED_LOGIN = 'GitHub no longer accepts the GitHub login of this Mac.'
 
 
-def _send(method, path, token, body=None, etag=None):
+def _send(method, path, token, body=None, etag=None, accept='application/vnd.github+json'):
     """One request to GitHub: its status, its ETag and its body. A 304 Not Modified has no body."""
     data = json.dumps(body).encode() if body is not None else None
-    headers = {'Accept': 'application/vnd.github+json', 'Authorization': 'Bearer ' + token,
+    headers = {'Accept': accept, 'Authorization': 'Bearer ' + token,
                'Content-Type': 'application/json', 'User-Agent': 'Coconut', 'X-GitHub-Api-Version': '2022-11-28'}
     if etag:
         headers['If-None-Match'] = etag
@@ -131,9 +131,13 @@ class GitHubBusiness:
             raise ServiceError(409, NO_LOGIN)
         return token
 
-    def _call(self, method, path, body=None):
+    def _call(self, method, path, body=None, accept=None):
         token = self._token()
         try:
+            if accept:
+                # Another media type, such as GitHub's HTML of a body (`application/vnd.github.full+json`), is read
+                # without the ETag cache: its signed image addresses change at each read, so GitHub never answers 304.
+                return _decoded(_send(method, path, token, body, accept=accept)[2])
             if method == 'GET' and self.request is github_request:
                 return self._read(path, token)
             return self.request(method, path, token, body)
