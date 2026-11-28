@@ -1072,7 +1072,7 @@ class GatewayChat:
                 raise ServiceError(400, f'Name one other agent exactly. The other agents: {names}.')
             receipt = self.emit(task_id, 'bot_message', {'target_bot_id': match[0]['id'],
                                                          'text': require_text(arguments, 'text', 20000)})
-            return {key: receipt[key] for key in ('status', 'target_bot_id', 'task_id') if key in receipt}
+            return {key: receipt[key] for key in ('status', 'target_bot_id', 'task_id', 'note') if key in receipt}
         raise ServiceError(404, 'This Coconut tool does not exist.')
 
     def _turn_reply(self, data: dict, reply: dict) -> dict:

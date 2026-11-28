@@ -190,8 +190,7 @@ Coconut does not provide an operating system sandbox or universal desktop lock.
 
 An agent sends a message to another agent with `coconut_message_bot`. The service delivers it with a stable ID and a
 durable delivery receipt.
-A delivery confirms queuing, not completion. Exchanges limit new requests and propagate cancellation.
-Results can return after the request limit is reached.
+A delivery confirms queuing, not completion. Exchanges propagate cancellation. No count limits an exchange; the fuse of agent-started work (`agent_fuse.py`) refuses new requests between agents, and new input to another agent's work (`coconut_continue_work`), when agents start far more than their usual work in 24 hours. Results of requests still return, and one card asks the person to continue or stop. A typed reply on that card goes to the Coconut chat as the person's message; only a tap on the card chooses.
 An assignment waits while its dependencies run. Each reply resumes the original scope in the same Hermes conversation.
 The final result returns to the original requester. Intermediate turns do not send completion notifications.
 Native profile data is not copied into peer messages automatically.

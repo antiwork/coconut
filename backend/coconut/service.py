@@ -138,6 +138,7 @@ from .routine_coordinator import (CHILD_TASKS, NativeRoutines, OPEN_ROUTINE_TASK
 from .approval_updates import ApprovalUpdates
 from .parallel_work_updates import ParallelWorkUpdates
 from .personal_budget import PersonalBudget
+from .agent_fuse import AgentFuse, INDEXES as AGENT_STARTED_INDEXES
 from .native_fallback_updates import NativeFallbackUpdates
 from .task_cache import SCHEMA as TASK_CHANGES_SCHEMA, TaskCache, TaskStates
 from .history_cache import SCHEMA as MESSAGE_CHANGES_SCHEMA, HistoryCache, HistoryStates
@@ -195,7 +196,7 @@ def marked(field):
     return f"json_type(data,'$.{field}') IN ('object','true')"
 
 
-class Service(TaskCache, HistoryCache, NativeFallbackUpdates, NativeKanban, StateSync, DecisionFreshness, WithdrawalCorrections, WorkRecovery, WorkSources, SilentResponses, TrackedWork, WorkStatus, WorkProgress, PullRequestReviews, DecisionInbox, BackgroundProcesses, NativeExecution, NativeRoutines, ApprovalUpdates, ParallelWorkUpdates, PersonalBudget, ServiceRestart, WorkspaceRecovery, WorktreeRetirement, SessionMaintenance, DatabaseMaintenance, TechnicalLane, HermesSetup, BotProfiles, AgentChats, GatewayChat, Documents, Team, Usage, TurnActivity, MessageQueue, NotificationSettings):
+class Service(TaskCache, HistoryCache, NativeFallbackUpdates, NativeKanban, StateSync, DecisionFreshness, WithdrawalCorrections, WorkRecovery, WorkSources, SilentResponses, TrackedWork, WorkStatus, WorkProgress, PullRequestReviews, DecisionInbox, BackgroundProcesses, NativeExecution, NativeRoutines, ApprovalUpdates, ParallelWorkUpdates, PersonalBudget, ServiceRestart, WorkspaceRecovery, WorktreeRetirement, SessionMaintenance, DatabaseMaintenance, TechnicalLane, HermesSetup, BotProfiles, AgentChats, GatewayChat, Documents, Team, Usage, TurnActivity, MessageQueue, NotificationSettings, AgentFuse):
     ACTIVE = {'queued', 'working', 'scheduled', 'needs_you', 'paused', 'waiting'}
     TABLES = ('bots', 'tasks', 'messages', 'decisions', 'artifacts', 'routines')
     BOT_CHANGE_LIMIT = 8
@@ -289,6 +290,8 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, NativeKanban, Stat
             self.db.execute('DROP INDEX IF EXISTS ' + name)
         self.db.execute('CREATE INDEX IF NOT EXISTS tasks_routine_open ON tasks (id) WHERE ' + OPEN_ROUTINE_TASK)
         self.db.execute("CREATE INDEX IF NOT EXISTS tasks_source ON tasks (json_extract(data,'$.source_task_id'))")
+        for index in AGENT_STARTED_INDEXES:
+            self.db.execute(index)
         self.db.execute("CREATE INDEX IF NOT EXISTS tasks_relay_callback_owner ON tasks (json_extract(data,'$._relay_callback_owner'))")
         self.db.execute('CREATE INDEX IF NOT EXISTS messages_human ON messages (id) WHERE ' + HUMAN_MESSAGE)
         self.db.execute('CREATE INDEX IF NOT EXISTS messages_streaming ON messages (id) WHERE ' + STREAMING_MESSAGE)
@@ -1916,6 +1919,30 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, NativeKanban, Stat
         sender = self._get('bots', source['bot_id'])
         owner_id = assignment.get('_reply_to_task_id') or assignment.get('source_task_id')
         owner = self._assignment(self._get('tasks', owner_id)) if target_id == assignment.get('source_bot_id') and owner_id else None
+        # The fuse refuses new work between agents and makes no task (AgentFuse), so no request waits forever:
+        # - A return goes, unless it returns work that nobody asked for. Kanban work that a return turn made keeps the
+        #   return's sender as its requester (_adopt_native_outcomes), so the dependency of its return is that return turn.
+        # - A result that the delegate sends goes while its requester still waits for it, one for each dependency. A
+        #   progress message does not.
+        # Two known limits, both only while the fuse is closed: when two agents each continue their own work that the
+        # other asked for, their new results still go, so Stop does not end that cycle; and when a requester continues
+        # kanban work that a return turn made, the result of that work does not return.
+        if returning:
+            unasked = self.db.execute("SELECT 1 FROM tasks WHERE id=? AND json_extract(data,'$._is_return')",
+                                      (dependency_id,)).fetchone()
+            gate = self.agent_fuse_gate() if unasked else None
+        else:
+            gate = self.agent_fuse_gate()
+        owed = not returning and bool(owner) and not progress_only and dependency_id in owner.get('_waiting_on', [])
+        if gate and owed and not self.db.execute(
+                "SELECT 1 FROM tasks WHERE json_extract(data,'$._resolved_dependency_id')=? AND json_extract(data,'$.status') "
+                "IN (" + ','.join('?' * len(self.ACTIVE)) + ") LIMIT 1", (dependency_id, *self.ACTIVE)).fetchone():
+            # One result for each dependency: a later turn of the delegate (its own kanban work keeps the dependency)
+            # queues no second callback while the first still waits.
+            gate = None
+        if gate:
+            return {'task_id': None, 'target_bot_id': target_id, 'thread_id': source['thread_id'], 'status': 'not_sent',
+                    'note': self.agent_fuse_refusal(gate)}
         # Helper questions retain a separate callback while the native owner waits for that helper.
         native_return = bool(owner and owner.get('_native_outcome_id') and not progress_only)
         bot_message = {'sender_bot_id': sender['id'], 'sender_name': sender['name'], 'text': text, 'result_status': payload.get('result_status'), 'progress_only': progress_only}
@@ -2313,7 +2340,7 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, NativeKanban, Stat
                 task.pop('_reaction_feedback', None)
                 self._put('tasks', task)
 
-    def _send(self, bot: dict, data: dict, *, thread_id: str | None = None, parent_task_id: str | None = None, conversation_bot_id: str | None = None, exchange_id: str | None = None, source_task: dict | None = None, record_message: bool = True, human_authored: bool = True, text_limit: int | None = 20000, work_item: dict | None = None) -> dict:
+    def _send(self, bot: dict, data: dict, *, thread_id: str | None = None, parent_task_id: str | None = None, conversation_bot_id: str | None = None, exchange_id: str | None = None, source_task: dict | None = None, record_message: bool = True, human_authored: bool = True, text_limit: int | None = 20000, work_item: dict | None = None, agent_mail: dict | None = None) -> dict:
         text = require_text(data, 'text', text_limit)
         mode = data.get('mode', 'queue')
         if mode not in ('auto', 'steer', 'queue'):
@@ -2404,6 +2431,9 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, NativeKanban, Stat
         elif parent and not parent.get('_chat_session') and parent['status'] == 'failed' and parent['bot_id'] == task['bot_id']:
             self._ensure_execution_session(parent)
             task['_execution_session_id'] = parent['_execution_session_id']
+        if agent_mail:
+            # Another Mac's agent wrote it (TeamMessages._team_deliver_mail). The fuse counts it (AgentFuse).
+            task['_agent_mail'] = agent_mail
         if self._task_paused(task):
             task['status'] = 'paused'
         if blocked:
@@ -2849,6 +2879,8 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, NativeKanban, Stat
         if decision.get('_gateway_question'):
             # The answer or a reply goes to the waiting gateway turn. A dismissal goes there too (dismiss_gateway_question).
             return self.answer_gateway_question(decision, task, data, device)
+        if decision.get('_agent_fuse_card'):
+            return self.answer_agent_fuse(decision, data, device)
         if not isinstance(data.get('revision'), int) or isinstance(data['revision'], bool) or data['revision'] != decision['revision']:
             raise ServiceError(409, 'This decision changed. Refresh it before answering.')
         if data.get('option') is not None:

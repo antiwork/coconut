@@ -126,6 +126,7 @@ def _agent(service, value):
 
 def read(service) -> dict:
     """Every setting that the chat can change, with its current value and its choices."""
+    from .agent_fuse import FACTOR as FUSE_FACTOR, FLOOR as FUSE_FLOOR
     catalog = service._model_catalog() or {}
     default = catalog.get('default') or {}
     models = [{'model': row.get('id'), 'provider': row.get('provider'), 'name': row.get('name') or row.get('id')}
@@ -137,6 +138,7 @@ def read(service) -> dict:
     agents = []
     with service.lock:
         bots = [bot for bot in service._all('bots') if not bot.get('_deleted') and not bot.get('chat_of')]
+        fuse = service.agent_fuse_state()
     for bot in bots:
         shown = view(service, bot, dict(bot))
         agents.append({'id': bot['id'], 'name': shown['name'], 'coconut': bool(shown.get('coconut')),
@@ -152,6 +154,11 @@ def read(service) -> dict:
             'auto_archive': 'A chat without activity for this many hours archives itself. 0 means never.',
             'notifications': service.notification_settings(),
             'notification_choices': NOTIFICATION_TEXT,
+            'agent_fuse': fuse,
+            'agent_fuse_about': (f'When agents start {FUSE_FACTOR} times their usual work for each other in 24 hours (at '
+                                 f'least {FUSE_FLOOR} turns), Coconut stops sending new work between them and a card '
+                                 'asks the person: continue or stop. Only the person chooses, with a tap on that card; '
+                                 'you cannot change it.'),
             'not_here': ('Pairing a device, turning on notifications on a phone and its work hours, and signing in to '
                          'GitHub or Google need the device itself: the header of this chat has them.')}
 

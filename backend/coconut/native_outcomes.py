@@ -958,6 +958,12 @@ class NativeOutcomes:
             identity = native['id']
             if source['bot_id'] not in (owner['bot_id'], owner.get('source_bot_id')):
                 raise ServiceError(403, 'Only the owner or its requesting agent can continue this work.')
+            # New input to another agent's work is work that one agent starts for another (AgentFuse). Its delivery row
+            # counts it (`_agent_started`). A refusal is an answer and not an error, so the card of the gate is saved.
+            cross_agent = source['bot_id'] != owner['bot_id']
+            gate = self.agent_fuse_gate() if cross_agent else None
+            if gate:
+                return dict(task_id=None, native_task_id=identity, status='not_sent', note=self.agent_fuse_refusal(gate))
             if owner.get('_native_job') and not owner.get('_native_job_finished'):
                 raise ServiceError(409, 'Wait for the original routine occurrence to finish reconciling with Hermes.')
             bot = self._get('bots', owner['bot_id'])
@@ -1096,7 +1102,8 @@ class NativeOutcomes:
             self._put('tasks', owner)
             receipt = dict(task_id=owner['id'], native_task_id=identity, status='queued')
             self._put('deliveries', dict(id=key, source_task_id=source_id, target_bot_id=owner['bot_id'],
-                text=text, receipt=receipt, turn_id=owner['_native_turn_id'], created_at=now()))
+                text=text, receipt=receipt, turn_id=owner['_native_turn_id'], created_at=now(),
+                **({'_agent_started': True} if cross_agent else {})))
             self._event('task.updated', self._public(owner), owner['bot_id'], owner['id'])
             self._refresh_bot(owner['bot_id'])
             return receipt

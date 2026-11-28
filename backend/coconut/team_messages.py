@@ -550,12 +550,15 @@ class TeamMessages:
                     bot = self._get('bots', row['bot'])
                 except (ServiceError, KeyError):
                     bot = None
-                if message and room and bot and not bot.get('archived') and not bot.get('_deleted'):
+                # While the fuse is closed, the message stays in the team chat, but no turn starts for it (AgentFuse).
+                if (message and room and bot and not bot.get('archived') and not bot.get('_deleted')
+                        and not self.agent_fuse_gate()):
                     quote = '\n'.join('> ' + line for line in (message['text'] or '').splitlines()) or '>'
                     text = AGENT_MAIL.format(sender=message.get('bot_name') or 'An agent',
                                              member=message.get('member_name') or 'another member',
                                              team=room['name'], quote=quote, entry=row['entry'])
                     # The person wrote none of it: the message grants no approval (human_authored).
-                    self._send(bot, {'text': text, 'mode': 'queue'}, human_authored=False, text_limit=None)
+                    self._send(bot, {'text': text, 'mode': 'queue'}, human_authored=False, text_limit=None,
+                               agent_mail={'room': row['room'], 'entry': row['entry']})
                 self.team_store.drop_agent_mail(row['number'])
 
