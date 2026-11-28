@@ -7,10 +7,10 @@ project and its chats) runs on mote while the folder of its Hermes profile holds
 A chat turn of such an agent goes to the gateway bridge (gateway_bridge.py) under the home `<profile>/mote`, the home of
 mote for that agent, instead of the Hermes home of the profile, so the Hermes gateway never takes it
 (gateway_chat._run_in_gateway). A thread of this service takes the turns of that home as the coconut adapter of Hermes
-takes the others (hermes_plugin/coconut/adapter.py): it polls the bridge in this process, runs each turn in
-`mote --json` with one mote session for each chat, and reports what mote does to the bridge. From the bridge on,
+takes the others (hermes_plugin/coconut/adapter.py): the runner (runner.py) polls the bridge in this process, runs each
+turn in `mote --json` with one mote session for each chat, and reports what mote does to the bridge. From the bridge on,
 everything is as for Hermes: the phone, a stop, cards and the other Coconut tools, which mote calls with the shell
-command `coconut` (mote_tool.py).
+command `coconut` (mote_tool.py). This module holds what is mote's: its command, its home and its protocol.
 
 A card that a mote turn makes carries `_runtime: 'mote'` (home_runtime), and its check runs in the mote session of the
 chat, which holds the conversation that the card came from (gateway_chat.run_gateway_context). The service takes only
@@ -32,18 +32,15 @@ relays mote's model calls to Bedrock (bedrock_relay.py), and mote gets the addre
 from __future__ import annotations
 
 import ast
-import collections
 import json
 import logging
 import os
 from pathlib import Path
-import shlex
 import shutil
 import subprocess
-import sys
-import tempfile
 import threading
-import time
+
+from .runner import Runner, _read, _write
 
 LOG = logging.getLogger(__name__)
 
@@ -51,10 +48,6 @@ RUNTIMES = ('hermes', 'mote')
 MARKER = 'mote.on'
 HOME = 'mote'
 ENV_FILE = 'mote.env'
-# The mote session of each chat of the agent, and the records (native_conversation.turn_records) that it holds.
-SESSIONS = 'coconut-sessions.json'
-POLL_SECONDS = 25
-STOP_SECONDS = 15
 # mote puts this many characters of BODY.md in each request. Its own BODY.md and a profile's memory fit.
 BODY_IN_PROMPT = 6000
 PLACEHOLDER = '(nothing yet)'
@@ -212,21 +205,6 @@ def write_hint(home: Path) -> None:
             return
 
 
-def _read(path: Path) -> str:
-    try:
-        return path.read_text(errors='replace')
-    except OSError:
-        return ''
-
-
-def _write(path: Path, text: str) -> None:
-    """Write a file whole, so a reader never sees half of it."""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.NamedTemporaryFile('w', dir=path.parent, prefix='.' + path.name + '-', delete=False) as handle:
-        handle.write(text)
-    os.replace(handle.name, path)
-
-
 def read_env(path: Path) -> dict:
     """KEY=value lines of a file, without comments and quotes."""
     values = {}
@@ -327,8 +305,7 @@ def home_runtime(service, home) -> str | None:
     runner = getattr(service, '_mote_runtime', None)
     if runner is None or not home:
         return None
-    with runner.lock:
-        return 'mote' if os.path.realpath(home) in runner.pollers else None
+    return 'mote' if runner.polls(home) else None
 
 
 def card_runtime(service, decision: dict) -> str:
@@ -350,236 +327,77 @@ def card_runtime(service, decision: dict) -> str:
         return 'hermes'
 
 
-class MoteRuntime:
-    """The threads that take the turns of the mote homes from the bridge and run them in mote."""
+class MoteRuntime(Runner):
+    """The runner (runner.py) of the mote homes: their command line, the `mote --json` protocol and the model keys."""
+
+    name = 'mote'
+    command_text, failed, stopped, mode_text = COMMAND_TEXT, FAILED, STOPPED, MODE_TEXT
 
     def __init__(self, service):
-        self.service = service
-        self.bridge = service.gateway_bridge
-        self.folder = self.bridge.folder.parent / 'mote'
-        self.lock = threading.Lock()
-        # The polling thread of each mote home, the home of each running turn, and the mote process of each chat.
-        self.pollers: dict[str, threading.Thread] = {}
-        self.active: dict[str, str] = {}
-        self.running: dict[str, subprocess.Popen | None] = {}
+        super().__init__(service)
         # The relay to Bedrock of each key and region (bedrock_relay.py).
         self.relays: dict[tuple[str, str], object] = {}
 
-    def home_for(self, profile: Path) -> Path:
+    def prepare_home(self, profile: Path) -> Path | None:
         if command() is None:
             LOG.warning('%s The agent of %s runs on Hermes.', MISSING, profile)
-            return profile
-        home = prepare(profile)
-        key = os.path.realpath(home)
-        with self.lock:
-            thread = self.pollers.get(key)
-            if thread is None or not thread.is_alive():
-                thread = threading.Thread(target=self._poll, args=(home,), daemon=True, name=f'mote {profile.name}')
-                self.pollers[key] = thread
-                thread.start()
-        # The first poll connects the home, so the turn does not wait for a gateway (gateway_chat._run_in_gateway).
-        deadline = time.monotonic() + 3
-        while not self.bridge.connected(home) and time.monotonic() < deadline:
-            time.sleep(0.05)
-        return home
+            return None
+        return prepare(profile)
 
-    def _poll(self, home: Path) -> None:
-        key = os.path.realpath(home)
-        stopping = getattr(self.service, 'stopping', None) or threading.Event()
-        while not self.bridge.closed and not stopping.is_set():
-            with self.lock:
-                active = sorted(turn for turn, owner in self.active.items() if owner == key)
-            try:
-                answer = self.bridge.poll({'home': key, 'active': active, 'wait': POLL_SECONDS})
-            except Exception:
-                LOG.exception('The mote thread of %s could not poll the bridge.', home)
-                stopping.wait(5)
-                continue
-            for chat in answer.get('stop') or []:
-                self._stop(str(chat))
-            for turn in answer.get('turns') or []:
-                if not isinstance(turn, dict) or not turn.get('id') or not turn.get('chat_id'):
-                    continue
-                with self.lock:
-                    self.active[str(turn['id'])] = key
-                threading.Thread(target=self._run, args=(home, turn), daemon=True, name='mote turn').start()
-
-    def _run(self, home: Path, turn: dict) -> None:
-        turn_id = str(turn['id'])
-        try:
-            outcome, detail = self._turn(home, turn)
-        except Exception:
-            LOG.exception('A turn of mote failed.')
-            outcome, detail = 'failed', FAILED
-        # The phone shows the detail of a turn that did not succeed (gateway_bridge.TurnEvents).
-        self._report(turn_id, 'done', outcome=outcome, **({'detail': detail} if detail and outcome != 'success' else {}))
-        with self.lock:
-            self.active.pop(turn_id, None)
-
-    def _turn(self, home: Path, turn: dict) -> tuple[str, str | None]:
-        """Run one turn. Return its outcome and, for a turn that did not succeed, why."""
-        turn_id, chat = str(turn['id']), str(turn['chat_id'])
-        if turn.get('command'):
-            self._report(turn_id, 'send', message_id=f'{turn_id}:command', text=COMMAND_TEXT)
-            return 'success', None
-        with self.lock:
-            if chat in self.running:
-                # One mote process for each session. The service runs the turn when the chat is free (GatewayBusy).
-                return 'busy', None
-            self.running[chat] = None
-        try:
-            return self._mote(home, turn, turn_id, chat)
-        finally:
-            with self.lock:
-                self.running.pop(chat, None)
-
-    def _mote(self, home: Path, turn: dict, turn_id: str, chat: str) -> tuple[str, str | None]:
-        entry = dict(self._sessions(home).get(chat) or {})
-        session = entry.get('session')
-        if session and not (home / 'sessions' / f'{session}.jsonl').is_file():
-            session, entry = None, {}
-        # mote keeps each prompt in its session, so a record goes to a session once, as Hermes adds it once
-        # (hermes_plugin/coconut/hooks.py, add_records).
-        sent = set(entry.get('records') or [])
-        records = [record for record in turn.get('records') or [] if isinstance(record, dict)
-                   and isinstance(record.get('id'), str) and isinstance(record.get('text'), str)
-                   and record.get('kind') != 'instructions' and record['id'] not in sent]
-        # mote has no hook that holds the tools of a turn with a mode, as the Hermes plugin does (hooks.guard_tool). The
-        # service refuses the Coconut tools that such a turn may not call, and the note says what the turn may do.
-        text = MODE_TEXT.get(turn.get('mode'), '') + str(turn.get('text') or '')
-        instructions = next((record for record in turn.get('records') or [] if isinstance(record, dict)
-                             and record.get('kind') == 'instructions' and isinstance(record.get('text'), str)), None)
-        if instructions is not None:
-            if (not instructions.get('noted') and self._note_due(home, session, entry.get('instructions'), instructions)
-                    and instructions['text'] not in text):
-                text += '\n\n' + instructions['text']
-        if records:
-            from .native_conversation import records_text
-            text += records_text(records)
-        images = [f"data:{image['type']};base64,{image['content_base64']}" for image in turn.get('images') or []
-                  if isinstance(image, dict) and image.get('content_base64') and '/' in str(image.get('type'))]
-        pause = self.folder / 'turns' / f'{turn_id}.paused'
-        pause.parent.mkdir(parents=True, exist_ok=True)
+    def command_line(self, home: Path, session: str | None) -> tuple[list[str], dict]:
         env = base_env()
         env.update(self._model_env(home.parent))
-        env.update(MOTE_HOME=str(home), COCONUT_TURN=turn_id, COCONUT_BRIDGE=str(self.bridge.address_file),
-                   COCONUT_PAUSE=str(pause))
-        env['PATH'] = f'{self._bin()}:{env["PATH"]}'
-        folder = turn.get('folder')
-        cwd = folder if isinstance(folder, str) and os.path.isdir(folder) else str(Path.home())
-        args = [command() or 'mote', '--json'] + (['--session', session] if session else [])
-        log = open(self.folder / 'mote.log', 'a')
-        try:
-            process = subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=log, cwd=cwd,
-                                       env=env, text=True, bufsize=1, start_new_session=True)
-        finally:
-            log.close()
-        with self.lock:
-            self.running[chat] = process
-        self._report(turn_id, 'typing')
+        env['MOTE_HOME'] = str(home)
+        return [command() or 'mote', '--json'] + (['--session', session] if session else []), env
+
+    def prompt(self, text: str, turn: dict) -> dict:
         prompt = {'type': 'prompt', 'text': text}
+        images = [f"data:{image['type']};base64,{image['content_base64']}" for image in turn.get('images') or []
+                  if isinstance(image, dict) and image.get('content_base64') and '/' in str(image.get('type'))]
         if images:
             prompt['images'] = images
-        if self._send(process, prompt) and instructions is not None:
-            # The entry keeps the one revision that the session saw, once mote has the prompt. The session event saves it.
-            entry['instructions'] = instructions.get('revision')
-        calls, said, outcome, paused, stopped, ended = set(), set(), 'failed', False, False, False
-        # What mote reports in grey. The error that ends a turn comes after the idle state of the turn.
-        notes = collections.deque(maxlen=4)
-        try:
-            for line in process.stdout:
-                try:
-                    event = json.loads(line)
-                except ValueError:
-                    continue
-                if not isinstance(event, dict):
-                    continue
-                if event.get('type') == 'note' and str(event.get('text') or '').strip():
-                    notes.append(' '.join(str(event['text']).split()))
-                    continue
-                if ended:
-                    continue
-                if event.get('type') == 'session' and isinstance(event.get('id'), str):
-                    entry['session'] = event['id']
-                    self._save_session(home, chat, entry)
-                    continue
-                if event.get('type') != 'state' or not isinstance(event.get('patch'), dict):
-                    continue
-                patch = event['patch']
-                for call, change in (patch.get('tool_calls') or {}).items():
-                    if isinstance(change, dict) and change.get('kind') and call not in calls:
-                        calls.add(call)
-                        tool, field = KINDS.get(change['kind'], ('terminal', 'command'))
-                        if not self._report(turn_id, 'tool', tool=tool, args={field: str(change.get('title') or '')}):
-                            stopped = self._stop_process(process, stopped)
-                messages = [(key, message) for key, message in (patch.get('messages') or {}).items()
-                            if isinstance(message, dict) and key not in said and str(message.get('text') or '').strip()]
-                for key, message in sorted(messages, key=lambda item: item[1].get('at') or 0):
-                    said.add(key)
-                    if not self._report(turn_id, 'send', message_id=f'{turn_id}:{key}', text=str(message['text'])):
-                        stopped = self._stop_process(process, stopped)
-                if not paused and pause.exists():
-                    # A card or a recorded wait ended the turn (mote_tool.py).
-                    paused, stopped = True, self._stop_process(process, stopped)
-                if patch.get('state') == 'idle':
-                    stop = patch.get('stop')
-                    if paused or stop == 'end_turn' or (said and stop in ('max_tokens', 'refusal')):
-                        outcome = 'success'
-                    elif stop == 'cancelled':
-                        outcome = 'cancelled'
-                    # mote then writes its last notes and exits at the end of its input.
-                    ended = True
-                    self._close(process)
-                    timer = threading.Timer(STOP_SECONDS, self._kill, (process,))
-                    timer.daemon = True
-                    timer.start()
-        finally:
-            self._close(process)
-            try:
-                process.wait(timeout=STOP_SECONDS)
-            except subprocess.TimeoutExpired:
-                process.kill()
-                process.wait()
-            pause.unlink(missing_ok=True)
-        if records and entry.get('session'):
-            entry['records'] = sorted(sent | {record['id'] for record in records})
-            self._save_session(home, chat, entry)
-        if outcome == 'cancelled':
-            return outcome, STOPPED
-        if outcome != 'success':
-            LOG.warning('mote did not finish a turn of the chat %s: %s', chat, ' | '.join(notes) or 'no note')
-            return outcome, (FAILED[:-1] + ': ' + notes[-1])[:400] if notes else FAILED
-        return outcome, None
+        return prompt
 
-    @staticmethod
-    def _note_due(home: Path, session: str | None, seen: str | None, record: dict) -> bool:
-        """Whether a mote session gets the note about changed instructions, by the rule of the Hermes plugin
-        (hooks.instructions_note_due). mote writes the system prompt, with SOUL.md, in the first line of a new session
-        and reuses it on --session. So a new session gets no note, and a continuing one gets it once for each change. A
-        session without a revision on record gets it when it started before the change: the creation time of its
-        session file (st_birthtime, which macOS has; without it, no note)."""
-        if not session:
-            return False
-        if seen is not None:
-            return seen != record.get('revision')
-        try:
-            started = getattr((home / 'sessions' / f'{session}.jsonl').stat(), 'st_birthtime', None)
-        except OSError:
-            return False
-        changed = record.get('changed_at')
-        return started is not None and isinstance(changed, (int, float)) and started < changed
+    def stop_message(self) -> dict:
+        return {'type': 'stop'}
 
-    @staticmethod
-    def _close(process) -> None:
+    def events(self, line: str, said: set):
+        """The events of one line of `mote --json`: a note, the session, or a patch of the state of the turn with its
+        tool calls and its messages. The idle state ends the turn, and its stop reason gives the outcome."""
         try:
-            process.stdin.close()
-        except (OSError, ValueError):
-            pass
+            event = json.loads(line)
+        except ValueError:
+            return
+        if not isinstance(event, dict):
+            return
+        if event.get('type') == 'note' and str(event.get('text') or '').strip():
+            yield 'note', ' '.join(str(event['text']).split())
+            return
+        if event.get('type') == 'session' and isinstance(event.get('id'), str):
+            yield 'session', event['id']
+            return
+        if event.get('type') != 'state' or not isinstance(event.get('patch'), dict):
+            return
+        patch = event['patch']
+        for call, change in (patch.get('tool_calls') or {}).items():
+            if isinstance(change, dict) and change.get('kind'):
+                tool, field = KINDS.get(change['kind'], ('terminal', 'command'))
+                yield 'tool', call, tool, {field: str(change.get('title') or '')}
+        messages = [(key, message) for key, message in (patch.get('messages') or {}).items()
+                    if isinstance(message, dict) and key not in said and str(message.get('text') or '').strip()]
+        for key, message in sorted(messages, key=lambda item: item[1].get('at') or 0):
+            yield 'send', key, str(message['text'])
+        outcome = None
+        if patch.get('state') == 'idle':
+            stop = patch.get('stop')
+            if stop == 'end_turn' or (said and stop in ('max_tokens', 'refusal')):
+                outcome = 'success'
+            else:
+                outcome = 'cancelled' if stop == 'cancelled' else 'failed'
+        yield 'step', outcome
 
-    @staticmethod
-    def _kill(process) -> None:
-        if process.poll() is None:
-            process.kill()
+    def session_file(self, home: Path, session: str) -> Path:
+        return home / 'sessions' / f'{session}.jsonl'
 
     def _model_env(self, profile: Path) -> dict:
         """The variables of `<profile>/mote.env` for mote. With a Bedrock key and no Anthropic key, mote calls the relay
@@ -596,56 +414,3 @@ class MoteRuntime:
                     relay = self.relays[(key, region)] = Relay(key, region)
             values.update(ANTHROPIC_BASE_URL=relay.url, ANTHROPIC_API_KEY=relay.token)
         return values
-
-    def _send(self, process, message: dict) -> bool:
-        with self.lock:
-            try:
-                process.stdin.write(json.dumps(message) + '\n')
-                process.stdin.flush()
-                return True
-            except (OSError, ValueError):
-                return False
-
-    def _stop_process(self, process, stopped: bool) -> bool:
-        if not stopped:
-            self._send(process, {'type': 'stop'})
-        return True
-
-    def _stop(self, chat: str) -> None:
-        """Stop the running turn of a chat: Coconut cancelled it."""
-        with self.lock:
-            process = self.running.get(chat)
-        if process is not None:
-            self._send(process, {'type': 'stop'})
-
-    def _report(self, turn_id: str, kind: str, **fields) -> bool:
-        """Report an event of a turn to the bridge. False when the turn no longer runs there."""
-        try:
-            return bool(self.bridge.event(dict(fields, turn_id=turn_id, kind=kind)).get('ok'))
-        except Exception:
-            LOG.exception('The bridge did not take a %s of a turn of mote.', kind)
-            return False
-
-    def _sessions(self, home: Path) -> dict:
-        try:
-            value = json.loads(_read(home / SESSIONS) or '{}')
-        except ValueError:
-            value = {}
-        return value if isinstance(value, dict) else {}
-
-    def _save_session(self, home: Path, chat: str, entry: dict) -> None:
-        with self.lock:
-            sessions = self._sessions(home)
-            sessions[chat] = entry
-            _write(home / SESSIONS, json.dumps(sessions, indent=1) + '\n')
-
-    def _bin(self) -> Path:
-        """The folder of the command `coconut` (mote_tool.py), which mote finds on its PATH."""
-        folder = self.folder / 'bin'
-        script = folder / 'coconut'
-        tool = Path(__file__).with_name('mote_tool.py')
-        text = f'#!/bin/sh\nexec {shlex.quote(sys.executable)} {shlex.quote(str(tool))} "$@"\n'
-        if _read(script) != text:
-            _write(script, text)
-            script.chmod(0o755)
-        return folder

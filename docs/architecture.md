@@ -609,7 +609,7 @@ to compare the two. The setting `agent_runtime` of `coconut_settings` ("run Gumr
 agent's profile folder, and removing that file moves it back (`mote_runtime.py`).
 
 - A chat turn of such an agent goes to the bridge under the home `<profile>/mote` instead of the Hermes home, so the
-  gateway never takes it (`_run_in_gateway`). A thread of the service polls the bridge for that home in-process, runs
+  gateway never takes it (`_run_in_gateway`). A thread of the service (`runner.py`) polls the bridge for that home, runs
   each turn in `mote --json` with one mote session for each chat, and reports mote's state as bridge events: a tool call
   as `tool`, each message as `send`, and the end as `done`. A stop of Coconut stops mote. The phone sees no difference.
 - mote calls the Coconut tools with the shell command `coconut` (`mote_tool.py`), which posts to `/v1/gateway/tools`

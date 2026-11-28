@@ -809,7 +809,7 @@ class GatewayChat:
             records += self._notices_record()
         elif runtime == 'mote':
             # A check of a card and a follow-up on one have no own text, and their mote session keeps the SOUL.md of
-            # its start, so they get the note when it is due (MoteRuntime._note_due). On Hermes they get no record.
+            # its start, so they get the note when it is due (Runner._note_due, runner.py). On Hermes they get no record.
             records = self._instructions_record(bot, '', runtime)
         # The attached images of the turn go to Hermes as images, so the model sees a pasted screenshot.
         if images is None:

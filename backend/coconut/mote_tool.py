@@ -5,13 +5,13 @@
     coconut <tool> '<json>'       call it with its fields as one JSON object; the answer is JSON
     coconut <tool> -              the same, with the JSON on stdin
 
-The command acts for the Coconut turn that runs it. mote_runtime gives mote the ID of the turn (COCONUT_TURN) and the
+The command acts for the Coconut turn that runs it. The runner (runner.py) gives the harness the ID of the turn (COCONUT_TURN) and the
 file with the address and the token of the bridge (COCONUT_BRIDGE). The service acts for the task of that turn
 (gateway_chat.gateway_tool), as for a tool of the `coconut` toolset of Hermes. The tools and their schemas are those of
 that toolset (hermes_plugin/coconut/tools.py), without coconut_workspace, which needs Hermes.
 
 A card of `coconut ask` and a recorded wait end the turn. The answer says so, and the command writes the file
-COCONUT_PAUSE, so mote_runtime stops the turn.
+COCONUT_PAUSE, so the runner (runner.py) stops the turn.
 """
 from __future__ import annotations
 
