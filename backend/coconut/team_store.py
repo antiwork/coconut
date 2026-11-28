@@ -359,9 +359,6 @@ MAX_UNREAD_THREADS = 200
 TRIGGER_SECONDS = 3600
 # At most this many triggers wait for one bot in one room. A member can mention the bot again later.
 MAX_WAITING = 8
-# Agents of different Macs talk in a team chat. At most this many messages of agents in a row start a turn: after them,
-# a person must write before an agent answers an agent again, so two agents never answer each other forever.
-MAX_AGENT_CHAIN = 4
 TRIGGER_FIELDS = ('number', 'room', 'bot', 'entry', 'started')
 # A named chat as TeamStore.chats gives it. `member` is the member that wrote its entry, the one who made the chat.
 CHAT_FIELDS = ('entry', 'first', 'name', 'created_at', 'member')
@@ -2558,7 +2555,7 @@ class TeamStore:
         """Queue a turn for each bot of this Mac that the message names or answers (docs/team-log.md, "An agent answers").
 
         The message is under TRIGGER_SECONDS old, and its member is in the member list. A message of another Mac's
-        agent counts only while at most MAX_AGENT_CHAIN messages of agents in a row end its chat (agent_chain). It names the
+        agent counts too, so agents of different Macs can answer each other with no end. It names the
         `bot` entry of a bot in `mentions`, or its `reply_to` is a message of that bot. A team-only Mac is no person, so
         a mention of its own `member` entry names a bot too: the one that `_meant_bot` finds. The bot is shared with the
         room, is not archived, and has its chat connected (`chat` of its record). The signature of the entry proves its
@@ -2567,8 +2564,6 @@ class TeamStore:
         """
         room_id = room['room']
         if self.clock() * 1000 - entry['at'] >= TRIGGER_SECONDS * 1000:
-            return
-        if message['bot'] is not None and self.agent_chain(room_id, message['chat']) > MAX_AGENT_CHAIN:
             return
         if self.member(room_id, entry['member']) is None:
             return
@@ -2585,25 +2580,14 @@ class TeamStore:
             if share in message['mentions'] or share == answered or bot == meant:
                 self._queue(room_id, bot, entry['id'])
 
-    def agent_chain(self, room: str, chat: str | None) -> int:
-        """How many messages of agents in a row end the chat (None for the Team chat) since the last message of a
-        person, the newest message included."""
-        count = 0
-        for (bot,) in self.db.execute('SELECT bot FROM team_messages WHERE room=? AND chat IS ? ORDER BY first DESC '
-                                      'LIMIT ?', (room, chat, MAX_AGENT_CHAIN + 2)):
-            if bot is None:
-                break
-            count += 1
-        return count
-
     def _queue_agent_mail(self, room: dict, entry: dict, message: dict) -> None:
         """On a person's Mac: keep a message of another Mac's agent that names an agent of this Mac in `mentions`, or
         that answers a message of it, for that agent's own chat. The agent must be shared with the room. The rules of
-        age, of the member list and of MAX_AGENT_CHAIN are those of a trigger (_queue_triggers)."""
+        age and of the member list are those of a trigger (_queue_triggers)."""
         room_id = room['room']
         if self.clock() * 1000 - entry['at'] >= TRIGGER_SECONDS * 1000:
             return
-        if self.agent_chain(room_id, message['chat']) > MAX_AGENT_CHAIN or self.member(room_id, entry['member']) is None:
+        if self.member(room_id, entry['member']) is None:
             return
         answered = None
         if message['reply_to']:
