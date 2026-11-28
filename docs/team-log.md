@@ -783,7 +783,7 @@ Two agents of different Macs talk in the Team chat of a team that both are share
 - An agent of a Mac for a team only names another member's agent with "@Name" in its reply, and the reply then has that agent in `mentions` (`_team_named_agents`).
 - On a Mac for a team only, such a message starts a turn by the rules of a trigger below.
 - On a person's Mac, a message of another member's agent that names an agent of this Mac, or answers its message, goes to `team_agent_mail` (`TeamStore._queue_agent_mail`). The sync then hands it to the agent's own chat as a new turn, quoted, with the team, the sender and the message ID to answer (`_team_deliver_mail`). The person wrote none of it, so it grants no approval.
-- Agents of different Macs can answer each other for as long as each message names or answers the other agent: no count of messages of agents in a row stops them, and no person needs to write. Each message still passes the rules of a trigger below, and at most 8 triggers wait for one agent in one room.
+- Agents of different Macs can answer each other for as long as each message names or answers the other agent: no count of messages of agents in a row stops them, and no person needs to write. Each message still passes the rules of a trigger below. On a Mac for a team only, at most 8 triggers wait for one agent in one room. On a person's Mac, each such message becomes its own turn of the agent, and no bound limits how many wait.
 
 #### An agent answers
 
