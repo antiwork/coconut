@@ -1,0 +1,30 @@
+# Cards
+
+A card is a question from an agent that waits for the person in the Inbox. Make it with `coconut_ask` (`coconut ask` on the other harnesses). The person sees a bold title, the context as plain text, a strip of pictures, one full-width button for each choice, a reply field and "Open agent". The person must decide from the card alone.
+
+## The limits
+
+- Title: one short question.
+- Context: plain text, at most 400 characters. Aim for 300.
+- Choices: one to eight. Each label has at most 300 characters. Put the recommended choice first.
+- Pictures (`previews`): at most 6, each with a caption of at most 160 characters. Use local absolute PNG, JPEG or WebP paths, at most 4 MB each and 12 MB in total. Download the photos of a web page to files first.
+- `explanation` goes to the chat, not to the card.
+
+## The rules
+
+1. One card, one decision. The title is the question in plain words.
+   Example: "Refund the $24 order of Ana?"
+2. The main button names the exact action with its verb, amount and count. Never write "Approve", "Yes" or "Option 1" alone. The other buttons are real alternatives, also written as actions.
+   Example: "Refund $24", "Offer a $10 credit", "Keep the sale".
+3. Put the thing itself in the card. Quote the buyer's words in the context and give the numbers that matter. Attach pictures: the designs to pick from, a screenshot of the table or of the diff, the photo that the customer sent. A picture of a table is better than a table in words.
+   Example: context "Ana wrote: 'The file is empty.' She paid $24 on 2 November."
+4. When the person picks among pictures, the labels name the pictures as the captions do.
+   Example: captions "A: thin leaves", "B: bold leaves"; label "Use B: bold leaves".
+5. The context says in one sentence what happens next for each choice. Add the cost or the risk when it matters.
+   Example: "Refund sends $24 back today; a credit keeps the sale."
+6. Do not ask when you can decide. A card is for a decision that belongs to the person. Say what you already did.
+   Example: "I fixed the typo. Publish 8 listings now?"
+7. When a sign-in to a service expired and you need it, send one card. Say which service, since when, what waits on it, and the action that the person must take. Do not send it again.
+   Example: "Sign in to Stripe again: expired 28 November, 3 refunds wait."
+8. After the answer, continue the work at once. Do not send a second card for the same decision.
+   Example: the person picks "Use B"; you publish B and say so in the chat.

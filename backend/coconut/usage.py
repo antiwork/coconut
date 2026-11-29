@@ -4,11 +4,17 @@ Hermes records the turns, the model calls and the tool calls as messages with a 
 cost only as a total of each session, per model. So a day gets the share of a session's tokens and cost that equals its
 share of the model calls of that session. A turn of a chat (a message of the person up to the next one) gets its share
 in the same way (`chat_turns`). Coconut keeps no copy: each read comes from `state.db`, opened read-only.
+
+A turn that a runner runs on another harness (runner.py) is not in `state.db`. At its end the runner writes one row of
+TURN_USAGE with what the harness reported: the tokens, the model, and the cost when the harness gives one (an estimate).
+The reports add these rows to the sessions of Hermes. A turn is in one of the two places, never in both.
 """
 from __future__ import annotations
 
 from contextlib import closing
 from datetime import date, datetime, timedelta
+import json
+import logging
 from pathlib import Path
 import sqlite3
 import threading
@@ -28,6 +34,19 @@ TOKEN_FIELDS = ('input_tokens', 'output_tokens', 'cache_read_tokens', 'cache_wri
 # The turns of a chat that a report lists, the newest last.
 TURNS = 80
 COUNT_FIELDS = ('turns', 'model_calls', 'tool_calls', 'working_seconds')
+# One row for each turn of the bridge that a runner ran. A NULL cost is a cost that the harness did not give. `totals`
+# holds the totals of the harness session (`session`) after the turn, for a harness that reports those
+# (record_turn_usage).
+TURN_USAGE = '''
+CREATE TABLE IF NOT EXISTS turn_usage (turn_id TEXT PRIMARY KEY, bot_id TEXT NOT NULL, chat_id TEXT NOT NULL,
+    harness TEXT NOT NULL, model TEXT NOT NULL, provider TEXT NOT NULL, input_tokens INTEGER NOT NULL,
+    output_tokens INTEGER NOT NULL, cache_read_tokens INTEGER NOT NULL, cache_write_tokens INTEGER NOT NULL,
+    reasoning_tokens INTEGER NOT NULL, cost_usd REAL, started_at REAL NOT NULL, ended_at REAL NOT NULL, session TEXT,
+    totals TEXT);
+CREATE INDEX IF NOT EXISTS turn_usage_bot ON turn_usage (bot_id, started_at);
+CREATE INDEX IF NOT EXISTS turn_usage_session ON turn_usage (harness, session) WHERE totals IS NOT NULL;
+'''
+LOG = logging.getLogger(__name__)
 
 
 def _columns(db, table):
@@ -126,21 +145,15 @@ def session_chats(db):
     return chats
 
 
-def read_usage(path, days=DEFAULT_DAYS, now=None, chat_id=None):
-    """The usage of one profile for the last `days` days in the time of the Mac, the oldest day first. With `chat_id`,
-    only the sessions of that chat count, and the report has the totals of the chat since its start in `total`."""
-    now = time.time() if now is None else now
-    today = _day(now)
-    window = [today - timedelta(days=offset) for offset in range(days - 1, -1, -1)]
-    result = {day: _empty_day(day) for day in window}
-    models, cost_known, cost_exact = {}, False, True
-    rows_by = {}
+def _read_store(path, result, chat_id):
+    """The sessions of the Hermes store at `path`, of the chats `chat_id` when it is given, and the counts of each day
+    in `result`. None without a store or without the times of its messages."""
     path = Path(path)
     if not path.is_file() or path.stat().st_size == 0:
-        return _report(result, models, False, False)
+        return None
     with closing(sqlite3.connect(path.resolve().as_uri() + '?mode=ro', uri=True, timeout=5)) as db:
         if 'timestamp' not in _columns(db, 'messages'):
-            return _report(result, models, False, False)
+            return None
         usage, started = _session_usage(db)
         chat = chat_sessions(db, chat_id) if chat_id is not None else None
         if chat is not None:
@@ -178,6 +191,39 @@ def read_usage(path, days=DEFAULT_DAYS, now=None, chat_id=None):
                 if role in ('assistant', 'tool') and previous is not None and 0 < timestamp - previous <= WORK_GAP_SECONDS:
                     entry['working_seconds'] += timestamp - previous
             previous = timestamp
+    return usage, started, owners, calls, chat, spans, begun
+
+
+def read_usage(path, days=DEFAULT_DAYS, now=None, chat_id=None, runs=()):
+    """The usage of one profile for the last `days` days in the time of the Mac, the oldest day first. With `chat_id`,
+    only the sessions of that chat count, and the report has the totals of the chat since its start in `total`. `runs`
+    are the rows of turn_usage of the same chats (runs_of). A store that cannot be read raises, unless there are runs."""
+    now = time.time() if now is None else now
+    today = _day(now)
+    window = [today - timedelta(days=offset) for offset in range(days - 1, -1, -1)]
+    result = {day: _empty_day(day) for day in window}
+    models, cost_known, cost_exact = {}, False, True
+    rows_by = {}
+    try:
+        store = _read_store(path, result, chat_id)
+    except (OSError, sqlite3.Error, ValueError):
+        if not runs:
+            raise
+        store, result = None, {day: _empty_day(day) for day in window}
+    if store is None and not runs:
+        return _report(result, models, False, False)
+    usage, started, owners, calls, chat, spans, begun = store or ({}, {}, {}, {}, None, {}, {})
+    # A turn that a runner ran counts as a session of its own with one model call on the day that it started.
+    for run in runs:
+        key, day = 'run ' + run['turn_id'], _day(run['started_at'])
+        usage[key] = [_usage_row(run['model'], run['provider'], dict(run, estimated_cost_usd=run['cost_usd']))]
+        calls[key], owners[key] = {day: 1}, run['chat_id']
+        if chat_id is not None:
+            spans[key] = [dict(started_at=run['started_at'], ended_at=run['ended_at'], calls=1)]
+        if day in result:
+            result[day]['turns'] += 1
+            result[day]['model_calls'] += 1
+            result[day]['working_seconds'] += max(0, run['ended_at'] - run['started_at'])
     for session_id, rows in usage.items():
         per_day = calls.get(session_id)
         if not per_day:
@@ -207,7 +253,7 @@ def read_usage(path, days=DEFAULT_DAYS, now=None, chat_id=None):
                     model[field] += row[field] * share
                 model['cost_usd'] += row['cost_usd'] * share
     report = _report(result, models, cost_known, cost_known and cost_exact)
-    if chat is not None:
+    if chat_id is not None:
         report['total'] = _total(usage)
         report['turns'] = _chat_turns(spans, usage, begun)
     report['rows'] = [dict(chat=key[0], model=key[1], day=key[2], cost_usd=round(value['cost_usd'], 4),
@@ -290,8 +336,77 @@ def _report(result, models, cost_known, cost_exact):
                 cost_known=cost_known, cost_estimated=cost_known and not cost_exact)
 
 
+def runs_of(db, bot_id, chat_id=None, since=0.0) -> list[dict]:
+    """The rows of turn_usage of an agent, or of one chat of it, that started at `since` or later."""
+    query, values = 'SELECT * FROM turn_usage WHERE bot_id=? AND started_at>=?', (bot_id, since)
+    if chat_id is not None:
+        query, values = query + ' AND chat_id=?', values + (chat_id,)
+    cursor = db.execute(query, values)
+    names = [column[0] for column in cursor.description]
+    return [dict(zip(names, row)) for row in cursor]
+
+
+def _numbers(values: dict) -> dict:
+    """The tokens and the cost of a usage event of a runner (runner.py), with the same numbers for each model."""
+    return dict({field: int(values.get(field) or 0) for field in TOKEN_FIELDS}, cost_usd=values.get('cost_usd'),
+                models={name: _numbers(model) for name, model in (values.get('models') or {}).items()})
+
+
+def _less(now: dict, before: dict) -> dict:
+    """What a turn added to the totals of its session: `now` less `before`, never below zero."""
+    cost, earlier = now['cost_usd'], before.get('cost_usd')
+    return dict({field: max(0, now[field] - int(before.get(field) or 0)) for field in TOKEN_FIELDS},
+                cost_usd=None if cost is None else max(0.0, cost - (earlier or 0)),
+                models={name: _less(model, (before.get('models') or {}).get(name) or {})
+                        for name, model in now['models'].items()})
+
+
 class Usage:
     """`GET /v1/usage`: the usage of each agent of this Mac, and of each person of its teams."""
+
+    def record_turn_usage(self, turn_id: str, chat_id: str, harness: str, spent: dict, started_at: float) -> None:
+        """Keep the usage of one turn that a runner ran (runner.py), once for each turn of the bridge. A turn without
+        tokens and without a cost writes nothing. A fault here never stops a turn.
+
+        With `total`, the harness reported the totals of its session `session`, not of the turn. The row then keeps
+        those totals, and its numbers are the change since the last row of that session. A session that Coconut started
+        has no earlier usage. A resumed session without such a row began before Coconut kept its usage, so what its turn
+        added is unknown: the row keeps the totals as the base of the next turn and counts no tokens and no cost. A
+        total below the last one (a session that lost its totals) counts zero and becomes the new base. The model of the
+        turn is the model that added the most cost, then the most tokens, in the turn."""
+        now = _numbers(spent)
+        if not any(now[field] for field in TOKEN_FIELDS) and now['cost_usd'] is None:
+            return
+        from .gateway_chat import WORK_CHAT
+        try:
+            with self.transaction():
+                # The chat of a work session is `<bot>:work:<session>` (gateway_chat.work_chat).
+                chat = self._get('bots', chat_id.split(WORK_CHAT)[0])
+                part, totals = now, None
+                if spent.get('total'):
+                    totals = json.dumps(now)
+                    # The base is the highest stored totals, not the newest row: the counters of a session only grow,
+                    # and a turn can commit after a later turn. A turn below a stored total so counts zero.
+                    stored = [json.loads(row[0]) for row in self.db.execute(
+                        'SELECT totals FROM turn_usage WHERE harness=? AND session=? AND totals IS NOT NULL',
+                        (harness, spent.get('session')))]
+                    before = (max(stored, key=lambda totals: sum(totals[field] for field in TOKEN_FIELDS)) if stored
+                              else None if spent.get('resumed') else {})
+                    part = _numbers({}) if before is None else _less(now, before)
+                added = {name: model for name, model in part['models'].items()
+                         if model['cost_usd'] or any(model[field] for field in TOKEN_FIELDS)}
+                model = max(added, default=spent.get('model') or '', key=lambda name: (
+                    added[name]['cost_usd'] or 0, sum(added[name][field] for field in TOKEN_FIELDS)))
+                self.db.execute(
+                    'INSERT OR IGNORE INTO turn_usage (turn_id, bot_id, chat_id, harness, model, provider, '
+                    + ', '.join(TOKEN_FIELDS) + ', cost_usd, started_at, ended_at, session, totals) VALUES ('
+                    + ','.join('?' * 16) + ')',
+                    (turn_id, chat.get('chat_of') or chat['id'], chat_id, harness, str(model),
+                     str(spent.get('provider') or ''), *[part[field] for field in TOKEN_FIELDS],
+                     None if part['cost_usd'] is None else float(part['cost_usd']), started_at, time.time(),
+                     spent.get('session'), totals))
+        except Exception:
+            LOG.exception('The usage of a %s turn was not kept.', harness)
 
     def usage(self, days=DEFAULT_DAYS, now=None) -> dict:
         """The report of the agents (usage_report), and `teams`: the people of each team of this Mac with their days,
@@ -314,7 +429,9 @@ class Usage:
             with self._read_view() as view, view._read_transaction():
                 # A project has the usage of its chats.
                 every = [bot for bot in view._all('bots') if not bot.get('_deleted')]
-                bots = [dict(id=bot['id'], chats=[bot['id']] + [chat['id'] for chat in every if chat.get('chat_of') == bot['id']])
+                # The turns that a runner ran (turn_usage), from a day before the window, as a day is local time.
+                bots = [dict(id=bot['id'], chats=[bot['id']] + [chat['id'] for chat in every if chat.get('chat_of') == bot['id']],
+                             runs=runs_of(view.db, bot['id'], since=current - (days + 1) * 86400))
                         for bot in every if not bot.get('chat_of')]
             homes = {}
             for bot in bots:
@@ -331,7 +448,8 @@ class Usage:
                 # alone on a profile of an earlier release also counts the sessions of its routines.
                 shared = len(homes[bot['home']]) > 1
                 try:
-                    report = read_usage(bot['home'] / 'state.db', days, current, chat_id=bot['chats'] if shared else None)
+                    report = read_usage(bot['home'] / 'state.db', days, current, chat_id=bot['chats'] if shared else None,
+                                        runs=bot['runs'])
                 except (OSError, sqlite3.Error, ValueError):
                     # A store that Hermes rewrites now shows no usage.
                     continue
@@ -351,8 +469,9 @@ class Usage:
         with self._read_view() as view, view._read_transaction():
             bot = view._get('bots', bot_id)
             agent = view._get('bots', bot['chat_of']) if bot.get('chat_of') else bot
+            runs = runs_of(view.db, agent['id'], bot_id)
         try:
-            report = read_usage(self.profiles.home(agent) / 'state.db', days, current, chat_id=bot_id)
+            report = read_usage(self.profiles.home(agent) / 'state.db', days, current, chat_id=bot_id, runs=runs)
         except (OSError, sqlite3.Error, ValueError, ProfileError):
             report = _report({}, {}, False, False)
             report['total'] = _total({})

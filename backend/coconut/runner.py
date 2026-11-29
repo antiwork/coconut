@@ -16,10 +16,13 @@ The runner keeps these rules the same for each harness:
   act for the turn. A card or a recorded wait writes the file COCONUT_PAUSE, and the runner then stops the turn.
 - A stop of the chat from the bridge stops the turn. At the end of the turn the process gets the end of its input, and
   the runner kills a process that still runs STOP_SECONDS later.
+- At the end of a turn the runner keeps the tokens, the model and the cost that the harness reported, as one row of
+  usage (usage.record_turn_usage), so the Spend screen shows the turns of each harness.
 
 A harness fills the hooks of Runner: its command line and environment, the input that starts a turn and the way to stop
-it, the events of one line of its output, how a process that ends without a last event ended, the file of a session, and
-what to remove at the end of a turn. The module of the harness (runtimes.MODULES) prepares its home.
+it, the events of one line of its output, how a process that ends without a last event ended, the file of a session, the
+model of a turn that its output does not name, and what to remove at the end of a turn. The module of the harness
+(runtimes.MODULES) prepares its home.
 """
 from __future__ import annotations
 
@@ -154,6 +157,11 @@ class Runner:
     def finish(self, turn: dict) -> None:
         """Remove what the harness made for one turn, at the end of the turn. By default nothing."""
 
+    def usage_source(self, home: Path, session: str | None) -> dict:
+        """The model and the provider of a turn, from the files of the harness, where its output does not name them.
+        By default none."""
+        return {}
+
     def workdir(self, home: Path, folder: str | None) -> str:
         """The working folder of the process: the home, for a harness that names the folder of the turn in its text
         (folder_text). Else the folder of the turn, or the home folder of the person."""
@@ -180,6 +188,9 @@ class Runner:
         - ('session', id): the session of the chat.
         - ('tool', call, tool, args): a tool call, as a tool of Hermes that turn_phase.tool_phase knows.
         - ('send', key, text): a complete message.
+        - ('usage', fields): what the turn used, as fields of usage.TOKEN_FIELDS, `cost_usd`, `model`, `provider`,
+          `models` (the same numbers for each model) and `total` (true when the numbers are the totals of the harness
+          session, not of the turn: usage.record_turn_usage). A later value of a field replaces the earlier one.
         - ('step', outcome): the end of a step of the turn. The runner then checks the pause file. The outcome success,
           cancelled or failed ends the turn, and None continues it.
 
@@ -241,7 +252,7 @@ class Runner:
                 threading.Thread(target=self._run, args=(home, turn), daemon=True, name=f'{self.name} turn').start()
 
     def _run(self, home: Path, turn: dict) -> None:
-        turn_id = str(turn['id'])
+        turn_id, started = str(turn['id']), time.time()
         try:
             outcome, detail = self._turn(home, turn)
         except Exception:
@@ -250,6 +261,14 @@ class Runner:
         # The phone shows the detail of a turn that did not succeed (gateway_bridge.TurnEvents).
         self._report(turn_id, 'done', outcome=outcome, **({'detail': detail} if detail and outcome != 'success' else {}))
         self.finish(turn)
+        spent = turn.get('_usage')
+        if spent:
+            # After `done`, so the phone never waits for the usage.
+            try:
+                spent = {**self.usage_source(home, spent.get('session')), **spent}
+            except Exception:
+                LOG.exception('%s did not name the model of a turn.', self.name)
+            self.service.record_turn_usage(turn_id, str(turn['chat_id']), self.name, spent, started)
         with self.lock:
             self.active.pop(turn_id, None)
             self.starting.pop(turn_id, None)
@@ -357,6 +376,8 @@ class Runner:
         if self.close_input:
             self._close(process)
         calls, said, outcome, paused, stopped, ended = set(), set(), 'failed', False, False, False
+        # The usage events of the turn (events), which _run keeps.
+        spent = turn.setdefault('_usage', {})
         # What the harness reports in grey. The error that ends a turn comes after the end of the turn.
         notes = collections.deque(maxlen=4)
         try:
@@ -365,6 +386,8 @@ class Runner:
                     kind = event[0]
                     if kind == 'note':
                         notes.append(event[1])
+                    elif kind == 'usage':
+                        spent.update(event[1])
                     elif ended:
                         break
                     elif kind == 'session':
@@ -400,6 +423,11 @@ class Runner:
                 process.kill()
                 process.wait()
             pause.unlink(missing_ok=True)
+        if ended:
+            spent.update(session=entry.get('session'), resumed=bool(session))
+        else:
+            # A turn that the harness did not end has no usage that Coconut can trust.
+            spent.clear()
         # A harness that a stop ends without a last event, such as Codex, says how the turn ended.
         end = self.exit_outcome(process)
         if end and not ended:

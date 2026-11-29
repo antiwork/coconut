@@ -150,7 +150,7 @@ from .service_restart import ServiceRestart
 from .workspace_recovery import WorkspaceRecovery
 from .worktree_retirement import WorktreeRetirement
 from .session_maintenance import SessionMaintenance
-from .usage import Usage
+from .usage import TURN_USAGE, Usage
 from .database_maintenance import DatabaseMaintenance
 from .tracked_work import TrackedWork
 from .work_recovery import WorkRecovery
@@ -230,6 +230,7 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, NativeKanban, Stat
             self.db.execute(f'CREATE TABLE IF NOT EXISTS {table} (id TEXT PRIMARY KEY, data TEXT NOT NULL)')
         self.db.executescript(TASK_CHANGES_SCHEMA)
         self.db.executescript(DOCUMENTS_SCHEMA)
+        self.db.executescript(TURN_USAGE)
         self.db.executescript(TEAM_SCHEMA)
         # The committed task states that the writer and the read views share. See task_cache.py.
         self._task_states = TaskStates()

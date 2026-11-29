@@ -36,6 +36,7 @@ import uuid
 
 from .runner import FOLDER_TEXT, Runner, turn_images
 from .runtimes import SKILL, SKILL_TEMPLATE, agent_env, env_file, find_command, harness_texts, make_home
+from .usage import TOKEN_FIELDS
 
 LABEL = 'Claude Code'
 ABOUT = "Anthropic's coding agent, with the Claude login of this Mac."
@@ -60,6 +61,9 @@ TOOLS = {'Bash': ('terminal', 'command', 'command'), 'Read': ('read_file', 'path
          'WebSearch': ('web_search', 'query', 'query'), 'WebFetch': ('web_extract', 'url', 'url'),
          'Task': ('delegate_task', 'goal', 'description'), 'Agent': ('delegate_task', 'goal', 'description'),
          'Skill': ('skill_view', 'name', 'skill')}
+# The fields of modelUsage in the result line, in the order of usage.TOKEN_FIELDS.
+MODEL_USAGE = ('inputTokens', 'outputTokens', 'cacheReadInputTokens', 'cacheCreationInputTokens', 'thinkingTokens')
+TOTALS_VERSION = (2, 1, 277)
 
 
 def command() -> str | None:
@@ -116,6 +120,9 @@ class ClaudeRuntime(Runner):
         kind = event.get('type')
         if kind == 'system' and event.get('subtype') == 'init' and isinstance(event.get('session_id'), str):
             yield 'session', event['session_id']
+            # From 2.1.277 a resumed session restores its totals, and the result line reports those.
+            version = tuple(int(part) for part in re.findall(r'\d+', str(event.get('claude_code_version') or ''))[:3])
+            yield 'usage', {'total': version >= TOTALS_VERSION}
             return
         if kind == 'user':
             yield 'step', None
@@ -140,6 +147,17 @@ class ClaudeRuntime(Runner):
             yield 'step', None
             return
         if kind == 'result':
+            # The tokens and the cost of each model. Claude Code computes the cost from list prices.
+            models = {str(value.get('canonicalModel') or name): value for name, value in
+                      (event.get('modelUsage') or {}).items() if isinstance(value, dict)}
+            if models:
+                provider = str(next(iter(models.values())).get('provider') or 'firstParty')
+                yield 'usage', dict(
+                    provider={'firstParty': 'anthropic'}.get(provider, provider), cost_usd=event.get('total_cost_usd'),
+                    models={name: dict(zip(TOKEN_FIELDS, (value.get(key) for key in MODEL_USAGE)),
+                                       cost_usd=value.get('costUSD')) for name, value in models.items()},
+                    **{field: sum(int(value.get(key) or 0) for value in models.values())
+                       for field, key in zip(TOKEN_FIELDS, MODEL_USAGE)})
             if event.get('subtype') == 'success' and not event.get('is_error'):
                 yield 'step', 'success'
             elif str(event.get('terminal_reason') or '').startswith('aborted'):

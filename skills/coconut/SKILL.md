@@ -24,6 +24,7 @@ Coconut is an iPhone app and a Mac service. The service runs on this Mac and run
 | Each `coconut` command and its output | `references/cli.md` |
 | A routine, a cron job, a script gate (`wakeAgent`), a check that should cost fewer tokens, waiting for delegated work | `references/routines.md` |
 | A page of the Library, a report page, the notes of a save of `coconut_save_document` | `references/pages.md` |
+| A card for the person (`coconut_ask`): the title, the buttons, the context, the pictures | `references/cards.md` |
 | A note from the person (a voice note, a quote, a link for later, "note ..."): where to save it, sort it and find it | `references/notes.md` |
 | Per-agent queues, parallel work limits, the kanban board, Coconut task data | `references/work-queues.md` |
 | Change the Coconut app or service code: worktree, check by hand, push to `main`, which build each device runs | `references/app-changes.md` |

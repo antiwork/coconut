@@ -42,6 +42,7 @@ import tempfile
 
 from .runner import FOLDER_TEXT, Runner, turn_images
 from .runtimes import SKILL, SKILL_TEMPLATE, agent_env, env_file, find_command, harness_texts, make_home
+from .usage import TOKEN_FIELDS
 
 LABEL = 'Codex'
 ABOUT = "OpenAI's coding agent, with the ChatGPT login of this Mac."
@@ -62,6 +63,10 @@ SKILL_DEPTH = 6
 SKILL_FOLDERS = 2000
 # The bytes above the size of AGENTS.md that Codex may read of the instructions of the project.
 DOC_MARGIN = 32768
+# The fields of the usage of turn.completed, in the order of usage.TOKEN_FIELDS, and the bytes of a rollout that
+# usage_source reads.
+USAGE = ('input_tokens', 'output_tokens', 'cached_input_tokens', 'cache_write_input_tokens', 'reasoning_output_tokens')
+ROLLOUT_HEAD = 1 << 20
 
 
 def command() -> str | None:
@@ -224,6 +229,11 @@ class CodexRuntime(Runner):
             if kind == 'item.completed':
                 yield 'step', None
         elif kind == 'turn.completed':
+            # The totals of the session (a resume restores them), with tokens and no cost. The input tokens include the
+            # cache reads and the cache writes.
+            used = {field: int((event.get('usage') or {}).get(key) or 0) for field, key in zip(TOKEN_FIELDS, USAGE)}
+            used['input_tokens'] = max(0, used['input_tokens'] - used['cache_read_tokens'] - used['cache_write_tokens'])
+            yield 'usage', dict(used, total=True)
             yield 'step', 'success'
         elif kind == 'turn.failed':
             error = event.get('error') if isinstance(event.get('error'), dict) else {}
@@ -231,6 +241,23 @@ class CodexRuntime(Runner):
             yield 'step', 'failed'
         elif kind == 'error' and str(event.get('message') or '').strip():
             yield 'note', ' '.join(str(event['message']).split())
+
+    def usage_source(self, home: Path, session: str | None) -> dict:
+        """The output of `codex exec --json` names no model. The rollout of the session names the provider in its first
+        line and the model in the turn_context line of its first turn, in its first ROLLOUT_HEAD bytes."""
+        found = {}
+        with open(self.session_file(home, session), 'rb') as handle:
+            for line in handle.read(ROLLOUT_HEAD).decode(errors='replace').splitlines():
+                if '"session_meta"' in line[:200] or '"turn_context"' in line[:200]:
+                    try:
+                        payload = json.loads(line).get('payload') or {}
+                    except (ValueError, AttributeError):
+                        continue
+                    found.update({key: str(payload[name]) for key, name in (('provider', 'model_provider'),
+                                                                            ('model', 'model')) if payload.get(name)})
+                    if 'model' in found:
+                        break
+        return found
 
     def session_file(self, home: Path, session: str) -> Path:
         """The rollout of a session: CODEX_HOME/sessions/<year>/<month>/<day>/rollout-<time>-<session>.jsonl, in the

@@ -45,6 +45,7 @@ import subprocess
 from .bedrock_relay import KEY as BEDROCK_KEY
 from .runner import Runner, read_file, turn_images, write_file
 from .runtimes import SKILL, SKILL_TEMPLATE, base_env, current, find_command, harness_texts, hint, key_env, memory_text
+from .usage import TOKEN_FIELDS
 
 
 LABEL = 'mote'
@@ -68,6 +69,8 @@ KINDS = {'execute': ('terminal', 'command'), 'delete': ('terminal', 'command'), 
          'read': ('read_file', 'path'), 'edit': ('patch', 'path'), 'search': ('search_files', 'pattern'),
          'fetch': ('web_extract', 'url')}
 SKILL_TEXT = SKILL_TEMPLATE.format(label=LABEL)
+# The counters of mote's usage (mote/providers), in the order of usage.TOKEN_FIELDS.
+USAGE = ('in', 'out', 'read', 'write')
 
 
 def command() -> str | None:
@@ -195,7 +198,7 @@ class MoteRuntime(Runner):
     def command_line(self, home: Path, session: str | None, folder: str | None, turn: dict) -> tuple[list[str], dict]:
         # mote works in the folder of the turn (Runner.workdir).
         env = base_env()
-        env.update(self._model_env())
+        env.update(self._model_env(turn))
         env['MOTE_HOME'] = str(home)
         return [command() or 'mote', '--json'] + (['--session', session] if session else []), env
 
@@ -223,6 +226,8 @@ class MoteRuntime(Runner):
             return
         if event.get('type') == 'session' and isinstance(event.get('id'), str):
             yield 'session', event['id']
+            if isinstance(event.get('model'), str):
+                yield 'usage', {'model': event['model']}
             return
         if event.get('type') != 'state' or not isinstance(event.get('patch'), dict):
             return
@@ -236,6 +241,13 @@ class MoteRuntime(Runner):
         for key, message in sorted(messages, key=lambda item: item[1].get('at') or 0):
             yield 'send', key, str(message['text'])
         outcome = None
+        if 'usage' in patch:
+            # `usage` in the state is what this process used (agent.turn): the one turn, with its compaction and its
+            # look back, with tokens and no cost. A patch holds only the counters that changed, and the first patch of
+            # a process holds those of the turn before. The runner keeps each field as its latest value, so at the idle
+            # state it has the complete usage of the turn.
+            used = patch['usage'] if isinstance(patch['usage'], dict) else {name: None for name in USAGE}
+            yield 'usage', {field: int(used[name] or 0) for field, name in zip(TOKEN_FIELDS, USAGE) if name in used}
         if patch.get('state') == 'idle':
             stop = patch.get('stop')
             if stop == 'end_turn' or (said and stop in ('max_tokens', 'refusal')):
@@ -247,7 +259,11 @@ class MoteRuntime(Runner):
     def session_file(self, home: Path, session: str) -> Path:
         return home / 'sessions' / f'{session}.jsonl'
 
-    def _model_env(self) -> dict:
+    def usage_source(self, home: Path, session: str | None) -> dict:
+        """The provider of the agent's model, from mote's config.json (chat_model)."""
+        return {'provider': (chat_model(self.service, home.parent) or {}).get('provider', '')}
+
+    def _model_env(self, turn: dict) -> dict:
         """The variables of `<data>/mote/mote.env` for mote. With a Bedrock key and no Anthropic key, mote calls the
         relay of this service, which holds the Bedrock key (bedrock_relay.py)."""
         from .bedrock_relay import KEY, REGION, Relay
@@ -262,6 +278,8 @@ class MoteRuntime(Runner):
                 if relay is None:
                     relay = self.relays[(key, region)] = Relay(key, region)
             values.update(ANTHROPIC_BASE_URL=relay.url, ANTHROPIC_API_KEY=relay.token)
+            # The usage of the turn names the provider that the relay calls (Runner._run).
+            turn.setdefault('_usage', {})['provider'] = 'bedrock'
         return values
 
 
