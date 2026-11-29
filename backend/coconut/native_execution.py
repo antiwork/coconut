@@ -177,12 +177,14 @@ class NativeExecution:
                 freshness['profile_revision'] = record.get('_worker_profile_revision')
             elif '_worker_profile_revision' in payload:
                 freshness['profile_revision'] = payload['_worker_profile_revision']
-            elif runtime == 'mote':
-                # A mote turn read the mote home. If the agent left mote during the turn, the card is stale for its
-                # Hermes check (_initialize_decision_freshness).
+            elif runtime:
+                # A turn on another harness read the instructions in its home: SOUL.md and BODY.md of mote, the
+                # CLAUDE.md or AGENTS.md that Claude Code or Codex got at the start of the turn
+                # (profiles.prompt_revision). If the agent left the harness during the turn, the card can be stale for
+                # its Hermes check (_initialize_decision_freshness).
                 from .profiles import ProfileError
                 try:
-                    freshness['profile_revision'] = self.profiles.prompt_revision(self._get('bots', task['bot_id']), 'mote')
+                    freshness['profile_revision'] = self.profiles.prompt_revision(self._get('bots', task['bot_id']), runtime)
                 except (OSError, ProfileError):
                     pass
             self._put('decisions', decision)

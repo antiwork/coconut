@@ -1,139 +1,74 @@
-"""Chat turns on mote instead of Hermes, for the agents that the person moves there.
+"""Chat turns on mote instead of Hermes, for the agents that the person moves there (runtimes.py).
 
 mote (https://github.com/slavingia/mote) is a small agent: one loop, four tools and a home of plain files. An agent (a
-project and its chats) runs on mote while the folder of its Hermes profile holds the file `mote.on`. The setting
-`agent_runtime` of coconut_settings writes and removes that file (coconut_chat.change), and a shell can do the same.
+project and its chats) runs on mote while the file `runtime` of its Hermes profile folder says mote, or while the folder
+holds the older file `mote.on`.
 
 A chat turn of such an agent goes to the gateway bridge (gateway_bridge.py) under the home `<profile>/mote`, the home of
 mote for that agent, instead of the Hermes home of the profile, so the Hermes gateway never takes it
 (gateway_chat._run_in_gateway). A thread of this service takes the turns of that home as the coconut adapter of Hermes
 takes the others (hermes_plugin/coconut/adapter.py): the runner (runner.py) polls the bridge in this process, runs each
-turn in `mote --json` with one mote session for each chat, and reports what mote does to the bridge. From the bridge on,
-everything is as for Hermes: the phone, a stop, cards and the other Coconut tools, which mote calls with the shell
-command `coconut` (mote_tool.py). This module holds what is mote's: its command, its home and its protocol.
+turn in `mote --json` with one mote session for each chat and session root, and reports what mote does to the bridge.
+From the bridge on, everything is as for Hermes: the phone, a stop, cards and the other Coconut tools, which mote calls
+with the shell command `coconut` (mote_tool.py). This module holds what is mote's: its command, its home and its
+protocol.
 
-A card that a mote turn makes carries `_runtime: 'mote'` (home_runtime), and its check runs in the mote session of the
-chat, which holds the conversation that the card came from (gateway_chat.run_gateway_context). The service takes only
-coconut_refresh_decision from the check, and the chat gets no message of it (service._start_context). The instruction
-revision of such a card hashes SOUL.md and BODY.md of the mote home, which the check reads (card_runtime).
-
-What mote lacks stays on Hermes: the routines of the agent run in the Hermes gateway as before, and so do status
-questions, the turns of a work session with a Kanban claim, the checks of the other cards and the turns of a team chat.
-A turn that mote cannot take, for example on a Mac without the mote command, runs on Hermes.
+A card that a mote turn makes carries `_runtime: 'mote'` (runtimes.home_runtime), and its check runs in the mote session
+of the chat, which holds the conversation that the card came from (gateway_chat.run_gateway_context). The service takes
+only coconut_refresh_decision from the check, and the chat gets no message of it (service._start_context). The
+instruction revision of such a card hashes SOUL.md and BODY.md of the mote home, which the check reads
+(runtimes.card_runtime).
 
 The first turn makes the mote home from the profile: mote's own files, the profile's SOUL.md with the hint of the
 Coconut platform, its memory in BODY.md and a copy of its skills. From then on mote keeps its own home, and Hermes keeps
 its own. Only the paragraph of the hint in SOUL.md stays Coconut's: each turn brings it up to date (write_hint), as
-Hermes reads the hint of the plugin for each session, so a new rule of the platform reaches both. mote reads its model from `<profile>/mote/config.json` and the key from the environment of this service or
-from `<profile>/mote.env` (KEY=value lines). Only the mote process gets these, and mote keeps its model keys out of its
+Hermes reads the hint of the plugin for each session, so a new rule of the platform reaches both. mote reads its model
+from `<profile>/mote/config.json` and the key from the environment of this service or from `<profile>/mote.env`
+(KEY=value lines). Only the mote process gets these, and mote keeps its model keys out of its
 shell commands. A Bedrock API key (AWS_BEARER_TOKEN_BEDROCK, with BEDROCK_REGION) never reaches mote: the service
 relays mote's model calls to Bedrock (bedrock_relay.py), and mote gets the address and the token of the relay.
 """
 from __future__ import annotations
 
-import ast
 import json
-import logging
 import os
 from pathlib import Path
 import shutil
 import subprocess
-import threading
 
-from .runner import Runner, _read, _write
+from .runner import Runner, read_file, turn_images, write_file
+from .runtimes import (CHOICES, SKILL, SKILL_TEMPLATE, base_env, find_command, harness_texts, hint, memory_text,
+                       read_env, runtime)
 
-LOG = logging.getLogger(__name__)
 
-RUNTIMES = ('hermes', 'mote')
-MARKER = 'mote.on'
+LABEL = 'mote'
 HOME = 'mote'
 ENV_FILE = 'mote.env'
 # mote puts this many characters of BODY.md in each request. Its own BODY.md and a profile's memory fit.
 BODY_IN_PROMPT = 6000
 PLACEHOLDER = '(nothing yet)'
-SKILL = 'coconut-tools'
 INSTALL = 'uv tool install git+https://github.com/slavingia/mote'
 MISSING = f'mote is not installed on this Mac. Install it with `{INSTALL}`, then switch again.'
 # A tool call in mote's state, as a tool of Hermes that turn_phase.tool_phase knows, with the argument it reads.
 KINDS = {'execute': ('terminal', 'command'), 'delete': ('terminal', 'command'), 'move': ('terminal', 'command'),
          'read': ('read_file', 'path'), 'edit': ('patch', 'path'), 'search': ('search_files', 'pattern'),
          'fetch': ('web_extract', 'url')}
-COMMAND_TEXT = 'This agent runs on mote, which has no Hermes commands. Write what you want in words.'
-FAILED = 'mote could not finish this turn.'
-STOPPED = 'mote stopped this turn.'
-RUNTIME_TEXT = {'hermes': 'Hermes Agent: every tool, routines, helpers and the board.',
-                'mote': ('mote: a small agent with four tools and a home of plain files. The routines of the agent, '
-                         'its work on the board, its status questions and the checks of cards from Hermes stay on '
-                         'Hermes.')}
-SWITCH_NOTE = ('The next turn of each chat of this agent runs there, and so do the checks of the cards that mote makes. '
-               'Its routines, its work on the board, its status questions and the checks of cards from Hermes stay on '
-               'Hermes.')
-# The start of the text of a turn with a mode (gateway_bridge.submit_turn). The Coconut text of such a turn names the
-# Coconut tools by their Hermes names, and mote has only shell commands.
-# A check on mote can run any shell command, as each turn on mote can: mote asks for no approval, and the person who
-# moves an agent to mote accepts that (docs/architecture.md). The service limits only the Coconut tools of the check.
-MODE_TEXT = {
-    'refresh': ('This turn runs on mote. Here coconut_refresh_decision is the command '
-                "`coconut refresh_decision '<json>'`, and `coconut schema refresh_decision` gives its fields. It is the "
-                'only Coconut tool of this check. Commands that only read are allowed.\n\n'),
-}
-TOOLS_NOTE = ('Here the tools of Coconut are the shell command `coconut` (skill coconut-tools): `coconut ask` for '
-              'coconut_ask, `coconut suggest` for coconut_suggest, and so on. `coconut tools` lists them.')
 # The first words of HINT, which find its paragraph in SOUL.md (write_hint). Keep them the first words of HINT: a hint
 # that starts otherwise is not written, so the paragraph in SOUL.md stays as it was.
 HINT_START = 'You are in Coconut, the iPhone app'
-SKILL_TEXT = """---
-name: coconut-tools
-description: Cards, the board, documents, other agents and the settings of Coconut, through the shell command `coconut`.
----
-
-# Coconut tools
-
-This agent runs in Coconut on mote. The tools of Coconut are one shell command, `coconut`, which acts for the turn
-that runs it:
-
-    coconut tools                 the tools, one line each
-    coconut schema ask            the fields of one tool, as JSON Schema
-    coconut ask '<json>'          call it with its fields as one JSON object; the answer is JSON
-    coconut ask - <<'EOF'         the same, with the JSON on stdin, for a long text
-
-Where the rules of Coconut name coconut_ask, coconut_suggest and so on, they mean these commands.
-
-- Read `coconut schema <tool>` before the first call of a tool. The fields of a card are strict.
-- `coconut ask` makes a card that waits for the person. It ends your turn: write your answer first, ask, then stop.
-- `coconut suggest` proposes optional work and you go on. `coconut resolve_reply` records a typed answer to a card.
-- `coconut kanban_create`, `kanban_list`, `kanban_show` and `kanban_comment` act on the board of Coconut.
-- `coconut save_document`, `read_document` and `delete_document` keep pages in the Library of the app.
-- `coconut message_bot` hands work to another agent of this Mac.
-- `coconut settings` reads and changes the settings of Coconut, in the Coconut agent only. The setting
-  `agent_runtime` moves an agent between Hermes and mote.
-"""
-
-_RUNTIME_LOCK = threading.Lock()
+SKILL_TEXT = SKILL_TEMPLATE.format(label=LABEL, choices=CHOICES)
 
 
 def command() -> str | None:
     """The mote command: COCONUT_MOTE, mote on the PATH, or the one that `uv tool install` puts in ~/.local/bin."""
-    named = os.environ.get('COCONUT_MOTE')
-    if named:
-        return named if os.access(named, os.X_OK) else None
-    found = shutil.which('mote')
-    if found:
-        return found
-    local = Path.home() / '.local' / 'bin' / 'mote'
-    return str(local) if os.access(local, os.X_OK) else None
-
-
-def runtime(profile) -> str:
-    """The runtime of the agent of a Hermes profile folder: mote while the folder holds the marker, else hermes."""
-    return 'mote' if (Path(profile) / MARKER).is_file() else 'hermes'
+    return find_command('COCONUT_MOTE', 'mote', Path.home() / '.local' / 'bin' / 'mote')
 
 
 def chat_model(profile) -> dict | None:
     """The model of the chat turns of the agent of a profile folder while they run on mote, as turn_home routes them:
-    the folder holds the marker and the mote command exists. It comes from `<profile>/mote/config.json`. None for an
-    agent on Hermes, and for a config that is absent or unreadable. The bot view calls it for every bot, so an agent on
-    Hermes costs one stat."""
+    the agent runs on mote and the mote command exists. It comes from `<profile>/mote/config.json`. None for an agent on
+    another harness, and for a config that is absent or unreadable. The bot view calls it for every bot, so an agent on
+    Hermes costs only the lookup of its harness (runtimes.runtime)."""
     profile = Path(profile)
     if runtime(profile) != 'mote' or command() is None:
         return None
@@ -157,38 +92,6 @@ def chat_model(profile) -> dict | None:
             'reasoning_effort': text(config.get('effort')), 'runtime': 'mote'}
 
 
-def switch(profile, value: str) -> str:
-    """Move the agent of a profile folder to `value`, hermes or mote. The next turn of each of its chats runs there."""
-    from .service_base import ServiceError
-    profile = Path(profile)
-    if value not in RUNTIMES:
-        raise ServiceError(400, 'Choose hermes or mote.')
-    marker = profile / MARKER
-    if value == 'hermes':
-        marker.unlink(missing_ok=True)
-        return value
-    if command() is None:
-        raise ServiceError(409, MISSING)
-    try:
-        prepare(profile)
-    except (OSError, RuntimeError, subprocess.SubprocessError) as error:
-        raise ServiceError(409, f'mote could not set up its home in {profile / HOME}: {error}') from None
-    marker.write_text('This agent runs on mote. Remove this file to run it on Hermes again.\n')
-    return value
-
-
-def hint() -> str:
-    """The hint of the Coconut platform of Hermes (hermes_plugin/coconut/__init__.py, HINT), for mote's SOUL.md."""
-    path = Path(__file__).resolve().parents[2] / 'hermes_plugin' / 'coconut' / '__init__.py'
-    try:
-        for node in ast.parse(path.read_text()).body:
-            if isinstance(node, ast.Assign) and any(getattr(target, 'id', None) == 'HINT' for target in node.targets):
-                return ast.literal_eval(node.value) + ' ' + TOOLS_NOTE
-    except (OSError, SyntaxError, ValueError):
-        LOG.warning('The hint of the Coconut platform is missing from the home of mote.')
-    return TOOLS_NOTE
-
-
 def write_hint(home: Path) -> None:
     """Bring the paragraph of SOUL.md that starts as the hint up to date with the hint of the plugin. The rest of SOUL.md
     is the agent's and stays as it is. A hint that cannot be read changes nothing."""
@@ -196,49 +99,19 @@ def write_hint(home: Path) -> None:
     if not current.startswith(HINT_START):
         return
     path = home / 'SOUL.md'
-    paragraphs = _read(path).split('\n\n')
+    paragraphs = read_file(path).split('\n\n')
     for index, paragraph in enumerate(paragraphs):
         if paragraph.strip().startswith(HINT_START):
             if paragraph.strip() != current:
                 paragraphs[index] = current + ('\n' if paragraph.endswith('\n') else '')
-                _write(path, '\n\n'.join(paragraphs))
+                write_file(path, '\n\n'.join(paragraphs))
             return
-
-
-def read_env(path: Path) -> dict:
-    """KEY=value lines of a file, without comments and quotes."""
-    values = {}
-    for line in _read(path).splitlines():
-        line = line.strip()
-        if line.startswith('export '):
-            line = line[len('export '):].strip()
-        key, equals, value = line.partition('=')
-        key = key.strip()
-        if equals and key and not key.startswith('#') and key.replace('_', '').isalnum():
-            value = value.strip()
-            if len(value) >= 2 and value[0] == value[-1] and value[0] in '"\'':
-                value = value[1:-1]
-            values[key] = value
-    return values
-
-
-def base_env() -> dict:
-    """The environment of mote: this service's, without Hermes, Coconut and Python settings, with the usual folders of
-    commands on the PATH."""
-    from .bedrock_relay import KEY, REGION
-    env = {key: value for key, value in os.environ.items()
-           if not key.startswith(('HERMES_', 'COCONUT_'))
-           and key not in ('PYTHONPATH', 'PYTHONHOME', 'VIRTUAL_ENV', KEY, REGION)}
-    paths = (env.get('PATH') or '/usr/bin:/bin:/usr/sbin:/sbin').split(':')
-    paths += ['/opt/homebrew/bin', '/usr/local/bin', str(Path.home() / '.local' / 'bin')]
-    env['PATH'] = ':'.join(dict.fromkeys(path for path in paths if path))
-    return env
 
 
 def write_skill(home: Path) -> None:
     path = home / 'skills' / SKILL / 'SKILL.md'
-    if _read(path) != SKILL_TEXT:
-        _write(path, SKILL_TEXT)
+    if read_file(path) != SKILL_TEXT:
+        write_file(path, SKILL_TEXT)
 
 
 def prepare(profile) -> Path:
@@ -260,15 +133,14 @@ def prepare(profile) -> Path:
                    text=True, timeout=60, cwd=str(home))
     if not (home / 'config.json').is_file():
         raise RuntimeError(f'{mote} made no config.json in {home}.')
-    soul = _read(profile / 'SOUL.md').strip() or _read(home / 'SOUL.md').strip()
-    _write(home / 'SOUL.md', soul + '\n\n' + hint() + '\n')
-    memory = '\n\n'.join(text.strip().replace('\n§\n', '\n\n') for text in
-                         (_read(profile / 'memories' / 'USER.md'), _read(profile / 'memories' / 'MEMORY.md'))
-                         if text.strip())
+    soul = read_file(profile / 'SOUL.md').strip() or read_file(home / 'SOUL.md').strip()
+    write_file(home / 'SOUL.md', soul + '\n\n' + hint() + '\n')
+    memory = memory_text(read_file(profile / 'memories' / 'USER.md'), read_file(profile / 'memories' / 'MEMORY.md'))
     if memory:
         # mote's own BODY.md is a heading over the placeholder "(nothing yet)", which the memory replaces.
-        body = '\n'.join(line for line in _read(home / 'BODY.md').strip().splitlines() if line.strip() != PLACEHOLDER)
-        _write(home / 'BODY.md', body.strip() + '\n\n' + memory + '\n')
+        body = '\n'.join(line for line in read_file(home / 'BODY.md').strip().splitlines()
+                         if line.strip() != PLACEHOLDER)
+        write_file(home / 'BODY.md', body.strip() + '\n\n' + memory + '\n')
     skills = profile / 'skills'
     if skills.is_dir():
         for found in sorted(skills.rglob('SKILL.md')):
@@ -277,74 +149,26 @@ def prepare(profile) -> Path:
                 continue
             shutil.copytree(found.parent, target, symlinks=True,
                             ignore=shutil.ignore_patterns('.env', '*.env', '__pycache__', '.git'))
-    config = json.loads(_read(home / 'config.json') or '{}')
+    config = json.loads(read_file(home / 'config.json') or '{}')
     config['body_in_prompt'] = max(int(config.get('body_in_prompt') or 0), BODY_IN_PROMPT)
-    _write(home / 'config.json', json.dumps(config, indent=2) + '\n')
+    write_file(home / 'config.json', json.dumps(config, indent=2) + '\n')
     write_skill(home)
     return home
-
-
-def turn_home(service, bot: dict, home):
-    """The home of the bridge for a chat turn of `bot`: the mote home while its agent runs on mote, else `home`, the
-    Hermes home of its profile. Any trouble with mote leaves the turn on Hermes."""
-    try:
-        if runtime(home) != 'mote':
-            return home
-        with _RUNTIME_LOCK:
-            runner = getattr(service, '_mote_runtime', None)
-            if runner is None:
-                runner = service._mote_runtime = MoteRuntime(service)
-        return runner.home_for(Path(home))
-    except Exception:
-        LOG.exception('mote could not take a turn of %s, so it runs on Hermes.', home)
-        return home
-
-
-def home_runtime(service, home) -> str | None:
-    """'mote' for the home of a turn that mote runs (a home that a mote thread of this service polls), else None."""
-    runner = getattr(service, '_mote_runtime', None)
-    if runner is None or not home:
-        return None
-    return 'mote' if runner.polls(home) else None
-
-
-def card_runtime(service, decision: dict) -> str:
-    """The runtime that checks a card, and so whose instructions its revision hashes: mote for a card that a mote turn
-    made in a chat of an agent that still runs on mote, else hermes. The routing of the check
-    (gateway_chat.run_gateway_context) and the revision of the card (decision_freshness) both use it. Without the mote
-    command it gives hermes, as turn_home does. Only an unexpected error in turn_home, for example in prepare, still
-    runs the check on Hermes once, and that check records the mote revision."""
-    if decision.get('_runtime') != 'mote':
-        return 'hermes'
-    from .gateway_bridge import plain_chat_turn
-    from .profiles import ProfileError
-    from .service_base import ServiceError
-    try:
-        if not plain_chat_turn(service._get('tasks', decision['task_id'])) or command() is None:
-            return 'hermes'
-        return runtime(service.profiles.home(service._get('bots', decision['bot_id'])))
-    except (OSError, ProfileError, ServiceError):  # a card whose task or agent is gone must not stop a card pass
-        return 'hermes'
 
 
 class MoteRuntime(Runner):
     """The runner (runner.py) of the mote homes: their command line, the `mote --json` protocol and the model keys."""
 
     name = 'mote'
-    command_text, failed, stopped, mode_text = COMMAND_TEXT, FAILED, STOPPED, MODE_TEXT
+    command_text, failed, stopped, mode_text = harness_texts(LABEL)
 
     def __init__(self, service):
         super().__init__(service)
         # The relay to Bedrock of each key and region (bedrock_relay.py).
         self.relays: dict[tuple[str, str], object] = {}
 
-    def prepare_home(self, profile: Path) -> Path | None:
-        if command() is None:
-            LOG.warning('%s The agent of %s runs on Hermes.', MISSING, profile)
-            return None
-        return prepare(profile)
-
-    def command_line(self, home: Path, session: str | None) -> tuple[list[str], dict]:
+    def command_line(self, home: Path, session: str | None, folder: str | None, turn: dict) -> tuple[list[str], dict]:
+        # mote works in the folder of the turn (Runner.workdir).
         env = base_env()
         env.update(self._model_env(home.parent))
         env['MOTE_HOME'] = str(home)
@@ -352,14 +176,13 @@ class MoteRuntime(Runner):
 
     def prompt(self, text: str, turn: dict) -> dict:
         prompt = {'type': 'prompt', 'text': text}
-        images = [f"data:{image['type']};base64,{image['content_base64']}" for image in turn.get('images') or []
-                  if isinstance(image, dict) and image.get('content_base64') and '/' in str(image.get('type'))]
+        images = [f"data:{image['type']};base64,{image['content_base64']}" for image in turn_images(turn)]
         if images:
             prompt['images'] = images
         return prompt
 
-    def stop_message(self) -> dict:
-        return {'type': 'stop'}
+    def stop(self, process) -> None:
+        self._send(process, {'type': 'stop'})
 
     def events(self, line: str, said: set):
         """The events of one line of `mote --json`: a note, the session, or a patch of the state of the turn with its
@@ -414,3 +237,6 @@ class MoteRuntime(Runner):
                     relay = self.relays[(key, region)] = Relay(key, region)
             values.update(ANTHROPIC_BASE_URL=relay.url, ANTHROPIC_API_KEY=relay.token)
         return values
+
+
+RUNNER = MoteRuntime

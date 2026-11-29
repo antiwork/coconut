@@ -1,4 +1,4 @@
-"""`coconut`: the Coconut tools of a turn on mote (mote_runtime.py), as one shell command.
+"""`coconut`: the Coconut tools of a turn on mote, Claude Code or Codex (runtimes.py), as one shell command.
 
     coconut tools                 the tools, one line each
     coconut schema <tool>         the fields of one tool, as JSON Schema
@@ -48,7 +48,7 @@ def schemas() -> dict:
 def call(tool: str, arguments: dict) -> dict:
     turn, bridge = os.environ.get('COCONUT_TURN'), os.environ.get('COCONUT_BRIDGE')
     if not turn or not bridge:
-        return {'error': 'The command coconut works only in a Coconut turn on mote.'}
+        return {'error': 'The command coconut works only in a Coconut turn outside Hermes.'}
     try:
         address = json.loads(Path(bridge).read_text())
         request = urllib.request.Request(

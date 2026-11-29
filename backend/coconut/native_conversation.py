@@ -2,7 +2,6 @@
 import base64
 import os
 import json
-from pathlib import Path
 from uuid import UUID, uuid5
 
 
@@ -170,19 +169,22 @@ INSTRUCTIONS_CHANGED = ('Your instructions or your saved memory changed after yo
 SESSION_INSTRUCTIONS_CHANGED = ('Your instructions in SOUL.md changed after this conversation started. This conversation '
                                 'can still show the earlier text. Read SOUL.md in your Hermes home again, and follow it '
                                 'from now on.\n')
-# The same notes for a turn on mote, whose instructions are SOUL.md and BODY.md of its mote home (mote_runtime.prepare).
-MOTE_INSTRUCTIONS_CHANGED = ('Your instructions or your saved memory changed after you made this card. This conversation '
-                             'can still show the earlier text. Read {soul} and {body} again. Check this answer against '
-                             'them before you act. If it no longer fits them, say so and ask again.')
-MOTE_SESSION_INSTRUCTIONS_CHANGED = ('Your instructions in SOUL.md changed after this conversation started. This '
-                                     'conversation can still show the earlier text. Read {soul} again, and follow it '
-                                     'from now on.')
+# The same notes for a turn in another harness, which name the files of its instructions (runtimes.instruction_files):
+# SOUL.md and BODY.md of the mote home on mote, and SOUL.md and the memory of the profile on Claude Code and Codex.
+HARNESS_INSTRUCTIONS_CHANGED = ('Your instructions or your saved memory changed after you made this card. This '
+                                'conversation can still show the earlier text. Read {files} again. Check this answer '
+                                'against them before you act. If it no longer fits them, say so and ask again.')
+HARNESS_SESSION_INSTRUCTIONS_CHANGED = ('Your instructions in SOUL.md changed after this conversation started. This '
+                                        'conversation can still show the earlier text. Read {soul} again, and follow '
+                                        'it from now on.')
 
 
-def mote_instructions(text: str, home) -> str:
-    """`text` for a turn on mote in `home`: the note of an answered card names the files of the mote home."""
-    return text.replace(INSTRUCTIONS_CHANGED.strip(), MOTE_INSTRUCTIONS_CHANGED.format(
-        soul=Path(home) / 'SOUL.md', body=Path(home) / 'BODY.md'))
+def harness_instructions(text: str, files: list) -> str:
+    """`text` for a turn in a harness other than Hermes: the note of an answered card names `files`, the files of the
+    instructions of the agent there."""
+    names = [str(path) for path in files]
+    listed = ', '.join(names[:-1]) + ' and ' + names[-1] if len(names) > 1 else ''.join(names)
+    return text.replace(INSTRUCTIONS_CHANGED.strip(), HARNESS_INSTRUCTIONS_CHANGED.format(files=listed))
 
 
 def recent_work_note(task):

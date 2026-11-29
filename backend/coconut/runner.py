@@ -1,4 +1,6 @@
-"""Chat turns in an agent harness other than Hermes, such as mote (mote_runtime.py): the part that each harness shares.
+"""Chat turns in an agent harness other than Hermes: the part that each harness shares. The harnesses are mote
+(mote_runtime.py), Claude Code (claude_runtime.py) and Codex (codex_runtime.py), and runtimes.py chooses one for each
+agent.
 
 A runner takes the turns of its homes from the gateway bridge (gateway_bridge.py), as the coconut adapter of Hermes
 takes the others (hermes_plugin/coconut/adapter.py). A thread of this service polls the bridge for each home. Each turn
@@ -7,16 +9,17 @@ typing, tool, send and done.
 
 The runner keeps these rules the same for each harness:
 - A chat has one running turn. Another turn of that chat ends as busy, and the service runs it when the chat is free.
-- The home keeps the session of each chat in SESSIONS, with the records that the session holds and the revision of the
-  instructions that it saw. So a record goes to a session once, and the note about changed instructions goes once for
-  each revision.
+- The home keeps the session of each conversation in SESSIONS: of each chat and session root, with the records that the
+  session holds and the revision of the instructions that it saw. So the conversation of each root resumes, a record
+  goes to a session once, and the note about changed instructions goes once for each revision.
 - The process finds the command `coconut` (mote_tool.py) on its PATH. COCONUT_TURN and COCONUT_BRIDGE let the command
   act for the turn. A card or a recorded wait writes the file COCONUT_PAUSE, and the runner then stops the turn.
 - A stop of the chat from the bridge stops the turn. At the end of the turn the process gets the end of its input, and
   the runner kills a process that still runs STOP_SECONDS later.
 
-A harness fills the hooks of Runner: its home, its command line and environment, the line that starts a turn and the
-line that stops it, the events of one line of its output, and the file of a session.
+A harness fills the hooks of Runner: its command line and environment, the input that starts a turn and the way to stop
+it, the events of one line of its output, how a process that ends without a last event ended, the file of a session, and
+what to remove at the end of a turn. The module of the harness (runtimes.MODULES) prepares its home.
 """
 from __future__ import annotations
 
@@ -36,24 +39,35 @@ from .gateway_bridge import POLL_SECONDS
 
 LOG = logging.getLogger(__name__)
 
-# The session of each chat of the agent, and the records (native_conversation.turn_records) that it holds.
+# The session of each conversation of the agent, by chat and session root (Runner._process): its session root, the
+# records (native_conversation.turn_records) that it holds and the revision of the instructions that it saw.
 SESSIONS = 'coconut-sessions.json'
 STOP_SECONDS = 15
+# The note for a turn with a working folder of its own, for a harness whose process works in its home (Runner.workdir).
+FOLDER_TEXT = '\n\nThe working folder of this turn is {folder}. Run the commands of this turn there.'
 
 
-def _read(path: Path) -> str:
+def read_file(path: Path) -> str:
+    """The text of a file, or empty."""
     try:
         return path.read_text(errors='replace')
     except OSError:
         return ''
 
 
-def _write(path: Path, text: str) -> None:
+def write_file(path: Path, text: str) -> None:
     """Write a file whole, so a reader never sees half of it."""
     path.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.NamedTemporaryFile('w', dir=path.parent, prefix='.' + path.name + '-', delete=False) as handle:
         handle.write(text)
     os.replace(handle.name, path)
+
+
+def turn_images(turn: dict) -> list[dict]:
+    """The images of a turn (native_conversation.turn_images) that a harness can take: each with its content and a media
+    type."""
+    return [image for image in turn.get('images') or [] if isinstance(image, dict)
+            and image.get('content_base64') and '/' in str(image.get('type'))]
 
 
 class Runner:
@@ -65,6 +79,10 @@ class Runner:
     command_text = failed = stopped = ''
     # The start of the text of a turn with a mode (gateway_bridge.submit_turn), for each mode.
     mode_text: dict[str, str] = {}
+    # The note that names the working folder of a turn (FOLDER_TEXT), for a harness whose process works in its home.
+    folder_text = ''
+    # True for a harness that reads its whole input before it starts: the runner closes the input after the prompt.
+    close_input = False
 
     def __init__(self, service):
         self.service = service
@@ -75,26 +93,50 @@ class Runner:
         self.pollers: dict[str, threading.Thread] = {}
         self.active: dict[str, str] = {}
         self.running: dict[str, subprocess.Popen | None] = {}
+        # The turns that the poller took and whose process has no prompt yet, with their chat, and those of them that
+        # Coconut stopped (_stop). Such a turn ends as cancelled before its harness gets the prompt.
+        self.starting: dict[str, str] = {}
+        self.cancelled: set[str] = set()
 
     # The hooks of a harness.
 
     def prepare_home(self, profile: Path) -> Path | None:
-        """The home of the harness for the agent of a profile folder, ready for a turn. None when the harness cannot take
-        the turns of the agent."""
+        """The home of the harness for the agent of a profile folder, ready for a turn (the prepare of its module). None
+        when this Mac lacks the command of the harness, so the turns of the agent run on Hermes."""
+        from .runtimes import harness
+        module = harness(self.name)
+        if module.command() is None:
+            LOG.warning('%s The agent of %s runs on Hermes.', module.MISSING, profile)
+            return None
+        return module.prepare(profile)
+
+    def command_line(self, home: Path, session: str | None, folder: str | None, turn: dict) -> tuple[list[str], dict]:
+        """The command line of `turn` in `home` that continues `session` (None for a new session) and works in `folder`
+        (None without a folder of its own), and the environment of its process. The runner adds the variables of the
+        command `coconut`."""
         raise NotImplementedError
 
-    def command_line(self, home: Path, session: str | None) -> tuple[list[str], dict]:
-        """The command line of a turn in `home` that continues `session` (None for a new session), and the environment of
-        its process. The runner adds the variables of the command `coconut`."""
+    def finish(self, turn: dict) -> None:
+        """Remove what the harness made for one turn, at the end of the turn. By default nothing."""
+
+    def workdir(self, home: Path, folder: str | None) -> str:
+        """The working folder of the process: the home, for a harness that names the folder of the turn in its text
+        (folder_text). Else the folder of the turn, or the home folder of the person."""
+        return str(home) if self.folder_text else folder or str(Path.home())
+
+    def prompt(self, text: str, turn: dict) -> dict | str:
+        """The input that starts a turn: its text and the images of `turn`. A dict goes as one JSON line, a text as it
+        is."""
         raise NotImplementedError
 
-    def prompt(self, text: str, turn: dict) -> dict:
-        """The line of input that starts a turn: its text and the images of `turn`."""
+    def stop(self, process) -> None:
+        """Stop the running turn of a process, for example with a line of input (_send)."""
         raise NotImplementedError
 
-    def stop_message(self) -> dict:
-        """The line of input that stops the running turn."""
-        raise NotImplementedError
+    def exit_outcome(self, process) -> str | None:
+        """The outcome of a process that ended without a last step, for example after a stop. None: the turn failed. The
+        runner asks once for each process, also after a last step, and then ignores the answer."""
+        return None
 
     def events(self, line: str, said: set):
         """The events of one line of output, in order. `said` holds the keys of the messages that the turn sent.
@@ -160,6 +202,7 @@ class Runner:
                     continue
                 with self.lock:
                     self.active[str(turn['id'])] = key
+                    self.starting[str(turn['id'])] = str(turn['chat_id'])
                 threading.Thread(target=self._run, args=(home, turn), daemon=True, name=f'{self.name} turn').start()
 
     def _run(self, home: Path, turn: dict) -> None:
@@ -171,8 +214,11 @@ class Runner:
             outcome, detail = 'failed', self.failed
         # The phone shows the detail of a turn that did not succeed (gateway_bridge.TurnEvents).
         self._report(turn_id, 'done', outcome=outcome, **({'detail': detail} if detail and outcome != 'success' else {}))
+        self.finish(turn)
         with self.lock:
             self.active.pop(turn_id, None)
+            self.starting.pop(turn_id, None)
+            self.cancelled.discard(turn_id)
 
     def _turn(self, home: Path, turn: dict) -> tuple[str, str | None]:
         """Run one turn. Return its outcome and, for a turn that did not succeed, why."""
@@ -181,8 +227,10 @@ class Runner:
             self._report(turn_id, 'send', message_id=f'{turn_id}:command', text=self.command_text)
             return 'success', None
         with self.lock:
+            if turn_id in self.cancelled:
+                return 'cancelled', self.stopped
             if chat in self.running:
-                # One process for each session. The service runs the turn when the chat is free (GatewayBusy).
+                # One process for each chat. The service runs the turn when the chat is free (GatewayBusy).
                 return 'busy', None
             self.running[chat] = None
         try:
@@ -192,10 +240,22 @@ class Runner:
                 self.running.pop(chat, None)
 
     def _process(self, home: Path, turn: dict, turn_id: str, chat: str) -> tuple[str, str | None]:
-        entry = dict(self._sessions(home).get(chat) or {})
+        # Each session root of a chat has its session (native_conversation.session_root). Restart agents gives the chat a
+        # new root, and the follow-up on an older card keeps the old one, so both conversations resume. A turn without a
+        # root keeps its session under the chat.
+        root = turn.get('session_root') if isinstance(turn.get('session_root'), str) else None
+        key = f'{chat} {root}' if root else chat
+        sessions = self._sessions(home)
+        entry, legacy = sessions.get(key), None
+        if entry is None and root and isinstance(sessions.get(chat), dict) and not sessions[chat].get('root'):
+            # The entry of an earlier Coconut has no root. It goes to the root of its next turn.
+            entry, legacy = sessions[chat], chat
+        entry = dict(entry or {})
         session = entry.get('session')
         if session and not self.session_file(home, session).is_file():
             session, entry = None, {}
+        if root:
+            entry['root'] = root
         # The harness keeps each prompt in its session, so a record goes to a session once, as Hermes adds it once
         # (hermes_plugin/coconut/hooks.py, add_records).
         sent = set(entry.get('records') or [])
@@ -206,6 +266,10 @@ class Runner:
         # (hooks.guard_tool). The service refuses the Coconut tools that such a turn may not call, and the note says
         # what the turn may do.
         text = self.mode_text.get(turn.get('mode'), '') + str(turn.get('text') or '')
+        folder = turn.get('folder')
+        folder = folder if isinstance(folder, str) and os.path.isdir(folder) else None
+        if folder and self.folder_text:
+            text += self.folder_text.format(folder=folder)
         instructions = next((record for record in turn.get('records') or [] if isinstance(record, dict)
                              and record.get('kind') == 'instructions' and isinstance(record.get('text'), str)), None)
         if instructions is not None:
@@ -219,24 +283,41 @@ class Runner:
         first = self.prompt(text, turn)
         pause = self.folder / 'turns' / f'{turn_id}.paused'
         pause.parent.mkdir(parents=True, exist_ok=True)
-        args, env = self.command_line(home, session)
+        args, env = self.command_line(home, session, folder, turn)
+        with self.lock:
+            if turn_id in self.cancelled:
+                return 'cancelled', self.stopped
         env.update(COCONUT_TURN=turn_id, COCONUT_BRIDGE=str(self.bridge.address_file), COCONUT_PAUSE=str(pause))
         env['PATH'] = f'{self._bin()}:{env["PATH"]}'
-        folder = turn.get('folder')
-        cwd = folder if isinstance(folder, str) and os.path.isdir(folder) else str(Path.home())
         log = open(self.folder / f'{self.name}.log', 'a')
         try:
-            process = subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=log, cwd=cwd,
-                                       env=env, text=True, bufsize=1, start_new_session=True)
+            process = subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=log,
+                                       cwd=self.workdir(home, folder), env=env, text=True, bufsize=1,
+                                       start_new_session=True)
         finally:
             log.close()
         with self.lock:
-            self.running[chat] = process
+            early = turn_id in self.cancelled
+            if not early:
+                # The process gets the prompt as it becomes the process of the chat, so each stop comes after the prompt.
+                # Known limit: the lock holds while the prompt goes in. A large prompt with images, to a harness that
+                # stalls before it reads its input, can hold the polling of this harness until the pipe takes it.
+                self.running[chat] = process
+                self.starting.pop(turn_id, None)
+                prompted = self._write(process, first)
+        if early:
+            # Coconut stopped the turn while it started. The process never had the prompt.
+            self._close(process)
+            process.kill()
+            process.wait()
+            return 'cancelled', self.stopped
         self._report(turn_id, 'typing')
-        if self._send(process, first) and instructions is not None:
+        if prompted and instructions is not None:
             # The entry keeps the one revision that the session saw, once the harness has the prompt. The session event
             # saves it.
             entry['instructions'] = instructions.get('revision')
+        if self.close_input:
+            self._close(process)
         calls, said, outcome, paused, stopped, ended = set(), set(), 'failed', False, False, False
         # What the harness reports in grey. The error that ends a turn comes after the end of the turn.
         notes = collections.deque(maxlen=4)
@@ -250,7 +331,7 @@ class Runner:
                         break
                     elif kind == 'session':
                         entry['session'] = event[1]
-                        self._save_session(home, chat, entry)
+                        self._save_session(home, key, entry, legacy)
                     elif kind == 'tool' and event[1] not in calls:
                         calls.add(event[1])
                         if not self._report(turn_id, 'tool', tool=event[2], args=event[3]):
@@ -260,6 +341,8 @@ class Runner:
                         if not self._report(turn_id, 'send', message_id=f'{turn_id}:{event[1]}', text=event[2]):
                             stopped = self._stop_process(process, stopped)
                     elif kind == 'step':
+                        # The runner looks for the pause only at the end of a step, as for mote. A shell command that
+                        # still runs after `coconut ask` delays the stop until its step ends. That is rare.
                         if not paused and pause.exists():
                             # A card or a recorded wait ended the turn (mote_tool.py).
                             paused, stopped = True, self._stop_process(process, stopped)
@@ -279,9 +362,13 @@ class Runner:
                 process.kill()
                 process.wait()
             pause.unlink(missing_ok=True)
+        # A harness that a stop ends without a last event, such as Codex, says how the turn ended.
+        end = self.exit_outcome(process)
+        if end and not ended:
+            outcome = 'success' if paused else end
         if records and entry.get('session'):
             entry['records'] = sorted(sent | {record['id'] for record in records})
-            self._save_session(home, chat, entry)
+            self._save_session(home, key, entry, legacy)
         if outcome == 'cancelled':
             return outcome, self.stopped
         if outcome != 'success':
@@ -291,10 +378,11 @@ class Runner:
 
     def _note_due(self, home: Path, session: str | None, seen: str | None, record: dict) -> bool:
         """Whether a session gets the note about changed instructions, by the rule of the Hermes plugin
-        (hooks.instructions_note_due). The harness writes the system prompt, with SOUL.md, at the start of a new session
-        and reuses it when the session continues. So a new session gets no note, and a continuing one gets it once for
-        each change. A session without a revision on record gets it when it started before the change: the creation time
-        of its session file (st_birthtime, which macOS has; without it, no note)."""
+        (hooks.instructions_note_due). mote writes the system prompt, with SOUL.md, at the start of a new session and
+        reuses it when the session continues. Claude Code and Codex read a changed file of instructions again when a
+        session continues, so for them the note only repeats the change. So a new session gets no note, and a continuing
+        one gets it once for each change. A session without a revision on record gets it when it started before the
+        change: the creation time of its session file (st_birthtime, which macOS has; without it, no note)."""
         if not session:
             return False
         if seen is not None:
@@ -318,26 +406,34 @@ class Runner:
         if process.poll() is None:
             process.kill()
 
-    def _send(self, process, message: dict) -> bool:
+    def _send(self, process, message: dict | str) -> bool:
         with self.lock:
-            try:
-                process.stdin.write(json.dumps(message) + '\n')
-                process.stdin.flush()
-                return True
-            except (OSError, ValueError):
-                return False
+            return self._write(process, message)
+
+    @staticmethod
+    def _write(process, message: dict | str) -> bool:
+        """Write a message to the input of a process. The caller holds the lock."""
+        try:
+            process.stdin.write(message if isinstance(message, str) else json.dumps(message) + '\n')
+            process.stdin.flush()
+            return True
+        except (OSError, ValueError):
+            return False
 
     def _stop_process(self, process, stopped: bool) -> bool:
         if not stopped:
-            self._send(process, self.stop_message())
+            self.stop(process)
         return True
 
     def _stop(self, chat: str) -> None:
         """Stop the running turn of a chat: Coconut cancelled it."""
         with self.lock:
             process = self.running.get(chat)
+            # A turn of the chat that the poller took and whose process has no prompt yet ends as cancelled (_turn,
+            # _process).
+            self.cancelled.update(turn for turn, owner in self.starting.items() if owner == chat)
         if process is not None:
-            self._send(process, self.stop_message())
+            self.stop(process)
 
     def _report(self, turn_id: str, kind: str, **fields) -> bool:
         """Report an event of a turn to the bridge. False when the turn no longer runs there."""
@@ -349,16 +445,19 @@ class Runner:
 
     def _sessions(self, home: Path) -> dict:
         try:
-            value = json.loads(_read(home / SESSIONS) or '{}')
+            value = json.loads(read_file(home / SESSIONS) or '{}')
         except ValueError:
             value = {}
         return value if isinstance(value, dict) else {}
 
-    def _save_session(self, home: Path, chat: str, entry: dict) -> None:
+    def _save_session(self, home: Path, key: str, entry: dict, legacy: str | None = None) -> None:
+        """Save the entry of a conversation under its key. The entry of an earlier Coconut under `legacy` goes."""
         with self.lock:
             sessions = self._sessions(home)
-            sessions[chat] = entry
-            _write(home / SESSIONS, json.dumps(sessions, indent=1) + '\n')
+            if legacy is not None:
+                sessions.pop(legacy, None)
+            sessions[key] = entry
+            write_file(home / SESSIONS, json.dumps(sessions, indent=1) + '\n')
 
     def _bin(self) -> Path:
         """The folder of the command `coconut` (mote_tool.py), which the harness finds on its PATH."""
@@ -366,7 +465,7 @@ class Runner:
         script = folder / 'coconut'
         tool = Path(__file__).with_name('mote_tool.py')
         text = f'#!/bin/sh\nexec {shlex.quote(sys.executable)} {shlex.quote(str(tool))} "$@"\n'
-        if _read(script) != text:
-            _write(script, text)
+        if read_file(script) != text:
+            write_file(script, text)
             script.chmod(0o755)
         return folder

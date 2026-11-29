@@ -157,27 +157,30 @@ class HermesProfiles:
         return path.read_text() if path.exists() else bot.get('instructions', '')
 
     def prompt_revision(self, bot: dict, runtime: str = 'hermes') -> str:
-        """The revision of the instructions of the bot's agent in `runtime`: its Hermes profile, or for `mote` the mote
-        home in that profile (mote_runtime.card_runtime)."""
+        """The revision of the instructions of the bot's agent in `runtime`: its Hermes profile, or for another harness the
+        files that it reads in its home in that profile (runtimes.card_runtime): SOUL.md and BODY.md of mote, the copy in
+        CLAUDE.md or AGENTS.md that Claude Code or Codex got at the start of its last turn."""
         if self.row(bot) is None:
             return EMPTY_REVISION
         home = self.home(bot)
-        if runtime == 'mote':
-            from .mote_runtime import HOME
-            return prompt_revision(home / HOME, boundary=self.boundary(home), names=MOTE_PROMPT_FILES)
+        from .runtimes import MODULES, harness
+        if runtime in MODULES:
+            # Claude Code and Codex read the copy in their file of instructions (runtimes.write_instructions). Known
+            # limit: the reader allows MAX_PROMPT_FILE_BYTES (1 MiB) for each file, and that file holds SOUL.md and the
+            # memory together, so a profile of more than about 1 MiB in all fails when a card is made.
+            module = harness(runtime)
+            names = MOTE_PROMPT_FILES if runtime == 'mote' else (module.INSTRUCTIONS,)
+            return prompt_revision(home / module.HOME, boundary=self.boundary(home), names=names)
         return prompt_revision(home, boundary=self.boundary(home))
 
     def soul_revision(self, bot: dict, runtime: str = 'hermes') -> tuple[str, float] | None:
         """The hash of SOUL.md and the time of its last change, or None without SOUL.md. For `mote`, the SOUL.md of the
-        mote home in the profile."""
+        mote home in the profile (runtimes.instruction_files)."""
         if self.row(bot) is None:
             return None
         home = self.home(bot)
-        if runtime == 'mote':
-            from .mote_runtime import HOME
-            path = home / HOME / 'SOUL.md'
-        else:
-            path = home / 'SOUL.md'
+        from .runtimes import instruction_files
+        path = instruction_files(runtime, home)[0]
         _safe(path, self.boundary(home))
         try:
             content = read_regular(path, 'SOUL.md')

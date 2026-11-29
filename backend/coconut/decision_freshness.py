@@ -430,9 +430,9 @@ class DecisionFreshness:
         return digest(encoded(facts)), work
 
     def _card_revision(self, decision):
-        """The revision of the instructions that a check of the card reads: of the Hermes profile, or of the mote home
-        for a card that mote checks (mote_runtime.card_runtime)."""
-        from .mote_runtime import card_runtime
+        """The revision of the instructions that a check of the card reads: of the Hermes profile, or of the home of the
+        harness that checks the card (runtimes.card_runtime, profiles.prompt_revision)."""
+        from .runtimes import card_runtime
         return self.profiles.prompt_revision(self._get('bots', decision['bot_id']), card_runtime(self, decision))
 
     def _initialize_decision_freshness(self, decision, *, profile_revision=_PROFILE_REVISION_UNSET):
@@ -730,10 +730,11 @@ class DecisionFreshness:
         writes.check(lambda service: not service.stopping.is_set() and not service.restart_pending
                      and service._profile_revisions_current(profile_revisions))
 
-        from .mote_runtime import card_runtime
+        from .runtimes import card_runtime
 
         def read_profile(decision):
-            # One bot can have cards that Hermes checks and cards that mote checks, each against its own instructions.
+            # One bot can have cards that Hermes checks and cards that another harness checks, each against its own
+            # instructions.
             key = (decision['bot_id'], card_runtime(self, decision))
             if key not in profile_revisions:
                 try:

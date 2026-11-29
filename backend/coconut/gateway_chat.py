@@ -753,16 +753,18 @@ class GatewayChat:
         # The terminal of a follow-up with a Kanban claim runs in the workspace of that claim, as the worker's
         # TERMINAL_CWD. This also applies in the bot's chat, for a card of a conversation turn that owns an outcome.
         folder = (context.get('_kanban_claim') or {}).get('workspace')
-        # A check reads the conversation that made the card. A card of a mote turn in the bot's chat has its check in
-        # the mote session of that chat. Another card keeps its check on Hermes, also after a switch to mote.
-        from .mote_runtime import card_runtime
+        # A check reads the conversation that made the card. A card of a turn on another harness, such as mote, in the
+        # bot's chat has its check in the session of that chat on that harness, also when the agent switches during the
+        # check. Another card keeps its check on Hermes, also after a switch of the agent.
+        from .runtimes import card_runtime
         with self.lock:
-            mote_check = check and card_runtime(self, self._get('decisions', context['decision_id'])) == 'mote'
+            check_runtime = card_runtime(self, self._get('decisions', context['decision_id'])) if check else 'hermes'
         try:
             self._run_in_gateway(task, bot, text, follow_up, context_id=context['id'], wanted=wanted,
                                  mode='refresh' if check else None, silent=check, commentary=not check,
                                  session=root, chat=chat, images=turn_images(request_task.get('attachments', [])),
-                                 folder=folder if folder and os.path.isdir(folder) else None, mote_check=mote_check)
+                                 folder=folder if folder and os.path.isdir(folder) else None,
+                                 check_runtime=None if check_runtime == 'hermes' else check_runtime)
         finally:
             ended.set()
             if holder is not None and holder.poll() is not None:
@@ -776,25 +778,29 @@ class GatewayChat:
                         commentary: bool = True, context_id: str | None = None, wanted=None, session: str | None = None,
                         chat: str | None = None, mode: str | None = None, own: str | None = None,
                         folder: str | None = None, command: str | None = None, images: list | None = None,
-                        mote_check: bool = False, hermes: bool = False) -> bool:
+                        check_runtime: str | None = None, hermes: bool = False) -> bool:
         """Give a turn to the adapter of the bot's profile. Wait for one, at most GATEWAY_WAIT_SECONDS.
 
         The turn joins the bot's conversation, or the Hermes session `session`, for example of a cron run
         (hooks.join_conversation finds a session by its ID when no conversation has that root)."""
         from .native_conversation import session_root
+        from .runtimes import home_runtime
         home = profile = self.profiles.home(bot)
-        if (mode is None or mote_check) and not hermes and not gateway_claim_turn(task):
-            # An agent on mote takes the turns of its chats in its mote home, which no Hermes gateway serves. A work
-            # session with a Kanban claim and a turn with a mode of its own, such as a status question, stay on Hermes
-            # (mote_runtime.py). A check of a card that a mote turn made runs on mote (run_gateway_context).
-            from .mote_runtime import turn_home
-            home = turn_home(self, bot, home)
-        runtime = 'hermes' if Path(home) == Path(profile) else 'mote'
-        if runtime == 'mote':
-            # The note of an answered card names the files of the mote home, which the mote session reads.
-            from .native_conversation import mote_instructions
-            text = mote_instructions(text, home)
-            own = mote_instructions(own, home) if own is not None else None
+        if (mode is None or check_runtime) and not hermes and not gateway_claim_turn(task):
+            # An agent on another harness, such as mote, takes the turns of its chats in the home of that harness, which
+            # no Hermes gateway serves. A work session with a Kanban claim and a turn with a mode of its own, such as a
+            # status question, stay on Hermes (runtimes.py). A check of a card that a turn on such a harness made runs
+            # on that harness, `check_runtime` (run_gateway_context).
+            from .runtimes import turn_home
+            home = turn_home(self, bot, home, check_runtime)
+        runtime = 'hermes' if Path(home) == Path(profile) else home_runtime(self, home) or 'hermes'
+        if runtime != 'hermes':
+            # The note of an answered card names the files that the session on that harness reads.
+            from .native_conversation import harness_instructions
+            from .runtimes import instruction_files
+            files = instruction_files(runtime, profile)
+            text = harness_instructions(text, files)
+            own = harness_instructions(own, files) if own is not None else None
         deadline = time.monotonic() + GATEWAY_WAIT_SECONDS
         busy_deadline = time.monotonic() + BUSY_WAIT_SECONDS
         if wanted is None:
@@ -807,9 +813,10 @@ class GatewayChat:
         if own is not None:
             records += self._instructions_record(bot, own, runtime)
             records += self._notices_record()
-        elif runtime == 'mote':
-            # A check of a card and a follow-up on one have no own text, and their mote session keeps the SOUL.md of
-            # its start, so they get the note when it is due (Runner._note_due, runner.py). On Hermes they get no record.
+        elif runtime != 'hermes':
+            # A check of a card and a follow-up on one have no own text. A session on another harness gets the note
+            # when it is due (Runner._note_due, runner.py): mote keeps the SOUL.md of its start, and Claude Code and
+            # Codex read a changed file again. On Hermes they get no record.
             records = self._instructions_record(bot, '', runtime)
         # The attached images of the turn go to Hermes as images, so the model sees a pasted screenshot.
         if images is None:
@@ -880,9 +887,10 @@ class GatewayChat:
         Hermes session keeps its first system prompt, which holds SOUL.md. The plugin gives a running session the note
         once for each change of `revision` (hooks.add_records). A session without a revision on record gets it only
         when it started before `changed_at`. Hermes freezes the memory of a session by design, so memory gives no note.
-        A turn on mote gets the record of the mote home's SOUL.md, and mote_runtime applies the same rule."""
-        from .native_conversation import (INSTRUCTIONS_CHANGED, MOTE_SESSION_INSTRUCTIONS_CHANGED,
-                                          SESSION_INSTRUCTIONS_CHANGED, mote_instructions)
+        A turn on another harness gets the record of the SOUL.md that it reads (the mote home's on mote, the profile's on
+        Claude Code and Codex), and the runner (runner.py) applies the same rule."""
+        from .native_conversation import (HARNESS_SESSION_INSTRUCTIONS_CHANGED, INSTRUCTIONS_CHANGED,
+                                          SESSION_INSTRUCTIONS_CHANGED, harness_instructions)
         from .profiles import ProfileError
         try:
             soul = self.profiles.soul_revision(bot, runtime)
@@ -892,11 +900,11 @@ class GatewayChat:
             return []
         text = SESSION_INSTRUCTIONS_CHANGED.strip()
         changed = INSTRUCTIONS_CHANGED.strip()
-        if runtime == 'mote':
-            from .mote_runtime import HOME
-            home = Path(self.profiles.home(bot)) / HOME
-            text = MOTE_SESSION_INSTRUCTIONS_CHANGED.format(soul=home / 'SOUL.md')
-            changed = mote_instructions(changed, home)
+        if runtime != 'hermes':
+            from .runtimes import instruction_files
+            files = instruction_files(runtime, self.profiles.home(bot))
+            text = HARNESS_SESSION_INSTRUCTIONS_CHANGED.format(soul=files[0])
+            changed = harness_instructions(changed, files)
         record = {'id': 'instructions:' + soul[0], 'kind': 'instructions', 'revision': soul[0], 'changed_at': soul[1],
                   'text': text}
         if changed in own:
@@ -1002,8 +1010,9 @@ class GatewayChat:
                 return self.gateway_workspace(task_id, context_id=context_id)
             raise ServiceError(409, 'Answer the current question. Its pending decision stays open.')
         if tool in ('ask', 'suggest'):
-            # A card of a turn on mote is checked in the mote session that made it (run_gateway_context).
-            from .mote_runtime import home_runtime
+            # A card of a turn on another harness, such as mote, is checked in the session that made it
+            # (run_gateway_context).
+            from .runtimes import home_runtime
             runtime = home_runtime(self, self.gateway_bridge.home_of(data.get('turn_id')))
             return self.native_event(task_id, 'native_question' if tool == 'ask' else 'native_proposal', arguments,
                                      runtime=runtime)
@@ -1076,13 +1085,16 @@ class GatewayChat:
         raise ServiceError(404, 'This Coconut tool does not exist.')
 
     def _turn_reply(self, data: dict, reply: dict) -> dict:
-        """The answer of resolve_reply for its turn. On mote, the note of an answered card (decision_inbox) names the
-        files of the mote home."""
+        """The answer of resolve_reply for its turn. On another harness, the note of an answered card (decision_inbox)
+        names the files of the instructions there. The home of such a turn is a folder of the profile."""
         home = self.gateway_bridge.home_of(data.get('turn_id'))
-        from .mote_runtime import home_runtime
-        if isinstance(reply, dict) and reply.get('instruction') and home_runtime(self, home):
-            from .native_conversation import mote_instructions
-            reply['instruction'] = mote_instructions(reply['instruction'], home)
+        from .runtimes import home_runtime
+        runtime = home_runtime(self, home)
+        if isinstance(reply, dict) and reply.get('instruction') and runtime:
+            from .native_conversation import harness_instructions
+            from .runtimes import instruction_files
+            reply['instruction'] = harness_instructions(reply['instruction'],
+                                                        instruction_files(runtime, Path(home).parent))
         return reply
 
     def gateway_workspace(self, task_id: str, context_id: str | None = None) -> dict:

@@ -1,0 +1,363 @@
+"""The harness that runs the chat turns of each agent: Hermes, mote, Claude Code or Codex.
+
+The harness owns one run of a turn. Coconut owns the files of the agent, which are in the folder of its Hermes profile
+(SOUL.md, the memory and the skills), and everything between turns: the board, the cards, the schedules and the session
+of each chat and session root.
+
+An agent runs on Hermes until the person chooses another harness. The setting `agent_runtime` of coconut_settings
+writes the name of the harness in the file `runtime` of the profile folder (switch), and a shell can do the same. The
+older file `mote.on` still means mote.
+
+A chat turn of an agent on another harness goes to the gateway bridge under the home of that harness in the profile
+folder, so no Hermes gateway takes it (gateway_chat._run_in_gateway). One runner of this service for each harness
+(runner.py) polls the bridge for these homes. A card that such a turn makes carries the name of its harness (`_runtime`,
+home_runtime). Its check runs in the same harness and in the session that made the card (card_runtime).
+
+What a harness lacks stays on Hermes: the routines of the agent, its status questions, the turns of a work session with
+a Kanban claim, the checks of the other cards and the turns of a team chat. A turn that the harness cannot take, for
+example on a Mac without its command, runs on Hermes.
+
+This module also holds what the harnesses share: the hint of the Coconut platform, the skill coconut-tools, the texts of
+a turn, the environment and the files of instructions.
+"""
+from __future__ import annotations
+
+import ast
+import importlib
+import logging
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import threading
+
+from .runner import read_file, write_file
+
+LOG = logging.getLogger(__name__)
+
+RUNTIMES = ('hermes', 'mote', 'claude-code', 'codex')
+# The file of the profile folder that names the harness of the agent, and the older file that means mote.
+CHOICE = 'runtime'
+MOTE_MARKER = 'mote.on'
+# The module of each harness other than Hermes. Each one has LABEL, HOME, MISSING, command(), prepare(profile) and
+# RUNNER, the class of its runner. Claude Code and Codex also have INSTRUCTIONS, the file of instructions in the home.
+MODULES = {'mote': 'mote_runtime', 'claude-code': 'claude_runtime', 'codex': 'codex_runtime'}
+# The harnesses that the setting agent_runtime offers, as the skill coconut-tools names them.
+CHOICES = 'Hermes, mote, Claude Code and Codex'
+STAYS = ('The routines of the agent, its work on the board, its status questions and the checks of cards from Hermes '
+         'stay on Hermes.')
+RUNTIME_TEXT = {'hermes': 'Hermes Agent: every tool, routines, helpers and the board.',
+                'mote': 'mote: a small agent with four tools and a home of plain files. ' + STAYS,
+                'claude-code': ("Claude Code: Anthropic's coding agent, with the Claude login of this Mac. " + STAYS),
+                'codex': "Codex: OpenAI's coding agent, with the ChatGPT login of this Mac. " + STAYS}
+SWITCH_NOTE = ('The next turn of each chat of this agent runs there, and so do the checks of the cards that it makes '
+               'there. ' + STAYS)
+# The variables of this service's environment that a Claude Code or Codex process inherits, with each LC_* variable
+# (agent_env): the account, the shell, the locale, the terminal and the time zone; the temporary folder; the SSH agent
+# and the TLS certificates, so git and the model calls work as for Hermes (hermes_runtime.ENVIRONMENT_KEYS); the encoding
+# of macOS; and the folders where Claude Code and Codex keep their logins. Every key and token of the service stays out.
+# GitHub works as on Hermes: gh and git use the login of this Mac in HOME.
+INHERITED = ('HOME', 'USER', 'LOGNAME', 'PATH', 'SHELL', 'TMPDIR', 'LANG', 'TERM', 'TZ', 'SSH_AUTH_SOCK',
+             '__CF_USER_TEXT_ENCODING', 'SSL_CERT_FILE', 'SSL_CERT_DIR', 'CLAUDE_CONFIG_DIR', 'CODEX_HOME')
+SKILL = 'coconut-tools'
+TOOLS_NOTE = ('Here the tools of Coconut are the shell command `coconut` (skill coconut-tools): `coconut ask` for '
+              'coconut_ask, `coconut suggest` for coconut_suggest, and so on. `coconut tools` lists them.')
+# The skill coconut-tools on the harness {label}. {choices} are the harnesses that the setting agent_runtime offers.
+SKILL_TEMPLATE = """---
+name: coconut-tools
+description: Cards, the board, documents, other agents and the settings of Coconut, through the shell command `coconut`.
+---
+
+# Coconut tools
+
+This agent runs in Coconut on {label}. The tools of Coconut are one shell command, `coconut`, which acts for the turn
+that runs it:
+
+    coconut tools                 the tools, one line each
+    coconut schema ask            the fields of one tool, as JSON Schema
+    coconut ask '<json>'          call it with its fields as one JSON object; the answer is JSON
+    coconut ask - <<'EOF'         the same, with the JSON on stdin, for a long text
+
+Where the rules of Coconut name coconut_ask, coconut_suggest and so on, they mean these commands.
+
+- Read `coconut schema <tool>` before the first call of a tool. The fields of a card are strict.
+- `coconut ask` makes a card that waits for the person. It ends your turn: write your answer first, ask, then stop.
+- `coconut suggest` proposes optional work and you go on. `coconut resolve_reply` records a typed answer to a card.
+- `coconut kanban_create`, `kanban_list`, `kanban_show` and `kanban_comment` act on the board of Coconut.
+- `coconut save_document`, `read_document` and `delete_document` keep pages in the Library of the app.
+- `coconut message_bot` hands work to another agent of this Mac.
+- `coconut settings` reads and changes the settings of Coconut, in the Coconut agent only. The setting
+  `agent_runtime` moves an agent between {choices}.
+"""
+
+_LOCK = threading.Lock()
+
+
+def harness(name: str):
+    """The module of a harness other than Hermes."""
+    return importlib.import_module(f'.{MODULES[name]}', __package__)
+
+
+def find_command(variable: str, name: str, *fallbacks: Path) -> str | None:
+    """The command of a harness: the path in the variable `variable`, `name` on the PATH, or the first of `fallbacks`
+    that can run."""
+    named = os.environ.get(variable)
+    if named:
+        return named if os.access(named, os.X_OK) else None
+    found = shutil.which(name)
+    if found:
+        return found
+    return next((str(path) for path in fallbacks if os.access(path, os.X_OK)), None)
+
+
+def harness_texts(label: str) -> tuple[str, str, str, dict]:
+    """The texts of a turn on the harness `label`: the answer to a Hermes command, the detail of a turn that failed and of
+    one that stopped, and the start of the text of a turn with a mode (gateway_bridge.submit_turn) for each mode. The
+    Coconut text of a turn with a mode names the Coconut tools by their Hermes names, and the harness has only shell
+    commands.
+
+    A check on such a harness can run any shell command, as each of its turns can: mote, Claude Code and Codex ask for no
+    approval here, and the person who moves an agent there accepts that (docs/architecture.md). The service limits only
+    the Coconut tools of the check."""
+    return (f'This agent runs on {label}, which has no Hermes commands. Write what you want in words.',
+            f'{label} could not finish this turn.', f'{label} stopped this turn.',
+            {'refresh': (f'This turn runs on {label}. Here coconut_refresh_decision is the command '
+                         "`coconut refresh_decision '<json>'`, and `coconut schema refresh_decision` gives its fields. "
+                         'It is the only Coconut tool of this check. Commands that only read are allowed.\n\n')})
+
+
+def hint() -> str:
+    """The hint of the Coconut platform of Hermes (hermes_plugin/coconut/__init__.py, HINT), for mote's SOUL.md and for
+    the instructions of Claude Code and Codex (write_instructions)."""
+    path = Path(__file__).resolve().parents[2] / 'hermes_plugin' / 'coconut' / '__init__.py'
+    try:
+        for node in ast.parse(path.read_text()).body:
+            if isinstance(node, ast.Assign) and any(getattr(target, 'id', None) == 'HINT' for target in node.targets):
+                return ast.literal_eval(node.value) + ' ' + TOOLS_NOTE
+    except (OSError, SyntaxError, ValueError):
+        LOG.warning('The hint of the Coconut platform is missing from the instructions of the harnesses.')
+    return TOOLS_NOTE
+
+
+def read_env(path: Path) -> dict:
+    """KEY=value lines of a file, without comments and quotes."""
+    values = {}
+    for line in read_file(path).splitlines():
+        line = line.strip()
+        if line.startswith('export '):
+            line = line[len('export '):].strip()
+        key, equals, value = line.partition('=')
+        key = key.strip()
+        if equals and key and not key.startswith('#') and key.replace('_', '').isalnum():
+            value = value.strip()
+            if len(value) >= 2 and value[0] == value[-1] and value[0] in '"\'':
+                value = value[1:-1]
+            values[key] = value
+    return values
+
+
+def base_env() -> dict:
+    """The environment of mote: this service's, without Hermes, Coconut and Python settings, with the usual folders of
+    commands on the PATH."""
+    from .bedrock_relay import KEY, REGION
+    env = {key: value for key, value in os.environ.items()
+           if not key.startswith(('HERMES_', 'COCONUT_'))
+           and key not in ('PYTHONPATH', 'PYTHONHOME', 'VIRTUAL_ENV', KEY, REGION)}
+    paths = (env.get('PATH') or '/usr/bin:/bin:/usr/sbin:/sbin').split(':')
+    paths += ['/opt/homebrew/bin', '/usr/local/bin', str(Path.home() / '.local' / 'bin')]
+    env['PATH'] = ':'.join(dict.fromkeys(path for path in paths if path))
+    return env
+
+
+def memory_text(user: str, memory: str) -> str:
+    """The memory of a profile as one text: USER.md, then MEMORY.md, with a blank line for each § between entries."""
+    return '\n\n'.join(text.strip().replace('\n§\n', '\n\n') for text in (user, memory) if text.strip())
+
+
+def runtime(profile) -> str:
+    """The harness of the agent of a Hermes profile folder: the name in its file `runtime`, mote with the older file
+    `mote.on`, else hermes. The bot view asks for each bot, so an agent on Hermes costs two failed file lookups."""
+    profile = Path(profile)
+    try:
+        name = (profile / CHOICE).read_text().strip()
+    except (OSError, UnicodeDecodeError):
+        name = ''
+    if name in RUNTIMES:
+        return name
+    return 'mote' if (profile / MOTE_MARKER).is_file() else 'hermes'
+
+
+def switch(profile, value: str) -> str:
+    """Move the agent of a profile folder to the harness `value`. The next turn of each of its chats runs there."""
+    from .profiles import ProfileError
+    from .service_base import ServiceError
+    profile = Path(profile)
+    if value not in RUNTIMES:
+        raise ServiceError(400, 'Choose hermes, mote, claude-code or codex.')
+    if value != 'hermes':
+        module = harness(value)
+        if module.command() is None:
+            raise ServiceError(409, module.MISSING)
+        try:
+            module.prepare(profile)
+        except (OSError, RuntimeError, subprocess.SubprocessError, ProfileError) as error:
+            raise ServiceError(409, f'{module.LABEL} could not set up its home in {profile / module.HOME}: '
+                                    f'{error}') from None
+        write_file(profile / CHOICE, value + '\n')
+    else:
+        (profile / CHOICE).unlink(missing_ok=True)
+    if value == 'mote':
+        # Older code reads only `mote.on`, so a rollback keeps a mote agent on mote.
+        write_file(profile / MOTE_MARKER, '')
+    else:
+        (profile / MOTE_MARKER).unlink(missing_ok=True)
+    return value
+
+
+def choices() -> dict:
+    """RUNTIME_TEXT, with a note for each harness whose command this Mac lacks."""
+    text = dict(RUNTIME_TEXT)
+    for name in MODULES:
+        module = harness(name)
+        if module.command() is None:
+            text[name] += ' ' + module.MISSING
+    return text
+
+
+def runner(service, name: str):
+    """The runner of a harness in this service. The first call makes it."""
+    with _LOCK:
+        runners = getattr(service, '_runners', None)
+        if runners is None:
+            runners = service._runners = {}
+        found = runners.get(name)
+        if found is None:
+            found = runners[name] = harness(name).RUNNER(service)
+    return found
+
+
+def turn_home(service, bot: dict, home, name: str | None = None):
+    """The home of the bridge for a chat turn of `bot`: the home of its harness while it runs on one, else `home`, the
+    Hermes home of its profile. With `name`, the home of that harness: the check of a card runs on the harness that made
+    the card (card_runtime), also when the setting of the agent changed since. Any trouble with the harness leaves the
+    turn on Hermes."""
+    try:
+        name = name or runtime(home)
+        if name == 'hermes':
+            return home
+        return runner(service, name).home_for(Path(home))
+    except Exception:
+        # Known limit: this also holds for the check of a card whose harness has its command but whose home fails to
+        # prepare. That check runs on Hermes, which cannot resume the session of the card.
+        LOG.exception('%s could not take a turn of %s, so it runs on Hermes.', name or 'The harness', home)
+        return home
+
+
+def home_runtime(service, home) -> str | None:
+    """The harness of the home of a turn, a home that a runner of this service polls, else None."""
+    if not home:
+        return None
+    with _LOCK:
+        runners = list((getattr(service, '_runners', None) or {}).items())
+    for name, found in runners:
+        if found.polls(home):
+            return name
+    return None
+
+
+def card_runtime(service, decision: dict) -> str:
+    """The harness that checks a card, and so whose instructions its revision hashes: the harness of the turn that made
+    the card, for a card in a chat, else hermes. Only Claude Code or Codex can resume the session of its card, so such a
+    card keeps its harness also after the agent leaves it. A card of mote keeps mote only while the agent runs on mote.
+    The routing of the check (gateway_chat.run_gateway_context) and the revision of the card (decision_freshness) both
+    use it. Without the command of the harness it gives hermes, as turn_home does. Only an unexpected error in
+    turn_home, for example in prepare, still runs the check on Hermes once, and that check records the revision of the
+    harness."""
+    name = decision.get('_runtime')
+    if name not in MODULES:
+        return 'hermes'
+    from .gateway_bridge import plain_chat_turn
+    from .profiles import ProfileError
+    from .service_base import ServiceError
+    try:
+        if not plain_chat_turn(service._get('tasks', decision['task_id'])) or harness(name).command() is None:
+            return 'hermes'
+        if name != 'mote':
+            return name
+        current = runtime(service.profiles.home(service._get('bots', decision['bot_id'])))
+        return name if current == name else 'hermes'
+    except (OSError, ProfileError, ServiceError):  # a card whose task or agent is gone must not stop a card pass
+        return 'hermes'
+
+
+def instruction_files(name: str, profile) -> list[Path]:
+    """The files that hold the instructions of the agent of a profile folder on harness `name`: SOUL.md and BODY.md of
+    its mote home on mote, else SOUL.md and the memory of the profile. SOUL.md comes first."""
+    from .profiles import MOTE_PROMPT_FILES, PROMPT_FILES
+    profile = Path(profile)
+    if name == 'mote':
+        return [profile / harness('mote').HOME / file for file in MOTE_PROMPT_FILES]
+    return [profile / file for file in PROMPT_FILES]
+
+
+def agent_env(profile, env_file: str) -> dict:
+    """The environment of a Claude Code or Codex process. It inherits only the variables in INHERITED from this service,
+    with the usual folders of commands on the PATH (base_env). It gets the login folders of the profile's .env
+    (runtime_environment.login_folders), as Hermes and the workers do, and the variables of the file `env_file` of the
+    profile folder. So no key or token of the service reaches the agent, and the harness signs in by itself unless that
+    file names a key. The runner adds the variables of the command `coconut`."""
+    from .runtime_environment import login_folders
+    env = {key: value for key, value in os.environ.items() if key in INHERITED or key.startswith('LC_')}
+    env['PATH'] = base_env()['PATH']
+    # Known limit: login_folders reads the profile's .env as python-dotenv does, so a ${NAME} in it takes a value of the
+    # environment of this service. A .env that a person writes by hand can so put a value of the service into one of
+    # the allowed folder variables.
+    env.update(login_folders(profile))
+    env.update(read_env(Path(profile) / env_file))
+    return env
+
+
+def _profile_text(path: Path, boundary: Path) -> str:
+    """A file of the profile as text, read as prompt_revision reads it: no link, a regular file, at most 1 MiB. A
+    missing file is empty."""
+    from .profiles import _safe, read_regular
+    _safe(path, boundary)
+    try:
+        return read_regular(path, str(path.relative_to(boundary))).decode('utf-8', errors='replace')
+    except FileNotFoundError:
+        return ''
+
+
+def write_instructions(profile, path: Path) -> None:
+    """Write the one file of instructions that Claude Code (CLAUDE.md) or Codex (AGENTS.md) reads: the hint of the
+    Coconut platform with its skill, then the profile's SOUL.md and its memory. The hint comes first, because Codex reads
+    only the start of a long file. Only a change writes the file. Both harnesses read a changed file again when a
+    session continues. A link or a file that is not regular in the profile raises ProfileError, so no file from outside
+    the profile reaches the instructions, and no write lands outside it."""
+    from .profiles import _write as write_safe
+    profile = Path(profile).expanduser().absolute()
+    soul, memory, user = instruction_files('hermes', profile)
+    parts = [hint(), f'Coconut writes this file before each turn from {soul}, {memory} and {user}. To change your '
+                     'instructions or your memory, change those files, not this one.',
+             _profile_text(soul, profile).strip()]
+    remembered = memory_text(_profile_text(user, profile), _profile_text(memory, profile))
+    if remembered:
+        parts.append('# Memory\n\n' + remembered)
+    write_safe(path, '\n\n'.join(part for part in parts if part) + '\n', profile)
+
+
+def make_home(profile, folder: str, instructions: str, skill: str, skill_text: str) -> Path:
+    """The home of Claude Code or Codex, the folder `folder` of a profile folder, ready for a turn: its file of
+    instructions `instructions` and the skill coconut-tools at the path `skill` in the home. The home and its files stay
+    inside the profile: a link on the way raises ProfileError."""
+    from .profiles import _safe, _write as write_safe
+    profile = Path(profile).expanduser().absolute()
+    home = profile / folder
+    _safe(home, profile)
+    home.mkdir(mode=0o700, exist_ok=True)
+    write_instructions(profile, home / instructions)
+    path = home / skill
+    _safe(path.parent, profile)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    write_safe(path, skill_text, profile)
+    return home

@@ -602,29 +602,67 @@ A task without a run keeps the guard: its creator may have opened the PR, and th
 
 A task that a guard holds for more than an hour shows: Coconut logs a warning once and puts the guard in the status of the task and of its Work item (`_note_respawn_guards`).
 
-### An agent on mote
+### An agent on another harness
 
-An agent (a project and its chats) can run its chats on [mote](https://github.com/slavingia/mote) instead of Hermes,
-to compare the two. The setting `agent_runtime` of `coconut_settings` ("run Gumroad on mote") writes `mote.on` in the
-agent's profile folder, and removing that file moves it back (`mote_runtime.py`).
+An agent (a project and its chats) can run its chats on another agent harness instead of Hermes: mote, Claude Code or
+Codex. The harness owns one run of a turn. Coconut owns the files of the agent in its profile folder and everything
+between turns. The setting `agent_runtime` of `coconut_settings` ("run Gumroad on Claude Code") writes the name of the
+harness (`mote`, `claude-code` or `codex`) in the file `runtime` of the agent's profile folder. The value `hermes`
+removes that file. An older `mote.on` in the folder still means mote (`runtimes.py`).
 
-- A chat turn of such an agent goes to the bridge under the home `<profile>/mote` instead of the Hermes home, so the
-  gateway never takes it (`_run_in_gateway`). A thread of the service (`runner.py`) polls the bridge for that home, runs
-  each turn in `mote --json` with one mote session for each chat, and reports mote's state as bridge events: a tool call
-  as `tool`, each message as `send`, and the end as `done`. A stop of Coconut stops mote. The phone sees no difference.
-- mote calls the Coconut tools with the shell command `coconut` (`mote_tool.py`), which posts to `/v1/gateway/tools`
-  for the turn, with the schemas of the plugin's toolset. A card or a recorded wait ends the mote turn.
+- A chat turn of such an agent goes to the bridge under the home of its harness in the profile folder (`mote`, `claude`
+  or `codex`) instead of the Hermes home, so the gateway never takes it (`_run_in_gateway`). One runner of the service
+  for each harness (`runner.py`) polls the bridge for those homes. It runs each turn in one process of the harness, with
+  one session of the harness for each chat and session root (`coconut-sessions.json` in the home), and reports what the
+  process does as bridge events: a tool call as `tool`, each message as `send`, and the end as `done`. A stop of Coconut stops the turn.
+  The phone sees no difference.
+- The harness calls the Coconut tools with the shell command `coconut` (`mote_tool.py`), which posts to
+  `/v1/gateway/tools` for the turn, with the schemas of the plugin's toolset. A card or a recorded wait ends the turn.
+- A card that such a turn makes carries the name of the harness (`_runtime`). Its check runs on the same harness, in
+  the session that made the card, while the agent stays there (`runtimes.card_runtime`). The service takes only
+  `refresh_decision` from the check, and the chat gets no message of it.
+- Routines, work sessions with a Kanban claim, status questions, the checks of other cards and team turns stay on
+  Hermes. A Hermes command gets a short answer. Without the command of the harness, a turn runs on Hermes.
+- No harness asks for approval: every command of the agent runs, whatever the access mode of Coconut says.
+- A turn that the harness does not finish shows the harness's reason on the phone (the `detail` of its `done` event),
+  not the text for Hermes.
+
+#### Claude Code and Codex
+
+- Each one signs in by itself, with the login of the person on this Mac: the Claude login of `claude`, and the
+  ChatGPT login of `codex login`. Coconut copies no token. Their process inherits only a short list of variables
+  of the service (`runtimes.INHERITED`: the account, shell, locale, SSH agent, certificates and login folders), so no
+  key or token of the service reaches them. GitHub works as on Hermes, with the gh login of the Mac. `<profile>/claude.env` and `<profile>/codex.env` (KEY=value lines) can sign them
+  in otherwise, for example with an API key or Bedrock, and `ANTHROPIC_MODEL` there chooses the model of Claude Code.
+  Codex uses its default model.
+- The home is a fixed folder for each agent, because Claude Code keeps its sessions by project folder. A turn with a
+  working folder of its own gets a note in its text, and Claude Code also gets that folder with `--add-dir`.
+- Before each turn Coconut writes one file of instructions in the home, `CLAUDE.md` or `AGENTS.md`: the
+  platform hint first, then the profile's `SOUL.md` and its memory (`runtimes.write_instructions`). Claude Code in
+  print mode does not follow an import out of the project folder, and Codex has no imports, so the file holds the text. Both read a
+  changed file again when a session continues. The skill `coconut-tools` is in `.claude/skills` or `.agents/skills`
+  of the home. The instruction revision of a card hashes that file, which changes only at the start of a turn.
+- A card of Claude Code or Codex keeps its check on that harness also after the agent leaves it, because only that
+  harness can resume the session of the card. Each session root of a chat has its own session, so after Restart
+  agents the new chat and the check of an older card both resume.
+- Claude Code runs as `claude -p` with stream-json input and output, `--setting-sources project,local`,
+  `--strict-mcp-config`, `--permission-mode bypassPermissions` and `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1`. So the
+  person's `~/.claude/CLAUDE.md`, skills, plugins, hooks, MCP servers and the memory of Claude Code stay out of the
+  agent. The tools that schedule work for later are off. A stop is an interrupt request on the input.
+- Codex runs as `codex exec --json` (`codex exec resume` for a known session) with
+  `--dangerously-bypass-approvals-and-sandbox`, `--ignore-user-config`, `--ignore-rules`, the features `apps`,
+  `plugins`, `memories` and `hooks` off, and each skill of the person off for the run. Codex still reads the person's
+  `~/.codex/AGENTS.md`: no flag skips it. A stop is SIGINT, and the session of the chat stays whole.
+
+#### mote
+
+- mote (`mote_runtime.py`) runs each turn in `mote --json`.
 - The first switch makes the mote home from the profile: mote's own files, the profile's `SOUL.md` with the platform
   hint, its memory in `BODY.md` and a flat copy of its skills. mote then keeps its own home, except the paragraph of
   `SOUL.md` that starts as the hint: each turn brings it up to date with the hint (`mote_runtime.write_hint`), so a
   change of the hint reaches mote agents after a release, as it reaches Hermes agents.
-- A card check of a chat runs in the mote session of that chat when a mote turn made the card. The card carries
-  `_runtime: 'mote'`. The service takes only `refresh_decision` from the check, and the chat gets no message of it.
-  While the agent runs on mote, the instruction revision of such a card is a hash of `SOUL.md` and `BODY.md` in the
-  mote home. A change of these files makes the card stale, and a change of the Hermes profile does not.
-- Routines, work sessions with a Kanban claim, status questions, the checks of other cards and team turns stay on
-  Hermes. A Hermes command gets a short answer. Without the mote command, a turn runs on Hermes.
-- mote asks for no approval: every command of the agent runs, whatever the access mode of Coconut says.
+- While the agent runs on mote, the instruction revision of a card that a mote turn made is a hash of `SOUL.md` and
+  `BODY.md` in the mote home. A change of these files makes the card stale, and a change of the Hermes profile does not.
 - mote's model is in `<profile>/mote/config.json`. Its key is in the service's environment or `<profile>/mote.env`,
   which only the mote process reads.
 - The bot view of such an agent carries `chat_model`, read from that file (`mote_runtime.chat_model`).
@@ -634,8 +672,6 @@ agent's profile folder, and removing that file moves it back (`mote_runtime.py`)
   `BEDROCK_REGION`, us-east-1 by default). The service then relays mote's model calls to Bedrock on the loopback
   (`bedrock_relay.py`): mote gets the relay's address and a token of the service, and the Bedrock key stays in the
   service. A model name without a dot, such as `claude-opus-5-5`, goes to its global inference profile.
-- A turn that mote does not finish shows mote's reason on the phone (the `detail` of its `done` event), not the text
-  for Hermes.
 
 ## Team-only mode
 

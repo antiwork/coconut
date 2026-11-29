@@ -60,8 +60,9 @@ SETTINGS_SCHEMA = {
             'provider': {'type': 'string', 'description': 'The provider of that model, from the catalog.'},
             'reasoning_effort': {'type': 'string'},
             'value': {'description': 'The new value: an access mode (off, smart, manual), true or false for '
-                                     'notifications, a name, hermes or mote for agent_runtime (the agent that runs '
-                                     'the chats of that project), local or cloud for mode, a number from 1 to 64 (null for '
+                                     'notifications, a name, hermes, mote, claude-code or codex for agent_runtime (the '
+                                     'agent harness that runs the chats of that project), local or cloud for mode, a '
+                                     'number from 1 to 64 (null for '
                                      'Automatic) for work_sessions_per_agent and helpers_per_task, the hours '
                                      'without activity after which a chat archives itself for auto_archive_hours '
                                      '(0 for never), for notifications an object with one or more of '
@@ -256,20 +257,20 @@ def change(service, arguments: dict) -> dict:
         return {'setting': setting, 'agent': view(service, bot, dict(bot))['name'], 'before': before,
                 'after': next(iter(data.values())) or 'default', 'changed': True}
     if setting == 'agent_runtime':
-        from . import mote_runtime
+        from . import runtimes
         with service.lock:
             bot = _agent(service, arguments.get('agent'))
         home = service.profiles.home(bot)
-        before = mote_runtime.runtime(home)
-        after = mote_runtime.switch(home, arguments.get('value'))
+        before = runtimes.runtime(home)
+        after = runtimes.switch(home, arguments.get('value'))
         return {'setting': setting, 'agent': view(service, bot, dict(bot))['name'], 'before': before, 'after': after,
-                'changed': after != before, 'note': mote_runtime.SWITCH_NOTE}
+                'changed': after != before, 'note': runtimes.SWITCH_NOTE}
     raise ServiceError(400, 'Choose a setting that "read" lists.')
 
 
 def _runtime(service, bot) -> str:
-    """hermes or mote: the agent that runs the chats of a project (mote_runtime.py)."""
-    from .mote_runtime import runtime
+    """hermes, mote, claude-code or codex: the harness that runs the chats of a project (runtimes.py)."""
+    from .runtimes import runtime
     try:
         return runtime(service.profiles.home(bot))
     except Exception:
@@ -277,11 +278,8 @@ def _runtime(service, bot) -> str:
 
 
 def _runtimes() -> dict:
-    from . import mote_runtime
-    text = dict(mote_runtime.RUNTIME_TEXT)
-    if mote_runtime.command() is None:
-        text['mote'] += ' ' + mote_runtime.MISSING
-    return text
+    from .runtimes import choices
+    return choices()
 
 
 def settings_tool(service, task_id: str, arguments: dict) -> dict:
