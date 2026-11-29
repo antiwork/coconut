@@ -673,7 +673,7 @@ files of the agent in its profile folder and everything between turns.
   `turn_usage` of the service database (`usage.record_turn_usage`), with the bridge turn ID as the key: the agent,
   the chat, the harness, the model, the tokens, and the cost when the harness gives one. A turn without tokens and
   without a cost writes no row. Claude Code gives a cost, which it computes from list prices, so the Spend screen marks
-  it as an estimate. mote and Codex give tokens and no cost, and Coconut has no price list for them. Codex, and Claude
+  it as an estimate. mote and Codex give tokens and no cost. Codex, and Claude
   Code from 2.1.277, report the totals of a resumed session, not of the turn: the row keeps those totals, and the
   turn counts the change since the last row of that session. The first turn of a session that began before Coconut
   kept its usage counts nothing. A Codex turn that a stop or a card ends gets no row, because Codex reports usage only
@@ -681,6 +681,15 @@ files of the agent in its profile folder and everything between turns.
   session stopped, its tokens count as zero. A Claude Code turn that used several models counts under the model that
   cost most. A Codex session that changes its model keeps the name of its first model. `GET /v1/usage` and `GET /v1/bots/<id>/usage` add these rows to the sessions of Hermes, in
   the same shape. A turn is in one of the two places, never in both. A Hermes Mac writes no row.
+- A row without a cost (mote, Codex) gets an estimate when a report reads it (`usage.priced`), never in the table:
+  the tokens are facts, and prices change. The price of each model and provider, in US dollars per million tokens,
+  comes from `backend/coconut/prices.json`, and an entry of `<data>/prices.json` replaces the entry of the same model
+  and provider. A provider of `*` matches any provider. The model ID must match exactly. Reasoning tokens cost as
+  output, unless the entry has a `reasoning` price. A file with `"placeholder": true` has no prices, and a file that
+  cannot be read (a link, a special file, more than 1 MiB, or a price that is not a number from 0 to 1,000,000) logs
+  a warning and adds no prices. A model without a price, and a row without tokens, keep an unknown cost. A new price
+  also changes the cost of past days. It shows at once on a chat, and within one minute on the report of the
+  projects, which keeps its answer for 60 seconds. Hermes prices its own sessions, so this file does not change them.
 
 #### Claude Code and Codex
 

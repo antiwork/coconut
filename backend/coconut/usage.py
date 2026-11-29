@@ -7,7 +7,8 @@ in the same way (`chat_turns`). Coconut keeps no copy: each read comes from `sta
 
 A turn that a runner runs on another harness (runner.py) is not in `state.db`. At its end the runner writes one row of
 TURN_USAGE with what the harness reported: the tokens, the model, and the cost when the harness gives one (an estimate).
-The reports add these rows to the sessions of Hermes. A turn is in one of the two places, never in both.
+A row without a cost gets an estimate from the price file (PRICES) when a report reads it. The reports add these rows
+to the sessions of Hermes. A turn is in one of the two places, never in both.
 """
 from __future__ import annotations
 
@@ -20,7 +21,7 @@ import sqlite3
 import threading
 import time
 
-from .profiles import ProfileError
+from .profiles import ProfileError, read_regular
 from .team_usage import person_days
 
 DEFAULT_DAYS = 30
@@ -47,6 +48,57 @@ CREATE INDEX IF NOT EXISTS turn_usage_bot ON turn_usage (bot_id, started_at);
 CREATE INDEX IF NOT EXISTS turn_usage_session ON turn_usage (harness, session) WHERE totals IS NOT NULL;
 '''
 LOG = logging.getLogger(__name__)
+# The prices of a runner turn whose harness gave no cost, in US dollars per million tokens. The file next to this code
+# is the default. A file of the same name in the data folder replaces its entries (an agent or the person edits it).
+PRICES = Path(__file__).with_name('prices.json')
+PRICE_NAMES = dict(input_tokens='input', output_tokens='output', cache_read_tokens='cache_read',
+                   cache_write_tokens='cache_write')
+_PRICES: dict = {}
+
+
+def _rate(value) -> float:
+    """A price of a million tokens: a number from 0 to 1,000,000. Anything else makes the file invalid."""
+    rate = float(value) if isinstance(value, (int, float)) and not isinstance(value, bool) else None
+    if rate is None or not 0 <= rate <= 1_000_000:
+        raise ValueError(f'Not a price: {value!r}')
+    return rate
+
+
+def _price_file(path: Path) -> dict:
+    """The prices of each (model, provider) of a price file, read once for each change of the file. A missing file, a
+    placeholder file and a file that cannot be read (a link, a special file, more than 1 MiB, a bad price) have no
+    prices."""
+    try:
+        stat = path.stat(follow_symlinks=False)
+    except OSError:
+        return {}
+    key, hit = (stat.st_mtime_ns, stat.st_size), _PRICES.get(path)
+    if hit and hit[0] == key:
+        return hit[1]
+    try:
+        data = json.loads(read_regular(path, path.name, 1024 * 1024, 'The price file'))
+        prices = {} if data.get('placeholder') else {
+            (str(entry['model']), str(entry['provider'])): dict(
+                {field: _rate(entry[name]) for field, name in PRICE_NAMES.items()},
+                reasoning_tokens=_rate(entry.get('reasoning', entry['output']))) for entry in data['models']}
+    except (OSError, ValueError, OverflowError, KeyError, TypeError, AttributeError, ProfileError):
+        LOG.warning('The price file %s cannot be read. Coconut uses the prices of the default file.', path)
+        prices = {}
+    _PRICES[path] = (key, prices)
+    return prices
+
+
+def priced(runs: list[dict], root) -> list[dict]:
+    """The rows of turn_usage, each one without a cost with the cost of its tokens at the prices of today when its model
+    has a price. The report marks that cost as an estimate. Coconut stores no such cost, so a new price changes the
+    cost of past days too. A row without tokens (a turn that Coconut could not measure) keeps an unknown cost. The
+    report of the projects keeps its answer CACHE_SECONDS, so a price edit shows there within one minute."""
+    prices = {**_price_file(PRICES), **_price_file(Path(root) / PRICES.name)}
+    for run in runs:
+        price = prices.get((run['model'], run['provider'])) or prices.get((run['model'], '*'))
+        if run['cost_usd'] is None and price and any(run[field] for field in TOKEN_FIELDS):
+            run['cost_usd'] = sum(run[field] * price[field] for field in TOKEN_FIELDS) / 1_000_000
+    return runs
 
 
 def _columns(db, table):
@@ -431,7 +483,7 @@ class Usage:
                 every = [bot for bot in view._all('bots') if not bot.get('_deleted')]
                 # The turns that a runner ran (turn_usage), from a day before the window, as a day is local time.
                 bots = [dict(id=bot['id'], chats=[bot['id']] + [chat['id'] for chat in every if chat.get('chat_of') == bot['id']],
-                             runs=runs_of(view.db, bot['id'], since=current - (days + 1) * 86400))
+                             runs=priced(runs_of(view.db, bot['id'], since=current - (days + 1) * 86400), self.root))
                         for bot in every if not bot.get('chat_of')]
             homes = {}
             for bot in bots:
@@ -469,7 +521,7 @@ class Usage:
         with self._read_view() as view, view._read_transaction():
             bot = view._get('bots', bot_id)
             agent = view._get('bots', bot['chat_of']) if bot.get('chat_of') else bot
-            runs = runs_of(view.db, agent['id'], bot_id)
+            runs = priced(runs_of(view.db, agent['id'], bot_id), self.root)
         try:
             report = read_usage(self.profiles.home(agent) / 'state.db', days, current, chat_id=bot_id, runs=runs)
         except (OSError, sqlite3.Error, ValueError, ProfileError):
