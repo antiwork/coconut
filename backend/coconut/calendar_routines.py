@@ -18,7 +18,8 @@ Each routine is one file `<profile>/calendar/<name>.md` in the format of mote's 
 Coconut's clock never runs a program: each run is one turn of the agent. Coconut ignores every other key of a file, mote's
 `run`, `to`, `fail`, `model` and `effort` too, and never executes one. A cheap check is a sentence of the prompt: run
 the check first, and stop when it prints nothing. The model of the harness runs each routine, in the time zone of the
-Mac. A paused routine is in `calendar/paused/`, which mote does not read. The last start of a routine is its mark in
+Mac. A one-time routine is removed when its turn starts. A paused routine is in `calendar/paused/`, which mote does
+not read. The last start of a routine is its mark in
 `calendar/.ran/`, or the last change of its file if that is later, as in mote: the times that the Mac missed while it
 slept are one run, not many.
 
@@ -470,8 +471,8 @@ def plan(job: dict, profile, python: str, chats, stems: dict) -> dict:
     name = _line(job.get('name') or 'Routine')[:160] or 'Routine'
     result = dict(job_id=job.get('id'), name=name, notes=[])
     schedule = job.get('schedule') or {}
-    if schedule.get('kind') == 'once' and job.get('state') == 'completed':
-        return dict(result, action='drop', reason='a one-time job that already ran')
+    if job.get('state') == 'completed':
+        return dict(result, action='drop', reason='a job that ran its last run')
     present = [field for field in HERMES_ONLY if job.get(field)]
     present += [f'{field} {job[field]}' for field in ('deliver', 'failure_deliver')
                 if not own_delivery(job.get(field), profile, job.get('origin'), chats)]
@@ -496,7 +497,8 @@ def plan(job: dict, profile, python: str, chats, stems: dict) -> dict:
         prompt = script_sentence(job, profile, python) + ('\n\n' + prompt if prompt else '')
         result['notes'].append('script run by the agent')
     context = job.get('context_from') or []
-    context = [context] if isinstance(context, str) else list(context)
+    context = [job.get('id') if str(source).strip().lower() == 'self' else source
+               for source in ([context] if isinstance(context, str) else context)]
     keys = {'name': name, 'when': when, 'chat': str((job.get('origin') or {}).get('chat_id') or ''),
             'skills': ', '.join(job_skills(job)), 'folder': job.get('workdir') or '',
             'context': ', '.join(stems.get(identity, '') for identity in context), 'hermes': job.get('id')}

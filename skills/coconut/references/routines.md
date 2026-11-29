@@ -15,7 +15,8 @@ Otherwise triage the issues that it lists.
 
 - `when`: five cron fields, `every 30m` (also h and d), or one date and time. Times are the Mac's. The app also takes
   `weekdays at 8am` and writes it as cron fields.
-- `skills`, `folder`, `context` (other routines whose last result the run gets first) and `chat` are optional.
+- A one-time routine's file is removed when its run starts.
+- `skills`, `folder`, `context` (routines, this one too, whose last result the run gets first) and `chat` are optional.
 - A paused routine is in `calendar/paused/`. The person edits, pauses and runs routines in Coconut too.
 
 A job of Hermes cron still runs on Hermes until the person moves it with `python -m coconut.calendar_routines --move`.

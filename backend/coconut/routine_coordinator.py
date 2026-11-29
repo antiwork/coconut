@@ -916,8 +916,8 @@ class NativeRoutines:
     # Routines on Coconut's clock: the calendar files of the profiles (calendar_routines.py).
 
     def _tick_calendar(self):
-        """Start each routine of a calendar file that is due, and return what runs after the commit: its mark. The caller
-        holds the transaction.
+        """Start each routine of a calendar file that is due, and return what runs after the commit: its mark, or for a
+        one-time routine the removal of its file (the turn holds the prompt). The caller holds the transaction.
 
         The occurrence of a time has an ID of that time, so it starts once, also across a restart. Its mark is written
         after the commit with the stored start; a start whose mark a stop of the service lost gets it at the next tick."""
@@ -943,7 +943,9 @@ class NativeRoutines:
                     at = time.time()
                 else:
                     continue
-                marks.append(lambda home=home, stem=routine['_calendar'], at=at: calendar.mark(home, stem, at))
+                once = calendar.one_time(routine.get('cron') or '')
+                marks.append(lambda home=home, stem=routine['_calendar'], at=at, once=once:
+                             calendar.delete(home, stem) if once else calendar.mark(home, stem, at))
             except Exception:
                 LOG.exception('The routine %s did not start.', routine['name'])
         return marks
