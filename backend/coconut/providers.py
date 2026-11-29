@@ -197,7 +197,16 @@ class HermesProvider(FixtureProvider):
             for home in homes.values():
                 if not Path(home).is_dir():
                     raise RuntimeError(f'The Hermes profile folder {home} is missing. Restore it, or remove the agent from Coconut.')
-        return self.catalog._call('native', native_operation=operation, homes=homes, **payload)
+        result = self.catalog._call('native', native_operation=operation, homes=homes, **payload)
+        if operation in ('routines_read', 'snapshot_read') and isinstance(result, dict) and 'routines' in result:
+            result['routines'] = self.with_calendar(result['routines'], bots)
+        return result
+
+    def with_calendar(self, routines, bots):
+        """The routines of a read of Hermes, with the routines of the calendar files of the profiles, which Coconut's
+        clock runs (calendar_routines.merge)."""
+        from .calendar_routines import merge
+        return merge(routines, list(bots), lambda bot: self.catalog._profile_home(bot['id']))
 
     def maintain_sessions(self, bot, conversations, outcomes, retention_days, *, allow_vacuum=False):
         """Record session tips, end the native sessions of idle outcomes, and prune Coconut sessions for one bot."""
@@ -298,14 +307,16 @@ class HermesProvider(FixtureProvider):
             # Chats on one profile share its cron list, and a job goes to the chat of its origin. Read every bot, so a
             # new chat does not take the jobs of the others.
             missing = bots
-            snapshot = self.native_settings('routines_read', missing)
+            snapshot = self.catalog._call('native', native_operation='routines_read',
+                                          homes={bot['id']: str(self.catalog._profile_home(bot['id'])) for bot in bots})
             with self._routines_lock:
                 for bot in missing:
                     value = dict(routines=[r for r in snapshot['routines'] if r['bot_id'] == bot['id']])
                     self._routines[bot['id']] = (signatures[bot['id']], deepcopy(value))
                     saved[bot['id']] = value
-        # The read returns the routines of each bot in the order of the bots.
-        return {'routines': [routine for bot in bots for routine in saved[bot['id']]['routines']]}
+        # The read returns the routines of each bot in the order of the bots, then those of the calendar files.
+        return {'routines': self.with_calendar(
+            [routine for bot in bots for routine in saved[bot['id']]['routines']], bots)}
 
     def set_model_default(self, selection):
         return self.catalog.set_default(selection)

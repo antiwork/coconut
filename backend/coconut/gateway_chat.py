@@ -126,6 +126,9 @@ def gateway_turn_text(request) -> str | None:
         # The worker names the task when no message of the person starts the turn, for example a message of another bot
         # or a run of a native outcome. A mail turn on another harness has the whole message instead (harness_mail).
         text = (request.get('mail') or {}).get('text') or task['title']
+    if not text.strip() and task.get('_routine_text'):
+        # A routine on Coconut's clock: its prompt (calendar_routines.turn_text).
+        text = task['_routine_text']
     if reaction_only_turn(request):
         text += REACTION_SILENCE
     if not text.strip() and task.get('_pr_review'):
@@ -161,7 +164,8 @@ def gateway_turn_own(request) -> str:
         # them from the session.
         from .native_conversation import background_results_prompt
         return background_results_prompt(task, text)
-    return text if text.strip() else (request.get('mail') or {}).get('text') or task['title']
+    return (text if text.strip() else (request.get('mail') or {}).get('text') or task.get('_routine_text')
+            or task['title'])
 
 
 def harness_mail(task: dict) -> dict | None:
@@ -485,8 +489,11 @@ class GatewayChat:
             if self._get('tasks', task['id']).get('_preempted'):
                 text = PREEMPTED + text
         reaction = reaction_only_turn(request)
+        # A routine on Coconut's clock works in the folder of its file (calendar_routines.turn_text).
+        folder = task.get('_routine_folder')
         self._run_in_gateway(task, bot, text, emit, silent=reaction or unattended, commentary=not reaction,
-                             own=own, command=gateway_command(request))
+                             own=own, command=gateway_command(request),
+                             folder=folder if folder and os.path.isdir(folder) else None)
         self._requeue_if_preempted(task['id'], emit)
         return True
 

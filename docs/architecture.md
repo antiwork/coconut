@@ -648,7 +648,21 @@ files of the agent in its profile folder and everything between turns.
   the session that made the card, while that harness is the setting (`runtimes.card_runtime`). After a change of the
   setting, its check runs on Hermes, which cannot resume that session, and its instruction revision changes once. The
   service takes only `refresh_decision` from the check, and the chat gets no message of it.
-- Routines, work on the board (native outcomes, audits and technical lanes), questions about a Work item, PR reviews,
+- Routines run on Coconut's clock, on every harness, Hermes too (`calendar_routines.py`). Each routine is a file
+  `<profile>/calendar/<name>.md` in mote's calendar format; a paused one is in `calendar/paused/`, and the last start of
+  each is its mark in `calendar/.ran/`. A due routine is a chat turn of its chat on the harness of the setting
+  (`_chat_session`, `routine_id`, `_routine_text`): live, stoppable, silent when there is nothing to say, after a
+  message of the person, and its cards are checked and answered in the session of the chat. Each scheduled time starts
+  once, also across a restart. Coconut's clock never runs a program, and ignores any other key of a file (mote's `run`
+  too). A Hermes job with a script moves as a routine whose prompt first tells the agent to run the script and to stop
+  when it prints nothing. The app's phrases (`weekdays at 8am`, `30m`) become cron fields. A file whose Hermes job is
+  still active does not run, so a Mac that has not moved works as before: Hermes cron and its mirror in Coconut are the
+  legacy path, deleted once every Mac has moved. The person moves the jobs once with the Hermes gateway stopped: `python
+  -m coconut.calendar_routines --data-dir <dir>` lists what moves, stays or drops; `--move` writes the files and pauses
+  the jobs (a rerun finishes a half move); `--back` pauses their files first, then enables the jobs with a future next
+  run (a one-time routine that ran stays disabled). A job with a feature that only Hermes has (monitor, toolsets, a
+  limit of runs, a delivery outside the agent's own chat, context from a job that stays) stays on Hermes.
+- Work on the board (native outcomes, audits and technical lanes), questions about a Work item, PR reviews,
   status questions, the checks of other cards and the team chat turns of a team-only Mac stay on Hermes. A Hermes
   command gets a short answer. Without the command of the harness, a turn runs on Hermes.
 - No harness asks for approval: every command of the agent runs, whatever the access mode of Coconut says.

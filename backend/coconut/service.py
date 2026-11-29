@@ -2377,6 +2377,8 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, NativeKanban, Stat
                             and (not getattr(self.provider, 'supports_native_outcomes', False) or task.get('_chat_session'))
                             and not task.get('source_bot_id') and not task.get('scheduled_at') and not task.get('_work_status_only')
                             and not task.get('_source_audit_prompt') and not task.get('_native_job')
+                            # A routine run is not the person's: their message is its own turn, which runs first.
+                            and not task.get('routine_id')
                             and task['status'] in ('working', 'queued', 'waiting')), None)
             if current:
                 pending_tasks = {task['id'] for task in self._all('tasks') if task['thread_id'] == current['thread_id']}
@@ -3755,7 +3757,7 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, NativeKanban, Stat
                                                        '_kanban_claim': task.get('_kanban_claim'),
                                                        '_kanban_external_id': task.get('_kanban_claim', {}).get('external_id'),
                                                        '_kanban_workspace': task.get('_kanban_claim', {}).get('workspace')}
-                for field in ('_work_todos', '_work_resume', '_source_audit_prompt', '_self_recovery', '_chat_session', '_native_intake', '_native_outcome_id', '_work_context_id', '_direct_reply_message_id', '_outside_origin'):
+                for field in ('_work_todos', '_work_resume', '_source_audit_prompt', '_self_recovery', '_chat_session', '_native_intake', '_native_outcome_id', '_work_context_id', '_direct_reply_message_id', '_outside_origin', '_routine_text', '_routine_folder'):
                     if field in task:
                         provider_task[field] = task[field]
                 if closed_cards:

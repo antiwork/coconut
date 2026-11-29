@@ -19,10 +19,15 @@ service for each harness (runner.py) polls the bridge for these homes. A card th
 its harness (`_runtime`, home_runtime). Its check runs in the same harness and in the session that made the card, while
 that harness is the setting (card_runtime).
 
-What a harness lacks stays on Hermes: the routines of the agent, its status questions, its work on the board (native
-outcomes, audits and technical lanes), questions about a Work item, PR reviews, the checks of the other cards, the
-messages of other Macs' agents (only Hermes holds a flagged command for approval) and the turns of the team chat of a
-team-only Mac. A turn that the harness cannot take, for example on a Mac without its command, runs on Hermes.
+The routines of the agents run on Coconut's clock as calendar files of the profile folders, each run a turn of its chat
+on the harness (calendar_routines.py). The person moves the Hermes jobs to the files once, with
+`python -m coconut.calendar_routines --move`.
+
+What a harness lacks stays on Hermes: a routine that needs a feature that only Hermes has, the status questions, the
+work on the board (native outcomes, audits and technical lanes), questions about a Work item, PR reviews, the checks of
+the other cards, the messages of other Macs' agents (only Hermes holds a flagged command for approval) and the turns of
+the team chat of a team-only Mac. A turn that the harness cannot take, for example on a Mac without its command, runs on
+Hermes.
 
 This module also holds what the harnesses share: the hint of the Coconut platform, the skill coconut-tools, the texts of
 a turn, the environment and the files of instructions.
@@ -57,8 +62,9 @@ MODULES = {'mote': 'mote_runtime', 'claude-code': 'claude_runtime', 'codex': 'co
 RUNTIMES = ('hermes', *MODULES)
 # The row of the settings table that names the harness of every agent (current).
 SETTING = 'harness'
-STAYS = ("The chats of every agent and their mail from your other agents run there. Routines, work on the board, "
-         "status questions, the checks of cards from Hermes and the messages of other Macs' agents stay on Hermes.")
+STAYS = ("The chats of every agent, their mail from your other agents and their routines run there. Routines that need "
+         "a feature of Hermes, work on the board, status questions, the checks of cards from Hermes and the messages "
+         "of other Macs' agents stay on Hermes.")
 HERMES_TEXT = 'Hermes Agent: every tool, routines, helpers and the board.'
 WAY_BACK = ('If the chats stop working, `coconut harness hermes` in Terminal on this Mac moves every agent back to '
             'Hermes.')
@@ -100,6 +106,11 @@ Where the rules of Coconut name coconut_ask, coconut_suggest and so on, they mea
 - `coconut message_bot` hands work to another agent of this Mac.
 - `coconut todos` saves the steps of an assignment for the Work view of the app. It is not a to-do of the person.
   Where the rules of Coconut name todo_list, they mean this command. Send the whole list each time.
+- Your routines are files `<name>.md` in the folder `calendar` of your profile folder, the parent folder of your
+  home, in the format of mote's calendar: frontmatter with `name`, `when` (five cron fields, `every 15m`, or one date
+  and time, in the time of this Mac), then the prompt. Coconut runs each one as a turn of this chat, and never runs a
+  program: to spend few tokens, the prompt runs a check command first and stops when it prints nothing. A paused
+  routine is in `calendar/paused/`.
 - `coconut settings` reads and changes the settings of Coconut, in the Coconut agent only. The setting
   `harness` chooses the harness of every agent, this one too. Action "read" lists the choices.
 """

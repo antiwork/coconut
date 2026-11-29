@@ -1,5 +1,8 @@
 """Dispatch native schedules while Coconut owns their durable conversation tasks."""
 from datetime import datetime, timedelta, timezone
+import logging
+import os
+from pathlib import Path
 import time
 import json
 from uuid import UUID, uuid5
@@ -9,7 +12,9 @@ from .service_base import instant
 from .work_sources import ANSWERED, STALE_NOTE, source_origin
 
 
+LOG = logging.getLogger(__name__)
 # Statements of the routine pass. Each needs an index and no scan.
+
 ROUTINE_EVENTS = 'SELECT type,data,created_at FROM events WHERE task_id=? AND bot_id=? ORDER BY seq'
 COMPLETION_EVENTS = 'SELECT type,data FROM events WHERE task_id=? AND bot_id=? ORDER BY seq'
 REQUEST_EVENTS = 'SELECT bot_id,type,data FROM events WHERE task_id=? ORDER BY seq'
@@ -734,6 +739,9 @@ class NativeRoutines:
             served = self.gateway_served_bots()
         changed = []
         for routine in routines:
+            if routine.get('_calendar'):
+                # Coconut's clock runs the routines of the calendar files, without a gateway.
+                continue
             reason = self._routine_pause(routine['bot_id'], served)
             paused = (routine.get('error') in UNSERVED_REASONS
                       or str(routine.get('error') or '').startswith(PARKED_PREFIXES))
@@ -761,7 +769,8 @@ class NativeRoutines:
             bot = self._get('bots', parts[2])
             if bot['archived'] or bot.get('_deleted'):
                 raise ServiceError(409, 'Restore this agent before creating a routine.')
-            result = self.provider.native_settings('routine_create', [bot], bot_id=bot['id'], changes=data, request_key=key)
+            # A new routine is a calendar file on every Mac (calendar_routines.py).
+            return self._calendar_create(bot, data, key)
         else:
             try:
                 routine = self._get('routines', parts[2])
@@ -779,6 +788,8 @@ class NativeRoutines:
             bot = self._get('bots', routine['bot_id'])
             if bot.get('_deleted'):
                 raise ServiceError(404, 'This agent was deleted.')
+            if routine.get('_calendar'):
+                return self._calendar_write(method, parts, routine, bot, data)
             if parts[3:] == ['run']:
                 active = self._active_routine_task(routine['id'])
                 if active:
@@ -871,11 +882,13 @@ class NativeRoutines:
             self._event('task.updated', self._public(task), task['bot_id'], task['id'])
 
     def tick_native_routines(self):
-        """Read the routines of Hermes, and keep the pause of each routine that no gateway serves.
+        """Read the routines, keep the pause of each Hermes routine that no gateway serves, and start each routine of a
+        calendar file that is due.
 
-        A gateway that serves a bot's profile fires its routines, and its runs reach Coconut as turns
-        (hermes_plugin/coconut/cron.py). The routines of a bot that no gateway serves are paused, with the reason.
-        Coconut fires no routine itself."""
+        Legacy path: a gateway that serves a bot's profile fires its Hermes cron jobs, and its runs reach Coconut as turns
+        (hermes_plugin/coconut/cron.py). The Hermes cron mirror (the refresh of the jobs, gateway_cron, _trigger_routine,
+        _expire_routine_triggers, _pause_unserved_routines) is deleted once every Mac has moved its jobs to calendar
+        files (`python -m coconut.calendar_routines --move`). Coconut's clock runs the files, on every harness."""
         if time.monotonic() < getattr(self, '_native_cron_next', 0):
             return
         self._native_cron_next = time.monotonic() + 15
@@ -888,6 +901,222 @@ class NativeRoutines:
                 for routine in self._pause_unserved_routines(self._all('routines'), served):
                     self._put('routines', routine)
                     self._event('routine.updated', self._public(routine), routine['bot_id'])
+                marks = self._tick_calendar()
         except Exception:
             with self.transaction():
                 self._event('routines.unavailable', {'message': 'Hermes routines could not synchronize. The Mac will retry.'})
+            return
+        # After the commit: no mark for a start that a stop of the service rolled back. One failed mark stops no other.
+        for mark in marks:
+            try:
+                mark()
+            except Exception:
+                LOG.exception('A routine mark was not written. The next tick writes it.')
+
+    # Routines on Coconut's clock: the calendar files of the profiles (calendar_routines.py).
+
+    def _tick_calendar(self):
+        """Start each routine of a calendar file that is due, and return what runs after the commit: its mark. The caller
+        holds the transaction.
+
+        The occurrence of a time has an ID of that time, so it starts once, also across a restart. Its mark is written
+        after the commit with the stored start; a start whose mark a stop of the service lost gets it at the next tick."""
+        from . import calendar_routines as calendar
+        current, marks = datetime.now(timezone.utc), []
+        for routine in self._all('routines'):
+            if (self.stopping.is_set() or not routine.get('_calendar') or not routine.get('enabled')
+                    or routine.get('error') or not routine.get('next_run_at')):
+                continue
+            scheduled = instant(routine['next_run_at'])
+            if scheduled is None or scheduled > current:
+                continue
+            occurrence = str(uuid5(UUID(routine['id']), self._utc_string(scheduled)))
+            try:
+                bot = self._get('bots', routine['bot_id'])
+                home = self.profiles.home(bot)
+                stored = self.db.execute('SELECT data FROM routine_occurrences WHERE id=?', (occurrence,)).fetchone()
+                if stored:
+                    at = instant(json.loads(stored[0])['started_at']).timestamp()
+                elif bot['archived'] or bot.get('_deleted') or self._calendar_busy(routine):
+                    continue
+                elif self._start_calendar_routine(routine, bot, occurrence):
+                    at = time.time()
+                else:
+                    continue
+                marks.append(lambda home=home, stem=routine['_calendar'], at=at: calendar.mark(home, stem, at))
+            except Exception:
+                LOG.exception('The routine %s did not start.', routine['name'])
+        return marks
+
+    def _calendar_busy(self, routine):
+        """The task of the routine that still runs, else None."""
+        try:
+            task = self._get('tasks', routine['last_task_id']) if routine.get('last_task_id') else None
+        except Exception:
+            return None
+        return task if task and task['status'] in self.ACTIVE else None
+
+    def _start_calendar_routine(self, routine, bot, occurrence=None):
+        """Start one run of a routine of a calendar file, and return its public task, or None when the file is no longer
+        due. Without `occurrence`, the person runs it now. The caller holds the transaction.
+
+        The file is read again here, under the lock of the app's writes: the refresh read it earlier, and the person may
+        have paused, deleted or changed it since."""
+        from . import calendar_routines as calendar
+        from .service import ServiceError, now
+        from .service_base import uid
+        home = self.profiles.home(bot)
+        entry = calendar.find(home, routine['_calendar'])
+        if entry is None:
+            raise ServiceError(404, 'This routine was removed.')
+        if occurrence:
+            try:
+                at = calendar.following(entry['keys'].get('when', ''), calendar.last_start(home, entry))
+            except (ValueError, OverflowError):
+                at = None
+            if entry['paused'] or at is None or at > datetime.now():
+                return None
+        manual, occurrence = not occurrence, occurrence or uid()
+        # The occurrence comes after its task: a start that fails stores none, so no later tick takes it as a run.
+        task = self._calendar_task(routine, bot, occurrence, entry['prompt'])
+        self._put('routine_occurrences', dict(id=occurrence, routine_id=routine['id'], task_id=task['id'],
+                                              scheduled_at=routine.get('next_run_at') or now(), started_at=now(),
+                                              manual=manual))
+        routine.update(last_run_at=now(), next_run_at=None, last_task_id=task['id'])
+        self._put('routines', routine)
+        self._event('routine.updated', self._public(routine), bot['id'], task['id'])
+        return task
+
+    def _calendar_task(self, routine, bot, occurrence, text):
+        """The run of a routine as a turn of its chat on the harness of the agents: a chat turn (`_chat_session`)
+        without a message of the person, whose text is `_routine_text` (gateway_chat.gateway_turn_text). It runs live in
+        the app, a stop stops it, it may end in silence, and a message of the person runs first (work_capacity.
+        bot_input_turn). Its cards are checked and answered in the session of the chat. The caller holds the
+        transaction."""
+        from . import calendar_routines as calendar
+        from .service import now
+        home = self.profiles.home(bot)
+        text, folder = calendar.turn_text(home, routine.get('_skills') or [], routine.get('_folder'),
+                                          self._calendar_context(home, routine.get('_context') or []), text)
+        task = self._get('tasks', self._send(bot, {'text': routine['name'], 'mode': 'queue'}, record_message=False,
+                                             human_authored=False)['id'])
+        task.update(title=routine['name'][:72], routine_id=routine['id'], routine_occurrence_id=occurrence,
+                    _native_job_finished=True, _chat_session=True, _routine_text=text, updated_at=now())
+        # The working folder of the turn, as Hermes's workdir of the job (gateway_chat.run_gateway_chat).
+        if folder:
+            task['_routine_folder'] = folder
+        self._put('tasks', task)
+        self._message(bot['id'], f'Routine: {routine["name"]}', task_id=task['id'], role='system', kind='activity')
+        self._event('routine.triggered', {'routine_id': routine['id'], 'occurrence_id': occurrence,
+                                          'task_id': task['id']}, bot['id'], task['id'])
+        self._event('task.updated', self._public(task), bot['id'], task['id'])
+        return self._public(task)
+
+    def _calendar_context(self, home, stems):
+        """[(name, text)]: the latest answer of a finished run of each routine of the profile folder `home` that `stems`
+        names (Hermes's context_from). The caller holds the lock."""
+        home, found = os.path.realpath(home), []
+        for routine in self._all('routines'):
+            if routine.get('_calendar') not in stems:
+                continue
+            last = self.db.execute("SELECT json_extract(data,'$.id') FROM tasks WHERE json_extract(data,'$.routine_id')=? "
+                                   "AND json_extract(data,'$.status')='completed' ORDER BY rowid DESC LIMIT 1",
+                                   (routine['id'],)).fetchone()
+            if not last:
+                continue
+            try:
+                if os.path.realpath(self.profiles.home(self._get('bots', routine['bot_id']))) != home:
+                    continue
+            except Exception:
+                continue
+            answers = [m['text'] for m in self._task_messages(last[0])
+                       if m['role'] == 'assistant' and m.get('kind', 'text') == 'text' and m.get('text', '').strip()]
+            if answers:
+                found.append((routine['name'], answers[-1]))
+        return found
+
+    def _calendar_saved(self, bot, home, stem):
+        """The routine of a file that the app wrote, saved in the table and sent to the apps."""
+        from . import calendar_routines as calendar
+        from .service import ServiceError
+        entry = calendar.find(home, stem)
+        if entry is None:
+            raise ServiceError(404, 'This routine was removed.')
+        routine = calendar.view(bot['id'], home, entry, calendar.local_zone())
+        row = self.db.execute('SELECT data FROM routines WHERE id=?', (routine['id'],)).fetchone()
+        routine['last_task_id'] = json.loads(row[0]).get('last_task_id') if row else None
+        self._put('routines', routine)
+        self._event('routine.updated', self._public(routine), bot['id'])
+        return self._public(routine)
+
+    def _calendar_fields(self, data, routine=None):
+        from . import calendar_routines as calendar
+        from .service import ServiceError
+        from .service_base import require_text
+        changes = {}
+        for field, limit in (('name', 160), ('prompt', 20000)):
+            if field in data and (routine is None or data[field] != routine.get(field)):
+                changes[field] = require_text(data, field, limit)
+        if 'cron' in data and (routine is None or data['cron'] != routine.get('cron')):
+            try:
+                changes['cron'] = calendar.check_when(calendar.normalize_when(data['cron']))
+            except calendar.CalendarError as error:
+                raise ServiceError(400, str(error)) from None
+        if 'enabled' in data:
+            if not isinstance(data['enabled'], bool):
+                raise ServiceError(400, 'enabled must be true or false.')
+            changes['enabled'] = data['enabled']
+        return changes
+
+    def _calendar_create(self, bot, data, key):
+        """POST /v1/bots/<id>/routines: a new calendar file in the profile of the bot. The file keeps the request key,
+        so a retry after a stop between the file and the store finds it."""
+        from . import calendar_routines as calendar
+        from .service import ServiceError
+        home = self.profiles.existing_home(bot)
+        first = next((entry for entry in calendar.entries(home) if entry['keys'].get('request') == key), None)
+        if first:
+            return self._calendar_saved(bot, home, first['stem'])
+        changes = self._calendar_fields(data)
+        for field in ('name', 'prompt', 'cron'):
+            if field not in changes:
+                raise ServiceError(400, f'{field} is required.')
+        stem = calendar.create(home, bot['id'], changes['name'], changes['prompt'], changes['cron'],
+                               changes.get('enabled', True), key)
+        return self._calendar_saved(bot, home, stem)
+
+    def _calendar_write(self, method, parts, routine, bot, data):
+        """PATCH, DELETE and run of a routine of a calendar file."""
+        from . import calendar_routines as calendar
+        from .service import ServiceError
+        home = self.profiles.existing_home(bot)
+        stem = routine['_calendar']
+        if parts[3:] == ['run'] and method == 'POST':
+            if bot['archived']:
+                raise ServiceError(409, 'Restore the agent before running this routine.')
+            busy = self._calendar_busy(routine)
+            return self._public(busy) if busy else self._start_calendar_routine(routine, bot)
+        if len(parts) != 3:
+            raise ServiceError(404, 'This routine route was not found.')
+        if method == 'DELETE':
+            if routine.get('_hermes_job'):
+                # The paused Hermes job of this routine goes first, so `--back` does not bring it back. When Hermes
+                # refuses, the file stays.
+                try:
+                    self.provider.native_settings('routine_delete', [bot], bot_id=bot['id'],
+                                                  native_id=routine['_hermes_job'])
+                except Exception as error:
+                    raise ServiceError(409, f'Hermes could not delete the job of this routine: {error}') from None
+            calendar.delete(home, stem)
+            self.db.execute('DELETE FROM routines WHERE id=?', (routine['id'],))
+            self._event('routine.deleted', {'id': routine['id']}, bot['id'])
+            return {'ok': True}
+        try:
+            entry = calendar.find(home, stem)
+            if entry is None:
+                raise ServiceError(404, 'This routine was removed.')
+            current = dict(name=entry['keys'].get('name') or stem, prompt=entry['prompt'], cron=entry['keys'].get('when'))
+            calendar.update(home, stem, self._calendar_fields(data, current))
+        except calendar.CalendarError as error:
+            raise ServiceError(404, str(error)) from None
+        return self._calendar_saved(bot, home, stem)
