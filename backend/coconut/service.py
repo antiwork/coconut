@@ -2058,6 +2058,11 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, NativeKanban, Stat
                 task['_requester_reply_task_id'] = source['_relay_callback_owner']
             assignment['_waiting_on'] = list(dict.fromkeys([*assignment.get('_waiting_on', []), task['id']]))
             self._put('tasks', assignment)
+        if not native_return and any(record.get('_agent_mail') or record.get('_outside_origin')
+                                     for record in (source, assignment, owner or {})):
+            # Work that a message of another Mac's agent started stays on Hermes, also when it passes to another agent
+            # or returns (gateway_bridge.harness_work_turn).
+            task['_outside_origin'] = True
         self._put('tasks', task)
         returned_message = next((m for m in reversed(self._all('messages'))
                                  if returning and m.get('task_id') == source.get('_result_task_id', source['id'])
@@ -3749,7 +3754,7 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, NativeKanban, Stat
                                                        '_kanban_claim': task.get('_kanban_claim'),
                                                        '_kanban_external_id': task.get('_kanban_claim', {}).get('external_id'),
                                                        '_kanban_workspace': task.get('_kanban_claim', {}).get('workspace')}
-                for field in ('_work_todos', '_work_resume', '_source_audit_prompt', '_self_recovery', '_chat_session', '_native_intake', '_native_outcome_id', '_work_context_id', '_direct_reply_message_id'):
+                for field in ('_work_todos', '_work_resume', '_source_audit_prompt', '_self_recovery', '_chat_session', '_native_intake', '_native_outcome_id', '_work_context_id', '_direct_reply_message_id', '_outside_origin'):
                     if field in task:
                         provider_task[field] = task[field]
                 if closed_cards:

@@ -29,6 +29,7 @@ import logging
 import os
 from pathlib import Path
 import shlex
+import signal
 import subprocess
 import sys
 import tempfile
@@ -43,6 +44,8 @@ LOG = logging.getLogger(__name__)
 # records (native_conversation.turn_records) that it holds and the revision of the instructions that it saw.
 SESSIONS = 'coconut-sessions.json'
 STOP_SECONDS = 15
+# A stop of the service waits this long for the running processes to end after SIGTERM, then kills their groups.
+CLOSE_SECONDS = 5
 # The note for a turn with a working folder of its own, for a harness whose process works in its home (Runner.workdir).
 FOLDER_TEXT = '\n\nThe working folder of this turn is {folder}. Run the commands of this turn there.'
 
@@ -61,6 +64,35 @@ def write_file(path: Path, text: str) -> None:
     with tempfile.NamedTemporaryFile('w', dir=path.parent, prefix='.' + path.name + '-', delete=False) as handle:
         handle.write(text)
     os.replace(handle.name, path)
+
+
+def _signal(pid: int, number) -> None:
+    """Send a signal to the process group that `pid` leads and to the process itself, each if it still exists."""
+    for send in (os.killpg, os.kill):
+        try:
+            send(pid, number)
+        except (ProcessLookupError, PermissionError):
+            pass
+
+
+def _descendants(pids: list[int]) -> set[int]:
+    """The processes below `pids`, by the parent of each process that `ps` lists."""
+    try:
+        rows = subprocess.run(['ps', '-axo', 'pid=,ppid='], capture_output=True, text=True, timeout=5).stdout
+    except (OSError, subprocess.SubprocessError):
+        return set()
+    children: dict[int, list[int]] = {}
+    for line in rows.splitlines():
+        fields = line.split()
+        if len(fields) == 2 and fields[0].isdigit() and fields[1].isdigit():
+            children.setdefault(int(fields[1]), []).append(int(fields[0]))
+    found, pending = set(), list(pids)
+    while pending:
+        for child in children.get(pending.pop(), []):
+            if child not in found:
+                found.add(child)
+                pending.append(child)
+    return found
 
 
 def turn_images(turn: dict) -> list[dict]:
@@ -97,6 +129,8 @@ class Runner:
         # Coconut stopped (_stop). Such a turn ends as cancelled before its harness gets the prompt.
         self.starting: dict[str, str] = {}
         self.cancelled: set[str] = set()
+        # True after close() began: the runner starts no process any more.
+        self.closing = False
 
     # The hooks of a harness.
 
@@ -186,7 +220,7 @@ class Runner:
     def _poll(self, home: Path) -> None:
         key = os.path.realpath(home)
         stopping = getattr(self.service, 'stopping', None) or threading.Event()
-        while not self.bridge.closed and not stopping.is_set():
+        while not self.bridge.closed and not stopping.is_set() and not self.closing:
             with self.lock:
                 active = sorted(turn for turn, owner in self.active.items() if owner == key)
             try:
@@ -227,7 +261,7 @@ class Runner:
             self._report(turn_id, 'send', message_id=f'{turn_id}:command', text=self.command_text)
             return 'success', None
         with self.lock:
-            if turn_id in self.cancelled:
+            if turn_id in self.cancelled or self.closing:
                 return 'cancelled', self.stopped
             if chat in self.running:
                 # One process for each chat. The service runs the turn when the chat is free (GatewayBusy).
@@ -277,15 +311,17 @@ class Runner:
                     and instructions['text'] not in text):
                 text += '\n\n' + instructions['text']
         if records:
+            # A record whose text is already the text of the turn (gateway_chat.harness_mail) goes to the session
+            # without a second copy.
             from .native_conversation import records_text
-            text += records_text(records)
+            text += records_text([record for record in records if not record.get('in_text')])
         # The first line is ready before the process starts, so a bad turn starts no process.
         first = self.prompt(text, turn)
         pause = self.folder / 'turns' / f'{turn_id}.paused'
         pause.parent.mkdir(parents=True, exist_ok=True)
         args, env = self.command_line(home, session, folder, turn)
         with self.lock:
-            if turn_id in self.cancelled:
+            if turn_id in self.cancelled or self.closing:
                 return 'cancelled', self.stopped
         env.update(COCONUT_TURN=turn_id, COCONUT_BRIDGE=str(self.bridge.address_file), COCONUT_PAUSE=str(pause))
         env['PATH'] = f'{self._bin()}:{env["PATH"]}'
@@ -297,7 +333,8 @@ class Runner:
         finally:
             log.close()
         with self.lock:
-            early = turn_id in self.cancelled
+            # A process that starts after close() took its list never becomes the process of the chat (close).
+            early = turn_id in self.cancelled or self.closing
             if not early:
                 # The process gets the prompt as it becomes the process of the chat, so each stop comes after the prompt.
                 # Known limit: the lock holds while the prompt goes in. A large prompt with images, to a harness that
@@ -424,6 +461,41 @@ class Runner:
         if not stopped:
             self.stop(process)
         return True
+
+    def close(self) -> None:
+        """Stop each running turn for a stop of the service: end the process group of each process, which holds the
+        commands that the harness started, and reap it. The service ends the Kanban claims after this
+        (gateway_chat._close_gateway_chat), so the recovery after the next start never queues a turn while a command of
+        the old one still runs, except a command that left the process tree of the harness. A turn that the poller took
+        and whose process has no prompt yet ends as cancelled.
+
+        Known limits: the lock of the runner is held while a prompt goes in (_process), so a harness that stalls before
+        it reads a very large prompt delays the stop, as it delays the polling. A command that left the process group of
+        the harness and lost its parent before the stop is not below the harness any more: the scan misses it, and the
+        recovery after the next start can run the turn while that command still runs."""
+        with self.lock:
+            # From here on, no turn starts a process (_turn, _process), so the list below is complete.
+            self.closing = True
+            processes = [process for process in self.running.values() if process is not None]
+            self.cancelled.update(self.starting)
+        if not processes:
+            return
+        # A harness can start a command in a group of its own, which the group of the harness does not hold. The
+        # processes below the harness are known only while it runs.
+        below = _descendants([process.pid for process in processes])
+        for pid in [process.pid for process in processes] + sorted(below):
+            # Each harness process leads its own group (start_new_session).
+            _signal(pid, signal.SIGTERM)
+        deadline = time.monotonic() + CLOSE_SECONDS
+        for process in processes:
+            try:
+                process.wait(timeout=max(0.1, deadline - time.monotonic()))
+            except subprocess.TimeoutExpired:
+                pass
+        for pid in [process.pid for process in processes] + sorted(below):
+            _signal(pid, signal.SIGKILL)
+        for process in processes:
+            process.wait()
 
     def _stop(self, chat: str) -> None:
         """Stop the running turn of a chat: Coconut cancelled it."""

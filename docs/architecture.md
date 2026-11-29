@@ -616,13 +616,28 @@ removes that file. An older `mote.on` in the folder still means mote (`runtimes.
   one session of the harness for each chat and session root (`coconut-sessions.json` in the home), and reports what the
   process does as bridge events: a tool call as `tool`, each message as `send`, and the end as `done`. A stop of Coconut stops the turn.
   The phone sees no difference.
+- The mail of such an agent from the person's other agents runs on its harness too: a request, a result or a return of
+  `coconut_message_bot` (`gateway_bridge.harness_work_turn`). The turn runs in the chat of its work session
+  (`<agent>:work:<session>`), as on Hermes, and keeps its Kanban claim. The claim holds the place of the turn in the
+  limit of the agent, and Hermes runs nothing for it. The text of the turn names the sending agent and has the whole
+  message, not the title that Coconut cuts at 72 characters, and its record does not repeat it. A card of such a turn
+  is answered and followed up on the harness that made it, also after the agent left Claude Code or Codex
+  (`gateway_chat.card_route`). The return of the result and the fuse do not change.
+- A message of another Mac's agent stays on Hermes: it comes from outside the Mac, and only Hermes holds a flagged
+  command for approval. So does the mail that such a turn sends to another agent, and its return: the new task gets
+  `_outside_origin` from its source, from the assignment that it serves or its owner (`Service._store_bot_message`).
+- A stop of the service ends each running turn of a harness, with its whole process group, before the Kanban claims
+  end (`Runner.close`). So the recovery after the next start never queues a turn whose old command still runs, except
+  a command that left the process tree of the harness.
 - The harness calls the Coconut tools with the shell command `coconut` (`mote_tool.py`), which posts to
   `/v1/gateway/tools` for the turn, with the schemas of the plugin's toolset. A card or a recorded wait ends the turn.
+  `coconut todos` saves the steps of an assignment for the Work view, where Hermes reports its `todo_list`.
 - A card that such a turn makes carries the name of the harness (`_runtime`). Its check runs on the same harness, in
   the session that made the card, while the agent stays there (`runtimes.card_runtime`). The service takes only
   `refresh_decision` from the check, and the chat gets no message of it.
-- Routines, work sessions with a Kanban claim, status questions, the checks of other cards and team turns stay on
-  Hermes. A Hermes command gets a short answer. Without the command of the harness, a turn runs on Hermes.
+- Routines, work on the board (native outcomes, audits and technical lanes), questions about a Work item, PR reviews,
+  status questions, the checks of other cards and the team chat turns of a team-only Mac stay on Hermes. A Hermes
+  command gets a short answer. Without the command of the harness, a turn runs on Hermes.
 - No harness asks for approval: every command of the agent runs, whatever the access mode of Coconut says.
 - A turn that the harness does not finish shows the harness's reason on the phone (the `detail` of its `done` event),
   not the text for Hermes.

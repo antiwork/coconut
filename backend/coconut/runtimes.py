@@ -9,13 +9,17 @@ writes the name of the harness in the file `runtime` of the profile folder (swit
 older file `mote.on` still means mote.
 
 A chat turn of an agent on another harness goes to the gateway bridge under the home of that harness in the profile
-folder, so no Hermes gateway takes it (gateway_chat._run_in_gateway). One runner of this service for each harness
-(runner.py) polls the bridge for these homes. A card that such a turn makes carries the name of its harness (`_runtime`,
-home_runtime). Its check runs in the same harness and in the session that made the card (card_runtime).
+folder, so no Hermes gateway takes it (gateway_chat._run_in_gateway). So does a turn of its mail from the person's other
+agents: a request, a result or a return of coconut_message_bot. Such a turn runs in the chat of its work session and
+keeps its Kanban claim, which holds its place in the limit of the agent (gateway_bridge.harness_work_turn). One runner
+of this service for each harness (runner.py) polls the bridge for these homes. A card that such a turn makes carries
+the name of its harness (`_runtime`, home_runtime). Its check runs in the same harness and in the session that made the
+card (card_runtime).
 
-What a harness lacks stays on Hermes: the routines of the agent, its status questions, the turns of a work session with
-a Kanban claim, the checks of the other cards and the turns of a team chat. A turn that the harness cannot take, for
-example on a Mac without its command, runs on Hermes.
+What a harness lacks stays on Hermes: the routines of the agent, its status questions, its work on the board (native
+outcomes, audits and technical lanes), questions about a Work item, PR reviews, the checks of the other cards, the
+messages of other Macs' agents (only Hermes holds a flagged command for approval) and the turns of the team chat of a
+team-only Mac. A turn that the harness cannot take, for example on a Mac without its command, runs on Hermes.
 
 This module also holds what the harnesses share: the hint of the Coconut platform, the skill coconut-tools, the texts of
 a turn, the environment and the files of instructions.
@@ -44,8 +48,9 @@ MOTE_MARKER = 'mote.on'
 MODULES = {'mote': 'mote_runtime', 'claude-code': 'claude_runtime', 'codex': 'codex_runtime'}
 # The harnesses that the setting agent_runtime offers, as the skill coconut-tools names them.
 CHOICES = 'Hermes, mote, Claude Code and Codex'
-STAYS = ('The routines of the agent, its work on the board, its status questions and the checks of cards from Hermes '
-         'stay on Hermes.')
+STAYS = ('Its chats and its mail from your other agents run there. The routines of the agent, its work on the board, '
+         "its status questions, the checks of cards from Hermes and the messages of other Macs' agents stay on "
+         'Hermes.')
 RUNTIME_TEXT = {'hermes': 'Hermes Agent: every tool, routines, helpers and the board.',
                 'mote': 'mote: a small agent with four tools and a home of plain files. ' + STAYS,
                 'claude-code': ("Claude Code: Anthropic's coding agent, with the Claude login of this Mac. " + STAYS),
@@ -86,6 +91,8 @@ Where the rules of Coconut name coconut_ask, coconut_suggest and so on, they mea
 - `coconut kanban_create`, `kanban_list`, `kanban_show` and `kanban_comment` act on the board of Coconut.
 - `coconut save_document`, `read_document` and `delete_document` keep pages in the Library of the app.
 - `coconut message_bot` hands work to another agent of this Mac.
+- `coconut todos` saves the steps of an assignment for the Work view of the app. It is not a to-do of the person.
+  Where the rules of Coconut name todo_list, they mean this command. Send the whole list each time.
 - `coconut settings` reads and changes the settings of Coconut, in the Coconut agent only. The setting
   `agent_runtime` moves an agent between {choices}.
 """
@@ -239,8 +246,8 @@ def runner(service, name: str):
 def turn_home(service, bot: dict, home, name: str | None = None):
     """The home of the bridge for a chat turn of `bot`: the home of its harness while it runs on one, else `home`, the
     Hermes home of its profile. With `name`, the home of that harness: the check of a card runs on the harness that made
-    the card (card_runtime), also when the setting of the agent changed since. Any trouble with the harness leaves the
-    turn on Hermes."""
+    the card (card_runtime), also when the setting of the agent changed since, and so does an answer or a follow-up on a
+    card of mail between agents (gateway_chat.card_route). Any trouble with the harness leaves the turn on Hermes."""
     try:
         name = name or runtime(home)
         if name == 'hermes':
@@ -265,10 +272,20 @@ def home_runtime(service, home) -> str | None:
     return None
 
 
+def close_runners(service) -> None:
+    """Stop the running turns of each runner of this service, with their commands, for a stop of the service
+    (Runner.close)."""
+    with _LOCK:
+        runners = list((getattr(service, '_runners', None) or {}).values())
+    for found in runners:
+        found.close()
+
+
 def card_runtime(service, decision: dict) -> str:
     """The harness that checks a card, and so whose instructions its revision hashes: the harness of the turn that made
-    the card, for a card in a chat, else hermes. Only Claude Code or Codex can resume the session of its card, so such a
-    card keeps its harness also after the agent leaves it. A card of mote keeps mote only while the agent runs on mote.
+    the card, for a card in a chat or in mail between agents (gateway_bridge.harness_work_turn), else hermes. Only
+    Claude Code or Codex can resume the session of its card, so such a card keeps its harness also after the agent
+    leaves it. A card of mote keeps mote only while the agent runs on mote.
     The routing of the check (gateway_chat.run_gateway_context) and the revision of the card (decision_freshness) both
     use it. Without the command of the harness it gives hermes, as turn_home does. Only an unexpected error in
     turn_home, for example in prepare, still runs the check on Hermes once, and that check records the revision of the
@@ -276,11 +293,12 @@ def card_runtime(service, decision: dict) -> str:
     name = decision.get('_runtime')
     if name not in MODULES:
         return 'hermes'
-    from .gateway_bridge import plain_chat_turn
+    from .gateway_bridge import harness_work_turn, plain_chat_turn
     from .profiles import ProfileError
     from .service_base import ServiceError
     try:
-        if not plain_chat_turn(service._get('tasks', decision['task_id'])) or harness(name).command() is None:
+        task = service._get('tasks', decision['task_id'])
+        if not (plain_chat_turn(task) or harness_work_turn(task)) or harness(name).command() is None:
             return 'hermes'
         if name != 'mote':
             return name

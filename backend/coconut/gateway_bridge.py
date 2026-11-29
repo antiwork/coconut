@@ -119,6 +119,22 @@ def gateway_claim_turn(task: dict) -> bool:
     return gateway_work_turn(task) or conversation_outcome_turn(task)
 
 
+def harness_work_turn(task: dict) -> bool:
+    """Whether a turn of a work session runs on the harness of its agent, such as Claude Code, when the agent runs on
+    one (runtimes.py): mail between the person's agents (a request, a result or a return, `source_task_id`). The turn
+    keeps its Kanban claim, which only holds its place in the limit of the agent (gateway_chat._run_work_turn).
+
+    These stay on Hermes. A message of another Mac's agent comes from outside this Mac, and only Hermes holds a flagged
+    command for approval; Claude Code and Codex run every command. A message of another Mac's agent has no
+    `source_task_id`. Mail that it led to, and its return, carry `_outside_origin` (Service._store_bot_message) and stay
+    too. A native outcome acts on its card with the board tools of its claim. A question about a Work item and a PR
+    review can continue a worktree that only coconut_workspace of Hermes finds.
+    """
+    return (gateway_work_turn(task) and bool(task.get('source_task_id'))
+            and not any(task.get(key) for key in ('_outside_origin', '_native_outcome_id', '_work_context_id',
+                                                  '_pr_review')))
+
+
 def plain_chat_turn(task: dict) -> bool:
     """Whether a turn runs in the bot's chat: a turn of the bot's conversation (`_chat_session`) without the inputs of a
     work session.

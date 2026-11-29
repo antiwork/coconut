@@ -8,7 +8,8 @@
 The command acts for the Coconut turn that runs it. The runner (runner.py) gives the harness the ID of the turn (COCONUT_TURN) and the
 file with the address and the token of the bridge (COCONUT_BRIDGE). The service acts for the task of that turn
 (gateway_chat.gateway_tool), as for a tool of the `coconut` toolset of Hermes. The tools and their schemas are those of
-that toolset (hermes_plugin/coconut/tools.py), without coconut_workspace, which needs Hermes.
+that toolset (hermes_plugin/coconut/tools.py), without coconut_workspace, which needs Hermes, and with coconut_todos
+(TODOS), which stands for the native todo_list tool of Hermes.
 
 A card of `coconut ask` and a recorded wait end the turn. The answer says so, and the command writes the file
 COCONUT_PAUSE, so the runner (runner.py) stops the turn.
@@ -25,6 +26,18 @@ import urllib.request
 
 ROOT = Path(__file__).resolve().parents[2]
 SKIPPED = ('workspace',)
+# The task list of a turn. On Hermes the plugin reports the list of its native todo_list tool (hooks.save_todos), so the
+# toolset has no such tool. The service saves it as the work of the task (gateway_chat.gateway_todos).
+TODOS = {'name': 'coconut_todos', 'description': (
+    'Save the steps of the assignment of this turn, so the Work view of the app shows them. It is not a to-do of the '
+    'person. Where the rules of Coconut name todo_list, they mean this tool. Send the whole list each time. Coconut '
+    'adds the item coconut-assignment, and completes it when every step is completed or cancelled.'), 'parameters': {
+    'type': 'object', 'required': ['todos'], 'additionalProperties': False, 'properties': {'todos': {
+        'type': 'array', 'maxItems': 255, 'items': {
+            'type': 'object', 'required': ['id', 'content', 'status'], 'additionalProperties': False, 'properties': {
+                'id': {'type': 'string', 'description': 'A short ID that stays the same for the step.'},
+                'content': {'type': 'string', 'maxLength': 4000},
+                'status': {'type': 'string', 'enum': ['pending', 'in_progress', 'completed', 'cancelled']}}}}}}}
 REQUEST_SECONDS = 180
 ENDED = 'This ends the turn. Stop now: write nothing more and run no other command.'
 
@@ -41,6 +54,7 @@ def schemas() -> dict:
             found[name] = schema
 
     module.register(Registry())
+    found[TODOS['name']] = TODOS
     return {name[len('coconut_'):]: schema for name, schema in found.items()
             if name.startswith('coconut_') and name[len('coconut_'):] not in SKIPPED}
 
