@@ -1,9 +1,10 @@
 """A local Anthropic Messages endpoint that forwards mote's model calls to Claude on Amazon Bedrock (mote_runtime.py).
 
-mote reaches Claude through the Anthropic API or Vertex. On a Mac whose Claude access is Amazon Bedrock, the agent's
-`mote.env` holds a Bedrock API key (AWS_BEARER_TOKEN_BEDROCK). The service then runs this relay on the loopback, and
-mote gets the relay's address as ANTHROPIC_BASE_URL and a token of this process as ANTHROPIC_API_KEY, which mote keeps
-out of its shell commands. The Bedrock key stays in the service, so neither mote nor its commands get it.
+mote reaches Claude through the Anthropic API or Vertex. On a Mac whose Claude access is Amazon Bedrock,
+`<data>/mote/mote.env` holds a Bedrock API key (AWS_BEARER_TOKEN_BEDROCK). The service then runs this relay on the
+loopback, and mote gets the relay's address as ANTHROPIC_BASE_URL and a token of this process as ANTHROPIC_API_KEY,
+which mote keeps out of its shell commands. The Bedrock key stays in the service, so neither mote nor its commands get
+it.
 
 Bedrock takes the body of the Messages API without `model` and `stream`, with `anthropic_version`, at the model in
 the URL: an inference profile such as global.anthropic.claude-opus-5-5. A model name without a dot, as mote's config

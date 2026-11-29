@@ -1,10 +1,8 @@
-"""Chat turns on mote instead of Hermes, for the agents that the person moves there (runtimes.py).
+"""Chat turns on mote instead of Hermes, while the setting `harness` says mote (runtimes.py).
 
-mote (https://github.com/slavingia/mote) is a small agent: one loop, four tools and a home of plain files. An agent (a
-project and its chats) runs on mote while the file `runtime` of its Hermes profile folder says mote, or while the folder
-holds the older file `mote.on`.
+mote (https://github.com/slavingia/mote) is a small agent: one loop, four tools and a home of plain files.
 
-A chat turn of such an agent goes to the gateway bridge (gateway_bridge.py) under the home `<profile>/mote`, the home of
+A chat turn of an agent goes to the gateway bridge (gateway_bridge.py) under the home `<profile>/mote`, the home of
 mote for that agent, instead of the Hermes home of the profile, so the Hermes gateway never takes it
 (gateway_chat._run_in_gateway). A thread of this service takes the turns of that home as the coconut adapter of Hermes
 takes the others (hermes_plugin/coconut/adapter.py): the runner (runner.py) polls the bridge in this process, runs each
@@ -22,11 +20,12 @@ instruction revision of such a card hashes SOUL.md and BODY.md of the mote home,
 The first turn makes the mote home from the profile: mote's own files, the profile's SOUL.md with the hint of the
 Coconut platform, its memory in BODY.md and a copy of its skills. From then on mote keeps its own home, and Hermes keeps
 its own. Only the paragraph of the hint in SOUL.md stays Coconut's: each turn brings it up to date (write_hint), as
-Hermes reads the hint of the plugin for each session, so a new rule of the platform reaches both. mote reads its model
-from `<profile>/mote/config.json` and the key from the environment of this service or from `<profile>/mote.env`
-(KEY=value lines). Only the mote process gets these, and mote keeps its model keys out of its
-shell commands. A Bedrock API key (AWS_BEARER_TOKEN_BEDROCK, with BEDROCK_REGION) never reaches mote: the service
-relays mote's model calls to Bedrock (bedrock_relay.py), and mote gets the address and the token of the relay.
+Hermes reads the hint of the plugin for each session, so a new rule of the platform reaches both. mote reads the model
+of each agent from `<profile>/mote/config.json`, and the key from the environment of this service or from
+`<data>/mote/mote.env` (KEY=value lines), one file for every agent (runtimes.env_file). Only the mote process gets
+these, and mote keeps its model keys out of its shell commands. A Bedrock API key (AWS_BEARER_TOKEN_BEDROCK, with
+BEDROCK_REGION) never reaches mote: the service relays mote's model calls to Bedrock (bedrock_relay.py), and mote gets
+the address and the token of the relay.
 """
 from __future__ import annotations
 
@@ -36,19 +35,25 @@ from pathlib import Path
 import shutil
 import subprocess
 
+from .bedrock_relay import KEY as BEDROCK_KEY
 from .runner import Runner, read_file, turn_images, write_file
-from .runtimes import (CHOICES, SKILL, SKILL_TEMPLATE, base_env, find_command, harness_texts, hint, memory_text,
-                       read_env, runtime)
+from .runtimes import SKILL, SKILL_TEMPLATE, base_env, current, find_command, harness_texts, hint, key_env, memory_text
 
 
 LABEL = 'mote'
+ABOUT = 'a small agent with four tools and a home of plain files.'
 HOME = 'mote'
 ENV_FILE = 'mote.env'
+# The keys of mote's model providers (mote/secrets.py, PROVIDER), and the Bedrock key of the relay (_model_env).
+KEYS = ('ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'OPENAI_API_KEY', 'MOTE_KEY', BEDROCK_KEY)
+# The agent edits its own SOUL.md and BODY.md in the home, and their hash is the instruction revision of its cards.
+PROMPT_FILES = ('SOUL.md', 'BODY.md')
+OWN_INSTRUCTIONS = True
 # mote puts this many characters of BODY.md in each request. Its own BODY.md and a profile's memory fit.
 BODY_IN_PROMPT = 6000
 PLACEHOLDER = '(nothing yet)'
 INSTALL = 'uv tool install git+https://github.com/slavingia/mote'
-MISSING = f'mote is not installed on this Mac. Install it with `{INSTALL}`, then switch again.'
+MISSING = f'mote is not installed on this Mac. Install it with `{INSTALL}`, then choose mote again.'
 # A tool call in mote's state, as a tool of Hermes that turn_phase.tool_phase knows, with the argument it reads.
 KINDS = {'execute': ('terminal', 'command'), 'delete': ('terminal', 'command'), 'move': ('terminal', 'command'),
          'read': ('read_file', 'path'), 'edit': ('patch', 'path'), 'search': ('search_files', 'pattern'),
@@ -56,7 +61,7 @@ KINDS = {'execute': ('terminal', 'command'), 'delete': ('terminal', 'command'), 
 # The first words of HINT, which find its paragraph in SOUL.md (write_hint). Keep them the first words of HINT: a hint
 # that starts otherwise is not written, so the paragraph in SOUL.md stays as it was.
 HINT_START = 'You are in Coconut, the iPhone app'
-SKILL_TEXT = SKILL_TEMPLATE.format(label=LABEL, choices=CHOICES)
+SKILL_TEXT = SKILL_TEMPLATE.format(label=LABEL)
 
 
 def command() -> str | None:
@@ -64,13 +69,13 @@ def command() -> str | None:
     return find_command('COCONUT_MOTE', 'mote', Path.home() / '.local' / 'bin' / 'mote')
 
 
-def chat_model(profile) -> dict | None:
+def chat_model(service, profile) -> dict | None:
     """The model of the chat turns of the agent of a profile folder while they run on mote, as turn_home routes them:
-    the agent runs on mote and the mote command exists. It comes from `<profile>/mote/config.json`. None for an agent on
-    another harness, and for a config that is absent or unreadable. The bot view calls it for every bot, so an agent on
-    Hermes costs only the lookup of its harness (runtimes.runtime)."""
+    the setting is mote and the mote command exists. It comes from `<profile>/mote/config.json`, so each agent can have
+    its own model. None on another harness, and for a config that is absent or unreadable. The bot view calls it for
+    every bot, so on another harness it costs only the read of the setting (runtimes.current)."""
     profile = Path(profile)
-    if runtime(profile) != 'mote' or command() is None:
+    if current(service) != 'mote' or command() is None:
         return None
     from .profiles import ProfileError, read_regular
     try:
@@ -170,7 +175,7 @@ class MoteRuntime(Runner):
     def command_line(self, home: Path, session: str | None, folder: str | None, turn: dict) -> tuple[list[str], dict]:
         # mote works in the folder of the turn (Runner.workdir).
         env = base_env()
-        env.update(self._model_env(home.parent))
+        env.update(self._model_env())
         env['MOTE_HOME'] = str(home)
         return [command() or 'mote', '--json'] + (['--session', session] if session else []), env
 
@@ -222,15 +227,16 @@ class MoteRuntime(Runner):
     def session_file(self, home: Path, session: str) -> Path:
         return home / 'sessions' / f'{session}.jsonl'
 
-    def _model_env(self, profile: Path) -> dict:
-        """The variables of `<profile>/mote.env` for mote. With a Bedrock key and no Anthropic key, mote calls the relay
-        of this service, which holds the Bedrock key (bedrock_relay.py)."""
+    def _model_env(self) -> dict:
+        """The variables of `<data>/mote/mote.env` for mote. With a Bedrock key and no Anthropic key, mote calls the
+        relay of this service, which holds the Bedrock key (bedrock_relay.py)."""
         from .bedrock_relay import KEY, REGION, Relay
-        values = read_env(profile / ENV_FILE)
-        key = values.pop(KEY, None) or os.environ.get(KEY)
+        # The keys as the check of the setting sees them (runtimes.key_env): a variable of the file wins, also an empty
+        # one.
+        values = key_env(self.folder.parent, self.name)
+        key = values.pop(KEY, None)
         region = values.pop(REGION, None) or os.environ.get(REGION) or 'us-east-1'
-        if key and not any(values.get(name) or os.environ.get(name)
-                           for name in ('ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN')):
+        if key and not any(values.get(name) for name in ('ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN')):
             with self.lock:
                 relay = self.relays.get((key, region))
                 if relay is None:

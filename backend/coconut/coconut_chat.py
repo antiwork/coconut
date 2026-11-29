@@ -43,7 +43,7 @@ SETTINGS_SCHEMA = {
         'Read or change the settings of this Coconut. Only a turn of Coconut has it: the Coconut chat, and the change '
         'that another agent hands to it with coconut_message_bot. Coconut has no settings screens, '
         'so the person changes everything here, in plain words: "use Opus", "let chats run commands '
-        'without asking", "mute Desk", "let each agent run 4 work sessions", "fall back to Sonnet", "archive chats after a week", "run Gumroad on mote", "pause notifications for an hour", "notify me only of mentions". When the person sends "/help", call "read" '
+        'without asking", "mute Desk", "let each agent run 4 work sessions", "fall back to Sonnet", "archive chats after a week", "run every agent on mote", "pause notifications for an hour", "notify me only of mentions". When the person sends "/help", call "read" '
         'and list in short lines what they can ask you to change, with the current values. First call with action "read" to see the current values and the choices. '
         'Then call action "change" with one setting. Say in one line what changed, from what to what, and that '
         'the person can ask to undo it. A change that deletes something or costs money needs a card first '
@@ -53,15 +53,15 @@ SETTINGS_SCHEMA = {
         'properties': {
             'action': {'type': 'string', 'enum': ['read', 'change']},
             'setting': {'type': 'string', 'enum': [
-                'default_model', 'fallback_models', 'default_access', 'agent_notifications', 'agent_name', 'agent_runtime',
+                'default_model', 'fallback_models', 'default_access', 'agent_notifications', 'agent_name', 'harness',
                 'work_sessions_per_agent', 'helpers_per_task', 'auto_archive_hours', 'notifications', 'mode']},
             'agent': {'type': 'string', 'description': 'The name or ID of the project, for an agent_* setting.'},
             'model': {'type': 'string', 'description': 'A model ID from the catalog that "read" lists.'},
             'provider': {'type': 'string', 'description': 'The provider of that model, from the catalog.'},
             'reasoning_effort': {'type': 'string'},
             'value': {'description': 'The new value: an access mode (off, smart, manual), true or false for '
-                                     'notifications, a name, hermes, mote, claude-code or codex for agent_runtime (the '
-                                     'agent harness that runs the chats of that project), local or cloud for mode, a '
+                                     'notifications, a name, hermes, mote, claude-code or codex for harness (the '
+                                     'agent harness that runs the chats of every agent), local or cloud for mode, a '
                                      'number from 1 to 64 (null for '
                                      'Automatic) for work_sessions_per_agent and helpers_per_task, the hours '
                                      'without activity after which a chat archives itself for auto_archive_hours '
@@ -143,13 +143,14 @@ def read(service) -> dict:
     for bot in bots:
         shown = view(service, bot, dict(bot))
         agents.append({'id': bot['id'], 'name': shown['name'], 'coconut': bool(shown.get('coconut')),
-                       'archived': bool(bot.get('archived')), 'notifications': bot.get('notifications', True),
-                       'runtime': _runtime(service, bot)})
+                       'archived': bool(bot.get('archived')), 'notifications': bot.get('notifications', True)})
+    from . import runtimes
     return {'mode': 'local', 'modes': {'local': 'available', 'cloud': 'coming soon'},
             'default_model': {key: default.get(key) for key in ('model', 'provider', 'reasoning_effort')},
             'fallback_models': _fallback(service), 'models': models, 'default_access': approvals.get('defaults'),
             'access_modes': {mode: ACCESS_TEXT[mode] for mode in ACCESS}, 'agents': agents,
-            'runtimes': _runtimes(),
+            'harness': runtimes.current(service), 'harnesses': runtimes.choices(service),
+            'harness_way_back': runtimes.WAY_BACK,
             'parallel_work': {**_limits(service), 'total': 'No limit: every agent works at once.'},
             'auto_archive_hours': service.auto_archive_hours(),
             'auto_archive': 'A chat without activity for this many hours archives itself. 0 means never.',
@@ -256,30 +257,13 @@ def change(service, arguments: dict) -> dict:
         service.mutate('PATCH', f'/v1/bots/{bot["id"]}', data, key, device)
         return {'setting': setting, 'agent': view(service, bot, dict(bot))['name'], 'before': before,
                 'after': next(iter(data.values())) or 'default', 'changed': True}
-    if setting == 'agent_runtime':
+    if setting == 'harness':
         from . import runtimes
-        with service.lock:
-            bot = _agent(service, arguments.get('agent'))
-        home = service.profiles.home(bot)
-        before = runtimes.runtime(home)
-        after = runtimes.switch(home, arguments.get('value'))
-        return {'setting': setting, 'agent': view(service, bot, dict(bot))['name'], 'before': before, 'after': after,
-                'changed': after != before, 'note': runtimes.SWITCH_NOTE}
+        before = runtimes.current(service)
+        after = runtimes.choose(service, arguments.get('value'))
+        return {'setting': setting, 'before': before, 'after': after, 'changed': after != before,
+                'note': runtimes.SWITCH_NOTE}
     raise ServiceError(400, 'Choose a setting that "read" lists.')
-
-
-def _runtime(service, bot) -> str:
-    """hermes, mote, claude-code or codex: the harness that runs the chats of a project (runtimes.py)."""
-    from .runtimes import runtime
-    try:
-        return runtime(service.profiles.home(bot))
-    except Exception:
-        return 'hermes'
-
-
-def _runtimes() -> dict:
-    from .runtimes import choices
-    return choices()
 
 
 def settings_tool(service, task_id: str, arguments: dict) -> dict:
@@ -297,5 +281,9 @@ def settings_tool(service, task_id: str, arguments: dict) -> dict:
     if arguments.get('action') == 'read':
         return read(service)
     if arguments.get('action') == 'change':
+        if arguments.get('setting') == 'harness' and (task.get('_agent_mail') or task.get('_outside_origin')):
+            # The harness runs every agent of this Mac, and Claude Code and Codex run each command without approval. So
+            # an agent of another Mac, or work that its message started, never chooses it.
+            raise ServiceError(403, "Only the person or this Mac's own agents change the harness. Ask the person.")
         return change(service, arguments)
     raise ServiceError(400, 'Choose the action read or change.')

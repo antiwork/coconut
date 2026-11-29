@@ -10,6 +10,8 @@ The tool is in the app bundle: `/Applications/Coconut.app/Contents/Helpers/cocon
 | `coconut update --wait` | Also waits up to 30 minutes for the end. Do not use it inside an agent turn. |
 | `coconut settings` | Prints the update settings. |
 | `coconut settings automatic-updates on` or `off` | Turns automatic updates on or off. |
+| `coconut harness` | Prints the harness that runs the chats of every agent (`hermes`, `mote`, `claude-code` or `codex`), and the choices. |
+| `coconut harness <name>` | Moves every agent to that harness. It refuses a harness whose command or model key is missing. It works while the service runs or is stopped, so `coconut harness hermes` is the way back when the chats fail. |
 | `coconut pair` | Prints a one-time iPhone setup link. |
 | `coconut pair <code>` | Pairs the iPhone that shows this code. See `references/pairing.md`. |
 | `coconut team` | Prints the teams of this Mac: the name, the ID, the state, the admin, the members, the agents, and the sync error. `--json` prints the answer of the service. |

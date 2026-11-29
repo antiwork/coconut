@@ -88,9 +88,9 @@ def read_regular(path: Path, name: str, limit: int = MAX_PROMPT_FILE_BYTES, kind
     return content
 
 
-# The files of a Hermes profile that shape its prompt, and those of a mote home (mote_runtime.prepare).
+# The files of a Hermes profile that shape its prompt. Each other harness names its own (runtimes.MODULES,
+# PROMPT_FILES).
 PROMPT_FILES = ('SOUL.md', 'memories/MEMORY.md', 'memories/USER.md')
-MOTE_PROMPT_FILES = ('SOUL.md', 'BODY.md')
 
 
 def prompt_revision(home: str | Path, *, boundary: str | Path | None = None, names: tuple = PROMPT_FILES) -> str:
@@ -169,13 +169,12 @@ class HermesProfiles:
             # limit: the reader allows MAX_PROMPT_FILE_BYTES (1 MiB) for each file, and that file holds SOUL.md and the
             # memory together, so a profile of more than about 1 MiB in all fails when a card is made.
             module = harness(runtime)
-            names = MOTE_PROMPT_FILES if runtime == 'mote' else (module.INSTRUCTIONS,)
-            return prompt_revision(home / module.HOME, boundary=self.boundary(home), names=names)
+            return prompt_revision(home / module.HOME, boundary=self.boundary(home), names=module.PROMPT_FILES)
         return prompt_revision(home, boundary=self.boundary(home))
 
     def soul_revision(self, bot: dict, runtime: str = 'hermes') -> tuple[str, float] | None:
-        """The hash of SOUL.md and the time of its last change, or None without SOUL.md. For `mote`, the SOUL.md of the
-        mote home in the profile (runtimes.instruction_files)."""
+        """The hash of SOUL.md and the time of its last change, or None without SOUL.md. On a harness whose agent edits
+        its own instructions, such as mote, the SOUL.md of its home in the profile (runtimes.instruction_files)."""
         if self.row(bot) is None:
             return None
         home = self.home(bot)

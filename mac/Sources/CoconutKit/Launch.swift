@@ -80,6 +80,16 @@ public struct Launch: Equatable {
                environment: environment, directory: install.root, standardOutput: nil, standardError: nil)
     }
 
+    /// `coconut harness [<name>]`: print or choose the harness of every agent (backend/coconut/runtimes.py, main). It
+    /// writes the store of the service directly, so it also works while the service is stopped or its chats fail.
+    public static func harness(install: Install, python: URL, environment: [String: String],
+                               arguments: [String]) -> Launch {
+        let script = "import sys; from coconut.runtimes import main; sys.exit(main(sys.argv[1:]))"
+        return Launch(executable: python,
+                      arguments: [python.path, "-c", script, "--data-dir", install.data.path] + arguments,
+                      environment: environment, directory: install.backend, standardOutput: nil, standardError: nil)
+    }
+
     /// The relay sidecar of the bundle. It forwards the iPhone's requests from the relay to the service's tunnel
     /// listener, as the LaunchAgent of scripts/tunnel.py does.
     public static func sidecar(install: Install, binary: URL, environment: [String: String]) -> Launch {

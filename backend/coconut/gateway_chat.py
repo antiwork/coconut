@@ -464,8 +464,8 @@ class GatewayChat:
         mail = None
         if harness_work_turn(task):
             # A mail turn on another harness gets the whole message (harness_mail). The service notes come around it.
-            from .runtimes import harness, runtime
-            name = runtime(self.profiles.home(bot))
+            from .runtimes import current, harness
+            name = current(self)
             if name != 'hermes' and harness(name).command() is not None:
                 mail = harness_mail(task)
         request = dict(operation='start', task=task, history=history, bot=self._public(bot), mail=mail)
@@ -736,9 +736,8 @@ class GatewayChat:
 
     def card_route(self, task: dict, decision: dict) -> dict:
         """The harness of a turn that answers a card of mail between agents (harness_work_turn), or that follows up on
-        one: the harness that made the card (runtimes.card_runtime), as for its check. So the answer continues the
-        session that asked, also after the agent left Claude Code or Codex. Another turn takes the setting of its agent
-        ({})."""
+        one: the harness that made the card while it is the setting (runtimes.card_runtime), as for its check. So the
+        answer continues the session that asked. Another turn takes the setting ({})."""
         if not harness_work_turn(task):
             return {}
         from .runtimes import card_runtime
@@ -794,8 +793,8 @@ class GatewayChat:
         # TERMINAL_CWD. This also applies in the bot's chat, for a card of a conversation turn that owns an outcome.
         folder = (context.get('_kanban_claim') or {}).get('workspace')
         # A check reads the conversation that made the card. A card of a turn on another harness, such as mote, in the
-        # bot's chat has its check in the session of that chat on that harness, also when the agent switches during the
-        # check. Another card keeps its check on Hermes, also after a switch of the agent.
+        # bot's chat has its check in the session of that chat on that harness, while that harness is the setting.
+        # Another card keeps its check on Hermes.
         # A follow-up of a person on a card of mail between agents goes to the harness that made the card (card_route).
         from .runtimes import card_runtime
         with self.lock:
@@ -835,7 +834,7 @@ class GatewayChat:
         from .runtimes import home_runtime
         home = profile = self.profiles.home(bot)
         if (mode is None or check_runtime) and not hermes and (not gateway_claim_turn(task) or harness_work_turn(task)):
-            # An agent on another harness, such as mote, takes the turns of its chats and its mail from other agents in
+            # On another harness, such as mote, an agent takes the turns of its chats and its mail from other agents in
             # the home of that harness, which no Hermes gateway serves (harness_work_turn). Other work with a Kanban
             # claim and a turn with a mode of its own, such as a status question, stay on Hermes (runtimes.py). A check
             # of a card that a turn on such a harness made runs on that harness, `check_runtime` (run_gateway_context),

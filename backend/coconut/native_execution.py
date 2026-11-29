@@ -180,8 +180,8 @@ class NativeExecution:
             elif runtime:
                 # A turn on another harness read the instructions in its home: SOUL.md and BODY.md of mote, the
                 # CLAUDE.md or AGENTS.md that Claude Code or Codex got at the start of the turn
-                # (profiles.prompt_revision). If the agent left the harness during the turn, the card can be stale for
-                # its Hermes check (_initialize_decision_freshness).
+                # (profiles.prompt_revision). If the setting changed during the turn, the card can be stale for its
+                # Hermes check (_initialize_decision_freshness).
                 from .profiles import ProfileError
                 try:
                     freshness['profile_revision'] = self.profiles.prompt_revision(self._get('bots', task['bot_id']), runtime)

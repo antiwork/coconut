@@ -1,6 +1,6 @@
 """Chat turns in an agent harness other than Hermes: the part that each harness shares. The harnesses are mote
-(mote_runtime.py), Claude Code (claude_runtime.py) and Codex (codex_runtime.py), and runtimes.py chooses one for each
-agent.
+(mote_runtime.py), Claude Code (claude_runtime.py) and Codex (codex_runtime.py), and the setting `harness` chooses one
+for every agent (runtimes.py).
 
 A runner takes the turns of its homes from the gateway bridge (gateway_bridge.py), as the coconut adapter of Hermes
 takes the others (hermes_plugin/coconut/adapter.py). A thread of this service polls the bridge for each home. Each turn

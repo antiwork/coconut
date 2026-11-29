@@ -15,6 +15,10 @@ let usage = """
                 command. Run coconut status later to see the end. --wait waits for the end (not inside an agent turn).
       settings automatic-updates on|off
                 Turn automatic updates on or off. When on, Coconut.app checks every hour and installs.
+      harness   Print the harness that runs the chats of every agent, and the choices.
+      harness <name>
+                Move every agent to hermes, mote, claude-code or codex. The next turn of each chat runs there. Works
+                while the service runs or is stopped: coconut harness hermes is the way back when the chats fail.
       pair      Print a one-time iPhone setup link. Not on a Mac that runs Coconut for a team only.
       pair <code>
                 Pair the iPhone that shows this code. Hermes runs this from the iPhone's message.
@@ -419,6 +423,15 @@ case "settings":
     DistributedNotificationCenter.default().postNotificationName(.init(UpdatePreferences.settingsChanged), object: nil,
                                                                  userInfo: nil, deliverImmediately: true)
     print("Automatic updates: \(preferences.automaticUpdates ? "on" : "off")")
+case "harness":
+    guard install.isInstalled() else { fail("Coconut is not installed in \(install.root.path).") }
+    takeModeFromFolder()
+    if let line = TeamOnlyRefusal.line(Array(CommandLine.arguments.dropFirst()), mode: mode) { fail(line) }
+    // The login PATH and the saved Hermes settings, as for the service, so the check of a harness finds its command.
+    let environment = commandEnvironment(loginPath: LoginEnvironment.loginPath())
+    guard let python = PythonLocator(environment: environment, mode: mode).locate() else { fail(noPython) }
+    run(.harness(install: install, python: python, environment: environment,
+                 arguments: Array(CommandLine.arguments.dropFirst(2))))
 case "version":
     print(appVersion())
 case "", "-h", "--help", "help":

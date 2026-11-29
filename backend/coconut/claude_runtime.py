@@ -1,14 +1,15 @@
-"""Chat turns on Claude Code instead of Hermes, for the agents that the person moves there (runtimes.py).
+"""Chat turns on Claude Code instead of Hermes, while the setting `harness` says claude-code (runtimes.py).
 
-A chat turn of such an agent goes to the gateway bridge under the home `<profile>/claude`, and the runner (runner.py)
+A chat turn of an agent goes to the gateway bridge under the home `<profile>/claude`, and the runner (runner.py)
 runs it in `claude -p` with stream-json input and output, with one Claude Code session for each chat and session
 root. A stop is an interrupt request on the input. Claude Code calls the Coconut tools with the shell command `coconut` (mote_tool.py) in
 its Bash tool. This module holds what is Claude Code's: its command, its home and its protocol.
 
 Claude Code signs in by itself, with the Claude login of the person on this Mac. Coconut copies no token. The variables
-of `<profile>/claude.env` (KEY=value lines) can sign it in otherwise, for example ANTHROPIC_API_KEY, or
-CLAUDE_CODE_USE_BEDROCK with the AWS variables, and ANTHROPIC_MODEL there chooses the model. Of the environment of
-this service, it inherits only the variables in runtimes.INHERITED, so no key or token of the service reaches it.
+of `<data>/claude-code/claude.env` (KEY=value lines), one file for every agent, can sign it in otherwise, for example
+ANTHROPIC_API_KEY, or CLAUDE_CODE_USE_BEDROCK with the AWS variables. Of the environment of this service, it inherits
+only the variables in runtimes.INHERITED, so no key or token of the service reaches it. The model of each agent is
+`model` in `<profile>/claude/.claude/settings.json`, which Claude Code reads as the settings of the project.
 
 The home is a fixed project folder, because Claude Code keeps its sessions by project folder. A turn with a working
 folder of its own gets that folder with --add-dir and a note in its text. Before each turn Coconut writes CLAUDE.md in
@@ -34,14 +35,21 @@ import re
 import uuid
 
 from .runner import FOLDER_TEXT, Runner, turn_images
-from .runtimes import CHOICES, SKILL, SKILL_TEMPLATE, agent_env, find_command, harness_texts, make_home
+from .runtimes import SKILL, SKILL_TEMPLATE, agent_env, env_file, find_command, harness_texts, make_home
 
 LABEL = 'Claude Code'
+ABOUT = "Anthropic's coding agent, with the Claude login of this Mac."
 HOME = 'claude'
 ENV_FILE = 'claude.env'
+# Claude Code signs in by itself.
+KEYS = ()
 INSTRUCTIONS = 'CLAUDE.md'
-MISSING = ('Claude Code is not installed on this Mac. Install it, sign in once with `claude`, then switch again.')
-SKILL_TEXT = SKILL_TEMPLATE.format(label=LABEL, choices=CHOICES)
+# Coconut writes CLAUDE.md from the profile before each turn, and its hash is the instruction revision of the cards.
+PROMPT_FILES = (INSTRUCTIONS,)
+OWN_INSTRUCTIONS = False
+MISSING = ('Claude Code is not installed on this Mac. Install it, sign in once with `claude`, then choose claude-code '
+           'again.')
+SKILL_TEXT = SKILL_TEMPLATE.format(label=LABEL)
 # The tools that schedule work for later or notify the person outside Coconut.
 OFF_TOOLS = ('CronCreate', 'CronDelete', 'CronList', 'ScheduleWakeup', 'PushNotification', 'RemoteTrigger')
 # A tool of Claude Code, as a tool of Hermes that turn_phase.tool_phase knows: the tool, its argument, and the field of
@@ -81,7 +89,7 @@ class ClaudeRuntime(Runner):
             args += ['--resume', session]
         if folder:
             args += ['--add-dir', folder]
-        env = agent_env(home.parent, ENV_FILE)
+        env = agent_env(home.parent, env_file(self.folder.parent, self.name))
         env['CLAUDE_CODE_DISABLE_AUTO_MEMORY'] = '1'
         return args, env
 
@@ -146,7 +154,7 @@ class ClaudeRuntime(Runner):
         """The transcript of a session: Claude Code names the folder of a project after its path, with a dash for each
         character that is not a letter or a digit, in the CLAUDE_CONFIG_DIR of the agent's process. A session in another
         project folder counts too."""
-        env = agent_env(home.parent, ENV_FILE)
+        env = agent_env(home.parent, env_file(self.folder.parent, self.name))
         projects = Path(env.get('CLAUDE_CONFIG_DIR') or Path(env.get('HOME') or Path.home()) / '.claude') / 'projects'
         path = projects / re.sub(r'[^A-Za-z0-9]', '-', os.path.realpath(home)) / f'{session}.jsonl'
         if path.is_file() or not re.fullmatch(r'[0-9A-Za-z-]+', session):

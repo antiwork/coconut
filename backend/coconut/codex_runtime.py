@@ -1,14 +1,15 @@
-"""Chat turns on Codex instead of Hermes, for the agents that the person moves there (runtimes.py).
+"""Chat turns on Codex instead of Hermes, while the setting `harness` says codex (runtimes.py).
 
-A chat turn of such an agent goes to the gateway bridge under the home `<profile>/codex`, and the runner (runner.py)
+A chat turn of an agent goes to the gateway bridge under the home `<profile>/codex`, and the runner (runner.py)
 runs it in `codex exec --json`, with one Codex session for each chat and session root (`codex exec resume` continues
 it). Codex reads the whole prompt from its input before it starts, so the runner closes the input after the prompt. A stop is SIGINT: Codex
 then stops its commands and ends without a last event, and its session stays whole. Codex calls the Coconut tools with
 the shell command `coconut` (mote_tool.py). This module holds what is Codex's: its command, its home and its protocol.
 
 Codex signs in by itself, with the ChatGPT login of the person on this Mac (`codex login`) or the API key that it keeps
-in CODEX_HOME. Coconut copies no token. The variables of `<profile>/codex.env` (KEY=value lines) reach Codex too. Of
-the environment of this service, it inherits only the variables in runtimes.INHERITED. Codex uses its default model.
+in CODEX_HOME. Coconut copies no token. The variables of `<data>/codex/codex.env` (KEY=value lines), one file for every
+agent, reach Codex too. Of the environment of this service, it inherits only the variables in runtimes.INHERITED. Codex
+uses its default model.
 
 The home is a fixed folder, and each turn runs in it. A turn with a working folder of its own gets a note in its text.
 Before each turn Coconut writes AGENTS.md in the home: the hint of the Coconut platform first, then the profile's
@@ -40,15 +41,21 @@ import signal
 import tempfile
 
 from .runner import FOLDER_TEXT, Runner, turn_images
-from .runtimes import CHOICES, SKILL, SKILL_TEMPLATE, agent_env, find_command, harness_texts, make_home
+from .runtimes import SKILL, SKILL_TEMPLATE, agent_env, env_file, find_command, harness_texts, make_home
 
 LABEL = 'Codex'
+ABOUT = "OpenAI's coding agent, with the ChatGPT login of this Mac."
 HOME = 'codex'
 ENV_FILE = 'codex.env'
+# Codex signs in by itself.
+KEYS = ()
 INSTRUCTIONS = 'AGENTS.md'
+# Coconut writes AGENTS.md from the profile before each turn, and its hash is the instruction revision of the cards.
+PROMPT_FILES = (INSTRUCTIONS,)
+OWN_INSTRUCTIONS = False
 MISSING = ('Codex is not installed on this Mac. Install it with `brew install --cask codex`, sign in once with '
-           '`codex login`, then switch again.')
-SKILL_TEXT = SKILL_TEMPLATE.format(label=LABEL, choices=CHOICES)
+           '`codex login`, then choose codex again.')
+SKILL_TEXT = SKILL_TEMPLATE.format(label=LABEL)
 OFF_FEATURES = ('apps', 'plugins', 'memories', 'hooks')
 # The depth of the search for skills in a folder of the person, as Codex searches (MAX_SCAN_DEPTH), and a limit of
 # folders for each one (MAX_SKILLS_DIRS_PER_ROOT).
@@ -131,7 +138,7 @@ class CodexRuntime(Runner):
                  '--ignore-user-config', '--ignore-rules']
         for feature in OFF_FEATURES:
             flags += ['--disable', feature]
-        env = agent_env(home.parent, ENV_FILE)
+        env = agent_env(home.parent, env_file(self.folder.parent, self.name))
         flags += personal_skills(env)
         try:
             size = (home / INSTRUCTIONS).stat().st_size
@@ -233,7 +240,7 @@ class CodexRuntime(Runner):
         if known is not None and known.is_file():
             # The session ID is in the file name, and a resume adds to the same rollout.
             return known
-        sessions = codex_home(agent_env(home.parent, ENV_FILE)) / 'sessions'
+        sessions = codex_home(agent_env(home.parent, env_file(self.folder.parent, self.name))) / 'sessions'
         missing = sessions / f'{session}.jsonl'
         if not session.replace('-', '').isalnum():
             return missing

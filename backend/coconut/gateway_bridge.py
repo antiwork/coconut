@@ -120,7 +120,7 @@ def gateway_claim_turn(task: dict) -> bool:
 
 
 def harness_work_turn(task: dict) -> bool:
-    """Whether a turn of a work session runs on the harness of its agent, such as Claude Code, when the agent runs on
+    """Whether a turn of a work session runs on the harness of the setting, such as Claude Code, when the setting names
     one (runtimes.py): mail between the person's agents (a request, a result or a return, `source_task_id`). The turn
     keeps its Kanban claim, which only holds its place in the limit of the agent (gateway_chat._run_work_turn).
 
