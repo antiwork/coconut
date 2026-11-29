@@ -177,7 +177,10 @@ enum TranscriptPresentation {
         "done", "complete", "completed", "task complete", "task completed", "work complete", "work completed"
     ]
 
-    static func visibleMessages(_ messages: [Message], artifacts: [Artifact], decisions: [Decision] = []) -> [Message] {
+    /// The messages that the chat shows. `keepingAttachmentMarkers` keeps the marker of a send of attachments alone, so
+    /// `TranscriptEntry.grouped` can start a new row of photos at each send; every other reader hides it.
+    static func visibleMessages(_ messages: [Message], artifacts: [Artifact], decisions: [Decision] = [],
+                                keepingAttachmentMarkers: Bool = false) -> [Message] {
         let byID = Dictionary(artifacts.map { ($0.id, $0) }, uniquingKeysWith: { _, latest in latest })
         let replied = Set(decisions.filter { $0.status == "replied" }.map(\.id))
         // One pass finds the tasks whose sender has a result. A completion label beside a result is noise.
@@ -206,7 +209,8 @@ enum TranscriptPresentation {
                 return !isLabel(message.text, in: genericProgress)
             }
             if message.kind == "text" && trimmed(message.text, equals: "") { return false }
-            if message.kind == "text" && message.role == "user" && AttachmentOnly.isMarker(message.text) { return false }
+            if !keepingAttachmentMarkers, message.kind == "text" && message.role == "user",
+               AttachmentOnly.isMarker(message.text) { return false }
             guard message.kind == "artifact", let id = message.artifactId,
                   let artifact = byID[id], artifact.kind == "task", artifact.status == "completed",
                   artifact.url == nil, !artifact.preview.isEmpty,

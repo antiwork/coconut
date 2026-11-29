@@ -25,18 +25,29 @@ struct TranscriptEntry: Identifiable {
     static func grouped(_ messages: [Message], botId: String? = nil,
                         calendar: Calendar = .current) -> [TranscriptEntry] {
         var entries: [TranscriptEntry] = []
+        // A send of attachments alone starts with the marker that the chat hides, and the photos of one send share one
+        // row. The marker is the only boundary left between two sends of images alone, because the typed text of a send
+        // already ends the row it follows.
+        var startsSend = true
         for message in messages {
             if !message.isBotExchange && (botId == nil || message.botId == botId) {
+                if message.kind == "text", message.role == "user", AttachmentOnly.isMarker(message.text) {
+                    startsSend = true
+                    continue
+                }
                 if let photo = message.photo {
-                    if let last = entries.last, !last.photos.isEmpty, last.message.photoSender == message.photoSender,
+                    if !startsSend, let last = entries.last, !last.photos.isEmpty,
+                       last.message.photoSender == message.photoSender,
                        DaySeparator.sameDay(last.message.createdAt, message.createdAt, calendar: calendar) {
                         entries[entries.count - 1].messages.append(message)
                         entries[entries.count - 1].photos.append(photo)
                     } else {
                         entries.append(TranscriptEntry(messages: [message], photos: [photo]))
                     }
+                    startsSend = false
                 } else {
                     entries.append(TranscriptEntry(messages: [message]))
+                    startsSend = false
                 }
             }
             guard message.isBotExchange else { continue }

@@ -1335,7 +1335,9 @@ final class AppStore {
         // The messages that wait for the next turn show in the queue above the message field.
         let queued = queueHidden(botId)
         let shown = MessageQueue.transcript(timeline, without: queued.ids, attachments: queued.attachments)
-        return TranscriptPresentation.visibleMessages(shown, artifacts: transcriptArtifacts, decisions: decisions)
+        // The marker of a send of attachments alone stays here, so grouped() starts a new row of photos at each send.
+        return TranscriptPresentation.visibleMessages(shown, artifacts: transcriptArtifacts, decisions: decisions,
+                                                      keepingAttachmentMarkers: true)
             .filter { $0.kind != "activity" }
     }
 
