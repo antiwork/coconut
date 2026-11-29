@@ -1200,7 +1200,8 @@ struct TeamChatComposer: View {
     /// The draft, and the reply, the page or the edit above the field.
     @Binding var state: TeamComposerState
     @Binding var mentions: [SelectedBotMention]
-    @State private var selection: TextSelection?
+    /// The caret of the field, and the draft that it is a caret of (TeamComposerState.replaced).
+    @State private var selection: (caret: TextSelection, draft: Int)?
     @FocusState.Binding var focused: Bool
     let enabled: Bool
     /// The Mac of the chat takes link previews (TeamChat.offersPreviews). Without it the composer reads no link.
@@ -1213,6 +1214,12 @@ struct TeamChatComposer: View {
     @State private var dictation = Dictation()
 
     private var text: String { state.draft }
+    /// The caret that the field and the lists get: none after a send or an edit set a new draft. The field takes the
+    /// new draft and the caret in the same update, and the Mac app stops on a caret past the end of the text.
+    private var caret: Binding<TextSelection?> {
+        Binding(get: { selection.flatMap { $0.draft == state.replaced ? $0.caret : nil } },
+                set: { selection = $0.map { ($0, state.replaced) } })
+    }
     /// The link whose preview the composer shows: the first link of a new message, while the Mac takes previews.
     private var previewLink: TeamDraftLink? { previews && editing == nil ? TeamDraftLink.first(in: text) : nil }
     private var editing: TeamMessage? { state.editing }
@@ -1243,11 +1250,11 @@ struct TeamChatComposer: View {
                 ComposerLinkBar(preview: preview) { state.removePreview() }
             }
             if editing == nil && !targets.isEmpty {
-                BotMentionControls(text: $state.draft, selection: $selection, selected: $mentions,
+                BotMentionControls(text: $state.draft, selection: caret, selected: $mentions,
                                    bots: targets, focused: focused, skipped: $state.unnamed) { focused = true }
             }
             if !chats.isEmpty {
-                ChatMentionControls(text: $state.draft, selection: $selection, chats: chats, focused: focused) {
+                ChatMentionControls(text: $state.draft, selection: caret, chats: chats, focused: focused) {
                     focused = true
                 }
             }
@@ -1263,11 +1270,11 @@ struct TeamChatComposer: View {
                     }
                 }
                 HStack(alignment: .bottom, spacing: 4) {
-                    TextField(placeholder, text: $state.draft, selection: $selection, axis: .vertical)
+                    TextField(placeholder, text: $state.draft, selection: caret, axis: .vertical)
                         .focused($focused)
                         .modifier(ComposerFieldStyle(send: { if canSend { submit() } }))
                         .accessibilityIdentifier("message-input")
-                    ComposerDictationButton(dictation: dictation, text: $state.draft, selection: $selection)
+                    ComposerDictationButton(dictation: dictation, text: $state.draft, selection: caret)
                     // While the box listens, Send is there before the first words, so the microphone keeps its place.
                     if showsSend || dictation.listening {
                         ComposerSendButton(symbol: editing == nil ? "arrow.up" : "checkmark", enabled: canSend,
@@ -1292,8 +1299,6 @@ struct TeamChatComposer: View {
             guard let picked = PickedFile.read(url) else { return report(TeamFileRules.sizeText) }
             add { picked }
         } photo: { add($0) } paste: { picked in add { picked } } report: { report($0) })
-        // A sent or cancelled draft leaves no caret in the old text.
-        .onChange(of: text) { _, value in if value.isEmpty { selection = nil } }
         .modifier(DictationEnds(dictation: dictation, text: text))
         // A new first link drops the old preview at once, and its page loads after a pause in typing. The send never
         // waits for it.
