@@ -935,6 +935,9 @@ enum TeamRowQuote: Equatable {
 /// shows it, and each change goes through a function here.
 struct TeamComposerState: Equatable {
     var draft = ""
+    /// The count of the drafts that the functions here set in place of the text of the field. The composer keeps a
+    /// caret only for the draft that the field holds (TeamChatComposer.caret).
+    private(set) var replaced = 0
     /// The reply or the Library page that the composer quotes above its field.
     var quote: TeamComposerQuote?
     /// The sent message that the person edits. An edit shows no quote.
@@ -999,6 +1002,7 @@ struct TeamComposerState: Equatable {
         unnamed = []
         editing = message
         draft = message.text
+        replaced += 1
     }
 
     /// "Chat about this page": the page takes the place of a reply and of an edit. An edit takes its draft with it.
@@ -1013,11 +1017,13 @@ struct TeamComposerState: Equatable {
         guard draft.isEmpty, editing == nil else { return }
         editing = message
         draft = text
+        replaced += 1
     }
 
     mutating func cancelEdit() {
         editing = nil
         draft = ""
+        replaced += 1
     }
 
     /// The cross of the quote: "Cancel reply" or "Remove the page".
@@ -1037,6 +1043,7 @@ struct TeamComposerState: Equatable {
     /// The store saved the new message: the draft, the quote, the preview and the files go.
     mutating func sent() {
         draft = ""
+        replaced += 1
         quote = nil
         linkPreview = nil
         removedLink = nil
