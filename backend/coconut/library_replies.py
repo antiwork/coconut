@@ -47,8 +47,7 @@ def remove_unasked_reports(service):
     if service._setting('unasked_reports_removed'):
         return
     removed = set()
-    for (data,) in service.db.execute("SELECT data FROM documents WHERE json_extract(data,'$.key') LIKE 'reply-%'").fetchall():
-        document = json.loads(data)
+    for document in [document for document in service._pages.all() if document['key'].startswith('reply-')]:
         # Only a page that Coconut kept. A bot can choose a key that starts with reply-, but not the hash of its title.
         if document['key'] != report_key(document['title']):
             continue

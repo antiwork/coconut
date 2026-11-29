@@ -218,11 +218,9 @@ class TeamPages:
                 raise ServiceError(404, 'Document was not found.')
             if bot.get('archived'):
                 raise ServiceError(409, 'The agent of this page is archived. Restore the agent, then share the page.')
-            content = self.db.execute('SELECT content FROM document_versions WHERE document_id=? AND version=?',
-                                      (document['id'], document['version'])).fetchone()
             problem = payload_problem(page_entry(dict(WIDEST, key=document['key'], title=document['title'],
                                                       format=document['format'], summary=document.get('summary')),
-                                                 content[0] if content else '', WIDEST_BOT))
+                                                 self._pages.content(document) or '', WIDEST_BOT))
             if problem:
                 raise ServiceError(413, f'Coconut did not share the page. {problem}')
             self._team_page_events(room_id, document, *self.team_store.share_page(
@@ -241,8 +239,8 @@ class TeamPages:
         self._team_room(room_id)
         with self.transaction():
             document = self._team_document(document_id)
-            self._team_page_events(room_id, document, *self.team_store.stop_page(room_id, document['id'],
-                                                                                document['bot_id']))
+            self._team_page_events(room_id, document, *self.team_store.stop_page(
+                room_id, document['id'], document['bot_id'], lambda: self._team_page_ids(document['bot_id'])))
             answer = self._team_shared_document(document)
         self.team_wake()
         return {'document': answer}
@@ -251,12 +249,12 @@ class TeamPages:
         """A document of this Mac for a share or a stop. A team page of another Mac is not one. The caller holds the
         transaction."""
         from .service_base import ServiceError
-        row = None
+        document = None
         if unicode_text(document_id) and 0 < len(document_id) <= MAX_BOT_ID:
-            row = self.db.execute('SELECT data FROM documents WHERE id=?', (document_id,)).fetchone()
-        if row is None:
+            document = self._pages.get(document_id)
+        if document is None:
             raise ServiceError(404, 'Document was not found.')
-        return json.loads(row[0])
+        return document
 
     def _team_page_events(self, room_id: str, document: dict, page: bool, bot: bool) -> None:
         """The events of a share or a stop: the Library shows the teams of a page, and the Team screen shows the bots
@@ -277,8 +275,8 @@ class TeamPages:
         caller holds the transaction."""
         rooms = self.team_store.rooms_of_page(document['id'])
         for room in rooms:
-            self._team_page_events(room, document, *self.team_store.stop_page(room, document['id'],
-                                                                             document['bot_id']))
+            self._team_page_events(room, document, *self.team_store.stop_page(
+                room, document['id'], document['bot_id'], lambda: self._team_page_ids(document['bot_id'])))
         if rooms:
             self.team_wake()
 
@@ -289,8 +287,12 @@ class TeamPages:
         page stays shared with each of these teams, with the same entry IDs, so the log needs no new write. Then the
         audience leaves the document, because only a share makes a page a team page now. A bot without a shared page
         loses its share row, and the next pass replaces its `bot` entry with a `delete` entry. After its first run the
-        step finds nothing to do. The caller holds the transaction.
+        step finds nothing to do. Pages as files came after this step (page_files.py), so they skip it. The caller
+        holds the transaction.
         """
+        from .page_files import enabled
+        if enabled(self.db):
+            return
         for (data,) in self.db.execute("SELECT data FROM documents WHERE json_extract(data, '$.audience') IS NOT NULL"
                                        ).fetchall():
             document = json.loads(data)
@@ -300,7 +302,14 @@ class TeamPages:
                                     (room, document['id']))
             self._put('documents', document)
         for room, bot in self.db.execute('SELECT room, bot FROM team_shares').fetchall():
-            self.team_store.drop_idle_bot(room, bot)
+            self.team_store.drop_idle_bot(room, bot, self._team_page_ids(bot))
+
+    def _team_page_ids(self, bot_id: str) -> set[str] | None:
+        """The IDs of the pages of a bot, for TeamStore.drop_idle_bot. None when one cannot be read now, so the share
+        of the bot stays (FilePages.of_bot)."""
+        store = self._pages
+        ids = {document['id'] for document in store.of_bot(bot_id)}
+        return None if getattr(store, 'failed', None) else ids
 
     def _team_opens(self, bot: dict) -> bool:
         """True for a bot that answers each member in the team chat, so its entry has `open`: a bot of a team-only
@@ -411,13 +420,14 @@ class TeamPages:
         shares = {bot_id: entry for bot_id, (entry, _) in live.items()}
         bots = {bot_id: bot for bot_id, (_, bot) in live.items()}
         current = self._now()
-        if self.library_reader:
-            rows = self.db.execute('''SELECT d.data FROM documents d JOIN team_page_shares s ON s.document=d.id
-                WHERE s.room=?''', (room_id,))
-        else:
-            rows = self.db.execute("SELECT data FROM documents WHERE json_extract(data, '$.audience')='team'")
-        documents = [document for document in (json.loads(row[0]) for row in rows)
-                     if document['bot_id'] in bots and not expired(document, current)]
+        store = self._pages
+        pages = store.all()
+        # The entries of an agent with a page that Coconut cannot read now stay in this pass (FilePages.all).
+        kept = {shares[bot_id] for bot_id in getattr(store, 'failed', ()) if bot_id in shares}
+        shared = self.team_store.page_shares(room_id) if self.library_reader else None
+        documents = [document for document in pages if document['bot_id'] in bots
+                     and (document['id'] in shared if self.library_reader else document.get('audience') == 'team')
+                     and not expired(document, current)]
         if self.library_reader:
             # On a person's Mac a bot is the author of its shared pages, so its entry stays only while one shows.
             authors = {document['bot_id'] for document in documents}
@@ -426,8 +436,9 @@ class TeamPages:
         added = {document['id']: token_hex(16) for document in documents if document['id'] not in entries}
         written = self.team_store.written(room_id, room['member'])
         # A document that is gone, and whose entry the log no longer has, needs its entry ID no more.
+        present = {document['id'] for document in pages}
         gone = [document_id for document_id, entry in entries.items() if entry not in written
-                and not self.db.execute('SELECT 1 FROM documents WHERE id=?', (document_id,)).fetchone()]
+                and document_id not in present]
         entries.update(added)
         wanted = {}
         for bot_id, bot in bots.items():
@@ -437,7 +448,8 @@ class TeamPages:
         for document in documents:
             wanted[entries[document['id']]] = (('page', shares[document['bot_id']], document['version']),
                                                {'document': document['id'], 'key': document['key']}, document)
-        steps = [(entry, ('delete',), {}, {'kind': 'delete'}) for entry in written if entry not in wanted]
+        steps = [(entry, ('delete',), {}, {'kind': 'delete'}) for entry, form in written.items()
+                 if entry not in wanted and entry not in kept and not (form[0] == 'page' and form[1] in kept)]
         steps += [(entry, form, label, source) for entry, (form, label, source) in wanted.items()
                   if written.get(entry) != form]
         return steps, added, gone
@@ -448,6 +460,5 @@ class TeamPages:
         if form[0] != 'page':
             return source
         with self.lock:
-            row = self.db.execute('SELECT content FROM document_versions WHERE document_id=? AND version=?',
-                                  (source['id'], source['version'])).fetchone()
-        return page_entry(source, row[0], form[1]) if row else None
+            content = self._pages.content(source)
+        return page_entry(source, content, form[1]) if content is not None else None

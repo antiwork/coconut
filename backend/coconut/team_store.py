@@ -2757,18 +2757,19 @@ class TeamStore:
                                (room, document)).rowcount > 0
         return page, self.share(room, bot, entry)
 
-    def stop_page(self, room: str, document: str, bot: str) -> tuple[bool, bool]:
-        """Stop sharing a document of `bot` with the room. The share row of the bot goes with its last shared page
-        there. Return whether the room had the page, and whether the bot left the room."""
+    def stop_page(self, room: str, document: str, bot: str, pages) -> tuple[bool, bool]:
+        """Stop sharing a document of `bot` with the room. `pages()` gives the IDs of the pages of the bot, only when
+        the room had the page. The share row of the bot goes with its last shared page there. Return whether the room
+        had the page, and whether the bot left the room."""
         page = self.db.execute('DELETE FROM team_page_shares WHERE room=? AND document=?', (room, document)).rowcount > 0
-        return page, page and self.drop_idle_bot(room, bot)
+        return page, page and self.drop_idle_bot(room, bot, pages())
 
-    def drop_idle_bot(self, room: str, bot: str) -> bool:
-        """Remove the share row of a bot that has no shared page in the room. True when a row went."""
-        return self.db.execute('''DELETE FROM team_shares WHERE room=? AND bot=? AND NOT EXISTS (
-            SELECT 1 FROM team_page_shares s JOIN documents d ON d.id=s.document
-            WHERE s.room=team_shares.room AND json_extract(d.data, '$.bot_id')=team_shares.bot)''',
-                               (room, bot)).rowcount > 0
+    def drop_idle_bot(self, room: str, bot: str, pages: set[str]) -> bool:
+        """Remove the share row of a bot that has no shared page in the room. `pages` are the IDs of the pages of the
+        bot, from the store of the pages (Documents._pages), or None to keep the row. True when a row went."""
+        if pages is None or self.page_shares(room) & pages:
+            return False
+        return self.unshare(room, bot)
 
     def page_entries(self, room: str) -> dict[str, str]:
         """The entry ID of each document of this Mac that the room has or had as a `page` entry."""

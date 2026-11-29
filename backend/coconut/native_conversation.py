@@ -170,7 +170,7 @@ SESSION_INSTRUCTIONS_CHANGED = ('Your instructions in SOUL.md changed after this
                                 'can still show the earlier text. Read SOUL.md in your Hermes home again, and follow it '
                                 'from now on.\n')
 # The same notes for a turn in another harness, which name the files of its instructions (runtimes.instruction_files):
-# SOUL.md and BODY.md of the mote home on mote, and SOUL.md and the memory of the profile on Claude Code and Codex.
+# SOUL.md and the memory of the profile.
 HARNESS_INSTRUCTIONS_CHANGED = ('Your instructions or your saved memory changed after you made this card. This '
                                 'conversation can still show the earlier text. Read {files} again. Check this answer '
                                 'against them before you act. If it no longer fits them, say so and ask again.')

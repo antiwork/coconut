@@ -14,16 +14,23 @@ protocol.
 A card that a mote turn makes carries `_runtime: 'mote'` (runtimes.home_runtime), and its check runs in the mote session
 of the chat, which holds the conversation that the card came from (gateway_chat.run_gateway_context). The service takes
 only coconut_refresh_decision from the check, and the chat gets no message of it (service._start_context). The
-instruction revision of such a card hashes SOUL.md and BODY.md of the mote home, which the check reads
-(runtimes.card_runtime).
+instruction revision of such a card hashes the SOUL.md that Coconut built (runtimes.card_runtime), so a change of
+BODY.md does not change it.
 
-The first turn makes the mote home from the profile: mote's own files, the profile's SOUL.md with the hint of the
-Coconut platform, its memory in BODY.md and a copy of its skills. From then on mote keeps its own home, and Hermes keeps
-its own. Only the paragraph of the hint in SOUL.md stays Coconut's: each turn brings it up to date (write_hint), as
-Hermes reads the hint of the plugin for each session, so a new rule of the platform reaches both. mote reads the model
-of each agent from `<profile>/mote/config.json`, and the key from the environment of this service or from
-`<data>/mote/mote.env` (KEY=value lines), one file for every agent (runtimes.env_file). Only the mote process gets
-these, and mote keeps its model keys out of its shell commands. A Bedrock API key (AWS_BEARER_TOKEN_BEDROCK, with
+Before each turn, Coconut builds SOUL.md of the mote home from the profile, as it builds the file of instructions of
+Claude Code and Codex: the hint of the Coconut platform, the line that names the profile's SOUL.md, the profile's
+SOUL.md and USER.md (write_soul). So the profile holds the one copy of the instructions of each agent. The memory and
+the skills that mote learns are mote's own files in the home: BODY.md, which Coconut seeds once from the profile's
+MEMORY.md, and skills/, which gets each skill file of the profile that is missing there or older there (write_skills).
+mote builds its system prompt once for each new session, so a change reaches a chat at its next new session. The
+first turn also runs `mote --json` once, which writes mote's config.json.
+
+An earlier Coconut copied SOUL.md into the home once, and the agent edited that copy. The first build renames such a
+SOUL.md, which has no MARKER line, to SOUL.before-one-copy.md, which the person can delete.
+
+mote reads the model of each agent from `<profile>/mote/config.json`, and the key from the environment of this service
+or from `<data>/mote/mote.env` (KEY=value lines), one file for every agent (runtimes.env_file). Only the mote process
+gets these, and mote keeps its model keys out of its shell commands. A Bedrock API key (AWS_BEARER_TOKEN_BEDROCK, with
 BEDROCK_REGION) never reaches mote: the service relays mote's model calls to Bedrock (bedrock_relay.py), and mote gets
 the address and the token of the relay.
 """
@@ -46,9 +53,11 @@ HOME = 'mote'
 ENV_FILE = 'mote.env'
 # The keys of mote's model providers (mote/secrets.py, PROVIDER), and the Bedrock key of the relay (_model_env).
 KEYS = ('ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'OPENAI_API_KEY', 'MOTE_KEY', BEDROCK_KEY)
-# The agent edits its own SOUL.md and BODY.md in the home, and their hash is the instruction revision of its cards.
-PROMPT_FILES = ('SOUL.md', 'BODY.md')
-OWN_INSTRUCTIONS = True
+# Coconut writes SOUL.md before each turn, and its hash is the instruction revision of the cards.
+PROMPT_FILES = ('SOUL.md',)
+# The first line of a SOUL.md that Coconut builds (write_soul), and the heading of mote's own BODY.md (mote/BODY.md).
+MARKER = '<!-- Coconut builds this file before each turn. -->'
+HEADING = '# The user and their setup'
 # mote puts this many characters of BODY.md in each request. Its own BODY.md and a profile's memory fit.
 BODY_IN_PROMPT = 6000
 PLACEHOLDER = '(nothing yet)'
@@ -58,9 +67,6 @@ MISSING = f'mote is not installed on this Mac. Install it with `{INSTALL}`, then
 KINDS = {'execute': ('terminal', 'command'), 'delete': ('terminal', 'command'), 'move': ('terminal', 'command'),
          'read': ('read_file', 'path'), 'edit': ('patch', 'path'), 'search': ('search_files', 'pattern'),
          'fetch': ('web_extract', 'url')}
-# The first words of HINT, which find its paragraph in SOUL.md (write_hint). Keep them the first words of HINT: a hint
-# that starts otherwise is not written, so the paragraph in SOUL.md stays as it was.
-HINT_START = 'You are in Coconut, the iPhone app'
 SKILL_TEXT = SKILL_TEMPLATE.format(label=LABEL)
 
 
@@ -97,67 +103,81 @@ def chat_model(service, profile) -> dict | None:
             'reasoning_effort': text(config.get('effort')), 'runtime': 'mote'}
 
 
-def write_hint(home: Path) -> None:
-    """Bring the paragraph of SOUL.md that starts as the hint up to date with the hint of the plugin. The rest of SOUL.md
-    is the agent's and stays as it is. A hint that cannot be read changes nothing."""
-    current = hint()
-    if not current.startswith(HINT_START):
-        return
-    path = home / 'SOUL.md'
-    paragraphs = read_file(path).split('\n\n')
-    for index, paragraph in enumerate(paragraphs):
-        if paragraph.strip().startswith(HINT_START):
-            if paragraph.strip() != current:
-                paragraphs[index] = current + ('\n' if paragraph.endswith('\n') else '')
-                write_file(path, '\n\n'.join(paragraphs))
-            return
+def _files(folder: Path) -> dict:
+    """The files of a skill folder by their path in it, without links, .env files, caches and .git."""
+    return {path.relative_to(folder): path for path in folder.rglob('*')
+            if path.is_file() and not path.is_symlink() and not path.name.endswith('.env')
+            and not {'.git', '__pycache__'} & set(path.relative_to(folder).parts)}
 
 
-def write_skill(home: Path) -> None:
-    path = home / 'skills' / SKILL / 'SKILL.md'
-    if read_file(path) != SKILL_TEXT:
-        write_file(path, SKILL_TEXT)
+def write_skills(profile: Path, home: Path) -> None:
+    """Copy each skill file of the profile into the home when the home lacks it or has an older copy. mote reads skills
+    one folder deep, so the skills of Hermes's categories land side by side, and the first skill of a name wins. A skill
+    or a file that only the home has stays: mote writes skills when it learns. The skill coconut-tools is Coconut's."""
+    from .profiles import ProfileError, _safe
+    skills = profile / 'skills'
+    found = sorted(skills.rglob('SKILL.md')) if skills.is_dir() else []
+    wanted = {path.parent.name: path.parent for path in reversed(found) if path.parent not in (skills, skills / SKILL)}
+    for name, source in wanted.items():
+        for path, file in _files(source).items():
+            target = home / 'skills' / name / path
+            # Never write through a link. A file that cannot be copied, for example where mote has a file in place of
+            # a folder of the profile, stays as mote has it, and the turn goes on.
+            try:
+                _safe(target, home)
+                if not target.is_dir() and (not target.exists() or target.stat().st_mtime < file.stat().st_mtime):
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copy2(file, target)
+            except (OSError, ProfileError):
+                continue
+    if read_file(home / 'skills' / SKILL / 'SKILL.md') != SKILL_TEXT:
+        write_file(home / 'skills' / SKILL / 'SKILL.md', SKILL_TEXT)
+
+
+def write_soul(profile: Path, home: Path) -> None:
+    """Write SOUL.md of the home: MARKER, the hint of the Coconut platform, the line that says where the instructions
+    and the memory are, then the profile's SOUL.md and USER.md. The hint comes early, as in runtimes.write_instructions.
+    Only a change writes the file. A link or a file that is not regular in the profile raises ProfileError."""
+    from .profiles import _write as write_safe
+    from .runtimes import _profile_text
+    soul, user = profile / 'SOUL.md', profile / 'memories' / 'USER.md'
+    parts = [MARKER, hint(), f'Coconut builds this file before each turn from {soul} and {user}. To change your '
+             f'instructions, edit {soul}, not this file. Your memory is BODY.md in this folder.',
+             _profile_text(soul, profile).strip(), memory_text(_profile_text(user, profile), '')]
+    write_safe(home / 'SOUL.md', '\n\n'.join(part for part in parts if part) + '\n', profile)
 
 
 def prepare(profile) -> Path:
-    """The mote home of a profile folder. The first call makes it: mote writes its own files, then the home gets the
-    profile's SOUL.md with the hint of Coconut, the profile's memory at the top of BODY.md, and a copy of its skills.
-    mote reads skills one folder deep, so the skills of Hermes's categories land side by side."""
-    profile = Path(profile)
+    """The mote home of a profile folder, ready for a turn. The first call runs `mote --json`, which writes mote's own
+    files, and seeds BODY.md with the profile's MEMORY.md. Each call builds SOUL.md and brings the profile's skills."""
+    from .profiles import _safe
+    profile = Path(profile).expanduser().absolute()
     home = profile / HOME
-    if (home / 'config.json').is_file():
-        write_skill(home)
-        write_hint(home)
-        return home
-    mote = command()
-    if mote is None:
-        raise RuntimeError(MISSING)
-    home.mkdir(mode=0o700, parents=True, exist_ok=True)
-    # mote makes SOUL.md, BODY.md and config.json in a home without config.json, and ends at the end of its input.
-    subprocess.run([mote, '--json'], input='', env=dict(base_env(), MOTE_HOME=str(home)), capture_output=True,
-                   text=True, timeout=60, cwd=str(home))
-    if not (home / 'config.json').is_file():
-        raise RuntimeError(f'{mote} made no config.json in {home}.')
-    soul = read_file(profile / 'SOUL.md').strip() or read_file(home / 'SOUL.md').strip()
-    write_file(home / 'SOUL.md', soul + '\n\n' + hint() + '\n')
-    memory = memory_text(read_file(profile / 'memories' / 'USER.md'), read_file(profile / 'memories' / 'MEMORY.md'))
-    if memory:
-        # mote's own BODY.md is a heading over the placeholder "(nothing yet)", which the memory replaces.
-        body = '\n'.join(line for line in read_file(home / 'BODY.md').strip().splitlines()
-                         if line.strip() != PLACEHOLDER)
-        write_file(home / 'BODY.md', body.strip() + '\n\n' + memory + '\n')
-    skills = profile / 'skills'
-    if skills.is_dir():
-        for found in sorted(skills.rglob('SKILL.md')):
-            target = home / 'skills' / found.parent.name
-            if found.parent == skills or target.exists():
-                continue
-            shutil.copytree(found.parent, target, symlinks=True,
-                            ignore=shutil.ignore_patterns('.env', '*.env', '__pycache__', '.git'))
-    config = json.loads(read_file(home / 'config.json') or '{}')
-    config['body_in_prompt'] = max(int(config.get('body_in_prompt') or 0), BODY_IN_PROMPT)
-    write_file(home / 'config.json', json.dumps(config, indent=2) + '\n')
-    write_skill(home)
+    _safe(home, profile)
+    created = not (home / 'config.json').is_file()
+    seed = created and not (home / 'BODY.md').exists()
+    if created:
+        mote = command()
+        if mote is None:
+            raise RuntimeError(MISSING)
+        home.mkdir(mode=0o700, parents=True, exist_ok=True)
+        # mote makes SOUL.md, BODY.md and config.json in a home without config.json, and ends at the end of its input.
+        subprocess.run([mote, '--json'], input='', env=dict(base_env(), MOTE_HOME=str(home)), capture_output=True,
+                       text=True, timeout=60, cwd=str(home))
+        if not (home / 'config.json').is_file():
+            raise RuntimeError(f'{mote} made no config.json in {home}.')
+        config = json.loads(read_file(home / 'config.json') or '{}')
+        config['body_in_prompt'] = max(int(config.get('body_in_prompt') or 0), BODY_IN_PROMPT)
+        write_file(home / 'config.json', json.dumps(config, indent=2) + '\n')
+        # The one seed of BODY.md, in a new home without it. A BODY.md that exists, or that mote deletes later, stays.
+        memory = memory_text('', read_file(profile / 'memories' / 'MEMORY.md'))
+        if seed and (memory or not (home / 'BODY.md').exists()):
+            write_file(home / 'BODY.md', f'{HEADING}\n\n{memory}\n' if memory else f'{HEADING}\n{PLACEHOLDER}\n')
+    elif (home / 'SOUL.md').is_file() and not read_file(home / 'SOUL.md').startswith(MARKER) \
+            and not (home / 'SOUL.before-one-copy.md').exists():
+        os.rename(home / 'SOUL.md', home / 'SOUL.before-one-copy.md')
+    write_soul(profile, home)
+    write_skills(profile, home)
     return home
 
 

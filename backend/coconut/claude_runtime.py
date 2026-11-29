@@ -46,7 +46,6 @@ KEYS = ()
 INSTRUCTIONS = 'CLAUDE.md'
 # Coconut writes CLAUDE.md from the profile before each turn, and its hash is the instruction revision of the cards.
 PROMPT_FILES = (INSTRUCTIONS,)
-OWN_INSTRUCTIONS = False
 MISSING = ('Claude Code is not installed on this Mac. Install it, sign in once with `claude`, then choose claude-code '
            'again.')
 SKILL_TEXT = SKILL_TEMPLATE.format(label=LABEL)

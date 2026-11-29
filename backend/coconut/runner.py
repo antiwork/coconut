@@ -61,7 +61,8 @@ def read_file(path: Path) -> str:
 def write_file(path: Path, text: str) -> None:
     """Write a file whole, so a reader never sees half of it."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.NamedTemporaryFile('w', dir=path.parent, prefix='.' + path.name + '-', delete=False) as handle:
+    with tempfile.NamedTemporaryFile('w', encoding='utf-8', dir=path.parent, prefix='.' + path.name + '-',
+                                     delete=False) as handle:
         handle.write(text)
     os.replace(handle.name, path)
 

@@ -55,8 +55,8 @@ LOG = logging.getLogger(__name__)
 # - LABEL, its name for the person, and ABOUT, one line about it for the choices of coconut_settings;
 # - HOME, its folder in the profile folder, and ENV_FILE, its file of variables in its runner folder (env_file);
 # - KEYS: the variables of which it needs one, in ENV_FILE or in the environment of the service, else empty;
-# - PROMPT_FILES, the files of its home whose hash is the instruction revision of its cards, and OWN_INSTRUCTIONS: True
-#   when the agent edits these files, False when Coconut writes them from the profile (instruction_files);
+# - PROMPT_FILES, the files of its home that Coconut builds from the profile, whose hash is the instruction revision
+#   of its cards;
 # - MISSING, command(), prepare(profile) and RUNNER, the class of its runner (runner.py).
 MODULES = {'mote': 'mote_runtime', 'claude-code': 'claude_runtime', 'codex': 'codex_runtime'}
 RUNTIMES = ('hermes', *MODULES)
@@ -345,16 +345,11 @@ def card_runtime(service, decision: dict) -> str:
     return name
 
 
-def instruction_files(name: str, profile) -> list[Path]:
-    """The files that hold the instructions of the agent of a profile folder on harness `name`: PROMPT_FILES of its home
-    on a harness whose agent edits them (OWN_INSTRUCTIONS, mote), else SOUL.md and the memory of the profile. SOUL.md
-    comes first."""
+def instruction_files(profile) -> list[Path]:
+    """The files that hold the instructions of the agent of a profile folder on every harness: SOUL.md and the memory
+    of the profile. SOUL.md comes first."""
     from .profiles import PROMPT_FILES
-    profile = Path(profile)
-    module = harness(name) if name in MODULES else None
-    if module is not None and module.OWN_INSTRUCTIONS:
-        return [profile / module.HOME / file for file in module.PROMPT_FILES]
-    return [profile / file for file in PROMPT_FILES]
+    return [Path(profile) / file for file in PROMPT_FILES]
 
 
 def agent_env(profile, path: Path) -> dict:
@@ -394,7 +389,7 @@ def write_instructions(profile, path: Path) -> None:
     the profile reaches the instructions, and no write lands outside it."""
     from .profiles import _write as write_safe
     profile = Path(profile).expanduser().absolute()
-    soul, memory, user = instruction_files('hermes', profile)
+    soul, memory, user = instruction_files(profile)
     parts = [hint(), f'Coconut writes this file before each turn from {soul}, {memory} and {user}. To change your '
                      'instructions or your memory, change those files, not this one.',
              _profile_text(soul, profile).strip()]

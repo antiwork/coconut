@@ -341,13 +341,10 @@ class TeamTurns:
             return None
         document = next((document for document, entry in self.team_store.page_entries(room).items()
                          if entry == page), None)
-        row = self.db.execute('SELECT data FROM documents WHERE id=?', (document,)).fetchone() if document else None
-        document = json.loads(row[0]) if row else None
+        document = self._pages.get(document) if document else None
         if document is None or document.get('bot_id') != bot or expired(document, self._now()):
             return PAGE_GONE.format(name=name)
-        content = self.db.execute('SELECT content FROM document_versions WHERE document_id=? AND version=?',
-                                  (document['id'], document['version'])).fetchone()
-        text = content[0] if content else ''
+        text = self._pages.content(document) or ''
         lines = [PAGE_CONTEXT.format(name=name), f'Title: {document["title"]}', f'Key: {document["key"]}']
         lines += ['> ' + line for line in text[:MAX_TEXT].splitlines() or ['']]
         if len(text) > MAX_TEXT:

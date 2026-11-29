@@ -178,8 +178,8 @@ class NativeExecution:
             elif '_worker_profile_revision' in payload:
                 freshness['profile_revision'] = payload['_worker_profile_revision']
             elif runtime:
-                # A turn on another harness read the instructions in its home: SOUL.md and BODY.md of mote, the
-                # CLAUDE.md or AGENTS.md that Claude Code or Codex got at the start of the turn
+                # A turn on another harness read the instructions in its home: the SOUL.md, CLAUDE.md or AGENTS.md
+                # that Coconut built at the start of the turn
                 # (profiles.prompt_revision). If the setting changed during the turn, the card can be stale for its
                 # Hermes check (_initialize_decision_freshness).
                 from .profiles import ProfileError

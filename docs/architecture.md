@@ -698,12 +698,19 @@ files of the agent in its profile folder and everything between turns.
 #### mote
 
 - mote (`mote_runtime.py`) runs each turn in `mote --json`.
-- The first turn on mote makes the mote home from the profile: mote's own files, the profile's `SOUL.md` with the platform
-  hint, its memory in `BODY.md` and a flat copy of its skills. mote then keeps its own home, except the paragraph of
-  `SOUL.md` that starts as the hint: each turn brings it up to date with the hint (`mote_runtime.write_hint`), so a
-  change of the hint reaches mote agents after a release, as it reaches Hermes agents.
-- While the setting is mote, the instruction revision of a card that a mote turn made is a hash of `SOUL.md` and
-  `BODY.md` in the mote home. A change of these files makes the card stale, and a change of the Hermes profile does not.
+- The profile holds the one copy of each agent's instructions, on every harness. Before each turn on mote, Coconut
+  builds `SOUL.md` of the mote home from it (`mote_runtime.write_soul`): a marker line, the platform hint, the line that
+  says where to edit, the profile's `SOUL.md` and `USER.md`. The agent edits the profile's `SOUL.md`, not this file.
+- On mote, the memory and the learned skills are mote's own files in the mote home, inside the agent's folder. The first
+  turn runs `mote --json` once, which writes mote's `config.json`, and seeds `BODY.md` with the profile's `MEMORY.md`.
+  After that, Coconut never writes `BODY.md`. Each turn copies a skill file of the profile into `skills/` when it is
+  missing there or older there. Coconut never removes a skill, and never touches a skill that only mote has.
+- mote builds the system prompt of a chat once for each new session. So a change of the instructions reaches a chat at
+  its next new session (Restart agents).
+- The instruction revision of a card that a mote turn made is a hash of the built `SOUL.md`, as for `CLAUDE.md` and
+  `AGENTS.md`. A change of the profile's `SOUL.md` or `USER.md` makes the card stale. A change of `BODY.md` does not.
+- An earlier Coconut copied `SOUL.md` into the mote home once, and the agent edited that copy. The first build renames
+  such a `SOUL.md`, which has no marker line, to `SOUL.before-one-copy.md`, which the person can delete.
 - mote's model is in `<profile>/mote/config.json`, so each agent can have its own. Its key is in the service's
   environment or `<data>/mote/mote.env`, which only the mote process reads.
 - On mote, the bot view of each agent carries `chat_model`, read from that file (`mote_runtime.chat_model`).
@@ -713,6 +720,23 @@ files of the agent in its profile folder and everything between turns.
   `BEDROCK_REGION`, us-east-1 by default). The service then relays mote's model calls to Bedrock on the loopback
   (`bedrock_relay.py`): mote gets the relay's address and a token of the service, and the Bedrock key stays in the
   service. A model name without a dot, such as `claude-opus-5-5`, goes to its global inference profile.
+
+### Pages as files
+
+A Library page has two stores, and one settings row chooses the store for the whole Mac. Without the row
+`pages_in_files`, Coconut keeps each page in the rows `documents` and `document_versions` (documents.RowPages). With the
+row, each page is a folder `pages/<key>/` in the folder of its agent: `page.json` holds the fields, and `page.md` or
+`page.html` holds the current content (page_files.FilePages). The agent folder is the Hermes profile folder on a full
+Mac, and the declared home of the bot on a team-only Mac. Documents._pages is the one place that chooses the store, and
+each caller (the Library routes, the bot tools, the team sync, the direct messages about a page) goes through it. An
+agent can edit its content file directly: the edit becomes a new version when Coconut next reads the page.
+
+The page IDs, the routes of the apps and the page entries of a team do not change, so a Mac with files and a Mac with
+rows share pages as before. The person moves the pages once, with Coconut stopped:
+`python3 -m coconut.page_files --data-dir <dir>` lists the plan and each problem, `--move` writes the files and turns
+the row on, and `--back` writes the files back into the rows and turns it off. After every Mac has moved, these go: the
+row store and the choice in Documents._pages, the switch, `--move`, `--back`, the two tables with documents.SCHEMA, and
+the one-time step TeamPages._team_migrate_page_shares (page_files.py lists them).
 
 ## Team-only mode
 

@@ -972,6 +972,7 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, NativeKanban, Stat
             view = copy.copy(self)
             view.db = db
             view.lock = threading.RLock()
+            view.read_view = True  # page_files.FilePages writes no file for a view
             view._read_cache = None
             # A read view has its own connection. It must not use the writer's shared objects.
             view._shared_state = None
@@ -2243,8 +2244,7 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, NativeKanban, Stat
         """A message about a Library page of the bot (\"Ask the bot about this page\"). It quotes the page as a reply
         quotes a message, and the bot reads the page by its key."""
         from .documents import expired
-        row = self.db.execute('SELECT data FROM documents WHERE id=?', (document_id,)).fetchone() if isinstance(document_id, str) else None
-        document = json.loads(row[0]) if row else None
+        document = self._pages.get(document_id) if isinstance(document_id, str) else None
         if document is None or document['bot_id'] != bot['id'] or expired(document, now()):
             raise ServiceError(409, 'Choose a page of this agent in the Library.')
         return dict(message_id='', text=document['title'], author='Library', role='document',

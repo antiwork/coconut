@@ -18,6 +18,8 @@ opens no tunnel listener, pairs no phone and sends no push notification. Its onl
 Only the operator's command `coconut team connect-chat` adds the plugin to the Hermes home of a bot
 (scripts/team_chat.py), in a process of its own. It sets `plugin` on the record of the bot before the first change
 of the home, and `chat` after the last one.
+The one exception is the setting `pages_in_files` (page_files.py): with it, the pages of a bot are files in
+`<home>/pages/`.
 
 A bot of this Mac is a record that the person declares (`POST /v1/team/bots`): a name, an avatar and a color with the
 rules of a `member` entry, and the Hermes home that the bot stands for. The service stores the path of the home and

@@ -60,6 +60,10 @@ So put the column that names each row first, and a short status last.
 
 A save of a Markdown page always works. When the page breaks one of four rules, the answer of the save has `notes`: at most three fixed sentences, each with one thing to do. The four rules are a callout with a list or with more than 300 characters, a column header of more than 16 characters, the same first cell in each row of a table of four columns and three rows or more, and a table cell or a list item with two em dashes or more. A note names no place: look for the fault on the page. The notes skip a complete fenced block, such as a chart, and read on after it. They stop at code in a callout or in a list item, and at a fence without its end. The other rules of this page have no note. The person already sees the page. Follow the notes in the next save of the same key.
 
+## Pages as files
+
+On a Mac where the person turned on pages as files, each page is a folder in your agent folder: `pages/<key>/page.json` (the title, the format, the version and the other fields) and `pages/<key>/page.md` or `page.html` (the content). You can edit `page.md` or `page.html` directly. A direct edit becomes a new version when Coconut next reads the page: the Library, the apps and the copy of a team then show it. Do not edit `page.json`, and do not add a page folder yourself: save a new page with the tool.
+
 ## Example: the weekly report of a shop
 
 This page follows each rule. A save of it gets no notes.

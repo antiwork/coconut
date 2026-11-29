@@ -158,31 +158,30 @@ class HermesProfiles:
 
     def prompt_revision(self, bot: dict, runtime: str = 'hermes') -> str:
         """The revision of the instructions of the bot's agent in `runtime`: its Hermes profile, or for another harness the
-        files that it reads in its home in that profile (runtimes.card_runtime): SOUL.md and BODY.md of mote, the copy in
-        CLAUDE.md or AGENTS.md that Claude Code or Codex got at the start of its last turn."""
+        file of instructions that Coconut built from the profile at the start of its last turn (runtimes.card_runtime):
+        SOUL.md of mote, CLAUDE.md of Claude Code or AGENTS.md of Codex. mote's memory in BODY.md is not part of it."""
         if self.row(bot) is None:
             return EMPTY_REVISION
         home = self.home(bot)
         from .runtimes import MODULES, harness
         if runtime in MODULES:
-            # Claude Code and Codex read the copy in their file of instructions (runtimes.write_instructions). Known
+            # Each harness reads the copy in its file of instructions (runtimes.write_instructions). Known
             # limit: the reader allows MAX_PROMPT_FILE_BYTES (1 MiB) for each file, and that file holds SOUL.md and the
             # memory together, so a profile of more than about 1 MiB in all fails when a card is made.
             module = harness(runtime)
             return prompt_revision(home / module.HOME, boundary=self.boundary(home), names=module.PROMPT_FILES)
         return prompt_revision(home, boundary=self.boundary(home))
 
-    def soul_revision(self, bot: dict, runtime: str = 'hermes') -> tuple[str, float] | None:
-        """The hash of SOUL.md and the time of its last change, or None without SOUL.md. On a harness whose agent edits
-        its own instructions, such as mote, the SOUL.md of its home in the profile (runtimes.instruction_files)."""
+    def soul_revision(self, bot: dict) -> tuple[str, float] | None:
+        """The hash of the profile's SOUL.md and the time of its last change, or None without SOUL.md. Every harness
+        reads it (runtimes.instruction_files)."""
         if self.row(bot) is None:
             return None
         home = self.home(bot)
-        from .runtimes import instruction_files
-        path = instruction_files(runtime, home)[0]
+        path = home / PROMPT_FILES[0]
         _safe(path, self.boundary(home))
         try:
-            content = read_regular(path, 'SOUL.md')
+            content = read_regular(path, PROMPT_FILES[0])
         except FileNotFoundError:
             return None
         return hashlib.sha256(content).hexdigest(), path.stat().st_mtime

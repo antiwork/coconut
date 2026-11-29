@@ -853,7 +853,7 @@ class GatewayChat:
             # The note of an answered card names the files that the session on that harness reads.
             from .native_conversation import harness_instructions
             from .runtimes import instruction_files
-            files = instruction_files(runtime, profile)
+            files = instruction_files(profile)
             text = harness_instructions(text, files)
             own = harness_instructions(own, files) if own is not None else None
         deadline = time.monotonic() + GATEWAY_WAIT_SECONDS
@@ -947,13 +947,13 @@ class GatewayChat:
         Hermes session keeps its first system prompt, which holds SOUL.md. The plugin gives a running session the note
         once for each change of `revision` (hooks.add_records). A session without a revision on record gets it only
         when it started before `changed_at`. Hermes freezes the memory of a session by design, so memory gives no note.
-        A turn on another harness gets the record of the SOUL.md that it reads (the mote home's on mote, the profile's on
-        Claude Code and Codex), and the runner (runner.py) applies the same rule."""
+        A turn on another harness gets the record of the profile's SOUL.md, which Coconut copies into the instructions
+        of each turn (runtimes.instruction_files), and the runner (runner.py) applies the same rule."""
         from .native_conversation import (HARNESS_SESSION_INSTRUCTIONS_CHANGED, INSTRUCTIONS_CHANGED,
                                           SESSION_INSTRUCTIONS_CHANGED, harness_instructions)
         from .profiles import ProfileError
         try:
-            soul = self.profiles.soul_revision(bot, runtime)
+            soul = self.profiles.soul_revision(bot)
         except (OSError, ProfileError):
             return []
         if soul is None:
@@ -962,7 +962,7 @@ class GatewayChat:
         changed = INSTRUCTIONS_CHANGED.strip()
         if runtime != 'hermes':
             from .runtimes import instruction_files
-            files = instruction_files(runtime, self.profiles.home(bot))
+            files = instruction_files(self.profiles.home(bot))
             text = HARNESS_SESSION_INSTRUCTIONS_CHANGED.format(soul=files[0])
             changed = harness_instructions(changed, files)
         record = {'id': 'instructions:' + soul[0], 'kind': 'instructions', 'revision': soul[0], 'changed_at': soul[1],
@@ -1157,7 +1157,7 @@ class GatewayChat:
             from .native_conversation import harness_instructions
             from .runtimes import instruction_files
             reply['instruction'] = harness_instructions(reply['instruction'],
-                                                        instruction_files(runtime, Path(home).parent))
+                                                        instruction_files(Path(home).parent))
         return reply
 
     def gateway_workspace(self, task_id: str, context_id: str | None = None) -> dict:

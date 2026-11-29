@@ -1,0 +1,587 @@
+"""Pages as files: the Library pages of each agent in its own folder, on a Mac where the person turned it on.
+
+Each page is one folder `<agent folder>/pages/<key>/` with two files:
+
+    page.json   id, title, format, summary, version, created_at, updated_at, task_id, and expires_at, pinned and
+                audience when the page has them. The folder names the key, and the folder of the agent names the bot.
+    page.md     the current content, exactly as saved: Markdown, or the body of an HTML page in page.html.
+
+The agent folder is the Hermes profile folder of the agent (profiles.home) on a full Mac, and the declared home of the
+bot (`bot['home']`) on a Mac that runs Coconut for a team only (team_only.py). There are no old versions: nothing read
+them. A save writes the content file first, then page.json, each whole (runner.write_file). Coconut finds a page by
+its ID with a read of each `pages/*/page.json`, cached by the change time and the size of the file.
+
+One switch for each Mac: the settings row `pages_in_files`. Without it, Coconut keeps pages in the rows `documents` and
+`document_versions` as before (documents.RowPages). With it, the files are the one copy of each page (FilePages), and
+the rows stay as they were at the move. Documents._pages chooses the store. Nothing that goes to another Mac changes:
+the page entries of a team, the page IDs and the routes of the apps are the same with both stores.
+
+page.json also holds `stamp`, the size and the change time of the content file at the last write. An agent can edit
+page.md itself: a direct edit becomes a new version when Coconut next reads the page (_page), so the Library, the apps
+and the copy of a team show it.
+
+The person moves the pages once, with Coconut stopped: `python3 -m coconut.page_files --data-dir <dir>` lists what
+`--move` does and each problem, and changes nothing. `--move` writes the files of the current version of each page and
+then turns the switch on. `--back` writes the files back into the rows as the current version of each page, and turns
+the switch off. The files stay.
+
+Known limits: a file write is not part of the SQLite transaction of a save, so a save that fails after its write keeps
+the new files without its event. Two page.json files with one ID show once. A key folder that is a link, or a name that
+only differs in case from the key, makes a save fail with the reason. A direct edit between the read of the fields and
+the read of the content can send the new content under the earlier version once; the next read adopts the edit and
+sends the next version. A page path is checked before it is opened: an agent that swaps a parent folder in between is
+not defended against, because the agent already reads and writes these files as the same user.
+
+After every Mac has moved, delete: RowPages and the choice in Documents._pages (documents.py), the switch, `--move` and
+`--back` (this module), the tables `documents` and `document_versions` with documents.SCHEMA, and the one-time step
+that reads only rows, TeamPages._team_migrate_page_shares. library_replies.remove_unasked_reports reads through
+Documents._pages, so it works with both stores.
+"""
+from __future__ import annotations
+
+import argparse
+from datetime import datetime, timezone
+import fcntl
+import json
+import os
+from pathlib import Path
+import sqlite3
+from stat import S_ISLNK, S_ISREG
+import sys
+import threading
+
+SETTING = 'pages_in_files'
+PAGES = 'pages'
+META = 'page.json'
+CONTENT = {'markdown': 'page.md', 'html': 'page.html'}
+# The fields that the place of a page gives, so page.json does not hold them.
+PLACE = ('bot_id', 'key', 'size')
+
+_CACHE: dict = {}
+_CACHE_LOCK = threading.Lock()
+
+
+class PageError(ValueError):
+    pass
+
+
+def enabled(db) -> bool:
+    """True when this Mac keeps its pages as files. A store without the settings table (a team-only Mac) keeps rows."""
+    try:
+        row = db.execute('SELECT value FROM settings WHERE key=?', (SETTING,)).fetchone()
+    except sqlite3.OperationalError:
+        return False
+    return bool(row) and json.loads(row[0]) is True
+
+
+def _check(path: Path, home: Path) -> None:
+    """Refuse a path with a link in it, or outside the agent folder (profiles._safe raises ProfileError)."""
+    from .profiles import ProfileError, _safe
+    try:
+        _safe(Path(path), Path(home))
+    except ProfileError as error:
+        raise PageError(f'{path}: {error}') from None
+
+
+def _fields(path: Path) -> dict:
+    """The fields of one page.json, cached by its change time and size."""
+    from .documents import FORMATS
+    stat = path.stat()
+    stamp = (stat.st_mtime_ns, stat.st_size)
+    with _CACHE_LOCK:
+        hit = _CACHE.get(path)
+    if hit is None or hit[0] != stamp:
+        fields = json.loads(path.read_bytes())
+        if not (isinstance(fields, dict) and isinstance(fields.get('id'), str) and isinstance(fields.get('title'), str)
+                and fields.get('format') in FORMATS and type(fields.get('version')) is int):
+            raise PageError(f'{path} needs id, title, format and version.')
+        hit = (stamp, fields)
+        with _CACHE_LOCK:
+            _CACHE[path] = hit
+    return dict(hit[1])
+
+
+def _lstat(path: Path) -> tuple[int, int, int]:
+    """The mode, the size and the change time of a path itself, not of a link's target, or zeros when it is missing.
+    Another error, for example a refused permission, raises."""
+    try:
+        found = path.lstat()
+    except (FileNotFoundError, NotADirectoryError):
+        return 0, 0, 0
+    return found.st_mode, found.st_size, found.st_mtime_ns
+
+
+def _write_meta(folder: Path, fields: dict, stamp) -> None:
+    """Write page.json with the size and the change time of the content file (`stamp`), as one save left them."""
+    from .runner import write_file
+    fields = {name: value for name, value in fields.items() if name not in PLACE}
+    write_file(folder / META, json.dumps(dict(fields, stamp=stamp), indent=2, sort_keys=True) + '\n')
+
+
+def _page(folder: Path, adopt: bool = True) -> tuple[dict | None, str | None]:
+    """The page of one key folder as a document without its bot, or the problem that keeps Coconut from reading it.
+    (None, None) for a folder without page.json. `adopt` writes the new version of a direct edit into page.json; the
+    command (run) only reads."""
+    from .documents import KEY, MAX_CONTENT
+    path = folder / META
+    try:
+        meta = _lstat(path)[0]
+        if S_ISLNK(_lstat(folder)[0]) or S_ISLNK(meta):
+            return None, f'{folder} has a link. Coconut does not read it.'
+        if not meta:
+            return None, None
+        if not S_ISREG(meta):
+            return None, f'{path} is not a regular file.'
+        if not KEY.fullmatch(folder.name):
+            return None, f'{folder}: the name is not a key (lowercase letters, digits and hyphens).'
+        fields = _fields(path)
+        body = _lstat(folder / CONTENT[fields['format']])
+        if body[0] and not S_ISREG(body[0]) or body[1] > MAX_CONTENT:
+            raise PageError(f'its content file is not a regular file of at most {MAX_CONTENT} bytes.')
+        if fields.pop('stamp', None) != list(body[1:]) and body[0]:
+            # A direct edit of the content file is a new version, when Coconut next reads the page.
+            fields.update(version=fields['version'] + 1, updated_at=datetime.fromtimestamp(
+                body[2] / 1e9, timezone.utc).isoformat().replace('+00:00', 'Z'))
+            if adopt:
+                _write_meta(folder, fields, list(body[1:]))
+    except (OSError, ValueError) as error:
+        return None, f'Coconut cannot read {path}: {error}'
+    return dict(sorted(dict(fields, key=folder.name, size=body[1]).items())), None
+
+
+def scan(home, adopt: bool = True) -> tuple[list[dict], list[str]]:
+    """The pages of an agent folder, each as a document without its bot, and the problems of the pages that Coconut
+    cannot read. A folder with a link on its way is not read."""
+    home = Path(home)
+    base = home / PAGES
+    try:
+        _check(base, home)
+        folders = sorted(base.iterdir()) if base.is_dir() else []
+    except (OSError, PageError) as error:
+        return [], [f'Coconut cannot read {base}: {error}']
+    found = [_page(folder, adopt) for folder in folders]
+    return [page for page, _ in found if page], [problem for _, problem in found if problem]
+
+
+def find(home, key: str, adopt: bool = True) -> dict | None:
+    """The page of one key in an agent folder, as scan lists it, or None. It reads only the folder of the key. The
+    folder must have the key as its exact name, also on a file system that ignores case."""
+    from .documents import KEY
+    base = Path(home) / PAGES
+    try:
+        if not KEY.fullmatch(key) or key not in os.listdir(base):
+            return None
+        _check(base / key, Path(home))
+    except (OSError, PageError):
+        return None
+    page, problem = _page(base / key, adopt)
+    if page is None and problem and S_ISREG(_lstat(base / key / META)[0]):
+        # A page whose content file cannot be read keeps its ID for the next save, so its team shares stay.
+        try:
+            fields = _fields(base / key / META)
+        except (OSError, ValueError):
+            return None
+        page = dict(sorted(dict(fields, key=key, size=0).items()))
+        page.pop('stamp', None)
+    return page
+
+
+def read(home, key: str, document_format: str, strict: bool = False) -> str | None:
+    """The content of a page as saved, or None when its file is missing or is a link. The service shows bytes that are
+    not UTF-8 as replacement characters; `strict` (--back) gives None for them."""
+    from .documents import MAX_CONTENT
+    path = Path(home) / PAGES / key / CONTENT[document_format]
+    try:
+        _check(path, home)
+        with open(os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), 'rb') as handle:
+            found = os.fstat(handle.fileno())
+            if not S_ISREG(found.st_mode) or found.st_size > MAX_CONTENT:
+                return None
+            return handle.read().decode('utf-8', errors='strict' if strict else 'replace')
+    except (OSError, ValueError):
+        return None
+
+
+def _place(home: Path, key: str) -> Path:
+    """The folder of a key, for a write. A link on the way, or another folder with the name of the key in other
+    letters, raises PageError."""
+    folder = home / PAGES / key
+    for path in (folder, folder / META, *(folder / name for name in CONTENT.values())):
+        _check(path, home)
+    try:
+        clashes = [path.name for path in (home / PAGES).iterdir() if path.name != key and path.name.lower() == key]
+    except FileNotFoundError:
+        clashes = []
+    if clashes:
+        raise PageError(f'The folder {home / PAGES / clashes[0]} has the name of the key {key} in other letters. '
+                        'Rename it or remove it.')
+    return folder
+
+
+def write(home, document: dict, content: str | None = None) -> None:
+    """Write a page: its content first, when it is given, then page.json. A key folder with the same name in other
+    letters, or a link on the way, raises PageError."""
+    from .documents import MAX_CONTENT
+    from .runner import write_file
+    folder = _place(Path(home), document['key'])
+    path = folder / CONTENT[document['format']]
+    earlier = _lstat(path)
+    old = path.read_bytes() if content is not None and S_ISREG(earlier[0]) and earlier[1] <= MAX_CONTENT else None
+    if content is not None:
+        write_file(path, content)
+    stamp = list(_lstat(path)[1:]) if content is not None else _fields(folder / META).get('stamp')
+    try:
+        _write_meta(folder, document, stamp)
+    except OSError:
+        # The content file and page.json stay a pair: the earlier content comes back, with its change time.
+        if old is not None:
+            path.write_bytes(old)
+            os.utime(path, ns=(earlier[2], earlier[2]))
+        elif content is not None:
+            path.unlink(missing_ok=True)
+        raise
+    if content is not None:
+        for name in CONTENT.values():
+            if name != CONTENT[document['format']]:
+                (folder / name).unlink(missing_ok=True)
+
+
+def remove(home, key: str) -> None:
+    """Remove a page: its content first, then page.json. A path that is a link or not a file raises PageError before
+    anything goes. Other files of the folder stay."""
+    home = Path(home)
+    folder = home / PAGES / key
+    with _CACHE_LOCK:
+        _CACHE.pop(folder / META, None)
+    paths = [folder / name for name in (*CONTENT.values(), META)]
+    for path in paths:
+        _check(path, home)
+        if _lstat(path)[0] and not S_ISREG(_lstat(path)[0]):
+            raise PageError(f'{path} is not a file.')
+    for path in paths:
+        path.unlink(missing_ok=True)
+    try:
+        folder.rmdir()
+    except OSError:
+        pass
+
+
+class FilePages:
+    """The pages of a Mac with `pages_in_files` on. It has the methods of documents.RowPages. The caller holds the
+    service lock for a write."""
+
+    def __init__(self, service):
+        self.service = service
+
+    def home(self, bot: dict) -> Path | None:
+        """The agent folder of a bot, or None. A chat keeps its pages in the folder of its agent."""
+        from .service_base import ServiceError
+        try:
+            if bot.get('chat_of'):
+                bot = self.service._get('bots', bot['chat_of'])
+            if getattr(self.service, 'team_only', False):
+                return Path(bot['home'])
+            return self.service.profiles.home(bot)
+        except (ServiceError, ValueError, KeyError):
+            return None
+
+    def _adopt(self) -> bool:
+        """Write the version of a direct edit only under the lock of saves and deletes. A read view computes the same
+        version without the write, and the next read under the lock writes it."""
+        return not getattr(self.service, 'read_view', False) and self.service.lock._is_owned()
+
+    def _agents(self) -> list[tuple[str, Path]]:
+        """Each agent that the Library shows, with its folder. One folder has one agent: the first one."""
+        return list(_owners({bot['id']: bot for bot in self.service._all('bots')}, self.home).values())
+
+    def _folder(self, bot_id: str) -> tuple[str, Path | None]:
+        """The agent of a bot and its folder. A deleted bot still has its folder, so its pages can go."""
+        from .service_base import ServiceError
+        try:
+            bot = self.service._get('bots', bot_id)
+        except ServiceError:
+            return bot_id, None
+        agent, home = bot.get('chat_of') or bot_id, self.home(bot)
+        # One folder has one agent (_agents). A deleted agent keeps a folder that no live agent has.
+        owner = dict((_identity(folder), found) for found, folder in self._agents()).get(_identity(home)) if home else None
+        return agent, home if owner in (None, agent) else None
+
+    def all(self) -> list[dict]:
+        """Every page. `failed` keeps the agents with a page that Coconut cannot read, so the team sync keeps the
+        entries of their pages (TeamPages._team_steps)."""
+        documents, ids, self.failed = [], set(), set()
+        for bot_id, home in self._agents():
+            pages, problems = scan(home, self._adopt())
+            if problems:
+                self.failed.add(bot_id)
+            for page in pages:
+                if page['id'] not in ids:
+                    ids.add(page['id'])
+                    documents.append(dict(sorted(dict(page, bot_id=bot_id).items())))
+        return documents
+
+    def get(self, document_id) -> dict | None:
+        for bot_id, home in self._agents():
+            for page in scan(home, self._adopt())[0]:
+                if page['id'] == document_id:
+                    return dict(sorted(dict(page, bot_id=bot_id).items()))
+        return None
+
+    def of_bot(self, bot_id: str) -> list[dict]:
+        """The pages of an agent. A chat has none: its pages are those of its agent."""
+        agent, home = self._folder(bot_id)
+        if home is None or agent != bot_id:
+            return []
+        pages, problems = scan(home, self._adopt())
+        self.failed = {agent} if problems else set()
+        return [dict(sorted(dict(page, bot_id=agent).items())) for page in pages]
+
+    def of_key(self, bot_id: str, key: str) -> dict | None:
+        agent, home = self._folder(bot_id)
+        page = find(home, key, self._adopt()) if home is not None else None
+        return dict(sorted(dict(page, bot_id=agent).items())) if page else None
+
+    def content(self, document: dict) -> str | None:
+        """The content of the current version of a page, or None when the page now has another version."""
+        home = self._folder(document['bot_id'])[1]
+        current = find(home, document['key'], self._adopt()) if home is not None else None
+        if current is None or current['id'] != document['id'] or current['version'] != document['version']:
+            return None
+        return read(home, document['key'], current['format'])
+
+    def _write(self, document: dict, content: str | None) -> None:
+        from .service_base import ServiceError
+        home = self._folder(document['bot_id'])[1]
+        if home is None:
+            raise ServiceError(409, 'The agent has no folder for its pages. Restore its Hermes profile.')
+        try:
+            write(home, document, content)
+        except (OSError, PageError) as error:
+            raise ServiceError(409, f'Coconut did not save the page. {error}') from None
+
+    def put(self, document: dict) -> None:
+        """Write the fields of a page, for example its pin."""
+        self._write(document, None)
+
+    def save(self, document: dict, content: str) -> None:
+        self._write(document, content)
+
+    def remove(self, document: dict) -> None:
+        home = self._folder(document['bot_id'])[1]
+        from .service_base import ServiceError
+        if home is not None:
+            try:
+                remove(home, document['key'])
+            except PageError as error:
+                raise ServiceError(409, f'Coconut did not delete the page. {error}') from None
+
+
+# The move of the pages, once, by the person (main).
+
+def _homes(root: Path, db) -> tuple[dict, callable, bool]:
+    """The bots of the store, the folder of a bot, and whether the store is of a team-only Mac."""
+    from .profiles import HermesProfiles
+    from .service_base import TEAM_MODE, folder_mode
+    team = folder_mode(db) == TEAM_MODE
+    bots = {identity: json.loads(data) for identity, data in db.execute('SELECT id, data FROM bots ORDER BY rowid')}
+    profiles = HermesProfiles(root)
+
+    def home(bot: dict) -> Path | None:
+        try:
+            return Path(bot['home']) if team else profiles.home(bot)
+        except (ValueError, KeyError):
+            return None
+    return bots, home, team
+
+
+def _identity(folder) -> tuple | str:
+    """One folder however it is spelled, also on a file system that ignores case."""
+    try:
+        found = os.stat(folder)
+    except OSError:
+        return os.path.realpath(folder)
+    return found.st_dev, found.st_ino
+
+
+def _owners(bots: dict, home) -> dict:
+    """The agent of each folder, as the service finds it (FilePages._agents): {real path: (bot ID, folder)}."""
+    owners = {}
+    for bot in bots.values():
+        if not bot.get('_deleted') and not bot.get('chat_of'):
+            folder = home(bot)
+            if folder is not None:
+                owners.setdefault(_identity(folder), (bot['id'], folder))
+    return owners
+
+
+def _move(db, bots: dict, home, write_files: bool, team: bool = False) -> list[str]:
+    """`--move` and its dry run: the plan of each page, and each problem with the word PROBLEM."""
+    owners = _owners(bots, home)
+    shared = {row[0] for row in db.execute('SELECT document FROM team_page_shares')} if db.execute(
+        "SELECT 1 FROM sqlite_master WHERE name='team_page_shares'").fetchone() else set()
+    lines, plans, targets = [], [], {}
+    rows = [json.loads(data) for (data,) in db.execute('SELECT data FROM documents ORDER BY rowid')]
+    if not team and any('audience' in document for document in rows):
+        return ['  PROBLEM Some pages still have the team shares of an older Coconut. Start Coconut once, quit it, '
+                'then run this again.']
+    known = {document['id'] for document in rows}
+    for _, folder in owners.values():
+        lines += [f'  PROBLEM {folder / PAGES / page["key"]}: a page that Coconut no longer has, for example one '
+                  'deleted after --back. Remove the folder.' for page in scan(folder, False)[0]
+                  if page['id'] not in known]
+    for document in rows:
+        bot = bots.get(document['bot_id'])
+        agent = bots.get(bot.get('chat_of')) if bot and bot.get('chat_of') else bot
+        name = f'{document["key"]} ({document["id"]})'
+        folder = home(agent) if agent and not agent.get('_deleted') else None
+        if folder is None or not folder.is_dir():
+            lines.append(f'  PROBLEM {name}: its agent {document["bot_id"]} is deleted or has no folder.')
+            continue
+        if owners.get(_identity(folder), (None,))[0] != agent['id']:
+            lines.append(f'  PROBLEM {name}: another agent has the folder {folder}.')
+            continue
+        if agent['id'] != document['bot_id'] and document['id'] in shared:
+            lines.append(f'  PROBLEM {name}: a page of a chat that a team has. Stop sharing it first.')
+            continue
+        target = Path(folder) / PAGES / document['key']
+        if (_identity(folder), document['key']) in targets:
+            lines.append(f'  PROBLEM {name}: the page {targets[_identity(folder), document["key"]]} gets the same folder '
+                         f'{target}.')
+            continue
+        targets[_identity(folder), document['key']] = name
+        try:
+            existing = _place(Path(folder), document['key']) / META
+            if existing.is_file() and _fields(existing)['id'] != document['id']:
+                raise PageError(f'{existing} holds another page.')
+        except (OSError, ValueError) as error:
+            lines.append(f'  PROBLEM {name}: {error}')
+            continue
+        row = db.execute('SELECT content FROM document_versions WHERE document_id=? AND version=?',
+                         (document['id'], document['version'])).fetchone()
+        note = '' if agent['id'] == document['bot_id'] else f'; a page of the chat {bot.get("name")}, now of its agent'
+        note += '' if row else '; its version has no content, so the file is empty'
+        lines.append(f'  move  {name}: -> {target / CONTENT[document["format"]]}{note}')
+        plans.append((folder, dict(document, bot_id=agent['id']), row[0] if row else ''))
+    if write_files and not any('PROBLEM' in line for line in lines):
+        for folder, document, content in plans:
+            write(folder, document, content)
+    return lines
+
+
+def _back(db, bots: dict, home, write_rows: bool) -> list[str]:
+    """`--back` and its dry run: the file of each page becomes the current version of its row. A row without a file
+    goes: its page was deleted while the pages were files. Return the lines, with PROBLEM for each reason to change
+    nothing."""
+    from .documents import KEPT_VERSIONS
+    from .service_base import encoded
+    owners = _owners(bots, home)
+    lines, pages, ids = [], [], set()
+    for bot_id, folder in owners.values():
+        found, problems = scan(folder, False)
+        lines += [f'  PROBLEM {problem}' for problem in problems]
+        for page in found:
+            content = read(folder, page['key'], page['format'], strict=True)
+            if content is None:
+                lines.append(f'  PROBLEM {folder / PAGES / page["key"]}: Coconut cannot read its content file.')
+                continue
+            if page['id'] in ids:
+                lines.append(f'  PROBLEM {folder / PAGES / page["key"]}: another page has the ID {page["id"]}.')
+                continue
+            ids.add(page['id'])
+            pages.append((dict(page, bot_id=bot_id, size=len(content.encode())), content))
+            lines.append(f'  back  {page["key"]} ({page["id"]}): version {page["version"]}')
+    lines += [f'  PROBLEM {folder}: the folder of an agent is missing.' for _, folder in owners.values()
+              if not Path(folder).is_dir()]
+    live = {bot_id for bot_id, _ in owners.values()}
+    for (data,) in db.execute('SELECT data FROM documents').fetchall():
+        document = json.loads(data)
+        if document['id'] in ids:
+            continue
+        bot = bots.get(document['bot_id']) or {}
+        if (bot.get('chat_of') or document['bot_id']) not in live and not bot.get('_deleted') and bot:
+            lines.append(f'  PROBLEM {document["key"]} ({document["id"]}): its agent has no folder, so Coconut cannot '
+                         'read its file.')
+        else:
+            lines.append(f'  drop  {document["key"]} ({document["id"]}): deleted while pages were files')
+    if not write_rows or any('PROBLEM' in line for line in lines):
+        return lines
+    previous = {row[0] for row in db.execute('SELECT id FROM documents')}
+    db.execute('DELETE FROM documents')
+    db.executemany('DELETE FROM document_versions WHERE document_id=?', [(gone,) for gone in previous - ids])
+    for document, content in pages:
+        db.execute('INSERT INTO documents (id, data) VALUES (?, ?)', (document['id'], encoded(document)))
+        db.execute('INSERT OR REPLACE INTO document_versions (document_id, version, content, created_at) '
+                   'VALUES (?, ?, ?, ?)', (document['id'], document['version'], content, document['updated_at']))
+        db.execute('DELETE FROM document_versions WHERE document_id=? AND version<=?',
+                   (document['id'], document['version'] - KEPT_VERSIONS))
+    db.execute('DELETE FROM settings WHERE key=?', (SETTING,))
+    return lines
+
+
+def run(data_dir, action=None) -> str:
+    """Without `action`, list what `--move` does and change nothing. `move` and `back` take the lock of the service
+    (service_base.take_data_folder) for the whole command, so they refuse while Coconut runs."""
+    from .documents import SCHEMA
+    root = Path(data_dir).expanduser()
+    store = root / 'coconut.sqlite3'
+    if not store.is_file():
+        return f'No Coconut store in {root}.'
+    lock = None
+    try:
+        if action:
+            lock = open(root / 'service.lock', 'a')
+            try:
+                fcntl.flock(lock.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                return 'Quit Coconut on this Mac first (its service runs for this data folder). Run this again, then open Coconut.'
+        db = sqlite3.connect(store if action else f'{store.as_uri()}?mode=ro', uri=not action, isolation_level=None)
+        try:
+            if action:
+                db.executescript(SCHEMA + 'CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);')
+            on = enabled(db)
+            bots, home, team = _homes(root, db)
+            if action == 'back' or on and not action:
+                if not on:
+                    return 'The pages of this Mac are rows already. Nothing changed.'
+                if action:
+                    db.execute('BEGIN IMMEDIATE')
+                lines = _back(db, bots, home, action == 'back')
+                if action:
+                    db.execute('ROLLBACK' if any('PROBLEM' in line for line in lines) else 'COMMIT')
+                done = ('The pages are rows again. Their files stay.' if action else
+                        'The pages are files. Run again with --back to write them back into the rows.')
+            elif on:
+                return 'The pages of this Mac are files already. Nothing changed.'
+            else:
+                lines = _move(db, bots, home, action == 'move', team)
+                if action == 'move' and not any('PROBLEM' in line for line in lines):
+                    db.execute('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)', (SETTING, 'true'))
+                done = 'The pages are files now.' if action else 'Run again with --move to write these files.'
+        finally:
+            db.close()
+    finally:
+        if lock is not None:
+            lock.close()
+    if any('PROBLEM' in line for line in lines):
+        done = 'Coconut changed nothing. Fix each problem, then run this again.' if action else (
+            f'{"--back" if on else "--move"} refuses until each problem is fixed.')
+    count = sum(line.split()[0] in ('move', 'back') for line in lines)
+    return '\n'.join([f'The pages of this {"team-only " if team else ""}Mac: {count}', *lines, done])
+
+
+def main(arguments=None) -> int:
+    parser = argparse.ArgumentParser(prog='python -m coconut.page_files',
+                                     description='Move the Library pages of every agent from the Coconut store to files '
+                                                 'in the agent folder, and back, with Coconut stopped. Without a flag, '
+                                                 'list what --move does.')
+    parser.add_argument('--data-dir', required=True)
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument('--move', action='store_const', const='move', dest='action')
+    group.add_argument('--back', action='store_const', const='back', dest='action')
+    args = parser.parse_args(arguments)
+    print(run(args.data_dir, args.action))
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

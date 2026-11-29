@@ -18,3 +18,18 @@ GitHub runs two workflows, `testflight.yml` and `mac-release.yml`, only when the
 
 From 2026-12-14, build a new feature of the iPhone or Mac app in `exact/` first: both apps move to Exact in December
 (`docs/exact.md`, December 2026).
+
+# Design rules
+
+Read these before you change how data is kept or shared. If a change breaks one, say so in the commit message.
+
+- People and teams own agents and pages. Everything else is a conversation or a to-do.
+- An owner's agents and pages are plain files in one folder. Do not keep them in the database. (Target: pages are
+  files only on a Mac where `pages_in_files` is on.)
+- A team agent is private to its member, unless that member makes it open. (Target.)
+- Only conversations, to-dos and shared pages cross between Macs. Do not change that format without a path for older
+  Macs.
+- One harness runs every agent of a Mac (`coconut harness`). Add no code path for one harness.
+- A routine is a calendar file. Coconut's clock never runs a program.
+- A change that moves a person's data is a one-time command with a way back. It never runs by itself.
+- A new path names the old path that it deletes. State the net lines of each change.

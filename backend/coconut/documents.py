@@ -552,8 +552,64 @@ def page_end(arguments: dict, current: datetime):
         raise ServiceError(400, str(error)) from None
 
 
+class RowPages:
+    """The pages of a Mac with `pages_in_files` off: the rows `documents` and `document_versions`. page_files.FilePages
+    has the same methods for the files. The caller holds the service lock for a write."""
+
+    def __init__(self, service):
+        self.service = service
+        self.db = service.db
+
+    def all(self) -> list[dict]:
+        return self.service._all('documents')
+
+    def get(self, document_id) -> dict | None:
+        row = self.db.execute('SELECT data FROM documents WHERE id=?', (document_id,)).fetchone()
+        return json.loads(row[0]) if row else None
+
+    def of_bot(self, bot_id: str) -> list[dict]:
+        rows = self.db.execute("SELECT data FROM documents WHERE json_extract(data,'$.bot_id')=?", (bot_id,))
+        return [json.loads(row[0]) for row in rows.fetchall()]
+
+    def of_key(self, bot_id: str, key: str) -> dict | None:
+        row = self.db.execute("SELECT data FROM documents WHERE json_extract(data,'$.bot_id')=? "
+                              "AND json_extract(data,'$.key')=?", (bot_id, key)).fetchone()
+        return json.loads(row[0]) if row else None
+
+    def content(self, document: dict) -> str | None:
+        """The content of the version of a document, or None when that version is gone."""
+        row = self.db.execute('SELECT content FROM document_versions WHERE document_id=? AND version=?',
+                              (document['id'], document['version'])).fetchone()
+        return row[0] if row else None
+
+    def put(self, document: dict) -> None:
+        self.service._put('documents', document)
+
+    def save(self, document: dict, content: str) -> None:
+        """Write a new version of a document, and keep its newest KEPT_VERSIONS versions."""
+        self.service._put('documents', document)
+        self.db.execute('INSERT INTO document_versions(document_id, version, content, created_at) '
+                        'VALUES (?, ?, ?, ?)', (document['id'], document['version'], content, document['updated_at']))
+        self.db.execute('DELETE FROM document_versions WHERE document_id=? AND version<=?',
+                        (document['id'], document['version'] - KEPT_VERSIONS))
+
+    def remove(self, document: dict) -> None:
+        self.db.execute('DELETE FROM document_versions WHERE document_id=?', (document['id'],))
+        self.db.execute('DELETE FROM documents WHERE id=?', (document['id'],))
+
+
 class Documents:
     """The documents of the bots: the tools of a bot turn, the tooling of the Mac and the routes of the phone."""
+
+    @property
+    def _pages(self):
+        """The one place that chooses the store of the pages: the files when this Mac has the setting
+        `pages_in_files` (page_files.py), else the rows. The setting changes only while Coconut is stopped, so the
+        service reads it once. A read view is a copy of the service, so it keeps the answer."""
+        from .page_files import FilePages, enabled
+        if '_pages_in_files' not in self.__dict__:
+            self.__dict__['_pages_in_files'] = enabled(self.db)
+        return (FilePages if self.__dict__['_pages_in_files'] else RowPages)(self)
 
     # True when a person on this Mac reads the Library. A Mac that runs Coconut for a team only has no reader, so a
     # team page of a bot that no team has yet waits on this Mac until the bot is shared (team_only.py).
@@ -576,7 +632,7 @@ class Documents:
             bot = self._get('bots', self._agent_id(task['bot_id']))
             if bot['archived'] or bot.get('_deleted'):
                 raise ServiceError(409, 'The agent is archived or deleted.')
-            audience = self._page_audience(arguments, self._document_of_key(bot['id'], key),
+            audience = self._page_audience(arguments, self._pages.of_key(bot['id'], key),
                                            (key, title, document_format, content, summary))
             document = self._write_document(task, bot, key, title, document_format, content, summary, expires=ends,
                                             audience=audience)
@@ -598,7 +654,7 @@ class Documents:
             bot = self._get('bots', bot_id)
             if bot['archived'] or bot.get('_deleted'):
                 raise ServiceError(409, 'The agent is archived or deleted.')
-            document = self._document_of_key(bot_id, key)
+            document = self._pages.of_key(bot_id, key)
             audience = self._page_audience(arguments, document, (key, title, document_format, content, summary))
             if (document is not None and not expired(document, self._now())
                     and self._page_is_like(document, title, document_format, content, summary, ends, audience)):
@@ -648,7 +704,7 @@ class Documents:
                 and audience in (None, document.get('audience', 'private'))
                 and document['title'] == title and document['format'] == document_format
                 and (document.get('summary') or '') == (summary or '').strip()
-                and self._document_content(document) == content)
+                and (self._pages.content(document) or '') == content)
 
     def read_document(self, task_id: str, arguments: dict) -> dict:
         """coconut_read_document of a bot turn: one document of the bot with its content, or the list of them."""
@@ -666,11 +722,14 @@ class Documents:
         from .service_base import ServiceError
         key = arguments.get('key')
         if not key:
-            return {'documents': [self._page_summary(document) for document in self._bot_documents(bot_id)]}
-        document = self._document_of_key(bot_id, key) if isinstance(key, str) else None
+            current = self._now()
+            documents = sorted((document for document in self._pages.of_bot(bot_id) if not expired(document, current)),
+                               key=lambda document: document['updated_at'], reverse=True)
+            return {'documents': [self._page_summary(document) for document in documents]}
+        document = self._pages.of_key(bot_id, key) if isinstance(key, str) else None
         if document is None or expired(document, self._now()):
             raise ServiceError(404, 'This agent has no document with this key.')
-        return dict(self._page_summary(document), content=self._document_content(document))
+        return dict(self._page_summary(document), content=self._pages.content(document) or '')
 
     def _page_summary(self, document: dict) -> dict:
         """What a bot reads about one of its documents. On a person's Mac the audience is "team" while the person
@@ -709,7 +768,7 @@ class Documents:
             bot = self._get('bots', bot_id)
             if bot['archived'] or bot.get('_deleted'):
                 raise ServiceError(409, 'The agent is archived or deleted.')
-            document = self._document_of_key(bot_id, key)
+            document = self._pages.of_key(bot_id, key)
             if document is None:
                 return {'status': 'absent', 'key': key}
             self._remove_document(document, None)
@@ -718,7 +777,7 @@ class Documents:
     def _delete_key(self, bot_id: str, key, task_id: str | None) -> dict:
         """Delete the document of a key of the bot. The caller holds the transaction."""
         from .service_base import ServiceError
-        document = self._document_of_key(bot_id, key) if isinstance(key, str) else None
+        document = self._pages.of_key(bot_id, key) if isinstance(key, str) else None
         if document is None:
             raise ServiceError(404, 'This agent has no document with this key.')
         self._remove_document(document, task_id)
@@ -736,7 +795,7 @@ class Documents:
         current = self._now()
         with self._read_view() as view, view._read_transaction():
             bots = {bot['id'] for bot in view._all('bots') if not bot.get('_deleted')}
-            rows = view._all('documents')
+            rows = view._pages.all()
             team_pages, team_bots = team_library(view.db, current)
             teams = TeamStore(view.db).shared_pages()
         # A local document has its teams, and `audience` for an app of today.
@@ -754,7 +813,7 @@ class Documents:
             if team_ids(document_id):
                 return team_page(view.db, document_id, view._now(), content=True)
             document = view._shown_document(document_id)
-            return dict(view._team_shared_document(document), content=view._document_content(document))
+            return dict(view._team_shared_document(document), content=view._pages.content(document) or '')
 
     def delete_document(self, document_id: str) -> dict:
         """DELETE /v1/documents/<id> from the phone. A document that is already gone counts as deleted. Only the Mac
@@ -767,9 +826,9 @@ class Documents:
                 if self.team_store.page(*ids):
                     raise ServiceError(403, 'This page belongs to another Mac of the team. Only that Mac can delete it.')
                 return {'ok': True}
-            row = self.db.execute('SELECT data FROM documents WHERE id=?', (document_id,)).fetchone()
-            if row:
-                self._remove_document(json.loads(row[0]), None)
+            document = self._pages.get(document_id)
+            if document:
+                self._remove_document(document, None)
         return {'ok': True}
 
     def pin_document(self, document_id: str, data: dict) -> dict:
@@ -796,7 +855,7 @@ class Documents:
             document = self._shown_document(document_id)
             if (document.get('pinned') is True) != pinned:
                 document['pinned'] = pinned
-                self._put('documents', document)
+                self._pages.put(document)
                 self._event('document.updated', {'id': document_id}, document['bot_id'])
             return self._team_shared_document(document)
 
@@ -818,7 +877,7 @@ class Documents:
         transaction and returns the document and whether the save created it."""
         from .service_base import uid
         current = self._now()
-        document = self._document_of_key(bot['id'], key)
+        document = self._pages.of_key(bot['id'], key)
         created = document is None
         if created:
             document = dict(id=uid(), bot_id=bot['id'], key=key, version=0, created_at=current)
@@ -840,11 +899,7 @@ class Documents:
                         size=len(content.encode()))
         if expires is not ...:
             document['expires_at'] = expires
-        self._put('documents', document)
-        self.db.execute('INSERT INTO document_versions(document_id, version, content, created_at) '
-                        'VALUES (?, ?, ?, ?)', (document['id'], document['version'], content, current))
-        self.db.execute('DELETE FROM document_versions WHERE document_id=? AND version<=?',
-                        (document['id'], document['version'] - KEPT_VERSIONS))
+        self._pages.save(document, content)
         self._event('document.created' if created else 'document.updated', document, bot['id'], task_id)
         return document, created
 
@@ -860,29 +915,14 @@ class Documents:
     def _shown_document(self, document_id: str) -> dict:
         """A document that the Library shows, or the reason for the phone. The caller holds the transaction."""
         from .service_base import ServiceError
-        document = self._get('documents', document_id)
+        document = self._pages.get(document_id)
+        if document is None:
+            raise ServiceError(404, 'Document was not found.')
         if self._get('bots', document['bot_id']).get('_deleted'):
             raise ServiceError(404, 'Document was not found.')
         if expired(document, self._now()):
             raise ServiceError(404, 'This document ended.')
         return document
-
-    def _document_of_key(self, bot_id: str, key: str) -> dict | None:
-        row = self.db.execute("SELECT data FROM documents WHERE json_extract(data,'$.bot_id')=? "
-                              "AND json_extract(data,'$.key')=?", (bot_id, key)).fetchone()
-        return json.loads(row[0]) if row else None
-
-    def _bot_documents(self, bot_id: str) -> list[dict]:
-        current = self._now()
-        rows = self.db.execute("SELECT data FROM documents WHERE json_extract(data,'$.bot_id')=?", (bot_id,))
-        documents = [json.loads(row[0]) for row in rows]
-        return sorted((document for document in documents if not expired(document, current)),
-                      key=lambda document: document['updated_at'], reverse=True)
-
-    def _document_content(self, document: dict) -> str:
-        row = self.db.execute('SELECT content FROM document_versions WHERE document_id=? AND version=?',
-                              (document['id'], document['version'])).fetchone()
-        return row[0] if row else ''
 
     def _remove_document(self, document: dict, task_id: str | None):
         if document.get('audience') == 'team':
@@ -890,15 +930,14 @@ class Documents:
             self.team_wake()
         # The shares of the page go with it, and so does the author entry of a bot without another shared page.
         self._team_forget_page(document)
-        self.db.execute('DELETE FROM document_versions WHERE document_id=?', (document['id'],))
-        self.db.execute('DELETE FROM documents WHERE id=?', (document['id'],))
+        self._pages.remove(document)
         self._event('document.deleted', {'id': document['id']}, document['bot_id'], task_id)
 
     def _remove_bot_documents(self, bot_id: str):
-        """The documents of a deleted bot go with it. The caller holds the transaction."""
-        rows = self.db.execute("SELECT data FROM documents WHERE json_extract(data,'$.bot_id')=?", (bot_id,))
-        for row in rows.fetchall():
-            self._remove_document(json.loads(row[0]), None)
+        """The documents of a deleted bot go with it. The files of a chat are the pages of its agent, so they stay. The
+        caller holds the transaction."""
+        for document in self._pages.of_bot(bot_id):
+            self._remove_document(document, None)
 
 
 def _summary(document: dict) -> dict:

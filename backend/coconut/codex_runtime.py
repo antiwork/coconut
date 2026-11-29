@@ -52,7 +52,6 @@ KEYS = ()
 INSTRUCTIONS = 'AGENTS.md'
 # Coconut writes AGENTS.md from the profile before each turn, and its hash is the instruction revision of the cards.
 PROMPT_FILES = (INSTRUCTIONS,)
-OWN_INSTRUCTIONS = False
 MISSING = ('Codex is not installed on this Mac. Install it with `brew install --cask codex`, sign in once with '
            '`codex login`, then choose codex again.')
 SKILL_TEXT = SKILL_TEMPLATE.format(label=LABEL)
