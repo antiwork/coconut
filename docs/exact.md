@@ -320,11 +320,11 @@ the device token and the relay's client token in the Keychain (`secret.keep coco
 instead.
 
 The screen is an iOS setup screen, built from what the person must do (get the command to the Mac): a large title,
-one body paragraph in the secondary colour that says what to do, the command in one grouped cell (monospaced; the
-cell and its copy symbol, a 44-point target, copy it and show "Copied" for two seconds), and one footnote line under
+one body paragraph in the secondary colour that says what to do, the command in one grouped cell (monospaced, on one line at the usual text sizes; the cell and its copy symbol, a 44-point target, copy it and show "Copied" for two seconds), and one footnote line under
 it: "Waiting for your Mac…" with the system spinner, or what went wrong with its cause ("This code no longer works.",
-"This iPhone is not online…"). The actions sit at the bottom in three weights: the primary, the prominent glass button
-in the accent at full width ("Copy the command", or "New code" once the code no longer works); New code as a gray
+"This iPhone is not online…"). The actions sit at the bottom in three weights, 12 points apart: the primary, the app's one large
+button look (`PrimaryButton`: the native prominent glass button at the large size, a capsule about 50 points high, the
+size of the Continue of a system sheet), at full width ("Copy the command", or "New code" once the code no longer works); New code as a gray
 button; Try the demo as a plain one. Three text styles (title, body, footnote), all Dynamic Type, 20-point margins on
 the 8-point grid; the words scroll above the actions at the largest sizes. The cell and the words are content, so they
 are not glass.
