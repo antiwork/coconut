@@ -209,6 +209,8 @@ component Bubble
         if m.quote != ""
           Quote(author=m.quoteAuthor, words=m.quote)
         text m.body markup="markdown" overflow-wrap="break-word"
+      if m.mine and m.kind == "text" and m.detail != ""
+        text m.detail font="-exact-caption1" color="-exact-secondary-label" padding-right=4 line-clamp=1 testId=`about-${m.id}`
       if m.receipt != ""
         text m.receipt font="-exact-caption2" font-weight=600 color="-exact-secondary-label" padding-right=4 testId=`receipt-${m.id}`
 

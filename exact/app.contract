@@ -73,6 +73,9 @@ component Coconut
   state tellChat = ""
   // The agent that took the last words: the reply is looked up there, also after the person picks another main agent.
   state tellAgent = ""
+  // Tell Coconut knows what the screen shows (a pinned page, the top card of Inbox) and says so under its field; the x
+  // takes it off for this time.
+  state tellAboutOff = false
   // You: whether its sheet shows, which reads the Library's list for its pages, and the main agent that the person
   // chose on this phone (empty: the one that the Mac marks).
   state youShown = false
@@ -238,6 +241,14 @@ component Coconut
   // The card's width (16 points from each edge) and how far it travelled, 0 to 1: the layers behind rise with it.
   derive cardW = max(viewport.width - 32, 1)
   derive swipeProgress = min(mag(swipeX) / cardW, 1)
+  // What Tell Coconut is about: the page of a pinned page tab, or the top card of Inbox; nothing elsewhere.
+  derive aboutPages = library.pages.filter(p => p.id == slotPageId and slotPageId != "")
+  derive aboutPageTitle = match aboutPages.at(0) { case some(p) => p.title, case none => "" }
+  derive aboutPageKey = match aboutPages.at(0) { case some(p) => p.key, case none => "" }
+  derive aboutPageOwner = match aboutPages.at(0) { case some(p) => p.owner, case none => "" }
+  derive aboutKind = tellAboutOff ? "" : (onPageTab and aboutPageTitle != "" ? "page" : (nav.tab == "inbox" and inboxItems.length > 0 ? "todo" : ""))
+  derive aboutTitle = aboutKind == "page" ? aboutPageTitle : (aboutKind == "todo" ? (match inboxItems.at(0) { case some(i) => i.card.title, case none => "" }) : "")
+  derive aboutAgent = aboutKind == "page" ? aboutPageOwner : (aboutKind == "todo" ? (match inboxItems.at(0) { case some(i) => i.agent, case none => "" }) : "")
   derive inboxTitle = inboxItems.length > 0 ? `${inboxItems.length} left` : "Inbox"
   // The tab that the sheet changes, and the tab that opens first.
   derive editedName = match layout.tabs.filter(b => b.id == editTab).at(0) { case some(b) => b.name, case none => "" }
@@ -542,14 +553,17 @@ component Coconut
       tellLine = ""
       tellTask = ""
     else
+      tellAboutOff = false
       showModal("tell-sheet")
+  action dropAbout
+    tellAboutOff = true
   action closeTellSheet
     close("tell-sheet")
   action editTell(v: string)
     tellDraft = v
   action sendTell
     if tellDraft.trim() != "" and home.main.id != ""
-      send told = tellMain(home.main.id, tellDraft.trim())
+      send told = tellMain(home.main.id, tellDraft.trim(), aboutKind, aboutTitle, aboutPageKey, aboutAgent)
       tellDraft = ""
       tellTask = ""
       tellLine = "Sent to Coconut."
@@ -1348,6 +1362,11 @@ component Coconut
         ::backdrop
           background-color="#00000040"
         column flex=1 press=closeTellSheet aria-hidden=true
+        if aboutKind != ""
+          row align-items="center" gap=6 align-self="flex-start" margin="0px 16px 8px" padding="6px 8px 6px 12px" border-radius=16 backgroundMaterial="glass" flex-shrink=0 testId="tell-about"
+            text `About: ${aboutTitle}` font="-exact-footnote" color="-exact-label" line-clamp=1
+            button press=dropAbout appearance="none" aria-label="Send without it" width=22 height=22 display="flex" align-items="center" justify-content="center" testId="tell-about-drop"
+              image "symbol:close" width=10 height=10 color="-exact-secondary-label"
         row align-items="flex-end" gap=6 min-height=40 flex-shrink=0 margin=`0px 16px ${viewport.keyboardHeight + 16}px` padding="0px 6px 0px 16px" border-radius=20 backgroundMaterial="glass" testId="tell-capsule"
           textarea value=tellDraft input=editTell autofocus=true rows=1 field-sizing="content" max-height=120 placeholder="Tell Coconut" aria-label="Tell Coconut" border="none" background-color="transparent" flex=1 min-width=0 padding="10px 0px" testId="tell-input"
           button press=sendTell disabled=(tellDraft.trim() == "") appearance="none" aria-label="Send" width=28 height=28 margin-bottom=6 border-radius=14 background-color=(tellDraft.trim() == "" ? "-exact-tertiary-label" : "light-dark(#1c1c1e, #f2f2f7)") display="flex" align-items="center" justify-content="center" flex-shrink=0 testId="tell-send"

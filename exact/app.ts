@@ -211,10 +211,29 @@ interface State {
   mainId: string;
 }
 
-const message =(id: string, kind: string, mine: boolean, at: number, body: string, extra: Partial<Msg> = {}): Msg => ({
-  id, kind, mine, author: '', at, title: '', body, detail: '', failed: false, sender: '', quote: '', quoteAuthor: '', photos: [],
-  card: null, from: '', reads: false, ...extra,
-});
+const message = (id: string, kind: string, mine: boolean, at: number, body: string, extra: Partial<Msg> = {}): Msg => {
+  // Words of Tell Coconut carry one line for the agent that names what the person was looking at (`aboutLine`); the
+  // person's bubble shows their words and the thing as a small "About" line under them.
+  const about = kind === 'text' && mine ? aboutOf(body) : null;
+  return {
+    id, kind, mine, author: '', at, title: '', body: about ? about.words : body, detail: about ? `About: ${about.title}` : '', failed: false,
+    sender: '', quote: '', quoteAuthor: '', photos: [], card: null, from: '', reads: false, ...extra,
+  };
+};
+
+// What the person was looking at when they used Tell Coconut, as one plain line that the agent reads after the words.
+// It names a page by its title, key and agent, or a card by its question and agent.
+const ABOUT = '(The person was looking at ';
+const aboutLine = (kind: string, title: string, key: string, agent: string): string => (kind === 'page'
+  ? `${ABOUT}the page "${title}", key ${key}, written by ${agent}.)`
+  : `${ABOUT}the to-do "${title}" of ${agent}.)`);
+const aboutOf = (text: string): { words: string; title: string } | null => {
+  const at = text.lastIndexOf(`\n\n${ABOUT}`);
+  if (at < 0 || !text.trimEnd().endsWith('.)')) return null;
+  const line = text.slice(at + 2);
+  const title = /"([^"]*)"/.exec(line)?.[1] ?? '';
+  return title === '' ? null : { words: text.slice(0, at), title };
+};
 
 // MARK: Cards
 
@@ -3036,10 +3055,12 @@ const sources: Sources = {
 
   // Tell Coconut: the words go to the main agent's one conversation through the path of a chat's Send
   // (`queueMessage`, then `sendMessage`), and the answer names the task that the Mac made for them.
-  tellMain: async ([agent, words], store, storage, native) => {
+  tellMain: async ([agent, said, aboutKind, aboutTitle, aboutKey, aboutAgent], store, storage, native) => {
     const s = ensure();
     const main = s.chats.get(agent);
-    if (!main || words.trim() === '') return { id: '' };
+    if (!main || said.trim() === '') return { id: '' };
+    // With the thing the person looked at, one line for the agent follows the words (`aboutLine`).
+    const words = aboutKind === '' ? said.trim() : `${said.trim()}\n\n${aboutLine(aboutKind, aboutTitle, aboutKey, aboutAgent)}`;
     // The words come right after the newest row of the conversation, in the times of the launch.
     const last = newest(main);
     const at = (Number.isFinite(last) ? last : 0) + SECOND - (s.zero === null ? 0 : launchAt - s.zero);
@@ -3052,7 +3073,7 @@ const sources: Sources = {
       const when = newest(chat) + SECOND;
       chat.messages = [...chat.messages,
         message(`${agent}-a${s.counter}`, 'text', false, when, 'Passed to Support.'),
-        message(`${agent}-h${s.counter}`, 'handoff', false, when, 'Support', { title: words.trim().split(/(?<=[.?!])\s/)[0], detail: SUPPORT })];
+        message(`${agent}-h${s.counter}`, 'handoff', false, when, 'Support', { title: said.trim().split(/(?<=[.?!])\s/)[0], detail: SUPPORT })];
       unsent.delete(agent);
       demoTold = { line: 'Passed to Support.', chat: SUPPORT, done: true };
       return { id: `demo-${s.counter}` };

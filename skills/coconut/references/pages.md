@@ -110,3 +110,7 @@ The folder also has `index.html`, the page as one file. A browser opens it from 
 ## A guide for one kind of page
 
 When agents make one kind of page often, such as a daily report, write a guide for it in `references/`. A new kind of page is a new guide, never new code. The guide holds what this page does not: the tool to call, the layout from top to bottom, the formats of its numbers, what to leave out, the one callout and its order, and one complete example that gets no notes. `references/spend-page.md` is the model. A card to the person follows `references/cards.md`, and a note from the person follows `references/notes.md`.
+
+## What the person was looking at
+
+A message can end with a line such as `(The person was looking at the page "Revenue by category", key revenue, written by Payouts.)`. Then "this" and "it" in the message mean that thing. To change a page that another agent wrote, pass the request to that agent, or change the page yourself when it is yours; if the words do not fit the thing, ignore the line.

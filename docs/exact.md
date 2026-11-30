@@ -199,7 +199,15 @@ is a button, because the accessory cannot rise above the keyboard and stays abou
 2026-11-30). A tap opens the field as the composer of Messages: one glass capsule, 40 points high, 16 points from the
 edges and 16 points above the keyboard (measured in Messages), over the page dimmed a little, with no sheet around it
 (a full-window `dialog` with a transparent ground; a tap above the capsule closes it). The field has one line and grows
-to about five, its words 16 points in, and Send (28 points) sits in the capsule at its bottom right. Send gives the words to the main agent's one conversation
+to about five, its words 16 points in, and Send (28 points) sits in the capsule at its bottom right.
+When the screen shows one thing, a small "About: <title>" line with an x sits above the capsule: on a pinned page tab
+the page, on Inbox the top card; elsewhere nothing (a page pushed from Pages or a link hides the tab bar, so the bar and
+its field do not show there). Send adds one plain line after the words for the agent, `(The person was looking at the
+page "<title>", key <key>, written by <agent>.)` or the same for a to-do. The service has no field for this: a message
+names a document only when the Mac posts it, and a card's reply goes to the card, not to the main agent, so the line is
+the smallest honest carrier. The person's bubble shows only their words with "About: <title>" under it
+(`aboutOf` in `app.ts`). The x sends the words alone. `skills/coconut/references/pages.md` tells the agent what the line
+means. Checked live: the stored message holds the line and the bubble shows the words and the About line. Send gives the words to the main agent's one conversation
 through the path of a chat's Send (`tellMain`: `queueMessage`, then `sendMessage`). The sheet closes at once, and the
 person stays where they were. For 8 seconds the bar then shows one line with the main agent's face:
 
