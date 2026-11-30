@@ -225,7 +225,7 @@ Ask Coconut (Tell.dc.html, Sent.dc.html). On iOS 26 a glass bar sits above the t
 (`navigationTabAccessory`, UIKit's bottom accessory). It looks like the search field: the placeholder "Ask Coconut" alone, with no send button. When the person picked
 another main agent in You, the bar and its field say "Ask <its name>". It
 is a button, because the accessory cannot rise above the keyboard and stays about 48 points high (spike pictures,
-2026-11-30). A tap opens the field as the composer of Messages: one capsule with the look of every field, 16 points from the
+2026-11-30). A tap opens the field as the composer of Messages: one capsule with the look of every field, 28 points from the
 edges and 16 points above the keyboard (measured in Messages), over the page dimmed a little, with no sheet around it
 (a full-window `dialog` with a transparent ground; a tap above the capsule closes it). The field has one line and grows
 to about five, and Send shows at its bottom right once it has words.
