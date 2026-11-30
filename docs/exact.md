@@ -15,8 +15,8 @@ TestFlight and Sparkle. The Python service in `backend/` is unchanged.
 
 | File | What |
 |---|---|
-| `app.contract` | The root: the tab bar, Inbox, Chats, Pages, Search, a new conversation, a chat, a page of the Library, the composer, the queue and the menus |
-| `parts.contract` | Parts that only draw: face, unread badge, chat row, the rows of a search (the title of a group, a card, a page, a message and its words), the rows of a chat (bubble, quote, sender, the time between groups, New line, photo tile, file, Library page, background process, notice), the card with its options, draft, Undo and receipt, the working line, and a row of the queue |
+| `app.contract` | The root: the tab bar, Inbox, Chats, Pages, Search, a new conversation, a chat, a page of the Library, the composer, You, the sheet of a tab and the menus |
+| `parts.contract` | Parts that only draw: face, unread badge, chat row, the rows of a search (the title of a group, a card, a page, a message and its words), the rows of a chat (bubble, quote, sender, the time between groups, New line, photo tile, file, Library page, background process, notice), the card with its options, draft, Undo and receipt, and the working line |
 | `loader.contract` | The coconut that waits (`CoconutLoader.swift`): three dots that break from the mark into a juggle, a throw that goes wide after 20 seconds and every 30 after, and the still mark that pulses under Reduce Motion |
 | `shapes.contract` | The records `app.ts` answers |
 | `app.ts` | The data module: the pairing, the connection to the Mac, the Mac's state and its cache, the search, the queue, attachments, and the fixture for the demo |
@@ -110,7 +110,7 @@ and 8 between sides, 16 points from the edges, round at 20, and a small grey tim
 opens a group, with the day on the first row of each day (`DayPill`) and the time alone after 15 quiet minutes; no
 row has a time under it. The working line is a gray bubble on the agent's side: Thinking, Working or Writing and the
 time of its newest step to the second, with no model, count or command (the owner, 2026-11-30: "get rid of this
-jargon"; every tool step is Working); the queue says "2 messages waiting · sends when the agent is free". While the
+jargon"; every tool step is Working). While the
 agent writes, a small coconut juggles before the phase (`BotStatusRow`), except under Reduce Motion. The header is
 UIKit's bar in glass: the face of the agent and the name of the chat (`Bot.chatLabel`). The New line goes above the first row of an agent
 that came since the person last read the chat, at the read mark that the chat opened with (`UnreadMark`). The
@@ -156,16 +156,14 @@ characters, shows the host and the address in an alert, which no later message c
 `openURL` only on Open. A page script can post the same message, so every link asks; an unknown type or address is
 dropped.
 
-Queue. A message sent while the agent works waits for the next turn, and the queue shows over the message box
-(`MessageQueue`): "2 queued · next turn", then a row for each message, oldest first, with its place, the first line of
-its words (or the count of its files) and a paperclip with that count. A message on its way says Sending, and one that
-the running turn takes says Steering. The … of a row, or a long press on it, opens its menu: Send now (into the running
-turn, when the Mac says that it can take it), Send to a new agent (a new chat of the same project, with the files; not
-in the chat of Coconut), Edit (the words in place of the row, with Cancel and Save), Move up, Move down and Remove. Only
-a message that no turn has yet can change, and it moves among those. Past five rows the queue scrolls. A change shows at
-once (`overlay` in `app.ts`) and goes to the Mac (`backend/coconut/message_queue.py`), whose answer changes the Mac's
-state in place; a change that the Mac refuses puts the row back, with no notice. Send to a new agent always makes a new
-chat, where Swift reuses a blank one. The demo's Support holds two queued messages.
+Delivered and Read (Chat.dc.html). A message sent while the agent works is a normal bubble at once, with no queue box.
+Under the last message of the person that a task held for its next turn (`queued_messages` of the task, also in its
+`steering` state): "Delivered" while the task still holds it and no agent row came after it, else "Read". A long
+press on a bubble that the task holds and no turn has taken yet opens Edit (its words in a sheet) and Delete, through the
+routes of the Mac's queue (`message_queue.py`). Stop stays. The queue box, its rows and menus, Send now, Send to a new
+agent, Move up and Move down, and the overlay that showed their changes at once are gone; a change shows with the Mac's
+next state. The Mac still says `steering` and steers through Hermes's live hook (`steers_live`): this app does not
+change that.
 
 ## Photos and cards
 
@@ -504,8 +502,8 @@ Not done:
   and checked with a stand-in. On a phone the sheet is a modal with a native bar, where the web host draws Cancel and
   Save at its foot, as it does for New project. The Swift sheet cannot be swiped away while it saves
   (`interactiveDismissDisabled`); here Cancel waits, and a swipe while Save goes is not checked.
-- The queue's requests to the Mac (`/v1/tasks/<id>/queue/…` in `message_queue.py`) were checked by reading only, and the
-  queue has not run on the web host or a phone: the Mac had about 2 GB free, and the web host needs about 10.
+- Edit and Delete of a held message use the Mac's queue routes (`/v1/tasks/<id>/queue/…` in `message_queue.py`),
+  checked by reading only, and in the demo on the simulator.
 
 - No run on a phone by an agent. A photo from a file of the Mac and an answer to a card on the Mac are checked with
   stand-ins only, until a phone takes the update.

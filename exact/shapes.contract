@@ -132,6 +132,8 @@ shape Card
 // photos, and `card` the card of a decision row (none or one). A process row is a background process of Hermes that
 // ended: `title` its name, `body` how it ended with its run time, `detail` the command, or the last output of a
 // failure, and `failed` whether it failed. A document row is a page of the Library: `title` its title, `detail` its ID.
+// `receipt` is Delivered or Read under the last message of the person that a task held for its next turn, and `held`
+// a message that the task still holds and the person can edit or delete.
 shape Message
   id: string
   kind: string
@@ -151,8 +153,10 @@ shape Message
   quoteAuthor: string
   photos: Photo[]
   card: Card[]
+  receipt: string
+  held: bool
 
-// What the agent of a chat does now. `startedAt` is the start of the turn, `queued` the messages that wait for the next.
+// What the agent of a chat does now. `startedAt` is the start of the turn.
 // `writing` is true in the phase Writing…, when the working line juggles (BotStatusRow).
 shape Turn
   running: bool
@@ -161,28 +165,10 @@ shape Turn
   writing: bool
   detail: string
   model: string
-  queued: number
-
-// A message that waits for the next turn of a working chat (MessageQueue). `preview` is its first line, or the count of
-// its files when it has no words; `text` is its words, empty for files alone; `attachments` counts its files. `state` is
-// queued, steering (it went to the running turn and waits for it to take it) or sending (the phone sent it and the Mac
-// has yet to hold it). `canChange` is a message to edit, move or remove; `canSteer` one the running turn can take now.
-shape Queued
-  id: string
-  position: number
-  preview: string
-  text: string
-  attachments: number
-  state: string
-  canChange: bool
-  canSteer: bool
-  canMoveUp: bool
-  canMoveDown: bool
 
 // `live` is a chat of the Mac. `toolbar` opens the box of the composer under a long draft (ComposerExpansion). `missing`
 // counts the photos of the chat that the phone has yet to load from the Mac (`loadMedia`). `muted` is a chat that sends
-// no push (BotChatMute). `queue` holds the messages that wait for the next turn, oldest first, and `newAgent` is a chat
-// whose queued message can go to a new chat of its agent instead (every agent but Coconut).
+// no push (BotChatMute).
 shape Chat
   id: string
   kind: string
@@ -197,8 +183,6 @@ shape Chat
   live: bool
   missing: number
   muted: bool
-  queue: Queued[]
-  newAgent: bool
 
 // A card of Inbox: the card as a chat shows it, the conversation that holds it and the row there (`row`, empty when
 // the phone does not hold it), the agent that asks, and whether the person kept it for later.

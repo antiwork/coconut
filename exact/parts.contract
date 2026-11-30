@@ -1,9 +1,9 @@
 // The parts of Coconut's screens: a face, a count, a row of the list of chats, the rows of a
 // search (the title of a group, a card, a page, a message and its words), the rows of a chat (a message, a photo, a card and
 // its options, a file, a page of the Library, a background process, a notice, the day and the New line), the
-// working line and a row of the queue. A part draws what it is given. An action is the caller's: a part takes one as a prop, already bound to
+// and the working line. A part draws what it is given. An action is the caller's: a part takes one as a prop, already bound to
 // its item (`choose=openChat(c.id)`), as ItemSections does in the list-detail pattern.
-use Card, ChatRow, Choice, Draft, FoundCard, FoundMessage, FoundPage, Message, Photo, Queued, Turn from "./shapes.contract"
+use Card, ChatRow, Choice, Draft, FoundCard, FoundMessage, FoundPage, Message, Photo, Turn from "./shapes.contract"
 use CoconutLoader from "./loader.contract"
 
 // The time of a turn to the second, without leading zeros: 9s, 4m 5s, 1h 2m 5s (ConversationActivity.elapsed).
@@ -191,15 +191,19 @@ component Bubble
   props
     m: Message
   view
+    // A message that a task still holds opens its menu (Edit, Delete) on a long press (`held-menu-<id>`); under the last
+    // one that a task held, Delivered or Read, as Messages.
     column gap=2 align-items=(m.mine ? "flex-end" : "flex-start") testId=`entry-${m.id}`
       if m.author != ""
         text m.author font="-exact-footnote" color="-exact-secondary-label" padding-left=12
       if m.sender != ""
         SenderLine(sender=m.sender, mine=m.mine)
-      column gap=4 padding="9px 14px" border-radius=20 max-width="75%" box-sizing="border-box" background-color=(m.mine ? ink() : "light-dark(#e9e9eb, #2c2c2e)") color=(m.mine ? onInk() : "-exact-label") accent-color=(m.mine ? onInk() : ink()) testId=`message-${m.id}`
+      column gap=4 padding="9px 14px" border-radius=20 max-width="75%" box-sizing="border-box" background-color=(m.mine ? ink() : "light-dark(#e9e9eb, #2c2c2e)") color=(m.mine ? onInk() : "-exact-label") accent-color=(m.mine ? onInk() : ink()) contextPopover=(m.held ? `held-menu-${m.id}` : "") testId=`message-${m.id}`
         if m.quote != ""
           Quote(author=m.quoteAuthor, words=m.quote)
         text m.body markup="markdown" overflow-wrap="break-word"
+      if m.receipt != ""
+        text m.receipt font="-exact-caption2" font-weight=600 color="-exact-secondary-label" padding-right=4 testId=`receipt-${m.id}`
 
 // One photo (PhotoTileRow.tile): a tile of 280 by 180 points alone, 236 by 180 beside others, with its caption under it.
 // A hairline keeps the edge of a white picture on the white page. A photo that loads shows the coconut that waits, still
@@ -448,29 +452,3 @@ component WorkingLine
           CoconutLoader(coconut=5, still=false, label="")
         text turn.phase font="-exact-subheadline" color="-exact-secondary-label" testId="working-phase"
         text `· ${elapsed(now - turn.startedAt)}` font="-exact-subheadline" font-variant-numeric="tabular-nums" color="-exact-secondary-label" testId="working-meta"
-
-// A message that waits for the next turn (MessageQueue's QueueItemRow): its place, its first line, its files, and what
-// happens to it now: Sending, Sending now, or the … button of its menu, `queue-menu-<id>`, which the screen writes and
-// which a long press on the row opens too. A row after the first has a line over it, from the text on.
-component QueueRow
-  props
-    q: Queued
-    first: bool
-  view
-    column
-      if not first
-        view height=1 margin-left=36 background-color=line() aria-hidden=true
-      row align-items="center" gap=8 min-height=44 padding="0px 12px" contextPopover=(q.canChange ? `queue-menu-${q.id}` : "") aria-label=`Waiting ${q.position}: ${q.preview}` testId=`queue-row-${q.position}`
-        text `${q.position}` font="-exact-caption1" font-weight=500 font-variant-numeric="tabular-nums" color="-exact-secondary-label" min-width="1rem" flex-shrink=0 text-align="end" aria-hidden=true
-        text q.preview font="-exact-subheadline" color=(q.state == "sending" ? "-exact-secondary-label" : "-exact-label") line-clamp=1 flex=1 min-width=0
-        if q.attachments > 0
-          row align-items="center" gap=2 flex-shrink=0 aria-label=(q.attachments == 1 ? "1 attachment" : `${q.attachments} attachments`)
-            image "symbol:sf/paperclip" width=12 height=12 color="-exact-secondary-label" aria-hidden=true
-            text `${q.attachments}` font="-exact-caption1" color="-exact-secondary-label" aria-hidden=true
-        if q.state == "sending"
-          text "Sending" font="-exact-caption1" color="-exact-tertiary-label" flex-shrink=0
-        else if q.state == "steering"
-          text "Sending now" font="-exact-caption1" color="-exact-secondary-label" flex-shrink=0
-        else if q.canChange or q.canSteer
-          button appearance="none" popovertarget=`queue-menu-${q.id}` aria-label=`Actions of waiting message ${q.position}` width=36 height=44 flex-shrink=0 display="flex" align-items="center" justify-content="center" testId=`queue-actions-${q.position}`
-            image "symbol:ellipsis" width=16 height=16 color="-exact-secondary-label"

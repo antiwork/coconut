@@ -16,7 +16,7 @@
 // negative: the fixture moves its server_time to the launch, as PreviewStateFixture.decode does), and a source adds the
 // launch (`zero`, the contract's `time.epochAtZero`). A state of the Mac is in milliseconds from its server_time, which
 // is its `zero`. So the screens hold times since 1970.
-import type { Answer, Database, Overlay, Result, Sources, Storage, StreamEvent, StreamSocket, Store } from './app.contract.d.ts';
+import type { Answer, Database, Result, Sources, Storage, StreamEvent, StreamSocket, Store } from './app.contract.d.ts';
 import { noPause, type Pause } from './crypto.ts';
 import {
   MAX_PAYLOAD, clientToken, connect, fromBase64Url, newBox, newKeys, openBox, pairingPsk, relayTicket, text, toBase64Url, utf8,
@@ -49,7 +49,6 @@ type Card = Message['card'][number];
 type Photo = Message['photos'][number];
 type Draft = Card['drafts'][number];
 type Turn = Chat['turn'];
-type Queued = Chat['queue'][number];
 type Live = Result<'sync'>;
 type Sock = Result<'socket'>;
 type Found = Result<'searchPhone'>;
@@ -161,10 +160,10 @@ interface Msg {
 // A turn that runs: `startedAt` is the start of its newest step (the Mac's `phase_started_at`), which the working line
 // and the row of the chat time.
 interface Run { startedAt: number; phase: string; detail: string }
-// A message that waits for the next turn of a chat (MessageQueue.QueueItem): the task that holds it, its words as the
-// Mac keeps them (ATTACHMENT_ONLY for files alone), the ids of its files on the Mac, and whether it went to the running
-// turn already (`steering`) or the running turn can take it now (`canSteer`).
-interface Held { id: string; task: string; text: string; files: string[]; state: 'queued' | 'steering'; canSteer: boolean }
+// A message that waits for the next turn of a chat: the task that holds it, its words as the Mac keeps them
+// (ATTACHMENT_ONLY for files alone), the ids of its files on the Mac, and whether it went to the running turn already
+// (`steering`), after which it no longer changes.
+interface Held { id: string; task: string; text: string; files: string[]; state: 'queued' | 'steering' }
 interface ChatState {
   id: string;
   kind: 'agent' | 'team' | 'direct';
@@ -186,11 +185,9 @@ interface ChatState {
   // An archived chat of the Mac. It shows in Idle with the others, but gives its project no place in the picker.
   archived?: boolean;
   muted?: boolean;
-  // The messages that wait for the next turn, oldest first. `holding` is a chat whose running turn holds a new message
-  // too, so a message on its way shows in the queue and not in the chat (AppStore.queueSending). `coconut` is the
-  // Coconut chat, which has one chat, so its queued messages cannot go to a new agent.
+  // The messages that a task of the chat holds for its next turn, oldest first: each shows as a bubble of the person
+  // with Delivered under it. `coconut` is the Coconut chat.
   queue: Held[];
-  holding: boolean;
   coconut: boolean;
 }
 interface Notice { id: string; type: string; text: string; at: number; author: string; seen: boolean; active: boolean }
@@ -447,7 +444,7 @@ const build = (): State => {
     chats.set(bot.id, {
       id: bot.id, kind: 'agent', project: bot.chat_of ?? bot.id, projectName: bot.name, title: bot.chat_of ? `${bot.name} · ${label}` : bot.name,
       label, letter, face: toneOf(agent, DEMO_MAIN), circle: false, messages, run: null, unread: bot.unread_count, readMark: read?.id ?? '', health: '',
-      queue: [], holding: false, coconut: false,
+      queue: [], coconut: false,
     });
     for (const d of fx.decisions) {
       if (d.bot_id === bot.id && d.status === 'pending') waits.push({ ref: d.id, chat: bot.id, at: rel(d.created_at), later: 0 });
@@ -458,7 +455,7 @@ const build = (): State => {
   projects.unshift({ id: DEMO_MAIN, name: 'Coconut', letter: 'C', face: MAIN_TONE });
   chats.set(DEMO_MAIN, {
     id: DEMO_MAIN, kind: 'agent', project: DEMO_MAIN, projectName: 'Coconut', title: 'Coconut', label: 'Coconut', letter: 'C', face: MAIN_TONE,
-    circle: false, run: null, unread: 0, readMark: '', health: '', queue: [], holding: false, coconut: true,
+    circle: false, run: null, unread: 0, readMark: '', health: '', queue: [], coconut: true,
     messages: [
       message('demo-main-1', 'text', true, -20 * HOUR, 'Water the plants tonight', { reads: true }),
       message('demo-main-2', 'text', false, -20 * HOUR + MINUTE, 'Added to your to-dos for tonight.'),
@@ -482,9 +479,14 @@ const build = (): State => {
   const support = chats.get(SUPPORT);
   if (support?.run) {
     support.queue = [
-      { id: 'demo-queued-1', task: SUPPORT_TASK, text: 'Add how much each seller was refunded.', files: [], state: 'queued', canSteer: true },
-      { id: 'demo-queued-2', task: SUPPORT_TASK, text: 'Use this list of sellers we already contacted.', files: ['contacted-sellers.csv'], state: 'queued', canSteer: false },
+      { id: 'demo-queued-1', task: SUPPORT_TASK, text: 'Add how much each seller was refunded.', files: [], state: 'queued' },
+      { id: 'demo-queued-2', task: SUPPORT_TASK, text: 'Use this list of sellers we already contacted.', files: [], state: 'queued' },
     ];
+    const last = newest(support);
+    for (const [i, h] of support.queue.entries()) {
+      everHeld.add(h.id);
+      support.messages.push(message(h.id, 'text', true, last + (i + 1) * MINUTE, h.text, { reads: true }));
+    }
   }
 
   // What AppStore.applyAttentionPreview does for the UI test of Home: a card that waits for 5 hours, an agent with a
@@ -505,7 +507,7 @@ const build = (): State => {
   }));
   chats.set(teamId, {
     id: teamId, kind: 'team', project: '', projectName: team.name, title: team.name, label: team.name, letter: team.name.slice(0, 1).toUpperCase(),
-    face: PERSON_TONE, circle: true, run: null, unread: 0, readMark: '', health: '', queue: [], holding: false,
+    face: PERSON_TONE, circle: true, run: null, unread: 0, readMark: '', health: '', queue: [],
     coconut: false,
     messages: [
       message(`${teamId}-last`, 'text', false, -team.last.minutes_ago * MINUTE, team.last.text, { author: team.last.name }),
@@ -516,7 +518,7 @@ const build = (): State => {
     const letter = direct.name.slice(0, 1).toUpperCase();
     chats.set(`direct-${direct.member}`, {
       id: `direct-${direct.member}`, kind: 'direct', project: '', projectName: direct.name, title: direct.name, label: direct.name, letter,
-      face: PERSON_TONE, circle: true, run: null, unread: direct.unread, readMark: '', health: '', queue: [], holding: false, coconut: false,
+      face: PERSON_TONE, circle: true, run: null, unread: direct.unread, readMark: '', health: '', queue: [], coconut: false,
       messages: [message(`direct-${direct.member}-1`, 'text', false, -direct.minutes_ago * MINUTE, direct.text, { author: direct.name })],
     });
   }
@@ -597,54 +599,20 @@ const zeroOf = (s: State, launch: number): number => s.zero ?? launch;
 // The time of a row made here, `at` milliseconds after the launch, in the times of a state.
 const localAt = (s: State, at: number): number => (s.zero === null ? at : launchAt + at - s.zero);
 // The rows of `outgoing` in the state that the screens read now, in place of the ones it showed before.
-// A message that the running turn will hold shows in the queue instead, until it fails.
 const showOutgoing = (chatId: string): void => {
   const s = ensure();
   const chat = s.chats.get(chatId);
   if (!chat || s.zero === null) return;
   const zero = s.zero;
-  const rows = (outgoing.get(chatId) ?? []).filter((send) => !chat.holding || send.failed).flatMap((send) => send.rows.map((m) => ({ ...m, at: m.at - zero })));
+  const rows = (outgoing.get(chatId) ?? []).flatMap((send) => send.rows.map((m) => ({ ...m, at: m.at - zero })));
   chat.messages = [...chat.messages.filter((m) => !m.id.startsWith('out-')), ...rows];
 };
 
-// MARK: The queue
+// MARK: Delivered and Read
 
-// The messages on their way that the running turn of a chat will hold (AppStore.queueSending): the sends that have not
-// failed, while the chat holds.
-const sendingOf = (chat: ChatState): Outgoing[] => (chat.holding ? (outgoing.get(chat.id) ?? []).filter((send) => !send.failed) : []);
-// One line of a queued message for its row (MessageQueue.preview): its first line with words, or the count of its files.
-const previewOf = (text: string, files: number): string => {
-  if (text === ATTACHMENT_ONLY || text.trim() === '') return files === 1 ? '1 attachment' : `${files} attachments`;
-  const line = text.split(/\r\n|\r|\n/).map((l) => l.trim()).find((l) => l !== '') ?? '';
-  return line.split(' ').filter((w) => w !== '').join(' ');
-};
-// The places of the rows of a queue, and which of them can move up or down: the ones that can change, among themselves.
-const numbered = (rows: Queued[]): Queued[] => {
-  const movable = rows.filter((q) => q.canChange).map((q) => q.id);
-  return rows.map((q, i) => ({
-    ...q, position: i + 1, canMoveUp: q.canChange && movable[0] !== q.id, canMoveDown: q.canChange && movable[movable.length - 1] !== q.id,
-  }));
-};
-// The ids after the row `id` moved by `offset` places among `ids` (MessageQueue.moved): -1 is up. A row at an end stays.
-const moved = (ids: string[], id: string, offset: number): string[] => {
-  const from = ids.indexOf(id);
-  const to = from + offset;
-  if (from < 0 || to < 0 || to >= ids.length) return ids;
-  const result = ids.filter((other) => other !== id);
-  result.splice(to, 0, id);
-  return result;
-};
-// The rows of the queue of a chat: the messages that its tasks hold, then the messages on their way (MessageQueue.items).
-const queueRows = (chat: ChatState): Queued[] => numbered([
-  ...chat.queue.map((h): Queued => ({
-    id: h.id, position: 0, preview: previewOf(h.text, h.files.length), text: h.text === ATTACHMENT_ONLY ? '' : h.text, attachments: h.files.length,
-    state: h.state, canChange: h.state === 'queued' && h.task !== '', canSteer: h.canSteer, canMoveUp: false, canMoveDown: false,
-  })),
-  ...sendingOf(chat).map((o): Queued => ({
-    id: o.id, position: 0, preview: previewOf(o.text, o.files), text: o.text === ATTACHMENT_ONLY ? '' : o.text, attachments: o.files,
-    state: 'sending', canChange: false, canSteer: false, canMoveUp: false, canMoveDown: false,
-  })),
-]);
+// The messages of the person that a task of the Mac held for its next turn at any time this launch: once one leaves the
+// task's list, or an agent row follows it, it is Read.
+const everHeld = new Set<string>();
 
 // The newest message that is no notice: the age and the place of the row of a chat.
 const newest = (chat: ChatState): number => chat.messages.reduce((t, m) => (m.kind === 'notice' ? t : Math.max(t, m.at)), -Infinity);
@@ -808,23 +776,8 @@ const dropped = new Set<string>();
 const chatOf = (task: LvTask): string => (task.source_bot_id ? task.bot_id : task.conversation_bot_id ?? task.bot_id);
 // The messages that the tasks of a chat hold for the next turn, in the order of the tasks and then of their delivery.
 const heldOf = (tasks: LvTask[], chatId: string): Held[] => tasks.flatMap((task) => (chatOf(task) !== chatId ? [] : (task.queued_messages ?? []).map((q): Held => ({
-  id: q.id, task: task.id, text: q.text, files: q.attachment_ids ?? [], state: q.state === 'steering' ? 'steering' : 'queued', canSteer: q.can_steer === true,
+  id: q.id, task: task.id, text: q.text, files: q.attachment_ids ?? [], state: q.state === 'steering' ? 'steering' : 'queued',
 }))));
-// The chats whose running turn holds a new message (AppStore.queueSending, the service's `_send`): the newest open task
-// of the chat works, and no card of the chat waits.
-const holdingChats = (snap: Snapshot): Set<string> => {
-  const newest = new Map<string, LvTask>();
-  for (const t of snap.tasks) {
-    if (!t.source_bot_id && !t.scheduled_at && chatOf(t) === t.bot_id && ['working', 'queued', 'waiting'].includes(t.status)) newest.set(t.bot_id, t);
-  }
-  const tasks = new Map(snap.tasks.map((t) => [t.id, t]));
-  const asking = new Set(snap.decisions.filter((d) => d.status === 'pending').map((d) => {
-    const task = d.task_id ? tasks.get(d.task_id) : undefined;
-    return task ? chatOf(task) : d.bot_id;
-  }));
-  return new Set([...newest.values()].filter((t) => t.status === 'working' && !asking.has(t.bot_id)).map((t) => t.bot_id));
-};
-
 // A model id as a name: claude-opus-5-5 is Claude Opus 5.5.
 const modelName = (id: string): string => id.split('-').reduce((name, part) => {
   if (/^\d+$/.test(part) && /\d$/.test(name)) return `${name}.${part}`;
@@ -998,28 +951,23 @@ const fromSnapshot = (snap: Snapshot): State => {
     const kept = new Set(snap.messages.map((m) => m.id));
     for (const id of dropped) if (!kept.has(id)) dropped.delete(id);
   }
-  const holding = holdingChats(snap);
   const mainId = bots.find((b) => b.coconut === true)?.id ?? '';
   const queues = snap.tasks.filter((t) => (t.queued_messages ?? []).length > 0);
   for (const bot of bots) {
     const project = projectOf.get(bot.profile) ?? bot;
     const letter = letterOf(bot.avatar || project.avatar, project.name);
     if (bot.project === true && !bot.archived) projects.push({ id: bot.id, name: bot.name, letter, face: toneOf(bot.id, mainId) });
-    // The messages that wait for the next turn leave the chat for its queue with the rows of their files, and the ones
-    // that the person removed go at once (MessageQueue.transcript).
+    // The messages that wait for the next turn stay in the chat as bubbles (Delivered), and the ones that the person
+    // deleted go at once.
     const queue = heldOf(queues, bot.id);
-    const held = new Set(queue.map((h) => h.id));
-    const files = new Set(queue.flatMap((h) => h.files));
-    const own = (byBot.get(bot.id) ?? []).filter((m) => !held.has(m.id) && !dropped.has(m.id)
-      && !(m.role === 'user' && m.kind === 'artifact' && m.artifact_id !== null && files.has(m.artifact_id)));
+    for (const h of queue) everHeld.add(h.id);
+    const own = (byBot.get(bot.id) ?? []).filter((m) => !dropped.has(m.id));
     const messages = visible(own.sort(bySent), artifacts).map((m) => rowOfMessage(m, rel(m.created_at), artifacts, names));
-    // What this phone sends to the chat and the Mac does not show yet. While the running turn holds a new message, a send
-    // shows in the queue until it fails.
+    // What this phone sends to the chat and the Mac does not show yet.
     const sends = (outgoing.get(bot.id) ?? []).filter((send) => !shows(snap, bot.id, send) && !(send.went && ++send.states > 2));
     if (sends.length > 0) outgoing.set(bot.id, sends);
     else outgoing.delete(bot.id);
-    const holds = holding.has(bot.id);
-    for (const send of sends) if (!holds || send.failed) for (const row of send.rows) messages.push({ ...row, at: row.at - server });
+    for (const send of sends) for (const row of send.rows) messages.push({ ...row, at: row.at - server });
     // A chat that nobody wrote in shows nowhere (AgentChats.isBlank), but a project and a starred chat always show.
     if (messages.length === 0 && queue.length === 0 && bot.unread_count === 0 && bot.status === 'idle' && !bot.pinned && bot.project !== true) continue;
     // A further chat of a project has a title of its own, which the list names after the project (Bot.listName).
@@ -1027,7 +975,7 @@ const fromSnapshot = (snap: Snapshot): State => {
     chats.set(bot.id, {
       id: bot.id, kind: 'agent', project: project.id, projectName: project.name, title: bot.chat_of ? `${bot.name} · ${label}` : bot.name, label,
       letter, face: toneOf(project.id, mainId), circle: false, messages, run: null, unread: bot.unread_count, readMark: bot.last_read_message_id ?? '',
-      health: '', archived: bot.archived, muted: bot.notifications === false, queue, holding: holds, coconut: bot.coconut === true,
+      health: '', archived: bot.archived, muted: bot.notifications === false, queue, coconut: bot.coconut === true,
     });
   }
   for (const d of snap.decisions) {
@@ -1267,18 +1215,8 @@ const queuedIn = (chatId: string, id: string): { chat: ChatState | undefined; he
   const chat = ensure().chats.get(chatId);
   return { chat, held: chat?.queue.find((h) => h.id === id) };
 };
-// A message that the person can edit, move or remove: one that no turn has yet.
-const changes = (h: { state: string; task?: string; canChange?: boolean }): boolean => h.canChange ?? (h.state === 'queued' && h.task !== '');
-// The rows with the ones that can change in the order of `ids`: each takes the next place of one that can change, and
-// one that `ids` does not name keeps its place.
-const reordered = <T extends { id: string }>(rows: T[], ids: string[], can: (row: T) => boolean): T[] => {
-  const byId = new Map(rows.filter(can).map((r) => [r.id, r]));
-  const queue = ids.flatMap((id) => byId.get(id) ?? []);
-  const named = new Set(queue.map((r) => r.id));
-  let i = 0;
-  return rows.map((r) => (can(r) && named.has(r.id) ? queue[i++] : r));
-};
-
+// A message that the person can edit or delete: one that no turn has yet.
+const changes = (h: Held): boolean => h.state === 'queued' && h.task !== '';
 // A change of the queue of a task on the Mac (message_queue.py), which answers with the task: the chat shows its queue
 // at once, before the next state of the Mac brings it. The Mac's state changes in place, as a new one would drop the
 // page of updates on its way (`sync`), and the chat's other rows stay as they are until that page. A change that the
@@ -1567,14 +1505,13 @@ const saveCache = async (storage: Storage, route: string, snap: Snapshot): Promi
 const status = (key = ''): Live => ({ version, pairs, error: lastError, quick: key !== '' && polled === key });
 
 const none: Project = { id: '', name: '', letter: '', face: 0 };
-const idle: Turn = { running: false, startedAt: 0, phase: '', writing: false, detail: '', model: '', queued: 0 };
+const idle: Turn = { running: false, startedAt: 0, phase: '', writing: false, detail: '', model: '' };
 const emptyChat: Chat = {
   id: '', kind: 'agent', title: '', project: '', letter: '', face: 0, circle: false, messages: [], turn: idle, toolbar: false, live: false, missing: 0, muted: false,
-  queue: [], newAgent: false,
 };
 const rowDefaults: Message = {
   id: '', kind: 'text', mine: false, author: '', at: 0, title: '', body: '', detail: '', failed: false, startsDay: false, stamped: false, follows: false, newLine: false, sender: '',
-  quote: '', quoteAuthor: '', photos: [], card: [],
+  quote: '', quoteAuthor: '', photos: [], card: [], receipt: '', held: false,
 };
 
 const failed = (error: unknown): string => (error instanceof Error ? error.message : String(error));
@@ -2551,6 +2488,9 @@ const sources: Sources = {
     // The day of a time in the zone of the person: a row of a new day shows the day above it (DaySeparatorRow).
     const dayOf = (ms: number): number => Math.floor((ms + offset * MINUTE) / DAY);
     const mark = newLines.get(chat.id) ?? '';
+    // The messages that a task holds for its next turn, and the ones of them that the person can still edit or delete.
+    const held = new Set(chat.queue.map((h) => h.id));
+    const editable = new Set(chat.queue.filter(changes).map((h) => h.id));
     const lines: Message[] = [];
     let missing = 0;
     let lastDay = Number.NaN;
@@ -2575,6 +2515,7 @@ const sources: Sources = {
         lines.push({
           id: m.id, kind: m.kind, mine: m.mine, author: m.author, at: time, title: m.title, body: m.body, detail: m.detail, failed: m.failed,
           startsDay: day !== lastDay, stamped, follows, newLine: read && !m.mine, sender: m.sender, quote: m.quote, quoteAuthor: m.quoteAuthor, photos, card,
+          receipt: '', held: editable.has(m.id),
         });
         // The person's own rows never take the line, and the person's words read the chat: no later row takes it.
         if (!m.mine || m.reads) read = false;
@@ -2585,16 +2526,21 @@ const sources: Sources = {
       lastDay = day;
       previous = m;
     }
-    // The working line is the last row of a chat whose agent works, with the model the chat runs with and the messages
-    // that wait for its next turn.
+    // Under the last message of the person that a task held, as Messages: Delivered while the task still holds it and
+    // no agent row came after it, else Read.
+    const lastMine = lines.map((l) => l.mine && l.kind === 'text').lastIndexOf(true);
+    if (lastMine >= 0 && everHeld.has(lines[lastMine].id)) {
+      const answered = lines.slice(lastMine + 1).some((l) => !l.mine);
+      lines[lastMine] = { ...lines[lastMine], receipt: held.has(lines[lastMine].id) && !answered ? 'Delivered' : 'Read' };
+    }
+    // The working line is the last row of a chat whose agent works.
     if (chat.run) lines.push({ ...rowDefaults, id: 'working', kind: 'status' });
-    const queue = queueRows(chat);
     const turn: Turn = chat.run
-      ? { running: true, startedAt: at + chat.run.startedAt, phase: chat.run.phase, writing: chat.run.phase === PHASES.writing, detail: chat.run.detail, model: modelOfChat(chat.id), queued: queue.length }
-      : { ...idle, queued: queue.length };
+      ? { running: true, startedAt: at + chat.run.startedAt, phase: chat.run.phase, writing: chat.run.phase === PHASES.writing, detail: chat.run.detail, model: modelOfChat(chat.id) }
+      : idle;
     return {
       id: chat.id, kind: chat.kind, title: chat.label, project: chat.projectName, letter: chat.letter, face: chat.face, circle: chat.circle,
-      messages: lines, turn, toolbar: agent, live, missing, muted: chat.muted === true, queue, newAgent: agent && !chat.coconut,
+      messages: lines, turn, toolbar: agent, live, missing, muted: chat.muted === true,
     };
   },
 
@@ -2685,7 +2631,7 @@ const sources: Sources = {
     s.chats.set(id, {
       id, kind: 'agent', project: project.id, projectName: project.name, title: `${project.name} · ${title}`, label: title,
       letter: project.letter, face: project.face, circle: false, messages: [message(`${id}-1`, 'text', true, firstAt, words)],
-      run: { startedAt: firstAt, phase: PHASES.thinking, detail: '' }, unread: 0, readMark: '', health: '', queue: [], holding: false, coconut: false,
+      run: { startedAt: firstAt, phase: PHASES.thinking, detail: '' }, unread: 0, readMark: '', health: '', queue: [], coconut: false,
     });
     return { id };
   },
@@ -2706,10 +2652,13 @@ const sources: Sources = {
     if (!useLive) {
       s.counter += 1;
       unsent.set(chatId, { words, files, photos, at, send: null });
-      // A message to an agent that works waits for its next turn (MessageQueue).
-      if (chat.run) {
+      // A message to an agent that works waits for its next turn, as a bubble with Delivered under it.
+      if (chat.run && words !== '') {
+        const id = `${chat.id}-q${s.counter}`;
         const task = chat.queue[0]?.task ?? `demo-task-${chat.id}`;
-        chat.queue = [...chat.queue, { id: `${chat.id}-q${s.counter}`, task, text: words || ATTACHMENT_ONLY, files: files.map((f) => f.name), state: 'queued', canSteer: false }];
+        chat.queue = [...chat.queue, { id, task, text: words, files: [], state: 'queued' }];
+        everHeld.add(id);
+        chat.messages = [...chat.messages, message(id, 'text', true, at, words, { reads: true })];
         return { id: chatId };
       }
       const names = others.map((f) => f.name).join(', ');
@@ -2791,8 +2740,8 @@ const sources: Sources = {
     return { ok: true };
   },
 
-  // The queue of a chat (MessageQueue): each change shows at once (`overlay`), the Mac then makes it, and a change that
-  // the Mac refuses goes back. The demo makes each one here.
+  // Edit and Delete of a message that a task holds for its next turn (the long press on its bubble), with the routes of
+  // the queue of the Mac (message_queue.py). The demo makes each one here.
   editQueued: async ([chatId, id, text]) => {
     const words = text.trim();
     const { chat, held } = queuedIn(chatId, id);
@@ -2800,6 +2749,7 @@ const sources: Sources = {
     if (words === held.text) return { ok: true };
     if (!useLive) {
       chat.queue = chat.queue.map((h) => (h.id === id ? { ...h, text: words } : h));
+      chat.messages = chat.messages.map((m) => (m.id === id ? { ...m, body: words } : m));
       return { ok: true };
     }
     return { ok: await changeQueue(chatId, held.task, 'PATCH', id, { text: words }) };
@@ -2810,71 +2760,10 @@ const sources: Sources = {
     if (!chat || !held || !changes(held)) return { ok: false };
     if (!useLive) {
       chat.queue = chat.queue.filter((h) => h.id !== id);
+      chat.messages = chat.messages.filter((m) => m.id !== id);
       return { ok: true };
     }
     return { ok: await dropQueued(chatId, held) };
-  },
-
-  // A move up or down among the messages that can change, from the order that the person saw (`seen`): the Mac orders
-  // every message that the task holds.
-  moveQueued: async ([chatId, id, offset, seen]) => {
-    const { chat, held } = queuedIn(chatId, id);
-    if (!chat || !held || !changes(held)) return { ok: false };
-    const next = reordered(chat.queue, moved(seen, id, offset), changes);
-    if (!useLive) {
-      chat.queue = next;
-      return { ok: true };
-    }
-    return { ok: await changeQueue(chatId, held.task, 'POST', 'order', { message_ids: next.filter((h) => h.task === held.task).map((h) => h.id) }) };
-  },
-
-  // Send now: the running turn takes the message at once, where the Mac can do that (`can_steer`). The demo's turn takes
-  // it as the Swift app's demo does: the row says Steering.
-  steerQueued: async ([chatId, id]) => {
-    const { chat, held } = queuedIn(chatId, id);
-    if (!chat || !held || !held.canSteer) return { ok: false };
-    if (!useLive) {
-      chat.queue = chat.queue.map((h) => (h.id === id ? { ...h, state: 'steering', canSteer: false } : h));
-      return { ok: true };
-    }
-    return { ok: await changeQueue(chatId, held.task, 'POST', `${id}/steer`, {}) };
-  },
-
-  // Send to a new agent: the message, with its files, starts a new chat of the same project and leaves the queue once
-  // the new chat has it (AppStore.sendQueuedToNewAgent). Nothing opens the new chat: it shows at the top of Chats.
-  sendQueuedToNewAgent: async ([chatId, id, at]) => {
-    const s = ensure();
-    const { chat, held } = queuedIn(chatId, id);
-    if (!chat || !held || !changes(held) || chat.kind !== 'agent' || chat.coconut) return { ok: false };
-    if (!useLive) {
-      const project = s.projects.find((p) => p.id === chat.project);
-      if (!project) return { ok: false };
-      s.counter += 1;
-      const made = `chat-${s.counter}`;
-      const words = held.text === ATTACHMENT_ONLY ? '' : held.text;
-      const names = held.files.join(', ');
-      const body = [words, names === '' ? '' : '`' + names + '`'].filter((part) => part !== '').join('\n\n');
-      const first = words === '' ? previewOf(held.text, held.files.length) : words;
-      const title = first.length > 48 ? `${first.slice(0, 47).trimEnd()}…` : first;
-      const firstAt = localAt(s, at);
-      s.chats.set(made, {
-        id: made, kind: 'agent', project: project.id, projectName: project.name, title: `${project.name} · ${title}`, label: title,
-        letter: project.letter, face: project.face, circle: false, messages: [message(`${made}-1`, 'text', true, firstAt, body, { reads: true })],
-        run: { startedAt: firstAt, phase: PHASES.thinking, detail: '' }, unread: 0, readMark: '', health: '', queue: [], holding: false, coconut: false,
-      });
-      chat.queue = chat.queue.filter((h) => h.id !== id);
-      return { ok: true };
-    }
-    try {
-      const made = (await write('POST', `/v1/bots/${chat.project}/chats`, { todo: false })) as { id?: string };
-      if (!made.id) return { ok: false };
-      await write('POST', `/v1/bots/${made.id}/messages`, { text: held.text, mode: 'auto', attachment_ids: held.files, recipient_bot_ids: [] });
-    } catch {
-      return { ok: false };
-    }
-    // The new chat has the message, so it goes from this queue even when the Mac refuses that: then a turn took it.
-    await dropQueued(chatId, held);
-    return { ok: true };
   },
 
   // A choice on a card shows at once, with Undo, and `answerCard` sends it after the wait (AnswerUndoRow): the person
@@ -3166,49 +3055,4 @@ const sources: Sources = {
     return choose(catalog, chatId, { model: catalog.default.model, provider: catalog.default.provider, reasoning_effort: effort });
   },
 };
-// MARK: The overlay
-
-// A change of a queue shows in the open chat at once (MessageQueue), before the Mac makes it: the overlay makes each
-// change that is still on its way, or that landed after the chat was asked, on the chat's queue. A change that the
-// source refused (`ok` false) does not show, and a move names the order that the person saw, so it shows the same
-// however often it is made. Nothing here changes the answer.
-export const overlay: Overlay = (source, args, answer, writes) => {
-  if (source !== 'loadChat') return undefined;
-  const chat = answer as unknown as Chat;
-  const open = (args as unknown as unknown[])[1];
-  let rows = chat.queue;
-  let shown = false;
-  const change = (id: string, made: (q: Queued) => Queued | null) => {
-    if (!rows.some((q) => q.id === id)) return;
-    rows = rows.flatMap((q) => (q.id !== id ? [q] : made(q) ?? []));
-    shown = true;
-  };
-  for (const w of writes) {
-    if (w.answered || (w.reply as { ok?: boolean } | undefined)?.ok === false) continue;
-    if (w.source === 'editQueued') {
-      const [chatId, id, text] = w.args;
-      const words = text.trim();
-      if (chatId === open && words !== '') change(id, (q) => (q.canChange ? { ...q, text: words, preview: previewOf(words, q.attachments) } : q));
-    } else if (w.source === 'removeQueued') {
-      const [chatId, id] = w.args;
-      if (chatId === open) change(id, (q) => (q.canChange ? null : q));
-    } else if (w.source === 'moveQueued') {
-      const [chatId, id, offset, seen] = w.args;
-      if (chatId === open && rows.some((q) => q.id === id)) {
-        rows = reordered(rows, moved(seen, id, offset), (q) => q.canChange);
-        shown = true;
-      }
-    } else if (w.source === 'steerQueued') {
-      const [chatId, id] = w.args;
-      if (chatId === open) change(id, (q) => (q.canSteer ? { ...q, state: 'steering', canSteer: false, canChange: false } : q));
-    } else if (w.source === 'sendQueuedToNewAgent') {
-      const [chatId, id] = w.args;
-      if (chatId === open) change(id, (q) => (q.canChange ? { ...q, state: 'sending', canSteer: false, canChange: false } : q));
-    }
-  }
-  if (!shown) return undefined;
-  const queue = numbered(rows);
-  return { ...chat, queue, turn: { ...chat.turn, queued: queue.length } } as never;
-};
-
 export const answer: Answer = (source, args, store, storage, native) => sources[source](args, store, storage, native);
