@@ -8,9 +8,9 @@
 // through the relay, and a round is one connection: `prepare` gets a socket ticket, `sock` is the socket, `deliver`
 // lets the answers that wait for it go on, and `live` is the handshake and the sync.
 // Before a pairing the app shows a pairing code; "Look around with demo data" answers from the preview fixture of the
-// Swift app (ios/Coconut/Fixtures). app.forma has the palette of Theme.swift. The rows write its values out, because
-// the SDK snapshot that Exact Build compiles with (2026-11-14) refuses a token name as a colour; name the tokens again
-// once its catalog is newer.
+// Swift app (ios/Coconut/Fixtures). The colours are the iOS system palette: the platform's roles (`-exact-background`,
+// `-exact-system-blue`, …) wherever a role exists, and the values of app.forma written out where none does, because
+// the SDK snapshot that Exact Build compiles with (2026-11-14) refuses a token name as a colour.
 // Colours, fonts, sizes and the safe area are the platform's unless a row says otherwise.
 use Ack, Chat, DeliveryState, Draft, Edited, Found, FoundPages, Home, Live, MacFound, Made, Media, PageAsk, PageFile, PageList, PairCode, PairState, Photo, Saved, Sock, Suggestion, Time, Viewport from "./shapes.contract"
 use ArtifactCard, AttentionRow, Bubble, CardView, ChatRowView, ChoiceButton, DayPill, DocumentCard, DraftBox, DraftButton, DraftEdit, Face, NewLine, NoticeCard, PhotoTile, ProcessRow, RowTime, SearchCardRow, SearchHeader, SearchMessageRow, SearchPageRow, SenderLine, QueueRow, WorkingLine from "./parts.contract"
@@ -443,25 +443,25 @@ component Coconut
     photos = photos.filter(p => p != path)
 
   view
-    main navigationKey=`${top(nav).id}` navigationBack="back" interactive-widget="resizes-content" testId="app" width="100%" height="100%" accent-color="light-dark(#7a4e2d, #d4a574)"
+    main navigationKey=`${top(nav).id}` navigationBack="back" interactive-widget="resizes-content" testId="app" width="100%" height="100%"
       if mode == "pair"
-        column position="absolute" inset=0 display="flex" flex-direction="column" justify-content="center" gap=20 padding="24px 28px" background-color="light-dark(#ffffff, #111111)" testId="pair"
+        column position="absolute" inset=0 display="flex" flex-direction="column" justify-content="center" gap=20 padding="24px 28px" background-color="-exact-background" testId="pair"
           text "Pair with your Mac" role="heading" aria-level=1 font="-exact-title2" font-weight=700
           text "Send this to Coconut on your Mac." font="-exact-body" color="-exact-secondary-label"
           if pairText != ""
-            button appearance="none" press=copyCode aria-label=`Copy ${pairText}` display="flex" flex-direction="row" align-items="center" gap=10 padding="14px 16px" border-radius=14 background-color="light-dark(#f4f4f4, #212121)" testId="pair-code"
+            button appearance="none" press=copyCode aria-label=`Copy ${pairText}` display="flex" flex-direction="row" align-items="center" gap=10 padding="14px 16px" border-radius=14 background-color="-exact-secondary-background" testId="pair-code"
               text pairText font="-exact-body" font-weight=600 flex=1 min-width=0 testId="pair-text"
-              image "symbol:copy" width=18 height=18 color="light-dark(#7a4e2d, #d4a574)" aria-hidden=true
+              image "symbol:copy" width=18 height=18 color="-exact-system-blue" aria-hidden=true
           text pairStatus font="-exact-footnote" color="-exact-secondary-label" testId="pair-status"
           if pairFailed
             button press=newCode buttonStyle="bordered-prominent" testId="pair-new"
               text "New code"
           button appearance="none" press=useDemo padding="8px 0px" testId="pair-demo"
-            text "Look around with demo data" font="-exact-subheadline" color="light-dark(#7a4e2d, #d4a574)"
+            text "Look around with demo data" font="-exact-subheadline" color="-exact-system-blue"
       else
         for e in stack(nav) key=e.id
           if e.name == "home"
-            column navigationKey=`${e.id}` navigationScroll="home-scroll" position="absolute" inset=0 display="flex" flex-direction="column" background-color="light-dark(#ffffff, #111111)"
+            column navigationKey=`${e.id}` navigationScroll="home-scroll" position="absolute" inset=0 display="flex" flex-direction="column" background-color="-exact-background"
               // The list is titled Agents, as the Agents tab of the Swift app is. Pages, a bar button beside the title,
               // opens the Library without a search. Under the title, the search field (iOS: UIKit's search controller)
               // finds as the person types.
@@ -503,8 +503,8 @@ component Coconut
                       column gap=8 padding="4px 16px 12px" testId="attention-card"
                         row align-items="center" gap=8 testId="attention-header"
                           text "Needs attention" font="-exact-subheadline" font-weight=600 color="-exact-system-red"
-                          text `${attentionTotal}` font="-exact-caption1" font-weight=600 font-variant-numeric="tabular-nums" color="#ffffff" background-color="-exact-system-red" border-radius=9 min-width=18 height=18 padding="0px 6px" text-align="center" line-height="18px" box-sizing="border-box" testId="attention-count"
-                        column border-radius=12 background-color="light-dark(rgb(255 56 60 / 0.08), rgb(255 66 69 / 0.08))" border-width=1 border-style="solid" border-color="light-dark(rgb(255 56 60 / 0.22), rgb(255 66 69 / 0.22))" overflow="hidden"
+                          text `${attentionTotal}` font="-exact-caption1" font-weight=600 font-variant-numeric="tabular-nums" color="light-dark(#ffffff, #ffffff)" background-color="-exact-system-red" border-radius=9 min-width=18 height=18 padding="0px 6px" text-align="center" line-height="18px" box-sizing="border-box" testId="attention-count"
+                        column border-radius=12 background-color="light-dark(rgb(255 59 48 / 0.08), rgb(255 69 58 / 0.12))" border-width=1 border-style="solid" border-color="light-dark(rgb(255 59 48 / 0.22), rgb(255 69 58 / 0.3))" overflow="hidden"
                           for a, i in home.attention key=a.id
                             AttentionRow(item=a, first=(i == 0), choose=openChat(a.chat))
                     // One list, with no tabs: the person found that nobody taps them (2026-11-24). The unread chats come
@@ -512,7 +512,7 @@ component Coconut
                     for c in home.chats key=c.id
                       ChatRowView(chat=c, now=now, offset=time.utcOffset, choose=openChat(c.id))
               column flex-shrink=0 padding="6px 12px 8px" display=(hideBar ? "none" : "flex") testId="home-bar"
-                column border-radius=24 background-color="light-dark(#f4f4f4, #212121)" testId="home-box"
+                column border-radius=24 background-color="-exact-secondary-background" testId="home-box"
                   textarea id="home-input" value=draft input=editDraft rows=1 field-sizing="content" max-height=140 placeholder=`Message ${home.target.name}` aria-label="Message" border="none" background-color="transparent" min-width=0 padding="12px 16px 4px" testId="home-input"
                   row align-items="center" gap=4 height=44 padding="0px 6px 6px 6px"
                     button appearance="none" popovertarget="project-menu" retainFocus=true aria-label=`Project, ${home.target.name}` display="flex" flex-direction="row" align-items="center" gap=6 padding="4px 8px" min-width=0 testId="project-picker"
@@ -520,10 +520,10 @@ component Coconut
                       text home.target.name font="-exact-subheadline" font-weight=600 color="-exact-secondary-label" line-clamp=1 testId="project-name"
                       image "symbol:chooser" font="-exact-caption2" color="-exact-secondary-label" aria-hidden=true
                     view flex=1
-                    button appearance="none" press=sendHome disabled=(not hasText or pending(started)) retainFocus=true aria-label="Send" width=32 height=32 border-radius=16 background-color="light-dark(#7a4e2d, #d4a574)" opacity=(hasText ? 1 : 0.35) display="flex" align-items="center" justify-content="center" testId="home-send"
-                      image "symbol:send" width=16 height=16 color="-exact-background"
+                    button appearance="none" press=sendHome disabled=(not hasText or pending(started)) retainFocus=true aria-label="Send" width=32 height=32 border-radius=16 background-color=(hasText ? "-exact-system-blue" : "-exact-system-gray") opacity=(hasText ? 1 : 0.5) display="flex" align-items="center" justify-content="center" testId="home-send"
+                      image "symbol:send" width=16 height=16 color="light-dark(#ffffff, #ffffff)"
           if e.name == "chat"
-            column navigationKey=`${e.id}` navigationScroll="transcript" position="absolute" inset=0 display="flex" flex-direction="column" background-color="light-dark(#ffffff, #111111)"
+            column navigationKey=`${e.id}` navigationScroll="transcript" position="absolute" inset=0 display="flex" flex-direction="column" background-color="-exact-background"
               header display="flex" align-items="center" padding="8px 16px"
                 text chat.title role="heading" aria-level=2 line-clamp=1 flex=1 testId="chat-title"
               list id="transcript" appearance="none" virtualized=true scroll-start="end" scrollFollowEnd=true keyboardDismissMode="interactive" flex=1 min-height=0 testId="transcript"
@@ -604,7 +604,7 @@ component Coconut
                 // row opens its menu (`queue-menu-<id>`) from its … button or a long press, and Edit puts the words of
                 // its message in place of the row. Past five rows the queue scrolls.
                 if chat.queue.length > 0
-                  column margin-bottom=8 border-radius=16 background-color="light-dark(#f4f4f4, #212121)" overflow="hidden" padding-bottom=4 testId="message-queue"
+                  column margin-bottom=8 border-radius=16 background-color="-exact-secondary-background" overflow="hidden" padding-bottom=4 testId="message-queue"
                     row align-items="center" gap=4 padding="8px 12px 4px" testId="queue-count"
                       image "symbol:sf/text.line.first.and.arrowtriangle.forward" width=12 height=12 color="-exact-secondary-label" aria-hidden=true
                       text `${chat.queue.length} queued` font="-exact-caption1" font-weight=500 color="-exact-secondary-label"
@@ -614,29 +614,29 @@ component Coconut
                         if editingQueued == q.id
                           column testId="queue-editor"
                             if q.position > 1
-                              view height=1 margin-left=36 background-color="light-dark(rgb(60 60 67 / 0.18), rgb(84 84 88 / 0.6))" aria-hidden=true
+                              view height=1 margin-left=36 background-color="-exact-separator" aria-hidden=true
                             row align-items="center" gap=8 min-height=44 padding="6px 12px"
                               text `${q.position}` font="-exact-caption1" font-weight=500 font-variant-numeric="tabular-nums" color="-exact-secondary-label" min-width="1rem" flex-shrink=0 text-align="end" aria-hidden=true
-                              textarea value=queueDraft input=typeRow autofocus=true rows=1 field-sizing="content" max-height=88 aria-label="Message" font="-exact-subheadline" border="none" border-radius=10 background-color="light-dark(#ffffff, #111111)" padding="6px 10px" flex=1 min-width=0 testId="queue-edit-field"
+                              textarea value=queueDraft input=typeRow autofocus=true rows=1 field-sizing="content" max-height=88 aria-label="Message" font="-exact-subheadline" border="none" border-radius=10 background-color="-exact-tertiary-background" padding="6px 10px" flex=1 min-width=0 testId="queue-edit-field"
                               button press=cancelRow appearance="none" min-height=44 flex-shrink=0 testId="queue-edit-cancel"
                                 text "Cancel" font="-exact-subheadline" color="-exact-secondary-label"
                               button press=saveRow(q.id, q.text) disabled=(queueDraft.trim() == "") appearance="none" min-height=44 flex-shrink=0 opacity=(queueDraft.trim() == "" ? 0.4 : 1) testId="queue-edit-save"
-                                text "Save" font="-exact-subheadline" font-weight=600 color="light-dark(#7a4e2d, #d4a574)"
+                                text "Save" font="-exact-subheadline" font-weight=600 color="-exact-system-blue"
                         else
                           QueueRow(q=q, first=(q.position == 1))
                 // The slash menu (ComposerSlashMenu) over the box: a row for each command, model or effort, and a mark on
                 // the one that every chat runs with. It shows only while the draft starts with a slash, so a chosen model
                 // or effort, which empties the box, closes it.
                 if slashing and slash.length > 0
-                  column role="menu" aria-label="Commands" margin-bottom=8 border-radius=16 background-color="light-dark(#f4f4f4, #212121)" overflow="hidden" testId="slash-menu"
+                  column role="menu" aria-label="Commands" margin-bottom=8 border-radius=16 background-color="-exact-secondary-background" overflow="hidden" testId="slash-menu"
                     for s in slash key=s.id
                       button role="menuitem" appearance="none" press=pickSlash(s.kind, s.value) retainFocus=true display="flex" flex-direction="row" align-items="center" gap=10 padding="0px 14px" min-height=44 text-align="start" width="100%" box-sizing="border-box" testId=`slash-${s.id}`
                         image s.symbol width=20 height=20 color="-exact-secondary-label" aria-hidden=true
                         text s.title font="-exact-subheadline" font-weight=500 flex-shrink=0
                         text s.detail font="-exact-subheadline" color="-exact-secondary-label" line-clamp=1 flex=1 min-width=0
                         if s.chosen
-                          image "symbol:checkmark" width=14 height=14 color="light-dark(#7a4e2d, #d4a574)" aria-label="Chosen"
-                column position="relative" border-radius=24 background-color="light-dark(#f4f4f4, #212121)" testId="composer-box"
+                          image "symbol:checkmark" width=14 height=14 color="-exact-system-blue" aria-label="Chosen"
+                column position="relative" border-radius=24 background-color="-exact-secondary-background" testId="composer-box"
                   if attached.length > 0
                     row flex-wrap="wrap" gap=6 padding="10px 12px 0px 12px" testId="attachments"
                       for n in attached key=n.path
@@ -655,13 +655,14 @@ component Coconut
                   // filled button when there is none; Send when there is a draft.
                   row position="absolute" right=6 bottom=6 gap=4 align-items="center"
                     if chat.turn.running
-                      button appearance="none" press=stopChat retainFocus=true aria-label="Stop" width=32 height=32 border-radius=16 background-color=(canSend ? "transparent" : "light-dark(#7a4e2d, #d4a574)") display="flex" align-items="center" justify-content="center" testId="composer-stop"
-                        image "symbol:stop-fill" width=14 height=14 color=(canSend ? "-exact-secondary-label" : "-exact-background")
+                      button appearance="none" press=stopChat retainFocus=true aria-label="Stop" width=32 height=32 border-radius=16 background-color=(canSend ? "transparent" : "-exact-system-blue") display="flex" align-items="center" justify-content="center" testId="composer-stop"
+                        image "symbol:stop-fill" width=14 height=14 color=(canSend ? "-exact-secondary-label" : "light-dark(#ffffff, #ffffff)")
                     if canSend
-                      button appearance="none" press=sendChat disabled=sending retainFocus=true aria-label="Send" width=32 height=32 border-radius=16 background-color="light-dark(#7a4e2d, #d4a574)" display="flex" align-items="center" justify-content="center" testId="composer-send"
-                        image "symbol:send" width=16 height=16 color="-exact-background"
+                      button appearance="none" press=sendChat disabled=sending retainFocus=true aria-label="Send" width=32 height=32 border-radius=16 background-color="-exact-system-blue" display="flex" align-items="center" justify-content="center" testId="composer-send"
+                        image "symbol:send" width=16 height=16 color="light-dark(#ffffff, #ffffff)"
           // A page of the Library (DocumentPage): Back, and the page in a web view, which shows its own title and date and
-          // draws no menu or bar of its own. Its scripts run in a sandbox with no network (page_index.py).
+          // draws no menu or bar of its own. Its scripts run in a sandbox with no network (page_index.py). Under the page
+          // the screen takes the ground of the Mac's page.css (#111111 in the dark), so no seam shows above it.
           if e.name == "page"
             column navigationKey=`${e.id}` position="absolute" inset=0 display="flex" flex-direction="column" background-color="light-dark(#ffffff, #111111)" testId="page"
               if not pageReady
@@ -685,7 +686,7 @@ component Coconut
                   text "Cancel"
           // Pages (LibraryView): every page of the Library, the pinned ones first, then the newest. A row opens its page.
           if e.name == "pages"
-            column navigationKey=`${e.id}` navigationScroll="pages-list" position="absolute" inset=0 display="flex" flex-direction="column" background-color="light-dark(#ffffff, #111111)" testId="pages"
+            column navigationKey=`${e.id}` navigationScroll="pages-list" position="absolute" inset=0 display="flex" flex-direction="column" background-color="-exact-background" testId="pages"
               header display="flex" align-items="center" padding="8px 16px"
                 text "Pages" role="heading" aria-level=2 flex=1 testId="pages-title"
               if (pending(library) and libraryFailed) or (not libraryFailed and (not library.loaded or library.pairs != pairsRead))
@@ -750,7 +751,7 @@ component Coconut
                 if editError != ""
                   section
                     row
-                      text editError color="light-dark(#b84524, #fc855c)" testId="draft-error"
+                      text editError color="light-dark(#d70015, #ff453a)" testId="draft-error"
           // The photos full screen on black (PhotoViewer): Close, which of them is in view, the photo whole, its caption,
           // and the next and the last one.
           if e.name == "photo"
