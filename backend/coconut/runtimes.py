@@ -402,8 +402,8 @@ def write_instructions(profile, path: Path) -> None:
 
 def make_home(profile, folder: str, instructions: str, skill: str, skill_text: str) -> Path:
     """The home of Claude Code or Codex, the folder `folder` of a profile folder, ready for a turn: its file of
-    instructions `instructions` and the skill coconut-tools at the path `skill` in the home. The home and its files stay
-    inside the profile: a link on the way raises ProfileError."""
+    instructions `instructions`, the skill coconut-tools at the path `skill` in the home and Coconut's skills beside it
+    (place_skills). The home and its files stay inside the profile: a link on the way raises ProfileError."""
     from .profiles import _safe, _write as write_safe
     profile = Path(profile).expanduser().absolute()
     home = profile / folder
@@ -414,7 +414,58 @@ def make_home(profile, folder: str, instructions: str, skill: str, skill_text: s
     _safe(path.parent, profile)
     path.parent.mkdir(parents=True, exist_ok=True)
     write_safe(path, skill_text, profile)
+    place_skills(profile, path.parent.parent)
     return home
+
+
+def skill_files(folder: Path) -> dict:
+    """The files of a skill folder by their path in it, without links, .env files, caches and .git."""
+    return {path.relative_to(folder): path for path in folder.rglob('*')
+            if path.is_file() and not path.is_symlink() and not path.name.endswith('.env')
+            and not {'.git', '__pycache__'} & set(path.relative_to(folder).parts)}
+
+
+# The file that marks a skill folder of a harness home as Coconut's copy (place_skills).
+MARK = '.coconut-copy'
+
+
+def coconut_skills() -> list[str]:
+    """The names of the skills of Coconut (profiles.SKILLS)."""
+    from .profiles import SKILLS
+    return sorted(path.parent.name for path in SKILLS.glob('*/SKILL.md'))
+
+
+def place_skills(profile: Path, folder: Path) -> None:
+    """Copy each skill of Coconut (profiles.SKILLS, which Hermes reads from skills.external_dirs) into `folder`, the
+    skills folder of the home of mote, Claude Code or Codex in the profile folder, before each turn. So each harness
+    finds the skill where it looks for skills, its references beside it, and the next turn after an update gets the new
+    text. A skill of the same name in the profile's `skills/` wins, as a local skill wins over an external one on Hermes.
+    The copy is exact: Coconut rewrites a changed file and deletes a file that the source lacks. It copies, not links:
+    mote's search (grep -r) skips links, and an edit of a copy cannot change the install folder. A folder of that name
+    without the file MARK, for example a skill that mote learned before, becomes `<name>.before-coconut` once. A skill
+    that cannot be copied stays as it is, and the turn goes on."""
+    from .calendar_routines import skill_file
+    from .profiles import SKILLS, ProfileError, _safe, _write as write_safe
+    for name in coconut_skills():
+        source, target = (skill_file(profile, name) or SKILLS / name / 'SKILL.md').parent, folder / name
+        try:
+            files = skill_files(source)
+            _safe(target, profile)
+            kept = folder / f'{name}.before-coconut'
+            _safe(kept, profile)
+            if target.is_dir() and not (target / MARK).is_file() and not kept.exists():
+                os.rename(target, kept)
+            for path in skill_files(target) if target.is_dir() else ():
+                if path not in files and path != Path(MARK):
+                    _safe(target / path, profile)
+                    (target / path).unlink()
+            for path, file in files.items():
+                _safe((target / path).parent, profile)
+                (target / path).parent.mkdir(parents=True, exist_ok=True)
+                write_safe(target / path, file.read_text(), profile)
+            write_safe(target / MARK, '', profile)
+        except (OSError, ValueError, ProfileError) as error:
+            LOG.warning('The skill %s is not in %s: %s', name, folder, error)
 
 
 def main(arguments: list[str]) -> int:

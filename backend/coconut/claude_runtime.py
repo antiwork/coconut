@@ -15,7 +15,8 @@ The home is a fixed project folder, because Claude Code keeps its sessions by pr
 folder of its own gets that folder with --add-dir and a note in its text. Before each turn Coconut writes CLAUDE.md in
 the home: the hint of the Coconut platform, then the profile's SOUL.md and its memory (runtimes.write_instructions).
 Claude Code in print mode does not follow an import (@path) out of the project folder, so CLAUDE.md holds the text. The
-skill coconut-tools is in `.claude/skills` of the home.
+skill coconut-tools and a copy of Coconut's skills (runtimes.place_skills) are in `.claude/skills` of the home, where
+Claude Code lists the name and description of each project skill and reads the rest when the agent needs it.
 
 The person's own setup of Claude Code stays out of the agent:
 - --setting-sources project,local skips ~/.claude/settings.json and ~/.claude/CLAUDE.md, with the person's skills,

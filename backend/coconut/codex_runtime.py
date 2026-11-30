@@ -14,7 +14,8 @@ uses its default model.
 The home is a fixed folder, and each turn runs in it. A turn with a working folder of its own gets a note in its text.
 Before each turn Coconut writes AGENTS.md in the home: the hint of the Coconut platform first, then the profile's
 SOUL.md and its memory (runtimes.write_instructions). Codex has no imports, so the file holds the text. The skill
-coconut-tools is in `.agents/skills` of the home, where Codex finds the skills of a project.
+coconut-tools and a copy of Coconut's skills (runtimes.place_skills) are in `.agents/skills` of the home, where Codex
+finds the skills of a project.
 
 Most of the person's own setup of Codex stays out of the agent:
 - --ignore-user-config skips ~/.codex/config.toml, with its model, MCP servers, plugins, hooks and features.

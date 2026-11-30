@@ -705,8 +705,9 @@ files of the agent in its profile folder and everything between turns.
 - Before each turn Coconut writes one file of instructions in the home, `CLAUDE.md` or `AGENTS.md`: the
   platform hint first, then the profile's `SOUL.md` and its memory (`runtimes.write_instructions`). Claude Code in
   print mode does not follow an import out of the project folder, and Codex has no imports, so the file holds the text. Both read a
-  changed file again when a session continues. The skill `coconut-tools` is in `.claude/skills` or `.agents/skills`
-  of the home. The instruction revision of a card hashes that file, which changes only at the start of a turn.
+  changed file again when a session continues. The skill `coconut-tools` and a copy of Coconut's skills
+  (`runtimes.place_skills`) are in `.claude/skills` or `.agents/skills` of the home, where each harness lists the name
+  and description of a skill and reads the rest when the agent needs it. The instruction revision of a card hashes that file, which changes only at the start of a turn.
 - Each session root of a chat has its own session, so after Restart agents the new chat and the check of an older
   card both resume.
 - Claude Code runs as `claude -p` with stream-json input and output, `--setting-sources project,local`,
@@ -728,6 +729,11 @@ files of the agent in its profile folder and everything between turns.
   turn runs `mote --json` once, which writes mote's `config.json`, and seeds `BODY.md` with the profile's `MEMORY.md`.
   After that, Coconut never writes `BODY.md`. Each turn copies a skill file of the profile into `skills/` when it is
   missing there or older there. Coconut never removes a skill, and never touches a skill that only mote has.
+- On every harness other than Hermes, Coconut's own skills (`skills/` of the install, which Hermes reads from
+  `skills.external_dirs`) are an exact copy in the skills folder of the home, which Coconut rebuilds before each turn
+  (`runtimes.place_skills`). A skill of the same name in the profile's `skills/` wins, as on Hermes. A copy, not a
+  link: mote's search skips links, and an edit of the copy cannot change the install folder. A folder of that name
+  that Coconut did not make, such as a skill that mote learned, becomes `<name>.before-coconut` once.
 - mote builds the system prompt of a chat once for each new session. So a change of the instructions reaches a chat at
   its next new session (Restart agents).
 - The instruction revision of a card that a mote turn made is a hash of the built `SOUL.md`, as for `CLAUDE.md` and

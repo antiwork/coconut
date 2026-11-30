@@ -22,6 +22,8 @@ Claude Code and Codex: the hint of the Coconut platform, the line that names the
 SOUL.md and USER.md (write_soul). So the profile holds the one copy of the instructions of each agent. The memory and
 the skills that mote learns are mote's own files in the home: BODY.md, which Coconut seeds once from the profile's
 MEMORY.md, and skills/, which gets each skill file of the profile that is missing there or older there (write_skills).
+Coconut's own skills, such as `coconut`, are an exact copy in skills/ that Coconut rebuilds before each turn
+(runtimes.place_skills). mote lists no skill: the agent finds one with `mote recall`, which greps the home.
 mote builds its system prompt once for each new session, so a change reaches a chat at its next new session. The
 first turn also runs `mote --json` once, which writes mote's config.json.
 
@@ -44,7 +46,8 @@ import subprocess
 
 from .bedrock_relay import KEY as BEDROCK_KEY
 from .runner import Runner, read_file, turn_images, write_file
-from .runtimes import SKILL, SKILL_TEMPLATE, base_env, current, find_command, harness_texts, hint, key_env, memory_text
+from .runtimes import (SKILL, SKILL_TEMPLATE, base_env, coconut_skills, current, find_command, harness_texts, hint,
+                       key_env, memory_text, place_skills, skill_files)
 from .usage import TOKEN_FIELDS
 
 
@@ -106,13 +109,6 @@ def chat_model(service, profile) -> dict | None:
             'reasoning_effort': text(config.get('effort')), 'runtime': 'mote'}
 
 
-def _files(folder: Path) -> dict:
-    """The files of a skill folder by their path in it, without links, .env files, caches and .git."""
-    return {path.relative_to(folder): path for path in folder.rglob('*')
-            if path.is_file() and not path.is_symlink() and not path.name.endswith('.env')
-            and not {'.git', '__pycache__'} & set(path.relative_to(folder).parts)}
-
-
 def write_skills(profile: Path, home: Path) -> None:
     """Copy each skill file of the profile into the home when the home lacks it or has an older copy. mote reads skills
     one folder deep, so the skills of Hermes's categories land side by side, and the first skill of a name wins. A skill
@@ -122,7 +118,7 @@ def write_skills(profile: Path, home: Path) -> None:
     found = sorted(skills.rglob('SKILL.md')) if skills.is_dir() else []
     wanted = {path.parent.name: path.parent for path in reversed(found) if path.parent not in (skills, skills / SKILL)}
     for name, source in wanted.items():
-        for path, file in _files(source).items():
+        for path, file in skill_files(source).items():
             target = home / 'skills' / name / path
             # Never write through a link. A file that cannot be copied, for example where mote has a file in place of
             # a folder of the profile, stays as mote has it, and the turn goes on.
@@ -145,14 +141,17 @@ def write_soul(profile: Path, home: Path) -> None:
     from .runtimes import _profile_text
     soul, user = profile / 'SOUL.md', profile / 'memories' / 'USER.md'
     parts = [MARKER, hint(), f'Coconut builds this file before each turn from {soul} and {user}. To change your '
-             f'instructions, edit {soul}, not this file. Your memory is BODY.md in this folder.',
+             f'instructions, edit {soul}, not this file. Your memory is BODY.md in this folder. Coconut also rebuilds '
+             f'its skills in skills/ before each turn ({", ".join(coconut_skills())}): put what you learn in a skill '
+             'of your own.',
              _profile_text(soul, profile).strip(), memory_text(_profile_text(user, profile), '')]
     write_safe(home / 'SOUL.md', '\n\n'.join(part for part in parts if part) + '\n', profile)
 
 
 def prepare(profile) -> Path:
     """The mote home of a profile folder, ready for a turn. The first call runs `mote --json`, which writes mote's own
-    files, and seeds BODY.md with the profile's MEMORY.md. Each call builds SOUL.md and brings the profile's skills."""
+    files, and seeds BODY.md with the profile's MEMORY.md. Each call builds SOUL.md and brings the profile's skills and
+    Coconut's (place_skills)."""
     from .profiles import _safe
     profile = Path(profile).expanduser().absolute()
     home = profile / HOME
@@ -181,6 +180,7 @@ def prepare(profile) -> Path:
         os.rename(home / 'SOUL.md', home / 'SOUL.before-one-copy.md')
     write_soul(profile, home)
     write_skills(profile, home)
+    place_skills(profile, home / 'skills')
     return home
 
 

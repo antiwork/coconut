@@ -394,23 +394,24 @@ def delete(profile, stem: str) -> None:
 
 def skill_file(profile, name: str) -> Path | None:
     """The SKILL.md of the skill `name` in the profile folder, at any depth of `skills/`, where Hermes keeps it in a
-    category."""
+    category, else the one of Coconut (profiles.SKILLS), as Hermes prefers a local skill to an external one."""
+    from .profiles import SKILLS
+    from .runtimes import coconut_skills
     try:
-        return next((path for path in sorted((Path(profile) / 'skills').rglob('SKILL.md'))
-                     if path.parent.name == name and not path.is_symlink()), None)
+        found = next((path for path in sorted((Path(profile) / 'skills').rglob('SKILL.md'))
+                      if path.parent.name == name and not path.is_symlink()), None)
     except OSError:
-        return None
+        found = None
+    return found or (SKILLS / name / 'SKILL.md' if name in coconut_skills() else None)
 
 
 def turn_text(profile, skills: list, folder, context: list, body: str) -> tuple:
-    """The text of a routine turn and its working folder. First the skills, by the absolute path of their SKILL.md in
-    the profile folder (mote copies the profile's skills into its home only once, and Claude Code and Codex do not read
-    them), then the last results of the routines of `context` [(name, text)]. A folder that is missing leaves the turn
-    in its default folder, and the text says so."""
+    """The text of a routine turn and its working folder. First the skills, by the absolute path of their SKILL.md
+    (skill_file), which every harness can read, then the last results of the routines of `context` [(name, text)]. A
+    folder that is missing leaves the turn in its default folder, and the text says so."""
     lines = []
     if skills:
-        found = [f'{name} ({skill_file(profile, name) or "not found in " + str(Path(profile) / "skills")})'
-                 for name in skills]
+        found = [f'{name} ({skill_file(profile, name) or "not found"})' for name in skills]
         lines.append('Before you start, read and follow these skills of this routine: ' + '; '.join(found) + '.')
     lines += [f'The last result of the routine {name}:\n{text}' for name, text in context]
     path = Path(folder).expanduser() if folder else None
