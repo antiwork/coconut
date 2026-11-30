@@ -158,7 +158,8 @@ dropped.
 
 Delivered and Read (Chat.dc.html). A message sent while the agent works is a normal bubble at once, with no queue box.
 Under the last message of the person that a task held for its next turn (`queued_messages` of the task, also in its
-`steering` state): "Delivered" while the task still holds it and no agent row came after it, else "Read". A long
+`steering` state): "Read" once an agent row came after it, else "Delivered". A message that a Stop left in the task
+is not taken by a turn, so it stays "Delivered". A long
 press on a bubble that the task holds and no turn has taken yet opens Edit (its words in a sheet) and Delete, through the
 routes of the Mac's queue (`message_queue.py`). Stop stays. The queue box, its rows and menus, Send now, Send to a new
 agent, Move up and Move down, and the overlay that showed their changes at once are gone; a change shows with the Mac's
@@ -211,7 +212,9 @@ Cards (`Cards.swift`). A card has the earlier choice of a follow-up, its title, 
 yet), the size of a pull request to merge, and an X that dismisses it without an answer. While it waits it shows its
 context in paragraphs, its risk (or "Assessment needs updating"), its previews as photos, a draft's Via, From, To,
 Reply to, Subject and body (`MessageDraftContent`) with Send, Edit and Discard (`MessageDraftActions`), or its options with the recommended one first
-and marked, each with what it does and its risk. An option that approves waits until the previews have loaded. A
+and marked, each with what it does and its risk. An option that approves waits until the previews have loaded, and
+under the options the card says "An answer that approves waits until the pictures have loaded." Inbox loads the
+previews of its top card (`mediaChat` in `app.contract`). A
 choice shows at once with Undo for 10 seconds (`AnswerUndoRow`, `answerUndoSeconds`), and only then goes to the Mac
 with the card's revision and the hashes of the draft and the previews that the person saw at the tap
 (`AnswerRequest`), so the Mac refuses a choice on a card that the agent changed meanwhile (409); while it goes the
@@ -676,6 +679,12 @@ a `push --watch` update.
   what the person says into the draft: it needs `@exact/speech-recognition`, its grants `device.microphone` and
   `device.speech-recognition`, and a new binary, as the grants of attachments do. It would be the app's first device
   interface.
+- A message of the person with only attachments and no words has no bubble in the chat, so the long press that edits
+  or deletes a held message cannot reach it.
+- The key of a page is unique only for one agent. When two agents have a page with the same key, "Add a page as a tab"
+  and the People and agents and Spend rows of You take the first one of the Library.
+- A sheet that is open while the phone changes between light and dark keeps its old look until it opens again (seen in
+  the simulator with Tell Coconut's sheet).
 - The pairing code lives in the memory of the data module. An update that applies while a phone pairs reloads the app,
   which then shows a new code, and the Mac seals its setup for the old one; send the new code. Keeping the code in the
   Keychain until the phone pairs would end this.

@@ -2553,12 +2553,13 @@ const sources: Sources = {
       lastDay = day;
       previous = m;
     }
-    // Under the last message of the person that a task held, as Messages: Delivered while the task still holds it and
-    // no agent row came after it, else Read.
+    // Under the last message of the person that a task held, as Messages: Read once an agent row came after it, else
+    // Delivered.
     const lastMine = lines.map((l) => l.mine && l.kind === 'text').lastIndexOf(true);
     if (lastMine >= 0 && everHeld.has(lines[lastMine].id)) {
       const answered = lines.slice(lastMine + 1).some((l) => !l.mine);
-      lines[lastMine] = { ...lines[lastMine], receipt: held.has(lines[lastMine].id) && !answered ? 'Delivered' : 'Read' };
+      // A message that leaves the task's list without an agent row after it was not taken (a Stop): it stays Delivered.
+      lines[lastMine] = { ...lines[lastMine], receipt: answered ? 'Read' : 'Delivered' };
     }
     // The working line is the last row of a chat whose agent works.
     if (chat.run) lines.push({ ...rowDefaults, id: 'working', kind: 'status' });
@@ -2580,7 +2581,10 @@ const sources: Sources = {
     const chat = ensure().chats.get(id);
     if (!chat || !useLive || !connected()) return { n: mediaCount, missing: 0 };
     await tidyPhotos(storage, chat);
-    const wanted = filesOf(chat).filter((file) => !kept.has(file) && !unloadable.has(file));
+    // With the files of the chat's rows, the previews of its cards that wait, which Inbox shows also when the phone
+    // does not hold their rows.
+    const previews = [...decisions.values()].filter((d) => d.bot_id === id && d.status === 'pending').flatMap((d) => (d.previews ?? []).map((p) => p.artifact_id));
+    const wanted = [...new Set([...filesOf(chat), ...previews])].filter((file) => !kept.has(file) && !unloadable.has(file));
     for (const file of wanted) {
       if (looked.has(file)) continue;
       looked.add(file);
@@ -2901,7 +2905,7 @@ const sources: Sources = {
 
   // Inbox: the cards that wait, one at a time (DecisionInboxView). The oldest first, and the ones that the person kept
   // for later at the end, in the order they were kept.
-  loadInbox: ([live, _version, zero]): Inbox => {
+  loadInbox: ([live, _version, _media, zero]): Inbox => {
     useLive = live;
     launchAt = zero;
     return { items: inboxItems(ensure()), loaded: !live || liveState !== undefined };

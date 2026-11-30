@@ -53,6 +53,9 @@ component Coconut
   // Tell Coconut: the words of its sheet, the task that the Mac made for the last words, and the one line that the bar
   // shows for a few seconds after a send (what happened), with the conversation that a tap on it opens.
   state tellDraft = ""
+  // Each photo that the phone kept while Inbox shows its card: Inbox reads its cards again (a state, not media.n,
+  // which would make a cycle through the photos that Inbox asks for).
+  state inboxPhotos = 0
   state tellTask = ""
   state tellLine = ""
   state tellChat = ""
@@ -126,7 +129,7 @@ component Coconut
   resource live = sync(connectKey, sock.status == "open" and sock.key == connectKey, refresh) when connectKey != "" as shape Live else empty()
   resource home = loadHome(mode == "live", live.version, mainPick) with time.epochAtZero when mode != "pair" as shape Home else empty()
   // Inbox: the cards that wait, in the order of the stack. Its count is the badge of the tab.
-  resource inbox = loadInbox(mode == "live", live.version) with time.epochAtZero when mode != "pair" as shape Inbox else empty()
+  resource inbox = loadInbox(mode == "live", live.version, inboxPhotos) with time.epochAtZero when mode != "pair" as shape Inbox else empty()
   // The search: the chats, the cards and the messages of the phone at once (`found`), then the messages with
   // those of the Mac (`more`), 200 ms after the last key. Each answers with the words it searched (`q`).
   resource found = searchPhone(query, mode == "live", live.version) with time.epochAtZero when searching and mode != "pair" as shape Found else empty()
@@ -147,7 +150,7 @@ component Coconut
   // A chat reads its rows again for each photo that the phone kept (`media.n`), and its days in the zone of the person.
   resource chat = loadChat(time.epochAtZero, openId, mode == "live", live.version, time.utcOffset, opened, media.n) when openId != "" and mode != "pair" as shape Chat else empty()
   // The photos of the open chat come from the Mac one in each answer (`mediaRound`, see `fetchingMedia`).
-  resource media = loadMedia(openId, mode == "live", mediaRound) when openId != "" and mode == "live" as shape Media else empty()
+  resource media = loadMedia(mediaChat, mode == "live", mediaRound) when mediaChat != "" and mode == "live" as shape Media else empty()
   // Model and Effort in the + menu of a chat: the models of the Mac and the efforts of the model that every chat runs
   // with (ModelChoice). They replace the slash menu: a draft that starts with "/" is a message like any other.
   resource options = modelOptions(mode == "live", live.version) when openId != "" and mode != "pair" as shape ModelOptions else empty()
@@ -215,6 +218,9 @@ component Coconut
   derive spendPage = match library.pages.filter(p => p.key == "spend").at(0) { case some(p) => p.id, case none => "" }
   // Inbox shows the cards of the agents that its settings name (all when they name none).
   derive inboxItems = layout.inboxFrom.length == 0 ? inbox.items : inbox.items.filter(i => layout.inboxFrom.includes(i.agent))
+  // The photos to load: the open chat's, else the previews of the top card of Inbox while Inbox shows.
+  derive inboxMissing = match inboxItems.at(0) { case some(i) => i.card.previews.filter(p => p.state == "loading").length, case none => 0 }
+  derive mediaChat = openId != "" ? openId : (nav.tab == "inbox" and inboxMissing > 0 ? (match inboxItems.at(0) { case some(i) => i.chat, case none => "" }) : "")
   derive inboxTitle = inboxItems.length > 0 ? `${inboxItems.length} left` : "Inbox"
   // The tab that the sheet changes, and the tab that opens first.
   derive editedName = match layout.tabs.filter(b => b.id == editTab).at(0) { case some(b) => b.name, case none => "" }
@@ -285,8 +291,12 @@ component Coconut
 
   // The open chat asks the Mac for its next photo once the last answer is in, while it misses some and the socket is
   // open. A photo that did not load counts no more, and an update waits for no photo.
-  task fetchingMedia when mode == "live" and openId != "" and chat.missing > 0 and sock.status == "open" and not pending(media) and not delivery.staged
+  task fetchingMedia when mode == "live" and mediaChat != "" and (openId != "" ? chat.missing > 0 : inboxMissing > 0) and sock.status == "open" and not pending(media) and not delivery.staged
     every(500, nextMedia)
+  task photoKept when mediaChat != "" and openId == "" key=media.n
+    after(1, readInboxAgain)
+  action readInboxAgain
+    inboxPhotos = inboxPhotos + 1
   action nextMedia
     mediaRound = mediaRound + 1
 
@@ -705,7 +715,7 @@ component Coconut
               input value=nameDraft input=typeTabName blur=renameTab submit=renameTab aria-label="Name" text-align="end" flex=1 min-width=0 testId="tab-name"
             row
               text "Opens first" flex=1
-              input type="checkbox" switch checked=(layout.opens == editTab) change=opensFirst aria-label="Opens first" testId="tab-opens"
+              input type="checkbox" switch accent-color="light-dark(#1c1c1e, #8e8e93)" checked=(layout.opens == editTab) change=opensFirst aria-label="Opens first" testId="tab-opens"
           section
             header
               text "Icon"
@@ -884,6 +894,8 @@ component Coconut
                                       column gap=8
                                         for o in it.card.options key=o.id
                                           ChoiceButton(option=o, disabled=(o.approve and not it.card.previewsReady), pick=pickOption(it.chat, it.ref, o.id, it.card.revision))
+                                        if not it.card.previewsReady
+                                          text "An answer that approves waits until the pictures have loaded." font="-exact-footnote" color="-exact-secondary-label" testId="inbox-previews-wait"
                                 // Reply…: an answer in words, which the agent reads (DecisionReplyComposer).
                                 if it.card.pending and it.card.chosen == ""
                                   row align-items="flex-end" gap=6 border-radius=14 background-color="-exact-tertiary-background" padding="0px 6px 0px 0px" testId="inbox-reply"
