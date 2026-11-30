@@ -2051,8 +2051,7 @@ const arrangementOf = (value: unknown): RawArrangement => {
     seen.add(tabId(tab));
     tabs.push(tab);
   }
-  // Inbox, Chats or Pages stays, because their screens open You, where the tabs change.
-  if (!tabs.some((t) => t.blocks[0].kind !== 'page')) return defaultArrangement();
+  if (tabs.length === 0) return defaultArrangement();
   const opens = textOf((value as { opens?: unknown }).opens, 220);
   return { version: 1, opens: seen.has(opens) ? opens : tabId(tabs[0]), tabs };
 };
@@ -2090,7 +2089,7 @@ const arranged = (a: RawArrangement, op: string, x: string, y: string): RawArran
     const to = at + (y === 'left' ? -1 : 1);
     if (to < 0 || to >= tabs.length) return null;
     [tabs[at], tabs[to]] = [tabs[to], tabs[at]];
-  } else if (op === 'remove' && at >= 0 && tabs.some((t, i) => i !== at && t.blocks[0].kind !== 'page')) tabs.splice(at, 1);
+  } else if (op === 'remove' && at >= 0 && tabs.length > 1) tabs.splice(at, 1);
   else if (op === 'add' && tabs.length < MOST_TABS) {
     // `x` is the key of the page and its title, apart by a tab.
     const [key, title] = x.split('\t');
@@ -3078,7 +3077,7 @@ const sources: Sources = {
     // Changes go one after another, so each one builds on the file that the last one wrote.
     const base = lastArranged ?? json;
     const next = arranged(parsedOf(base), op, x, y);
-    if (!next) return { json: base, error: op === 'remove' ? 'Inbox, Chats or Pages stays in the tab bar.' : op === 'add' ? 'The tab bar holds two pages, four tabs in all, and Search.' : '' };
+    if (!next) return { json: base, error: op === 'remove' ? 'The last tab stays.' : op === 'add' ? 'The tab bar holds two pages, four tabs in all, and Search.' : '' };
     const text = JSON.stringify(next);
     if (live) {
       try {

@@ -14,7 +14,7 @@
 // controls are iOS 26's Liquid Glass (`backgroundMaterial="glass"`).
 // Colours, fonts, sizes and the safe area are the platform's unless a row says otherwise.
 use Ack, Arranged, Chat, DeliveryState, Draft, Edited, Found, FoundPages, Home, Inbox, Layout, Live, Told, MacFound, Made, Media, ModelOptions, PageAsk, PageFile, PageList, PairCode, PairState, Photo, Saved, Sock, Time, Viewport from "./shapes.contract"
-use ArtifactCard, Bubble, HandoffRow, CardView, ChatRowView, ChoiceButton, DayPill, DocumentCard, DraftBox, DraftButton, DraftEdit, Face, NewLine, NoticeCard, PhotoTile, ProcessRow, SearchCardRow, SearchHeader, SearchMessageRow, SearchPageRow, SenderLine, WorkingLine from "./parts.contract"
+use ArtifactCard, Bubble, HandoffRow, YouButton, CardView, ChatRowView, ChoiceButton, DayPill, DocumentCard, DraftBox, DraftButton, DraftEdit, Face, NewLine, NoticeCard, PhotoTile, ProcessRow, SearchCardRow, SearchHeader, SearchMessageRow, SearchPageRow, SenderLine, WorkingLine from "./parts.contract"
 use EmptyState from "exact:content"
 use CoconutLoader from "./loader.contract"
 
@@ -368,7 +368,7 @@ component Coconut
       newDraft = ""
       nav = push(nav, path("newChat", agent))
 
-  // You: the person's Mac, tabs, main agent and pages, in a sheet from the face at the top of Inbox.
+  // You: the person's Mac, tabs, main agent and pages, in a sheet from the button at the top left of every tab.
   action openYou
     youShown = true
     libraryOpens = libraryOpens + 1
@@ -819,10 +819,10 @@ component Coconut
               // says how many are left.
               if e.name == "inbox"
                 column navigationKey=`${e.id}` navigationScroll="inbox-scroll" position="absolute" inset=0 display="flex" flex-direction="column" background-color="-exact-background" testId="inbox"
+                  // You at the left, the action of the screen at the right (Inbox has none).
                   header display="flex" align-items="center" padding="8px 16px"
+                    YouButton(open=openYou)
                     text inboxTitle role="heading" aria-level=2 testId="inbox-title"
-                    button press=openYou aria-label="You" testId="you"
-                      image "symbol:person-fill"
                   if home.banner != ""
                     text home.banner font="-exact-footnote" color="-exact-secondary-label" text-align="center" padding="0px 16px 6px" testId="inbox-banner"
                   // The last swipe can be taken back for 10 seconds, also when it emptied the stack.
@@ -909,6 +909,7 @@ component Coconut
               if e.name == "chats"
                 column navigationKey=`${e.id}` navigationScroll="chats-scroll" position="absolute" inset=0 display="flex" flex-direction="column" background-color="-exact-background" testId="chats"
                   header display="flex" align-items="center" padding="8px 16px"
+                    YouButton(open=openYou)
                     text "Chats" role="heading" aria-level=1 flex=1 testId="chats-title"
                     // With one agent and nobody else the pencil opens the conversation at once; with more, the
                     // system menu names them, the person's agents first.
@@ -1084,6 +1085,12 @@ component Coconut
               // the screen takes the ground of the Mac's page.css (#111111 in the dark), so no seam shows above it.
               if e.name == "page" or ((e.name == "page1" or e.name == "page2") and slotPageId != "")
                 column navigationKey=`${e.id}` position="absolute" inset=0 display="flex" flex-direction="column" background-color="light-dark(#ffffff, #111111)" testId="page"
+                  // A page pinned as a tab has the bar of every tab: You at the left. The bar has no title, because the
+                  // page shows its own.
+                  if e.name == "page1" or e.name == "page2"
+                    header display="flex" align-items="center" padding="8px 16px"
+                      YouButton(open=openYou)
+                      text "" role="heading" aria-level=2
                   if not pageReady
                     column flex=1 align-items="center" justify-content="center" testId="page-loading"
                       CoconutLoader(coconut=12, still=still, label="Loading the page")
@@ -1109,6 +1116,7 @@ component Coconut
               if e.name == "pages"
                 column navigationKey=`${e.id}` navigationScroll="pages-list" position="absolute" inset=0 display="flex" flex-direction="column" background-color="-exact-background" testId="pages"
                   header display="flex" align-items="center" padding="8px 16px"
+                    YouButton(open=openYou)
                     text "Pages" role="heading" aria-level=1 flex=1 testId="pages-title"
                   if (pending(library) and libraryFailed) or (not libraryFailed and (not library.loaded or library.pairs != pairsRead))
                     column flex=1 align-items="center" justify-content="center" testId="pages-loading"

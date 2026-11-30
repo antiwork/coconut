@@ -80,7 +80,10 @@ from the tab bar (never the last tab), and for Inbox its own settings (Door B): 
 (compact rows that open the conversation at the card), What it holds (all agents or some), and Kept for later (at the
 end). "Add a page as a tab" is the last row of "Your tabs".
 
-You (`You.dc.html`): the symbol `person.crop.circle.fill` at the top right of Inbox opens a sheet: the paired Mac and
+You (`You.dc.html`): the symbol `person.crop.circle.fill` at the top left of every tab opens a sheet (`YouButton` in
+`parts.contract`). The rule: you are at the left, the action of the screen is at the right. You is the leading item of
+UIKit's bar, in glass, on Inbox, Chats, Pages and a page pinned as a tab; the pencil of Chats is the trailing item, and
+Inbox has none. A pinned page has a bar with no title, because the page shows its own. The sheet has the paired Mac and
 whether the app reads it now, the tabs (Inbox opens first), the main agent, People and agents, and Spend. The main
 agent is a pop-up of the person's agents; the choice stays on this phone (`mainPick`, kept with `persist`), and the
 pencil starts with it. People and agents and Spend open the pages of the Library with the keys `people` and `spend`

@@ -230,6 +230,15 @@ component PhotoTile
       if photo.caption != ""
         text photo.caption font="-exact-footnote" color="-exact-secondary-label" line-clamp=2 width=w
 
+// The button that opens You, the leading item of the bar of every tab: you are at the left, the action of the screen
+// at the right.
+component YouButton
+  props
+    open: action
+  view
+    button press=open aria-label="You" testId="you"
+      image "symbol:person-fill"
+
 // A hand-off of the main agent (Coconut.dc.html): a link row with a thin line around it to the conversation that took
 // the work, its title and the agent that works in it.
 component HandoffRow
