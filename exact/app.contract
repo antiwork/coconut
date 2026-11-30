@@ -14,7 +14,7 @@
 // controls are iOS 26's Liquid Glass (`backgroundMaterial="glass"`).
 // Colours, fonts, sizes and the safe area are the platform's unless a row says otherwise.
 use Ack, Arranged, PageWords, Chat, DeliveryState, Draft, Edited, Found, FoundPages, Home, Inbox, Layout, Live, Told, MacFound, Made, Media, ModelOptions, PageAsk, PageFile, PageList, PairCode, PairState, Photo, Saved, Sock, Time, Viewport from "./shapes.contract"
-use AboutLine, PairRow, ArtifactCard, Bubble, HandoffRow, Switch, YouButton, CardView, ChatRowView, ChoiceButton, DayPill, DocumentCard, DraftBox, DraftButton, DraftEdit, Face, NewLine, NoticeCard, PhotoTile, ProcessRow, SearchCardRow, SearchHeader, SearchMessageRow, SearchPageRow, SenderLine, WorkingLine from "./parts.contract"
+use AboutLine, HoldAction, PairRow, ArtifactCard, Bubble, HandoffRow, Switch, YouButton, CardView, ChatRowView, ChoiceButton, DayPill, DocumentCard, DraftBox, DraftButton, DraftEdit, Face, NewLine, NoticeCard, PhotoTile, ProcessRow, SearchCardRow, SearchHeader, SearchMessageRow, SearchPageRow, SenderLine, WorkingLine from "./parts.contract"
 use EmptyState from "exact:content"
 use CoconutLoader from "./loader.contract"
 
@@ -177,6 +177,8 @@ component Coconut
   state copiedRound = 0
   // The page that Delete asks about, whether a team has it (the question says so), and the one line that Pages shows
   // after a change of a page: why the Mac refused it, or the tab that went with a deleted page.
+  // The message that press and hold lifted.
+  state holdId = ""
   state deletingPage = ""
   state deletingKey = ""
   state deletingShared = false
@@ -318,6 +320,15 @@ component Coconut
   // The pages that are tabs, and whether the tab bar takes one more (four tabs, two of them pages).
   derive tabPages = layout.tabs.map(t => t.page).filter(k => k != "")
   derive tabRoom = layout.tabs.length < 4 and tabPages.length < 2
+  // The lifted message and what it offers: reactions on a saved message of an agent's chat, Edit and Delete on one
+  // that a task holds.
+  derive heldMessage = chat.messages.filter(x => x.id == holdId)
+  derive heldBody = match heldMessage.at(0) { case some(x) => x.body, case none => "" }
+  derive heldMine = match heldMessage.at(0) { case some(x) => x.mine, case none => false }
+  derive heldReacts = match heldMessage.at(0) { case some(x) => x.react, case none => false }
+  derive heldWaits = match heldMessage.at(0) { case some(x) => x.held, case none => false }
+  derive heldReactions = match heldMessage.at(0) { case some(x) => x.reactions, case none => [] }
+  derive reactionChoices = ["👍", "👎", "❤️", "😄", "🎉", "👀"]
   derive pageChangeOk = match pageChanged { case some(a) => a.ok, case none => false }
   derive pageChangeError = match pageChanged { case some(a) => a.error, case none => "" }
   derive wordsTitle = match pageText { case some(w) => w.title, case none => "" }
@@ -738,6 +749,26 @@ component Coconut
     send reaction = reactMessage(chat.id, id, emoji, on)
   action copyMessage(text: string)
     copyText(text)
+    close("hold-sheet")
+  // Press and hold a message (Messages' tapback): the overlay shows the message lifted, the reactions above it in one
+  // glass capsule and its actions under it. A reaction applies and closes; the chosen one shows selected, and a second
+  // tap takes it back.
+  action closeHold
+    close("hold-sheet")
+  action holdMessage(id: string)
+    if chat.messages.filter(x => x.id == id and (x.react or x.held)).length > 0
+      holdId = id
+      haptic("impact-medium")
+      showModal("hold-sheet")
+  action holdReact(emoji: string)
+    react(holdId, emoji, not heldReactions.includes(emoji))
+    close("hold-sheet")
+  action holdEdit
+    close("hold-sheet")
+    editHeld(holdId, heldBody)
+  action holdDelete
+    close("hold-sheet")
+    deleteHeld(holdId)
   action editHeld(id: string, text: string)
     editingHeld = id
     heldDraft = text
@@ -823,18 +854,28 @@ component Coconut
     photos = photos.filter(p => p != path)
   view
     main navigationKey=`${top(nav).id}` navigationBack="back" interactive-widget="resizes-content" accent-color="light-dark(#1c1c1e, #f2f2f7)" testId="app" width="100%" height="100%" display="flex" flex-direction="column"
-      // The long-press menu of a message of an agent's chat: Thumbs up and Thumbs down on top, as the Swift app's
-      // HeldMessageView, then Copy.
-      for m in chat.messages.filter(x => x.react) key=m.id
-        column id=`message-menu-${m.id}` popover="auto" role="menu" aria-label="Message"
-          column role="group" aria-label="React"
-            button press=react(m.id, "👍", not m.reactions.includes("👍")) popovertarget=`message-menu-${m.id}` popovertargetaction="hide" testId=`react-up-${m.id}`
-              text (m.reactions.includes("👍") ? "👍  Remove Thumbs up" : "👍  Thumbs up")
-            button press=react(m.id, "👎", not m.reactions.includes("👎")) popovertarget=`message-menu-${m.id}` popovertargetaction="hide" testId=`react-down-${m.id}`
-              text (m.reactions.includes("👎") ? "👎  Remove Thumbs down" : "👎  Thumbs down")
-          button press=copyMessage(m.body) popovertarget=`message-menu-${m.id}` popovertargetaction="hide" testId=`copy-${m.id}`
-            image "symbol:copy"
-            text "Copy"
+      // Press and hold a message, as Messages: the screen dims, the message shows lifted on its side, the reactions sit
+      // above it in one glass capsule (the same six, in the same order; a chosen one is marked) and its actions below
+      // it in one glass menu with no title. A tap anywhere else closes it. It is the app's own overlay, so UIKit adds no
+      // Ask Siri, which it puts in every native context menu on a device.
+      dialog id="hold-sheet" closedby="any" width="100%" height="100%" box-sizing="border-box" background-color="transparent" display="flex" flex-direction="column" testId="hold-sheet"
+        ::backdrop
+          background-color="#00000059"
+        column flex=1 press=closeHold aria-hidden=true
+        column gap=6 padding="0px 16px" align-items=(heldMine ? "flex-end" : "flex-start") flex-shrink=0
+          if heldReacts
+            row gap=1 padding=6 border-radius=32 backgroundMaterial="glass" testId="hold-reactions"
+              for e in reactionChoices key=e
+                button press=holdReact(e) appearance="none" aria-label=(heldReactions.includes(e) ? `Remove ${e}` : `React with ${e}`) width=48 height=52 border-radius=26 background-color=(heldReactions.includes(e) ? "light-dark(#d1d1d6, #48484a)" : "transparent") display="flex" align-items="center" justify-content="center" testId=`hold-react-${e}`
+                  text e font-size=28
+          column padding="9px 14px" border-radius=20 max-width="75%" box-sizing="border-box" background-color=(heldMine ? "light-dark(#1c1c1e, #f2f2f7)" : "light-dark(#e9e9eb, #2c2c2e)") testId="hold-bubble"
+            text heldBody markup="markdown" line-clamp=12 color=(heldMine ? "light-dark(#ffffff, #1c1c1e)" : "-exact-label") overflow-wrap="break-word"
+          column min-width=250 padding="6px 0px" margin-top=14 border-radius=26 backgroundMaterial="glass" overflow="hidden" testId="hold-actions"
+            HoldAction(label="Copy", symbol="symbol:copy", red=false, act=copyMessage(heldBody))
+            if heldWaits
+              HoldAction(label="Edit", symbol="symbol:pencil", red=false, act=holdEdit)
+              HoldAction(label="Delete", symbol="symbol:delete", red=true, act=holdDelete)
+        column flex=1 press=closeHold aria-hidden=true
       // The menu of each page (LibraryDocumentView's "..." and the long press of a row in the Library).
       for p in library.pages key=p.id
         column id=`page-menu-${p.id}` popover="auto" role="menu" aria-label=p.title
@@ -1031,15 +1072,6 @@ component Coconut
         for o in options.efforts key=o.value
           button role="menuitemradio" aria-checked=o.chosen press=chooseEffort(o.value) popovertarget="plus-menu" popovertargetaction="hide" testId=`effort-${o.value}`
             text o.title
-      // The menu of each message of the open chat that a task still holds, from a long press on its bubble.
-      for m in chat.messages.filter(x => x.held) key=m.id
-        column id=`held-menu-${m.id}` popover="auto" role="menu" aria-label="Message"
-          button press=editHeld(m.id, m.body) popovertarget=`held-menu-${m.id}` popovertargetaction="hide" testId=`held-edit-${m.id}`
-            image "symbol:pencil"
-            text "Edit"
-          button press=deleteHeld(m.id) destructive=true popovertarget=`held-menu-${m.id}` popovertargetaction="hide" testId=`held-delete-${m.id}`
-            image "symbol:delete"
-            text "Delete"
       // Edit of a message that a task holds: its words in a sheet, with Cancel and Save.
       dialog id="held-edit" navigationDetent="medium" width="100%" box-sizing="border-box" testId="held-edit"
         header
@@ -1299,11 +1331,11 @@ component Coconut
                         if m.kind == "text"
                           // The reactions sit on the top corner of the bubble that faces the middle, as a tapback of
                           // Messages: a small capsule with a line around it. A tap on one removes it.
-                          Bubble(m=m)
+                          Bubble(m=m, hold=holdMessage(m.id))
                             if m.reactions.length > 0
                               row position="absolute" top=-14 left=(m.mine ? -10 : "auto") right=(m.mine ? "auto" : -10) gap=2 padding="2px 6px" border-radius=14 background-color="light-dark(#ffffff, #2c2c2e)" border-width=1 border-style="solid" border-color="-exact-separator" testId=`reactions-${m.id}`
                                 for r in m.reactions key=r
-                                  button press=react(m.id, r, false) appearance="none" aria-label=`Remove ${r == "👍" ? "Thumbs up" : "Thumbs down"}` min-width=24 min-height=24 display="flex" align-items="center" justify-content="center" testId=`reaction-${m.id}-${r == "👍" ? "up" : "down"}`
+                                  button press=react(m.id, r, false) appearance="none" aria-label=`Remove ${r}` min-width=24 min-height=24 display="flex" align-items="center" justify-content="center" testId=`reaction-${m.id}-${r}`
                                     text r font="-exact-footnote"
                         else if m.kind == "photos"
                           // One photo stands on its side of the chat; more scroll sideways (PhotoTileRow).

@@ -147,9 +147,11 @@ that came since the person last read the chat, at the read mark that the chat op
 person's own rows never take it, and the words that the person writes after the mark read the chat, so no row after
 them takes it either. A message between
 agents names its sender and the others (`Gumclaw → Coconut`), a message of the person names the agents it went to, and
-an answer quotes the message or the page that it answers (`MessageQuote`). A long press on a saved text of a chat
-with an agent opens the system menu: React with Thumbs up and Thumbs down on top, as the Swift app offers them
-(`MessageReactions.selectable`), then Copy. A reaction shows as a small capsule on the top corner of the bubble that
+an answer quotes the message or the page that it answers (`MessageQuote`). A long press on a message lifts it, as Messages does:
+the screen dims, the reactions sit above it in one glass capsule (👍 👎 ❤️ 😄 🎉 👀, the same order each time; a
+chosen one is marked and a second tap takes it back) and its actions sit under it in one glass menu with no title (Copy,
+and Edit and Delete on a message that a task holds). It is the app's own overlay: UIKit adds "Ask Siri" to every
+native context menu on a device, and the contract cannot remove it. A reaction shows as a small capsule on the top corner of the bubble that
 faces the middle, as a tapback of Messages, and a tap on it removes it. Each goes to `POST
 /v1/messages/<id>/reactions` with `emoji` and `active`, and an added Thumbs up or down reaches the agent as feedback.
 The reactions of a team chat (`TeamReactions`, one per person with a count) wait for the team chats, which are only

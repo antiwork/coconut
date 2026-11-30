@@ -1610,7 +1610,7 @@ const reactionsOf = (m: Msg): string[] => {
 
 // The reactions of a message (MessageReactions): the person's own, as the Swift app offers them on a saved message of a
 // chat with an agent, Thumbs up and Thumbs down. A change shows at once and stays until the Mac's state has it.
-const REACTIONS = ['👍', '👎'];
+const REACTIONS = ['👍', '👎', '❤️', '😄', '🎉', '👀'];
 const reacted = new Map<string, string[]>();
 
 const failed = (error: unknown): string => (error instanceof Error ? error.message : String(error));
