@@ -10,7 +10,7 @@ nav { position: fixed; left: 16px; right: 16px; bottom: 16px; display: flex; gap
       max-width: 680px; margin: 0 auto; padding: 12px 16px; border-radius: 12px; background: Canvas;
       box-shadow: 0 2px 12px rgba(0, 0, 0, 0.2); font: 15px/1.4 -apple-system, system-ui, sans-serif; }
 nav[hidden] { display: none; }
-nav a { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: light-dark(#1c1c1e, #f2f2f7); text-decoration: underline; }
+nav a { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #378add; }
 nav button { border: 0; background: none; color: GrayText; font: inherit; cursor: pointer; }</style>
 </head><body>
 <!-- Coconut writes this file from page.json and the content file. Do not edit it.
@@ -78,7 +78,7 @@ OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR
   color-scheme: light dark;
   --bg: #ffffff; --surface: #f4f4f4; --line: rgba(0, 0, 0, 0.1);
   --text: #000000; --text-2: rgba(60, 60, 67, 0.6);
-  --c1: #1c1c1e; --c2: #3a3a3c; --c3: #48484a; --c4: #636366; --c5: #8e8e93; --c6: #c7c7cc;
+  --c1: #1d9e75; --c2: #378add; --c3: #d85a30; --c4: #7f77dd; --c5: #ba7517; --c6: #888780;
   --on-color: #ffffff;
   --size-1: 13px; --size-2: 15px; --size-3: 17px; --size-4: 20px; --size-5: 28px;
   --space: 8px; --radius: 12px;
@@ -87,7 +87,7 @@ OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR
   :root {
     --bg: #111111; --surface: #212121; --line: rgba(255, 255, 255, 0.1);
     --text: #ffffff; --text-2: rgba(235, 235, 245, 0.6);
-    --c1: #3a3a3c; --c2: #48484a; --c3: #545458; --c4: #636366; --c5: #6c6c70; --c6: #8e8e93;
+    --c1: #3cb68e; --c2: #5aa2ea; --c3: #e8794f; --c4: #9c95ea; --c5: #d89433; --c6: #a3a29b;
   }
 }
 * { box-sizing: border-box; }
@@ -117,7 +117,7 @@ figcaption { margin-top: 8px; }
 .metric { font-size: var(--size-5); font-weight: 600; margin: 0 0 12px; }
 .delta { font-size: var(--size-2); font-weight: 400; color: var(--text-2); }
 .card { background: var(--surface); border-radius: var(--radius); padding: 12px 16px; margin: 0 0 12px; }
-a { color: var(--text); text-decoration: underline; text-underline-offset: 2px; }
+a { color: var(--c2); text-decoration: none; }
 strong { font-weight: 600; }
 code { font: 0.88em ui-monospace, SFMono-Regular, monospace; }
 pre { background: var(--surface); border-radius: var(--radius); padding: 12px 16px; overflow-x: auto; }
