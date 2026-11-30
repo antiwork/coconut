@@ -159,7 +159,9 @@ class TeamAsks:
                 raise
             # The receipt follows the stored reply: team_send returns the earlier write of a repeat.
             with self.lock:
-                stored = json.loads(self.team_store.entry(ask['room'], posted)['payload'])
+                row = self.team_store.entry(ask['room'], posted)
+            # A reply that went again in the meantime (an unsend, a leave) keeps the answer of this request.
+            stored = json.loads(row['payload']) if row and row['kind'] == 'message' else dict(answer=label, text=text)
             option = next((item for item in decision['options'] if item['label'] == stored.get('answer')), None)
             with self.transaction():
                 decision = self._get('decisions', decision_id)
