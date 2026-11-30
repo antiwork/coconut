@@ -240,6 +240,7 @@ shape Viewport
   prefersReducedMotion: bool
   width: number
   accessibilityTextSize: bool
+  keyboardHeight: number
 
 // The photos that the phone loaded from the Mac for the open chat: `n` moves with each, so the chat reads them.
 shape Media

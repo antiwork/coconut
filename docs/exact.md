@@ -189,8 +189,10 @@ change that.
 Tell Coconut (Tell.dc.html, Sent.dc.html). On iOS 26 a glass bar sits above the tab bar on every tab
 (`navigationTabAccessory`, UIKit's bottom accessory). It looks like a field: "Tell Coconut" and a gray send circle. It
 is a button, because the accessory cannot rise above the keyboard and stays about 48 points high (spike pictures,
-2026-11-30). A tap opens a small sheet with no title and the field focused, right above the keyboard. The field has
-one line and grows to about five, and Send is beside it. Send gives the words to the main agent's one conversation
+2026-11-30). A tap opens the field as the composer of Messages: one glass capsule, 40 points high, 16 points from the
+edges and 16 points above the keyboard (measured in Messages), over the page dimmed a little, with no sheet around it
+(a full-window `dialog` with a transparent ground; a tap above the capsule closes it). The field has one line and grows
+to about five, its words 16 points in, and Send (28 points) sits in the capsule at its bottom right. Send gives the words to the main agent's one conversation
 through the path of a chat's Send (`tellMain`: `queueMessage`, then `sendMessage`). The sheet closes at once, and the
 person stays where they were. For 8 seconds the bar then shows one line with the main agent's face:
 
