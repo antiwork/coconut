@@ -165,6 +165,30 @@ agent, Move up and Move down, and the overlay that showed their changes at once 
 next state. The Mac still says `steering` and steers through Hermes's live hook (`steers_live`): this app does not
 change that.
 
+Tell Coconut (Tell.dc.html, Sent.dc.html). On iOS 26 a glass bar sits above the tab bar on every tab
+(`navigationTabAccessory`, UIKit's bottom accessory). It looks like a field: "Tell Coconut" and a gray send circle. It
+is a button, because the accessory cannot rise above the keyboard and stays about 48 points high (spike pictures,
+2026-11-30). A tap opens a small sheet with no title and the field focused, right above the keyboard. The field has
+one line and grows to about five, and Send is beside it. Send gives the words to the main agent's one conversation
+through the path of a chat's Send (`tellMain`: `queueMessage`, then `sendMessage`). The sheet closes at once, and the
+person stays where they were. For 8 seconds the bar then shows one line with the main agent's face:
+
+- "Sent to Coconut." at once;
+- the main agent's first answer to the task that the Mac made for the words (`tellAnswer`);
+- "Passed to <agent>." when a message of that task went to another agent.
+
+A tap on the line opens the place that it names (the main conversation, or the conversation that took the work), and
+the bar is plain again. The task comes from the answer of `POST /v1/bots/<agent>/messages`. A later task counts when
+its `source_task_id` or `parent_task_id` is that task. iOS 17 to 25 have no bottom accessory, so the bar does not
+show there; the pencil of Chats is the way in.
+
+In the main conversation a message of the main agent to another agent shows as a link row (`HandoffRow`): the symbol
+of a reply, the title of the conversation that took the work (its `chat_title`, else the title of the task), the
+agent's name and a chevron. A tap opens that conversation (`chatOf` of the message's task, else the first recipient).
+A page shows as a row only when the Mac posts a `document` message for it; the Mac does not link a page to the task
+that made it, so no row comes for a page without that message. The demo shows both rows, and its main agent passes the
+words of Tell Coconut to Support at once.
+
 ## Photos and cards
 
 Photos (`MessagePhotos.swift`). A message of an agent that is one Markdown image, `![caption](address)`, with a web

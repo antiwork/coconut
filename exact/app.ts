@@ -63,6 +63,7 @@ type PageFile = Result<'openPage'>;
 type PageAsk = Result<'readPageAsk'>;
 type Inbox = Result<'loadInbox'>;
 type Layout = Result<'loadArrangement'>;
+type Told = Result<'tellAnswer'>;
 type InboxItem = Inbox['items'][number];
 
 // The parts of the fixture that are read here.
@@ -461,6 +462,8 @@ const build = (): State => {
       message('demo-main-2', 'text', false, -20 * HOUR + MINUTE, 'Added to your to-dos for tonight.'),
       message('demo-main-3', 'text', true, -50 * MINUTE, 'Find out which sellers the Friday refunds touched.', { reads: true }),
       message('demo-main-4', 'text', false, -49 * MINUTE, 'Passed to Support. It is matching the refunds to their sellers now.'),
+      message('demo-main-5', 'handoff', false, -49 * MINUTE, 'Support', { title: 'Which sellers did the Friday refunds touch?', detail: SUPPORT }),
+      message('demo-main-6', 'document', false, -48 * MINUTE, '', { title: 'Revenue by category', detail: 'preview-revenue' }),
     ],
   });
 
@@ -696,6 +699,7 @@ interface LvQueued { id: string; text: string; created_at: string; attachment_id
 interface LvTask {
   id: string; bot_id: string; status: string; title: string | null; created_at: string; updated_at: string; phase?: string | null; phase_detail?: string | null;
   phase_started_at?: string | null; queued_messages?: LvQueued[] | null; conversation_bot_id?: string | null; source_bot_id?: string | null; scheduled_at?: string | null;
+  source_task_id?: string | null; parent_task_id?: string | null;
 }
 interface LvDecision extends RawDecision {
   bot_id: string; created_at: string; revision: number; options: LvOption[]; task_id?: string | null; inbox_deferred_at?: string | null;
@@ -867,7 +871,10 @@ const visible = (messages: LvMessage[], artifacts: Map<string, LvArtifact>): LvM
 
 // A message of the Mac as a row of its chat (TranscriptMessageRow): a photo, a card, a file, a page of the Library, a
 // background process that ended, an activity line or a bubble. `names` are the names of the Mac's agents.
-const rowOfMessage = (m: LvMessage, at: number, artifacts: Map<string, LvArtifact>, names: Map<string, string>): Msg => {
+const rowOfMessage = (m: LvMessage, at: number, artifacts: Map<string, LvArtifact>, names: Map<string, string>, handoff?: (m: LvMessage) => { id: string; title: string } | null): Msg => {
+  // A hand-off of an agent to another one in its own chat: a link row to the conversation that took the work.
+  const passed = handoff?.(m);
+  if (passed) return message(m.id, 'handoff', false, at, names.get((m.recipient_bot_ids ?? [])[0]) ?? '', { title: passed.title, detail: passed.id });
   const mine = m.role === 'user';
   // Who wrote a message to another agent, and to whom: the sender, an arrow and the others.
   const recipients = m.recipient_bot_ids ?? [];
@@ -944,6 +951,17 @@ const fromSnapshot = (snap: Snapshot): State => {
   }
   const bySent = (a: LvMessage, b: LvMessage): number =>
     (a.created_at < b.created_at ? -1 : a.created_at > b.created_at ? 1 : a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+  // A message of the main agent to another agent names the task of that agent: its conversation and title.
+  const taskById = new Map(snap.tasks.map((task) => [task.id, task]));
+  const botById = new Map(bots.map((b) => [b.id, b]));
+  const handoffOf = (m: LvMessage): { id: string; title: string } | null => {
+    const to = (m.recipient_bot_ids ?? []).filter((id) => id !== m.bot_id);
+    if (m.sender_bot_id !== m.bot_id || to.length === 0) return null;
+    const task = m.task_id ? taskById.get(m.task_id) : undefined;
+    const conversation = task ? chatOf(task) : to[0];
+    const target = botById.get(conversation);
+    return { id: conversation, title: said(target?.chat_title) || said(task?.title) || target?.name || 'A conversation' };
+  };
   const chats = new Map<string, ChatState>();
   const projects: Project[] = [];
   const waits: Wait[] = [];
@@ -963,7 +981,7 @@ const fromSnapshot = (snap: Snapshot): State => {
     const queue = heldOf(queues, bot.id);
     for (const h of queue) everHeld.add(h.id);
     const own = (byBot.get(bot.id) ?? []).filter((m) => !dropped.has(m.id));
-    const messages = visible(own.sort(bySent), artifacts).map((m) => rowOfMessage(m, rel(m.created_at), artifacts, names));
+    const messages = visible(own.sort(bySent), artifacts).map((m) => rowOfMessage(m, rel(m.created_at), artifacts, names, bot.coconut === true ? handoffOf : undefined));
     // What this phone sends to the chat and the Mac does not show yet.
     const sends = (outgoing.get(bot.id) ?? []).filter((send) => !shows(snap, bot.id, send) && !(send.went && ++send.states > 2));
     if (sends.length > 0) outgoing.set(bot.id, sends);
@@ -2089,6 +2107,10 @@ const arranged = (a: RawArrangement, op: string, x: string, y: string): RawArran
   return arrangementOf({ ...a, tabs });
 };
 
+// The task that the Mac made for the last send of each chat (Tell Coconut reads it), and the demo's answer.
+const sentTasks = new Map<string, string>();
+let demoTold: { line: string; chat: string; done: boolean } = { line: '', chat: '', done: false };
+
 // Whether the Mac has the routes, as the last read of a round found: false after a 404.
 let macArranges = true;
 // The file that the last change wrote, until the next read of the Mac's file.
@@ -2706,7 +2728,8 @@ const sources: Sources = {
       try {
         if (send.files.length > MOST_FILES) throw new Error(`A message takes at most ${MOST_FILES} files.`);
         const ids = await upload(storage, chatId, send.words, send.files, send.photos);
-        await write('POST', `/v1/bots/${chatId}/messages`, { text: send.words || ATTACHMENT_ONLY, mode: 'auto', attachment_ids: ids, recipient_bot_ids: [] });
+        const task = (await write('POST', `/v1/bots/${chatId}/messages`, { text: send.words || ATTACHMENT_ONLY, mode: 'auto', attachment_ids: ids, recipient_bot_ids: [] })) as { id?: string };
+        if (task.id) sentTasks.set(chatId, task.id);
       } catch (error) {
         if (mine) {
           mine.failed = true;
@@ -2975,6 +2998,53 @@ const sources: Sources = {
     }
     replied.add(ref);
     return { ok: true, error: '' };
+  },
+
+  // Tell Coconut: the words go to the main agent's one conversation through the path of a chat's Send
+  // (`queueMessage`, then `sendMessage`), and the answer names the task that the Mac made for them.
+  tellMain: async ([agent, words], store, storage, native) => {
+    const s = ensure();
+    const main = s.chats.get(agent);
+    if (!main || words.trim() === '') return { id: '' };
+    // The words come right after the newest row of the conversation, in the times of the launch.
+    const last = newest(main);
+    const at = (Number.isFinite(last) ? last : 0) + SECOND - (s.zero === null ? 0 : launchAt - s.zero);
+    if ((await sources.queueMessage([agent, words.trim(), [], [], at], store, storage, native)).id === '') return { id: '' };
+    if (!useLive) {
+      // The demo's main agent passes the work to Support at once.
+      const chat = s.chats.get(agent) as ChatState;
+      chat.run = null;
+      s.counter += 1;
+      const when = newest(chat) + SECOND;
+      chat.messages = [...chat.messages,
+        message(`${agent}-a${s.counter}`, 'text', false, when, 'Passed to Support.'),
+        message(`${agent}-h${s.counter}`, 'handoff', false, when, 'Support', { title: words.trim().split(/(?<=[.?!])\s/)[0], detail: SUPPORT })];
+      unsent.delete(agent);
+      demoTold = { line: 'Passed to Support.', chat: SUPPORT, done: true };
+      return { id: `demo-${s.counter}` };
+    }
+    await sources.sendMessage([agent], store, storage, native);
+    return { id: sentTasks.get(agent) ?? '' };
+  },
+
+  // What happened to the words of Tell Coconut: the main agent's first answer to that task, "Passed to <agent>." when
+  // its turn handed the work on, or nothing yet. `chat` is the place that the line opens.
+  tellAnswer: ([task, agent, _version]): Told => {
+    if (!useLive) return demoTold.done ? demoTold : { line: '', chat: agent, done: false };
+    const messages = (latest?.messages ?? []).filter((m) => m.bot_id === agent && m.role !== 'user' && !m.streaming);
+    const tasks = new Map((latest?.tasks ?? []).map((t) => [t.id, t]));
+    const names = new Map((latest?.bots ?? []).map((b) => [b.id, b.name]));
+    for (const m of messages) {
+      const to = (m.recipient_bot_ids ?? []).filter((id) => id !== agent);
+      const owner = m.task_id ? tasks.get(m.task_id) : undefined;
+      const ours = m.task_id === task || owner?.source_task_id === task || owner?.parent_task_id === task;
+      if (!ours) continue;
+      if (to.length > 0) return { line: `Passed to ${names.get(to[0]) ?? 'another agent'}.`, chat: owner ? chatOf(owner) : to[0], done: true };
+      const text = m.kind === 'text' ? m.text.trim().split('\n')[0] : '';
+      if (text !== '' && text !== '[SILENT]') return { line: text.length > 90 ? `${text.slice(0, 89)}…` : text, chat: agent, done: true };
+    }
+    const turn = tasks.get(task);
+    return { line: '', chat: agent, done: !!turn && !['working', 'queued', 'waiting'].includes(turn.status) };
   },
 
   // The arrangement: the Mac's file once the connection is ready, else the copy that the phone keeps (`local`). A Mac

@@ -223,6 +223,13 @@ shape Layout
   json: string
   where: string
 
+// What happened to the words of Tell Coconut: the line that the bar shows (empty until an answer comes), the
+// conversation that a tap on it opens, and whether the turn ended.
+shape Told
+  line: string
+  chat: string
+  done: bool
+
 // The answer of a change of the arrangement: the file after it, and why it did not happen, or empty.
 shape Arranged
   json: string
