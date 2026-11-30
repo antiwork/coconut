@@ -362,6 +362,8 @@ shape FoundPage
   // The person shares this page of this Mac with at least one team.
   shared: bool
   shares: PageShare[]
+  // The teams that have this page of this Mac, by name, for the line under its title; empty for none.
+  sharedWith: string
 
 // One share item of a page (PageShareItem): a team of this Mac, and whether it has the page now.
 shape PageShare

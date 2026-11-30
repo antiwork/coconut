@@ -174,14 +174,17 @@ A message or a card of a search opens its chat at its row (`ConversationRoute` w
 end again only when the person scrolls there. A message that the phone does not hold opens the chat at its end.
 
 The actions of a page are the menu of `LibraryDocumentView`: the "…" of an open page, and a long press on its row in
-Pages or its tile in the search, open the same system menu. Star or Unstar (`PATCH /v1/documents/<id>` with `pinned`);
-Pin as a tab or Remove from tabs (the arrangement, at most two pages and four tabs); Share with or Stop sharing with
-each active team of this Mac (`PUT` or `DELETE /v1/team/rooms/<room>/pages/<id>`, read with `GET /v1/team/rooms`, none
-for a team page of another Mac); Share, the system share sheet with the page's words (`GET /v1/documents/<id>`, as the
+Pages or its tile in the search, open the same system menu. First Share with or Stop sharing with each active team
+of this Mac (`PUT` or `DELETE /v1/team/rooms/<room>/pages/<id>`, read with `GET /v1/team/rooms`; none for a team page
+of another Mac, and none for a person in no team); a shared page shows "Shared with <team>" under its title in the
+list. Then Star or Unstar (`PATCH /v1/documents/<id>` with `pinned`: a small star after the title, first place in the
+list, and the Starred section of the Mac's sidebar); Pin as a tab or Remove from tabs (the arrangement, at most two
+pages and four tabs); Send a copy…, the system share sheet with the page's words (`GET /v1/documents/<id>`, as the
 Swift app's `ShareLink`); and Delete… in red, which asks "Delete this page?" with the Swift app's sentence, then sends
 `DELETE /v1/documents/<id>` and takes the page's kept files off the phone. A team page of another Mac has no Delete,
 as in Swift, and the Mac refuses it with its own sentence. After a delete an open page goes back, the row goes, and a
 tab that showed the page goes with one line on Pages. The Swift app has no swipe to delete, so neither has this one.
+The demo has the Gumroad team of its team chat, so Share with Gumroad shows there.
 
 Pages. The tab Pages is a list of every page of the Library (`/pages`, as All pages
 of the Swift app): the rows of the search, pinned first with a star, then the newest, with a loader, an empty state, Try

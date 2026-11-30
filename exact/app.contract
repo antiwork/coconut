@@ -825,6 +825,11 @@ component Coconut
       // The menu of each page (LibraryDocumentView's "..." and the long press of a row in the Library).
       for p in library.pages key=p.id
         column id=`page-menu-${p.id}` popover="auto" role="menu" aria-label=p.title
+          // The teams first: sharing a page means a team has it. The system sheet sends a copy out of the app.
+          for t in p.shares key=t.room
+            button press=sharePageWith(p.id, t.room, not t.shared) popovertarget=`page-menu-${p.id}` popovertargetaction="hide" testId=`page-share-${t.room}`
+              image (t.shared ? "symbol:sf/person.2.slash" : "symbol:people")
+              text (t.shared ? `Stop sharing with ${t.name}` : `Share with ${t.name}`)
           button press=starPage(p.id, not p.pinned) popovertarget=`page-menu-${p.id}` popovertargetaction="hide" testId=`page-star-${p.id}`
             image (p.pinned ? "symbol:sf/star.slash" : "symbol:star")
             text (p.pinned ? "Unstar" : "Star")
@@ -837,13 +842,9 @@ component Coconut
               button press=pinPageTab(p.key, p.title) popovertarget=`page-menu-${p.id}` popovertargetaction="hide" testId=`page-tab-${p.id}`
                 image "symbol:pin"
                 text "Pin as a tab"
-          for t in p.shares key=t.room
-            button press=sharePageWith(p.id, t.room, not t.shared) popovertarget=`page-menu-${p.id}` popovertargetaction="hide" testId=`page-share-${t.room}`
-              image (t.shared ? "symbol:sf/person.2.slash" : "symbol:people")
-              text (t.shared ? `Stop sharing with ${t.name}` : `Share with ${t.name}`)
-          button press=sharePage(p.id) popovertarget=`page-menu-${p.id}` popovertargetaction="hide" testId=`page-share-${p.id}`
+          button press=sharePage(p.id) popovertarget=`page-menu-${p.id}` popovertargetaction="hide" testId=`page-send-${p.id}`
             image "symbol:share"
-            text "Share"
+            text "Send a copy…"
           if not p.team
             button press=askDelete(p.id, p.key, p.shared) destructive=true popovertarget=`page-menu-${p.id}` popovertargetaction="hide" testId=`page-delete-${p.id}`
               image "symbol:delete"

@@ -118,6 +118,8 @@ component SearchPageRow
           if page.pinned
             image "symbol:star-fill" width=12 height=12 flex-shrink=0 color="-exact-secondary-label" aria-label="Starred"
         text detail font="-exact-subheadline" color="-exact-secondary-label" line-clamp=1
+        if page.sharedWith != ""
+          text `Shared with ${page.sharedWith}` font="-exact-subheadline" color="-exact-secondary-label" line-clamp=1 testId=`page-shared-${page.id}`
         if page.summary != ""
           text page.summary font="-exact-subheadline" color="-exact-secondary-label" line-clamp=2
 

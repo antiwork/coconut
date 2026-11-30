@@ -2011,8 +2011,8 @@ interface LvDocument {
 // The pages of the demo (BotDocument.previews), which page_index.py wrote into assets/demo/pages from Library.swift.
 // Delete and Star change the demo's list for the launch, as the Swift app's demo does.
 let demoPages: LvDocument[] = [
-  { id: 'preview-revenue', key: 'revenue', bot_id: '00000000-0000-4000-8000-000000000003', title: 'Revenue by category', summary: '$95,000 this month, up 6%', version: 14, updated_at: '2026-09-08T11:00:00Z' },
-  { id: 'preview-summary', key: 'weekly-summary', bot_id: '00000000-0000-4000-8000-000000000002', title: 'Weekly summary', summary: null, version: 3, updated_at: '2026-09-07T06:00:00Z' },
+  { id: 'preview-revenue', key: 'revenue', bot_id: '00000000-0000-4000-8000-000000000003', title: 'Revenue by category', summary: '$95,000 this month, up 6%', version: 14, updated_at: '2026-09-08T11:00:00Z', teams: [] },
+  { id: 'preview-summary', key: 'weekly-summary', bot_id: '00000000-0000-4000-8000-000000000002', title: 'Weekly summary', summary: null, version: 3, updated_at: '2026-09-07T06:00:00Z', teams: [] },
 ];
 // The HTML files of the pages that the phone opened, one for each version (`<id>-<version>-a2.html`: a2 is the page file
 // whose links ask the app, so a copy from an earlier app is read again). Past PAGE_FILES the folder keeps only the page
@@ -2054,14 +2054,18 @@ const pageListFor = (opens: number): Promise<string> => {
 const foundPage = (s: State, d: LvDocument, at: number): FoundPage => ({
   id: d.id, key: d.key ?? '', title: d.title, summary: d.summary ?? '', at, owner: s.chats.get(d.bot_id)?.projectName ?? d.team?.name ?? '',
   pinned: d.pinned === true, team: d.team != null, shared: !d.team && (d.teams ?? []).length > 0, shares: sharesOf(d),
+  sharedWith: d.team ? '' : (d.teams ?? []).map((t) => t.name).join(', '),
 });
+
+// The teams that a page can go to: the Mac's, or in the demo the Gumroad team of its team chat.
+const roomsNow = (): { room: string; name: string; state: string }[] => (useLive ? teamRooms : [{ room: team.room, name: team.name, state: 'active' }]);
 
 // The share items of a page (PageShareItem.items): one for each active team of this Mac, Stop for a team that has the
 // page, in the order of the names. A team page of another Mac has none, and so has a page of an older Mac.
 const sharesOf = (d: LvDocument): FoundPage['shares'] => {
   if (d.team || !d.teams) return [];
   const has = new Set(d.teams.map((t) => t.room));
-  const items = teamRooms.filter((r) => r.state === 'active').map((r) => ({ room: r.room, name: r.name, shared: has.has(r.room) }));
+  const items = roomsNow().filter((r) => r.state === 'active').map((r) => ({ room: r.room, name: r.name, shared: has.has(r.room) }));
   const listed = new Set(items.map((i) => i.room));
   items.push(...d.teams.filter((t) => !listed.has(t.room)).map((t) => ({ room: t.room, name: t.name, shared: true })));
   return items.sort((a, b) => a.name.localeCompare(b.name) || a.room.localeCompare(b.room));
@@ -2591,6 +2595,11 @@ const sources: Sources = {
     if (!useLive) {
       if (op === 'delete') demoPages = demoPages.filter((d) => d.id !== id);
       else if (op === 'star') demoPages = demoPages.map((d) => (d.id === id ? { ...d, pinned: on } : d));
+      else if (op === 'share') {
+        demoPages = demoPages.map((d) => (d.id !== id ? d : {
+          ...d, teams: on ? [...(d.teams ?? []).filter((t) => t.room !== room), { room, name: team.name }] : (d.teams ?? []).filter((t) => t.room !== room),
+        }));
+      }
       return { ok: true, error: '' };
     }
     try {
