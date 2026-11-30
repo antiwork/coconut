@@ -13,7 +13,7 @@
 // accent of the app (`accent-color` on the root) is the soft black of a control, near white in dark mode. Floating
 // controls are iOS 26's Liquid Glass (`backgroundMaterial="glass"`).
 // Colours, fonts, sizes and the safe area are the platform's unless a row says otherwise.
-use Ack, Chat, DeliveryState, Draft, Edited, Found, FoundPages, Home, Inbox, Live, MacFound, Made, Media, ModelOptions, PageAsk, PageFile, PageList, PairCode, PairState, Photo, Saved, Sock, Time, Viewport from "./shapes.contract"
+use Ack, Arranged, Chat, DeliveryState, Draft, Edited, Found, FoundPages, Home, Inbox, Layout, Live, MacFound, Made, Media, ModelOptions, PageAsk, PageFile, PageList, PairCode, PairState, Photo, Saved, Sock, Time, Viewport from "./shapes.contract"
 use ArtifactCard, Bubble, CardView, ChatRowView, ChoiceButton, DayPill, DocumentCard, DraftBox, DraftButton, DraftEdit, Face, NewLine, NoticeCard, PhotoTile, ProcessRow, SearchCardRow, SearchHeader, SearchMessageRow, SearchPageRow, SenderLine, QueueRow, WorkingLine from "./parts.contract"
 use EmptyState from "exact:content"
 use CoconutLoader from "./loader.contract"
@@ -29,6 +29,9 @@ routes nav
     page "/page/:id"
   tab chats "/chats"
   tab pages "/pages"
+  // Two slots for pages that the person pins as tabs (the arrangement says which).
+  tab page1 "/tab/page1"
+  tab page2 "/tab/page2"
   tab search "/search"
 
 component Coconut
@@ -50,6 +53,13 @@ component Coconut
   // chose on this phone (empty: the one that the Mac marks).
   state youShown = false
   state mainPick = "" persist
+  // The person's arrangement as the phone keeps it (JSON of arrangement.json), the tab that its sheet changes, the words
+  // of its name, why the last change did not happen, and whether the tab that opens first was selected at launch.
+  state arrangementJson = "" persist
+  state editTab = ""
+  state nameDraft = ""
+  state arrangeError = ""
+  state openedFirst = false
   // The files of the next message, as the pickers gave them, and which of them came from the photo library.
   state attached: Picked[] = []
   state photos: string[] = []
@@ -117,7 +127,10 @@ component Coconut
   resource pages = searchPages(query, mode == "live", libraryOpens) with time.epochAtZero when searching and mode != "pair" as shape FoundPages else empty()
   // Pages: every page of the Library, from the same read of the list as the search. It waits for the Mac's connection,
   // and its rows show only for the pairing that read them (`pairs`).
-  resource library = loadPages(mode == "live", libraryOpens, pairsRead) with time.epochAtZero when (onPages or youShown) and mode != "pair" as shape PageList else empty()
+  resource library = loadPages(mode == "live", libraryOpens, pairsRead) with time.epochAtZero when (onPages or youShown or onPageTab) and mode != "pair" as shape PageList else empty()
+  // The arrangement: the Mac's arrangement.json, read again for each round of the connection, or the phone's copy.
+  resource layout = loadArrangement(mode == "live", round, arrangementJson) when mode != "pair" as shape Layout else empty()
+  mutation arrangedNow as shape Arranged queue then afterArrange
   // What the open page asks the app, which app.ts checks: a link opens only after the person sees its host and taps Open.
   mutation pageAsk as shape PageAsk then askPage
   // The open page as one HTML file of the Mac (GET /v1/documents/<id>/page), or of the demo.
@@ -164,7 +177,11 @@ component Coconut
   derive pairText = code.code == "" ? "" : `pair ${code.code}`
   derive pairStatus = code.error != "" ? code.error : pairing.status == "ready" ? (live.error != "" ? live.error : `Pairing with ${pairing.macName}…`) : pairing.status == "expired" ? "This code expired." : pairing.status == "error" ? pairing.error : code.code == "" ? "" : "Waiting for your Mac…"
   derive pairFailed = code.error != "" or pairing.status == "expired" or pairing.status == "error" or (pairing.status == "ready" and live.error != "")
-  derive pageId = match stack(nav).filter(e => e.name == "page").at(-1) { case some(e) => e.params.id, case none => "" }
+  // The page that shows: a page opened on the stack, else the page that a page tab pins.
+  derive onPageTab = nav.tab == "page1" or nav.tab == "page2"
+  derive slotKey = match layout.tabs.filter(b => b.slot == nav.tab and b.kind == "page").at(0) { case some(b) => b.page, case none => "" }
+  derive slotPageId = match library.pages.filter(p => p.key == slotKey and slotKey != "").at(0) { case some(p) => p.id, case none => "" }
+  derive pageId = match stack(nav).filter(e => e.name == "page").at(-1) { case some(e) => e.params.id, case none => onPageTab ? slotPageId : "" }
   derive onPages = nav.tab == "pages"
   derive libraryFailed = failed(library) or library.error != ""
   derive pageReady = pageFile.id == pageId and not pending(pageFile)
@@ -186,7 +203,20 @@ component Coconut
   // The pages that You opens by their keys, when the Library has them.
   derive peoplePage = match library.pages.filter(p => p.key == "people").at(0) { case some(p) => p.id, case none => "" }
   derive spendPage = match library.pages.filter(p => p.key == "spend").at(0) { case some(p) => p.id, case none => "" }
-  derive inboxTitle = inbox.items.length > 0 ? `${inbox.items.length} left` : "Inbox"
+  // Inbox shows the cards of the agents that its settings name (all when they name none).
+  derive inboxItems = layout.inboxFrom.length == 0 ? inbox.items : inbox.items.filter(i => layout.inboxFrom.includes(i.agent))
+  derive inboxTitle = inboxItems.length > 0 ? `${inboxItems.length} left` : "Inbox"
+  // The tab that the sheet changes, and the tab that opens first.
+  derive editedName = match layout.tabs.filter(b => b.id == editTab).at(0) { case some(b) => b.name, case none => "" }
+  derive editedKind = match layout.tabs.filter(b => b.id == editTab).at(0) { case some(b) => b.kind, case none => "" }
+  derive editedSymbol = match layout.tabs.filter(b => b.id == editTab).at(0) { case some(b) => b.symbol, case none => "" }
+  derive editedAt = layout.tabs.map(b => b.id).indexOf(editTab)
+  derive opensSlot = match layout.tabs.filter(b => b.id == layout.opens).at(0) { case some(b) => b.slot, case none => "inbox" }
+  derive arrangedJson = match arrangedNow { case some(a) => a.json, case none => "" }
+  derive arrangedError = match arrangedNow { case some(a) => a.error, case none => "" }
+  // The symbols of a tab's sheet: SF Symbols that name the kinds of work of a tab.
+  derive symbolChoices = ["tray", "bubble.left", "rectangle.3.group", "doc.text", "house", "star", "heart", "bookmark", "flag", "bell", "calendar", "chart.bar", "book", "folder", "person.2", "envelope", "cart", "bag", "lightbulb", "sparkles", "checklist", "list.bullet", "pin", "gearshape"]
+  derive keepsText = layout.where == "mac" ? "These choices are yours. They are saved in your own folder on your Mac, and they do not change the app of anyone else." : layout.where == "old" ? "Update Coconut on your Mac to keep your arrangement there. Until then this phone keeps it." : "In the demo, this phone keeps your choices."
 
   derive chatHasText = chatDraft.trim() != ""
   // The field has words, so the list shows what the search finds. A resource whose `when` turns false keeps its
@@ -375,6 +405,64 @@ component Coconut
       send repliedCard = replyCard(ref, replyText, revision)
       replyText = ""
 
+  // The person's arrangement. Each change goes whole to the Mac (app.ts, changeArrangement), and the phone keeps the
+  // file that the answer gives. The phone's copy follows the Mac's file, which Coconut can change too.
+  action arrange(op: string, x: string, y: string)
+    arrangeError = ""
+    send arrangedNow = changeArrangement(op, x, y, arrangementJson != "" ? arrangementJson : layout.json, mode == "live")
+  action afterArrange
+    if arrangedJson != ""
+      arrangementJson = arrangedJson
+    arrangeError = arrangedError
+  task followingLayout when layout.json != "" and layout.json != arrangementJson and not pending(layout) and not pending(arrangedNow) key=layout.json
+    after(1, keepLayout)
+  action keepLayout
+    arrangementJson = layout.json
+  // At launch the tab that the arrangement names opens first; a tab that the arrangement no longer has gives way to the
+  // first one.
+  task openingFirst when not openedFirst and layout.tabs.length > 0 and mode != "pair"
+    after(1, openFirst)
+  action openFirst
+    openedFirst = true
+    if opensSlot != nav.tab
+      nav = select(nav, opensSlot)
+  task tabGone when layout.tabs.length > 0 and nav.tab != "search" and layout.tabs.filter(b => b.slot == nav.tab).length == 0 key=layout.json
+    after(1, toFirstTab)
+  action toFirstTab
+    nav = select(nav, opensSlot)
+  // The sheet of a tab, from its row in You.
+  action openTabSheet(id: string, name: string)
+    editTab = id
+    nameDraft = name
+    arrangeError = ""
+    close("you")
+    youShown = false
+    showModal("tab-sheet")
+  action closeTabSheet
+    renameTab()
+  action typeTabName(v: string)
+    nameDraft = v
+  action renameTab
+    if nameDraft.trim() != "" and nameDraft.trim() != editedName and editTab != ""
+      arrange("rename", editTab, nameDraft.trim())
+  action opensFirst(on: bool)
+    if on
+      arrange("opens", editTab, "")
+  action chooseSymbol(s: string)
+    arrange("symbol", editTab, s)
+  action inboxAs(v: string)
+    arrange("inboxAs", editTab, v)
+  action inboxFrom(name: string)
+    arrange("inboxFrom", editTab, name)
+  action moveTab(direction: string)
+    arrange("move", editTab, direction)
+  action removeTab
+    arrange("remove", editTab, "")
+    close("tab-sheet")
+  action addPageTab(v: string)
+    if v != ""
+      arrange("add", v, "")
+
   // The composer of a chat.
   action editChat(v: string)
     chatDraft = v
@@ -516,19 +604,25 @@ component Coconut
               column flex=1 min-width=0 gap=2
                 text (home.mac != "" ? home.mac : "Demo data") font="-exact-headline" line-clamp=1 testId="you-mac"
                 text (mode == "demo" ? "Not paired with a Mac" : home.connected ? "Connected" : "Not connected") font="-exact-subheadline" color="-exact-secondary-label"
+          // The person's tabs: a row opens the sheet of that tab, and the last row pins a page as a tab.
           section
             header
               text "Your tabs"
-            row gap=12
-              image "symbol:icon.tray" width=22 height=22 color="-exact-label" aria-hidden=true
-              text "Inbox" flex=1
-              text "Opens first" color="-exact-secondary-label"
-            row gap=12
-              image "symbol:reply" width=22 height=22 color="-exact-label" aria-hidden=true
-              text "Chats" flex=1
-            row gap=12
-              image "symbol:icon.pages" width=22 height=22 color="-exact-label" aria-hidden=true
-              text "Pages" flex=1
+            for b in layout.tabs key=b.id
+              button press=openTabSheet(b.id, b.name) testId=`you-tab-${b.slot}`
+                image `symbol:sf/${b.symbol}` width=22 height=22 color="-exact-label" aria-hidden=true
+                text b.name flex=1
+                if b.id == layout.opens
+                  text "Opens first" color="-exact-secondary-label"
+                image "symbol:forward-chevron" width=12 height=12 color="-exact-tertiary-label" aria-hidden=true
+            row
+              text "Add a page as a tab" flex=1
+              select value="" change=addPageTab disabled=(layout.tabs.length >= 4) aria-label="Add a page as a tab" field-sizing="content" testId="you-add-page"
+                option "Choose" value=""
+                for p in library.pages.filter(x => x.key != "") key=p.id
+                  option p.title value=`${p.key}\t${p.title}`
+            footer
+              text (arrangeError != "" ? arrangeError : keepsText)
           section
             header
               text "Your agents"
@@ -547,6 +641,71 @@ component Coconut
                 image "symbol:forward-chevron" width=12 height=12 color="-exact-tertiary-label" aria-hidden=true
             footer
               text (peoplePage == "" and spendPage == "" ? "Ask Coconut to write the People and agents page and the Spend page." : peoplePage == "" ? "Ask Coconut to write the People and agents page." : spendPage == "" ? "Ask Coconut to write the Spend page." : "")
+      // The sheet of one tab (TabMenu.dc.html and InboxSet.dc.html): its name, its symbol, whether it opens first, its place
+      // in the tab bar, and for Inbox its own settings. Each change goes to the arrangement at once.
+      dialog id="tab-sheet" navigationDetent="large" close=closeTabSheet width="100%" box-sizing="border-box" accent-color="light-dark(#1c1c1e, #f2f2f7)" testId="tab-sheet"
+        header
+          text editedName role="heading" aria-level=2
+          button commandfor="tab-sheet" command="close" testId="tab-done"
+            text "Done"
+        list appearance="auto" listStyle="inset-grouped" width="100%" min-height=780
+          section
+            header
+              text "This tab"
+            row
+              text "Name" flex=1
+              input value=nameDraft input=typeTabName blur=renameTab submit=renameTab aria-label="Name" text-align="end" flex=1 min-width=0 testId="tab-name"
+            row
+              text "Opens first" flex=1
+              input type="checkbox" switch checked=(layout.opens == editTab) change=opensFirst aria-label="Opens first" testId="tab-opens"
+          section
+            header
+              text "Icon"
+            row flex-wrap="wrap" gap=2 padding-top=6 padding-bottom=6
+              for s in symbolChoices key=s
+                button press=chooseSymbol(s) appearance="none" aria-label=s aria-pressed=(s == editedSymbol) width=44 height=44 border-radius=10 background-color=(s == editedSymbol ? "-exact-tertiary-fill" : "transparent") display="flex" align-items="center" justify-content="center" testId=`symbol-${s}`
+                  image `symbol:sf/${s}` width=22 height=22 color="-exact-label" aria-hidden=true
+          if editedKind == "inbox"
+            section
+              header
+                text "Show to-dos as"
+              row
+                row role="tablist" aria-label="Show to-dos as" flex=1
+                  button role="tab" aria-selected=(layout.inboxAs != "list") press=inboxAs("stack") testId="inbox-as-stack"
+                    text "One at a time"
+                  button role="tab" aria-selected=(layout.inboxAs == "list") press=inboxAs("list") testId="inbox-as-list"
+                    text "A list"
+            section
+              header
+                text "What it holds"
+              button press=inboxFrom("") testId="inbox-from-all"
+                text "All agents" flex=1
+                if layout.inboxFrom.length == 0
+                  image "symbol:checkmark" color="-exact-label"
+              for a in home.agents key=a.id
+                button press=inboxFrom(a.name) testId=`inbox-from-${a.id}`
+                  text a.name flex=1
+                  if layout.inboxFrom.includes(a.name)
+                    image "symbol:checkmark" color="-exact-label"
+              row
+                text "Kept for later" flex=1
+                text "At the end" color="-exact-secondary-label"
+          section
+            button press=moveTab("left") disabled=(editedAt <= 0) testId="tab-left"
+              text "Move left"
+            button press=moveTab("right") disabled=(editedAt < 0 or editedAt >= layout.tabs.length - 1) testId="tab-right"
+              text "Move right"
+            button press=removeTab destructive=true disabled=(layout.tabs.length <= 1) testId="tab-remove"
+              text "Remove from the tab bar"
+            footer
+              text (arrangeError != "" ? arrangeError : keepsText)
+          section
+            header
+              text "Or say it"
+            row
+              text (editedKind == "inbox" ? "“Show my to-dos as a list.”" : `“Rename ${editedName} to Work.”`)
+            footer
+              text (layout.where == "mac" ? "Coconut changes the same file." : "Coconut changes the file on your Mac once it keeps your arrangement.")
       // The plus of the composer: a file, or a photo (ComposerAttachments).
       column id="plus-menu" popover="auto" role="menu" aria-label="More options"
         button press=pickFile popovertarget="plus-menu" popovertargetaction="hide" testId="attach-file-item"
@@ -624,23 +783,34 @@ component Coconut
                       text undoText font="-exact-subheadline" color="-exact-secondary-label"
                       button press=undoLast buttonStyle="bordered" testId="inbox-undo-button"
                         text "Undo"
-                  if not inbox.loaded and inbox.items.length == 0
+                  if not inbox.loaded and inboxItems.length == 0
                     column flex=1 align-items="center" justify-content="center" testId="inbox-loading"
                       CoconutLoader(coconut=12, still=still, label="Loading your to-dos")
-                  else if failed(inbox) and inbox.items.length == 0
+                  else if failed(inbox) and inboxItems.length == 0
                     column flex=1 align-items="center" justify-content="center" padding=24 testId="inbox-error"
                       text "Your to-dos did not load." font="-exact-body" color="-exact-secondary-label" text-align="center"
-                  else if inbox.items.length == 0
+                  else if inboxItems.length == 0
                     EmptyState(symbol="symbol:select", title="Nothing needs you.", message="Your agents ask here when they need a choice.")
+                  // Inbox as a list: a compact row for each card, which opens its conversation at the card.
+                  else if layout.inboxAs == "list"
+                    scroll id="inbox-scroll" flex=1 min-height=0 testId="inbox-list"
+                      column padding-bottom=24
+                        for it in inboxItems key=it.ref
+                          button press=openAt(it.chat, it.row) appearance="none" display="flex" flex-direction="row" align-items="center" gap=12 text-align="start" box-sizing="border-box" padding="10px 16px" min-height=68 width="100%" testId=`inbox-row-${it.ref}`
+                            Face(letter=it.letter, face=it.face, size=36, circle=false)
+                            column flex=1 min-width=0 gap=2
+                              text it.card.title font="-exact-body" line-clamp=2
+                              text (it.later ? `${it.agent} · Kept for later` : it.agent) font="-exact-subheadline" color="-exact-secondary-label" line-clamp=1
+                            image "symbol:forward-chevron" width=12 height=12 color="-exact-tertiary-label" aria-hidden=true
                   else
                     scroll id="inbox-scroll" flex=1 min-height=0 keyboardDismissMode="interactive" testId="inbox-scroll"
                       column padding="4px 16px 24px" gap=12
-                        for it in inbox.items.slice(0, 1) key=it.ref
+                        for it in inboxItems.slice(0, 1) key=it.ref
                           // The stack: two layers peek out under the card, 8 and 16 points lower and narrower.
-                          column position="relative" padding-bottom=(inbox.items.length > 2 ? 16 : inbox.items.length > 1 ? 8 : 0)
-                            if inbox.items.length > 2
+                          column position="relative" padding-bottom=(inboxItems.length > 2 ? 16 : inboxItems.length > 1 ? 8 : 0)
+                            if inboxItems.length > 2
                               view position="absolute" left=16 right=16 top=16 bottom=0 border-radius=26 border-width=1 border-style="solid" border-color="-exact-separator" background-color="-exact-secondary-background" aria-hidden=true
-                            if inbox.items.length > 1
+                            if inboxItems.length > 1
                               view position="absolute" left=8 right=8 top=8 bottom=8 border-radius=26 border-width=1 border-style="solid" border-color="-exact-separator" background-color="-exact-secondary-background" aria-hidden=true
                             // A swipe right dismisses, a swipe left keeps the card for later; the long-press menu
                             // names both, and VoiceOver reads them as its actions.
@@ -884,7 +1054,7 @@ component Coconut
               // A page of the Library (DocumentPage): Back, and the page in a web view, which shows its own title and date and
               // draws no menu or bar of its own. Its scripts run in a sandbox with no network (page_index.py). Under the page
               // the screen takes the ground of the Mac's page.css (#111111 in the dark), so no seam shows above it.
-              if e.name == "page"
+              if e.name == "page" or ((e.name == "page1" or e.name == "page2") and slotPageId != "")
                 column navigationKey=`${e.id}` position="absolute" inset=0 display="flex" flex-direction="column" background-color="light-dark(#ffffff, #111111)" testId="page"
                   if not pageReady
                     column flex=1 align-items="center" justify-content="center" testId="page-loading"
@@ -899,6 +1069,14 @@ component Coconut
                   else
                     iframe pageFile.path sandbox="allow-scripts" message=pageAsked title=pageFile.title flex=1 min-height=0 width="100%" border="none" testId="page-frame"
     
+              // A page tab whose page is not in the Library (yet).
+              if (e.name == "page1" or e.name == "page2") and slotPageId == ""
+                column navigationKey=`${e.id}` position="absolute" inset=0 display="flex" flex-direction="column" background-color="-exact-background"
+                  if library.loaded or library.error != ""
+                    EmptyState(symbol="symbol:document", title="This page is not in the Library", message="Ask the agent that keeps it to write it again.")
+                  else
+                    column flex=1 align-items="center" justify-content="center"
+                      CoconutLoader(coconut=12, still=still, label="Loading the page")
               // Pages (LibraryView): every page of the Library, the pinned ones first, then the newest. A row opens its page.
               if e.name == "pages"
                 column navigationKey=`${e.id}` navigationScroll="pages-list" position="absolute" inset=0 display="flex" flex-direction="column" background-color="-exact-background" testId="pages"
@@ -981,18 +1159,28 @@ component Coconut
       // badge; Chats; Pages; and the system search tab. It hides under a chat, a new conversation, a page and the
       // photos.
       row role="tablist" display=(barHidden or mode == "pair" ? "none" : "flex") testId="tabs"
-        button role="tab" aria-controls="panel-inbox" aria-selected=(nav.tab == "inbox") press=pick("inbox") testId="tab-inbox" flex=1
-          image "symbol:icon.tray"
-          text "Inbox"
-          if inbox.items.length > 0
-            row background-color="light-dark(#1c1c1e, #f2f2f7)" border-radius=12
-              text `${inbox.items.length}` font-variant-numeric="tabular-nums" color="light-dark(#ffffff, #1c1c1e)"
-        button role="tab" aria-controls="panel-chats" aria-selected=(nav.tab == "chats") press=pick("chats") testId="tab-chats" flex=1
-          image "symbol:reply"
-          text "Chats"
-        button role="tab" aria-controls="panel-pages" aria-selected=(nav.tab == "pages") press=pick("pages") testId="tab-pages" flex=1
-          image "symbol:icon.pages"
-          text "Pages"
+        if layout.tabs.length == 0
+          button role="tab" aria-controls="panel-inbox" aria-selected=(nav.tab == "inbox") press=pick("inbox") testId="tab-inbox" flex=1
+            image "symbol:icon.tray"
+            text "Inbox"
+            if inboxItems.length > 0
+              row background-color="light-dark(#1c1c1e, #f2f2f7)" border-radius=12
+                text `${inboxItems.length}` font-variant-numeric="tabular-nums" color="light-dark(#ffffff, #1c1c1e)"
+          button role="tab" aria-controls="panel-chats" aria-selected=(nav.tab == "chats") press=pick("chats") testId="tab-chats" flex=1
+            image "symbol:reply"
+            text "Chats"
+          button role="tab" aria-controls="panel-pages" aria-selected=(nav.tab == "pages") press=pick("pages") testId="tab-pages" flex=1
+            image "symbol:icon.pages"
+            text "Pages"
+        // The person's tabs, in their order, with their names and symbols (the arrangement).
+        else
+          for b in layout.tabs key=b.id
+            button role="tab" aria-controls=`panel-${b.slot}` aria-selected=(nav.tab == b.slot) press=pick(b.slot) testId=`tab-${b.slot}` flex=1
+              image `symbol:sf/${b.symbol}`
+              text b.name
+              if b.kind == "inbox" and inboxItems.length > 0
+                row background-color="light-dark(#1c1c1e, #f2f2f7)" border-radius=12
+                  text `${inboxItems.length}` font-variant-numeric="tabular-nums" color="light-dark(#ffffff, #1c1c1e)"
         button role="tab" rel="search" aria-controls="panel-search" aria-selected=(nav.tab == "search") press=pick("search") testId="tab-search" flex=1
           image "symbol:search"
           text "Search"

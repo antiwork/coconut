@@ -29,6 +29,7 @@ This guide names the Coconut tools by their Hermes names, such as `coconut_ask`.
 | A Spend page: what the agents cost, by agent, model and day (`coconut_read_usage`) | `references/spend-page.md` |
 | A People and agents page: who owns which agent, its model, routines, pages and folder (`coconut_read_agents`) | `references/people-page.md` |
 | A card for the person (`coconut_ask`): the title, the buttons, the context, the pictures | `references/cards.md` |
+| The person's tabs, which tab opens first, Inbox as a list (`arrangement.json`) | `references/arrangement.md` |
 | A note from the person (a voice note, a quote, a link for later, "note ..."): where to save it, sort it and find it | `references/notes.md` |
 | The board, the limits of parallel work, the task data of Coconut | `references/work-queues.md` |
 | A change to the Coconut app or service code | `references/app-changes.md` |

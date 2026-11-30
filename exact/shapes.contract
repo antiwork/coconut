@@ -217,6 +217,33 @@ shape Inbox
   items: InboxItem[]
   loaded: bool
 
+// A tab of the person's arrangement (skills/coconut/references/arrangement.md): `id` is its kind, or `page:<key>` for a
+// pinned page; `symbol` an SF Symbol name; `page` the key of a pinned page; `slot` the tab of the routes that shows it
+// (inbox, chats, pages, page1 or page2).
+shape TabSpec
+  id: string
+  kind: string
+  name: string
+  symbol: string
+  page: string
+  slot: string
+
+// The person's arrangement: the tabs in order, the one that opens first, Inbox's settings (`inboxAs` stack or list,
+// `inboxFrom` the names of the agents it shows, empty for all), the file as JSON, and where it is kept: `mac`, `phone`
+// (the demo) or `old` (a Mac without the route, so the phone keeps it).
+shape Layout
+  tabs: TabSpec[]
+  opens: string
+  inboxAs: string
+  inboxFrom: string[]
+  json: string
+  where: string
+
+// The answer of a change of the arrangement: the file after it, and why it did not happen, or empty.
+shape Arranged
+  json: string
+  error: string
+
 // The facts of the screen that the app reads: Reduce Motion keeps the coconut that waits still (CoconutLoader).
 shape Viewport
   prefersReducedMotion: bool

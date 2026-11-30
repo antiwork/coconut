@@ -345,6 +345,9 @@ class Handler(BaseHTTPRequestHandler):
                     self._json(200, service.search_conversations(parse_qs(url.query).get('q', [''])[0]))
                 elif url.path == '/v1/state/settings':
                     self._json(200, service.native_snapshot())
+                elif url.path == '/v1/arrangement':
+                    from .arrangement import read
+                    self._json(200, read(service))
                 elif url.path.startswith('/v1/cards/'):
                     self._json(200, service.card(url.path.removeprefix('/v1/cards/')))
                 elif url.path.startswith('/v1/history/'):

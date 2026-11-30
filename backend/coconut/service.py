@@ -1654,6 +1654,9 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, NativeKanban, Stat
                 if decision.get('_native'):
                     return self.answer_native(decision, task, data, device, callbacks)
                 return self._answer(decision, task, data, device)
+        if parts == ['v1', 'arrangement'] and method == 'PUT':
+            from .arrangement import write
+            return write(self, data)
         if parts == ['v1', 'settings', 'auto-archive'] and method == 'PUT':
             return self.set_auto_archive(data)
         if parts == ['v1', 'settings', 'notifications'] and method == 'PUT':

@@ -63,6 +63,7 @@ type PageList = Result<'loadPages'>;
 type PageFile = Result<'openPage'>;
 type PageAsk = Result<'readPageAsk'>;
 type Inbox = Result<'loadInbox'>;
+type Layout = Result<'loadArrangement'>;
 type InboxItem = Inbox['items'][number];
 
 // The parts of the fixture that are read here.
@@ -2009,8 +2010,8 @@ let searchSeq = 0;
 interface LvDocument { id: string; key?: string; bot_id: string; title: string; summary?: string | null; version: number; updated_at: string; pinned?: boolean | null; team?: { name?: string } | null }
 // The pages of the demo (BotDocument.previews), which page_index.py wrote into assets/demo/pages from Library.swift.
 const DEMO_PAGES: LvDocument[] = [
-  { id: 'preview-revenue', bot_id: '00000000-0000-4000-8000-000000000003', title: 'Revenue by category', summary: '$95,000 this month, up 6%', version: 14, updated_at: '2026-09-08T11:00:00Z' },
-  { id: 'preview-summary', bot_id: '00000000-0000-4000-8000-000000000002', title: 'Weekly summary', summary: null, version: 3, updated_at: '2026-09-07T06:00:00Z' },
+  { id: 'preview-revenue', key: 'revenue', bot_id: '00000000-0000-4000-8000-000000000003', title: 'Revenue by category', summary: '$95,000 this month, up 6%', version: 14, updated_at: '2026-09-08T11:00:00Z' },
+  { id: 'preview-summary', key: 'weekly-summary', bot_id: '00000000-0000-4000-8000-000000000002', title: 'Weekly summary', summary: null, version: 3, updated_at: '2026-09-07T06:00:00Z' },
 ];
 // The HTML files of the pages that the phone opened, one for each version (`<id>-<version>-a2.html`: a2 is the page file
 // whose links ask the app, so a copy from an earlier app is read again). Past PAGE_FILES the folder keeps only the page
@@ -2048,6 +2049,108 @@ const foundPage = (s: State, d: LvDocument, at: number): FoundPage => ({
   id: d.id, key: d.key ?? '', title: d.title, summary: d.summary ?? '', at, owner: s.chats.get(d.bot_id)?.projectName ?? d.team?.name ?? '',
   pinned: d.pinned === true,
 });
+
+// MARK: The arrangement
+
+// The person's tabs and their settings (skills/coconut/references/arrangement.md): one file on the Mac,
+// `arrangement.json` in the folder of the Coconut agent, read with GET /v1/arrangement and written whole with PUT. The
+// format is a list of tabs, each a list of blocks, so that a screen of several blocks needs no new format. The app reads
+// each field it knows and keeps its default for the rest. The demo, and a Mac without the route, keep it on the phone.
+interface Block { kind: string; page?: string; as?: string; from?: string | string[]; later?: string }
+interface RawTab { name: string; symbol: string; blocks: Block[] }
+interface RawArrangement { version: number; opens: string; tabs: RawTab[] }
+const KINDS = ['inbox', 'chats', 'pages', 'page'];
+const MOST_TABS = 4;
+const NAMES: Record<string, string> = { inbox: 'Inbox', chats: 'Chats', pages: 'Pages' };
+const SYMBOLS: Record<string, string> = { inbox: 'tray', chats: 'bubble.left', pages: 'rectangle.3.group', page: 'doc.text' };
+const defaultArrangement = (): RawArrangement => ({
+  version: 1, opens: 'inbox', tabs: [
+    { name: 'Inbox', symbol: 'tray', blocks: [{ kind: 'inbox', as: 'stack', from: 'all', later: 'end' }] },
+    { name: 'Chats', symbol: 'bubble.left', blocks: [{ kind: 'chats' }] },
+    { name: 'Pages', symbol: 'rectangle.3.group', blocks: [{ kind: 'pages' }] },
+  ],
+});
+const tabId = (t: RawTab): string => (t.blocks[0].kind === 'page' ? `page:${t.blocks[0].page}` : t.blocks[0].kind);
+const textOf = (value: unknown, most: number): string => (typeof value === 'string' ? value.trim().slice(0, most) : '');
+
+// A file as the app uses it: known kinds, each kind once (a page once by its key), at most four tabs and at least one,
+// and `opens` one of them. A file that is no object, or has no tab left, gives the default.
+const arrangementOf = (value: unknown): RawArrangement => {
+  if (typeof value !== 'object' || value === null || !Array.isArray((value as { tabs?: unknown }).tabs)) return defaultArrangement();
+  const seen = new Set<string>();
+  const tabs: RawTab[] = [];
+  for (const raw of (value as { tabs: unknown[] }).tabs) {
+    const r = (typeof raw === 'object' && raw !== null ? raw : {}) as Record<string, unknown>;
+    const first = (Array.isArray(r.blocks) ? r.blocks[0] : null) as Record<string, unknown> | null;
+    const kind = textOf(first?.kind, 20);
+    const page = textOf(first?.page, 200);
+    if (!first || !KINDS.includes(kind) || (kind === 'page' && page === '')) continue;
+    const block: Block = kind === 'page' ? { kind, page } : kind === 'inbox' ? {
+      kind, as: first.as === 'list' ? 'list' : 'stack', later: 'end',
+      from: Array.isArray(first.from) ? first.from.filter((n): n is string => typeof n === 'string') : 'all',
+    } : { kind };
+    const tab: RawTab = { name: textOf(r.name, 20) || NAMES[kind] || page, symbol: textOf(r.symbol, 60) || SYMBOLS[kind], blocks: [block] };
+    if (seen.has(tabId(tab)) || tabs.length >= MOST_TABS) continue;
+    seen.add(tabId(tab));
+    tabs.push(tab);
+  }
+  if (tabs.length === 0) return defaultArrangement();
+  const opens = textOf((value as { opens?: unknown }).opens, 220);
+  return { version: 1, opens: seen.has(opens) ? opens : tabId(tabs[0]), tabs };
+};
+const parsedOf = (json: string): RawArrangement => {
+  try {
+    return arrangementOf(json === '' ? null : JSON.parse(json));
+  } catch {
+    return defaultArrangement();
+  }
+};
+
+// The arrangement as the view reads it: each tab with its id and kind, Inbox's settings, the file as JSON (the phone
+// keeps it), and where it is kept: `mac`, `phone` (the demo) or `old` (a Mac without the route).
+const layoutOf = (a: RawArrangement, where: string): Layout => {
+  const inbox = a.tabs.find((t) => t.blocks[0].kind === 'inbox')?.blocks[0];
+  return {
+    // A page's tab takes the slot page1 or page2 of the routes, in the order of the tabs.
+    tabs: a.tabs.map((t, i) => ({
+      id: tabId(t), kind: t.blocks[0].kind, name: t.name, symbol: t.symbol, page: t.blocks[0].page ?? '',
+      slot: t.blocks[0].kind !== 'page' ? t.blocks[0].kind : a.tabs.slice(0, i).some((o) => o.blocks[0].kind === 'page') ? 'page2' : 'page1',
+    })),
+    opens: a.opens, inboxAs: inbox?.as ?? 'stack', inboxFrom: Array.isArray(inbox?.from) ? inbox.from : [], json: JSON.stringify(a), where,
+  };
+};
+
+// A change of the arrangement, as a menu or a sheet of the app asks it. Each returns the new file, or null when the change
+// is not allowed (the last tab, a fifth tab, a tab that is not there).
+const arranged = (a: RawArrangement, op: string, x: string, y: string): RawArrangement | null => {
+  const at = a.tabs.findIndex((t) => tabId(t) === x);
+  const tabs = [...a.tabs];
+  if (op === 'opens' && at >= 0) return { ...a, opens: x };
+  if (op === 'rename' && at >= 0 && y.trim() !== '') tabs[at] = { ...tabs[at], name: y.trim().slice(0, 20) };
+  else if (op === 'symbol' && at >= 0 && y !== '') tabs[at] = { ...tabs[at], symbol: y };
+  else if (op === 'move' && at >= 0) {
+    const to = at + (y === 'left' ? -1 : 1);
+    if (to < 0 || to >= tabs.length) return null;
+    [tabs[at], tabs[to]] = [tabs[to], tabs[at]];
+  } else if (op === 'remove' && at >= 0 && tabs.length > 1) tabs.splice(at, 1);
+  else if (op === 'add' && tabs.length < MOST_TABS) {
+    // `x` is the key of the page and its title, apart by a tab.
+    const [key, title] = x.split('\t');
+    if (!key || !title || tabs.some((t) => tabId(t) === `page:${key}`)) return null;
+    tabs.push({ name: title.slice(0, 20), symbol: 'doc.text', blocks: [{ kind: 'page', page: key }] });
+  }
+  else if ((op === 'inboxAs' || op === 'inboxFrom') && at >= 0 && tabs[at].blocks[0].kind === 'inbox') {
+    const block = tabs[at].blocks[0];
+    const from = Array.isArray(block.from) ? block.from : [];
+    const next = op === 'inboxAs' ? { ...block, as: y === 'list' ? 'list' : 'stack' }
+      : { ...block, from: y === '' ? 'all' : from.includes(y) ? (from.length > 1 ? from.filter((n) => n !== y) : 'all') : [...from, y] };
+    tabs[at] = { ...tabs[at], blocks: [next] };
+  } else return null;
+  return arrangementOf({ ...a, tabs });
+};
+
+// Whether the Mac has the routes, as the last read of a round found: false after a 404.
+let macArranges = true;
 
 // What a page asks the app: one JSON object with a `type`. A link is an http(s) address of at most 2,048 characters,
 // with a host and no user name, spaces or control characters. The host is a name whose last label starts with a letter,
@@ -2970,6 +3073,43 @@ const sources: Sources = {
     }
     replied.add(ref);
     return { ok: true, error: '' };
+  },
+
+  // The arrangement: the Mac's file once the connection is ready, else the copy that the phone keeps (`local`). A Mac
+  // without the route answers 404: the phone keeps the arrangement and says so (`old`).
+  loadArrangement: async ([live, _round, local]): Promise<Layout> => {
+    useLive = live;
+    if (!live) return layoutOf(parsedOf(local), 'phone');
+    for (let waited = 0; !connected(); waited += CONNECT_LOOK) {
+      if (waited >= CONNECT_WAIT) return layoutOf(parsedOf(local), macArranges ? 'mac' : 'old');
+      await new Promise<void>((resolve) => setTimeout(resolve, CONNECT_LOOK));
+    }
+    try {
+      const reply = await (tunnel as Tunnel).request('GET', '/v1/arrangement', headers('GET'));
+      macArranges = reply.status !== 404;
+      if (reply.status !== 200) return layoutOf(parsedOf(local), macArranges ? 'mac' : 'old');
+      const body = (await jsonOf(reply)) as { arrangement?: unknown };
+      return layoutOf(arrangementOf(body.arrangement ?? null), 'mac');
+    } catch {
+      return layoutOf(parsedOf(local), macArranges ? 'mac' : 'old');
+    }
+  },
+
+  // A change of the arrangement (`arranged`), written whole to the Mac. The answer is the new file, which the phone
+  // keeps too; a change that is not allowed, or that the Mac refuses, keeps the file as it was and says why.
+  changeArrangement: async ([op, x, y, json, live]) => {
+    const next = arranged(parsedOf(json), op, x, y);
+    if (!next) return { json, error: op === 'remove' ? 'The last tab stays.' : op === 'add' ? 'The tab bar holds four tabs and Search.' : '' };
+    const text = JSON.stringify(next);
+    if (!live) return { json: text, error: '' };
+    try {
+      await write('PUT', '/v1/arrangement', { arrangement: next });
+      macArranges = true;
+    } catch (error) {
+      if (failed(error) !== 'This route was not found.') return { json, error: failed(error) };
+      macArranges = false;
+    }
+    return { json: text, error: '' };
   },
 
   // Save of Edit draft (MessageDraftEditor, AppStore.editDraft): the Mac keeps the new message of a card that waits,

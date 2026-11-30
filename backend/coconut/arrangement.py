@@ -1,0 +1,49 @@
+"""The person's arrangement of the app: one plain file, `arrangement.json`, in the folder of the Coconut agent.
+
+The person owns the Coconut agent and its folder, so the file is theirs, and the agent can change it with its own file
+tools: that is how "say it to Coconut" works (skills/coconut/references/arrangement.md has the format). The app reads it
+with GET /v1/arrangement and writes it whole with PUT /v1/arrangement. Coconut checks only that it is a JSON object of
+at most 16 KB; the app reads each field it knows and keeps its default for the rest. No other Mac sees the file.
+
+A Mac without these routes answers 404, and the app keeps the arrangement on the phone.
+"""
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+NAME = 'arrangement.json'
+LIMIT = 16 * 1024
+
+
+def _path(bots: list[dict], profiles) -> Path:
+    from .service_base import ServiceError
+    coconut = next((b for b in bots if b.get('coconut_chat') and not b.get('chat_of') and not b.get('_deleted')), None)
+    if coconut is None:
+        raise ServiceError(409, 'This Mac has no Coconut agent to keep the arrangement.')
+    return profiles.existing_home(coconut) / NAME
+
+
+def read(service) -> dict:
+    """GET /v1/arrangement: the file as an object, or null when there is none or it is no JSON object."""
+    with service._read_view() as view:
+        path = _path(view._all('bots'), service.profiles)
+    try:
+        value = json.loads(path.read_text(encoding='utf-8'))
+    except FileNotFoundError:
+        return {'arrangement': None}
+    except (OSError, ValueError):
+        return {'arrangement': None, 'error': f'{NAME} is not a JSON object.'}
+    return {'arrangement': value if isinstance(value, dict) else None}
+
+
+def write(service, data: dict) -> dict:
+    """PUT /v1/arrangement with `arrangement`: the whole file, written so that a reader never sees half of it."""
+    from .runner import write_file
+    from .service_base import ServiceError
+    value = data.get('arrangement')
+    text = json.dumps(value, indent=2, ensure_ascii=False) + '\n'
+    if not isinstance(value, dict) or len(text.encode()) > LIMIT:
+        raise ServiceError(400, f'Send the arrangement as one JSON object of at most {LIMIT // 1024} KB.')
+    write_file(_path(service._all('bots'), service.profiles), text)
+    return {'arrangement': value}

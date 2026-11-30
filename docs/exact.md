@@ -62,6 +62,24 @@ the message), which takes its title from those words, and the chat takes the pla
 Home, its message box that was always open and its project picker are gone, and so is New project, which only the
 demo could use.
 
+The arrangement (Door A and Door B of the sketches TabMenu and InboxSet). The person's tabs and their settings are one
+file of their own: `arrangement.json` in the folder of the Coconut agent (`backend/coconut/arrangement.py`), read with
+`GET /v1/arrangement` and written whole with `PUT /v1/arrangement`. Its format is in
+`skills/coconut/references/arrangement.md`: `opens`, and `tabs`, each with `name`, `symbol` (an SF Symbol name) and
+`blocks`, a list of one block now (`inbox` with `as`, `from` and `later`, `chats`, `pages`, or `page` with the key of
+a page), so that a screen of several blocks needs no new format. The Coconut agent can edit the file, which is how
+"Show my to-dos as a list" said to Coconut works. The app reads the file each round of the connection and keeps a copy
+(`arrangementJson`, kept with `persist`). A Mac without the route answers 404: the phone keeps the arrangement and the
+sheets say "Update Coconut on your Mac to keep your arrangement there." The demo keeps it on the phone. The default is
+Inbox, Chats and Pages, with Inbox first. Exact's tab bar takes its tabs from data: the routes have fixed slots (`inbox`,
+`chats`, `pages`, `page1`, `page2` and `search`), the tab bar shows the person's tabs in their order with their names
+and symbols, a pinned page shows in `page1` or `page2`, and UIKit builds its tab container again when they change. At
+most four tabs and Search. Exact has no long press on a tab of UIKit's tab bar, so the menu of a tab (Door A) is a sheet
+that each row of "Your tabs" in You opens: Name, Opens first, Icon (24 SF Symbols), Move left and Move right, Remove
+from the tab bar (never the last tab), and for Inbox its own settings (Door B): Show to-dos as One at a time or A list
+(compact rows that open the conversation at the card), What it holds (all agents or some), and Kept for later (at the
+end). "Add a page as a tab" is the last row of "Your tabs".
+
 You (`You.dc.html`): the symbol `person.crop.circle.fill` at the top right of Inbox opens a sheet: the paired Mac and
 whether the app reads it now, the tabs (Inbox opens first), the main agent, People and agents, and Spend. The main
 agent is a pop-up of the person's agents; the choice stays on this phone (`mainPick`, kept with `persist`), and the
