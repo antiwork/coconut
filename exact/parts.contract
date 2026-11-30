@@ -278,6 +278,67 @@ component AboutLine
       button press=drop appearance="none" aria-label="Send without it" width=44 height=44 margin="-8px 0px" display="flex" align-items="center" justify-content="center" flex-shrink=0 testId=`${test}-drop`
         image "symbol:close" width=10 height=10 color="-exact-secondary-label"
 
+// One look for every text field of the app: the composer of a chat, the field of a new conversation and the open Ask
+// Coconut field. It is the composer of Messages in iOS 26 (exact-look/metrics.md): the regular Liquid Glass with no
+// tint and no edge, which adapts to what is under it, 40 points high at one line and round at 20 at any height, the
+// words 16 points in at the body size, and the placeholder the search field's gray. Send shows only with words: the
+// system's prominent glass button in the accent at the small size, 6 points from the right and the bottom edge, as
+// Send in Messages. The Ask Coconut bar stays 48 points: UIKit sizes the tab bar's accessory.
+style InputBox
+  min-height=40
+  border-radius=20
+  backgroundMaterial="glass"
+  box-sizing="border-box"
+style InputText
+  ::placeholder
+    color="light-dark(#737373, #cbcbcd)"
+  border="none"
+  background-color="transparent"
+  font="-exact-body"
+  flex=1
+  min-width=0
+  padding="9px 8px 9px 16px"
+style InputSend
+  buttonStyle="prominent-glass"
+  accent-color="light-dark(#1c1c1e, #f2f2f7)"
+  -exact-control-size="small"
+  flex-shrink=0
+
+// The one field of the app: the composer of a chat, the field of a new conversation and the open Ask Coconut field draw
+// this part, so the three cannot differ. The caller's lines above the words (the About line, the files) go in its slot.
+// Send shows with words; Stop shows while the agent works and the field is empty. Its 28-point circle sits about 5.5
+// points from the top, the right and the bottom edge of a one-line field (measured: the button's frame is taller than
+// its circle).
+component Composer
+  props
+    field: string
+    value: string
+    edit: action
+    placeholder: string
+    about: bool
+    canSend: bool
+    send: action
+    busy: bool
+    running: bool
+    stop: action
+    focus: bool
+    boxTest: string
+    inputTest: string
+    sendTest: string
+  slot
+  view
+    column class=InputBox flex=1 min-width=0 testId=boxTest
+      children
+      row align-items="flex-end" padding-right=6
+        textarea id=field value=value input=edit autofocus=focus rows=1 field-sizing="content" max-height=140 placeholder=placeholder aria-label=placeholder class=InputText padding-top=(about ? 2 : 9) testId=inputTest
+        row align-items="center" margin-bottom=4 flex-shrink=0
+          if canSend
+            button press=send disabled=busy retainFocus=true aria-label="Send" class=InputSend testId=sendTest
+              image "symbol:send" font-size=15 -exact-tint-color="light-dark(#ffffff, #1c1c1e)"
+          else if running
+            button press=stop retainFocus=true aria-label="Stop" class=InputSend testId="composer-stop"
+              image "symbol:stop-fill" font-size=15 -exact-tint-color="light-dark(#ffffff, #1c1c1e)"
+
 // One row of the pairing screen, as a row of the Fitness welcome screen: a 34-point symbol in the label colour, then
 // a bold title and what goes under it.
 component PairRow
