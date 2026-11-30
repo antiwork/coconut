@@ -315,6 +315,14 @@ Undo, the card has no Edit. The demo changes the card in memory.
 
 ## Live data
 
+The team conversation (live). For each active team of the Mac (`GET /v1/team/rooms`), Chats shows its Team chat as one
+row with the team's name, a gray circle and the unread count of the room. Its messages are a page of `GET
+/v1/team/rooms/<room>/messages?limit=50` without `chat`: the Team chat only. A named chat, such as the chat of notices
+that agents deliver alerts to, does not show in this app; the Swift app keeps showing it. A send shows at once and goes
+with `POST /v1/team/rooms/<room>/messages`; opening the chat moves the read position of this Mac with `POST
+/v1/team/rooms/<room>/read`. The app reads the teams with the state and again when the Mac says a team or its messages
+changed (`team_changed`, `team_messages_changed`). These are routes the Swift app calls already; none changes.
+
 Pairing. Without a pairing the app shows `pair <code>`, a one-time code of 16 random bytes, and makes the rendezvous box
 of the code on the relay (`docs/relay-transport.md`, "Pairing code from the iPhone"). The person sends that line to
 Coconut on the Mac, whose agent runs `coconut pair <code>`, which seals a setup into the box. The app opens it, pairs

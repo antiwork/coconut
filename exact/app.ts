@@ -744,7 +744,37 @@ interface Page {
   removed_decisions?: string[];
   removed_artifacts?: string[];
   settings_changed?: boolean;
+  team_changed?: boolean;
+  team_messages_changed?: string[];
 }
+
+// MARK: Teams
+
+// The Team chat of each active team of the Mac (GET /v1/team/rooms, then a page of its messages), read with the state
+// and again when the Mac says that a team or its messages changed. Only the Team chat: a named chat, such as a chat of
+// notices that agents deliver alerts to, does not show here.
+interface LvTeamMessage {
+  id: string; first: number; member_name: string; this_mac: boolean; bot: string | null; bot_name: string | null; text: string;
+  chat: string | null; alert: unknown; created_at: string;
+}
+interface LvRoom { room: string; name: string; state: string; unread?: number }
+interface LiveTeam { room: string; name: string; unread: number; messages: LvTeamMessage[] }
+let liveTeams: LiveTeam[] = [];
+const TEAM_PAGE = 50;
+const teamChatId = (room: string): string => `team-${room}`;
+
+const readTeams = async (mac: Tunnel): Promise<void> => {
+  const reply = await mac.request('GET', '/v1/team/rooms', headers('GET'));
+  if (reply.status !== 200) return;
+  const rooms = (((await jsonOf(reply)) as { rooms?: LvRoom[] }).rooms ?? []).filter((r) => r.state === 'active');
+  const teams: LiveTeam[] = [];
+  for (const r of rooms) {
+    const page = await mac.request('GET', `/v1/team/rooms/${encodeURIComponent(r.room)}/messages?limit=${TEAM_PAGE}`, headers('GET'));
+    const messages = page.status === 200 ? (((await jsonOf(page)) as { messages?: LvTeamMessage[] }).messages ?? []) : [];
+    teams.push({ room: r.room, name: r.name, unread: r.unread ?? 0, messages: messages.filter((m) => m.chat == null && !m.alert) });
+  }
+  liveTeams = teams;
+};
 
 // The values of `updates` over those of `values`, by id: a known one in its place, a new one at the end.
 const merge = <T extends { id: string }>(updates: T[], values: T[]): T[] => {
@@ -1046,7 +1076,17 @@ const fromSnapshot = (snap: Snapshot): State => {
     // The work of an archived chat does not count, as in AttentionRules.stuckWork.
     if (task.status === 'failed' && !chat.archived && -rel(task.updated_at) <= DAY) stuck.push({ title: task.title || 'A task failed', chat: chat.id, at: rel(task.updated_at) });
   }
-  return { zero: server, chats, projects, notices: [], waits, stuck, teamId: '', counter: 0, mainId };
+  for (const t of liveTeams) {
+    const id = teamChatId(t.room);
+    chats.set(id, {
+      id, kind: 'team', project: '', projectName: t.name, title: t.name, label: t.name, letter: t.name.slice(0, 1).toUpperCase(),
+      face: PERSON_TONE, circle: true, run: null, unread: t.unread, readMark: '', health: '', queue: [], coconut: false,
+      messages: [...t.messages].sort((a, b) => a.first - b.first).map((m) => message(`${id}-${m.id}`, 'text', m.this_mac && !m.bot, rel(m.created_at), m.text, {
+        author: m.this_mac && !m.bot ? '' : m.bot_name || m.member_name,
+      })),
+    });
+  }
+  return { zero: server, chats, projects, notices: [], waits, stuck, teamId: liveTeams[0] ? teamChatId(liveTeams[0].room) : '', counter: 0, mainId };
 };
 
 // MARK: The pairing
@@ -1088,6 +1128,7 @@ const forget = (store: Store, storage: Storage): void => {
   unsent.clear();
   pageList = [];
   pageListOpens = -1;
+  liveTeams = [];
   pairs += 1;
   try {
     store.forget(SAVED);
@@ -2431,7 +2472,9 @@ const sources: Sources = {
       }
       latest = next;
       polled = key;
-      if (next && (!page || page.reset || page.cursor !== page.after)) {
+      const teamsChanged = !page || !!page.reset || !!page.team_changed || (page.team_messages_changed ?? []).length > 0;
+      if (next && teamsChanged) await readTeams(mac).catch(() => undefined);
+      if (next && (!page || page.reset || page.cursor !== page.after || teamsChanged)) {
         liveState = fromSnapshot(next);
         cached = false;
         unsaved = true;
@@ -2791,6 +2834,14 @@ const sources: Sources = {
     if (chat.kind === 'team') for (const n of s.notices) n.seen = true;
     if (!useLive) return { ok: true };
     try {
+      const team = liveTeams.find((t) => teamChatId(t.room) === id);
+      if (team) {
+        // The read position of this Mac moves to the newest message of the Team chat.
+        const newest = team.messages.reduce((most, m) => Math.max(most, m.first), 0);
+        if (newest > 0) await write('POST', `/v1/team/rooms/${encodeURIComponent(team.room)}/read`, { first: newest });
+        team.unread = 0;
+        return { ok: true };
+      }
       await write('POST', `/v1/bots/${id}/read`, {});
       return { ok: true };
     } catch {
@@ -2856,6 +2907,13 @@ const sources: Sources = {
       chat.messages = [...chat.messages, ...(body === '' ? [] : [message(`${chat.id}-m${s.counter}`, 'text', true, at, body, { reads: true })]), ...photoRow(`${chat.id}-p${s.counter}`, at)];
       return { id: chatId };
     }
+    if (chat.kind === 'team') {
+      if (words === '' || files.length > 0) return { id: '' };
+      sends += 1;
+      chat.messages = [...chat.messages, message(`out-${sends}`, 'text', true, launchAt + at, words)];
+      unsent.set(chatId, { words, files, photos, at, send: null });
+      return { id: chatId };
+    }
     sends += 1;
     const n = sends;
     const sentAt = launchAt + at;
@@ -2886,6 +2944,19 @@ const sources: Sources = {
     const send = unsent.get(chatId);
     unsent.delete(chatId);
     if (!send) return { ok: false };
+    const team = useLive ? liveTeams.find((t) => teamChatId(t.room) === chatId) : undefined;
+    if (team) {
+      try {
+        await write('POST', `/v1/team/rooms/${encodeURIComponent(team.room)}/messages`, { text: send.words });
+        await readTeams(tunnel as Tunnel);
+        if (latest) liveState = fromSnapshot(latest);
+        version += 1;
+        return { ok: true };
+      } catch (error) {
+        lastError = failed(error);
+        return { ok: false };
+      }
+    }
     if (useLive) {
       const mine = send.send;
       try {
