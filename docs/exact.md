@@ -146,9 +146,12 @@ person's own rows never take it, and the words that the person writes after the 
 them takes it either. A message between
 agents names its sender and the others (`Gumclaw → Coconut`), a message of the person names the agents it went to, and
 an answer quotes the message or the page that it answers (`MessageQuote`). Photos and cards are described below
-(Photos and cards). The composer is the one of Messages in iOS 26 (measured in the simulator): a glass circle of 40
-points with the plus, 12 points to the left of a glass field 40 points high and round at 20, 28 points from the edges
-of the screen. The field's bottom sits 16 points above the keyboard and 9 above the home indicator, as in Messages
+(Photos and cards). The composer has the shape of Messages in iOS 26: a glass circle with the plus, 12 points to the
+left of the field, 28 points from the edges of the screen. Every text field of the app has one look (`InputBox`,
+`InputText`, `InputSend`): 48 points high at one line, as UIKit sizes the Tell Coconut bar, round at 24, the words 16
+points in at the body size, Send a circle of 32 points 8 points from the right and bottom edges. The glass has a tint of
+85 percent and a hairline edge, and the placeholder a fixed gray, so the words keep 4.5:1 over a colourful page (5.7:1
+in light and 6.9:1 in dark over the demo chart). The plus is 48 points too. The field's bottom sits 16 points above the keyboard and 9 above the home indicator, as in Messages
 (measured on 2026-11-30: the field ends at 523 points and the keyboard starts at 539.5 in both apps). Send, and Stop while the agent works (`sendControls`), sit inside the field at its right edge. The plus
 opens Attach file, Photo library, Model and Effort. Model lists the models of the Mac by name and Effort the efforts of
 the model in plain words (Off, Low, Medium, High, Extra high), each with a check on the one in use; a choice changes the
@@ -200,10 +203,10 @@ change that.
 Tell Coconut (Tell.dc.html, Sent.dc.html). On iOS 26 a glass bar sits above the tab bar on every tab
 (`navigationTabAccessory`, UIKit's bottom accessory). It looks like a field: "Tell Coconut" and a gray send circle. It
 is a button, because the accessory cannot rise above the keyboard and stays about 48 points high (spike pictures,
-2026-11-30). A tap opens the field as the composer of Messages: one glass capsule, 40 points high, 16 points from the
+2026-11-30). A tap opens the field as the composer of Messages: one capsule with the look of every field, 16 points from the
 edges and 16 points above the keyboard (measured in Messages), over the page dimmed a little, with no sheet around it
 (a full-window `dialog` with a transparent ground; a tap above the capsule closes it). The field has one line and grows
-to about five, its words 16 points in, and Send (28 points) sits in the capsule at its bottom right.
+to about five, and Send sits in the capsule at its bottom right.
 When the screen shows one thing, a small "About: <title>" line with an x sits above the capsule: on a pinned page tab
 the page, on Inbox the top card; elsewhere nothing (a page pushed from Pages or a link hides the tab bar, so the bar and
 its field do not show there). Send adds one plain line after the words for the agent, `(The person was looking at the

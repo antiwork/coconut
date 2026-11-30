@@ -36,6 +36,39 @@ routes nav
 
 fn mag(v: number): number = max(v, 0 - v)
 
+// One look for every text field of the app: the composer of a chat, the field of a new conversation, the Tell Coconut
+// bar and its open field. 48 points high at one line, as UIKit sizes the tab bar's accessory (the Tell Coconut bar),
+// round at 24, the words 16 points in, at the body size. The glass carries a tint of 85 percent and a hairline edge,
+// so the words and the placeholder keep 4.5:1 over a colourful page (exact-look/metrics.md). Send is a circle of 32
+// points, 8 points from the right and the bottom edge.
+style InputBox
+  min-height=48
+  border-radius=24
+  backgroundMaterial="glass"
+  -exact-glass-tint="light-dark(rgba(255,255,255,0.85), rgba(28,28,30,0.85))"
+  border-width=0.5
+  border-style="solid"
+  border-color="light-dark(rgba(0,0,0,0.12), rgba(255,255,255,0.16))"
+  box-sizing="border-box"
+style InputText
+  ::placeholder
+    color="light-dark(#5e5e63, #aeaeb2)"
+  border="none"
+  background-color="transparent"
+  font="-exact-body"
+  flex=1
+  min-width=0
+  padding="13px 8px 13px 16px"
+style InputSend
+  width=32
+  height=32
+  margin-bottom=8
+  border-radius=16
+  display="flex"
+  align-items="center"
+  justify-content="center"
+  flex-shrink=0
+
 component Coconut
   // The words of a new conversation, before its first Send makes it.
   state newDraft = ""
@@ -1120,10 +1153,10 @@ component Coconut
                     text "New conversation" font="-exact-headline" text-align="center"
                     text `${newAgent.name} starts fresh here. It still knows your notes and its own memory.` font="-exact-subheadline" color="-exact-secondary-label" text-align="center" testId="new-hint"
                   column flex-shrink=0 padding=(viewport.keyboardHeight > 0 ? "6px 28px 16px" : "6px 28px 9px")
-                    row align-items="flex-end" padding-right=6 min-height=40 border-radius=20 backgroundMaterial="glass"
-                      textarea id=`new-input-${e.id}` value=newDraft input=editNew autofocus=true rows=1 field-sizing="content" max-height=140 placeholder="Message" aria-label="Message" border="none" background-color="transparent" flex=1 min-width=0 padding="10px 8px 10px 16px" testId="new-input"
+                    row class=InputBox align-items="flex-end" padding-right=8
+                      textarea id=`new-input-${e.id}` value=newDraft input=editNew autofocus=true rows=1 field-sizing="content" max-height=140 placeholder="Message" aria-label="Message" class=InputText testId="new-input"
                       if newDraft.trim() != ""
-                        button appearance="none" press=sendNew(e.params.agent) disabled=pending(started) retainFocus=true aria-label="Send" width=28 height=28 margin-bottom=6 border-radius=14 background-color="light-dark(#1c1c1e, #f2f2f7)" opacity=(pending(started) ? 0.4 : 1) display="flex" align-items="center" justify-content="center" testId="new-send"
+                        button appearance="none" press=sendNew(e.params.agent) disabled=pending(started) retainFocus=true aria-label="Send" class=InputSend background-color="light-dark(#1c1c1e, #f2f2f7)" opacity=(pending(started) ? 0.4 : 1) testId="new-send"
                           image "symbol:send" width=14 height=14 color="light-dark(#ffffff, #1c1c1e)"
               if e.name == "chat"
                 column navigationKey=`${e.id}` navigationScroll="transcript" position="absolute" inset=0 display="flex" flex-direction="column" background-color="-exact-background"
@@ -1212,27 +1245,27 @@ component Coconut
                     // Send and Stop sit inside the field at its right edge (sendControls): Stop while the agent works, quiet
                     // when there is a draft and filled when there is none; Send when there is a draft.
                     if replyOpen
-                      column padding="0px 0px 8px 52px" testId="reply-about"
+                      column padding="0px 0px 8px 60px" testId="reply-about"
                         AboutChip(title=replyTitle, drop=dropReply, test="chat-about")
                     row align-items="flex-end" gap=12
                       // The plus: a file, a photo of the library, the model and the effort (ComposerAttachments, ModelChoice).
-                      button appearance="none" popovertarget="plus-menu" retainFocus=true aria-label="More options" width=40 height=40 border-radius=20 backgroundMaterial="glass" display="flex" align-items="center" justify-content="center" flex-shrink=0 testId="composer-plus"
+                      button appearance="none" popovertarget="plus-menu" retainFocus=true aria-label="More options" width=48 height=48 border-radius=24 backgroundMaterial="glass" -exact-glass-tint="light-dark(rgba(255,255,255,0.85), rgba(28,28,30,0.85))" border-width=0.5 border-style="solid" border-color="light-dark(rgba(0,0,0,0.12), rgba(255,255,255,0.16))" display="flex" align-items="center" justify-content="center" flex-shrink=0 testId="composer-plus"
                         image "symbol:add" width=18 height=18 color="-exact-label"
-                      column flex=1 min-width=0 min-height=40 border-radius=20 backgroundMaterial="glass" testId="composer-box"
+                      column class=InputBox flex=1 min-width=0 testId="composer-box"
                         if attached.length > 0
                           row flex-wrap="wrap" gap=6 padding="10px 12px 0px 12px" testId="attachments"
                             for n in attached key=n.path
                               button appearance="none" press=detach(n.path) aria-label=`Remove ${n.name}` display="flex" flex-direction="row" align-items="center" gap=4 padding="4px 10px" border-radius=12 background-color="-exact-fill" testId=`attached-${n.name}`
                                 text n.name font="-exact-footnote" line-clamp=1 max-width=160
                                 image "symbol:close" width=10 height=10 aria-hidden=true
-                        row align-items="flex-end" padding-right=6
-                          textarea id=`chat-input-${e.id}` value=chatDraft input=editChat rows=1 field-sizing="content" max-height=140 placeholder=`Message ${chat.project}` aria-label="Message" border="none" background-color="transparent" flex=1 min-width=0 padding="10px 8px 10px 16px" testId="chat-input"
-                          row gap=4 align-items="center" margin-bottom=6 flex-shrink=0
+                        row align-items="flex-end" padding-right=8
+                          textarea id=`chat-input-${e.id}` value=chatDraft input=editChat rows=1 field-sizing="content" max-height=140 placeholder=`Message ${chat.project}` aria-label="Message" class=InputText testId="chat-input"
+                          row gap=4 align-items="center" margin-bottom=8 flex-shrink=0
                             if chat.turn.running
-                              button appearance="none" press=stopChat retainFocus=true aria-label="Stop" width=28 height=28 border-radius=14 background-color=(canSend ? "transparent" : "light-dark(#1c1c1e, #f2f2f7)") display="flex" align-items="center" justify-content="center" testId="composer-stop"
+                              button appearance="none" press=stopChat retainFocus=true aria-label="Stop" class=InputSend margin-bottom=0 background-color=(canSend ? "transparent" : "light-dark(#1c1c1e, #f2f2f7)") testId="composer-stop"
                                 image "symbol:stop-fill" width=12 height=12 color=(canSend ? "-exact-secondary-label" : "light-dark(#ffffff, #1c1c1e)")
                             if canSend
-                              button appearance="none" press=sendChat disabled=sending retainFocus=true aria-label="Send" width=28 height=28 border-radius=14 background-color="light-dark(#1c1c1e, #f2f2f7)" opacity=(sending ? 0.4 : 1) display="flex" align-items="center" justify-content="center" testId="composer-send"
+                              button appearance="none" press=sendChat disabled=sending retainFocus=true aria-label="Send" class=InputSend margin-bottom=0 background-color="light-dark(#1c1c1e, #f2f2f7)" opacity=(sending ? 0.4 : 1) testId="composer-send"
                                 image "symbol:send" width=14 height=14 color="light-dark(#ffffff, #1c1c1e)"
               // A page of the Library (DocumentPage): Back, and the page in a web view, which shows its own title and date and
               // draws no menu or bar of its own. Its scripts run in a sandbox with no network (page_index.py). Under the page
@@ -1353,7 +1386,7 @@ component Coconut
       // After a send it shows one line of what happened, which opens that place. iOS 17 to 25 have no accessory, and
       // there the pencil of Chats is the way in.
       if mode != "pair" and not barHidden
-        button id="tell" press=tapTell appearance="none" display="flex" flex-direction="row" align-items="center" gap=10 padding="0px 8px 0px 16px" aria-label=(tellLine != "" ? tellLine : "Tell Coconut") testId="tell"
+        button id="tell" press=tapTell appearance="none" display="flex" flex-direction="row" align-items="center" gap=10 padding="0px 8px 0px 16px" border-radius=24 background-color="light-dark(rgba(255,255,255,0.85), rgba(28,28,30,0.85))" aria-label=(tellLine != "" ? tellLine : "Tell Coconut") testId="tell"
           if tellLine != ""
             Face(letter=home.main.letter, face=home.main.face, size=24, circle=false)
             if viewport.accessibilityTextSize
@@ -1365,10 +1398,10 @@ component Coconut
             // The accessory keeps its height (about 48 points), so at the accessibility text sizes its words stay at the
             // largest size that fits, as the tab bar's labels do.
             if viewport.accessibilityTextSize
-              text "Tell Coconut" font-size=17 color="-exact-tertiary-label" line-clamp=1 flex=1 text-align="start"
+              text "Tell Coconut" font-size=17 color="light-dark(#5e5e63, #aeaeb2)" line-clamp=1 flex=1 text-align="start"
             else
-              text "Tell Coconut" font="-exact-body" color="-exact-tertiary-label" line-clamp=1 flex=1 text-align="start"
-            column width=32 height=32 border-radius=16 background-color="-exact-tertiary-label" align-items="center" justify-content="center" flex-shrink=0 aria-hidden=true
+              text "Tell Coconut" font="-exact-body" color="light-dark(#5e5e63, #aeaeb2)" line-clamp=1 flex=1 text-align="start"
+            column class=InputSend margin-bottom=0 background-color="light-dark(#aeaeb2, #636366)" aria-hidden=true
               image "symbol:send" width=14 height=14 color="light-dark(#ffffff, #1c1c1e)"
       // The sheet of Tell Coconut: as small as its field, which grows to about five lines, above the keyboard.
       // The field of Tell Coconut as the composer of Messages: one glass capsule 16 points from the edges, 16 points above
@@ -1381,9 +1414,9 @@ component Coconut
         if aboutKind != ""
           column padding="0px 16px 8px" flex-shrink=0
             AboutChip(title=aboutTitle, drop=dropAbout, test="tell-about")
-        row align-items="flex-end" gap=6 min-height=40 flex-shrink=0 margin=`0px 16px ${viewport.keyboardHeight + 16}px` padding="0px 6px 0px 16px" border-radius=20 backgroundMaterial="glass" testId="tell-capsule"
-          textarea value=tellDraft input=editTell autofocus=true rows=1 field-sizing="content" max-height=120 placeholder="Tell Coconut" aria-label="Tell Coconut" border="none" background-color="transparent" flex=1 min-width=0 padding="10px 0px" testId="tell-input"
-          button press=sendTell disabled=(tellDraft.trim() == "") appearance="none" aria-label="Send" width=28 height=28 margin-bottom=6 border-radius=14 background-color=(tellDraft.trim() == "" ? "-exact-tertiary-label" : "light-dark(#1c1c1e, #f2f2f7)") display="flex" align-items="center" justify-content="center" flex-shrink=0 testId="tell-send"
+        row class=InputBox align-items="flex-end" flex-shrink=0 margin=`0px 16px ${viewport.keyboardHeight + 16}px` padding-right=8 testId="tell-capsule"
+          textarea value=tellDraft input=editTell autofocus=true rows=1 field-sizing="content" max-height=120 placeholder="Tell Coconut" aria-label="Tell Coconut" class=InputText testId="tell-input"
+          button press=sendTell disabled=(tellDraft.trim() == "") appearance="none" aria-label="Send" class=InputSend background-color=(tellDraft.trim() == "" ? "light-dark(#aeaeb2, #636366)" : "light-dark(#1c1c1e, #f2f2f7)") testId="tell-send"
             image "symbol:send" width=14 height=14 color="light-dark(#ffffff, #1c1c1e)"
       // The tab bar (UITabBarController, iOS 26's glass): Inbox first, with the count of the cards that wait as its
       // badge; Chats; Pages; and the system search tab. It hides under a chat, a new conversation, a page and the
