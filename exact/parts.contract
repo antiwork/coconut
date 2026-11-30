@@ -263,7 +263,7 @@ component YouButton
       image "symbol:person-fill"
 
 // The About line over a field: what the words are about (a page, a card), one line, with an x that sends them without
-// it. Tell Coconut and the composer of a conversation opened by Reply in chat show it.
+// it. Ask Coconut and the composer of a conversation opened by Reply in chat show it.
 component AboutChip
   props
     title: string

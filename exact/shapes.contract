@@ -227,7 +227,7 @@ shape Layout
   json: string
   where: string
 
-// What happened to the words of Tell Coconut: the line that the bar shows (empty until an answer comes), the
+// What happened to the words of Ask Coconut: the line that the bar shows (empty until an answer comes), the
 // conversation that a tap on it opens, and whether the turn ended.
 shape Told
   line: string

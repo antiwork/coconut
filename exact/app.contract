@@ -36,7 +36,7 @@ routes nav
 
 fn mag(v: number): number = max(v, 0 - v)
 
-// One look for every text field of the app: the composer of a chat, the field of a new conversation, the Tell Coconut
+// One look for every text field of the app: the composer of a chat, the field of a new conversation, the Ask Coconut
 // bar and its open field. It is the system search field's: the regular Liquid Glass with no tint and no edge, which
 // adapts to what is under it, 48 points high at one line and round at 24 (the search field next to the tab bar measures
 // 47.5 by 3x pixels), the words 16 points in at the body size, and the placeholder the search field's gray
@@ -90,7 +90,7 @@ component Coconut
   state leavingRef = ""
   state leavingRev = 0
   state flingV = 0
-  // Tell Coconut: the words of its sheet, the task that the Mac made for the last words, and the one line that the bar
+  // Ask Coconut: the words of its sheet, the task that the Mac made for the last words, and the one line that the bar
   // shows for a few seconds after a send (what happened), with the conversation that a tap on it opens.
   state tellDraft = ""
   // Each photo that the phone kept while Inbox shows its card: Inbox reads its cards again (a state, not media.n,
@@ -101,7 +101,7 @@ component Coconut
   state tellChat = ""
   // The agent that took the last words: the reply is looked up there, also after the person picks another main agent.
   state tellAgent = ""
-  // Tell Coconut knows what the screen shows (a pinned page, the top card of Inbox) and says so under its field; the x
+  // Ask Coconut knows what the screen shows (a pinned page, the top card of Inbox) and says so under its field; the x
   // takes it off for this time.
   state tellAboutOff = false
   // You: whether its sheet shows, which reads the Library's list for its pages, and the main agent that the person
@@ -256,6 +256,8 @@ component Coconut
   derive openId = match stack(nav).filter(e => e.name == "chat").at(-1) { case some(e) => e.params.id, case none => "" }
   // The agent of the new conversation that shows.
   derive newAgentId = match stack(nav).filter(e => e.name == "newChat").at(-1) { case some(e) => e.params.agent, case none => "" }
+  // The label of the bar and its field: "Ask Coconut", or the name of the main agent that the person picked.
+  derive askLabel = home.main.name != "" ? `Ask ${home.main.name}` : "Ask Coconut"
   derive newAgent = match home.agents.filter(a => a.id == newAgentId).at(0) { case some(a) => a, case none => home.main }
   derive toldId = match told { case some(t) => t.id, case none => "" }
   derive startedId = match started { case some(s) => s.id, case none => "" }
@@ -278,7 +280,7 @@ component Coconut
   // The card's width (16 points from each edge) and how far it travelled, 0 to 1: the layers behind rise with it.
   derive cardW = max(viewport.width - 32, 1)
   derive swipeProgress = min(mag(swipeX) / cardW, 1)
-  // What Tell Coconut is about: the page of a pinned page tab, or the top card of Inbox; nothing elsewhere.
+  // What Ask Coconut is about: the page of a pinned page tab, or the top card of Inbox; nothing elsewhere.
   derive aboutPages = library.pages.filter(p => p.id == slotPageId and slotPageId != "")
   derive aboutPageTitle = match aboutPages.at(0) { case some(p) => p.title, case none => "" }
   derive aboutPageKey = match aboutPages.at(0) { case some(p) => p.key, case none => "" }
@@ -644,7 +646,7 @@ component Coconut
     if v != ""
       arrange("add", v, "")
 
-  // Tell Coconut (Tell.dc.html, Sent.dc.html): the bar above the tab bar opens a small sheet with the field. Send gives
+  // Ask Coconut (Tell.dc.html, Sent.dc.html): the bar above the tab bar opens a small sheet with the field. Send gives
   // the words to the main agent's one conversation, closes the sheet and leaves the person where they were; the bar then
   // says what happened for a few seconds, and a tap on that line opens the place it names.
   action tapTell
@@ -1510,12 +1512,12 @@ component Coconut
                         image "symbol:back" width=18 height=18 color="-exact-label"
                       button press=showPhoto(viewAt + 1) disabled=(viewAt >= viewed.length - 1) appearance="none" aria-label="Next photo" width=44 height=44 border-radius=22 backgroundMaterial="glass" display="flex" align-items="center" justify-content="center" opacity=(viewAt >= viewed.length - 1 ? 0.3 : 1) testId="viewer-next"
                         image "symbol:forward-chevron" width=18 height=18 color="-exact-label"
-      // Tell Coconut on every tab: UIKit's tab bar accessory on iOS 26 (a glass capsule above the tab bar). It looks like a
+      // Ask Coconut on every tab: UIKit's tab bar accessory on iOS 26 (a glass capsule above the tab bar). It looks like a
       // field but is a button: the accessory cannot rise above the keyboard or grow, so the field is in a small sheet.
       // After a send it shows one line of what happened, which opens that place. iOS 17 to 25 have no accessory, and
       // there the pencil of Chats is the way in.
       if mode != "pair" and not barHidden
-        button id="tell" press=tapTell appearance="none" display="flex" flex-direction="row" align-items="center" gap=10 padding="0px 8px 0px 16px" aria-label=(tellLine != "" ? tellLine : "Tell Coconut") testId="tell"
+        button id="tell" press=tapTell appearance="none" display="flex" flex-direction="row" align-items="center" gap=10 padding="0px 8px 0px 16px" aria-label=(tellLine != "" ? tellLine : askLabel) testId="tell"
           if tellLine != ""
             Face(letter=home.main.letter, face=home.main.face, size=24, circle=false)
             if viewport.accessibilityTextSize
@@ -1527,11 +1529,11 @@ component Coconut
             // The accessory keeps its height (about 48 points), so at the accessibility text sizes its words stay at the
             // largest size that fits, as the tab bar's labels do.
             if viewport.accessibilityTextSize
-              text "Tell Coconut" font-size=17 color="light-dark(#737373, #cbcbcd)" line-clamp=1 flex=1 text-align="start"
+              text askLabel font-size=17 color="light-dark(#737373, #cbcbcd)" line-clamp=1 flex=1 text-align="start"
             else
-              text "Tell Coconut" font="-exact-body" color="light-dark(#737373, #cbcbcd)" line-clamp=1 flex=1 text-align="start"
-      // The sheet of Tell Coconut: as small as its field, which grows to about five lines, above the keyboard.
-      // The field of Tell Coconut as the composer of Messages: one glass capsule 16 points from the edges, 16 points above
+              text askLabel font="-exact-body" color="light-dark(#737373, #cbcbcd)" line-clamp=1 flex=1 text-align="start"
+      // The sheet of Ask Coconut: as small as its field, which grows to about five lines, above the keyboard.
+      // The field of Ask Coconut as the composer of Messages: one glass capsule 16 points from the edges, 16 points above
       // the keyboard (measured in Messages, exact-look/metrics.md), over the page dimmed a little, with no sheet around
       // it. A tap above it closes it.
       dialog id="tell-sheet" closedby="any" width="100%" height="100%" box-sizing="border-box" background-color="transparent" display="flex" flex-direction="column" testId="tell-sheet"
@@ -1542,7 +1544,7 @@ component Coconut
           column padding="0px 16px 8px" flex-shrink=0
             AboutChip(title=aboutTitle, drop=dropAbout, test="tell-about")
         row class=InputBox align-items="flex-end" flex-shrink=0 margin=`0px 16px ${viewport.keyboardHeight + 16}px` padding-right=8 testId="tell-capsule"
-          textarea value=tellDraft input=editTell autofocus=true rows=1 field-sizing="content" max-height=120 placeholder="Tell Coconut" aria-label="Tell Coconut" class=InputText testId="tell-input"
+          textarea value=tellDraft input=editTell autofocus=true rows=1 field-sizing="content" max-height=120 placeholder=askLabel aria-label=askLabel class=InputText testId="tell-input"
           if tellDraft.trim() != ""
             button press=sendTell aria-label="Send" class=InputSend testId="tell-send"
               image "symbol:send" font-size=15 -exact-tint-color="light-dark(#ffffff, #1c1c1e)"

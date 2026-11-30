@@ -213,7 +213,7 @@ interface State {
 }
 
 const message = (id: string, kind: string, mine: boolean, at: number, body: string, extra: Partial<Msg> = {}): Msg => {
-  // Words of Tell Coconut carry one line for the agent that names what the person was looking at (`aboutLine`); the
+  // Words of Ask Coconut carry one line for the agent that names what the person was looking at (`aboutLine`); the
   // person's bubble shows their words and the thing as a small "About" line under them.
   const about = kind === 'text' && mine ? aboutOf(body) : null;
   return {
@@ -222,7 +222,7 @@ const message = (id: string, kind: string, mine: boolean, at: number, body: stri
   };
 };
 
-// What the person was looking at when they used Tell Coconut, as one plain line that the agent reads after the words.
+// What the person was looking at when they used Ask Coconut, as one plain line that the agent reads after the words.
 // It names a page by its title, key and agent, or a card by its question and agent.
 const ABOUT = '(The person was looking at ';
 const aboutLine = (kind: string, title: string, key: string, agent: string): string => (kind === 'page'
@@ -2192,7 +2192,7 @@ const arranged = (a: RawArrangement, op: string, x: string, y: string): RawArran
   return arrangementOf({ ...a, tabs });
 };
 
-// The task that the Mac made for the last send of each chat (Tell Coconut reads it), and the demo's answer.
+// The task that the Mac made for the last send of each chat (Ask Coconut reads it), and the demo's answer.
 const sentTasks = new Map<string, string>();
 let demoTold: { line: string; chat: string; done: boolean } = { line: '', chat: '', done: false };
 
@@ -3163,7 +3163,7 @@ const sources: Sources = {
     return { ok: true, error: '' };
   },
 
-  // Tell Coconut: the words go to the main agent's one conversation through the path of a chat's Send
+  // Ask Coconut: the words go to the main agent's one conversation through the path of a chat's Send
   // (`queueMessage`, then `sendMessage`), and the answer names the task that the Mac made for them.
   tellMain: async ([agent, said, aboutKind, aboutTitle, aboutKey, aboutAgent], store, storage, native) => {
     const s = ensure();
@@ -3194,7 +3194,7 @@ const sources: Sources = {
     return { id: sentTasks.get(agent) ?? '' };
   },
 
-  // What happened to the words of Tell Coconut: the main agent's first answer to that task, "Passed to <agent>." when
+  // What happened to the words of Ask Coconut: the main agent's first answer to that task, "Passed to <agent>." when
   // its turn handed the work on, or nothing yet. `chat` is the place that the line opens.
   tellAnswer: ([task, agent, _version]): Told => {
     if (!useLive) return demoTold.done ? demoTold : { line: '', chat: agent, done: false };

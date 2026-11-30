@@ -41,7 +41,7 @@ the two layers behind it; inside, only fills part one surface from another. Its 
 name, which open the conversation at the card to read it. Under it the card as a chat shows it (`CardView` with
 `inbox`: no X, all its context), its options as white rows with Recommended at the right, and under them, as the last row of
 the group, Reply in chat with a disclosure chevron and no description. The card has no field: Reply in chat opens the conversation at the card with its composer focused and
-the line "About: <the question>" with an x above it (`AboutChip`, the part of Tell Coconut). A Send with that line
+the line "About: <the question>" with an x above it (`AboutChip`, the part of Ask Coconut). A Send with that line
 answers the card in words (`choice: "reply"` with the words as `correction`, as `replyToDecision` of the Swift app),
 so the card shows Replied and leaves Inbox. After the x, Send sends a plain message and the card waits. The list form
 of Inbox and the To-dos of search open the conversation at the card to read it, as the header does.
@@ -51,7 +51,7 @@ on an option or on Reply in chat still taps), it follows the finger 1:1 in x and
 degrees for one card width; the colour of the way it goes rises over it with Dismiss or Later at the top corner. A
 release past 0.32 of the card's width, where it is or where its speed would carry it, flies it out with that speed;
 under that it springs back. The layer behind rises and grows as the card travels. Every card has the same height, the
-space between the bar and Tell Coconut less 24 points: the header, the question, context, photos and draft, then the
+space between the bar and Ask Coconut less 24 points: the header, the question, context, photos and draft, then the
 options and Reply in chat right under them, and the space left at the bottom. Only when the content is taller than the
 card does it scroll, with a soft fade, and the options stay in view under it. The row of
 Undo (or the first hint) above the stack keeps its height, so the stack never moves. Each sends `POST /v1/decisions/<id>/inbox` (`later` or `dismiss`, with the revision), and Undo,
@@ -92,7 +92,7 @@ on a little word ("Revenue by category" is "Revenue"), and a longer name in the 
 keeps it). The service refuses a file with more than four tabs or a longer name (PUT /v1/arrangement). Checked on the
 iPhone 17e (390 points, the narrowest iOS 26 phone in the simulator) with four tabs, a 10-letter name and the largest
 text size: every label fits on one line, and Search stays its own round button. The tab bar's labels do not grow with
-the text size (UIKit shows them in the large content viewer), and the words of Tell Coconut keep a size that fits its
+the text size (UIKit shows them in the large content viewer), and the words of Ask Coconut keep a size that fits its
 bar at the accessibility sizes. Search joins the capsule only when the tabs do not fit beside it, as with a long name
 before this limit. Exact has no long press on a tab of UIKit's tab bar, so the menu of a tab (Door A) is a sheet
 that each row of "Your tabs" in You opens: Name, Opens first, Icon (24 SF Symbols), Move left and Move right, Remove
@@ -221,8 +221,9 @@ agent, Move up and Move down, and the overlay that showed their changes at once 
 next state. The Mac still says `steering` and steers through Hermes's live hook (`steers_live`): this app does not
 change that.
 
-Tell Coconut (Tell.dc.html, Sent.dc.html). On iOS 26 a glass bar sits above the tab bar on every tab
-(`navigationTabAccessory`, UIKit's bottom accessory). It looks like the search field: the placeholder "Tell Coconut" alone, with no send button. It
+Ask Coconut (Tell.dc.html, Sent.dc.html). On iOS 26 a glass bar sits above the tab bar on every tab
+(`navigationTabAccessory`, UIKit's bottom accessory). It looks like the search field: the placeholder "Ask Coconut" alone, with no send button. When the person picked
+another main agent in You, the bar and its field say "Ask <its name>". It
 is a button, because the accessory cannot rise above the keyboard and stays about 48 points high (spike pictures,
 2026-11-30). A tap opens the field as the composer of Messages: one capsule with the look of every field, 16 points from the
 edges and 16 points above the keyboard (measured in Messages), over the page dimmed a little, with no sheet around it
@@ -256,14 +257,14 @@ of a reply, the title of the conversation that took the work (its `chat_title`, 
 agent's name and a chevron. A tap opens that conversation (`chatOf` of the message's task, else the first recipient).
 A page shows as a row only when the Mac posts a `document` message for it; the Mac does not link a page to the task
 that made it, so no row comes for a page without that message. The demo shows both rows, and its main agent passes the
-words of Tell Coconut to Support at once.
+words of Ask Coconut to Support at once.
 
 Glass. Each control that floats over content is iOS 26's Liquid Glass, checked in light and dark on 2026-11-30. UIKit
 draws it for the bar items (You, the pencil, Back, Done, Cancel and Save of the sheets), the tab bar and Search, the
-Tell Coconut bar (the bottom accessory), the sheets and the menus. `backgroundMaterial="glass"` draws it for the plus
+Ask Coconut bar (the bottom accessory), the sheets and the menus. `backgroundMaterial="glass"` draws it for the plus
 and the field of the composer, the field of a new conversation, and Close and the arrows of the photo viewer, which
 were flat before. A control that sits on a surface is not glass, as in iOS: the options and Reply in chat of a card, Send,
-Edit and Discard of a draft, Send inside a field, and the send circle inside the Tell Coconut bar.
+Edit and Discard of a draft, Send inside a field, and the send circle inside the Ask Coconut bar.
 
 ## Photos and cards
 
@@ -628,7 +629,7 @@ in place of the relay; `exact/.exact/live/live-check.ts` drives it. Each row is 
 | Arrangement | GET and PUT `/v1/arrangement` answer 200; four changes in a row land; "The last tab stays."; the file is `hermes/profiles/coconut/arrangement.json` and is the same after a restart |
 | Older Mac | A service of `origin/main` answers 404 to GET and PUT; the app keeps the phone's copy (`old`) and the change |
 | Inbox | Later moves the card to the end; Undo restores the order; Dismiss and Undo bring it back as pending; an option is `executed` after the 10 s Undo; Reply in chat with the About line is `replied` |
-| Tell Coconut | The send answers with the task id; the first answer line is the agent's text; a hand-off gives "Passed to Lin." and opens Lin's conversation; the task of the hand-off has `source_task_id` and `parent_task_id` of the sent task, and the message has `recipient_bot_ids`; the main conversation shows the hand-off row |
+| Ask Coconut | The send answers with the task id; the first answer line is the agent's text; a hand-off gives "Passed to Lin." and opens Lin's conversation; the task of the hand-off has `source_task_id` and `parent_task_id` of the sent task, and the message has `recipient_bot_ids`; the main conversation shows the hand-off row |
 | Delivered and Read | A message sent while a turn works is held ("Delivered"); after Stop it stays "Delivered"; a held message that the next turn takes is "Read" once the agent answers |
 
 A held message needs a turn that takes time, and the fixture answers at once, so that row used a scratch copy of the
@@ -775,10 +776,10 @@ a `push --watch` update.
 - The key of a page is unique only for one agent. When two agents have a page with the same key, "Add a page as a tab"
   and the People and agents and Spend rows of You take the first one of the Library.
 - A sheet that is open while the phone changes between light and dark keeps its old look until it opens again (seen in
-  the simulator with Tell Coconut's sheet).
-- The line of Tell Coconut waits 8 seconds for an answer. An answer that comes later shows only in the conversation.
+  the simulator with Ask Coconut's sheet).
+- The line of Ask Coconut waits 8 seconds for an answer. An answer that comes later shows only in the conversation.
 - The hand-off row shows in the conversation of the agent that the Mac marks as Coconut. A main agent that the person
-  picks in You takes the words of Tell Coconut, but its conversation shows a hand-off as a plain message.
+  picks in You takes the words of Ask Coconut, but its conversation shows a hand-off as a plain message.
 - The pairing code lives in the memory of the data module. An update that applies while a phone pairs reloads the app,
   which then shows a new code, and the Mac seals its setup for the old one; send the new code. Keeping the code in the
   Keychain until the phone pairs would end this.
