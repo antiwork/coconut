@@ -29,6 +29,7 @@ This guide names the Coconut tools by their Hermes names, such as `coconut_ask`.
 | A Spend page: what the agents cost, by agent, model and day (`coconut_read_usage`) | `references/spend-page.md` |
 | A People and agents page: who owns which agent, its model, routines, pages and folder (`coconut_read_agents`) | `references/people-page.md` |
 | A card for the person (`coconut_ask`): the title, the buttons, the context, the pictures | `references/cards.md` |
+| A Status page: the alarms that are open and the states you watch, one line each (`coconut_save_document`) | `references/status-page.md` |
 | The person's tabs, which tab opens first, Inbox as a list (`arrangement.json`) | `references/arrangement.md` |
 | A note from the person (a voice note, a quote, a link for later, "note ..."): where to save it, sort it and find it | `references/notes.md` |
 | The board, the limits of parallel work, the task data of Coconut | `references/work-queues.md` |
@@ -73,6 +74,7 @@ If the app is in `~/Applications`, use `~/Applications/Coconut.app/Contents/Help
 
 - A conversation is a chat in the app. Write for a phone screen.
 - A card asks the person for a choice or a fact (`coconut_ask`). It ends your turn. The answer continues the work.
+- Make a card only when a person must act. Put what stays true for a while on the Status page (`references/status-page.md`). Say the rest once a day in the team conversation.
 - To hand work to another agent of this Mac, use `coconut_message_bot`. To wait for its result, use `coconut_wait`. Do not make a routine that polls for it.
 - A page is a document in the Library (`coconut_save_document`). Only the person shares a page with a team, on the page in the app. A save names no audience.
 - A routine is a calendar file `<agent folder>/calendar/<name>.md`. Coconut's clock runs it as one turn of your chat. Coconut never runs a program for a routine.
