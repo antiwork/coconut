@@ -260,6 +260,19 @@ component YouButton
     button press=open aria-label="You" testId="you"
       image "symbol:person-fill"
 
+// The About line over a field: what the words are about (a page, a card), one line, with an x that sends them without
+// it. Tell Coconut and the composer of a conversation opened by Reply in chat show it.
+component AboutChip
+  props
+    title: string
+    drop: action
+    test: string
+  view
+    row align-items="center" gap=6 align-self="flex-start" padding="6px 8px 6px 12px" border-radius=16 backgroundMaterial="glass" flex-shrink=0 min-width=0 max-width="100%" box-sizing="border-box" testId=test
+      text `About: ${title}` font="-exact-footnote" color="-exact-label" line-clamp=1 min-width=0
+      button press=drop appearance="none" aria-label="Send without it" width=22 height=22 display="flex" align-items="center" justify-content="center" flex-shrink=0 testId=`${test}-drop`
+        image "symbol:close" width=10 height=10 color="-exact-secondary-label"
+
 // A hand-off of the main agent (Coconut.dc.html): a link row with a thin line around it to the conversation that took
 // the work, its title and the agent that works in it.
 component HandoffRow

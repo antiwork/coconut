@@ -14,7 +14,7 @@
 // controls are iOS 26's Liquid Glass (`backgroundMaterial="glass"`).
 // Colours, fonts, sizes and the safe area are the platform's unless a row says otherwise.
 use Ack, Arranged, Chat, DeliveryState, Draft, Edited, Found, FoundPages, Home, Inbox, Layout, Live, Told, MacFound, Made, Media, ModelOptions, PageAsk, PageFile, PageList, PairCode, PairState, Photo, Saved, Sock, Time, Viewport from "./shapes.contract"
-use ArtifactCard, Bubble, HandoffRow, Switch, YouButton, CardView, ChatRowView, ChoiceButton, DayPill, DocumentCard, DraftBox, DraftButton, DraftEdit, Face, NewLine, NoticeCard, PhotoTile, ProcessRow, SearchCardRow, SearchHeader, SearchMessageRow, SearchPageRow, SenderLine, WorkingLine from "./parts.contract"
+use AboutChip, ArtifactCard, Bubble, HandoffRow, Switch, YouButton, CardView, ChatRowView, ChoiceButton, DayPill, DocumentCard, DraftBox, DraftButton, DraftEdit, Face, NewLine, NoticeCard, PhotoTile, ProcessRow, SearchCardRow, SearchHeader, SearchMessageRow, SearchPageRow, SenderLine, WorkingLine from "./parts.contract"
 use EmptyState from "exact:content"
 use CoconutLoader from "./loader.contract"
 
@@ -45,10 +45,12 @@ component Coconut
   state heldDraft = ""
   // The words of the search tab's field.
   state query = ""
-  // Inbox: the words of Reply… on the top card, the card that the last swipe moved and what it did (Undo takes it back
-  // for 10 seconds), and whether the person has swiped once, after which the hint under the stack goes.
-  state replyText = ""
+  // Inbox: the card that Reply in chat answers in its conversation (its ref, question and revision; "" when the
+  // composer sends a plain message), the card that the last swipe moved and what it did (Undo takes it back for 10
+  // seconds), and whether the person has swiped once, after which the hint under the stack goes.
   state replyRef = ""
+  state replyTitle = ""
+  state replyRev = 0
   state undoRef = ""
   state undoText = ""
   state swipedOnce = false persist
@@ -271,6 +273,8 @@ component Coconut
   derive searched = found.q == query and (mode != "live" or more.q == query)
   derive searchEmpty = searched and found.chats.length == 0 and found.cards.length == 0 and hits.length == 0 and pages.q == query and pages.pages.length == 0
   derive canSend = chatHasText or attached.length > 0
+  // The card of Reply in chat still waits in the open conversation: only then the About line shows and Send answers it.
+  derive replyOpen = replyRef != "" and chat.messages.filter(m => m.kind == "decision" and m.card.filter(c => c.ref == replyRef and c.pending and c.chosen == "").length > 0).length > 0
   derive sending = pending(queued) or pending(sent)
 
   task clock mount
@@ -347,6 +351,7 @@ component Coconut
     send read = markRead(id, opened + 1)
     opened = opened + 1
     focusRow = ""
+    replyRef = ""
   // A message or a card of a search, or a card of Inbox, opens its chat at its row (ConversationRoute with a
   // messageId, decisionChatRoute).
   action openAt(id: string, row: string)
@@ -429,13 +434,11 @@ component Coconut
     send swipe = swipeCard(ref, "later", revision)
     undoRef = ref
     undoText = "Kept for later."
-    replyText = ""
     swipedOnce = true
   action dismissTop(ref: string, revision: number)
     send swipe = swipeCard(ref, "dismiss", revision)
     undoRef = ref
     undoText = "Dismissed."
-    replyText = ""
     swipedOnce = true
   // The card follows the finger 1:1 in x. A release past a third of the card (0.32 of its width), by where it is or
   // where its speed would carry it (UIKit's projection, 0.499 s of the speed), flies it out with that speed; anything
@@ -478,13 +481,21 @@ component Coconut
     if undoRef != ""
       send unswiped = undoSwipe(undoRef)
       undoRef = ""
-  action typeReply(ref: string, v: string)
+  // Reply in chat: the card's conversation opens at the card with the composer focused and an About line above it.
+  // A Send with the About line answers the card in words (`reply`), as the field on the card did; its x makes the
+  // next Send a plain message, and the card waits.
+  action replyInChat(id: string, row: string, ref: string, title: string, revision: number)
+    openAt(id, row)
     replyRef = ref
-    replyText = v
-  action sendReply(ref: string, revision: number)
-    if replyRef == ref and replyText.trim() != "" and not pending(repliedCard)
-      send repliedCard = replyCard(ref, replyText, revision)
-      replyText = ""
+    replyTitle = title
+    replyRev = revision
+  action dropReply
+    replyRef = ""
+  // The composer takes the focus once the conversation holds the card.
+  task replying when replyOpen key=replyRef
+    change(focusReply)
+  action focusReply
+    focus(`chat-input-${top(nav).id}`)
 
   // The person's arrangement. Each change goes whole to the Mac (app.ts, changeArrangement), and the phone keeps the
   // file that the answer gives. The phone's copy follows the Mac's file, which Coconut can change too.
@@ -593,7 +604,11 @@ component Coconut
   // A message shows at once (`queued`), and its files and words then go to the Mac (`sent`), which can take seconds for
   // a photo. Words that start with "/" are a message like any other.
   action sendChat
-    if canSend and not sending
+    if replyOpen and chatHasText and attached.length == 0 and photos.length == 0 and not pending(repliedCard)
+      send repliedCard = replyCard(replyRef, chatDraft.trim(), replyRev)
+      chatDraft = ""
+      replyRef = ""
+    else if canSend and not sending
       send queued = queueMessage(chat.id, chatDraft.trim(), attached, photos, performanceNow())
       chatDraft = ""
       attached = []
@@ -941,12 +956,10 @@ component Coconut
                         // The whole card is the drag (a tap on an option or the reply field still taps): it follows the
                         // finger in x and turns around its bottom edge, 7 degrees for one card width, as the Swift app.
                         column position="absolute" left=0 right=0 top=0 bottom=24 display="flex" flex-direction="column" overflow="hidden" border-radius=26 border-width=1 border-style="solid" border-color="-exact-separator" background-color="-exact-secondary-background" touch-action="pan-y" pan=dragCard panrelease=releaseCard(it.ref, it.card.revision) contextPopover=`card-menu-${it.ref}` transform-origin="50% 100%" translate=`${swipeX}px 0px` rotate=(still ? 0 : swipeX / cardW * -7) transition=(swiping ? "none" : (leaving != "" ? "translate -exact-spring(439, 40, 1), rotate -exact-spring(439, 40, 1)" : "translate -exact-spring(439, 34, 1), rotate -exact-spring(439, 34, 1)")) -exact-translate-velocity=(swiping ? none : `${flingV} 0`) testId="inbox-card"
-                          row align-items="center" gap=10 min-height=44 padding="4px 14px 0px" flex-shrink=0
+                          // The agent's face and name open the conversation at the card, to read it.
+                          button press=openAt(it.chat, it.row) appearance="none" display="flex" flex-direction="row" align-items="center" gap=10 min-height=44 padding="4px 14px 0px" text-align="start" flex-shrink=0 aria-label=`Open the conversation with ${it.agent}` testId="inbox-open-chat"
                             Face(letter=it.letter, face=it.face, size=24, circle=false)
                             text it.agent font="-exact-body" line-clamp=1 flex=1 min-width=0 testId="inbox-agent"
-                            button press=openAt(it.chat, it.row) appearance="none" display="flex" flex-direction="row" align-items="center" gap=6 min-height=44 testId="inbox-open-chat"
-                              text "Open chat" font="-exact-body" color="-exact-secondary-label"
-                              image "symbol:forward-chevron" width=12 height=12 color="-exact-secondary-label" aria-hidden=true
                           // The question, its context and evidence scroll inside the card when they are longer than the
                           // space; the card keeps its size.
                           column flex=1 min-height=0
@@ -963,7 +976,7 @@ component Coconut
                                           PhotoTile(photo=p, wide=false, still=still, open=openPhotos(it.card.previews, i))
                                   for d in it.card.drafts key=d.to
                                     DraftBox(draft=d)
-                          // The options and Reply… at the bottom of the card.
+                          // The options and Reply in chat at the bottom of the card.
                           column gap=12 padding="4px 14px 14px" flex-shrink=0
                             if it.card.pending and it.card.chosen == ""
                               if it.card.drafts.length > 0
@@ -980,12 +993,12 @@ component Coconut
                                     ChoiceButton(option=o, disabled=(o.approve and not it.card.previewsReady), pick=pickOption(it.chat, it.ref, o.id, it.card.revision))
                                   if not it.card.previewsReady
                                     text "An answer that approves waits until the pictures have loaded." font="-exact-footnote" color="-exact-secondary-label" testId="inbox-previews-wait"
-                            // Reply…: an answer in words, which the agent reads (DecisionReplyComposer).
+                            // Reply in chat: an answer in words goes from the composer of the card's conversation, the one field
+                            // to write in (DecisionReplyComposer).
                             if it.card.pending and it.card.chosen == ""
-                              row align-items="flex-end" gap=6 border-radius=14 background-color="-exact-tertiary-background" padding="0px 6px 0px 0px" testId="inbox-reply"
-                                textarea value=(replyRef == it.ref ? replyText : "") input=typeReply(it.ref) rows=1 field-sizing="content" max-height=120 placeholder="Reply…" aria-label="Reply" border="none" background-color="transparent" flex=1 min-width=0 padding="12px 4px 12px 14px" testId="inbox-reply-field"
-                                button press=sendReply(it.ref, it.card.revision) disabled=(replyRef != it.ref or replyText.trim() == "" or pending(repliedCard)) appearance="none" aria-label="Send the reply" width=32 height=32 margin-bottom=6 border-radius=16 background-color=(replyRef != it.ref or replyText.trim() == "" ? "-exact-tertiary-label" : "light-dark(#1c1c1e, #f2f2f7)") display="flex" align-items="center" justify-content="center" flex-shrink=0 testId="inbox-reply-send"
-                                  image "symbol:send" width=14 height=14 color="light-dark(#ffffff, #1c1c1e)"
+                              button press=replyInChat(it.chat, it.row, it.ref, it.card.title, it.card.revision) appearance="none" display="flex" flex-direction="row" align-items="center" justify-content="center" gap=6 min-height=44 testId="inbox-reply"
+                                image "symbol:reply" width=15 height=15 color="-exact-secondary-label" aria-hidden=true
+                                text "Reply in chat" font="-exact-body" color="-exact-secondary-label"
                           // The hint of the drag (swipeLabel): the colour of the way the card goes, then its symbol and word at
                           // the top corner it leaves from.
                           if swipeX != 0
@@ -1198,6 +1211,9 @@ component Coconut
                     // plus, 12 points to its left, and a glass field 40 points high, round at 20, its words 16 points in.
                     // Send and Stop sit inside the field at its right edge (sendControls): Stop while the agent works, quiet
                     // when there is a draft and filled when there is none; Send when there is a draft.
+                    if replyOpen
+                      column padding="0px 0px 8px 52px" testId="reply-about"
+                        AboutChip(title=replyTitle, drop=dropReply, test="chat-about")
                     row align-items="flex-end" gap=12
                       // The plus: a file, a photo of the library, the model and the effort (ComposerAttachments, ModelChoice).
                       button appearance="none" popovertarget="plus-menu" retainFocus=true aria-label="More options" width=40 height=40 border-radius=20 backgroundMaterial="glass" display="flex" align-items="center" justify-content="center" flex-shrink=0 testId="composer-plus"
@@ -1363,10 +1379,8 @@ component Coconut
           background-color="#00000040"
         column flex=1 press=closeTellSheet aria-hidden=true
         if aboutKind != ""
-          row align-items="center" gap=6 align-self="flex-start" margin="0px 16px 8px" padding="6px 8px 6px 12px" border-radius=16 backgroundMaterial="glass" flex-shrink=0 testId="tell-about"
-            text `About: ${aboutTitle}` font="-exact-footnote" color="-exact-label" line-clamp=1
-            button press=dropAbout appearance="none" aria-label="Send without it" width=22 height=22 display="flex" align-items="center" justify-content="center" testId="tell-about-drop"
-              image "symbol:close" width=10 height=10 color="-exact-secondary-label"
+          column padding="0px 16px 8px" flex-shrink=0
+            AboutChip(title=aboutTitle, drop=dropAbout, test="tell-about")
         row align-items="flex-end" gap=6 min-height=40 flex-shrink=0 margin=`0px 16px ${viewport.keyboardHeight + 16}px` padding="0px 6px 0px 16px" border-radius=20 backgroundMaterial="glass" testId="tell-capsule"
           textarea value=tellDraft input=editTell autofocus=true rows=1 field-sizing="content" max-height=120 placeholder="Tell Coconut" aria-label="Tell Coconut" border="none" background-color="transparent" flex=1 min-width=0 padding="10px 0px" testId="tell-input"
           button press=sendTell disabled=(tellDraft.trim() == "") appearance="none" aria-label="Send" width=28 height=28 margin-bottom=6 border-radius=14 background-color=(tellDraft.trim() == "" ? "-exact-tertiary-label" : "light-dark(#1c1c1e, #f2f2f7)") display="flex" align-items="center" justify-content="center" flex-shrink=0 testId="tell-send"

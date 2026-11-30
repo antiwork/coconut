@@ -38,16 +38,20 @@ tab's `.fill` variant.
 Inbox (`DecisionInboxView`): the cards that wait, one at a time, oldest first, and the cards kept for later at the end
 (`inbox_deferred_at`). The title says how many are left ("3 left"). The top card has a thin line around it, and so do
 the two layers behind it; inside, only fills part one surface from another. Its head is the agent's face and name and
-"Open chat ›", which opens the conversation at the card. Under it the card as a chat shows it (`CardView` with
-`inbox`: no X, all its context), its options as white rows with Recommended at the right, and Reply…, which
-answers the card in words (`choice: "reply"` with the words as `correction`, as `replyToDecision` of the Swift app).
+name, which open the conversation at the card to read it. Under it the card as a chat shows it (`CardView` with
+`inbox`: no X, all its context), its options as white rows with Recommended at the right, and one quiet text button,
+Reply in chat. The card has no field: Reply in chat opens the conversation at the card with its composer focused and
+the line "About: <the question>" with an x above it (`AboutChip`, the part of Tell Coconut). A Send with that line
+answers the card in words (`choice: "reply"` with the words as `correction`, as `replyToDecision` of the Swift app),
+so the card shows Replied and leaves Inbox. After the x, Send sends a plain message and the card waits. The list form
+of Inbox and the To-dos of search open the conversation at the card to read it, as the header does.
 A swipe right dismisses the card, a swipe left keeps it for later (`InboxSwipeAction`); the long-press menu of the
 card does both too. The swipe copies the numbers of `DecisionInboxView.swift`: the whole card is the drag (`pan`, a tap
-on an option or the reply field still taps), it follows the finger 1:1 in x and turns around its bottom edge, 7
+on an option or on Reply in chat still taps), it follows the finger 1:1 in x and turns around its bottom edge, 7
 degrees for one card width; the colour of the way it goes rises over it with Dismiss or Later at the top corner. A
 release past 0.32 of the card's width, where it is or where its speed would carry it, flies it out with that speed;
 under that it springs back. The layer behind rises and grows as the card travels. Every card has the same height, the
-space between the bar and Tell Coconut less 24 points: the header at the top, the options and Reply… at the bottom,
+space between the bar and Tell Coconut less 24 points: the header at the top, the options and Reply in chat at the bottom,
 and the question, context, photos and draft between them, which scroll inside the card with a soft fade. The row of
 Undo (or the first hint) above the stack keeps its height, so the stack never moves. Each sends `POST /v1/decisions/<id>/inbox` (`later` or `dismiss`, with the revision), and Undo,
 above the stack for 10 seconds, sends `restore` with the swipe's id. A line under the stack explains the swipes until
@@ -234,7 +238,7 @@ Glass. Each control that floats over content is iOS 26's Liquid Glass, checked i
 draws it for the bar items (You, the pencil, Back, Done, Cancel and Save of the sheets), the tab bar and Search, the
 Tell Coconut bar (the bottom accessory), the sheets and the menus. `backgroundMaterial="glass"` draws it for the plus
 and the field of the composer, the field of a new conversation, and Close and the arrows of the photo viewer, which
-were flat before. A control that sits on a surface is not glass, as in iOS: the options and Reply… of a card, Send,
+were flat before. A control that sits on a surface is not glass, as in iOS: the options and Reply in chat of a card, Send,
 Edit and Discard of a draft, Send inside a field, and the send circle inside the Tell Coconut bar.
 
 ## Photos and cards
@@ -599,7 +603,7 @@ in place of the relay; `exact/.exact/live/live-check.ts` drives it. Each row is 
 | --- | --- |
 | Arrangement | GET and PUT `/v1/arrangement` answer 200; four changes in a row land; "The last tab stays."; the file is `hermes/profiles/coconut/arrangement.json` and is the same after a restart |
 | Older Mac | A service of `origin/main` answers 404 to GET and PUT; the app keeps the phone's copy (`old`) and the change |
-| Inbox | Later moves the card to the end; Undo restores the order; Dismiss and Undo bring it back as pending; an option is `executed` after the 10 s Undo; Reply is `replied` |
+| Inbox | Later moves the card to the end; Undo restores the order; Dismiss and Undo bring it back as pending; an option is `executed` after the 10 s Undo; Reply in chat with the About line is `replied` |
 | Tell Coconut | The send answers with the task id; the first answer line is the agent's text; a hand-off gives "Passed to Lin." and opens Lin's conversation; the task of the hand-off has `source_task_id` and `parent_task_id` of the sent task, and the message has `recipient_bot_ids`; the main conversation shows the hand-off row |
 | Delivered and Read | A message sent while a turn works is held ("Delivered"); after Stop it stays "Delivered"; a held message that the next turn takes is "Read" once the agent answers |
 
