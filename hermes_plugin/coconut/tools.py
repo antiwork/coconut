@@ -39,6 +39,7 @@ gateway scopes the home to the profile of each turn, so a bot never reaches the 
 shows no card, because no Coconut chat asked for it (_outside_page).
 
 Usage. coconut_read_usage reads the spend of the agents of this Mac for a page (usage.usage_summary).
+coconut_read_agents reads the agents and the teams of this Mac for a page (bot_profiles.agents_summary).
 
 Card checks. coconut_refresh_decision records the result of an automatic check of a pending card. Only a check turn
 (mode `refresh`) can call it, and a check turn can call no other Coconut tool (hooks.guard_tool). The model calls of
@@ -113,6 +114,10 @@ READ_USAGE = {'name': 'coconut_read_usage', 'description': (
     'Read the spend of the agents of this Mac for a Spend page, as references/spend-page.md of the coconut skill says.'),
     'parameters': {'type': 'object', 'properties': {
         'days': {'type': 'integer', 'minimum': 1, 'maximum': 42, 'description': 'The days of the period. Default 7.'}}}}
+READ_AGENTS = {'name': 'coconut_read_agents', 'description': (
+    'Read the agents and the teams of this Mac for a People and agents page, as references/people-page.md of the '
+    'coconut skill says.'),
+    'parameters': {'type': 'object', 'properties': {}}}
 
 
 def _turn():
@@ -286,6 +291,7 @@ def register(ctx):
                             (TRACK_PR, _service_tool('track_pr')), (MESSAGE_BOT, _service_tool('message_bot')),
                             (TEAM_MESSAGE, _service_tool('team_message')),
                             (READ_USAGE, _service_tool('read_usage')),
+                            (READ_AGENTS, _service_tool('read_agents')),
                             (backend('work_recovery').BLOCK_PAUSE_SCHEMA, _service_tool('record_pause')),
                             (backend('native_receipt_context').SCHEMA, _service_tool('read_receipts')),
                             (backend('technical_lane').CONTINUE_SCHEMA, _service_tool('continue_work')),

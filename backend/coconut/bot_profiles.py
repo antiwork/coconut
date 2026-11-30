@@ -150,6 +150,61 @@ class BotProfiles:
         if self._is_project(bot_id) and (data is None or data.get('archived') is True):
             raise ServiceError(409, PROJECTS_STAY)
 
+    def agents_summary(self) -> dict:
+        """coconut_read_agents: the agents and the teams of this Mac, for a People and agents page. The tool gives the
+        facts; the guide (skills/coconut/references/people-page.md) says what the page shows. It reads records that no
+        other tool reaches: the folder of each agent (the profiles table), the routines and the pages of every agent,
+        and the models and the turns of the last 30 days in the usage record of every harness (usage_report)."""
+        from . import runtimes
+        from .coconut_chat import view as named
+        from .profiles import ProfileError
+        from .team_usage import USAGE_DAYS
+        usage, agents = self.usage_report(USAGE_DAYS)['agents'], []
+        with self._read_view() as view, view._read_transaction():
+            bots = [bot for bot in view._all('bots') if not bot.get('_deleted')]
+            agent_of = {bot['id']: bot.get('chat_of') or bot['id'] for bot in bots}
+            # A one-time routine that ran stays in Hermes for some days. The app does not show it.
+            routines = [routine for routine in view._all('routines')
+                        if not routine.get('_deleted') and routine.get('state') != 'completed']
+            for bot in (bot for bot in bots if not bot.get('chat_of')):
+                try:
+                    folder = str(view.profiles.existing_home(bot))
+                except ProfileError:
+                    folder = None
+                # An agent whose usage store cannot be read now has no `days`: its turns are null, not 0.
+                days = usage.get(bot['id'], {}).get('days', [])[-30:]
+                tokens = {}
+                for row in usage.get(bot['id'], {}).get('rows', ()):
+                    if days and row['day'] >= days[0]['day']:
+                        model = row['model'] or 'unknown model'
+                        tokens[model] = tokens.get(model, 0) + row['tokens']
+                idle = [len(days) - 1 - index for index, day in enumerate(days) if day['turns']]
+                agents.append(dict(
+                    name=named(view, bot, dict(bot))['name'], archived=bool(bot.get('archived')), folder=folder,
+                    models=sorted(tokens, key=tokens.get, reverse=True), turns=sum(day['turns'] for day in days) if days else None,
+                    last_turn_days=idle[-1] if idle else None,
+                    routines=[dict(name=routine['name'], when=routine.get('cron') or routine.get('run_at'),
+                                   paused=not routine.get('enabled', True))
+                              for routine in routines if agent_of.get(routine['bot_id']) == bot['id']],
+                    pages=[{key: page.get(key) for key in ('key', 'title', 'audience')}
+                           for page in view._read_pages(bot['id'], {})['documents']]))
+        # The teams as the Team screen shows them to the person: only the agents that a member shared with the team.
+        rooms = self.team_rooms()['rooms'] if hasattr(self, 'team_store') else []
+        teams = [dict(name=room['name'], people=[dict(name=member['name'], this_mac=member['this_mac'],
+                                                      team_only=member['bot_only']) for member in room['members']],
+                      agents=[dict(name=bot['name'], member=bot['member_name'], this_mac=bot['this_mac'],
+                                   open=bot['open']) for bot in room['bots']])
+                 for room in rooms if room['state'] == 'active']
+        agents.sort(key=lambda agent: (agent['archived'], -(agent['turns'] or 0), agent['name'].casefold()))
+        live = [agent for agent in agents if not agent['archived']]
+        totals = dict(agents=len(live), routines=sum(len(agent['routines']) for agent in live),
+                      pages=sum(len(agent['pages']) for agent in live),
+                      people=len({person['name'] for team in teams for person in team['people']
+                                  if not person['team_only']}),
+                      team_agents=len({(agent['member'], agent['name']) for team in teams for agent in team['agents']
+                                       if not agent['this_mac']}))
+        return dict(harness=runtimes.current(self), days=30, totals=totals, agents=agents, teams=teams)
+
     def _start_hermes_entries(self) -> None:
         """Set Coconut's own entries in the Hermes home again, in the background, at each start.
 

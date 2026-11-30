@@ -1122,13 +1122,14 @@ class GatewayChat:
             return self.read_document(task_id, arguments)
         if tool == 'delete_document':
             return self.delete_bot_document(task_id, arguments)
-        if tool == 'read_usage':
+        if tool in ('read_usage', 'read_agents'):
             with self.lock:
                 task = self._get('tasks', task_id)
             if task.get('_agent_mail') or task.get('_outside_origin'):
-                # Mail from an agent of another Mac, or work that it started, never reads the spend of this Mac.
-                raise ServiceError(403, "Only the person or this Mac's own agents read the spend. Ask the person.")
-            return self.usage_summary(arguments.get('days'))
+                # Mail from an agent of another Mac, or work that it started, never reads the spend or the agents of
+                # this Mac.
+                raise ServiceError(403, "Only the person or this Mac's own agents read this. Ask the person.")
+            return self.usage_summary(arguments.get('days')) if tool == 'read_usage' else self.agents_summary()
         if data.get('tool') == 'track_pr':
             artifact = {'kind': 'pr', 'url': require_text(arguments, 'url', 500)}
             if isinstance(arguments.get('work_id'), str) and arguments['work_id'].strip():

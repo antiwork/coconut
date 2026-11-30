@@ -692,6 +692,9 @@ files of the agent in its profile folder and everything between turns.
   projects, which keeps its answer for 60 seconds. Hermes prices its own sessions, so this file does not change them.
 - `coconut_read_usage` (`usage.usage_summary`) gives an agent a short summary of that report for a Spend page: the
   last N days against the N days before, by agent, model and day (`skills/coconut/references/spend-page.md`).
+- `coconut_read_agents` (`bot_profiles.agents_summary`) gives an agent the map of this Mac for a People and agents
+  page: each agent with its folder, its models and turns of 30 days, its routines and its pages, and each team with
+  its people and shared agents (`skills/coconut/references/people-page.md`).
 
 #### Claude Code and Codex
 
