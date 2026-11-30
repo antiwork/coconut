@@ -1,6 +1,6 @@
 // The blocks of a Library page (DocumentPage.swift). A Markdown page arrives as text in #coconut-markdown and becomes
 // HTML here. Then both formats get the same blocks: the lead, callouts, metrics, tables, charts and Mermaid diagrams.
-// The look of each block is in the stylesheet of DocumentPage.swift, with the rules of a page.
+// The look of each block is in page.css, with the rules of a page.
 (function () {
   "use strict";
   const main = document.querySelector("main");

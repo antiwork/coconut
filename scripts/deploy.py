@@ -154,6 +154,7 @@ def allowed_path(name):
         or re.fullmatch(r'backend/coconut/(?:[A-Za-z_][A-Za-z0-9_]*/)*[A-Za-z_][A-Za-z0-9_]*\.py', name)
         or re.fullmatch(r'scripts/[A-Za-z0-9_-]+\.(?:py|swift)', name)
         or re.fullmatch(r'ios/Tunnel/[A-Za-z0-9_-]+\.swift', name)
+        or re.fullmatch(r'ios/Coconut/Resources/Library/[A-Za-z0-9_.-]+\.(?:js|css|txt)', name)
         or re.fullmatch(r'docs/(?:[A-Za-z0-9_-]+/)*[A-Za-z0-9_.-]+\.md', name)
         or re.fullmatch(r'skills/(?:[A-Za-z0-9_-]+/)+[A-Za-z0-9_.-]+\.md', name)
         # The `coconut` gateway platform that the person's Hermes loads. See backend/coconut/gateway_plugin.py.

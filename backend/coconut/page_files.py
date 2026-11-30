@@ -6,6 +6,10 @@ Each page is one folder `<agent folder>/pages/<key>/` with two files:
                 audience when the page has them. The folder names the key, and the folder of the agent names the bot.
     page.md     the current content, exactly as saved: Markdown, or the body of an HTML page in page.html.
 
+Coconut also writes index.html, the page for a browser (page_index.py). It is derived: Coconut never reads it, it is
+not a version, and the stamp ignores it. A save, an adopted edit and `--move` write it, a read writes it again when it is
+missing or older than the kit, and `--back` and a delete remove it. A team-only Mac writes none.
+
 The agent folder is the Hermes profile folder of the agent (profiles.home) on a full Mac, and the declared home of the
 bot (`bot['home']`) on a Mac that runs Coconut for a team only (team_only.py). There are no old versions: nothing read
 them. A save writes the content file first, then page.json, each whole (runner.write_file). Coconut finds a page by
@@ -43,6 +47,7 @@ import argparse
 from datetime import datetime, timezone
 import fcntl
 import json
+import logging
 import os
 from pathlib import Path
 import sqlite3
@@ -54,6 +59,8 @@ SETTING = 'pages_in_files'
 PAGES = 'pages'
 META = 'page.json'
 CONTENT = {'markdown': 'page.md', 'html': 'page.html'}
+# The page for a browser, which Coconut writes and never reads (page_index.py).
+INDEX = 'index.html'
 # The fields that the place of a page gives, so page.json does not hold them.
 PLACE = ('bot_id', 'key', 'size')
 
@@ -118,10 +125,36 @@ def _write_meta(folder: Path, fields: dict, stamp) -> None:
     write_file(folder / META, json.dumps(dict(fields, stamp=stamp), indent=2, sort_keys=True) + '\n')
 
 
-def _page(folder: Path, adopt: bool = True) -> tuple[dict | None, str | None]:
+def _write_index(folder: Path, fields: dict, index) -> None:
+    """Write index.html of a page folder (page_index.py), when `index` is given: the photo reader of the service, or of
+    the command (_photos). A missing kit leaves the file as it was: it is not the page."""
+    from .page_index import page
+    from .runner import write_file
+    if index is None:
+        return
+    content = read(folder.parent.parent, folder.name, fields['format'])
+    try:
+        if content is not None:
+            _check(folder / INDEX, folder.parent.parent)
+            write_file(folder / INDEX, page(fields, content, index))
+    except (OSError, ValueError) as error:
+        logging.getLogger(__name__).warning('Coconut did not write %s: %s', folder / INDEX, error)
+
+
+def _stale_index(folder: Path, content_time: int) -> bool:
+    """True when index.html is missing, or older than the kit of the apps (page_index.KIT), the content file or
+    page.json: an earlier write of it failed."""
+    from .page_index import kit_time
+    try:
+        return _lstat(folder / INDEX)[2] < max(kit_time(), content_time, _lstat(folder / META)[2])
+    except OSError:
+        return False
+
+
+def _page(folder: Path, adopt: bool = True, index=None) -> tuple[dict | None, str | None]:
     """The page of one key folder as a document without its bot, or the problem that keeps Coconut from reading it.
     (None, None) for a folder without page.json. `adopt` writes the new version of a direct edit into page.json; the
-    command (run) only reads."""
+    command (run) only reads. With `adopt` and `index`, an edit or a missing or older index.html writes index.html."""
     from .documents import KEY, MAX_CONTENT
     path = folder / META
     try:
@@ -144,12 +177,15 @@ def _page(folder: Path, adopt: bool = True) -> tuple[dict | None, str | None]:
                 body[2] / 1e9, timezone.utc).isoformat().replace('+00:00', 'Z'))
             if adopt:
                 _write_meta(folder, fields, list(body[1:]))
+                _write_index(folder, fields, index)
+        elif adopt and index is not None and _stale_index(folder, body[2]):
+            _write_index(folder, fields, index)
     except (OSError, ValueError) as error:
         return None, f'Coconut cannot read {path}: {error}'
     return dict(sorted(dict(fields, key=folder.name, size=body[1]).items())), None
 
 
-def scan(home, adopt: bool = True) -> tuple[list[dict], list[str]]:
+def scan(home, adopt: bool = True, index=None) -> tuple[list[dict], list[str]]:
     """The pages of an agent folder, each as a document without its bot, and the problems of the pages that Coconut
     cannot read. A folder with a link on its way is not read."""
     home = Path(home)
@@ -159,11 +195,11 @@ def scan(home, adopt: bool = True) -> tuple[list[dict], list[str]]:
         folders = sorted(base.iterdir()) if base.is_dir() else []
     except (OSError, PageError) as error:
         return [], [f'Coconut cannot read {base}: {error}']
-    found = [_page(folder, adopt) for folder in folders]
+    found = [_page(folder, adopt, index) for folder in folders]
     return [page for page, _ in found if page], [problem for _, problem in found if problem]
 
 
-def find(home, key: str, adopt: bool = True) -> dict | None:
+def find(home, key: str, adopt: bool = True, index=None) -> dict | None:
     """The page of one key in an agent folder, as scan lists it, or None. It reads only the folder of the key. The
     folder must have the key as its exact name, also on a file system that ignores case."""
     from .documents import KEY
@@ -174,7 +210,7 @@ def find(home, key: str, adopt: bool = True) -> dict | None:
         _check(base / key, Path(home))
     except (OSError, PageError):
         return None
-    page, problem = _page(base / key, adopt)
+    page, problem = _page(base / key, adopt, index)
     if page is None and problem and S_ISREG(_lstat(base / key / META)[0]):
         # A page whose content file cannot be read keeps its ID for the next save, so its team shares stay.
         try:
@@ -218,9 +254,9 @@ def _place(home: Path, key: str) -> Path:
     return folder
 
 
-def write(home, document: dict, content: str | None = None) -> None:
-    """Write a page: its content first, when it is given, then page.json. A key folder with the same name in other
-    letters, or a link on the way, raises PageError."""
+def write(home, document: dict, content: str | None = None, index=None) -> None:
+    """Write a page: its content first, when it is given, then page.json, then index.html with `index`. A key folder
+    with the same name in other letters, or a link on the way, raises PageError."""
     from .documents import MAX_CONTENT
     from .runner import write_file
     folder = _place(Path(home), document['key'])
@@ -244,6 +280,7 @@ def write(home, document: dict, content: str | None = None) -> None:
         for name in CONTENT.values():
             if name != CONTENT[document['format']]:
                 (folder / name).unlink(missing_ok=True)
+    _write_index(folder, document, index)
 
 
 def remove(home, key: str) -> None:
@@ -253,7 +290,7 @@ def remove(home, key: str) -> None:
     folder = home / PAGES / key
     with _CACHE_LOCK:
         _CACHE.pop(folder / META, None)
-    paths = [folder / name for name in (*CONTENT.values(), META)]
+    paths = [folder / name for name in (*CONTENT.values(), META, INDEX)]
     for path in paths:
         _check(path, home)
         if _lstat(path)[0] and not S_ISREG(_lstat(path)[0]):
@@ -290,6 +327,17 @@ class FilePages:
         version without the write, and the next read under the lock writes it."""
         return not getattr(self.service, 'read_view', False) and self.service.lock._is_owned()
 
+    def _index(self, agent: str):
+        """The photo reader for index.html (page_index.page): the bytes of a photo of the agent or of one of its chats.
+        None on a team-only Mac, which writes no index.html."""
+        if getattr(self.service, 'team_only', False):
+            return None
+
+        def photo(artifact_id: str) -> bytes | None:
+            owner = self.service._get('bots', self.service._get('artifacts', artifact_id)['bot_id'])
+            return self.service.artifact_content(artifact_id)[0] if (owner.get('chat_of') or owner['id']) == agent else None
+        return photo
+
     def _agents(self) -> list[tuple[str, Path]]:
         """Each agent that the Library shows, with its folder. One folder has one agent: the first one."""
         return list(_owners({bot['id']: bot for bot in self.service._all('bots')}, self.home).values())
@@ -311,7 +359,7 @@ class FilePages:
         entries of their pages (TeamPages._team_steps)."""
         documents, ids, self.failed = [], set(), set()
         for bot_id, home in self._agents():
-            pages, problems = scan(home, self._adopt())
+            pages, problems = scan(home, self._adopt(), self._index(bot_id))
             if problems:
                 self.failed.add(bot_id)
             for page in pages:
@@ -322,7 +370,7 @@ class FilePages:
 
     def get(self, document_id) -> dict | None:
         for bot_id, home in self._agents():
-            for page in scan(home, self._adopt())[0]:
+            for page in scan(home, self._adopt(), self._index(bot_id))[0]:
                 if page['id'] == document_id:
                     return dict(sorted(dict(page, bot_id=bot_id).items()))
         return None
@@ -332,30 +380,30 @@ class FilePages:
         agent, home = self._folder(bot_id)
         if home is None or agent != bot_id:
             return []
-        pages, problems = scan(home, self._adopt())
+        pages, problems = scan(home, self._adopt(), self._index(agent))
         self.failed = {agent} if problems else set()
         return [dict(sorted(dict(page, bot_id=agent).items())) for page in pages]
 
     def of_key(self, bot_id: str, key: str) -> dict | None:
         agent, home = self._folder(bot_id)
-        page = find(home, key, self._adopt()) if home is not None else None
+        page = find(home, key, self._adopt(), self._index(agent)) if home is not None else None
         return dict(sorted(dict(page, bot_id=agent).items())) if page else None
 
     def content(self, document: dict) -> str | None:
         """The content of the current version of a page, or None when the page now has another version."""
-        home = self._folder(document['bot_id'])[1]
-        current = find(home, document['key'], self._adopt()) if home is not None else None
+        agent, home = self._folder(document['bot_id'])
+        current = find(home, document['key'], self._adopt(), self._index(agent)) if home is not None else None
         if current is None or current['id'] != document['id'] or current['version'] != document['version']:
             return None
         return read(home, document['key'], current['format'])
 
     def _write(self, document: dict, content: str | None) -> None:
         from .service_base import ServiceError
-        home = self._folder(document['bot_id'])[1]
+        agent, home = self._folder(document['bot_id'])
         if home is None:
             raise ServiceError(409, 'The agent has no folder for its pages. Restore its Hermes profile.')
         try:
-            write(home, document, content)
+            write(home, document, content, self._index(agent))
         except (OSError, PageError) as error:
             raise ServiceError(409, f'Coconut did not save the page. {error}') from None
 
@@ -464,8 +512,21 @@ def _move(db, bots: dict, home, write_files: bool, team: bool = False) -> list[s
         plans.append((folder, dict(document, bot_id=agent['id']), row[0] if row else ''))
     if write_files and not any('PROBLEM' in line for line in lines):
         for folder, document, content in plans:
-            write(folder, document, content)
+            write(folder, document, content, None if team else _photos(db, bots, document['bot_id']))
     return lines
+
+
+def _photos(db, bots: dict, agent: str):
+    """The photo reader of the command for index.html, as FilePages._index: a photo that the store keeps, of the agent or
+    of one of its chats."""
+    def photo(artifact_id: str) -> bytes | None:
+        row = db.execute('SELECT data FROM artifacts WHERE id=?', (artifact_id,)).fetchone()
+        owner = bots.get(json.loads(row[0]).get('bot_id')) or {} if row else {}
+        if owner.get('_deleted') or (owner.get('chat_of') or owner.get('id')) != agent:
+            return None
+        found = db.execute('SELECT content FROM artifact_content WHERE id=?', (artifact_id,)).fetchone()
+        return bytes(found[0]) if found else None
+    return photo
 
 
 def _back(db, bots: dict, home, write_rows: bool) -> list[str]:
@@ -515,6 +576,12 @@ def _back(db, bots: dict, home, write_rows: bool) -> list[str]:
         db.execute('DELETE FROM document_versions WHERE document_id=? AND version<=?',
                    (document['id'], document['version'] - KEPT_VERSIONS))
     db.execute('DELETE FROM settings WHERE key=?', (SETTING,))
+    # The rows are the pages again, so the copy for a browser goes. page.md and page.json stay.
+    for _, folder in owners.values():
+        for found in scan(folder, False)[0]:
+            target = Path(folder) / PAGES / found['key'] / INDEX
+            if S_ISREG(_lstat(target)[0]):
+                target.unlink()
     return lines
 
 

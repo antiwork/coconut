@@ -1,0 +1,203 @@
+"""index.html: a page folder that opens in a browser by itself (page_files.py).
+
+On a Mac with `pages_in_files` on, each page folder also holds `index.html`, one file that Safari or Chrome opens from
+the disk and that looks like the page in the app. It has the kit of the apps (ios/Coconut/Resources/Library: page.css,
+tokens.js, page.js, and marked, d3, Plot and Mermaid only when the page needs them), the page and its photos, and it
+loads nothing from the network.
+
+A browser has no web view delegate, so the page runs in a frame with `sandbox="allow-scripts"`: a script of the page
+cannot navigate the tab, open a window, submit a form or read the file system. The content security policy of the outer
+file and of the page allows only inline scripts and styles and `data:` images, and `frame-src 'none'` keeps the frame
+from loading another address. The frame sends its height, so the page scrolls as one document, and a link that the
+person taps, which the outer file shows as a link to open.
+
+index.html is derived output. Coconut never reads it as content, and it is not a version. page_files writes it at each
+save and adoption, and at a read when it is missing or older than the kit. It goes with the page.
+"""
+from __future__ import annotations
+
+import base64
+from datetime import datetime
+from functools import cache
+import html
+import json
+from pathlib import Path
+import re
+from urllib.parse import quote
+
+NAME = 'index.html'
+KIT = Path(__file__).resolve().parents[2] / 'ios' / 'Coconut' / 'Resources' / 'Library'
+PHOTO = re.compile(r'coconut-file://([0-9A-Fa-f-]{36})')
+# A photo of the page is in the file up to this size. A larger one, or one that is not on this Mac, is a placeholder.
+PHOTO_BYTES = 8 * 1024 * 1024
+# All the photos of one file, each time they show, as base64 text. The ones after it are placeholders.
+PAGE_PHOTO_BYTES = 24 * 1024 * 1024
+TYPES = {b'\x89PNG': 'image/png', b'\xff\xd8\xff': 'image/jpeg', b'GIF8': 'image/gif', b'RIFF': 'image/webp'}
+MISSING = 'data:image/svg+xml,' + quote(re.sub(r'\s+', ' ', '''<svg xmlns="http://www.w3.org/2000/svg" width="320" height="64">
+<rect width="100%" height="100%" rx="12" fill="#888" fill-opacity="0.15"/><text x="50%" y="50%" fill="#888"
+font-family="-apple-system, system-ui, sans-serif" font-size="13" text-anchor="middle" dominant-baseline="middle">
+This photo is not on this Mac.</text></svg>'''))
+
+POLICY = ("default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; "
+          "frame-src 'none'; form-action 'none'; base-uri 'none'")
+# The content security policy does not cover WebRTC, so the page loses its constructors before any other script runs.
+# A frame that the page adds has an origin of its own (sandbox), so the page cannot take them from there.
+GUARD = '''for (const name of ["RTCPeerConnection", "webkitRTCPeerConnection", "RTCDataChannel", "RTCIceTransport",
+  "RTCDtlsTransport", "RTCSctpTransport", "RTCRtpSender", "RTCRtpReceiver", "RTCRtpTransceiver"]) delete window[name];'''
+# The height, the links and the anchors of the page go to the outer file. A script of the page can send other values:
+# they only change the height of its own frame, the place in the page or the link that the outer file shows. The frame
+# cannot navigate, so an anchor scrolls the outer file to an element with its ID or name, or to a heading with its
+# GitHub name ("## To do" is #to-do). An unknown anchor does nothing.
+FRAME = r'''(function () {
+  const send = (message) => parent.postMessage(message, "*");
+  const height = () => send({ coconutHeight: Math.ceil(document.documentElement.getBoundingClientRect().height) });
+  new ResizeObserver(height).observe(document.documentElement);
+  addEventListener("load", () => { height(); setTimeout(height, 100); });
+  const slug = (text) => text.trim().toLowerCase().replace(/[^\p{L}\p{N}\s_-]/gu, "").replace(/\s/g, "-");
+  const target = (name) => document.getElementById(name) || document.getElementsByName(name)[0]
+    || [...document.querySelectorAll("h1, h2, h3, h4, h5, h6")].find((heading) => slug(heading.textContent) === name);
+  addEventListener("click", (event) => {
+    const link = event.target.closest && event.target.closest("a[href]");
+    if (!link) return;
+    event.preventDefault();
+    const href = link.getAttribute("href");
+    if (href.startsWith("#")) {
+      let name = href.slice(1);
+      try { name = decodeURIComponent(name); } catch (error) { /* The name as written. */ }
+      const found = name && target(name);
+      if (found) send({ coconutScroll: found.getBoundingClientRect().top + scrollY });
+    } else if (/^https?:/i.test(link.href)) send({ coconutLink: link.href });
+  }, true);
+})();'''
+# A page that still navigates its frame gets the blocked page of the browser, which sends no height. The outer file then
+# loads the page again, at most three times.
+OUTER = r'''(function () {
+  const frame = document.querySelector("iframe"), bar = document.querySelector("nav"), open = bar.querySelector("a");
+  const source = frame.getAttribute("srcdoc");
+  let heard = false, restores = 0, last = 0, step = 0, at = 0, repeats = 0, fixed = false;
+  frame.addEventListener("load", () => {
+    heard = false;
+    setTimeout(() => { if (!heard && restores < 3) { restores += 1; frame.srcdoc = source; } }, 1500);
+  });
+  addEventListener("message", (event) => {
+    if (event.source !== frame.contentWindow || !event.data) return;
+    heard = true;
+    const { coconutHeight: height, coconutLink: link, coconutScroll: place } = event.data;
+    if (typeof height === "number" && height > 0 && !fixed) {
+      // A page with a box of 100vh grows with its frame: each height is the last one plus the same step, at once.
+      // After three such steps the frame keeps the height of the window and scrolls by itself.
+      const grow = height - last, now = Date.now();
+      repeats = grow > 0 && Math.abs(grow - step) <= 1 && now - at < 300 ? repeats + 1 : 0;
+      [last, step, at] = [height, grow, now];
+      fixed = repeats >= 3;
+      frame.style.height = fixed ? "100vh" : Math.min(height, 1e6) + "px";
+    }
+    if (typeof place === "number" && isFinite(place)) {
+      scrollTo({ top: frame.getBoundingClientRect().top + scrollY + place, behavior: "smooth" });
+    }
+    if (typeof link === "string" && /^https?:\/\//i.test(link)) {
+      open.href = link;
+      open.textContent = "Open " + link;
+      bar.hidden = false;
+    }
+  });
+  bar.querySelector("button").onclick = () => { bar.hidden = true; };
+})();'''
+STYLE = '''html, body { margin: 0; color-scheme: light dark; }
+iframe { display: block; width: 100%; min-height: 100vh; border: 0; }
+nav { position: fixed; left: 16px; right: 16px; bottom: 16px; display: flex; gap: 12px; align-items: center;
+      max-width: 680px; margin: 0 auto; padding: 12px 16px; border-radius: 12px; background: Canvas;
+      box-shadow: 0 2px 12px rgba(0, 0, 0, 0.2); font: 15px/1.4 -apple-system, system-ui, sans-serif; }
+nav[hidden] { display: none; }
+nav a { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #378add; }
+nav button { border: 0; background: none; color: GrayText; font: inherit; cursor: pointer; }'''
+
+
+@cache
+def _kit(name: str) -> str:
+    """One file of the kit. A `</script` in a library cannot end its script element early."""
+    text = (KIT / name).read_text(encoding='utf-8')
+    return text.replace('</script', '<\\/script') if name.endswith('.js') else text
+
+
+@cache
+def kit_time() -> int:
+    """The latest change time of the kit, in nanoseconds: an index.html older than it is written again. An update of
+    Coconut starts a new service, which reads it again."""
+    return max(path.stat().st_mtime_ns for path in KIT.iterdir() if path.suffix in ('.js', '.css'))
+
+
+def _photos(content: str, photo) -> str:
+    """The content with each photo of the Mac as a `data:` address, or the placeholder. Each photo is read once, and
+    all photos of the file together, each time they show, stay under PAGE_PHOTO_BYTES."""
+    found, left = {}, PAGE_PHOTO_BYTES
+
+    def address(match: re.Match) -> str:
+        nonlocal left
+        identity = match.group(1)
+        if identity not in found:
+            try:
+                data = photo(identity) if photo else None
+            except Exception:  # noqa: BLE001 - a photo that the service cannot give is a placeholder, not a failed save.
+                data = None
+            kind = next((kind for magic, kind in TYPES.items() if data and data.startswith(magic)), None)
+            found[identity] = (f'data:{kind};base64,{base64.b64encode(data).decode()}'
+                               if kind and len(data) <= PHOTO_BYTES else MISSING)
+        if len(found[identity]) > left:
+            return MISSING
+        left -= len(found[identity])
+        return found[identity]
+    return PHOTO.sub(address, content)
+
+
+def _body(markdown: str) -> str:
+    """A Markdown page without its first `# ` heading, as the apps show it (BotDocument.body): the header has the title."""
+    lines = markdown.split('\n')
+    first = next((number for number, line in enumerate(lines) if line.strip()), None)
+    if first is None or not lines[first].startswith('# '):
+        return markdown
+    rest = lines[first + 1:]
+    while rest and not rest[0].strip():
+        rest.pop(0)
+    return '\n'.join(rest)
+
+
+def page(fields: dict, content: str, photo=None) -> str:
+    """The text of index.html for a page: its fields (title, format, updated_at) and its content. `photo(id)` gives the
+    bytes of a `coconut-file://` photo or None."""
+    markdown = fields['format'] == 'markdown'
+    content = _photos(content, photo)
+    lower = content.lower()
+    charts = re.search(r'(```|~~~)\s*chart', lower) if markdown else re.search(r'\bd3\b|\bplot\b|data-spec', lower)
+    start = (['d3.min.js', 'plot.umd.min.js'] if charts else []) + (['marked.min.js'] if markdown else []) + ['tokens.js']
+    end = (['mermaid.min.js'] if 'mermaid' in lower else []) + ['page.js']
+    script = lambda text: f'<script>{text}</script>'  # noqa: E731
+    if markdown:
+        # The Markdown travels as JSON text in a data block, as in the app. With no "<" in it, no "</script" or
+        # "<!--" can end the block early or hide its end.
+        content = ('<script type="application/json" id="coconut-markdown">'
+                   + json.dumps(_body(content)).replace('<', '\\u003c') + '</script>')
+    try:
+        # The date in the time zone of this Mac, as the app shows it.
+        updated = datetime.fromisoformat(fields['updated_at'].replace('Z', '+00:00')).astimezone().strftime(
+            'Updated %-d %b %Y')
+    except (KeyError, TypeError, ValueError):
+        updated = ''
+    title = html.escape(fields['title'], quote=False)
+    inner = (f'<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" '
+             f'content="{POLICY}"><style>{_kit("page.css")}</style>{script(GUARD)}'
+             f'{"".join(script(_kit(name)) for name in start)}'
+             f'</head><body><header><h1>{title}</h1><p class="meta">{updated}</p></header><main>{content}</main>'
+             f'{"".join(script(_kit(name)) for name in end)}{script(FRAME)}</body></html>')
+    # The libraries have far fewer ' than ", so the attribute takes ' and the file is about 10% smaller.
+    framed = inner.replace('&', '&amp;').replace("'", '&#39;')
+    return (f'<!doctype html>\n<html><head><meta charset="utf-8">\n'
+            f'<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">\n'
+            f'<meta http-equiv="Content-Security-Policy" content="{POLICY}">\n'
+            f'<meta name="referrer" content="no-referrer">\n<title>{title}</title>\n<style>{STYLE}</style>\n'
+            f'</head><body>\n<!-- Coconut writes this file from page.json and the content file. Do not edit it.\n'
+            f'The libraries in this file and their licenses:\n{_kit("Library-LICENSE.txt").replace("--", "- -")}-->\n'
+            f'<iframe sandbox="allow-scripts" title="{html.escape(fields["title"])}" '
+            f"srcdoc='{framed}'></iframe>\n"
+            f'<nav hidden><a target="_blank" rel="noopener noreferrer"></a><button>Close</button></nav>\n'
+            f'<script>{OUTER}</script>\n</body></html>\n')

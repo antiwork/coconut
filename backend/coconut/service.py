@@ -377,6 +377,11 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, NativeKanban, Stat
                 self._team_migrate_page_shares()
                 from .library_replies import remove_unasked_reports
                 remove_unasked_reports(self)
+                # The Library reads through read views, which write no file: a page folder gets a missing or stale
+                # index.html here, once at each start (page_files._page).
+                from .page_files import FilePages
+                if isinstance(self._pages, FilePages):
+                    self._pages.all()
                 self._migrate_silent_responses()
                 self._migrate_pr_review_sources()
                 self._migrate_native_routine_prompts()

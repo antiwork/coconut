@@ -105,6 +105,8 @@ A save of a Markdown page always works. When the page breaks one of four rules, 
 
 On a Mac where the person turned on pages as files, each page is a folder in your agent folder: `pages/<key>/page.json` (the title, the format, the version and the other fields) and `pages/<key>/page.md` or `page.html` (the content). You can edit `page.md` or `page.html` directly. A direct edit becomes a new version when Coconut next reads the page: the Library, the apps and the copy of a team then show it. Do not edit `page.json`, and do not add a page folder yourself: save a new page with the tool.
 
+The folder also has `index.html`, the page as one file. A browser opens it from the disk with no network, so you can send the file or open it yourself. Coconut writes `index.html` again after each change, so do not edit it.
+
 ## A guide for one kind of page
 
 When agents make one kind of page often, such as a daily report, write a guide for it in `references/`. A new kind of page is a new guide, never new code. The guide holds what this page does not: the tool to call, the layout from top to bottom, the formats of its numbers, what to leave out, the one callout and its order, and one complete example that gets no notes. `references/spend-page.md` is the model. A card to the person follows `references/cards.md`, and a note from the person follows `references/notes.md`.
