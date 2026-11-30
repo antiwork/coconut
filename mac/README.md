@@ -46,15 +46,13 @@ The iPhone can also start pairing: it shows a one-time code in a message for Her
 /Applications/Coconut.app/Contents/Helpers/coconut pair <code>
 ```
 
-## Build and test
+## Build
 
 ```sh
-swift test --package-path mac
-xcodebuild -project ios/Coconut.xcodeproj -scheme CoconutMac -destination platform=macOS test
 python3 scripts/mac_app.py build
 ```
 
-The second command runs the logic tests of the iPhone app on the Mac (`CoconutMacTests`). After a change to `ios/project.yml`, run `xcodegen generate` in `ios/`.
+After a change to `ios/project.yml`, run `xcodegen generate` in `ios/`.
 The build makes the app with `xcodebuild` in `mac/.build/xcode`, the tool with `swift build`, and writes `build/mac/Coconut.app` with an ad-hoc signature. It needs macOS 15 or later.
 
 ## Updates

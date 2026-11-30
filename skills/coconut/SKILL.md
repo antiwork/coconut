@@ -35,7 +35,7 @@ This guide names the Coconut tools by their Hermes names, such as `coconut_ask`.
 
 ## Prerequisites
 
-- macOS 14 or later.
+- macOS 15 or later.
 - Coconut.app in `/Applications` or `~/Applications`.
 - Hermes, installed in the same Mac account. Coconut uses that Hermes on every harness. It does not install its own copy.
 
