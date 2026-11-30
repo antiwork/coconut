@@ -2009,7 +2009,7 @@ interface LvDocument {
   team?: { name?: string } | null; teams?: { room: string; name: string }[] | null;
 }
 // The pages of the demo (BotDocument.previews), which page_index.py wrote into assets/demo/pages from Library.swift.
-// Delete and Star change the demo's list for the launch, as the Swift app's demo does.
+// Delete and a share change the demo's list for the launch, as the Swift app's demo does.
 let demoPages: LvDocument[] = [
   { id: 'preview-revenue', key: 'revenue', bot_id: '00000000-0000-4000-8000-000000000003', title: 'Revenue by category', summary: '$95,000 this month, up 6%', version: 14, updated_at: '2026-09-08T11:00:00Z', teams: [] },
   { id: 'preview-summary', key: 'weekly-summary', bot_id: '00000000-0000-4000-8000-000000000002', title: 'Weekly summary', summary: null, version: 3, updated_at: '2026-09-07T06:00:00Z', teams: [] },
@@ -2589,12 +2589,11 @@ const sources: Sources = {
   },
 
   // The actions of a page (LibraryDocumentView's menu): Delete (DELETE /v1/documents/<id>, which also takes its kept
-  // files off the phone), Star (PATCH with `pinned`), and the share with a team (PUT or DELETE
+  // files off the phone), and the share with a team (PUT or DELETE
   // /v1/team/rooms/<room>/pages/<id>). Each answers why the Mac refused, in its words.
   changePage: async ([op, id, room, on], _store, storage): Promise<{ ok: boolean; error: string }> => {
     if (!useLive) {
       if (op === 'delete') demoPages = demoPages.filter((d) => d.id !== id);
-      else if (op === 'star') demoPages = demoPages.map((d) => (d.id === id ? { ...d, pinned: on } : d));
       else if (op === 'share') {
         demoPages = demoPages.map((d) => (d.id !== id ? d : {
           ...d, teams: on ? [...(d.teams ?? []).filter((t) => t.room !== room), { room, name: team.name }] : (d.teams ?? []).filter((t) => t.room !== room),
@@ -2610,8 +2609,7 @@ const sources: Sources = {
           const names = await storage.fs.readdir(PAGES).catch((): string[] => []);
           for (const name of names) if (name.startsWith(`${id}-`)) await storage.fs.rm(`${PAGES}/${name}`).catch(() => undefined);
         } catch { /* no folder of pages */ }
-      } else if (op === 'star') await write('PATCH', `/v1/documents/${encodeURIComponent(id)}`, { pinned: on });
-      else if (op === 'share') await write(on ? 'PUT' : 'DELETE', `/v1/team/rooms/${encodeURIComponent(room)}/pages/${encodeURIComponent(id)}`, {});
+      } else if (op === 'share') await write(on ? 'PUT' : 'DELETE', `/v1/team/rooms/${encodeURIComponent(room)}/pages/${encodeURIComponent(id)}`, {});
       else return { ok: false, error: '' };
       pageListOpens = -1;
       return { ok: true, error: '' };

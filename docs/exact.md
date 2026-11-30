@@ -177,17 +177,16 @@ The actions of a page are the menu of `LibraryDocumentView`: the "…" of an ope
 Pages or its tile in the search, open the same system menu. First Share with or Stop sharing with each active team
 of this Mac (`PUT` or `DELETE /v1/team/rooms/<room>/pages/<id>`, read with `GET /v1/team/rooms`; none for a team page
 of another Mac, and none for a person in no team); a shared page shows "Shared with <team>" under its title in the
-list. Then Star or Unstar (`PATCH /v1/documents/<id>` with `pinned`: a small star after the title, first place in the
-list, and the Starred section of the Mac's sidebar); Pin as a tab or Remove from tabs (the arrangement, at most two
+list. Then Pin as a tab or Remove from tabs (the arrangement, at most two
 pages and four tabs); Send a copy…, the system share sheet with the page's words (`GET /v1/documents/<id>`, as the
 Swift app's `ShareLink`); and Delete… in red, which asks "Delete this page?" with the Swift app's sentence, then sends
 `DELETE /v1/documents/<id>` and takes the page's kept files off the phone. A team page of another Mac has no Delete,
 as in Swift, and the Mac refuses it with its own sentence. After a delete an open page goes back, the row goes, and a
 tab that showed the page goes with one line on Pages. The Swift app has no swipe to delete, so neither has this one.
-The demo has the Gumroad team of its team chat, so Share with Gumroad shows there.
+The app offers no Star: Pin as a tab is the pin. The demo has the Gumroad team of its team chat, so Share with Gumroad shows there.
 
 Pages. The tab Pages is a list of every page of the Library (`/pages`, as All pages
-of the Swift app): the rows of the search, pinned first with a star, then the newest, with a loader, an empty state, Try
+of the Swift app): the rows of the search, in the order of the Mac (its pinned pages first), then the newest, with a loader, an empty state, Try
 again and pull to refresh. It reads `GET /v1/documents` each time the tab shows, the same read as the search's
 (`loadPages` in `app.ts`), so a Mac that cannot open a page still lists it. A page of the Library opens full screen
 (`DocumentPage`) from its card in a chat, from Pages or from Pages in the search: the
