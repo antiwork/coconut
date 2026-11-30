@@ -14,7 +14,7 @@
 // controls are iOS 26's Liquid Glass (`backgroundMaterial="glass"`).
 // Colours, fonts, sizes and the safe area are the platform's unless a row says otherwise.
 use Ack, Arranged, Chat, DeliveryState, Draft, Edited, Found, FoundPages, Home, Inbox, Layout, Live, Told, MacFound, Made, Media, ModelOptions, PageAsk, PageFile, PageList, PairCode, PairState, Photo, Saved, Sock, Time, Viewport from "./shapes.contract"
-use ArtifactCard, Bubble, HandoffRow, YouButton, CardView, ChatRowView, ChoiceButton, DayPill, DocumentCard, DraftBox, DraftButton, DraftEdit, Face, NewLine, NoticeCard, PhotoTile, ProcessRow, SearchCardRow, SearchHeader, SearchMessageRow, SearchPageRow, SenderLine, WorkingLine from "./parts.contract"
+use ArtifactCard, Bubble, HandoffRow, Switch, YouButton, CardView, ChatRowView, ChoiceButton, DayPill, DocumentCard, DraftBox, DraftButton, DraftEdit, Face, NewLine, NoticeCard, PhotoTile, ProcessRow, SearchCardRow, SearchHeader, SearchMessageRow, SearchPageRow, SenderLine, WorkingLine from "./parts.contract"
 use EmptyState from "exact:content"
 use CoconutLoader from "./loader.contract"
 
@@ -752,7 +752,8 @@ component Coconut
               text (peoplePage == "" and spendPage == "" ? "Ask Coconut to write the People and agents page and the Spend page." : peoplePage == "" ? "Ask Coconut to write the People and agents page." : spendPage == "" ? "Ask Coconut to write the Spend page." : "")
       // The sheet of one tab (TabMenu.dc.html and InboxSet.dc.html): its name, its symbol, whether it opens first, its place
       // in the tab bar, and for Inbox its own settings. Each change goes to the arrangement at once.
-      dialog id="tab-sheet" navigationDetent="large" height="100%" display="flex" flex-direction="column" close=closeTabSheet width="100%" box-sizing="border-box" accent-color="light-dark(#1c1c1e, #f2f2f7)" testId="tab-sheet"
+      // The sheet's accent is the one of its switch (see Switch): a host takes the accent of the sheet, not of the input.
+      dialog id="tab-sheet" navigationDetent="large" height="100%" display="flex" flex-direction="column" close=closeTabSheet width="100%" box-sizing="border-box" accent-color="light-dark(#1c1c1e, #8e8e93)" testId="tab-sheet"
         header
           text editedName role="heading" aria-level=2
           button commandfor="tab-sheet" command="close" testId="tab-done"
@@ -767,7 +768,7 @@ component Coconut
               text `${nameDraft.length}/10` font="-exact-footnote" font-variant-numeric="tabular-nums" color="-exact-secondary-label" testId="tab-name-count"
             row
               text "Opens first" flex=1
-              input type="checkbox" switch accent-color="light-dark(#1c1c1e, #8e8e93)" checked=(layout.opens == editTab) change=opensFirst aria-label="Opens first" testId="tab-opens"
+              Switch(on=(layout.opens == editTab), change=opensFirst, label="Opens first", id="tab-opens")
           section
             header
               text "Icon"

@@ -230,6 +230,18 @@ component PhotoTile
       if photo.caption != ""
         text photo.caption font="-exact-footnote" color="-exact-secondary-label" line-clamp=2 width=w
 
+// Every switch of the app: on, a soft black track in light mode and a mid gray (#8e8e93, 3.3:1 against the white
+// knob) in dark mode, never the near white accent of the app; off, the system's gray track. The knob is white. iOS
+// takes the accent of the sheet that holds the switch, so a sheet with a switch sets the same pair.
+component Switch
+  props
+    on: bool
+    change: action
+    label: string
+    id: string
+  view
+    input type="checkbox" switch accent-color="light-dark(#1c1c1e, #8e8e93)" checked=on change=change aria-label=label testId=id
+
 // The button that opens You, the leading item of the bar of every tab: you are at the left, the action of the screen
 // at the right.
 component YouButton
