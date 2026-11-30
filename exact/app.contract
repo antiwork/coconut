@@ -701,12 +701,12 @@ component Coconut
               button press=openChat(p.id) popovertarget="new-menu" popovertargetaction="hide" testId=`new-with-${p.id}`
                 text p.name
       // You (You.dc.html): a sheet of what is the person's own. Notifications and another Mac are not in this app yet.
-      dialog id="you" navigationDetent="large" close=closeYou width="100%" box-sizing="border-box" testId="you-sheet"
+      dialog id="you" navigationDetent="large" height="100%" display="flex" flex-direction="column" close=closeYou width="100%" box-sizing="border-box" testId="you-sheet"
         header
           text "You" role="heading" aria-level=2
           button commandfor="you" command="close" testId="you-done"
             text "Done"
-        list appearance="auto" listStyle="inset-grouped" width="100%" min-height=780
+        list appearance="auto" listStyle="inset-grouped" width="100%" flex=1 min-height=0
           section
             row align-items="center" gap=12 padding-top=6 padding-bottom=6
               image "symbol:person-fill" width=44 height=44 color="-exact-secondary-label" aria-hidden=true
@@ -752,12 +752,12 @@ component Coconut
               text (peoplePage == "" and spendPage == "" ? "Ask Coconut to write the People and agents page and the Spend page." : peoplePage == "" ? "Ask Coconut to write the People and agents page." : spendPage == "" ? "Ask Coconut to write the Spend page." : "")
       // The sheet of one tab (TabMenu.dc.html and InboxSet.dc.html): its name, its symbol, whether it opens first, its place
       // in the tab bar, and for Inbox its own settings. Each change goes to the arrangement at once.
-      dialog id="tab-sheet" navigationDetent="large" close=closeTabSheet width="100%" box-sizing="border-box" accent-color="light-dark(#1c1c1e, #f2f2f7)" testId="tab-sheet"
+      dialog id="tab-sheet" navigationDetent="large" height="100%" display="flex" flex-direction="column" close=closeTabSheet width="100%" box-sizing="border-box" accent-color="light-dark(#1c1c1e, #f2f2f7)" testId="tab-sheet"
         header
           text editedName role="heading" aria-level=2
           button commandfor="tab-sheet" command="close" testId="tab-done"
             text "Done"
-        list appearance="auto" listStyle="inset-grouped" width="100%" min-height=780
+        list appearance="auto" listStyle="inset-grouped" width="100%" flex=1 min-height=0
           section
             header
               text "This tab"
