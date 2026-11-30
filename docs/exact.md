@@ -41,7 +41,8 @@ the two layers behind it; inside, only fills part one surface from another. Its 
 name, which open the conversation at the card to read it. Under it the card as a chat shows it (`CardView` with
 `inbox`: no X, all its context), its options as white rows with Recommended at the right, and under them, as the last row of
 the group, Reply in chat with a disclosure chevron and no description. The card has no field: Reply in chat opens the conversation at the card with its composer focused and
-the line "About: <the question>" with an x above it (`AboutChip`, the part of Ask Coconut). A Send with that line
+the line "About: <the question>" with an x at the top of the field, inside it (`AboutLine`, the part of Ask
+Coconut). A Send with that line
 answers the card in words (`choice: "reply"` with the words as `correction`, as `replyToDecision` of the Swift app),
 so the card shows Replied and leaves Inbox. After the x, Send sends a plain message and the card waits. The list form
 of Inbox and the To-dos of search open the conversation at the card to read it, as the header does.
@@ -229,7 +230,9 @@ is a button, because the accessory cannot rise above the keyboard and stays abou
 edges and 16 points above the keyboard (measured in Messages), over the page dimmed a little, with no sheet around it
 (a full-window `dialog` with a transparent ground; a tap above the capsule closes it). The field has one line and grows
 to about five, and Send shows at its bottom right once it has words.
-When the screen shows one thing, a small "About: <title>" line with an x sits above the capsule: on an open page that
+When the screen shows one thing, a small "About: <title>" line with an x sits at the top of the field, inside it, as
+Messages shows a reply: one shape, its corners 20 points while it is taller, the line in the secondary colour with a
+tail ellipsis and the x with a 44-point tap area: on an open page that
 page, however it opened (a page tab, Pages, the search, a card or a link in a chat), on Inbox the top card; elsewhere
 nothing. A page is a place inside its tab, as a note in Notes, so it keeps the tab bar and the Ask Coconut bar; only a
 conversation, a new conversation and the photos hide them for their own bars. Back from a page moves nothing at the
