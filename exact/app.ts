@@ -496,7 +496,8 @@ const build = (): State => {
   if (first) {
     for (const w of waits) if (w.chat === first.id) w.at = -5 * HOUR;
     const chat = chats.get(first.id);
-    if (chat) chat.health = 'Rate limited · 2 waiting';
+    // BotHealth.label in plain words: `rate_limited` is the provider's limit of the model.
+    if (chat) chat.health = 'The model limit is reached.';
     stuck.push({ title: 'Ship the retry fix', chat: first.id, at: -40 * MINUTE });
   }
 
@@ -2027,11 +2028,13 @@ const arrangementOf = (value: unknown): RawArrangement => {
       from: Array.isArray(first.from) ? first.from.filter((n): n is string => typeof n === 'string') : 'all',
     } : { kind };
     const tab: RawTab = { name: textOf(r.name, 20) || NAMES[kind] || page, symbol: textOf(r.symbol, 60) || SYMBOLS[kind], blocks: [block] };
-    if (seen.has(tabId(tab)) || tabs.length >= MOST_TABS) continue;
+    const pages = tabs.filter((t) => t.blocks[0].kind === 'page').length;
+    if (seen.has(tabId(tab)) || tabs.length >= MOST_TABS || (kind === 'page' && pages >= 2)) continue;
     seen.add(tabId(tab));
     tabs.push(tab);
   }
-  if (tabs.length === 0) return defaultArrangement();
+  // Inbox, Chats or Pages stays, because their screens open You, where the tabs change.
+  if (!tabs.some((t) => t.blocks[0].kind !== 'page')) return defaultArrangement();
   const opens = textOf((value as { opens?: unknown }).opens, 220);
   return { version: 1, opens: seen.has(opens) ? opens : tabId(tabs[0]), tabs };
 };
@@ -2069,11 +2072,11 @@ const arranged = (a: RawArrangement, op: string, x: string, y: string): RawArran
     const to = at + (y === 'left' ? -1 : 1);
     if (to < 0 || to >= tabs.length) return null;
     [tabs[at], tabs[to]] = [tabs[to], tabs[at]];
-  } else if (op === 'remove' && at >= 0 && tabs.length > 1) tabs.splice(at, 1);
+  } else if (op === 'remove' && at >= 0 && tabs.some((t, i) => i !== at && t.blocks[0].kind !== 'page')) tabs.splice(at, 1);
   else if (op === 'add' && tabs.length < MOST_TABS) {
     // `x` is the key of the page and its title, apart by a tab.
     const [key, title] = x.split('\t');
-    if (!key || !title || tabs.some((t) => tabId(t) === `page:${key}`)) return null;
+    if (!key || !title || tabs.some((t) => tabId(t) === `page:${key}`) || tabs.filter((t) => t.blocks[0].kind === 'page').length >= 2) return null;
     tabs.push({ name: title.slice(0, 20), symbol: 'doc.text', blocks: [{ kind: 'page', page: key }] });
   }
   else if ((op === 'inboxAs' || op === 'inboxFrom') && at >= 0 && tabs[at].blocks[0].kind === 'inbox') {
@@ -2088,6 +2091,8 @@ const arranged = (a: RawArrangement, op: string, x: string, y: string): RawArran
 
 // Whether the Mac has the routes, as the last read of a round found: false after a 404.
 let macArranges = true;
+// The file that the last change wrote, until the next read of the Mac's file.
+let lastArranged: string | null = null;
 
 // What a page asks the app: one JSON object with a `type`. A link is an http(s) address of at most 2,048 characters,
 // with a host and no user name, spaces or control characters. The host is a name whose last label starts with a letter,
@@ -2775,9 +2780,11 @@ const sources: Sources = {
   // refuses a card that changed.
   chooseOption: ([chatId, ref, optionId, seen]) => {
     const s = ensure();
-    const found = cardIn(s, ref);
+    // Inbox shows a card of the Mac whose row the phone does not hold: its decision gives the card.
+    const mac = useLive ? decisions.get(ref) : undefined;
+    const found = cardIn(s, ref) ?? (mac ? { chat: s.chats.get(chatId), card: cardOf(mac, decisions), row: '' } : null);
     const option = found?.card.options.find((o) => o.id === optionId);
-    if (!found || !option || found.chat.id !== chatId || answers.has(ref) || found.card.status !== 'pending') return { id: '' };
+    if (!found || !found.chat || !option || found.chat.id !== chatId || answers.has(ref) || found.card.status !== 'pending') return { id: '' };
     failures.delete(ref);
     if (!useLive) {
       if (found.card.revision !== seen) {
@@ -2910,6 +2917,10 @@ const sources: Sources = {
   },
 
   undoSwipe: async ([ref]) => {
+    // An Undo tapped before the Mac answered the swipe waits for that answer.
+    for (let waited = 0; useLive && lastSwipe?.ref !== ref && waited < CONNECT_WAIT; waited += CONNECT_LOOK) {
+      await new Promise<void>((resolve) => setTimeout(resolve, CONNECT_LOOK));
+    }
     const swipe = lastSwipe;
     if (!swipe || swipe.ref !== ref) return { ok: false };
     lastSwipe = null;
@@ -2931,6 +2942,8 @@ const sources: Sources = {
     }
     dismissed.delete(ref);
     if (wait) wait.later = 0;
+    const mac = decisions.get(ref);
+    if (!wait && mac && liveState) liveState.waits.push({ ref, chat: mac.bot_id, at: parse(mac.created_at) - (liveState.zero ?? 0), later: 0 });
     return { ok: true };
   },
 
@@ -2978,6 +2991,7 @@ const sources: Sources = {
       macArranges = reply.status !== 404;
       if (reply.status !== 200) return layoutOf(parsedOf(local), macArranges ? 'mac' : 'old');
       const body = (await jsonOf(reply)) as { arrangement?: unknown };
+      lastArranged = null;
       return layoutOf(arrangementOf(body.arrangement ?? null), 'mac');
     } catch {
       return layoutOf(parsedOf(local), macArranges ? 'mac' : 'old');
@@ -2987,17 +3001,21 @@ const sources: Sources = {
   // A change of the arrangement (`arranged`), written whole to the Mac. The answer is the new file, which the phone
   // keeps too; a change that is not allowed, or that the Mac refuses, keeps the file as it was and says why.
   changeArrangement: async ([op, x, y, json, live]) => {
-    const next = arranged(parsedOf(json), op, x, y);
-    if (!next) return { json, error: op === 'remove' ? 'The last tab stays.' : op === 'add' ? 'The tab bar holds four tabs and Search.' : '' };
+    // Changes go one after another, so each one builds on the file that the last one wrote.
+    const base = lastArranged ?? json;
+    const next = arranged(parsedOf(base), op, x, y);
+    if (!next) return { json: base, error: op === 'remove' ? 'Inbox, Chats or Pages stays in the tab bar.' : op === 'add' ? 'The tab bar holds two pages, four tabs in all, and Search.' : '' };
     const text = JSON.stringify(next);
-    if (!live) return { json: text, error: '' };
-    try {
-      await write('PUT', '/v1/arrangement', { arrangement: next });
-      macArranges = true;
-    } catch (error) {
-      if (failed(error) !== 'This route was not found.') return { json, error: failed(error) };
-      macArranges = false;
+    if (live) {
+      try {
+        await write('PUT', '/v1/arrangement', { arrangement: next });
+        macArranges = true;
+      } catch (error) {
+        if (failed(error) !== 'This route was not found.') return { json: base, error: failed(error) };
+        macArranges = false;
+      }
     }
+    lastArranged = text;
     return { json: text, error: '' };
   },
 

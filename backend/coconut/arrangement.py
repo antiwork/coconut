@@ -28,10 +28,13 @@ def read(service) -> dict:
     """GET /v1/arrangement: the file as an object, or null when there is none or it is no JSON object."""
     with service._read_view() as view:
         path = _path(view._all('bots'), service.profiles)
-    try:
-        value = json.loads(path.read_text(encoding='utf-8'))
-    except FileNotFoundError:
+    # Only a regular file of at most LIMIT bytes in the folder itself: no link, no pipe.
+    if not path.exists() and not path.is_symlink():
         return {'arrangement': None}
+    try:
+        if path.is_symlink() or not path.is_file() or path.stat().st_size > LIMIT:
+            raise ValueError(NAME)
+        value = json.loads(path.read_text(encoding='utf-8'))
     except (OSError, ValueError):
         return {'arrangement': None, 'error': f'{NAME} is not a JSON object.'}
     return {'arrangement': value if isinstance(value, dict) else None}

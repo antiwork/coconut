@@ -46,6 +46,7 @@ component Coconut
   // Inbox: the words of Reply… on the top card, the card that the last swipe moved and what it did (Undo takes it back
   // for 10 seconds), and whether the person has swiped once, after which the hint under the stack goes.
   state replyText = ""
+  state replyRef = ""
   state undoRef = ""
   state undoText = ""
   state swipedOnce = false persist
@@ -398,10 +399,11 @@ component Coconut
     if undoRef != ""
       send unswiped = undoSwipe(undoRef)
       undoRef = ""
-  action typeReply(v: string)
+  action typeReply(ref: string, v: string)
+    replyRef = ref
     replyText = v
   action sendReply(ref: string, revision: number)
-    if replyText.trim() != "" and not pending(repliedCard)
+    if replyRef == ref and replyText.trim() != "" and not pending(repliedCard)
       send repliedCard = replyCard(ref, replyText, revision)
       replyText = ""
 
@@ -574,6 +576,18 @@ component Coconut
           text "Open"
         button commandfor="open-link" command="close" testId="open-link-cancel"
           text "Cancel"
+      // The long-press menu of the top card of Inbox: the same as its swipes.
+      for it in inboxItems.slice(0, 1) key=it.ref
+        column id=`card-menu-${it.ref}` popover="auto" role="menu" aria-label="To-do"
+          button press=keepForLater(it.ref, it.card.revision) popovertarget=`card-menu-${it.ref}` popovertargetaction="hide" testId="card-later"
+            image "symbol:history"
+            text "Keep for later"
+          button press=openAt(it.chat, it.row) popovertarget=`card-menu-${it.ref}` popovertargetaction="hide" testId="card-open"
+            image "symbol:reply"
+            text "Open chat"
+          button press=dismissTop(it.ref, it.card.revision) destructive=true popovertarget=`card-menu-${it.ref}` popovertargetaction="hide" testId="card-dismiss"
+            image "symbol:close"
+            text "Dismiss"
       // The pencil's menu: the person's agents, the main agent first, then the people of the team.
       column id="new-menu" popover="auto" role="menu" aria-label="New conversation with"
         for a in home.agents key=a.id
@@ -832,8 +846,8 @@ component Coconut
                                 // Reply…: an answer in words, which the agent reads (DecisionReplyComposer).
                                 if it.card.pending and it.card.chosen == ""
                                   row align-items="flex-end" gap=6 border-radius=14 background-color="-exact-tertiary-background" padding="0px 6px 0px 0px" testId="inbox-reply"
-                                    textarea value=replyText input=typeReply rows=1 field-sizing="content" max-height=120 placeholder="Reply…" aria-label="Reply" border="none" background-color="transparent" flex=1 min-width=0 padding="12px 4px 12px 14px" testId="inbox-reply-field"
-                                    button press=sendReply(it.ref, it.card.revision) disabled=(replyText.trim() == "" or pending(repliedCard)) appearance="none" aria-label="Send the reply" width=32 height=32 margin-bottom=6 border-radius=16 background-color=(replyText.trim() == "" ? "-exact-tertiary-label" : "light-dark(#1c1c1e, #f2f2f7)") display="flex" align-items="center" justify-content="center" flex-shrink=0 testId="inbox-reply-send"
+                                    textarea value=(replyRef == it.ref ? replyText : "") input=typeReply(it.ref) rows=1 field-sizing="content" max-height=120 placeholder="Reply…" aria-label="Reply" border="none" background-color="transparent" flex=1 min-width=0 padding="12px 4px 12px 14px" testId="inbox-reply-field"
+                                    button press=sendReply(it.ref, it.card.revision) disabled=(replyRef != it.ref or replyText.trim() == "" or pending(repliedCard)) appearance="none" aria-label="Send the reply" width=32 height=32 margin-bottom=6 border-radius=16 background-color=(replyRef != it.ref or replyText.trim() == "" ? "-exact-tertiary-label" : "light-dark(#1c1c1e, #f2f2f7)") display="flex" align-items="center" justify-content="center" flex-shrink=0 testId="inbox-reply-send"
                                       image "symbol:send" width=14 height=14 color="light-dark(#ffffff, #1c1c1e)"
                         if undoRef == "" and not swipedOnce
                           text "Swipe right to dismiss. Swipe left to keep it for later." font="-exact-footnote" color="-exact-secondary-label" text-align="center" padding="4px 16px" testId="inbox-hint"
