@@ -1,6 +1,6 @@
 # The `coconut` command
 
-The tool is in the app bundle: `/Applications/Coconut.app/Contents/Helpers/coconut`, or the same path in `~/Applications`. Run it with `terminal`. `coconut help` prints the list below.
+The tool is in the app bundle: `/Applications/Coconut.app/Contents/Helpers/coconut`, or the same path in `~/Applications`. Run it by its full path in a shell. On mote, Claude Code and Codex, a bare `coconut` is the command of the Coconut tools, not this one. `coconut help` prints the list below.
 
 | Command | What it does |
 |---|---|

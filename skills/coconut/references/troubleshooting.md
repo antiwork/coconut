@@ -1,6 +1,6 @@
 # Find why Coconut does not work
 
-Start with `coconut status` in `terminal`. Read the `Service`, `Relay`, and `Hermes` lines. Then use the section for the first line that is not healthy. The menu bar icon of Coconut.app shows the same state.
+Start with `coconut status`, by the full path of the command (`references/cli.md`). Read the `Service`, `Relay`, and `Hermes` lines. Then use the section for the first line that is not healthy. The menu bar icon of Coconut.app shows the same state.
 
 ## The service
 
