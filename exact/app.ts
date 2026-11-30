@@ -2025,6 +2025,24 @@ interface RawTab { name: string; symbol: string; blocks: Block[] }
 interface RawArrangement { version: number; opens: string; tabs: RawTab[] }
 const KINDS = ['inbox', 'chats', 'pages', 'page'];
 const MOST_TABS = 4;
+// A tab's name is one or two short words, at most 10 characters, as Apple's own tab labels: longer names crowd the tab
+// bar. A longer name shows as its first words that fit, never cut inside a word (a first word over 10 ends with "…").
+const NAME_MOST = 10;
+const LITTLE = new Set(['a', 'an', 'the', 'of', 'by', 'for', 'to', 'in', 'on', 'at', 'and', 'or', 'with', '&']);
+const shortName = (name: string): string => {
+  const words = name.trim().split(/\s+/).filter((w) => w !== '');
+  let out = '';
+  for (const w of words) {
+    const next = out === '' ? w : `${out} ${w}`;
+    if (next.length > NAME_MOST) break;
+    out = next;
+  }
+  // A name does not end on a little word: "Revenue by category" is "Revenue", not "Revenue by".
+  const kept = out.split(' ');
+  while (kept.length > 1 && LITTLE.has(kept[kept.length - 1].toLowerCase())) kept.pop();
+  out = kept.join(' ');
+  return out !== '' ? out : words.length > 0 ? `${words[0].slice(0, NAME_MOST - 1)}…` : '';
+};
 const NAMES: Record<string, string> = { inbox: 'Inbox', chats: 'Chats', pages: 'Pages' };
 const SYMBOLS: Record<string, string> = { inbox: 'tray', chats: 'bubble.left', pages: 'rectangle.3.group', page: 'doc.text' };
 const defaultArrangement = (): RawArrangement => ({
@@ -2078,7 +2096,7 @@ const layoutOf = (a: RawArrangement, where: string): Layout => {
   return {
     // A page's tab takes the slot page1 or page2 of the routes, in the order of the tabs.
     tabs: a.tabs.map((t, i) => ({
-      id: tabId(t), kind: t.blocks[0].kind, name: t.name, symbol: t.symbol, page: t.blocks[0].page ?? '',
+      id: tabId(t), kind: t.blocks[0].kind, name: shortName(t.name), symbol: t.symbol, page: t.blocks[0].page ?? '',
       slot: t.blocks[0].kind !== 'page' ? t.blocks[0].kind : a.tabs.slice(0, i).some((o) => o.blocks[0].kind === 'page') ? 'page2' : 'page1',
     })),
     opens: a.opens, inboxAs: inbox?.as ?? 'stack', inboxFrom: Array.isArray(inbox?.from) ? inbox.from : [], json: JSON.stringify(a), where,
@@ -2091,7 +2109,10 @@ const arranged = (a: RawArrangement, op: string, x: string, y: string): RawArran
   const at = a.tabs.findIndex((t) => tabId(t) === x);
   const tabs = [...a.tabs];
   if (op === 'opens' && at >= 0) return { ...a, opens: x };
-  if (op === 'rename' && at >= 0 && y.trim() !== '') tabs[at] = { ...tabs[at], name: y.trim().slice(0, 20) };
+  if (op === 'rename' && at >= 0 && y.trim() !== '') {
+    if (y.trim().length > NAME_MOST) return null;
+    tabs[at] = { ...tabs[at], name: y.trim() };
+  }
   else if (op === 'symbol' && at >= 0 && y !== '') tabs[at] = { ...tabs[at], symbol: y };
   else if (op === 'move' && at >= 0) {
     const to = at + (y === 'left' ? -1 : 1);
@@ -2102,7 +2123,7 @@ const arranged = (a: RawArrangement, op: string, x: string, y: string): RawArran
     // `x` is the key of the page and its title, apart by a tab.
     const [key, title] = x.split('\t');
     if (!key || !title || tabs.some((t) => tabId(t) === `page:${key}`) || tabs.filter((t) => t.blocks[0].kind === 'page').length >= 2) return null;
-    tabs.push({ name: title.slice(0, 20), symbol: 'doc.text', blocks: [{ kind: 'page', page: key }] });
+    tabs.push({ name: shortName(title), symbol: 'doc.text', blocks: [{ kind: 'page', page: key }] });
   }
   else if ((op === 'inboxAs' || op === 'inboxFrom') && at >= 0 && tabs[at].blocks[0].kind === 'inbox') {
     const block = tabs[at].blocks[0];
@@ -3093,7 +3114,7 @@ const sources: Sources = {
     // Changes go one after another, so each one builds on the file that the last one wrote.
     const base = lastArranged ?? json;
     const next = arranged(parsedOf(base), op, x, y);
-    if (!next) return { json: base, error: op === 'remove' ? 'The last tab stays.' : op === 'add' ? 'The tab bar holds two pages, four tabs in all, and Search.' : '' };
+    if (!next) return { json: base, error: op === 'remove' ? 'The last tab stays.' : op === 'rename' ? `A tab's name has at most ${NAME_MOST} letters.` : op === 'add' ? 'The tab bar holds two pages, four tabs in all, and Search.' : '' };
     const text = JSON.stringify(next);
     if (live) {
       try {

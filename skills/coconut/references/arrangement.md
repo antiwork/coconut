@@ -11,7 +11,7 @@ The fields:
 - `version`: 1.
 - `opens`: the tab that opens first: `inbox`, `chats`, `pages`, or `page:<key>` for a pinned page.
 - `tabs`: the tabs in order, at most four. Search always comes last and is not in the list.
-- Each tab has `name` (at most 20 characters), `symbol` (an SF Symbol name, for example `tray`) and `blocks`.
+- Each tab has `name` (one or two short words, at most 10 characters, as Apple's own tab labels; a page's tab takes the first words of its title that fit, for example "Revenue" for "Revenue by category"), `symbol` (an SF Symbol name, for example `tray`) and `blocks`.
 - `blocks` is a list of one block now. A block has `kind`: `inbox`, `chats`, `pages` or `page`.
 - A `page` block has `page`: the key of a page of the Library, for example `spend`.
 - An `inbox` block has `as` (`stack`: one card at a time, or `list`), `from` (`all`, or a list of agent names) and `later` (`end`).

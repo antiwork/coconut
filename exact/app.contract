@@ -763,7 +763,8 @@ component Coconut
               text "This tab"
             row
               text "Name" flex=1
-              input value=nameDraft input=typeTabName blur=renameTab submit=renameTab aria-label="Name" text-align="end" flex=1 min-width=0 testId="tab-name"
+              input value=nameDraft input=typeTabName blur=renameTab submit=renameTab maxlength=10 aria-label="Name" text-align="end" flex=1 min-width=0 testId="tab-name"
+              text `${nameDraft.length}/10` font="-exact-footnote" font-variant-numeric="tabular-nums" color="-exact-secondary-label" testId="tab-name-count"
             row
               text "Opens first" flex=1
               input type="checkbox" switch accent-color="light-dark(#1c1c1e, #8e8e93)" checked=(layout.opens == editTab) change=opensFirst aria-label="Opens first" testId="tab-opens"
@@ -1269,10 +1270,18 @@ component Coconut
         button id="tell" press=tapTell appearance="none" display="flex" flex-direction="row" align-items="center" gap=10 padding="0px 8px 0px 16px" aria-label=(tellLine != "" ? tellLine : "Tell Coconut") testId="tell"
           if tellLine != ""
             Face(letter=home.main.letter, face=home.main.face, size=24, circle=false)
-            text tellLine font="-exact-subheadline" color="-exact-label" line-clamp=2 flex=1 min-width=0 text-align="start" testId="tell-line"
+            if viewport.accessibilityTextSize
+              text tellLine font-size=15 color="-exact-label" line-clamp=1 flex=1 min-width=0 text-align="start" testId="tell-line"
+            else
+              text tellLine font="-exact-subheadline" color="-exact-label" line-clamp=2 flex=1 min-width=0 text-align="start" testId="tell-line"
             image "symbol:forward-chevron" width=12 height=12 color="-exact-tertiary-label" aria-hidden=true
           else
-            text "Tell Coconut" font="-exact-body" color="-exact-tertiary-label" flex=1 text-align="start"
+            // The accessory keeps its height (about 48 points), so at the accessibility text sizes its words stay at the
+            // largest size that fits, as the tab bar's labels do.
+            if viewport.accessibilityTextSize
+              text "Tell Coconut" font-size=17 color="-exact-tertiary-label" line-clamp=1 flex=1 text-align="start"
+            else
+              text "Tell Coconut" font="-exact-body" color="-exact-tertiary-label" line-clamp=1 flex=1 text-align="start"
             column width=32 height=32 border-radius=16 background-color="-exact-tertiary-label" align-items="center" justify-content="center" flex-shrink=0 aria-hidden=true
               image "symbol:send" width=14 height=14 color="light-dark(#ffffff, #1c1c1e)"
       // The sheet of Tell Coconut: as small as its field, which grows to about five lines, above the keyboard.

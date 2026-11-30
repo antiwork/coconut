@@ -2,8 +2,9 @@
 
 The person owns the Coconut agent and its folder, so the file is theirs, and the agent can change it with its own file
 tools: that is how "say it to Coconut" works (skills/coconut/references/arrangement.md has the format). The app reads it
-with GET /v1/arrangement and writes it whole with PUT /v1/arrangement. Coconut checks only that it is a JSON object of
-at most 16 KB; the app reads each field it knows and keeps its default for the rest. No other Mac sees the file.
+with GET /v1/arrangement and writes it whole with PUT /v1/arrangement. Coconut checks that it is a JSON object of at
+most 16 KB with at most four tabs and tab names of at most ten characters; the app reads each field it knows, keeps
+its default for the rest and shows a longer name (one an agent or a person wrote in the file) by its first words. No other Mac sees the file.
 
 A Mac without these routes answers 404, and the app keeps the arrangement on the phone.
 """
@@ -14,6 +15,8 @@ from pathlib import Path
 
 NAME = 'arrangement.json'
 LIMIT = 16 * 1024
+MOST_TABS = 4
+NAME_MOST = 10
 
 
 def _path(bots: list[dict], profiles) -> Path:
@@ -48,5 +51,14 @@ def write(service, data: dict) -> dict:
     text = json.dumps(value, indent=2, ensure_ascii=False) + '\n'
     if not isinstance(value, dict) or len(text.encode()) > LIMIT:
         raise ServiceError(400, f'Send the arrangement as one JSON object of at most {LIMIT // 1024} KB.')
+    # The tab bar holds at most four tabs and Search, and a name of at most ten characters fits it on every iPhone.
+    tabs = value.get('tabs')
+    if isinstance(tabs, list):
+        if len(tabs) > MOST_TABS:
+            raise ServiceError(400, f'The tab bar holds at most {MOST_TABS} tabs and Search.')
+        for tab in tabs:
+            name = tab.get('name') if isinstance(tab, dict) else None
+            if isinstance(name, str) and len(name.strip()) > NAME_MOST:
+                raise ServiceError(400, f'A tab name has at most {NAME_MOST} characters: {name.strip()[:40]!r}.')
     write_file(_path(service._all('bots'), service.profiles), text)
     return {'arrangement': value}

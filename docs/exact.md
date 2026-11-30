@@ -81,7 +81,15 @@ sheets say "Update Coconut on your Mac to keep your arrangement there." The demo
 Inbox, Chats and Pages, with Inbox first. Exact's tab bar takes its tabs from data: the routes have fixed slots (`inbox`,
 `chats`, `pages`, `page1`, `page2` and `search`), the tab bar shows the person's tabs in their order with their names
 and symbols, a pinned page shows in `page1` or `page2`, and UIKit builds its tab container again when they change. At
-most four tabs and Search. Exact has no long press on a tab of UIKit's tab bar, so the menu of a tab (Door A) is a sheet
+most four tabs and Search. A tab's name has at most 10 characters (one or two short words, as Apple's own labels): the
+Name row shows the count and takes no more, a pinned page takes the first words of its title that fit and do not end
+on a little word ("Revenue by category" is "Revenue"), and a longer name in the file shows the same way (the file
+keeps it). The service refuses a file with more than four tabs or a longer name (PUT /v1/arrangement). Checked on the
+iPhone 17e (390 points, the narrowest iOS 26 phone in the simulator) with four tabs, a 10-letter name and the largest
+text size: every label fits on one line, and Search stays its own round button. The tab bar's labels do not grow with
+the text size (UIKit shows them in the large content viewer), and the words of Tell Coconut keep a size that fits its
+bar at the accessibility sizes. Search joins the capsule only when the tabs do not fit beside it, as with a long name
+before this limit. Exact has no long press on a tab of UIKit's tab bar, so the menu of a tab (Door A) is a sheet
 that each row of "Your tabs" in You opens: Name, Opens first, Icon (24 SF Symbols), Move left and Move right, Remove
 from the tab bar (never the last tab), and for Inbox its own settings (Door B): Show to-dos as One at a time or A list
 (compact rows that open the conversation at the card), What it holds (all agents or some), and Kept for later (at the
