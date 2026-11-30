@@ -616,6 +616,7 @@ const showOutgoing = (chatId: string): void => {
 
 // The messages of the person that a task of the Mac held for its next turn at any time this launch, with that task.
 const everHeld = new Map<string, string>();
+const taken = new Set<string>();
 
 // The newest message that is no notice: the age and the place of the row of a chat.
 const newest = (chat: ChatState): number => chat.messages.reduce((t, m) => (m.kind === 'notice' ? t : Math.max(t, m.at)), -Infinity);
@@ -971,6 +972,14 @@ const fromSnapshot = (snap: Snapshot): State => {
   }
   const mainId = bots.find((b) => b.coconut === true)?.id ?? '';
   const queues = snap.tasks.filter((t) => (t.queued_messages ?? []).length > 0);
+  // A held message that left its task's list while the task went on was taken by a turn; one that left it with a Stop
+  // was not.
+  const holding = new Set(queues.flatMap((t) => (t.queued_messages ?? []).map((q) => q.id)));
+  const statusOf = new Map(snap.tasks.map((t) => [t.id, t.status]));
+  for (const [id, holder] of everHeld) {
+    const status = statusOf.get(holder) ?? '';
+    if (!holding.has(id) && status !== '' && status !== 'cancelled' && status !== 'failed') taken.add(id);
+  }
   for (const bot of bots) {
     const project = projectOf.get(bot.profile) ?? bot;
     const letter = letterOf(bot.avatar || project.avatar, project.name);
@@ -2557,7 +2566,7 @@ const sources: Sources = {
     const lastMine = lines.map((l) => l.mine && l.kind === 'text').lastIndexOf(true);
     const holder = lastMine >= 0 ? everHeld.get(lines[lastMine].id) : undefined;
     if (holder !== undefined) {
-      const stopped = ['cancelled', 'failed'].includes((latest?.tasks ?? []).find((t) => t.id === holder)?.status ?? '');
+      const stopped = !taken.has(lines[lastMine].id) && ['cancelled', 'failed'].includes((latest?.tasks ?? []).find((t) => t.id === holder)?.status ?? '');
       const answered = !stopped && lines.slice(lastMine + 1).some((l) => !l.mine);
       lines[lastMine] = { ...lines[lastMine], receipt: answered ? 'Read' : 'Delivered' };
     }
@@ -3027,7 +3036,9 @@ const sources: Sources = {
       demoTold = { line: 'Passed to Support.', chat: SUPPORT, done: true };
       return { id: `demo-${s.counter}` };
     }
-    await sources.sendMessage([agent], store, storage, native);
+    // The task id of this send only: a send that the Mac refuses answers no id.
+    sentTasks.delete(agent);
+    if (!(await sources.sendMessage([agent], store, storage, native)).ok) return { id: '' };
     return { id: sentTasks.get(agent) ?? '' };
   },
 
@@ -3038,7 +3049,11 @@ const sources: Sources = {
     const messages = (latest?.messages ?? []).filter((m) => m.bot_id === agent && m.role !== 'user' && !m.streaming);
     const tasks = new Map((latest?.tasks ?? []).map((t) => [t.id, t]));
     const names = new Map((latest?.bots ?? []).map((b) => [b.id, b.name]));
-    for (const m of messages) {
+    // The Mac can add the words to a task that already works: only rows after the person's newest words of that task
+    // answer them, and none before the Mac shows those words.
+    const asked = (latest?.messages ?? []).filter((m) => m.bot_id === agent && m.role === 'user' && m.task_id === task).reduce((at, m) => (m.created_at > at ? m.created_at : at), '');
+    if (asked === '') return { line: '', chat: agent, done: false };
+    for (const m of messages.filter((r) => r.created_at > asked)) {
       const to = (m.recipient_bot_ids ?? []).filter((id) => id !== agent);
       const owner = m.task_id ? tasks.get(m.task_id) : undefined;
       const ours = m.task_id === task || owner?.source_task_id === task || owner?.parent_task_id === task;

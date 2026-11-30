@@ -180,11 +180,14 @@ person stays where they were. For 8 seconds the bar then shows one line with the
 
 - "Sent to Coconut." at once;
 - the main agent's first answer to the task that the Mac made for the words (`tellAnswer`);
-- "Passed to <agent>." when a message of that task went to another agent.
+- "Passed to <agent>." when a message of that task went to another agent;
+- "Not sent. Open the conversation to try again." when the Mac refuses the words.
 
 A tap on the line opens the place that it names (the main conversation, or the conversation that took the work), and
 the bar is plain again. The task comes from the answer of `POST /v1/bots/<agent>/messages`. A later task counts when
-its `source_task_id` or `parent_task_id` is that task. iOS 17 to 25 have no bottom accessory, so the bar does not
+its `source_task_id` or `parent_task_id` is that task. The Mac can add the words to a task that already works and
+answer with its id, so only rows after the person's newest words of that task count. The line looks in the
+conversation of the agent that took the words, also after the person picks another main agent. iOS 17 to 25 have no bottom accessory, so the bar does not
 show there; the pencil of Chats is the way in.
 
 In the main conversation a message of the main agent to another agent shows as a link row (`HandoffRow`): the symbol
@@ -712,6 +715,9 @@ a `push --watch` update.
   and the People and agents and Spend rows of You take the first one of the Library.
 - A sheet that is open while the phone changes between light and dark keeps its old look until it opens again (seen in
   the simulator with Tell Coconut's sheet).
+- The line of Tell Coconut waits 8 seconds for an answer. An answer that comes later shows only in the conversation.
+- The hand-off row shows in the conversation of the agent that the Mac marks as Coconut. A main agent that the person
+  picks in You takes the words of Tell Coconut, but its conversation shows a hand-off as a plain message.
 - The pairing code lives in the memory of the data module. An update that applies while a phone pairs reloads the app,
   which then shows a new code, and the Mac seals its setup for the old one; send the new code. Keeping the code in the
   Keychain until the phone pairs would end this.

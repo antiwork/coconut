@@ -59,6 +59,8 @@ component Coconut
   state tellTask = ""
   state tellLine = ""
   state tellChat = ""
+  // The agent that took the last words: the reply is looked up there, also after the person picks another main agent.
+  state tellAgent = ""
   // You: whether its sheet shows, which reads the Library's list for its pages, and the main agent that the person
   // chose on this phone (empty: the one that the Mac marks).
   state youShown = false
@@ -142,7 +144,7 @@ component Coconut
   resource layout = loadArrangement(mode == "live", round, arrangementJson) when mode != "pair" as shape Layout else empty()
   mutation arrangedNow as shape Arranged queue then afterArrange
   mutation told as shape Made queue refreshes chat, home then afterTell
-  resource tellResult = tellAnswer(tellTask, home.main.id, live.version) when tellTask != "" and mode != "pair" as shape Told else empty()
+  resource tellResult = tellAnswer(tellTask, tellAgent, live.version) when tellTask != "" and mode != "pair" as shape Told else empty()
   // What the open page asks the app, which app.ts checks: a link opens only after the person sees its host and taps Open.
   mutation pageAsk as shape PageAsk then askPage
   // The open page as one HTML file of the Mac (GET /v1/documents/<id>/page), or of the demo.
@@ -503,9 +505,15 @@ component Coconut
       tellTask = ""
       tellLine = "Sent to Coconut."
       tellChat = home.main.id
+      tellAgent = home.main.id
     close("tell-sheet")
+  // Only while the bar still shows the confirmation of a send: a tap on it before the Mac answered ends the line.
   action afterTell
-    tellTask = toldId
+    if tellLine == "Sent to Coconut."
+      if toldId == ""
+        tellLine = "Not sent. Open the conversation to try again."
+      else
+        tellTask = toldId
   task tellAnswered when tellTask != "" and tellResult.line != "" and tellResult.line != tellLine key=tellResult.line
     after(1, showTold)
   action showTold
@@ -1107,6 +1115,9 @@ component Coconut
               // A page tab whose page is not in the Library (yet).
               if (e.name == "page1" or e.name == "page2") and slotPageId == ""
                 column navigationKey=`${e.id}` position="absolute" inset=0 display="flex" flex-direction="column" background-color="-exact-background"
+                  header display="flex" align-items="center" padding="8px 16px"
+                    YouButton(open=openYou)
+                    text "" role="heading" aria-level=2
                   if library.loaded or library.error != ""
                     EmptyState(symbol="symbol:document", title="This page is not in the Library", message="Ask the agent that keeps it to write it again.")
                   else
