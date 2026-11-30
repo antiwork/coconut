@@ -2006,7 +2006,7 @@ let searchSeq = 0;
 // MARK: The pages of the Library
 
 // A page of the Library list (GET /v1/documents, BotDocument), without its content.
-interface LvDocument { id: string; bot_id: string; title: string; summary?: string | null; version: number; updated_at: string; pinned?: boolean | null; team?: { name?: string } | null }
+interface LvDocument { id: string; key?: string; bot_id: string; title: string; summary?: string | null; version: number; updated_at: string; pinned?: boolean | null; team?: { name?: string } | null }
 // The pages of the demo (BotDocument.previews), which page_index.py wrote into assets/demo/pages from Library.swift.
 const DEMO_PAGES: LvDocument[] = [
   { id: 'preview-revenue', bot_id: '00000000-0000-4000-8000-000000000003', title: 'Revenue by category', summary: '$95,000 this month, up 6%', version: 14, updated_at: '2026-09-08T11:00:00Z' },
@@ -2045,7 +2045,7 @@ const pageListFor = (opens: number): Promise<string> => {
 
 // The page of a search: the agent that keeps it (a chat of the phone, or the team of a page of another Mac).
 const foundPage = (s: State, d: LvDocument, at: number): FoundPage => ({
-  id: d.id, title: d.title, summary: d.summary ?? '', at, owner: s.chats.get(d.bot_id)?.projectName ?? d.team?.name ?? '',
+  id: d.id, key: d.key ?? '', title: d.title, summary: d.summary ?? '', at, owner: s.chats.get(d.bot_id)?.projectName ?? d.team?.name ?? '',
   pinned: d.pinned === true,
 });
 
@@ -2308,7 +2308,7 @@ const sources: Sources = {
     }
   },
 
-  loadHome: ([live, _version, zero]): Home => {
+  loadHome: ([live, _version, chosenMain, zero]): Home => {
     useLive = live;
     launchAt = zero;
     const s = ensure();
@@ -2316,10 +2316,19 @@ const sources: Sources = {
     // A state from the cache says so until the Mac answers. A quiet error shows nothing while the next round connects.
     const banner = !live ? '' : lastError !== '' && !quiet ? lastError : liveState && !cached ? '' : `Connecting to ${pairing?.macName ?? 'your Mac'}…`;
     // The agents of the person, the main agent first: the pencil of Chats starts a conversation with one of them.
-    const agents = ordered(s).sort((a, b) => Number(b.id === s.mainId) - Number(a.id === s.mainId));
+    // The person can choose another main agent on this phone (You); else it is the one that the Mac marks.
+    const mainId = s.projects.some((p) => p.id === chosenMain) ? chosenMain : s.mainId;
+    const agents = ordered(s).sort((a, b) => Number(b.id === mainId) - Number(a.id === mainId));
+    // The people of the team, each with the conversation that the person has with them.
+    const people = Array.from(s.chats.values()).filter((c) => c.kind === 'direct')
+      .map((c): Project => ({ id: c.id, name: c.label, letter: c.letter, face: c.face }));
     return {
       agents,
-      main: agents.find((p) => p.id === s.mainId) ?? agents[0] ?? none,
+      main: agents.find((p) => p.id === mainId) ?? agents[0] ?? none,
+      people,
+      team: s.teamId === '' ? '' : s.chats.get(s.teamId)?.label ?? '',
+      mac: live ? pairing?.macName ?? 'your Mac' : '',
+      connected: live && liveState !== undefined && lastError === '',
       // The conversations that need the person first, then the newest (the owner, 2026-11-30: Chats).
       chats: Array.from(s.chats.values()).map((c) => rowOf(s, c, at))
         .sort((a, b) => Number(b.status === 'alert' || b.status === 'needs_you') - Number(a.status === 'alert' || a.status === 'needs_you')

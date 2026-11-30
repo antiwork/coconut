@@ -53,12 +53,22 @@ square, of a person or a team a circle. Each agent has one of eight soft colours
 `app.ts`); the main agent is soft black and people and teams gray; every conversation of an agent shows its colour.
 The title is semibold only when the conversation needs the person or is unread. The one line under it starts with its
 one fact in bold ("Can't run." and "Blocked or failed." in red, "Needs you.", the kind of a team notice, "Working."),
-from the four rules of `Attention.swift`. The pencil is UIKit's bar button of the large title "Chats": it opens a new,
-empty conversation with the main agent (the bot that the Mac marks `coconut`; the demo adds one, Coconut), with the
-field focused and a quiet hint. The first Send makes the conversation on the Mac (`POST /v1/bots/<agent>/chats`, then
+from the four rules of `Attention.swift`. The pencil is UIKit's bar button of the large title "Chats" (UIKit puts it on the bar
+above the large title, as Mail and Messages do). With one agent and nobody else it opens a new, empty conversation
+with that agent at once; with more it opens the system menu "New conversation with": the person's agents, the main
+agent first (the bot that the Mac marks `coconut`; the demo adds one, Coconut), then the people of the team under the
+team's name, whose row opens the conversation with them. A new conversation has the field focused and a quiet hint. The first Send makes the conversation on the Mac (`POST /v1/bots/<agent>/chats`, then
 the message), which takes its title from those words, and the chat takes the place of the new conversation. The old
 Home, its message box that was always open and its project picker are gone, and so is New project, which only the
 demo could use.
+
+You (`You.dc.html`): the symbol `person.crop.circle.fill` at the top right of Inbox opens a sheet: the paired Mac and
+whether the app reads it now, the tabs (Inbox opens first), the main agent, People and agents, and Spend. The main
+agent is a pop-up of the person's agents; the choice stays on this phone (`mainPick`, kept with `persist`), and the
+pencil starts with it. People and agents and Spend open the pages of the Library with the keys `people` and `spend`
+(`key` of `GET /v1/documents`); without one, the row is dimmed and the footer says "Ask Coconut to write the … page."
+The app has no notifications and no second pairing yet, so You has neither row. The person's own name and face are
+not in the Mac's state, so the sheet shows the Mac.
 
 Search. The search tab's field finds as the person types (`OmniSearch`, the field of Chats in the Swift app).
 In place of the list it shows Chats, Cards and Messages, each under its title, and a group without hits does not show.

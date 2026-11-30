@@ -42,10 +42,16 @@ shape ChatRow
   step: number
 
 // `live` is true when the chats come from the Mac, and `banner` says why they may be old (a connection that failed).
-// `agents` are the person's agents, the main agent first, and `main` is the main agent.
+// `agents` are the person's agents, the main agent first, and `main` is the main agent. `people` are the people of
+// the person's team (`id` is the conversation with each), `team` its name. `mac` names the paired Mac (empty in the
+// demo), and `connected` says whether the app reads it now.
 shape Home
   agents: Project[]
   main: Project
+  people: Project[]
+  team: string
+  mac: string
+  connected: bool
   chats: ChatRow[]
   live: bool
   banner: string
@@ -320,6 +326,7 @@ shape FoundPages
 
 shape FoundPage
   id: string
+  key: string
   title: string
   owner: string
   at: number

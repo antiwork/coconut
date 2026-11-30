@@ -46,6 +46,10 @@ component Coconut
   state undoRef = ""
   state undoText = ""
   state swipedOnce = false persist
+  // You: whether its sheet shows, which reads the Library's list for its pages, and the main agent that the person
+  // chose on this phone (empty: the one that the Mac marks).
+  state youShown = false
+  state mainPick = "" persist
   // The files of the next message, as the pickers gave them, and which of them came from the photo library.
   state attached: Picked[] = []
   state photos: string[] = []
@@ -103,7 +107,7 @@ component Coconut
   resource sock = socket(ticket) when ticket != "" and ticket == connectKey as shape Sock else empty()
   resource pump = deliver(sock.n) when sock.n > 0 as shape number else empty()
   resource live = sync(connectKey, sock.status == "open" and sock.key == connectKey, refresh) when connectKey != "" as shape Live else empty()
-  resource home = loadHome(mode == "live", live.version) with time.epochAtZero when mode != "pair" as shape Home else empty()
+  resource home = loadHome(mode == "live", live.version, mainPick) with time.epochAtZero when mode != "pair" as shape Home else empty()
   // Inbox: the cards that wait, in the order of the stack. Its count is the badge of the tab.
   resource inbox = loadInbox(mode == "live", live.version) with time.epochAtZero when mode != "pair" as shape Inbox else empty()
   // The search: the chats, the cards and the messages of the phone at once (`found`), then the messages with
@@ -113,7 +117,7 @@ component Coconut
   resource pages = searchPages(query, mode == "live", libraryOpens) with time.epochAtZero when searching and mode != "pair" as shape FoundPages else empty()
   // Pages: every page of the Library, from the same read of the list as the search. It waits for the Mac's connection,
   // and its rows show only for the pairing that read them (`pairs`).
-  resource library = loadPages(mode == "live", libraryOpens, pairsRead) with time.epochAtZero when onPages and mode != "pair" as shape PageList else empty()
+  resource library = loadPages(mode == "live", libraryOpens, pairsRead) with time.epochAtZero when (onPages or youShown) and mode != "pair" as shape PageList else empty()
   // What the open page asks the app, which app.ts checks: a link opens only after the person sees its host and taps Open.
   mutation pageAsk as shape PageAsk then askPage
   // The open page as one HTML file of the Mac (GET /v1/documents/<id>/page), or of the demo.
@@ -179,6 +183,9 @@ component Coconut
   derive canSaveDraft = editTo.trim() != "" and editBody.trim() != "" and not pending(draftSaved)
   // The tab bar hides under a chat, a new conversation, a page and the photos, which have their own bars.
   derive barHidden = top(nav).name == "chat" or top(nav).name == "newChat" or top(nav).name == "page" or top(nav).name == "photo"
+  // The pages that You opens by their keys, when the Library has them.
+  derive peoplePage = match library.pages.filter(p => p.key == "people").at(0) { case some(p) => p.id, case none => "" }
+  derive spendPage = match library.pages.filter(p => p.key == "spend").at(0) { case some(p) => p.id, case none => "" }
   derive inboxTitle = inbox.items.length > 0 ? `${inbox.items.length} left` : "Inbox"
 
   derive chatHasText = chatDraft.trim() != ""
@@ -304,9 +311,26 @@ component Coconut
   // The pencil of Chats: a new, empty conversation with the main agent. Its first Send makes the conversation on the
   // Mac, which takes its title from those words, and the chat takes the place of the new conversation.
   action newConversation
-    if home.main.id != ""
+    newWith(home.main.id)
+  // The menu of the pencil: a new conversation with one of the person's agents.
+  action newWith(agent: string)
+    if agent != ""
       newDraft = ""
-      nav = push(nav, path("newChat", home.main.id))
+      nav = push(nav, path("newChat", agent))
+
+  // You: the person's Mac, tabs, main agent and pages, in a sheet from the face at the top of Inbox.
+  action openYou
+    youShown = true
+    libraryOpens = libraryOpens + 1
+    showModal("you")
+  action closeYou
+    youShown = false
+  action pickMain(id: string)
+    mainPick = id
+  action openYouPage(id: string)
+    close("you")
+    youShown = false
+    openPage(id)
   action editNew(v: string)
     newDraft = v
   action sendNew(agent: string)
@@ -469,6 +493,60 @@ component Coconut
           text "Open"
         button commandfor="open-link" command="close" testId="open-link-cancel"
           text "Cancel"
+      // The pencil's menu: the person's agents, the main agent first, then the people of the team.
+      column id="new-menu" popover="auto" role="menu" aria-label="New conversation with"
+        for a in home.agents key=a.id
+          button press=newWith(a.id) popovertarget="new-menu" popovertargetaction="hide" testId=`new-with-${a.id}`
+            text a.name
+        if home.people.length > 0
+          column role="group" aria-label=(home.team != "" ? home.team : "People")
+            for p in home.people key=p.id
+              button press=openChat(p.id) popovertarget="new-menu" popovertargetaction="hide" testId=`new-with-${p.id}`
+                text p.name
+      // You (You.dc.html): a sheet of what is the person's own. Notifications and another Mac are not in this app yet.
+      dialog id="you" navigationDetent="large" close=closeYou width="100%" box-sizing="border-box" testId="you-sheet"
+        header
+          text "You" role="heading" aria-level=2
+          button commandfor="you" command="close" testId="you-done"
+            text "Done"
+        list appearance="auto" listStyle="inset-grouped" width="100%" min-height=780
+          section
+            row align-items="center" gap=12 padding-top=6 padding-bottom=6
+              image "symbol:person-fill" width=44 height=44 color="-exact-secondary-label" aria-hidden=true
+              column flex=1 min-width=0 gap=2
+                text (home.mac != "" ? home.mac : "Demo data") font="-exact-headline" line-clamp=1 testId="you-mac"
+                text (mode == "demo" ? "Not paired with a Mac" : home.connected ? "Connected" : "Not connected") font="-exact-subheadline" color="-exact-secondary-label"
+          section
+            header
+              text "Your tabs"
+            row gap=12
+              image "symbol:icon.tray" width=22 height=22 color="-exact-label" aria-hidden=true
+              text "Inbox" flex=1
+              text "Opens first" color="-exact-secondary-label"
+            row gap=12
+              image "symbol:reply" width=22 height=22 color="-exact-label" aria-hidden=true
+              text "Chats" flex=1
+            row gap=12
+              image "symbol:icon.pages" width=22 height=22 color="-exact-label" aria-hidden=true
+              text "Pages" flex=1
+          section
+            header
+              text "Your agents"
+            row
+              text "Main agent" flex=1
+              select value=home.main.id change=pickMain aria-label="Main agent" field-sizing="content" testId="you-main"
+                for a in home.agents key=a.id
+                  option a.name value=a.id
+            button press=openYouPage(peoplePage) disabled=(peoplePage == "") testId="you-people"
+              text "People and agents" flex=1
+              if peoplePage != ""
+                image "symbol:forward-chevron" width=12 height=12 color="-exact-tertiary-label" aria-hidden=true
+            button press=openYouPage(spendPage) disabled=(spendPage == "") testId="you-spend"
+              text "Spend" flex=1
+              if spendPage != ""
+                image "symbol:forward-chevron" width=12 height=12 color="-exact-tertiary-label" aria-hidden=true
+            footer
+              text (peoplePage == "" and spendPage == "" ? "Ask Coconut to write the People and agents page and the Spend page." : peoplePage == "" ? "Ask Coconut to write the People and agents page." : spendPage == "" ? "Ask Coconut to write the Spend page." : "")
       // The plus of the composer: a file, or a photo (ComposerAttachments).
       column id="plus-menu" popover="auto" role="menu" aria-label="More options"
         button press=pickFile popovertarget="plus-menu" popovertargetaction="hide" testId="attach-file-item"
@@ -536,6 +614,8 @@ component Coconut
                 column navigationKey=`${e.id}` navigationScroll="inbox-scroll" position="absolute" inset=0 display="flex" flex-direction="column" background-color="-exact-background" testId="inbox"
                   header display="flex" align-items="center" padding="8px 16px"
                     text inboxTitle role="heading" aria-level=2 testId="inbox-title"
+                    button press=openYou aria-label="You" testId="you"
+                      image "symbol:person-fill"
                   if home.banner != ""
                     text home.banner font="-exact-footnote" color="-exact-secondary-label" text-align="center" padding="0px 16px 6px" testId="inbox-banner"
                   // The last swipe can be taken back for 10 seconds, also when it emptied the stack.
@@ -610,8 +690,14 @@ component Coconut
                 column navigationKey=`${e.id}` navigationScroll="chats-scroll" position="absolute" inset=0 display="flex" flex-direction="column" background-color="-exact-background" testId="chats"
                   header display="flex" align-items="center" padding="8px 16px"
                     text "Chats" role="heading" aria-level=1 flex=1 testId="chats-title"
-                    button press=newConversation aria-label="New conversation" testId="new-chat"
-                      image "symbol:compose"
+                    // With one agent and nobody else the pencil opens the conversation at once; with more, the
+                    // system menu names them, the person's agents first.
+                    if home.agents.length + home.people.length > 1
+                      button popovertarget="new-menu" aria-label="New conversation" testId="new-chat"
+                        image "symbol:compose"
+                    else
+                      button press=newConversation aria-label="New conversation" testId="new-chat"
+                        image "symbol:compose"
                   if home.banner != ""
                     text home.banner font="-exact-footnote" color="-exact-secondary-label" padding="0px 16px 6px" testId="home-banner"
                   scroll id="chats-scroll" flex=1 min-height=0 testId="chats-scroll"
