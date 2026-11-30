@@ -21,3 +21,8 @@ theme
   face0 = light-dark(#8e8e93, #636366)
   face1 = light-dark(#6c6c70, #545458)
   face2 = light-dark(#545458, #48484a)
+
+// The symbols of the tab bar that Exact has no role for: SF Symbols on Apple, a drawing of them elsewhere.
+icons
+  icon.tray = icon(sf "tray", svg "icons/tray.svg")
+  icon.pages = icon(sf "rectangle.3.group", svg "icons/pages.svg")

@@ -1,8 +1,7 @@
-// Coconut on Exact. Home: the search field, one flat list of chats (those that need the person first, then the unread
-// ones, then the newest), and a message box that is always open, with a project picker that names the project the message goes to. In
-// place of the list, a search shows the chats, the cards that wait, the pages of the Library and the messages that have
-// its words, and the box leaves while it is open. Pages, at the top of Home, lists every page of the Library, and a
-// page opens full screen in a web view. A chat: its
+// Coconut on Exact. Four tabs in the system tab bar: Inbox, the cards that wait, one at a time in a stack; Chats, one
+// flat list of conversations (those that need the person first, then the newest), with the pencil that starts a new
+// one; Pages, every page of the Library; and Search, which finds chats, cards, pages and messages. A chat, a page, a
+// photo and the editor of a draft open on the stack of the tab they were opened from. A chat: its
 // messages with Markdown under the day they came, the New line, photos and their viewer, cards with their previews,
 // drafts and options, the working line, and the composer. Paired with a Mac, app.ts answers it from the Mac's Coconut
 // through the relay, and a round is one connection: `prepare` gets a socket ticket, `sock` is the socket, `deliver`
@@ -14,37 +13,45 @@
 // accent of the app (`accent-color` on the root) is the soft black of a control, near white in dark mode. Floating
 // controls are iOS 26's Liquid Glass (`backgroundMaterial="glass"`).
 // Colours, fonts, sizes and the safe area are the platform's unless a row says otherwise.
-use Ack, Chat, DeliveryState, Draft, Edited, Found, FoundPages, Home, Live, MacFound, Made, Media, ModelOptions, PageAsk, PageFile, PageList, PairCode, PairState, Photo, Saved, Sock, Time, Viewport from "./shapes.contract"
+use Ack, Chat, DeliveryState, Draft, Edited, Found, FoundPages, Home, Inbox, Live, MacFound, Made, Media, ModelOptions, PageAsk, PageFile, PageList, PairCode, PairState, Photo, Saved, Sock, Time, Viewport from "./shapes.contract"
 use ArtifactCard, Bubble, CardView, ChatRowView, ChoiceButton, DayPill, DocumentCard, DraftBox, DraftButton, DraftEdit, Face, NewLine, NoticeCard, PhotoTile, ProcessRow, SearchCardRow, SearchHeader, SearchMessageRow, SearchPageRow, SenderLine, QueueRow, WorkingLine from "./parts.contract"
 use EmptyState from "exact:content"
 use CoconutLoader from "./loader.contract"
 
+// The tabs. A route under Inbox opens on the stack of whatever tab is shown: `push` puts a route on the selected tab's
+// stack, whatever tab declares it.
 routes nav
-  home "/"
+  tab inbox "/"
     chat "/chat/:id"
-    new "/new"
+    newChat "/new/:agent"
     draft "/draft"
     photo "/photo"
     page "/page/:id"
-    pages "/pages"
+  tab chats "/chats"
+  tab pages "/pages"
+  tab search "/search"
 
 component Coconut
-  // The project the box of Home sends to. Empty is the project of the newest chat; app.ts names it in `home.target`.
-  state target = ""
-  state draft = ""
+  // The words of a new conversation, before its first Send makes it.
+  state newDraft = ""
   state chatDraft = ""
   // The queued message that the queue edits in place of its row, and the words of that edit (MessageQueue).
   state editingQueued = ""
   state queueDraft = ""
-  // The words of the search field of Home, and whether the field has the keyboard.
+  // The words of the search tab's field.
   state query = ""
-  state searchFocus = false
+  // Inbox: the words of Reply… on the top card, the card that the last swipe moved and what it did (Undo takes it back
+  // for 10 seconds), and whether the person has swiped once, after which the hint under the stack goes.
+  state replyText = ""
+  state undoRef = ""
+  state undoText = ""
+  state swipedOnce = false persist
   // The files of the next message, as the pickers gave them, and which of them came from the photo library.
   state attached: Picked[] = []
   state photos: string[] = []
-  state projectName = ""
   // The draft card that the sheet of Edit draft changes (MessageDraftEditor), its revision when the sheet opened, the
   // fields of its message, which of From and Reply to the draft has, and why the last Save did not go.
+  state editingChat = ""
   state editingRef = ""
   state editRevision = 0
   state editVia = ""
@@ -96,8 +103,10 @@ component Coconut
   resource sock = socket(ticket) when ticket != "" and ticket == connectKey as shape Sock else empty()
   resource pump = deliver(sock.n) when sock.n > 0 as shape number else empty()
   resource live = sync(connectKey, sock.status == "open" and sock.key == connectKey, refresh) when connectKey != "" as shape Live else empty()
-  resource home = loadHome(time.epochAtZero, target, mode == "live", live.version) when mode != "pair" as shape Home else empty()
-  // The search of Home: the chats, the cards and the messages of the phone at once (`found`), then the messages with
+  resource home = loadHome(mode == "live", live.version) with time.epochAtZero when mode != "pair" as shape Home else empty()
+  // Inbox: the cards that wait, in the order of the stack. Its count is the badge of the tab.
+  resource inbox = loadInbox(mode == "live", live.version) with time.epochAtZero when mode != "pair" as shape Inbox else empty()
+  // The search: the chats, the cards and the messages of the phone at once (`found`), then the messages with
   // those of the Mac (`more`), 200 ms after the last key. Each answers with the words it searched (`q`).
   resource found = searchPhone(query, mode == "live", live.version) with time.epochAtZero when searching and mode != "pair" as shape Found else empty()
   resource more = searchMac(query, mode == "live") with time.epochAtZero when searching and mode == "live" as shape MacFound else empty()
@@ -116,8 +125,7 @@ component Coconut
   // Model and Effort in the + menu of a chat: the models of the Mac and the efforts of the model that every chat runs
   // with (ModelChoice). They replace the slash menu: a draft that starts with "/" is a message like any other.
   resource options = modelOptions(mode == "live", live.version) when openId != "" and mode != "pair" as shape ModelOptions else empty()
-  mutation started as shape Made queue refreshes home, found then afterStart
-  mutation created as shape Made refreshes home, found then afterCreate
+  mutation started as shape Made queue refreshes home, inbox, found then afterStart
   // A write to the Mac is a queue: a newer send of a mutation that takes the newest reply lets the answer in flight go,
   // and an answer let go stops wherever it is on the connection that every answer shares (app.ts, `write`).
   mutation read as shape Ack queue refreshes home, found
@@ -129,12 +137,16 @@ component Coconut
   mutation queueChanged as shape Ack queue refreshes chat, home, found
   // A choice on a card shows at once with Undo (`chosen`), and `answered` sends it once the Undo has passed. Both are
   // queues, so a choice on a second card waits for the first instead of letting it go.
-  mutation chosen as shape Made queue refreshes chat, home, found then afterChoose
-  mutation answered as shape Ack queue refreshes chat, home, found
-  mutation undone as shape Ack refreshes chat, home, found
-  mutation dismissed as shape Ack queue refreshes chat, home
+  mutation chosen as shape Made queue refreshes chat, home, inbox, found then afterChoose
+  mutation answered as shape Ack queue refreshes chat, home, inbox, found
+  mutation undone as shape Ack refreshes chat, home, inbox, found
+  mutation dismissed as shape Ack queue refreshes chat, home, inbox
+  // A swipe of Inbox and its Undo, and Reply… of a card.
+  mutation swipe as shape Ack queue refreshes inbox, home, chat then afterSwipe
+  mutation unswiped as shape Ack queue refreshes inbox, home, chat
+  mutation repliedCard as shape Edited queue refreshes inbox, home, chat, found
   // Save of Edit draft: the sheet closes once the Mac keeps the new message, and says why when it does not.
-  mutation draftSaved as shape Edited refreshes chat, home, found then afterDraftSave
+  mutation draftSaved as shape Edited refreshes chat, home, inbox, found then afterDraftSave
   // The menu asks again once the Mac took a model or an effort, so its mark moves.
   mutation modelSet as shape Ack queue refreshes chat, options
   mutation effortSet as shape Ack queue refreshes chat, options
@@ -149,21 +161,26 @@ component Coconut
   derive pairStatus = code.error != "" ? code.error : pairing.status == "ready" ? (live.error != "" ? live.error : `Pairing with ${pairing.macName}…`) : pairing.status == "expired" ? "This code expired." : pairing.status == "error" ? pairing.error : code.code == "" ? "" : "Waiting for your Mac…"
   derive pairFailed = code.error != "" or pairing.status == "expired" or pairing.status == "error" or (pairing.status == "ready" and live.error != "")
   derive pageId = match stack(nav).filter(e => e.name == "page").at(-1) { case some(e) => e.params.id, case none => "" }
-  derive onPages = stack(nav).filter(e => e.name == "pages").length > 0
+  derive onPages = nav.tab == "pages"
   derive libraryFailed = failed(library) or library.error != ""
   derive pageReady = pageFile.id == pageId and not pending(pageFile)
   derive askedUrl = match pageAsk { case some(a) => a.url, case none => "" }
   derive askedHost = match pageAsk { case some(a) => a.host, case none => "" }
   derive openId = match stack(nav).filter(e => e.name == "chat").at(-1) { case some(e) => e.params.id, case none => "" }
+  // The agent of the new conversation that shows.
+  derive newAgentId = match stack(nav).filter(e => e.name == "newChat").at(-1) { case some(e) => e.params.agent, case none => "" }
+  derive newAgent = match home.agents.filter(a => a.id == newAgentId).at(0) { case some(a) => a, case none => home.main }
   derive startedId = match started { case some(s) => s.id, case none => "" }
-  derive createdId = match created { case some(c) => c.id, case none => "" }
   derive queuedId = match queued { case some(q) => q.id, case none => "" }
   derive chosenId = match chosen { case some(c) => c.id, case none => "" }
+  derive swipeOk = match swipe { case some(a) => a.ok, case none => false }
   derive draftSavedOk = match draftSaved { case some(e) => e.ok, case none => false }
   derive draftSaveError = match draftSaved { case some(e) => e.error, case none => "" }
   derive canSaveDraft = editTo.trim() != "" and editBody.trim() != "" and not pending(draftSaved)
+  // The tab bar hides under a chat, a new conversation, a page and the photos, which have their own bars.
+  derive barHidden = top(nav).name == "chat" or top(nav).name == "newChat" or top(nav).name == "page" or top(nav).name == "photo"
+  derive inboxTitle = inbox.items.length > 0 ? `${inbox.items.length} left` : "Inbox"
 
-  derive hasText = draft.trim() != ""
   derive chatHasText = chatDraft.trim() != ""
   // The field has words, so the list shows what the search finds. A resource whose `when` turns false keeps its
   // answer, so the rows read the search only while the field has words, and they take the messages of the Mac once
@@ -172,8 +189,6 @@ component Coconut
   derive hits = more.q == query ? more.messages : found.messages
   derive searched = found.q == query and (mode != "live" or more.q == query)
   derive searchEmpty = searched and found.chats.length == 0 and found.cards.length == 0 and hits.length == 0 and pages.q == query and pages.pages.length == 0
-  // The box under the list leaves while the search is open, so the keyboard has one field (TabMessageBox).
-  derive hideBar = searching or searchFocus
   derive canSend = chatHasText or attached.length > 0
   derive sending = pending(queued) or pending(sent)
 
@@ -235,6 +250,11 @@ component Coconut
   action useDemo
     demo = true
 
+  // A tab. Pages reads the Library's list again each time it shows.
+  action pick(name: string)
+    nav = select(nav, name)
+    if name == "pages"
+      libraryOpens = libraryOpens + 1
   action back
     nav = back(nav)
   action openChat(id: string)
@@ -242,7 +262,8 @@ component Coconut
     send read = markRead(id, opened + 1)
     opened = opened + 1
     focusRow = ""
-  // A message or a card of a search opens its chat at its row (ConversationRoute with a messageId, decisionChatRoute).
+  // A message or a card of a search, or a card of Inbox, opens its chat at its row (ConversationRoute with a
+  // messageId, decisionChatRoute).
   action openAt(id: string, row: string)
     openChat(id)
     focusRow = row
@@ -258,10 +279,7 @@ component Coconut
     nav = push(nav, path("page", id))
   action retryPage
     pageRound = pageRound + 1
-  // Pages from Home, and its Try again and pull to refresh: each reads the Library's list again.
-  action openPages
-    libraryOpens = libraryOpens + 1
-    nav = push(nav, "/pages")
+  // Pull to refresh and Try again of Pages: each reads the Library's list again.
   action reloadPages
     libraryOpens = libraryOpens + 1
   action pageAsked(data: string)
@@ -277,41 +295,61 @@ component Coconut
     openURL(shownUrl)
   action closeAsk
     asking = false
-  action openNew
-    projectName = ""
-    nav = push(nav, "/new")
-  // The search field of Home.
+  // The search tab's field.
   action search(v: string)
     query = v
   action focusSearch
-    searchFocus = true
     libraryOpens = libraryOpens + 1
-  action blurSearch
-    searchFocus = false
-  // The box of Home: the project it sends to, the words, and Send, which starts a chat with that project.
-  action pickProject(id: string)
-    target = id
-  action editDraft(v: string)
-    draft = v
-  action sendHome
-    if hasText and not pending(started)
-      send started = startChat(home.target.id, draft.trim(), performanceNow())
-  // A Send never opens the chat that it makes, as in the Swift app (NewChatBar): the chat is the newest row of the list,
-  // and the box keeps the keyboard, so the person can queue up many chats in a row.
-  action afterStart
-    if startedId != ""
-      draft = ""
 
-  // A new project: a name in a sheet. The box of Home then sends to it.
-  action editName(v: string)
-    projectName = v
-  action saveProject
-    if projectName.trim() != "" and not pending(created)
-      send created = createProject(projectName.trim())
-  action afterCreate
-    if createdId != ""
-      target = createdId
-      nav = back(nav)
+  // The pencil of Chats: a new, empty conversation with the main agent. Its first Send makes the conversation on the
+  // Mac, which takes its title from those words, and the chat takes the place of the new conversation.
+  action newConversation
+    if home.main.id != ""
+      newDraft = ""
+      nav = push(nav, path("newChat", home.main.id))
+  action editNew(v: string)
+    newDraft = v
+  action sendNew(agent: string)
+    if newDraft.trim() != "" and not pending(started)
+      send started = startChat(agent, newDraft.trim(), performanceNow())
+  action afterStart
+    if startedId != "" and top(nav).name == "newChat"
+      newDraft = ""
+      nav = replace(nav, path("chat", startedId))
+      opened = opened + 1
+      focusRow = ""
+
+  // Inbox. A swipe right dismisses the top card and a swipe left keeps it for later, at the end of the stack
+  // (InboxSwipeAction); the menu of the card does the same. Either one can be taken back for 10 seconds.
+  action keepForLater(ref: string, revision: number)
+    send swipe = swipeCard(ref, "later", revision)
+    undoRef = ref
+    undoText = "Kept for later."
+    replyText = ""
+    swipedOnce = true
+  action dismissTop(ref: string, revision: number)
+    send swipe = swipeCard(ref, "dismiss", revision)
+    undoRef = ref
+    undoText = "Dismissed."
+    replyText = ""
+    swipedOnce = true
+  action afterSwipe
+    if not swipeOk
+      undoRef = ""
+  task undoing when undoRef != "" key=undoRef
+    after(10000, endUndo)
+  action endUndo
+    undoRef = ""
+  action undoLast
+    if undoRef != ""
+      send unswiped = undoSwipe(undoRef)
+      undoRef = ""
+  action typeReply(v: string)
+    replyText = v
+  action sendReply(ref: string, revision: number)
+    if replyText.trim() != "" and not pending(repliedCard)
+      send repliedCard = replyCard(ref, replyText, revision)
+      replyText = ""
 
   // The composer of a chat.
   action editChat(v: string)
@@ -324,7 +362,7 @@ component Coconut
       chatDraft = ""
       attached = []
       photos = []
-    focus("chat-input")
+    focus(`chat-input-${top(nav).id}`)
   action afterQueued
     if queuedId != ""
       send sent = sendMessage(queuedId)
@@ -353,8 +391,8 @@ component Coconut
     send queueChanged = removeQueued(chat.id, id)
   // A card: a choice, its Undo, and the X that dismisses the card without an answer. The choice and the X name the
   // revision of the card as it shows, so the Mac refuses them for a card that the agent changed meanwhile.
-  action pickOption(ref: string, option: string, revision: number)
-    send chosen = chooseOption(chat.id, ref, option, revision)
+  action pickOption(chatId: string, ref: string, option: string, revision: number)
+    send chosen = chooseOption(chatId, ref, option, revision)
   action afterChoose
     if chosenId != ""
       send answered = answerCard(chat.id, chosenId)
@@ -364,7 +402,8 @@ component Coconut
     send dismissed = dismissCard(chat.id, ref, revision)
   // Edit of a draft card (MessageDraftEditor): its message in a sheet, where Save keeps the change on the Mac. The card
   // keeps Send and Discard, and the message goes only with Send.
-  action openDraft(ref: string, d: Draft, revision: number)
+  action openDraftOf(chatId: string, ref: string, d: Draft, revision: number)
+    editingChat = chatId
     editingRef = ref
     editRevision = revision
     editVia = d.via
@@ -390,7 +429,7 @@ component Coconut
   action saveDraft
     if canSaveDraft
       editError = ""
-      send draftSaved = saveCardDraft(openId, editingRef, editRevision, editFrom, editTo, editReplyTo, editSubject, editBody)
+      send draftSaved = saveCardDraft(editingChat, editingRef, editRevision, editFrom, editTo, editReplyTo, editSubject, editBody)
   action afterDraftSave
     if draftSavedOk
       nav = back(nav)
@@ -421,333 +460,15 @@ component Coconut
   action detach(path: string)
     attached = attached.filter(f => f.path != path)
     photos = photos.filter(p => p != path)
-
   view
-    main navigationKey=`${top(nav).id}` navigationBack="back" interactive-widget="resizes-content" accent-color="light-dark(#1c1c1e, #f2f2f7)" testId="app" width="100%" height="100%"
-      if mode == "pair"
-        column position="absolute" inset=0 display="flex" flex-direction="column" justify-content="center" gap=20 padding="24px 28px" background-color="-exact-background" testId="pair"
-          text "Pair with your Mac" role="heading" aria-level=1 font="-exact-title2" font-weight=700
-          text "Send this to Coconut on your Mac." font="-exact-body" color="-exact-secondary-label"
-          if pairText != ""
-            button appearance="none" press=copyCode aria-label=`Copy ${pairText}` display="flex" flex-direction="row" align-items="center" gap=10 padding="14px 16px" border-radius=14 background-color="-exact-secondary-background" testId="pair-code"
-              text pairText font="-exact-body" font-weight=600 flex=1 min-width=0 testId="pair-text"
-              image "symbol:copy" width=18 height=18 color="light-dark(#1c1c1e, #f2f2f7)" aria-hidden=true
-          text pairStatus font="-exact-footnote" color="-exact-secondary-label" testId="pair-status"
-          if pairFailed
-            button press=newCode buttonStyle="bordered-prominent" testId="pair-new"
-              text "New code"
-          button appearance="none" press=useDemo padding="8px 0px" testId="pair-demo"
-            text "Look around with demo data" font="-exact-subheadline" font-weight=600 color="light-dark(#1c1c1e, #f2f2f7)"
-      else
-        for e in stack(nav) key=e.id
-          if e.name == "home"
-            column navigationKey=`${e.id}` navigationScroll="home-scroll" position="absolute" inset=0 display="flex" flex-direction="column" background-color="-exact-background"
-              // The list is titled Agents, as the Agents tab of the Swift app is. Pages, a bar button beside the title,
-              // opens the Library without a search. Under the title, the search field (iOS: UIKit's search controller)
-              // finds as the person types.
-              header display="flex" flex-wrap="wrap" align-items="center" gap=8 padding="8px 16px"
-                text "Agents" role="heading" aria-level=1 flex=1 testId="home-title"
-                button press=openPages testId="home-pages"
-                  text "Pages"
-                input type="search" value=query input=search focus=focusSearch blur=blurSearch placeholder="Search" aria-label="Search" width="100%" testId="search"
-              if home.banner != ""
-                text home.banner font="-exact-footnote" color="-exact-secondary-label" padding="0px 16px 6px" testId="home-banner"
-              // Nothing has the words: no chat, no card, and no message of the phone or the Mac (HomeView.searchIsEmpty).
-              if searching and searchEmpty
-                EmptyState(symbol="symbol:search", title=`No Results for “${query.trim()}”`, message="Check the spelling or try a new search.")
-              else
-                scroll id="home-scroll" flex=1 min-height=0 keyboardDismissMode="on-drag" testId="home-scroll"
-                  // In place of the list, the search (HomeView.searchRows): the chats, the cards that wait and the messages,
-                  // each group under its title, and a group without hits does not show. A row opens its chat, a card and
-                  // a message at their row.
-                  if searching
-                    column padding="8px 0px 24px" testId="search-results"
-                      if found.chats.length > 0
-                        SearchHeader(title="Chats", first=true)
-                        for c in found.chats key=c.id
-                          ChatRowView(chat=c, now=now, offset=time.utcOffset, choose=openChat(c.id))
-                      if found.cards.length > 0
-                        SearchHeader(title="Cards", first=(found.chats.length == 0))
-                        for k in found.cards key=k.id
-                          SearchCardRow(card=k, choose=openAt(k.chat, k.row))
-                      if pages.q == query and pages.pages.length > 0
-                        SearchHeader(title="Pages", first=(found.chats.length == 0 and found.cards.length == 0))
-                        for p in pages.pages key=p.id
-                          SearchPageRow(page=p, now=now, offset=time.utcOffset, choose=openPage(p.id))
-                      if hits.length > 0
-                        SearchHeader(title="Messages", first=(found.chats.length == 0 and found.cards.length == 0 and (pages.q != query or pages.pages.length == 0)))
-                        for h in hits key=h.id
-                          SearchMessageRow(hit=h, now=now, offset=time.utcOffset, choose=openAt(h.chat, h.id))
-                  else
-                    // One list, with no tabs: the person found that nobody taps them (2026-11-24). The chats that need the
-                    // person come first, then the unread ones (app.ts, loadHome), and archived chats sit among the others
-                    // by their newest message. What needs the person is on its row: there is no Needs attention block.
-                    for c in home.chats key=c.id
-                      ChatRowView(chat=c, now=now, offset=time.utcOffset, choose=openChat(c.id))
-              column flex-shrink=0 padding="6px 12px 8px" display=(hideBar ? "none" : "flex") testId="home-bar"
-                column border-radius=24 backgroundMaterial="glass" testId="home-box"
-                  textarea id="home-input" value=draft input=editDraft rows=1 field-sizing="content" max-height=140 placeholder=`Message ${home.target.name}` aria-label="Message" border="none" background-color="transparent" min-width=0 padding="12px 16px 4px" testId="home-input"
-                  row align-items="center" gap=4 height=44 padding="0px 6px 6px 6px"
-                    button appearance="none" popovertarget="project-menu" retainFocus=true aria-label=`Project, ${home.target.name}` display="flex" flex-direction="row" align-items="center" gap=6 padding="4px 8px" min-width=0 testId="project-picker"
-                      Face(letter=home.target.letter, face=home.target.face, size=20, circle=false)
-                      text home.target.name font="-exact-subheadline" font-weight=600 color="-exact-secondary-label" line-clamp=1 testId="project-name"
-                      image "symbol:chooser" font="-exact-caption2" color="-exact-secondary-label" aria-hidden=true
-                    view flex=1
-                    button appearance="none" press=sendHome disabled=(not hasText or pending(started)) retainFocus=true aria-label="Send" width=32 height=32 border-radius=16 background-color=(hasText ? "light-dark(#1c1c1e, #f2f2f7)" : "transparent") border-width=(hasText ? 0 : 1) border-style="solid" border-color="-exact-separator" display="flex" align-items="center" justify-content="center" testId="home-send"
-                      image "symbol:send" width=16 height=16 color=(hasText ? "light-dark(#ffffff, #1c1c1e)" : "-exact-tertiary-label")
-          if e.name == "chat"
-            column navigationKey=`${e.id}` navigationScroll="transcript" position="absolute" inset=0 display="flex" flex-direction="column" background-color="-exact-background"
-              // The face of the agent before its name, as Messages shows a contact (the bar is UIKit's, in glass).
-              header display="flex" align-items="center" padding="8px 16px"
-                row align-items="center" gap=8 flex=1 min-width=0
-                  Face(letter=chat.letter, face=chat.face, size=30, circle=true)
-                  text chat.title role="heading" aria-level=2 line-clamp=1 testId="chat-title"
-              list id="transcript" appearance="none" virtualized=true scroll-start="end" scrollFollowEnd=true keyboardDismissMode="interactive" flex=1 min-height=0 testId="transcript"
-                for m in chat.messages key=m.id
-                  // Rows of one side sit 2 points apart; a new side, a card or a time opens 8 points (Message.follows),
-                  // 16 points from the edges of the screen, as Messages (exact-look/metrics.md).
-                  column padding=(m.follows ? "1px 16px" : "4px 16px")
-                    if m.stamped
-                      DayPill(at=m.at, now=now, offset=time.utcOffset, day=m.startsDay)
-                    if m.newLine
-                      NewLine()
-                    if m.kind == "text"
-                      Bubble(m=m)
-                    else if m.kind == "photos"
-                      // One photo stands on its side of the chat; more scroll sideways (PhotoTileRow).
-                      column gap=2 align-items=(m.mine ? "flex-end" : "flex-start") testId=`entry-${m.id}`
-                        if m.sender != ""
-                          SenderLine(sender=m.sender, mine=m.mine)
-                        if m.photos.length == 1
-                          for p in m.photos key=p.key
-                            PhotoTile(photo=p, wide=true, still=still, open=openPhotos(m.photos, 0))
-                        else
-                          scroll width="100%" overflow-x="auto" overflow-y="hidden" scrollbar-width="none" testId=`photos-${m.id}`
-                            row gap=8
-                              for p, i in m.photos key=p.key
-                                PhotoTile(photo=p, wide=false, still=still, open=openPhotos(m.photos, i))
-                    else if m.kind == "activity"
-                      text m.body font="-exact-footnote" color="-exact-secondary-label" padding="2px 12px" testId=`activity-${m.id}`
-                    else if m.kind == "notice"
-                      NoticeCard(m=m)
-                    else if m.kind == "artifact" or m.kind == "document" or m.kind == "process"
-                      column gap=2 testId=`entry-${m.id}`
-                        if m.sender != ""
-                          SenderLine(sender=m.sender, mine=m.mine)
-                        if m.kind == "artifact"
-                          ArtifactCard(m=m)
-                        else if m.kind == "document"
-                          DocumentCard(m=m, open=openPage(m.detail))
-                        else
-                          ProcessRow(m=m)
-                    else if m.kind == "decision"
-                      // A card: its previews, its draft, then Send and Discard of a draft or the options of the rest.
-                      // The options show while the card waits and no choice is held for it.
-                      column gap=2 testId=`entry-${m.id}`
-                        if m.sender != ""
-                          SenderLine(sender=m.sender, mine=m.mine)
-                        for c in m.card key=c.ref
-                          CardView(card=c, dismiss=closeCard(c.ref, c.revision), undo=takeBack(c.ref))
-                            if c.previews.length == 1
-                              for p in c.previews key=p.key
-                                PhotoTile(photo=p, wide=true, still=still, open=openPhotos(c.previews, 0))
-                            else if c.previews.length > 1
-                              scroll width="100%" overflow-x="auto" overflow-y="hidden" scrollbar-width="none" testId=`previews-${c.ref}`
-                                row gap=8
-                                  for p, i in c.previews key=p.key
-                                    PhotoTile(photo=p, wide=false, still=still, open=openPhotos(c.previews, i))
-                            for d in c.drafts key=d.to
-                              DraftBox(draft=d)
-                            if c.pending and c.chosen == ""
-                              if c.drafts.length > 0
-                                row gap=8 align-items="center" flex-wrap="wrap"
-                                  // Send, Edit and Discard (MessageDraftActions): Edit opens the message in a sheet.
-                                  for o in c.options.slice(0, 1) key=o.id
-                                    DraftButton(label=o.label, primary=true, pick=pickOption(c.ref, o.id, c.revision))
-                                  for d in c.drafts key=d.to
-                                    DraftEdit(edit=openDraft(c.ref, d, c.revision))
-                                  for o in c.options.slice(1) key=o.id
-                                    DraftButton(label=o.label, primary=false, pick=pickOption(c.ref, o.id, c.revision))
-                              else
-                                column gap=8
-                                  for o in c.options key=o.id
-                                    ChoiceButton(option=o, disabled=(o.approve and not c.previewsReady), pick=pickOption(c.ref, o.id, c.revision))
-                    else
-                      WorkingLine(turn=chat.turn, now=now, still=still)
-              column flex-shrink=0 padding="6px 28px 2px" testId="composer-bar"
-                // The queue (MessageQueue) over the box: the messages that wait for the next turn, oldest first. Each
-                // row opens its menu (`queue-menu-<id>`) from its … button or a long press, and Edit puts the words of
-                // its message in place of the row. Past five rows the queue scrolls.
-                if chat.queue.length > 0
-                  column margin-bottom=8 border-radius=20 backgroundMaterial="glass" overflow="hidden" padding-bottom=4 testId="message-queue"
-                    row align-items="center" gap=4 padding="8px 12px 4px" testId="queue-count"
-                      image "symbol:sf/text.line.first.and.arrowtriangle.forward" width=12 height=12 color="-exact-secondary-label" aria-hidden=true
-                      text (chat.queue.length == 1 ? "1 message waiting" : `${chat.queue.length} messages waiting`) font="-exact-caption1" font-weight=500 color="-exact-secondary-label"
-                      text "· sends when the agent is free" font="-exact-caption1" font-weight=500 color="-exact-tertiary-label"
-                    column max-height=242 overflow-y="auto"
-                      for q in chat.queue key=q.id
-                        if editingQueued == q.id
-                          column testId="queue-editor"
-                            if q.position > 1
-                              view height=1 margin-left=36 background-color="-exact-separator" aria-hidden=true
-                            row align-items="center" gap=8 min-height=44 padding="6px 12px"
-                              text `${q.position}` font="-exact-caption1" font-weight=500 font-variant-numeric="tabular-nums" color="-exact-secondary-label" min-width="1rem" flex-shrink=0 text-align="end" aria-hidden=true
-                              textarea value=queueDraft input=typeRow autofocus=true rows=1 field-sizing="content" max-height=88 aria-label="Message" font="-exact-subheadline" border="none" border-radius=10 background-color="-exact-tertiary-background" padding="6px 10px" flex=1 min-width=0 testId="queue-edit-field"
-                              button press=cancelRow appearance="none" min-height=44 flex-shrink=0 testId="queue-edit-cancel"
-                                text "Cancel" font="-exact-subheadline" color="-exact-secondary-label"
-                              button press=saveRow(q.id, q.text) disabled=(queueDraft.trim() == "") appearance="none" min-height=44 flex-shrink=0 opacity=(queueDraft.trim() == "" ? 0.4 : 1) testId="queue-edit-save"
-                                text "Save" font="-exact-subheadline" font-weight=600 color="-exact-label"
-                        else
-                          QueueRow(q=q, first=(q.position == 1))
-                // The composer of Messages (iOS 26, measured: exact-look/metrics.md): a glass circle of 40 points with the
-                // plus, 12 points to its left, and a glass field 40 points high, round at 20, its words 16 points in.
-                // Send and Stop sit inside the field at its right edge (sendControls): Stop while the agent works, quiet
-                // when there is a draft and filled when there is none; Send when there is a draft.
-                row align-items="flex-end" gap=12
-                  // The plus: a file, a photo of the library, the model and the effort (ComposerAttachments, ModelChoice).
-                  button appearance="none" popovertarget="plus-menu" retainFocus=true aria-label="More options" width=40 height=40 border-radius=20 backgroundMaterial="glass" display="flex" align-items="center" justify-content="center" flex-shrink=0 testId="composer-plus"
-                    image "symbol:add" width=18 height=18 color="-exact-label"
-                  column flex=1 min-width=0 min-height=40 border-radius=20 backgroundMaterial="glass" testId="composer-box"
-                    if attached.length > 0
-                      row flex-wrap="wrap" gap=6 padding="10px 12px 0px 12px" testId="attachments"
-                        for n in attached key=n.path
-                          button appearance="none" press=detach(n.path) aria-label=`Remove ${n.name}` display="flex" flex-direction="row" align-items="center" gap=4 padding="4px 10px" border-radius=12 background-color="-exact-fill" testId=`attached-${n.name}`
-                            text n.name font="-exact-footnote" line-clamp=1 max-width=160
-                            image "symbol:close" width=10 height=10 aria-hidden=true
-                    row align-items="flex-end" padding-right=6
-                      textarea id="chat-input" value=chatDraft input=editChat rows=1 field-sizing="content" max-height=140 placeholder=`Message ${chat.project}` aria-label="Message" border="none" background-color="transparent" flex=1 min-width=0 padding="10px 8px 10px 16px" testId="chat-input"
-                      row gap=4 align-items="center" margin-bottom=6 flex-shrink=0
-                        if chat.turn.running
-                          button appearance="none" press=stopChat retainFocus=true aria-label="Stop" width=28 height=28 border-radius=14 background-color=(canSend ? "transparent" : "light-dark(#1c1c1e, #f2f2f7)") display="flex" align-items="center" justify-content="center" testId="composer-stop"
-                            image "symbol:stop-fill" width=12 height=12 color=(canSend ? "-exact-secondary-label" : "light-dark(#ffffff, #1c1c1e)")
-                        if canSend
-                          button appearance="none" press=sendChat disabled=sending retainFocus=true aria-label="Send" width=28 height=28 border-radius=14 background-color="light-dark(#1c1c1e, #f2f2f7)" opacity=(sending ? 0.4 : 1) display="flex" align-items="center" justify-content="center" testId="composer-send"
-                            image "symbol:send" width=14 height=14 color="light-dark(#ffffff, #1c1c1e)"
-          // A page of the Library (DocumentPage): Back, and the page in a web view, which shows its own title and date and
-          // draws no menu or bar of its own. Its scripts run in a sandbox with no network (page_index.py). Under the page
-          // the screen takes the ground of the Mac's page.css (#111111 in the dark), so no seam shows above it.
-          if e.name == "page"
-            column navigationKey=`${e.id}` position="absolute" inset=0 display="flex" flex-direction="column" background-color="light-dark(#ffffff, #111111)" testId="page"
-              if not pageReady
-                column flex=1 align-items="center" justify-content="center" testId="page-loading"
-                  CoconutLoader(coconut=12, still=still, label="Loading the page")
-              else if pageFile.old
-                EmptyState(symbol="symbol:document", title="Update Coconut on your Mac to open pages here", message="The Coconut on your Mac is older than this app.")
-              else if pageFile.error != ""
-                column flex=1 align-items="center" justify-content="center" gap=12 padding=24 testId="page-error"
-                  text pageFile.error font="-exact-body" color="-exact-secondary-label" text-align="center"
-                  button press=retryPage buttonStyle="bordered" testId="page-retry"
-                    text "Try again"
-              else
-                iframe pageFile.path sandbox="allow-scripts" message=pageAsked title=pageFile.title flex=1 min-height=0 width="100%" border="none" testId="page-frame"
-              // A link of the page: the app shows its host and the whole address, and opens it only on Open.
-              dialog id="open-link" role="alertdialog" aria-label=`Open ${shownHost}?` close=closeAsk
-                text shownUrl
-                button press=openAsked commandfor="open-link" command="close" testId="open-link-confirm"
-                  text "Open"
-                button commandfor="open-link" command="close" testId="open-link-cancel"
-                  text "Cancel"
-          // Pages (LibraryView): every page of the Library, the pinned ones first, then the newest. A row opens its page.
-          if e.name == "pages"
-            column navigationKey=`${e.id}` navigationScroll="pages-list" position="absolute" inset=0 display="flex" flex-direction="column" background-color="-exact-background" testId="pages"
-              header display="flex" align-items="center" padding="8px 16px"
-                text "Pages" role="heading" aria-level=2 flex=1 testId="pages-title"
-              if (pending(library) and libraryFailed) or (not libraryFailed and (not library.loaded or library.pairs != pairsRead))
-                column flex=1 align-items="center" justify-content="center" testId="pages-loading"
-                  CoconutLoader(coconut=12, still=still, label="Loading the pages")
-              else if libraryFailed
-                column flex=1 align-items="center" justify-content="center" gap=12 padding=24 testId="pages-error"
-                  text (library.error != "" ? library.error : "The pages did not load.") font="-exact-body" color="-exact-secondary-label" text-align="center"
-                  button press=reloadPages buttonStyle="bordered" testId="pages-retry"
-                    text "Try again"
-              else
-                // The empty state sits in the list, so a pull reads the list again there too.
-                scroll id="pages-list" refresh=reloadPages refreshing=pending(library) display="flex" flex-direction="column" flex=1 min-height=0 testId="pages-list"
-                  if library.pages.length == 0
-                    EmptyState(symbol="symbol:document", title="No pages yet", message="Ask an agent to write one.")
-                  else
-                    column padding="4px 0px 24px"
-                      for p in library.pages key=p.id
-                        SearchPageRow(page=p, now=now, offset=time.utcOffset, choose=openPage(p.id))
-          if e.name == "new"
-            column navigationKey=`${e.id}` navigationPresentation="modal" navigationScroll="new-form" position="absolute" inset=0 display="flex" flex-direction="column"
-              header display="flex" align-items="center" justify-content="space-between" padding="8px 16px"
-                button id="back" press=back aria-label="Cancel" testId="new-cancel"
-                  image "symbol:close"
-                text "New project" role="heading"
-                button press=saveProject buttonStyle="bordered-prominent" aria-label="Save" disabled=(projectName.trim() == "" or pending(created)) testId="new-save"
-                  image "symbol:checkmark"
-              list id="new-form" appearance="auto" listStyle="inset-grouped" flex=1 min-height=0
-                section
-                  row
-                    input value=projectName input=editName placeholder="Name" aria-label="Name" autofocus=true submit=saveProject testId="new-name" flex=1 min-width=0
-          // Edit draft (MessageDraftEditor): Via as it is, From and Reply to where the draft has them, To, Subject and the
-          // message. Cancel and Save wait while a Save goes.
-          if e.name == "draft"
-            column navigationKey=`${e.id}` navigationPresentation="modal" navigationScroll="draft-form" position="absolute" inset=0 display="flex" flex-direction="column" testId="draft-editor"
-              header display="flex" align-items="center" justify-content="space-between" padding="8px 16px"
-                button id="back" press=back disabled=pending(draftSaved) aria-label="Cancel" testId="draft-cancel"
-                  image "symbol:close"
-                text "Edit draft" role="heading"
-                button press=saveDraft buttonStyle="bordered-prominent" aria-label="Save" disabled=(not canSaveDraft) testId="draft-save"
-                  image "symbol:checkmark"
-              list id="draft-form" appearance="auto" listStyle="inset-grouped" flex=1 min-height=0
-                section
-                  row
-                    text "Via" flex=1
-                    text editVia color="-exact-secondary-label" testId="draft-via"
-                  if editHasFrom
-                    row
-                      input value=editFrom input=editFromField placeholder="From" aria-label="From" autocapitalize="none" autocorrect="off" spellcheck=false testId="draft-sender-field" flex=1 min-width=0
-                  row
-                    input value=editTo input=editToField placeholder="To" aria-label="To" autocapitalize="none" autocorrect="off" spellcheck=false testId="draft-recipient-field" flex=1 min-width=0
-                  if editHasReplyTo
-                    row
-                      input value=editReplyTo input=editReplyToField placeholder="Reply to" aria-label="Reply to" autocapitalize="none" autocorrect="off" spellcheck=false testId="draft-reply-to-field" flex=1 min-width=0
-                  row
-                    input value=editSubject input=editSubjectField placeholder="Subject" aria-label="Subject" testId="draft-subject-field" flex=1 min-width=0
-                section
-                  row
-                    textarea value=editBody input=editBodyField rows=10 field-sizing="content" min-height=220 aria-label="Message" testId="draft-body-field" flex=1 min-width=0
-                  footer
-                    text "Changes stay in the draft until you select Send."
-                if editError != ""
-                  section
-                    row
-                      text editError color="light-dark(#d70015, #ff453a)" testId="draft-error"
-          // The photos full screen on black (PhotoViewer): Close, which of them is in view, the photo whole, its caption,
-          // and the next and the last one.
-          if e.name == "photo"
-            column navigationKey=`${e.id}` navigationPresentation="fullscreen" position="absolute" inset=0 display="flex" flex-direction="column" color-scheme="dark" background-color="-exact-background" testId="photo-viewer"
-              row align-items="center" gap=8 padding-top="env(safe-area-inset-top)" padding-left=8 padding-right=8 flex-shrink=0
-                button press=back appearance="none" aria-label="Close" width=44 height=44 display="flex" align-items="center" justify-content="center" testId="viewer-close"
-                  image "symbol:close" width=18 height=18 color="-exact-label"
-                text (viewed.length > 1 ? `${viewAt + 1} of ${viewed.length}` : "") flex=1 text-align="center" font="-exact-subheadline" font-weight=600 font-variant-numeric="tabular-nums" color="-exact-label" testId="viewer-count"
-                view width=44 height=44
-              match viewed.at(viewAt)
-                case some(p)
-                  image p.full aria-label=(p.caption != "" ? p.caption : "Photo") flex=1 min-height=0 width="100%" object-fit="contain" testId="viewer-image"
-                  if p.caption != ""
-                    text p.caption font="-exact-subheadline" color="-exact-label" padding="12px 16px" testId="viewer-caption"
-                case none
-                  view flex=1
-              row justify-content="space-between" padding-left=16 padding-right=16 padding-bottom="env(safe-area-inset-bottom)" min-height=44 flex-shrink=0
-                if viewed.length > 1
-                  button press=showPhoto(viewAt - 1) disabled=(viewAt == 0) appearance="none" aria-label="Previous photo" width=44 height=44 display="flex" align-items="center" justify-content="center" opacity=(viewAt == 0 ? 0.3 : 1) testId="viewer-previous"
-                    image "symbol:back" width=18 height=18 color="-exact-label"
-                  button press=showPhoto(viewAt + 1) disabled=(viewAt >= viewed.length - 1) appearance="none" aria-label="Next photo" width=44 height=44 display="flex" align-items="center" justify-content="center" opacity=(viewAt >= viewed.length - 1 ? 0.3 : 1) testId="viewer-next"
-                    image "symbol:forward-chevron" width=18 height=18 color="-exact-label"
-      // The picker of Home ends with New project.
-      column id="project-menu" popover="auto" role="menu" aria-label="Project"
-        for p in home.projects key=p.id
-          button role="menuitemradio" aria-checked=(p.id == home.target.id) press=pickProject(p.id) popovertarget="project-menu" popovertargetaction="hide" testId=`project-${p.id}`
-            text p.name
-        // The Mac's projects are fixed (Coconut, Gumroad, Personal), so only the demo makes one.
-        if not home.live
-          hr
-          button press=openNew popovertarget="project-menu" popovertargetaction="hide" testId="new-project"
-            image "symbol:add"
-            text "New project"
+    main navigationKey=`${top(nav).id}` navigationBack="back" interactive-widget="resizes-content" accent-color="light-dark(#1c1c1e, #f2f2f7)" testId="app" width="100%" height="100%" display="flex" flex-direction="column"
+      // A link of the page: the app shows its host and the whole address, and opens it only on Open.
+      dialog id="open-link" role="alertdialog" aria-label=`Open ${shownHost}?` close=closeAsk
+        text shownUrl
+        button press=openAsked commandfor="open-link" command="close" testId="open-link-confirm"
+          text "Open"
+        button commandfor="open-link" command="close" testId="open-link-cancel"
+          text "Cancel"
       // The plus of the composer: a file, or a photo (ComposerAttachments).
       column id="plus-menu" popover="auto" role="menu" aria-label="More options"
         button press=pickFile popovertarget="plus-menu" popovertargetaction="hide" testId="attach-file-item"
@@ -804,3 +525,402 @@ component Coconut
               text "Remove"
       input type="file" id="attach-file" multiple=true display="none" change=pickedFiles testId="attach-file"
       input type="file" id="attach-photo" accept="image/*" multiple=true display="none" change=pickedPhotos testId="attach-photo"
+      column flex=1 min-height=0 position="relative"
+        for t in nav.tabs key=t.name
+          column role="tabpanel" id=`panel-${t.name}` position="absolute" inset=0
+            for e in t.stack key=e.id
+              // Inbox (DecisionInboxView): the cards that wait, one at a time. The top card has a thin line around
+              // it and so do the two layers behind it; inside, only fills part one surface from another. The title
+              // says how many are left.
+              if e.name == "inbox"
+                column navigationKey=`${e.id}` navigationScroll="inbox-scroll" position="absolute" inset=0 display="flex" flex-direction="column" background-color="-exact-background" testId="inbox"
+                  header display="flex" align-items="center" padding="8px 16px"
+                    text inboxTitle role="heading" aria-level=2 testId="inbox-title"
+                  if home.banner != ""
+                    text home.banner font="-exact-footnote" color="-exact-secondary-label" text-align="center" padding="0px 16px 6px" testId="inbox-banner"
+                  // The last swipe can be taken back for 10 seconds, also when it emptied the stack.
+                  if undoRef != ""
+                    row align-items="center" justify-content="center" gap=12 min-height=44 padding="0px 16px 4px" testId="inbox-undo"
+                      text undoText font="-exact-subheadline" color="-exact-secondary-label"
+                      button press=undoLast buttonStyle="bordered" testId="inbox-undo-button"
+                        text "Undo"
+                  if not inbox.loaded and inbox.items.length == 0
+                    column flex=1 align-items="center" justify-content="center" testId="inbox-loading"
+                      CoconutLoader(coconut=12, still=still, label="Loading your to-dos")
+                  else if failed(inbox) and inbox.items.length == 0
+                    column flex=1 align-items="center" justify-content="center" padding=24 testId="inbox-error"
+                      text "Your to-dos did not load." font="-exact-body" color="-exact-secondary-label" text-align="center"
+                  else if inbox.items.length == 0
+                    EmptyState(symbol="symbol:select", title="Nothing needs you.", message="Your agents ask here when they need a choice.")
+                  else
+                    scroll id="inbox-scroll" flex=1 min-height=0 keyboardDismissMode="interactive" testId="inbox-scroll"
+                      column padding="4px 16px 24px" gap=12
+                        for it in inbox.items.slice(0, 1) key=it.ref
+                          // The stack: two layers peek out under the card, 8 and 16 points lower and narrower.
+                          column position="relative" padding-bottom=(inbox.items.length > 2 ? 16 : inbox.items.length > 1 ? 8 : 0)
+                            if inbox.items.length > 2
+                              view position="absolute" left=16 right=16 top=16 bottom=0 border-radius=26 border-width=1 border-style="solid" border-color="-exact-separator" background-color="-exact-secondary-background" aria-hidden=true
+                            if inbox.items.length > 1
+                              view position="absolute" left=8 right=8 top=8 bottom=8 border-radius=26 border-width=1 border-style="solid" border-color="-exact-separator" background-color="-exact-secondary-background" aria-hidden=true
+                            // A swipe right dismisses, a swipe left keeps the card for later; the long-press menu
+                            // names both, and VoiceOver reads them as its actions.
+                            column swipe=dismissTop(it.ref, it.card.revision) swipe-follow="right" touch-action="pan-y"
+                              column swipe=keepForLater(it.ref, it.card.revision) swipe-follow="left" touch-action="pan-y" contextPopover=`card-menu-${it.ref}` gap=12 padding="4px 14px 14px" border-radius=26 border-width=1 border-style="solid" border-color="-exact-separator" background-color="-exact-secondary-background" testId="inbox-card"
+                                row align-items="center" gap=10 min-height=44
+                                  Face(letter=it.letter, face=it.face, size=24, circle=false)
+                                  text it.agent font="-exact-body" line-clamp=1 flex=1 min-width=0 testId="inbox-agent"
+                                  button press=openAt(it.chat, it.row) appearance="none" display="flex" flex-direction="row" align-items="center" gap=6 min-height=44 testId="inbox-open-chat"
+                                    text "Open chat" font="-exact-body" color="-exact-secondary-label"
+                                    image "symbol:forward-chevron" width=12 height=12 color="-exact-secondary-label" aria-hidden=true
+                                CardView(card=it.card, dismiss=dismissTop(it.ref, it.card.revision), undo=takeBack(it.ref), inbox=true)
+                                  if it.card.previews.length == 1
+                                    for p in it.card.previews key=p.key
+                                      PhotoTile(photo=p, wide=true, still=still, open=openPhotos(it.card.previews, 0))
+                                  else if it.card.previews.length > 1
+                                    scroll width="100%" overflow-x="auto" overflow-y="hidden" scrollbar-width="none"
+                                      row gap=8
+                                        for p, i in it.card.previews key=p.key
+                                          PhotoTile(photo=p, wide=false, still=still, open=openPhotos(it.card.previews, i))
+                                  for d in it.card.drafts key=d.to
+                                    DraftBox(draft=d)
+                                  if it.card.pending and it.card.chosen == ""
+                                    if it.card.drafts.length > 0
+                                      row gap=8 align-items="center" flex-wrap="wrap"
+                                        for o in it.card.options.slice(0, 1) key=o.id
+                                          DraftButton(label=o.label, primary=true, pick=pickOption(it.chat, it.ref, o.id, it.card.revision))
+                                        for d in it.card.drafts key=d.to
+                                          DraftEdit(edit=openDraftOf(it.chat, it.ref, d, it.card.revision))
+                                        for o in it.card.options.slice(1) key=o.id
+                                          DraftButton(label=o.label, primary=false, pick=pickOption(it.chat, it.ref, o.id, it.card.revision))
+                                    else
+                                      column gap=8
+                                        for o in it.card.options key=o.id
+                                          ChoiceButton(option=o, disabled=(o.approve and not it.card.previewsReady), pick=pickOption(it.chat, it.ref, o.id, it.card.revision))
+                                // Reply…: an answer in words, which the agent reads (DecisionReplyComposer).
+                                if it.card.pending and it.card.chosen == ""
+                                  row align-items="flex-end" gap=6 border-radius=14 background-color="-exact-tertiary-background" padding="0px 6px 0px 0px" testId="inbox-reply"
+                                    textarea value=replyText input=typeReply rows=1 field-sizing="content" max-height=120 placeholder="Reply…" aria-label="Reply" border="none" background-color="transparent" flex=1 min-width=0 padding="12px 4px 12px 14px" testId="inbox-reply-field"
+                                    button press=sendReply(it.ref, it.card.revision) disabled=(replyText.trim() == "" or pending(repliedCard)) appearance="none" aria-label="Send the reply" width=32 height=32 margin-bottom=6 border-radius=16 background-color=(replyText.trim() == "" ? "-exact-tertiary-label" : "light-dark(#1c1c1e, #f2f2f7)") display="flex" align-items="center" justify-content="center" flex-shrink=0 testId="inbox-reply-send"
+                                      image "symbol:send" width=14 height=14 color="light-dark(#ffffff, #1c1c1e)"
+                        if undoRef == "" and not swipedOnce
+                          text "Swipe right to dismiss. Swipe left to keep it for later." font="-exact-footnote" color="-exact-secondary-label" text-align="center" padding="4px 16px" testId="inbox-hint"
+              // Chats: one row for each conversation, those that need the person first, then the newest. The pencil
+              // is UIKit's bar button on the line of the large title.
+              if e.name == "chats"
+                column navigationKey=`${e.id}` navigationScroll="chats-scroll" position="absolute" inset=0 display="flex" flex-direction="column" background-color="-exact-background" testId="chats"
+                  header display="flex" align-items="center" padding="8px 16px"
+                    text "Chats" role="heading" aria-level=1 flex=1 testId="chats-title"
+                    button press=newConversation aria-label="New conversation" testId="new-chat"
+                      image "symbol:compose"
+                  if home.banner != ""
+                    text home.banner font="-exact-footnote" color="-exact-secondary-label" padding="0px 16px 6px" testId="home-banner"
+                  scroll id="chats-scroll" flex=1 min-height=0 testId="chats-scroll"
+                    if home.chats.length == 0
+                      EmptyState(symbol="symbol:reply", title="No conversations yet", message="Write to an agent with the pencil.")
+                    else
+                      column padding-bottom=24
+                        for c in home.chats key=c.id
+                          ChatRowView(chat=c, now=now, offset=time.utcOffset, choose=openChat(c.id))
+              // Search (OmniSearch): the system search tab. Its field finds chats, cards that wait, pages and
+              // messages, each group under its title; a group without hits does not show. A row opens its chat, a
+              // card and a message at their row.
+              if e.name == "search"
+                column navigationKey=`${e.id}` navigationScroll="search-scroll" position="absolute" inset=0 display="flex" flex-direction="column" background-color="-exact-background" testId="search-tab"
+                  header display="flex" flex-wrap="wrap" align-items="center" gap=8 padding="8px 16px"
+                    text "Search" role="heading" aria-level=1 flex=1
+                    input type="search" value=query input=search focus=focusSearch placeholder="Search" aria-label="Search" width="100%" testId="search"
+                  if searching and searchEmpty
+                    EmptyState(symbol="symbol:search", title=`No Results for “${query.trim()}”`, message="Check the spelling or try a new search.")
+                  else
+                    scroll id="search-scroll" flex=1 min-height=0 keyboardDismissMode="on-drag" testId="search-scroll"
+                      if searching
+                        column padding="8px 0px 24px" testId="search-results"
+                          if found.chats.length > 0
+                            SearchHeader(title="Chats", first=true)
+                            for c in found.chats key=c.id
+                              ChatRowView(chat=c, now=now, offset=time.utcOffset, choose=openChat(c.id))
+                          if found.cards.length > 0
+                            SearchHeader(title="Cards", first=(found.chats.length == 0))
+                            for k in found.cards key=k.id
+                              SearchCardRow(card=k, choose=openAt(k.chat, k.row))
+                          if pages.q == query and pages.pages.length > 0
+                            SearchHeader(title="Pages", first=(found.chats.length == 0 and found.cards.length == 0))
+                            for p in pages.pages key=p.id
+                              SearchPageRow(page=p, now=now, offset=time.utcOffset, choose=openPage(p.id))
+                          if hits.length > 0
+                            SearchHeader(title="Messages", first=(found.chats.length == 0 and found.cards.length == 0 and (pages.q != query or pages.pages.length == 0)))
+                            for h in hits key=h.id
+                              SearchMessageRow(hit=h, now=now, offset=time.utcOffset, choose=openAt(h.chat, h.id))
+              // A new conversation (NewChat.dc.html): empty, with the field focused. The first Send makes it.
+              if e.name == "newChat"
+                column navigationKey=`${e.id}` position="absolute" inset=0 display="flex" flex-direction="column" background-color="-exact-background" testId="new-conversation"
+                  header display="flex" align-items="center" padding="8px 16px"
+                    row align-items="center" gap=8 flex=1 min-width=0
+                      Face(letter=newAgent.letter, face=newAgent.face, size=30, circle=false)
+                      text newAgent.name role="heading" aria-level=2 line-clamp=1 testId="new-title"
+                  column flex=1 align-items="center" justify-content="center" gap=6 padding="0px 32px"
+                    text "New conversation" font="-exact-headline" text-align="center"
+                    text `${newAgent.name} starts fresh here. It still knows your notes and its own memory.` font="-exact-subheadline" color="-exact-secondary-label" text-align="center" testId="new-hint"
+                  column flex-shrink=0 padding="6px 28px 2px"
+                    row align-items="flex-end" padding-right=6 min-height=40 border-radius=20 backgroundMaterial="glass"
+                      textarea id=`new-input-${e.id}` value=newDraft input=editNew autofocus=true rows=1 field-sizing="content" max-height=140 placeholder="Message" aria-label="Message" border="none" background-color="transparent" flex=1 min-width=0 padding="10px 8px 10px 16px" testId="new-input"
+                      if newDraft.trim() != ""
+                        button appearance="none" press=sendNew(e.params.agent) disabled=pending(started) retainFocus=true aria-label="Send" width=28 height=28 margin-bottom=6 border-radius=14 background-color="light-dark(#1c1c1e, #f2f2f7)" opacity=(pending(started) ? 0.4 : 1) display="flex" align-items="center" justify-content="center" testId="new-send"
+                          image "symbol:send" width=14 height=14 color="light-dark(#ffffff, #1c1c1e)"
+              if e.name == "chat"
+                column navigationKey=`${e.id}` navigationScroll="transcript" position="absolute" inset=0 display="flex" flex-direction="column" background-color="-exact-background"
+                  // The face of the agent before its name, as Messages shows a contact (the bar is UIKit's, in glass).
+                  header display="flex" align-items="center" padding="8px 16px"
+                    row align-items="center" gap=8 flex=1 min-width=0
+                      Face(letter=chat.letter, face=chat.face, size=30, circle=chat.circle)
+                      text chat.title role="heading" aria-level=2 line-clamp=1 testId="chat-title"
+                  list id="transcript" appearance="none" virtualized=true scroll-start="end" scrollFollowEnd=true keyboardDismissMode="interactive" flex=1 min-height=0 testId="transcript"
+                    for m in chat.messages key=m.id
+                      // Rows of one side sit 2 points apart; a new side, a card or a time opens 8 points (Message.follows),
+                      // 16 points from the edges of the screen, as Messages (exact-look/metrics.md).
+                      column padding=(m.follows ? "1px 16px" : "4px 16px")
+                        if m.stamped
+                          DayPill(at=m.at, now=now, offset=time.utcOffset, day=m.startsDay)
+                        if m.newLine
+                          NewLine()
+                        if m.kind == "text"
+                          Bubble(m=m)
+                        else if m.kind == "photos"
+                          // One photo stands on its side of the chat; more scroll sideways (PhotoTileRow).
+                          column gap=2 align-items=(m.mine ? "flex-end" : "flex-start") testId=`entry-${m.id}`
+                            if m.sender != ""
+                              SenderLine(sender=m.sender, mine=m.mine)
+                            if m.photos.length == 1
+                              for p in m.photos key=p.key
+                                PhotoTile(photo=p, wide=true, still=still, open=openPhotos(m.photos, 0))
+                            else
+                              scroll width="100%" overflow-x="auto" overflow-y="hidden" scrollbar-width="none" testId=`photos-${m.id}`
+                                row gap=8
+                                  for p, i in m.photos key=p.key
+                                    PhotoTile(photo=p, wide=false, still=still, open=openPhotos(m.photos, i))
+                        else if m.kind == "activity"
+                          text m.body font="-exact-footnote" color="-exact-secondary-label" padding="2px 12px" testId=`activity-${m.id}`
+                        else if m.kind == "notice"
+                          NoticeCard(m=m)
+                        else if m.kind == "artifact" or m.kind == "document" or m.kind == "process"
+                          column gap=2 testId=`entry-${m.id}`
+                            if m.sender != ""
+                              SenderLine(sender=m.sender, mine=m.mine)
+                            if m.kind == "artifact"
+                              ArtifactCard(m=m)
+                            else if m.kind == "document"
+                              DocumentCard(m=m, open=openPage(m.detail))
+                            else
+                              ProcessRow(m=m)
+                        else if m.kind == "decision"
+                          // A card: its previews, its draft, then Send and Discard of a draft or the options of the rest.
+                          // The options show while the card waits and no choice is held for it.
+                          column gap=2 testId=`entry-${m.id}`
+                            if m.sender != ""
+                              SenderLine(sender=m.sender, mine=m.mine)
+                            for c in m.card key=c.ref
+                              CardView(card=c, dismiss=closeCard(c.ref, c.revision), undo=takeBack(c.ref), inbox=false)
+                                if c.previews.length == 1
+                                  for p in c.previews key=p.key
+                                    PhotoTile(photo=p, wide=true, still=still, open=openPhotos(c.previews, 0))
+                                else if c.previews.length > 1
+                                  scroll width="100%" overflow-x="auto" overflow-y="hidden" scrollbar-width="none" testId=`previews-${c.ref}`
+                                    row gap=8
+                                      for p, i in c.previews key=p.key
+                                        PhotoTile(photo=p, wide=false, still=still, open=openPhotos(c.previews, i))
+                                for d in c.drafts key=d.to
+                                  DraftBox(draft=d)
+                                if c.pending and c.chosen == ""
+                                  if c.drafts.length > 0
+                                    row gap=8 align-items="center" flex-wrap="wrap"
+                                      // Send, Edit and Discard (MessageDraftActions): Edit opens the message in a sheet.
+                                      for o in c.options.slice(0, 1) key=o.id
+                                        DraftButton(label=o.label, primary=true, pick=pickOption(chat.id, c.ref, o.id, c.revision))
+                                      for d in c.drafts key=d.to
+                                        DraftEdit(edit=openDraftOf(chat.id, c.ref, d, c.revision))
+                                      for o in c.options.slice(1) key=o.id
+                                        DraftButton(label=o.label, primary=false, pick=pickOption(chat.id, c.ref, o.id, c.revision))
+                                  else
+                                    column gap=8
+                                      for o in c.options key=o.id
+                                        ChoiceButton(option=o, disabled=(o.approve and not c.previewsReady), pick=pickOption(chat.id, c.ref, o.id, c.revision))
+                        else
+                          WorkingLine(turn=chat.turn, now=now, still=still)
+                  column flex-shrink=0 padding="6px 28px 2px" testId="composer-bar"
+                    // The queue (MessageQueue) over the box: the messages that wait for the next turn, oldest first. Each
+                    // row opens its menu (`queue-menu-<id>`) from its … button or a long press, and Edit puts the words of
+                    // its message in place of the row. Past five rows the queue scrolls.
+                    if chat.queue.length > 0
+                      column margin-bottom=8 border-radius=20 backgroundMaterial="glass" overflow="hidden" padding-bottom=4 testId="message-queue"
+                        row align-items="center" gap=4 padding="8px 12px 4px" testId="queue-count"
+                          image "symbol:sf/text.line.first.and.arrowtriangle.forward" width=12 height=12 color="-exact-secondary-label" aria-hidden=true
+                          text (chat.queue.length == 1 ? "1 message waiting" : `${chat.queue.length} messages waiting`) font="-exact-caption1" font-weight=500 color="-exact-secondary-label"
+                          text "· sends when the agent is free" font="-exact-caption1" font-weight=500 color="-exact-tertiary-label"
+                        column max-height=242 overflow-y="auto"
+                          for q in chat.queue key=q.id
+                            if editingQueued == q.id
+                              column testId="queue-editor"
+                                if q.position > 1
+                                  view height=1 margin-left=36 background-color="-exact-separator" aria-hidden=true
+                                row align-items="center" gap=8 min-height=44 padding="6px 12px"
+                                  text `${q.position}` font="-exact-caption1" font-weight=500 font-variant-numeric="tabular-nums" color="-exact-secondary-label" min-width="1rem" flex-shrink=0 text-align="end" aria-hidden=true
+                                  textarea value=queueDraft input=typeRow autofocus=true rows=1 field-sizing="content" max-height=88 aria-label="Message" font="-exact-subheadline" border="none" border-radius=10 background-color="-exact-tertiary-background" padding="6px 10px" flex=1 min-width=0 testId="queue-edit-field"
+                                  button press=cancelRow appearance="none" min-height=44 flex-shrink=0 testId="queue-edit-cancel"
+                                    text "Cancel" font="-exact-subheadline" color="-exact-secondary-label"
+                                  button press=saveRow(q.id, q.text) disabled=(queueDraft.trim() == "") appearance="none" min-height=44 flex-shrink=0 opacity=(queueDraft.trim() == "" ? 0.4 : 1) testId="queue-edit-save"
+                                    text "Save" font="-exact-subheadline" font-weight=600 color="-exact-label"
+                            else
+                              QueueRow(q=q, first=(q.position == 1))
+                    // The composer of Messages (iOS 26, measured: exact-look/metrics.md): a glass circle of 40 points with the
+                    // plus, 12 points to its left, and a glass field 40 points high, round at 20, its words 16 points in.
+                    // Send and Stop sit inside the field at its right edge (sendControls): Stop while the agent works, quiet
+                    // when there is a draft and filled when there is none; Send when there is a draft.
+                    row align-items="flex-end" gap=12
+                      // The plus: a file, a photo of the library, the model and the effort (ComposerAttachments, ModelChoice).
+                      button appearance="none" popovertarget="plus-menu" retainFocus=true aria-label="More options" width=40 height=40 border-radius=20 backgroundMaterial="glass" display="flex" align-items="center" justify-content="center" flex-shrink=0 testId="composer-plus"
+                        image "symbol:add" width=18 height=18 color="-exact-label"
+                      column flex=1 min-width=0 min-height=40 border-radius=20 backgroundMaterial="glass" testId="composer-box"
+                        if attached.length > 0
+                          row flex-wrap="wrap" gap=6 padding="10px 12px 0px 12px" testId="attachments"
+                            for n in attached key=n.path
+                              button appearance="none" press=detach(n.path) aria-label=`Remove ${n.name}` display="flex" flex-direction="row" align-items="center" gap=4 padding="4px 10px" border-radius=12 background-color="-exact-fill" testId=`attached-${n.name}`
+                                text n.name font="-exact-footnote" line-clamp=1 max-width=160
+                                image "symbol:close" width=10 height=10 aria-hidden=true
+                        row align-items="flex-end" padding-right=6
+                          textarea id=`chat-input-${e.id}` value=chatDraft input=editChat rows=1 field-sizing="content" max-height=140 placeholder=`Message ${chat.project}` aria-label="Message" border="none" background-color="transparent" flex=1 min-width=0 padding="10px 8px 10px 16px" testId="chat-input"
+                          row gap=4 align-items="center" margin-bottom=6 flex-shrink=0
+                            if chat.turn.running
+                              button appearance="none" press=stopChat retainFocus=true aria-label="Stop" width=28 height=28 border-radius=14 background-color=(canSend ? "transparent" : "light-dark(#1c1c1e, #f2f2f7)") display="flex" align-items="center" justify-content="center" testId="composer-stop"
+                                image "symbol:stop-fill" width=12 height=12 color=(canSend ? "-exact-secondary-label" : "light-dark(#ffffff, #1c1c1e)")
+                            if canSend
+                              button appearance="none" press=sendChat disabled=sending retainFocus=true aria-label="Send" width=28 height=28 border-radius=14 background-color="light-dark(#1c1c1e, #f2f2f7)" opacity=(sending ? 0.4 : 1) display="flex" align-items="center" justify-content="center" testId="composer-send"
+                                image "symbol:send" width=14 height=14 color="light-dark(#ffffff, #1c1c1e)"
+              // A page of the Library (DocumentPage): Back, and the page in a web view, which shows its own title and date and
+              // draws no menu or bar of its own. Its scripts run in a sandbox with no network (page_index.py). Under the page
+              // the screen takes the ground of the Mac's page.css (#111111 in the dark), so no seam shows above it.
+              if e.name == "page"
+                column navigationKey=`${e.id}` position="absolute" inset=0 display="flex" flex-direction="column" background-color="light-dark(#ffffff, #111111)" testId="page"
+                  if not pageReady
+                    column flex=1 align-items="center" justify-content="center" testId="page-loading"
+                      CoconutLoader(coconut=12, still=still, label="Loading the page")
+                  else if pageFile.old
+                    EmptyState(symbol="symbol:document", title="Update Coconut on your Mac to open pages here", message="The Coconut on your Mac is older than this app.")
+                  else if pageFile.error != ""
+                    column flex=1 align-items="center" justify-content="center" gap=12 padding=24 testId="page-error"
+                      text pageFile.error font="-exact-body" color="-exact-secondary-label" text-align="center"
+                      button press=retryPage buttonStyle="bordered" testId="page-retry"
+                        text "Try again"
+                  else
+                    iframe pageFile.path sandbox="allow-scripts" message=pageAsked title=pageFile.title flex=1 min-height=0 width="100%" border="none" testId="page-frame"
+    
+              // Pages (LibraryView): every page of the Library, the pinned ones first, then the newest. A row opens its page.
+              if e.name == "pages"
+                column navigationKey=`${e.id}` navigationScroll="pages-list" position="absolute" inset=0 display="flex" flex-direction="column" background-color="-exact-background" testId="pages"
+                  header display="flex" align-items="center" padding="8px 16px"
+                    text "Pages" role="heading" aria-level=1 flex=1 testId="pages-title"
+                  if (pending(library) and libraryFailed) or (not libraryFailed and (not library.loaded or library.pairs != pairsRead))
+                    column flex=1 align-items="center" justify-content="center" testId="pages-loading"
+                      CoconutLoader(coconut=12, still=still, label="Loading the pages")
+                  else if libraryFailed
+                    column flex=1 align-items="center" justify-content="center" gap=12 padding=24 testId="pages-error"
+                      text (library.error != "" ? library.error : "The pages did not load.") font="-exact-body" color="-exact-secondary-label" text-align="center"
+                      button press=reloadPages buttonStyle="bordered" testId="pages-retry"
+                        text "Try again"
+                  else
+                    // The empty state sits in the list, so a pull reads the list again there too.
+                    scroll id="pages-list" refresh=reloadPages refreshing=pending(library) display="flex" flex-direction="column" flex=1 min-height=0 testId="pages-list"
+                      if library.pages.length == 0
+                        EmptyState(symbol="symbol:document", title="No pages yet", message="Ask an agent to write one.")
+                      else
+                        column padding="4px 0px 24px"
+                          for p in library.pages key=p.id
+                            SearchPageRow(page=p, now=now, offset=time.utcOffset, choose=openPage(p.id))
+              // Edit draft (MessageDraftEditor): Via as it is, From and Reply to where the draft has them, To, Subject and the
+              // message. Cancel and Save wait while a Save goes.
+              if e.name == "draft"
+                column navigationKey=`${e.id}` navigationPresentation="modal" navigationScroll="draft-form" position="absolute" inset=0 display="flex" flex-direction="column" testId="draft-editor"
+                  header display="flex" align-items="center" justify-content="space-between" padding="8px 16px"
+                    button id="back" press=back disabled=pending(draftSaved) aria-label="Cancel" testId="draft-cancel"
+                      image "symbol:close"
+                    text "Edit draft" role="heading"
+                    button press=saveDraft buttonStyle="bordered-prominent" aria-label="Save" disabled=(not canSaveDraft) testId="draft-save"
+                      image "symbol:checkmark"
+                  list id="draft-form" appearance="auto" listStyle="inset-grouped" flex=1 min-height=0
+                    section
+                      row
+                        text "Via" flex=1
+                        text editVia color="-exact-secondary-label" testId="draft-via"
+                      if editHasFrom
+                        row
+                          input value=editFrom input=editFromField placeholder="From" aria-label="From" autocapitalize="none" autocorrect="off" spellcheck=false testId="draft-sender-field" flex=1 min-width=0
+                      row
+                        input value=editTo input=editToField placeholder="To" aria-label="To" autocapitalize="none" autocorrect="off" spellcheck=false testId="draft-recipient-field" flex=1 min-width=0
+                      if editHasReplyTo
+                        row
+                          input value=editReplyTo input=editReplyToField placeholder="Reply to" aria-label="Reply to" autocapitalize="none" autocorrect="off" spellcheck=false testId="draft-reply-to-field" flex=1 min-width=0
+                      row
+                        input value=editSubject input=editSubjectField placeholder="Subject" aria-label="Subject" testId="draft-subject-field" flex=1 min-width=0
+                    section
+                      row
+                        textarea value=editBody input=editBodyField rows=10 field-sizing="content" min-height=220 aria-label="Message" testId="draft-body-field" flex=1 min-width=0
+                      footer
+                        text "Changes stay in the draft until you select Send."
+                    if editError != ""
+                      section
+                        row
+                          text editError color="light-dark(#d70015, #ff453a)" testId="draft-error"
+              // The photos full screen on black (PhotoViewer): Close, which of them is in view, the photo whole, its caption,
+              // and the next and the last one.
+              if e.name == "photo"
+                column navigationKey=`${e.id}` navigationPresentation="fullscreen" position="absolute" inset=0 display="flex" flex-direction="column" color-scheme="dark" background-color="-exact-background" testId="photo-viewer"
+                  row align-items="center" gap=8 padding-top="env(safe-area-inset-top)" padding-left=8 padding-right=8 flex-shrink=0
+                    button press=back appearance="none" aria-label="Close" width=44 height=44 display="flex" align-items="center" justify-content="center" testId="viewer-close"
+                      image "symbol:close" width=18 height=18 color="-exact-label"
+                    text (viewed.length > 1 ? `${viewAt + 1} of ${viewed.length}` : "") flex=1 text-align="center" font="-exact-subheadline" font-weight=600 font-variant-numeric="tabular-nums" color="-exact-label" testId="viewer-count"
+                    view width=44 height=44
+                  match viewed.at(viewAt)
+                    case some(p)
+                      image p.full aria-label=(p.caption != "" ? p.caption : "Photo") flex=1 min-height=0 width="100%" object-fit="contain" testId="viewer-image"
+                      if p.caption != ""
+                        text p.caption font="-exact-subheadline" color="-exact-label" padding="12px 16px" testId="viewer-caption"
+                    case none
+                      view flex=1
+                  row justify-content="space-between" padding-left=16 padding-right=16 padding-bottom="env(safe-area-inset-bottom)" min-height=44 flex-shrink=0
+                    if viewed.length > 1
+                      button press=showPhoto(viewAt - 1) disabled=(viewAt == 0) appearance="none" aria-label="Previous photo" width=44 height=44 display="flex" align-items="center" justify-content="center" opacity=(viewAt == 0 ? 0.3 : 1) testId="viewer-previous"
+                        image "symbol:back" width=18 height=18 color="-exact-label"
+                      button press=showPhoto(viewAt + 1) disabled=(viewAt >= viewed.length - 1) appearance="none" aria-label="Next photo" width=44 height=44 display="flex" align-items="center" justify-content="center" opacity=(viewAt >= viewed.length - 1 ? 0.3 : 1) testId="viewer-next"
+                        image "symbol:forward-chevron" width=18 height=18 color="-exact-label"
+      // The tab bar (UITabBarController, iOS 26's glass): Inbox first, with the count of the cards that wait as its
+      // badge; Chats; Pages; and the system search tab. It hides under a chat, a new conversation, a page and the
+      // photos.
+      row role="tablist" display=(barHidden or mode == "pair" ? "none" : "flex") testId="tabs"
+        button role="tab" aria-controls="panel-inbox" aria-selected=(nav.tab == "inbox") press=pick("inbox") testId="tab-inbox" flex=1
+          image "symbol:icon.tray"
+          text "Inbox"
+          if inbox.items.length > 0
+            row background-color="light-dark(#1c1c1e, #f2f2f7)" border-radius=12
+              text `${inbox.items.length}` font-variant-numeric="tabular-nums" color="light-dark(#ffffff, #1c1c1e)"
+        button role="tab" aria-controls="panel-chats" aria-selected=(nav.tab == "chats") press=pick("chats") testId="tab-chats" flex=1
+          image "symbol:reply"
+          text "Chats"
+        button role="tab" aria-controls="panel-pages" aria-selected=(nav.tab == "pages") press=pick("pages") testId="tab-pages" flex=1
+          image "symbol:icon.pages"
+          text "Pages"
+        button role="tab" rel="search" aria-controls="panel-search" aria-selected=(nav.tab == "search") press=pick("search") testId="tab-search" flex=1
+          image "symbol:search"
+          text "Search"
+      if mode == "pair"
+        column position="absolute" inset=0 z-index=10 display="flex" flex-direction="column" justify-content="center" gap=20 padding="24px 28px" background-color="-exact-background" testId="pair"
+          text "Pair with your Mac" role="heading" aria-level=1 font="-exact-title2" font-weight=700
+          text "Send this to Coconut on your Mac." font="-exact-body" color="-exact-secondary-label"
+          if pairText != ""
+            button appearance="none" press=copyCode aria-label=`Copy ${pairText}` display="flex" flex-direction="row" align-items="center" gap=10 padding="14px 16px" border-radius=14 background-color="-exact-secondary-background" testId="pair-code"
+              text pairText font="-exact-body" font-weight=600 flex=1 min-width=0 testId="pair-text"
+              image "symbol:copy" width=18 height=18 color="light-dark(#1c1c1e, #f2f2f7)" aria-hidden=true
+          text pairStatus font="-exact-footnote" color="-exact-secondary-label" testId="pair-status"
+          if pairFailed
+            button press=newCode buttonStyle="bordered-prominent" testId="pair-new"
+              text "New code"
+          button appearance="none" press=useDemo padding="8px 0px" testId="pair-demo"
+            text "Look around with demo data" font="-exact-subheadline" font-weight=600 color="light-dark(#1c1c1e, #f2f2f7)"

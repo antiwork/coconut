@@ -1,6 +1,6 @@
 # Coconut on Exact
 
-`exact/` is the core loop of Coconut (Home and a chat) rebuilt as an Exact app. It is the first step of moving the
+`exact/` is the core loop of Coconut (Inbox, Chats, Pages and a chat) rebuilt as an Exact app. It is the first step of moving the
 client to Exact, Exact Build and AppDrop. The Swift app in `ios/` and `mac/` is unchanged and still ships through
 TestFlight and Sparkle. The Python service in `backend/` is unchanged.
 
@@ -15,7 +15,7 @@ TestFlight and Sparkle. The Python service in `backend/` is unchanged.
 
 | File | What |
 |---|---|
-| `app.contract` | The root: Home and its search, a chat, a page of the Library, the New project sheet, the composer, the queue and the menus |
+| `app.contract` | The root: the tab bar, Inbox, Chats, Pages, Search, a new conversation, a chat, a page of the Library, the composer, the queue and the menus |
 | `parts.contract` | Parts that only draw: face, unread badge, chat row, the rows of a search (the title of a group, a card, a page, a message and its words), the rows of a chat (bubble, quote, sender, the time between groups, New line, photo tile, file, Library page, background process, notice), the card with its options, draft, Undo and receipt, the working line, and a row of the queue |
 | `loader.contract` | The coconut that waits (`CoconutLoader.swift`): three dots that break from the mark into a juggle, a throw that goes wide after 20 seconds and every 30 after, and the still mark that pulses under Reduce Motion |
 | `shapes.contract` | The records `app.ts` answers |
@@ -25,27 +25,42 @@ TestFlight and Sparkle. The Python service in `backend/` is unchanged.
 | `app.forma` | Black and white, not the Swift app's `Theme.swift`: the colours without a platform role (the soft black of a control, near white in dark mode, and the ink on it; the gray bubble; the red of a failure; the three grays of the faces); the contracts name the roles |
 | `app.json`, `assets/` | Manifest (iOS and web hosts, the update channel and its signing key), the icon of the Swift app, and the two charts of the demo (`assets/demo`) |
 
-Home is the conversation list of Messages. It has no Needs attention block (the owner, 2026-11-30: "needs attention is
-wrong, it's bad UI"): the four rules of `Attention.swift` (blocked work, an agent that cannot run, a card waiting, with
-its age past 4 hours, an unseen notice of the team) are on the second line of the row of their chat. A row shows one
-fact only, in bold before the last message, in this order: "Can't run." and "Blocked or failed." in red, "Needs you."
-(with the wait past 4 hours), the kind of a team notice, "Working."; the other facts show inside the chat. A dot in the
-gutter left of the face marks a row that is unread or needs the person (Home is about to be replaced, 2026-11-30, so
-this row is not final). The fixture alone
-breaches none, so `app.ts` applies what `AppStore.applyAttentionPreview` applies for the UI test of Home. One flat list
-of chats, with a separator inset to the text: the chats with a mark first, then those with an unread message, then
-the newest (the person, 2026-11-25: "Put unread chats at top"), with no tabs (the person
-found that nobody taps them, 2026-11-24): working and idle chats, chats with people too, and the archived chats of the
-Mac (the person merged Idle and Archived, so an archived chat sits among the others by its newest message, with no
-Archived row). A muted chat counts no unread, as in the Swift app (`BotChatMute.unread`): it shows no badge and does
-not move up. Each row has the layout of `ChatRowLayout`: face,
-name, age (for a chat that shows its step, the time of that step to the second), a line that is the status or the last
-message. At the bottom a message box that is always open, in Liquid Glass, with
-a picker that names the project the message goes to and ends with New project. Send starts a chat with that project
-and leaves it closed: the chat is the newest row of the list, and the box keeps the keyboard for the next one (as
-`NewChatBar` of the Swift app).
+The app has four tabs in the system tab bar (`UITabBarController`, iOS 26's glass): Inbox, Chats, Pages and the
+system search tab (`rel="search"`). The owner approved this shape on 2026-11-30 (the sketches Inbox, People, NewMenu,
+NewChat, Tell, Sent, Coconut, You, TabMenu and InboxSet). A chat, a page, the photos and the editor of a draft open on
+the stack of the tab they were opened from: `push` puts a route on the selected tab's stack, whatever tab declares
+it, so the routes are declared once, under Inbox. The tab bar hides under a chat, a new conversation, a page and the
+photos. The badge of Inbox counts the cards that wait; UIKit draws it red, and no Contract word changes its colour.
+Symbols: `tray` (an icon token of `app.forma`, with `assets/icons/tray.svg` for the web), `bubble.left` (the role
+`reply`), `rectangle.3.group` (`assets/icons/pages.svg`) and the search tab's own magnifying glass. UIKit draws each
+tab's `.fill` variant.
 
-Search. Under the title, a search field finds as the person types (`OmniSearch`, the field of Chats in the Swift app).
+Inbox (`DecisionInboxView`): the cards that wait, one at a time, oldest first, and the cards kept for later at the end
+(`inbox_deferred_at`). The title says how many are left ("3 left"). The top card has a thin line around it, and so do
+the two layers behind it; inside, only fills part one surface from another. Its head is the agent's face and name and
+"Open chat ›", which opens the conversation at the card. Under it the card as a chat shows it (`CardView` with
+`inbox`: no X, one paragraph of context), its options as white rows with Recommended at the right, and Reply…, which
+answers the card in words (`choice: "reply"` with the words as `correction`, as `replyToDecision` of the Swift app).
+A swipe right dismisses the card, a swipe left keeps it for later (`InboxSwipeAction`); the long-press menu of the
+card does both too. Each sends `POST /v1/decisions/<id>/inbox` (`later` or `dismiss`, with the revision), and Undo,
+above the stack for 10 seconds, sends `restore` with the swipe's id. A line under the stack explains the swipes until
+the person swipes once (`swipedOnce`, kept on the phone). Empty: "Nothing needs you."
+
+Chats: one row for each conversation, never one for each agent, those that need the person first, then the newest. An
+agent's main conversation has the agent's name as its title; a further conversation has its topic, with the agent's
+name in small type under the last message. A person or a team has their name. The face of an agent is a rounded
+square, of a person or a team a circle. Each agent has one of eight soft colours, stable for its id (`toneOf` in
+`app.ts`); the main agent is soft black and people and teams gray; every conversation of an agent shows its colour.
+The title is semibold only when the conversation needs the person or is unread. The one line under it starts with its
+one fact in bold ("Can't run." and "Blocked or failed." in red, "Needs you.", the kind of a team notice, "Working."),
+from the four rules of `Attention.swift`. The pencil is UIKit's bar button of the large title "Chats": it opens a new,
+empty conversation with the main agent (the bot that the Mac marks `coconut`; the demo adds one, Coconut), with the
+field focused and a quiet hint. The first Send makes the conversation on the Mac (`POST /v1/bots/<agent>/chats`, then
+the message), which takes its title from those words, and the chat takes the place of the new conversation. The old
+Home, its message box that was always open and its project picker are gone, and so is New project, which only the
+demo could use.
+
+Search. The search tab's field finds as the person types (`OmniSearch`, the field of Chats in the Swift app).
 In place of the list it shows Chats, Cards and Messages, each under its title, and a group without hits does not show.
 A name or a text matches when it has every word of the first 200 characters, without case, accents or width (Ａ, á and
 a match). Chats: at most 8, a name that starts with the words first, then a name whose words start with them, then the
@@ -54,7 +69,7 @@ most 20 text messages of the chats of agents, newest first, each as the words ar
 of the search in bold and "You: " before a message of the person; a row under one of the same chat leaves out the
 name. On a paired phone, the Mac's `GET /v1/search` adds the messages that the phone does not hold, 200 ms after the
 last key, and No Results waits for it; a hit in a chat that the phone does not show stays out. A row opens its chat.
-The message box leaves while the field has focus or a search is open (`TabMessageBox`). The phone reads its messages
+The phone reads its messages
 in turns of their own (`SEARCH_TURN` in `app.ts`), and a text of ASCII folds by its case alone: Hermes refuses a turn
 over 100 ms of its own time, which the web host does not, and a search in one turn overran on a phone and left Home
 blank (#599).
@@ -88,9 +103,9 @@ A message or a card of a search opens its chat at its row (`ConversationRoute` w
 `decisionChatRoute`): once the chat holds the row, the transcript brings it to the middle of the screen and follows its
 end again only when the person scrolls there. A message that the phone does not hold opens the chat at its end.
 
-Pages. Pages, a bar button beside the title of Home, opens a list of every page of the Library (`/pages`, as All pages
+Pages. The tab Pages is a list of every page of the Library (`/pages`, as All pages
 of the Swift app): the rows of the search, pinned first with a star, then the newest, with a loader, an empty state, Try
-again and pull to refresh. It reads `GET /v1/documents` once each time it opens, the same read as the search's
+again and pull to refresh. It reads `GET /v1/documents` each time the tab shows, the same read as the search's
 (`loadPages` in `app.ts`), so a Mac that cannot open a page still lists it. A page of the Library opens full screen
 (`DocumentPage`) from its card in a chat, from Pages or from Pages in the search: the
 route has no header, so iOS shows its Back alone (the web host has the browser's), the page shows its own title and
@@ -102,7 +117,7 @@ photos inside, no network), for pages in files or in the database. The phone kee
 `app:/tmp/upload/pages/<id>-<version>-a2.html`, one file for each page, and at most 20. A Mac without that route answers
 404, and the page says to update Coconut on the Mac. The demo has two pages from `BotDocument.previews`, a chart and a
 text, baked by `page_index.py` into `assets/demo/pages` (437 KB, 143 KB as gzip; the page with Mermaid is left out: it
-adds 2.6 MB). An empty search shows Home, not groups, so the Pages group shows only for words, as Chats and Cards do. An
+adds 2.6 MB). An empty search shows nothing, so the Pages group shows only for words, as Chats and Cards do. An
 `iframe` links Exact's web views into a production binary, so a binary built before this change does not take it as an
 update.
 

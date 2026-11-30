@@ -8,8 +8,11 @@ use CoconutLoader from "./loader.contract"
 
 // The time of a turn to the second, without leading zeros: 9s, 4m 5s, 1h 2m 5s (ConversationActivity.elapsed).
 fn elapsed(ms: number): string = ms < 60000 ? `${floor(max(ms, 0) / 1000)}s` : ms < 3600000 ? `${floor(ms / 60000)}m ${floor(ms / 1000) % 60}s` : `${floor(ms / 3600000)}h ${floor(ms / 60000) % 60}m ${floor(ms / 1000) % 60}s`
-// The fill of a face: one of three grays with a white letter, as the monogram of Contacts (app.forma face0 to face2).
-fn faceFill(i: number): string = i % 3 == 0 ? "light-dark(#8e8e93, #636366)" : i % 3 == 1 ? "light-dark(#6c6c70, #545458)" : "light-dark(#545458, #48484a)"
+// The fill of a face, a soft gradient with a white letter: one of eight colours of an agent (0 to 7), the soft black of
+// the main agent (8), or the gray of a person or a team (9) (app.forma face0 to face9).
+// The solid colour under the gradient: the end of the gradient.
+fn faceBase(i: number): string = i == 0 ? "light-dark(#5b8def, #4a78d0)" : i == 1 ? "light-dark(#41ad6c, #34925a)" : i == 2 ? "light-dark(#9064dc, #7a52c2)" : i == 3 ? "light-dark(#ea8338, #cf6e2b)" : i == 4 ? "light-dark(#df5f8f, #c44c79)" : i == 5 ? "light-dark(#38a6b1, #2c8d97)" : i == 6 ? "light-dark(#c49a1f, #a88318)" : i == 7 ? "light-dark(#6670d9, #5560c2)" : i == 8 ? "light-dark(#1c1c1e, #3a3a3c)" : "light-dark(#aeaeb2, #636366)"
+fn faceFill(i: number): string = i == 0 ? "linear-gradient(light-dark(#8fb3f0, #6f97dc), light-dark(#5b8def, #4a78d0))" : i == 1 ? "linear-gradient(light-dark(#86d6a4, #63b885), light-dark(#41ad6c, #34925a))" : i == 2 ? "linear-gradient(light-dark(#c6a6f2, #a98ad8), light-dark(#9064dc, #7a52c2))" : i == 3 ? "linear-gradient(light-dark(#f6b67c, #dc9a62), light-dark(#ea8338, #cf6e2b))" : i == 4 ? "linear-gradient(light-dark(#f2a3c2, #d886a6), light-dark(#df5f8f, #c44c79))" : i == 5 ? "linear-gradient(light-dark(#80d1d7, #64b5bb), light-dark(#38a6b1, #2c8d97))" : i == 6 ? "linear-gradient(light-dark(#e6c76c, #c9ab55), light-dark(#c49a1f, #a88318))" : i == 7 ? "linear-gradient(light-dark(#a0aaf2, #8590d8), light-dark(#6670d9, #5560c2))" : i == 8 ? "linear-gradient(light-dark(#545458, #636366), light-dark(#1c1c1e, #3a3a3c))" : "linear-gradient(light-dark(#c7c7cc, #8e8e93), light-dark(#aeaeb2, #636366))"
 // The day of an instant as a key in the zone of the person; two keys are the same day when they are equal.
 fn dayKey(ms: number, offset: number): string = formatDate(ms, offset, "iso")
 // The time of a message, as MessageTimes.label shows it: 4:02 PM today, Yesterday 4:02 PM, Mon 4:02 PM within six days,
@@ -37,14 +40,15 @@ component Face
     size: number
     circle: bool
   view
-    column width=size height=size border-radius=(circle ? size / 2 : size * 0.3) background-color=faceFill(face) color="light-dark(#ffffff, #ffffff)" align-items="center" justify-content="center" flex-shrink=0 aria-hidden=true
+    column width=size height=size border-radius=(circle ? size / 2 : size * 0.3) background-color=faceBase(face) background-image=faceFill(face) color="light-dark(#ffffff, #ffffff)" align-items="center" justify-content="center" flex-shrink=0 aria-hidden=true
       text letter font-size=(size * 0.56) font-weight=700
 
-// One row of the list of chats, as a row of Messages (iOS 26, measured: exact-look/metrics.md): a gutter of 26 points
-// with a dot for a chat that is unread or needs the person, a gray face of 45 points, the name with the age of the
-// newest message, and two lines under it: the one fact of the row in bold (red for Can't run. and Blocked or failed.),
-// then the last message. A working chat shows the time of its newest step in place of the age, to the second. The
-// separator runs from the text to the right edge.
+// One row of Chats: one conversation, as a row of Messages (iOS 26, measured: exact-look/metrics.md): its face of 45
+// points (a rounded square for an agent, a circle for a person or a team) in the colour of its agent, the title with the
+// age of the newest message, one line that starts with the one fact of the row in bold (red for Can't run. and Blocked
+// or failed.), and the agent's name in small type under the topic of a further conversation. The title is semibold only
+// when the conversation needs the person or is unread. A working chat shows the time of its newest step in place of the
+// age, to the second. The separator runs from the text to the right edge.
 component ChatRowView
   props
     chat: ChatRow
@@ -54,20 +58,18 @@ component ChatRowView
   derive age = chat.step > 0 ? elapsed(now - chat.step) : compactAge(chat.at, now, offset)
   derive marked = chat.unread > 0 or chat.status == "alert" or chat.status == "needs_you"
   view
-    button press=choose appearance="none" display="flex" flex-direction="row" align-items="flex-start" text-align="start" box-sizing="border-box" padding="0px 0px 0px 0px" min-height=86 width="100%" testId=`chat-${chat.id}`
-      column width=26 flex-shrink=0 align-items="center" padding-top=38
-        if marked
-          view width=10 height=10 border-radius=5 background-color=ink() role="img" aria-label=(chat.unread > 0 ? "Unread" : "Needs you") testId=`mark-${chat.id}`
-      column padding-top=10 flex-shrink=0
-        Face(letter=chat.letter, face=chat.face, size=45, circle=true)
-      column flex=1 min-width=0 align-self="stretch" gap=1 margin-left=12 padding="10px 16px 10px 0px" border-bottom-width=0.5 border-bottom-style="solid" border-color="-exact-separator"
+    button press=choose appearance="none" display="flex" flex-direction="row" align-items="center" text-align="start" box-sizing="border-box" padding="0px 0px 0px 16px" min-height=76 width="100%" aria-label=(chat.unread > 0 ? `${chat.title}, unread` : chat.title) testId=`chat-${chat.id}`
+      Face(letter=chat.letter, face=chat.face, size=45, circle=chat.circle)
+      column flex=1 min-width=0 align-self="stretch" justify-content="center" gap=1 margin-left=12 padding="10px 16px 10px 0px" border-bottom-width=0.5 border-bottom-style="solid" border-color="-exact-separator"
         row align-items="baseline" gap=8
           text chat.title font="-exact-body" font-weight=(marked ? 600 : 400) line-clamp=1 flex=1 min-width=0 testId=`title-${chat.id}`
           text age font="-exact-subheadline" font-variant-numeric="tabular-nums" color="-exact-secondary-label" flex-shrink=0 testId=`age-${chat.id}`
-        text font="-exact-subheadline" color="-exact-secondary-label" line-clamp=2 testId=`line-${chat.id}`
+        text font="-exact-subheadline" color="-exact-secondary-label" line-clamp=1 testId=`line-${chat.id}`
           if chat.lead != ""
             text `${chat.lead} ` font-weight=600 color=(chat.status == "alert" ? attention() : "-exact-label")
           text chat.line
+        if chat.agent != ""
+          text chat.agent font="-exact-footnote" color="-exact-secondary-label" line-clamp=1 testId=`agent-${chat.id}`
 
 // The title of a group of a search, in the quiet colour of a title; the first group starts close under the field
 // (HomeView.searchHeader).
@@ -287,18 +289,20 @@ component NoticeCard
 // A card of an agent (DecisionCard): the earlier choice of a follow-up, the title with its sources and the size of a
 // pull request, and the X that dismisses it. While it waits, the context and the risk; then what the caller puts in it
 // (its previews, its draft and its options); then a choice that waits for its Undo, why the last answer did not go, and
-// once answered the receipt.
+// once answered the receipt. In Inbox (`inbox`) the stack draws the card's ground, so the card has none of its own, no
+// X (a swipe or the menu of the card dismisses it), and one paragraph of its context.
 component CardView
   props
     card: Card
     dismiss: action
     undo: action
+    inbox: bool
   slot
   derive closed = not card.pending and not card.refreshing
   derive markTint = card.sending or card.mark == "symbol:close" ? "-exact-secondary-label" : card.mark == "symbol:alert" ? "-exact-system-red" : ink()
   derive markLabel = card.sending ? "Sending choice" : card.mark == "symbol:close" ? "Dismissed" : card.mark == "symbol:alert" ? "Action failed" : "Choice recorded"
   view
-    column gap=16 padding=16 border-radius=24 background-color=surface() width="100%" box-sizing="border-box" testId=`card-${card.ref}`
+    column gap=16 padding=(inbox ? 0 : 16) border-radius=24 background-color=(inbox ? "transparent" : surface()) width="100%" box-sizing="border-box" testId=`card-${card.ref}`
       if card.earlier != ""
         row gap=6 align-items="center" testId=`earlier-${card.ref}`
           image "symbol:reply" width=14 height=14 color="-exact-secondary-label" aria-hidden=true
@@ -317,15 +321,19 @@ component CardView
               text card.diff font="-exact-footnote" font-variant-numeric="tabular-nums" color="-exact-secondary-label" testId=`card-diff-${card.ref}`
           if card.pending and card.context.length > 0
             column gap=8
-              for p in card.context key=p
-                text p font="-exact-subheadline" color="-exact-secondary-label"
+              if inbox
+                for p in card.context.slice(0, 1) key=p
+                  text p font="-exact-body" color="-exact-secondary-label" line-clamp=3
+              else
+                for p in card.context key=p
+                  text p font="-exact-subheadline" color="-exact-secondary-label"
           if card.pending and card.stale
             text "Assessment needs updating" font="-exact-subheadline" color="-exact-secondary-label"
           else if card.pending and card.reason != ""
             column gap=4 testId=`card-risk-${card.ref}`
               text card.risk font="-exact-subheadline" font-weight=500
               text card.reason font="-exact-subheadline" color="-exact-secondary-label"
-        if card.dismissible
+        if card.dismissible and not inbox
           button press=dismiss appearance="none" aria-label="Dismiss card" width=44 height=44 margin="-10px -10px 0px 0px" display="flex" align-items="center" justify-content="center" flex-shrink=0 testId=`dismiss-${card.ref}`
             image "symbol:close" width=16 height=16 color="-exact-secondary-label"
       if card.waiting
@@ -345,23 +353,23 @@ component CardView
         if closed and card.revised
           text "A newer card replaced this one." font="-exact-footnote" color="-exact-secondary-label"
 
-// One option of a card (DecisionChoiceContent): the label with Recommended, what it does and its risk, on the page's
-// colour with a thin line around it. An option that approves waits for the previews of its card.
+// One option of a card (DecisionChoiceContent): a white row on the card's gray with no line around it, the label with
+// Recommended at the right, what it does and its risk. An option that approves waits for the previews of its card.
 component ChoiceButton
   props
     option: Choice
     disabled: bool
     pick: action
   view
-    button press=pick disabled=disabled appearance="none" display="flex" flex-direction="column" align-items="stretch" gap=5 padding=12 min-height=44 width="100%" box-sizing="border-box" text-align="start" border-radius=12 border-width=1 border-style="solid" border-color=line() background-color=page() opacity=(disabled ? 0.5 : 1) aria-label=(option.recommended ? `${option.label}, Recommended` : option.label) testId=`option-${option.id}`
-      row align-items="baseline" gap=8 flex-wrap="wrap"
-        text option.label font="-exact-body"
+    button press=pick disabled=disabled appearance="none" display="flex" flex-direction="column" align-items="stretch" gap=2 padding="12px 14px" min-height=44 width="100%" box-sizing="border-box" text-align="start" border-radius=14 background-color=page() opacity=(disabled ? 0.5 : 1) aria-label=(option.recommended ? `${option.label}, Recommended` : option.label) testId=`option-${option.id}`
+      row align-items="baseline" gap=8
+        text option.label font="-exact-body" flex=1 min-width=0
         if option.recommended
-          text "Recommended" font="-exact-footnote" color="-exact-secondary-label"
+          text "Recommended" font="-exact-footnote" font-weight=600 flex-shrink=0
       if option.explanation != ""
         text option.explanation font="-exact-subheadline" color="-exact-secondary-label"
       if option.reason != ""
-        column gap=4
+        column gap=4 padding-top=4
           text option.risk font="-exact-subheadline" font-weight=500
           text option.reason font="-exact-subheadline" color="-exact-secondary-label"
 

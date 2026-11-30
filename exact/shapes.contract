@@ -11,14 +11,17 @@ shape DeliveryState
   seq: number
   staged: bool
 
-// Where a message can go: an agent, which the app calls a project.
+// An agent of the person, which the Mac calls a project. `face` is its colour (parts.contract, faceFill).
 shape Project
   id: string
   name: string
   letter: string
   face: number
 
-// One row of the list of chats. `status` is alert, needs_you, working or idle. `lead` is the one fact of the row in
+// One row of Chats: one conversation. `title` is the agent's name for its main conversation, else the topic of the
+// conversation, or the name of a person or a team; `agent` names the agent under the topic of a further conversation,
+// else it is empty. `face` is the colour of the face: the agent's (0 to 7, the main agent 8), 9 for a person or a team.
+// `status` is alert, needs_you, working or idle. `lead` is the one fact of the row in
 // bold before the line (Can't run., Blocked., Needs you., the kind of a team notice, Working.), or empty; `line` is
 // what follows it, or the last message. `step` is the start of the step that a working chat does now, or 0: the row
 // then shows the time since that step started in place of the age of its newest message (ChatRowLayout.step).
@@ -26,6 +29,7 @@ shape ChatRow
   id: string
   kind: string
   title: string
+  agent: string
   letter: string
   face: number
   circle: bool
@@ -38,9 +42,10 @@ shape ChatRow
   step: number
 
 // `live` is true when the chats come from the Mac, and `banner` says why they may be old (a connection that failed).
+// `agents` are the person's agents, the main agent first, and `main` is the main agent.
 shape Home
-  target: Project
-  projects: Project[]
+  agents: Project[]
+  main: Project
   chats: ChatRow[]
   live: bool
   banner: string
@@ -188,6 +193,23 @@ shape Chat
   muted: bool
   queue: Queued[]
   newAgent: bool
+
+// A card of Inbox: the card as a chat shows it, the conversation that holds it and the row there (`row`, empty when
+// the phone does not hold it), the agent that asks, and whether the person kept it for later.
+shape InboxItem
+  ref: string
+  chat: string
+  row: string
+  agent: string
+  letter: string
+  face: number
+  card: Card
+  later: bool
+
+// The cards that wait for the person, in the order of Inbox. `loaded` is false until the first state of the Mac.
+shape Inbox
+  items: InboxItem[]
+  loaded: bool
 
 // The facts of the screen that the app reads: Reduce Motion keeps the coconut that waits still (CoconutLoader).
 shape Viewport

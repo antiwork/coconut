@@ -42,7 +42,7 @@ const LONG_POLL = 45000;
 
 type Home = Result<'loadHome'>;
 type Chat = Result<'loadChat'>;
-type Project = Home['projects'][number];
+type Project = Home['agents'][number];
 type Row = Home['chats'][number];
 type Message = Chat['messages'][number];
 type Card = Message['card'][number];
@@ -62,6 +62,8 @@ type FoundPage = FoundPages['pages'][number];
 type PageList = Result<'loadPages'>;
 type PageFile = Result<'openPage'>;
 type PageAsk = Result<'readPageAsk'>;
+type Inbox = Result<'loadInbox'>;
+type InboxItem = Inbox['items'][number];
 
 // The parts of the fixture that are read here.
 interface FxOption { id: string; label: string; explanation: string; answer?: string; risk?: string | null; risk_level?: string | null }
@@ -111,8 +113,16 @@ const parse = (iso: string): number => {
 const LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
 // AgentChats.untitled: a further chat of an agent that has no title yet.
 const UNTITLED = 'New agent';
-// AgentLetter.colors: the face of a letter is its place in the alphabet, modulo the eight faces.
-const faceOf = (letter: string): number => Math.max(0, LETTERS.indexOf(letter)) % 8;
+// The colour of a face (`face` of the rows and the chat): each agent has one of eight soft colours, stable for its id,
+// and every conversation of the agent shows it. The main agent is 8 (soft black), a person and a team 9 (gray).
+const MAIN_TONE = 8;
+const PERSON_TONE = 9;
+const toneOf = (agentId: string, mainId: string): number => {
+  if (agentId !== '' && agentId === mainId) return MAIN_TONE;
+  let h = 0;
+  for (let i = 0; i < agentId.length; i++) h = (h * 31 + agentId.charCodeAt(i)) >>> 0;
+  return h % 8;
+};
 // AgentLetter.letter: the letter of an avatar (`letter.R`), else the initial of the name.
 const letterOf = (avatar: string, name: string): string => {
   const m = /^letter\.([A-Z])$/.exec(avatar);
@@ -183,8 +193,9 @@ interface ChatState {
   coconut: boolean;
 }
 interface Notice { id: string; type: string; text: string; at: number; author: string; seen: boolean; active: boolean }
-// A card that waits for the person, with the chat that holds it and the time it was made.
-interface Wait { ref: string; chat: string; at: number }
+// A card that waits for the person, with the chat that holds it, the time it was made, and when the person kept it for
+// later (`inbox_deferred_at`, 0 for never): Inbox shows those last.
+interface Wait { ref: string; chat: string; at: number; later: number }
 // A To-do that got blocked, with the chat of its agent.
 interface Stuck { title: string; chat: string; at: number }
 interface State {
@@ -197,9 +208,11 @@ interface State {
   stuck: Stuck[];
   teamId: string;
   counter: number;
+  // The main agent: the bot that the Mac marks `coconut` (coconut_chat.py), or the demo's Coconut.
+  mainId: string;
 }
 
-const message = (id: string, kind: string, mine: boolean, at: number, body: string, extra: Partial<Msg> = {}): Msg => ({
+const message =(id: string, kind: string, mine: boolean, at: number, body: string, extra: Partial<Msg> = {}): Msg => ({
   id, kind, mine, author: '', at, title: '', body, detail: '', failed: false, sender: '', quote: '', quoteAuthor: '', photos: [],
   card: null, from: '', reads: false, ...extra,
 });
@@ -399,6 +412,8 @@ const shortAge = (ms: number): string => {
   return minutes < 60 ? `${minutes}m` : minutes < 48 * 60 ? `${Math.floor(minutes / 60)}h` : `${Math.floor(minutes / (24 * 60))}d`;
 };
 
+// The demo's main agent.
+const DEMO_MAIN = 'demo-coconut';
 // The chat of the fixture that works, and its running task.
 const SUPPORT = '00000000-0000-4000-8000-000000000002';
 const SUPPORT_TASK = '00000000-0000-4000-8000-000000000023';
@@ -423,20 +438,33 @@ const build = (): State => {
       if (artifact) return message(m.id, 'artifact', false, at, artifact.preview, { title: artifact.title });
       return message(m.id, m.kind === 'activity' ? 'activity' : 'text', m.role === 'user', at, m.text, { reads: m.role === 'user' && m.kind === 'text' });
     });
-    if (!bot.chat_of) projects.push({ id: bot.id, name: bot.name, letter, face: faceOf(letter) });
+    const agent = bot.chat_of ?? bot.id;
+    if (!bot.chat_of) projects.push({ id: bot.id, name: bot.name, letter, face: toneOf(bot.id, DEMO_MAIN) });
     const label = bot.chat_of ? said(bot.chat_title) || UNTITLED : bot.name;
     // The New line goes under the newest message that the person read: the fixture counts the unread ones.
     const read = bot.unread_count > 0 ? messages[messages.length - 1 - bot.unread_count] : undefined;
     chats.set(bot.id, {
       id: bot.id, kind: 'agent', project: bot.chat_of ?? bot.id, projectName: bot.name, title: bot.chat_of ? `${bot.name} · ${label}` : bot.name,
-      label, letter, face: faceOf(letter), circle: false, messages, run: null, unread: bot.unread_count, readMark: read?.id ?? '', health: '',
+      label, letter, face: toneOf(agent, DEMO_MAIN), circle: false, messages, run: null, unread: bot.unread_count, readMark: read?.id ?? '', health: '',
       queue: [], holding: false, coconut: false,
     });
     for (const d of fx.decisions) {
-      if (d.bot_id === bot.id && d.status === 'pending') waits.push({ ref: d.id, chat: bot.id, at: rel(d.created_at) });
+      if (d.bot_id === bot.id && d.status === 'pending') waits.push({ ref: d.id, chat: bot.id, at: rel(d.created_at), later: 0 });
     }
   }
   demoExtras(chats, rel, waits);
+  // The demo's main agent, Coconut: the fixture of the Swift app has none.
+  projects.unshift({ id: DEMO_MAIN, name: 'Coconut', letter: 'C', face: MAIN_TONE });
+  chats.set(DEMO_MAIN, {
+    id: DEMO_MAIN, kind: 'agent', project: DEMO_MAIN, projectName: 'Coconut', title: 'Coconut', label: 'Coconut', letter: 'C', face: MAIN_TONE,
+    circle: false, run: null, unread: 0, readMark: '', health: '', queue: [], holding: false, coconut: true,
+    messages: [
+      message('demo-main-1', 'text', true, -20 * HOUR, 'Water the plants tonight', { reads: true }),
+      message('demo-main-2', 'text', false, -20 * HOUR + MINUTE, 'Added to your to-dos for tonight.'),
+      message('demo-main-3', 'text', true, -50 * MINUTE, 'Find out which sellers the Friday refunds touched.', { reads: true }),
+      message('demo-main-4', 'text', false, -49 * MINUTE, 'Passed to Support. It is matching the refunds to their sellers now.'),
+    ],
+  });
 
   // A task that works is the running turn of its agent, with its newest step: the phase, its detail and its start, as
   // AppStore.runningPhase reads them. A task without a step yet starts at its last update and thinks.
@@ -476,7 +504,7 @@ const build = (): State => {
   }));
   chats.set(teamId, {
     id: teamId, kind: 'team', project: '', projectName: team.name, title: team.name, label: team.name, letter: team.name.slice(0, 1).toUpperCase(),
-    face: faceOf(team.name.slice(0, 1).toUpperCase()), circle: true, run: null, unread: 0, readMark: '', health: '', queue: [], holding: false,
+    face: PERSON_TONE, circle: true, run: null, unread: 0, readMark: '', health: '', queue: [], holding: false,
     coconut: false,
     messages: [
       message(`${teamId}-last`, 'text', false, -team.last.minutes_ago * MINUTE, team.last.text, { author: team.last.name }),
@@ -487,11 +515,11 @@ const build = (): State => {
     const letter = direct.name.slice(0, 1).toUpperCase();
     chats.set(`direct-${direct.member}`, {
       id: `direct-${direct.member}`, kind: 'direct', project: '', projectName: direct.name, title: direct.name, label: direct.name, letter,
-      face: faceOf(letter), circle: true, run: null, unread: direct.unread, readMark: '', health: '', queue: [], holding: false, coconut: false,
+      face: PERSON_TONE, circle: true, run: null, unread: direct.unread, readMark: '', health: '', queue: [], holding: false, coconut: false,
       messages: [message(`direct-${direct.member}-1`, 'text', false, -direct.minutes_ago * MINUTE, direct.text, { author: direct.name })],
     });
   }
-  return { zero: null, chats, projects, notices, waits, stuck, teamId, counter: 0 };
+  return { zero: null, chats, projects, notices, waits, stuck, teamId, counter: 0, mainId: DEMO_MAIN };
 };
 
 // What the demo shows besides the fixture, so its chats have the parts that the fixture lacks: a photo, a page of the
@@ -503,7 +531,7 @@ const demoExtras = (chats: Map<string, ChatState>, rel: (iso: string) => number,
     const chat = chats.get(chatId);
     if (!chat) return;
     chat.messages = [...chat.messages, row].sort((a, b) => a.at - b.at);
-    if (row.card?.status === 'pending') waits.push({ ref: row.card.ref, chat: chatId, at: row.at });
+    if (row.card?.status === 'pending') waits.push({ ref: row.card.ref, chat: chatId, at: row.at, later: 0 });
   };
   const card = (ref: string, extra: Partial<CardData>): CardData => ({
     ref, title: '', sources: [], diff: '', context: [], risk: '', reason: '', stale: false, previews: [], draft: null, options: [],
@@ -562,7 +590,7 @@ const ensure = (): State => {
   if (!demoState) demoState = build();
   return demoState;
 };
-const emptyState = (): State => ({ zero: null, chats: new Map(), projects: [], notices: [], waits: [], stuck: [], teamId: '', counter: 0 });
+const emptyState = (): State => ({ zero: null, chats: new Map(), projects: [], notices: [], waits: [], stuck: [], teamId: '', counter: 0, mainId: '' });
 // The epoch to add to the times of a state.
 const zeroOf = (s: State, launch: number): number => s.zero ?? launch;
 // The time of a row made here, `at` milliseconds after the launch, in the times of a state.
@@ -657,7 +685,10 @@ const rowOf = (s: State, chat: ChatState, zero: number): Row => {
     : ['', lastLine(chat)];
   const at = newest(chat);
   return {
-    id: chat.id, kind: chat.kind, title: chat.title, letter: chat.letter, face: chat.face, circle: chat.circle, lead, line, status,
+    // One row is one conversation: an agent's main conversation is titled by the agent, a further one by its topic with
+    // the agent's name under it (`agent`), a person or a team by their name.
+    id: chat.id, kind: chat.kind, title: chat.label, agent: chat.kind === 'agent' && chat.id !== chat.project ? chat.projectName : '',
+    letter: chat.letter, face: chat.face, circle: chat.circle, lead, line, status,
     // A muted chat counts no unread, as in the Swift app (BotChatMute.unread): no badge, and it does not move up.
     active: chat.run !== null, unread: chat.muted === true ? 0 : chat.unread, at: Number.isFinite(at) ? zero + at : zero,
     step: status === 'working' && chat.run ? zero + chat.run.startedAt : 0,
@@ -696,7 +727,10 @@ interface LvTask {
   id: string; bot_id: string; status: string; title: string | null; created_at: string; updated_at: string; phase?: string | null; phase_detail?: string | null;
   phase_started_at?: string | null; queued_messages?: LvQueued[] | null; conversation_bot_id?: string | null; source_bot_id?: string | null; scheduled_at?: string | null;
 }
-interface LvDecision extends RawDecision { bot_id: string; created_at: string; revision: number; options: LvOption[]; task_id?: string | null }
+interface LvDecision extends RawDecision {
+  bot_id: string; created_at: string; revision: number; options: LvOption[]; task_id?: string | null; inbox_deferred_at?: string | null;
+  inbox_swipe_id?: string | null;
+}
 interface LvArtifact { id: string; title: string; preview: string; kind?: string; status?: string; url?: string | null }
 interface Snapshot { server_time: string; cursor: number; model: string | null; bots: LvBot[]; messages: LvMessage[]; tasks: LvTask[]; decisions: LvDecision[]; artifacts: LvArtifact[] }
 // An answer of `GET /v1/updates` (X-Coconut-Updates 4, StateUpdates.swift): the changes after `after` up to `cursor`, or
@@ -946,6 +980,7 @@ const fromSnapshot = (snap: Snapshot): State => {
   for (const [ref, holding] of answers) if (holding.sending && decisions.get(ref)?.status !== 'pending') answers.delete(ref);
   for (const ref of dismissed) if (decisions.get(ref)?.status !== 'pending') dismissed.delete(ref);
   for (const ref of failures.keys()) if (decisions.get(ref)?.status !== 'pending') failures.delete(ref);
+  for (const ref of replied) if (decisions.get(ref)?.status !== 'pending') replied.delete(ref);
   const byBot = new Map<string, LvMessage[]>();
   for (const m of snap.messages) {
     const list = byBot.get(m.bot_id);
@@ -963,11 +998,12 @@ const fromSnapshot = (snap: Snapshot): State => {
     for (const id of dropped) if (!kept.has(id)) dropped.delete(id);
   }
   const holding = holdingChats(snap);
+  const mainId = bots.find((b) => b.coconut === true)?.id ?? '';
   const queues = snap.tasks.filter((t) => (t.queued_messages ?? []).length > 0);
   for (const bot of bots) {
     const project = projectOf.get(bot.profile) ?? bot;
     const letter = letterOf(bot.avatar || project.avatar, project.name);
-    if (bot.project === true && !bot.archived) projects.push({ id: bot.id, name: bot.name, letter, face: faceOf(letter) });
+    if (bot.project === true && !bot.archived) projects.push({ id: bot.id, name: bot.name, letter, face: toneOf(bot.id, mainId) });
     // The messages that wait for the next turn leave the chat for its queue with the rows of their files, and the ones
     // that the person removed go at once (MessageQueue.transcript).
     const queue = heldOf(queues, bot.id);
@@ -989,12 +1025,14 @@ const fromSnapshot = (snap: Snapshot): State => {
     const label = bot.chat_of ? said(bot.chat_title) || UNTITLED : bot.name;
     chats.set(bot.id, {
       id: bot.id, kind: 'agent', project: project.id, projectName: project.name, title: bot.chat_of ? `${bot.name} · ${label}` : bot.name, label,
-      letter, face: faceOf(letter), circle: false, messages, run: null, unread: bot.unread_count, readMark: bot.last_read_message_id ?? '',
+      letter, face: toneOf(project.id, mainId), circle: false, messages, run: null, unread: bot.unread_count, readMark: bot.last_read_message_id ?? '',
       health: '', archived: bot.archived, muted: bot.notifications === false, queue, holding: holds, coconut: bot.coconut === true,
     });
   }
   for (const d of snap.decisions) {
-    if (d.status === 'pending' && !dismissed.has(d.id) && chats.has(d.bot_id)) waits.push({ ref: d.id, chat: d.bot_id, at: rel(d.created_at) });
+    if (d.status === 'pending' && !dismissed.has(d.id) && chats.has(d.bot_id)) {
+      waits.push({ ref: d.id, chat: d.bot_id, at: rel(d.created_at), later: d.inbox_deferred_at ? parse(d.inbox_deferred_at) : 0 });
+    }
   }
   running.clear();
   const stuck: Stuck[] = [];
@@ -1012,7 +1050,7 @@ const fromSnapshot = (snap: Snapshot): State => {
     // The work of an archived chat does not count, as in AttentionRules.stuckWork.
     if (task.status === 'failed' && !chat.archived && -rel(task.updated_at) <= DAY) stuck.push({ title: task.title || 'A task failed', chat: chat.id, at: rel(task.updated_at) });
   }
-  return { zero: server, chats, projects, notices: [], waits, stuck, teamId: '', counter: 0 };
+  return { zero: server, chats, projects, notices: [], waits, stuck, teamId: '', counter: 0, mainId };
 };
 
 // MARK: The pairing
@@ -1600,6 +1638,45 @@ const cardIn = (s: State, ref: string): { chat: ChatState; card: CardData; row: 
     for (const m of chat.messages) if (m.card?.ref === ref) return { chat, card: m.card, row: m.id };
   }
   return null;
+};
+
+// MARK: Inbox
+
+// The last swipe of Inbox, which Undo takes back while the Mac keeps it open: its card, `later` or `dismiss`, the id
+// that the Mac gave it, the revision of the card, and when the card was kept for later before it.
+let lastSwipe: { ref: string; action: string; swipeId: string; revision: number; later: number } | null = null;
+// A card kept for later on this phone goes after every card that the Mac had kept: the Mac's times are from 1970.
+let keptCount = 0;
+const keptAt = (): number => {
+  keptCount += 1;
+  return 1e15 + keptCount;
+};
+// The cards that the person answered in words, which leave Inbox before the Mac's next state shows them answered.
+const replied = new Set<string>();
+
+// The cards that wait, as Inbox shows them: the oldest first, then those kept for later. A card whose message the
+// phone does not hold comes from the Mac's decision. A card that its agent refreshes, or that the person dismissed or
+// answered in words, does not show; a choice that waits for its Undo or goes to the Mac keeps its card.
+const inboxItems = (s: State): InboxItem[] => {
+  const rows: Array<{ item: InboxItem; at: number; later: number }> = [];
+  for (const w of s.waits) {
+    if (dismissed.has(w.ref) || replied.has(w.ref)) continue;
+    const where = cardIn(s, w.ref);
+    const mac = decisions.get(w.ref);
+    const data = where?.card ?? (mac ? cardOf(mac, decisions) : null);
+    if (!data) continue;
+    const card = cardView(data);
+    if (!card.pending && !card.waiting && !card.sending) continue;
+    const chat = where?.chat ?? s.chats.get(w.chat);
+    rows.push({
+      item: {
+        ref: w.ref, chat: chat?.id ?? w.chat, row: where?.row ?? '', agent: chat?.projectName ?? 'Agent', letter: chat?.letter ?? 'A',
+        face: chat?.face ?? 0, card, later: w.later > 0,
+      },
+      at: w.at, later: w.later,
+    });
+  }
+  return rows.sort((a, b) => Number(a.later > 0) - Number(b.later > 0) || (a.later > 0 ? a.later - b.later : a.at - b.at)).map((r) => r.item);
 };
 
 // The files of the Mac that the photos of a chat and the previews of its cards show, the newest first.
@@ -2231,22 +2308,22 @@ const sources: Sources = {
     }
   },
 
-  loadHome: ([zero, chosen, live]): Home => {
+  loadHome: ([live, _version, zero]): Home => {
     useLive = live;
     launchAt = zero;
     const s = ensure();
-    const list = ordered(s);
     const at = zeroOf(s, zero);
     // A state from the cache says so until the Mac answers. A quiet error shows nothing while the next round connects.
     const banner = !live ? '' : lastError !== '' && !quiet ? lastError : liveState && !cached ? '' : `Connecting to ${pairing?.macName ?? 'your Mac'}…`;
+    // The agents of the person, the main agent first: the pencil of Chats starts a conversation with one of them.
+    const agents = ordered(s).sort((a, b) => Number(b.id === s.mainId) - Number(a.id === s.mainId));
     return {
-      target: list.find((p) => p.id === chosen) ?? list[0] ?? none,
-      projects: list,
-      // The chats that need the person first, then those with an unread message, then the newest (the person,
-      // 2026-11-25: "Put unread chats at top"; 2026-11-30: Needs attention moved onto the rows).
+      agents,
+      main: agents.find((p) => p.id === s.mainId) ?? agents[0] ?? none,
+      // The conversations that need the person first, then the newest (the owner, 2026-11-30: Chats).
       chats: Array.from(s.chats.values()).map((c) => rowOf(s, c, at))
         .sort((a, b) => Number(b.status === 'alert' || b.status === 'needs_you') - Number(a.status === 'alert' || a.status === 'needs_you')
-          || Number(b.unread > 0) - Number(a.unread > 0) || b.at - a.at || (a.id < b.id ? -1 : 1)),
+          || b.at - a.at || (a.id < b.id ? -1 : 1)),
       live,
       banner,
     };
@@ -2791,6 +2868,101 @@ const sources: Sources = {
     return { ok: true };
   },
 
+  // Inbox: the cards that wait, one at a time (DecisionInboxView). The oldest first, and the ones that the person kept
+  // for later at the end, in the order they were kept.
+  loadInbox: ([live, _version, zero]): Inbox => {
+    useLive = live;
+    launchAt = zero;
+    return { items: inboxItems(ensure()), loaded: !live || liveState !== undefined };
+  },
+
+  // A swipe on the top card of Inbox (InboxSwipeAction): `later` keeps it for later, at the end of the stack; `dismiss`
+  // closes it without an answer. The Mac keeps either one open for 10 seconds, and Undo (`undoSwipe`) takes it back
+  // with the id of the swipe (`update_inbox` in decision_inbox.py). Both name the revision of the card as it showed.
+  swipeCard: async ([ref, action, seen]) => {
+    const s = ensure();
+    if (answers.has(ref) || (action !== 'later' && action !== 'dismiss')) return { ok: false };
+    failures.delete(ref);
+    const wait = s.waits.find((w) => w.ref === ref);
+    if (!useLive) {
+      const card = cardIn(s, ref)?.card;
+      if (!card || !wait || card.status !== 'pending' || card.revision !== seen) return { ok: false };
+      if (action === 'dismiss') card.status = 'dismissed';
+      else wait.later = keptAt();
+      lastSwipe = { ref, action, swipeId: '', revision: seen, later: 0 };
+      return { ok: true };
+    }
+    const mac = decisions.get(ref);
+    if (!mac) return { ok: false };
+    let saved: LvDecision;
+    try {
+      saved = (await write('POST', `/v1/decisions/${ref}/inbox`, { action, revision: seen })) as LvDecision;
+    } catch (error) {
+      failures.set(ref, failed(error));
+      return { ok: false };
+    }
+    Object.assign(mac, saved);
+    lastSwipe = { ref, action, swipeId: saved.inbox_swipe_id ?? '', revision: saved.revision ?? seen, later: wait?.later ?? 0 };
+    if (action === 'dismiss') dismissed.add(ref);
+    else if (wait) wait.later = keptAt();
+    return { ok: true };
+  },
+
+  undoSwipe: async ([ref]) => {
+    const swipe = lastSwipe;
+    if (!swipe || swipe.ref !== ref) return { ok: false };
+    lastSwipe = null;
+    const s = ensure();
+    const wait = s.waits.find((w) => w.ref === ref);
+    if (!useLive) {
+      const card = cardIn(s, ref)?.card;
+      if (card && swipe.action === 'dismiss') card.status = 'pending';
+      if (wait) wait.later = 0;
+      return { ok: true };
+    }
+    try {
+      const saved = (await write('POST', `/v1/decisions/${ref}/inbox`, { action: 'restore', revision: swipe.revision, swipe_id: swipe.swipeId })) as LvDecision;
+      const mac = decisions.get(ref);
+      if (mac) Object.assign(mac, saved);
+    } catch (error) {
+      failures.set(ref, failed(error));
+      return { ok: false };
+    }
+    dismissed.delete(ref);
+    if (wait) wait.later = 0;
+    return { ok: true };
+  },
+
+  // Reply… of an Inbox card (DecisionReplyComposer): the person answers in words, as `replyToDecision` of the Swift app
+  // does (the answer `reply` with the words as `correction`), and the card leaves Inbox. The demo puts the words in the
+  // chat under a quote of the card.
+  replyCard: async ([ref, words, seen]) => {
+    const text = words.trim();
+    if (text === '') return { ok: false, error: '' };
+    const s = ensure();
+    if (answers.has(ref)) return { ok: false, error: '' };
+    failures.delete(ref);
+    if (!useLive) {
+      const found = cardIn(s, ref);
+      if (!found || found.card.status !== 'pending' || found.card.revision !== seen) return { ok: false, error: 'This decision changed. Review it before answering.' };
+      found.card.status = 'replied';
+      s.counter += 1;
+      const at = newest(found.chat);
+      found.chat.messages = [...found.chat.messages, message(`${found.chat.id}-r${s.counter}`, 'text', true, Number.isFinite(at) ? at + SECOND : 0, text, {
+        quote: found.card.title, quoteAuthor: found.chat.projectName, reads: true,
+      })];
+      return { ok: true, error: '' };
+    }
+    try {
+      await write('POST', `/v1/decisions/${ref}/answer`, { choice: 'reply', revision: seen, correction: text });
+    } catch (error) {
+      failures.set(ref, failed(error));
+      return { ok: false, error: failed(error) };
+    }
+    replied.add(ref);
+    return { ok: true, error: '' };
+  },
+
   // Save of Edit draft (MessageDraftEditor, AppStore.editDraft): the Mac keeps the new message of a card that waits,
   // with a new revision and draft hash, which Send then names (`answerCard`). Save names the revision of the card when
   // the sheet opened (`opened`), not the one of the newest state, so the Mac refuses a card that the agent changed
@@ -2843,20 +3015,6 @@ const sources: Sources = {
     const catalog = catalogNow();
     if (!catalog || !(entryOf(catalog, catalog.default)?.reasoning_efforts ?? []).includes(effort)) return { ok: false };
     return choose(catalog, chatId, { model: catalog.default.model, provider: catalog.default.provider, reasoning_effort: effort });
-  },
-
-  // AgentLetter.free: a new project takes the initial of its name when no agent holds it, else the first free letter.
-  // The Mac's projects are fixed, so only the demo makes one.
-  createProject: ([name]) => {
-    const s = ensure();
-    if (useLive) return { id: '' };
-    const held = new Set(s.projects.map((p) => p.letter));
-    const initial = name.trim().slice(0, 1).toUpperCase();
-    const letter = LETTERS.includes(initial) && !held.has(initial) ? initial : (LETTERS.split('').find((l) => !held.has(l)) ?? 'A');
-    s.counter += 1;
-    const id = `project-${s.counter}`;
-    s.projects.push({ id, name: name.trim(), letter, face: faceOf(letter) });
-    return { id };
   },
 };
 // MARK: The overlay
