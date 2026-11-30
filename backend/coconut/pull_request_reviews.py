@@ -182,7 +182,7 @@ class PullRequestReviews:
                 and previous['bot_id'] in (message.get('exchange_recipient_bot_ids') or [])
                 and work.get('source_bot_id') == work.get('conversation_bot_id') == previous['bot_id']
                 and work['status'] == 'completed'
-                and work['created_at'] < previous['decided_at'] < message['created_at']
+                and self._wait_started_before(work, previous['decided_at']) and previous['decided_at'] < message['created_at']
                 and any(a['kind'] == 'pr' and a['url'].lower() == url.lower() and a.get('head_sha') == head
                         and work['id'] in (a.get('task_id'), a.get('_review_task_id')) for a in self._all('artifacts'))):
             raise ServiceError(400, 'fulfilled_wait must name the result that the waited work delivered to this agent '
@@ -194,6 +194,17 @@ class PullRequestReviews:
                 raise ServiceError(400, f"Decision {other['id']} already follows this wait. Reuse it and its owner.")
         return dict(previous_decision_id=previous['id'], option_id=option['id'], result_message_id=message['id'],
                     work_task_id=work['id'])
+
+    def _wait_started_before(self, work, decided_at):
+        """Whether the waited work began before the answer. A continuation of that work counts: a task of the same exchange
+        and bot, that the card's agent requested, may start after the answer when the first task already ended."""
+        if work['created_at'] < decided_at:
+            return True
+        exchange = work.get('exchange_id')
+        return bool(exchange) and any(
+            other['id'] != work['id'] and other.get('exchange_id') == exchange and other.get('bot_id') == work['bot_id']
+            and other.get('source_bot_id') == work.get('source_bot_id') and other['created_at'] < decided_at
+            for other in self._all('tasks'))
 
     def _resolve_merged_pr_decisions(self):
         with self.transaction():
