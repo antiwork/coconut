@@ -272,9 +272,9 @@ component AboutLine
     drop: action
     test: string
   view
-    row align-items="center" gap=4 padding="2px 0px 0px 16px" min-height=32 flex-shrink=0 min-width=0 testId=test
+    row align-items="center" gap=4 padding="2px 0px 0px 16px" min-height=28 flex-shrink=0 min-width=0 testId=test
       text `About: ${title}` font="-exact-footnote" color="-exact-secondary-label" line-clamp=1 flex=1 min-width=0
-      button press=drop appearance="none" aria-label="Send without it" width=44 height=44 margin="-6px 0px" display="flex" align-items="center" justify-content="center" flex-shrink=0 testId=`${test}-drop`
+      button press=drop appearance="none" aria-label="Send without it" width=44 height=44 margin="-8px 0px" display="flex" align-items="center" justify-content="center" flex-shrink=0 testId=`${test}-drop`
         image "symbol:close" width=10 height=10 color="-exact-secondary-label"
 
 // A hand-off of the main agent (Coconut.dc.html): a link row with a thin line around it to the conversation that took

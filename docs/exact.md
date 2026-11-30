@@ -156,13 +156,14 @@ The reactions of a team chat (`TeamReactions`, one per person with a count) wait
 the demo's here. Photos and cards are described below
 (Photos and cards). The composer has the shape of Messages in iOS 26: a glass circle with the plus, 12 points to the
 left of the field, 28 points from the edges of the screen. Every text field of the app has one look (`InputBox`,
-`InputText`, `InputSend`), the system search field's: the regular Liquid Glass with no tint and no edge, which turns
-light or dark with what is under it, 48 points high at one line (the search field measures 47.5), round at 24, the
-words 16 points in at the body size, and the search field's placeholder gray. Send shows only with words, as in Messages:
+`InputText`, `InputSend`), the composer of Messages in iOS 26: the regular Liquid Glass with no tint and no edge,
+which turns light or dark with what is under it, 40 points high at one line, round at 20 at any height, the words 16
+points in at the body size, and the search field's placeholder gray. The plus is a 40-point glass circle in a 44-point
+tap area, and the field ends 28 points above the bottom of the screen, as Messages' does. Send shows only with words, as in Messages:
 the system's prominent glass button in the accent (soft black in light, near white in dark), and Stop, while the agent
 works and the field is empty, is the same button. Over the bright blue of the demo chart the placeholder has 2.5:1 in
 light mode until the glass turns dark (then 4.0:1), and 4.5:1 in dark; typed words keep 6.5:1 or more (metrics.md).
-The plus is 48 points too. The field's bottom sits 16 points above the keyboard and 9 above the home indicator, as in Messages
+ The field's bottom sits 16 points above the keyboard and 9 above the home indicator, as in Messages
 (measured on 2026-11-30: the field ends at 523 points and the keyboard starts at 539.5 in both apps). Send, and Stop while the agent works (`sendControls`), sit inside the field at its right edge. The plus
 opens Attach file, Photo library, Model and Effort. Model lists the models of the Mac by name and Effort the efforts of
 the model in plain words (Off, Low, Medium, High, Extra high), each with a check on the one in use; a choice changes the
