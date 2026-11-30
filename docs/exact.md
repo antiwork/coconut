@@ -15,8 +15,8 @@ TestFlight and Sparkle. The Python service in `backend/` is unchanged.
 
 | File | What |
 |---|---|
-| `app.contract` | The root: Home and its search, a chat, the New project sheet, the composer, the queue and the menus |
-| `parts.contract` | Parts that only draw: face, unread badge, chat row, Needs attention row, the rows of a search (the title of a group, a card, a message and its words), the rows of a chat (bubble, quote, sender, day, New line, time, photo tile, file, Library page, background process, notice), the card with its options, draft, Undo and receipt, the working line, and a row of the queue |
+| `app.contract` | The root: Home and its search, a chat, a page of the Library, the New project sheet, the composer, the queue and the menus |
+| `parts.contract` | Parts that only draw: face, unread badge, chat row, Needs attention row, the rows of a search (the title of a group, a card, a page, a message and its words), the rows of a chat (bubble, quote, sender, day, New line, time, photo tile, file, Library page, background process, notice), the card with its options, draft, Undo and receipt, the working line, and a row of the queue |
 | `loader.contract` | The coconut that waits (`CoconutLoader.swift`): three dots that break from the mark into a juggle, a throw that goes wide after 20 seconds and every 30 after, and the still mark that pulses under Reduce Motion |
 | `shapes.contract` | The records `app.ts` answers |
 | `app.ts` | The data module: the pairing, the connection to the Mac, the Mac's state and its cache, the search, the queue, attachments, and the fixture for the demo |
@@ -77,6 +77,18 @@ chip under the text: the Swift app removed its chips (e6c152f).
 A message or a card of a search opens its chat at its row (`ConversationRoute` with a `messageId`,
 `decisionChatRoute`): once the chat holds the row, the transcript brings it to the middle of the screen and follows its
 end again only when the person scrolls there. A message that the phone does not hold opens the chat at its end.
+
+Pages. A page of the Library opens full screen (`DocumentPage`) from its card in a chat or from Pages in the search:
+the title and Back are native, and the page is an `iframe` with `sandbox="allow-scripts"`. Pages in the search are the
+pages whose titles have the words, at most 8, in the order of the Library (pinned, then the newest), with the agent,
+the age and the summary; the phone reads `GET /v1/documents` each time the search opens. The Mac's
+`GET /v1/documents/<id>/page` gives the page as one HTML file of `page_index.py` (the kit and the photos inside, no
+network), for pages in files or in the database. The phone keeps it as `app:/tmp/upload/pages/<id>-<version>.html`,
+one file for each page, and at most 20. A Mac without that route answers 404, and the page says to update Coconut on
+the Mac. A link in a page opens nothing: the sandbox has no popups, so its bar shows the address as text. The demo has
+three pages from `BotDocument.previews`, baked by `page_index.py` into `assets/demo/pages` (the page with Mermaid
+is left out: it adds 2.6 MB). An `iframe` links Exact's web views into a production binary, so a binary built before
+this change does not take it as an update.
 
 Queue. A message sent while the agent works waits for the next turn, and the queue shows over the message box
 (`MessageQueue`): "2 queued · next turn", then a row for each message, oldest first, with its place, the first line of
@@ -540,7 +552,7 @@ a `push --watch` update.
   projects and ends with New project, as asked; the app has no tabs or team chats yet, so it has no Brainstorm of
   Product either (`Brainstorm.swift`, a talk by voice that fills the box of Product). A message from Home always starts
   a new chat with the project.
-- The search of the Swift app also finds to-dos and the pages of the Library, which this app does not have yet, and it
+- The search of the Swift app also finds to-dos, which this app does not have yet, and it
   loads the older messages of a chat until it holds the message of a hit (`loadOlderMessages`), where this app opens
   the chat at its end; nor does this app have the button to the newest messages after such a jump
   (`conversation-latest`). Its ⌘K on the Mac is not ported.
@@ -552,7 +564,7 @@ a `push --watch` update.
   the schedule of a message, a pasted image in the message box or a composer (`AttachmentPaste`: Paste in the menu of
   the field on an iPhone, Command-V on a Mac), the fifth rule of Needs attention (stale data, which a preview has none of). Of the chat:
   a reply to a card in words (`DecisionReplyComposer`, which the Swift app has in its Inbox), the links of a
-  card's sources and its GitHub embeds, View revised proposal, opening a page of the Library, the zoom, swipe and
+  card's sources and its GitHub embeds, View revised proposal, the zoom, swipe and
   share of the photo viewer, and the hold of a message or a photo (copy, reply, reactions). Of the queue (`MessageQueue`):
   Up Arrow in an empty box, which edits the last queued message, the buttons that show on hover on the Mac, drag to
   reorder, the notice when the Mac refuses a change, and a blank chat taken again by Send to a new agent. Also the nested Chats tab of
@@ -607,7 +619,7 @@ switch needs it. The Exact Build sign-in of the shared Mac expires on December 1
 | 1 Live data | `APIClient`, `AppStore` (4,102), `Models`, `TunnelConnection`, `Onboarding`, pairing | Done: the pairing, the tunnel, the state and its updates, the model and effort (`/model`, `/effort`), attachments and the SQLite cache for a launch without the Mac are in `app.ts`, `tunnel.ts` and `crypto.ts` (see Live data). Attachments and the cache need the binary of their grants |
 | 2 Conversation | `ConversationView` (1,642), `Cards`, `MessagePhotos`, `MessageQueue`, `BotMentions`, `ModelSettingsView`, `LiveView`, `OmniSearch`, previews | Rows and cards done: days, the New line, senders and quotes, photos with their viewer, cards with sources, risk, previews, drafts, Undo and receipts, background processes and Library pages (see Photos and cards), the coconut that waits in photos and the working line, the editor of a draft card, the search of chats, cards and messages (see Search), and the queue (see Queue). Left: the editing, the holding and the rest of the search and the queue in Not ported, `BotMentions`, `LiveView` |
 | 3 Team | `TeamChat` (2,093), `TeamChatView` (1,710), `TeamViews`, `Team`, `PeopleView` | A second family of chats and a notice board, over the same list |
-| 4 Business and library | `BusinessDashboard` and the other Business files, `Library`, `DocumentPage`, `UsageViews`, `DecisionInboxView`, `AgentProject`, `Bento`, `ChatDeckView`, `SupportDeck` (the rows of Support's open conversations and their deck) | Routes and tabs (`select(nav, name)`); Markdown for documents; charts as `svg` |
+| 4 Business and library | `BusinessDashboard` and the other Business files, `Library`, `DocumentPage`, `UsageViews`, `DecisionInboxView`, `AgentProject`, `Bento`, `ChatDeckView`, `SupportDeck` (the rows of Support's open conversations and their deck) | Routes and tabs (`select(nav, name)`); Markdown for documents; charts as `svg`. Since 2026-11-30 a page of the Library already renders through the page kit in a web view (see Pages), so Markdown for documents may not be needed |
 | 5 Mac | `CoconutMac` (1,599: the window, the sidebar, ⌘K, the inbox), `CoconutApp` (992: the menu bar, Sparkle), `CoconutKit` (2,166: login items, the install, pairing, the service), `CoconutTool` (428), and `ios/Coconut` as the Mac compiles it | `host.macos` in `app.json`; a layout for a wide window with the sidebar of the Swift app; the native parts below. Exact Build builds iOS only, so the Mac app builds on CI |
 | 6 Release | Bundle ids, signing, TestFlight, Sparkle | Name the app `com.gumroad.coconut` so it replaces the Swift app; sign the IPA on CI as `testflight.yml` does (Exact has an EAS and a CI recipe); keys and a channel for updates. The Mac app keeps `com.gumroad.coconut.mac` and ships as `mac-release.yml` ships the Swift one |
 

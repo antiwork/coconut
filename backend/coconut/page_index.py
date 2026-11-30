@@ -9,7 +9,7 @@ A browser has no web view delegate, so the page runs in a frame with `sandbox="a
 cannot navigate the tab, open a window, submit a form or read the file system. The content security policy of the outer
 file and of the page allows only inline scripts and styles and `data:` images, and `frame-src 'none'` keeps the frame
 from loading another address. The frame sends its height, so the page scrolls as one document, and a link that the
-person taps, which the outer file shows as a link to open.
+person taps, which the outer file shows as a link to open, or as text in the frame of an app.
 
 index.html is derived output. Coconut never reads it as content, and it is not a version. page_files writes it at each
 save and adoption, and at a read when it is missing or older than the kit. It goes with the page.
@@ -96,8 +96,11 @@ OUTER = r'''(function () {
       scrollTo({ top: frame.getBoundingClientRect().top + scrollY + place, behavior: "smooth" });
     }
     if (typeof link === "string" && /^https?:\/\//i.test(link)) {
-      open.href = link;
-      open.textContent = "Open " + link;
+      // The web view of an app (the Exact app) runs this file in a sandbox that opens no link: there the bar shows the
+      // address only (`app` of page_index.page).
+      const opens = !document.documentElement.hasAttribute("data-app");
+      if (opens) open.href = link;
+      open.textContent = (opens ? "Open " : "") + link;
       bar.hidden = false;
     }
   });
@@ -162,9 +165,10 @@ def _body(markdown: str) -> str:
     return '\n'.join(rest)
 
 
-def page(fields: dict, content: str, photo=None) -> str:
+def page(fields: dict, content: str, photo=None, app: bool = False) -> str:
     """The text of index.html for a page: its fields (title, format, updated_at) and its content. `photo(id)` gives the
-    bytes of a `coconut-file://` photo or None."""
+    bytes of a `coconut-file://` photo or None. `app` is the file for the web view of an app, whose link bar shows the
+    address as text."""
     markdown = fields['format'] == 'markdown'
     content = _photos(content, photo)
     lower = content.lower()
@@ -191,7 +195,7 @@ def page(fields: dict, content: str, photo=None) -> str:
              f'{"".join(script(_kit(name)) for name in end)}{script(FRAME)}</body></html>')
     # The libraries have far fewer ' than ", so the attribute takes ' and the file is about 10% smaller.
     framed = inner.replace('&', '&amp;').replace("'", '&#39;')
-    return (f'<!doctype html>\n<html><head><meta charset="utf-8">\n'
+    return (f'<!doctype html>\n<html{" data-app" if app else ""}><head><meta charset="utf-8">\n'
             f'<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">\n'
             f'<meta http-equiv="Content-Security-Policy" content="{POLICY}">\n'
             f'<meta name="referrer" content="no-referrer">\n<title>{title}</title>\n<style>{STYLE}</style>\n'

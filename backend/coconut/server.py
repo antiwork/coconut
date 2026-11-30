@@ -149,7 +149,9 @@ class Handler(BaseHTTPRequestHandler):
         self._handle('DELETE')
 
     def _json(self, status, value, close=False):
-        content = json.dumps(value, separators=(',', ':')).encode()
+        self._send(status, json.dumps(value, separators=(',', ':')).encode(), 'application/json; charset=utf-8', close)
+
+    def _send(self, status, content, content_type, close=False):
         # A state response from the Mac mini data is about 3 MB and compresses about 5 times. URLSession asks for gzip.
         compressed = len(content) > 1024 and accepts_gzip(self.headers.get('Accept-Encoding', ''))
         if compressed:
@@ -159,7 +161,7 @@ class Handler(BaseHTTPRequestHandler):
         if close:
             # send_header also marks this connection to close after the response.
             self.send_header('Connection', 'close')
-        self.send_header('Content-Type', 'application/json; charset=utf-8')
+        self.send_header('Content-Type', content_type)
         if compressed:
             self.send_header('Content-Encoding', 'gzip')
         self.send_header('Vary', 'Accept-Encoding')
@@ -437,6 +439,9 @@ class Handler(BaseHTTPRequestHandler):
                     self._json(200, service.documents())
                 elif url.path.startswith('/v1/documents/') and url.path.count('/') == 3:
                     self._json(200, service.document(url.path.rsplit('/', 1)[1]))
+                elif url.path.startswith('/v1/documents/') and url.path.endswith('/page') and url.path.count('/') == 4:
+                    # The page as one HTML file for the web view of the Exact app (page_index.py).
+                    self._send(200, service.document_page(url.path.split('/')[3]).encode(), 'text/html; charset=utf-8')
                 elif url.path.startswith('/v1/tasks/') and '/activity' in url.path:
                     # The live activity of a turn (turn_activity.py): its feed, one image of it, or the start of a
                     # file that the turn touched.

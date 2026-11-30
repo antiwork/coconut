@@ -58,6 +58,9 @@ type FoundCard = Found['cards'][number];
 type FoundMessage = Found['messages'][number];
 type Span = FoundMessage['runs'][number];
 type MacFound = Result<'searchMac'>;
+type FoundPages = Result<'searchPages'>;
+type FoundPage = FoundPages['pages'][number];
+type PageFile = Result<'openPage'>;
 
 // The parts of the fixture that are read here.
 interface FxOption { id: string; label: string; explanation: string; answer?: string; risk?: string | null; risk_level?: string | null }
@@ -490,8 +493,8 @@ const build = (): State => {
   return { zero: null, chats, projects, notices, waits, stuck, teamId, counter: 0 };
 };
 
-// What the demo shows besides the fixture, so its chats have the parts that the fixture lacks: a photo and a draft card
-// in Payouts, and a background process that finished and a card with a source, a risk, a recommended option and a
+// What the demo shows besides the fixture, so its chats have the parts that the fixture lacks: a photo, a page of the
+// Library and a draft card in Payouts, and a background process that finished and a card with a source, a risk, a recommended option and a
 // preview in a chat of Releases. The pictures are in the app's assets (assets/demo), charts of the numbers that the
 // fixture's messages give.
 const demoExtras = (chats: Map<string, ChatState>, rel: (iso: string) => number, waits: Wait[]): void => {
@@ -510,6 +513,9 @@ const demoExtras = (chats: Map<string, ChatState>, rel: (iso: string) => number,
   add(payouts, message('demo-photo-payouts', 'photos', false, rel('2026-09-08T11:21:00Z'), '', {
     photos: [{ key: 'url:assets/demo/failed-payouts.png', file: '', url: 'assets/demo/failed-payouts.png', caption: 'Failed payouts by reason', width: 1260, height: 810 }],
     from: `assistant:${payouts}`,
+  }));
+  add(payouts, message('demo-page-payouts', 'document', false, rel('2026-09-08T11:23:00Z'), '', {
+    title: 'Revenue by category', detail: 'preview-revenue', from: `assistant:${payouts}`,
   }));
   add(payouts, message('demo-card-payouts', 'decision', false, rel('2026-09-08T11:26:00Z'), '', {
     card: card('demo-draft-payouts', {
@@ -930,7 +936,7 @@ const rowOfMessage = (m: LvMessage, at: number, artifacts: Map<string, LvArtifac
   if (photo) return message(m.id, 'photos', false, at, '', { ...base, photos: [photoRef(photo.address, photo.caption)] });
   if (m.kind === 'decision' && card) return message(m.id, 'decision', false, at, '', { ...base, card: cardOf(card, decisions) });
   if (artifact) return message(m.id, 'artifact', mine, at, artifact.preview, { ...base, title: artifact.title });
-  if (m.kind === 'document') return message(m.id, 'document', false, at, '', { ...base, title: m.text.trim() || 'Library page' });
+  if (m.kind === 'document') return message(m.id, 'document', false, at, '', { ...base, title: m.text.trim() || 'Library page', detail: m.document_id ?? '' });
   const notice = m.role === 'assistant' ? m.process_notice : null;
   if (notice) {
     // ProcessNoticeRow: "Finished in coconut" or "Failed · exit 2", with the run time. A failure shows the last lines
@@ -1069,6 +1075,8 @@ const forget = (store: Store, storage: Storage): void => {
   macModels.clear();
   outgoing.clear();
   unsent.clear();
+  pageList = [];
+  pageListOpens = -1;
   pairs += 1;
   try {
     store.forget(SAVED);
@@ -1941,6 +1949,51 @@ const rowsOf = (s: State, hits: Hit[], words: string[]): FoundMessage[] => hits.
 // Each search of the Mac: one that a newer search follows within 200 ms asks nothing.
 let searchSeq = 0;
 
+// MARK: The pages of the Library
+
+// A page of the Library list (GET /v1/documents, BotDocument), without its content.
+interface LvDocument { id: string; bot_id: string; title: string; summary?: string | null; version: number; updated_at: string; team?: { name?: string } | null }
+// The pages of the demo (BotDocument.previews), which page_index.py wrote into assets/demo/pages from Library.swift.
+const DEMO_PAGES: LvDocument[] = [
+  { id: 'preview-revenue', bot_id: '00000000-0000-4000-8000-000000000003', title: 'Revenue by category', summary: '$95,000 this month, up 6%', version: 14, updated_at: '2026-09-08T11:00:00Z' },
+  { id: 'preview-checklist', bot_id: '00000000-0000-4000-8000-000000000001', title: 'Launch checklist', summary: '2 of 4 done', version: 3, updated_at: '2026-09-08T09:00:00Z' },
+  { id: 'preview-summary', bot_id: '00000000-0000-4000-8000-000000000002', title: 'Weekly summary', summary: null, version: 3, updated_at: '2026-09-07T06:00:00Z' },
+];
+// The HTML files of the pages that the phone opened, one for each version (`<id>-<version>.html`). Past PAGE_FILES the
+// folder keeps only the page that opens.
+const PAGES = `${UPLOADS}/pages`;
+const PAGE_FILES = 20;
+// The Library list of the Mac, read again each time the search opens (`opens`) and for each page that opens. Each key
+// of a search waits for the read of its opening, which a later key does not start again.
+let pageList: LvDocument[] = [];
+let pageListOpens = -1;
+let pageListRead: Promise<unknown> = Promise.resolve();
+
+const readPageList = async (): Promise<LvDocument[]> => {
+  const reply = await (tunnel as Tunnel).request('GET', '/v1/documents', headers('GET', { 'Accept-Encoding': 'gzip' }));
+  if (reply.status !== 200) throw new Error(failureOf(reply));
+  pageList = ((await jsonOf(reply)) as { documents?: LvDocument[] }).documents ?? [];
+  return pageList;
+};
+
+// The page of a search: the agent that keeps it (a chat of the phone, or the team of a page of another Mac).
+const foundPage = (s: State, d: LvDocument, at: number): FoundPage => ({
+  id: d.id, title: d.title, summary: d.summary ?? '', at, owner: s.chats.get(d.bot_id)?.projectName ?? d.team?.name ?? '',
+});
+
+// A page that did not open, and why. `old` is a Mac whose service has no route for pages.
+const pageFailed = (id: string, title: string, error: string, old = false): PageFile => ({ id, title, path: '', error, old });
+
+// The folder of pages holds the newest version of each page, and at most PAGE_FILES files.
+const tidyPages = async (storage: Storage, id: string, keep: string): Promise<void> => {
+  const names = await storage.fs.readdir(PAGES).catch((): string[] => []);
+  const many = names.length > PAGE_FILES;
+  for (const name of names) {
+    const path = `${PAGES}/${name}`;
+    if (path !== keep && (many || name.startsWith(`${id}-`))) await storage.fs.rm(path).catch(() => undefined);
+  }
+};
+
 const sources: Sources = {
   loadSaved: (_args, store) => {
     const saved = loadPairing(store);
@@ -2214,6 +2267,63 @@ const sources: Sources = {
     const s = ensure();
     const at = zeroOf(s, zero);
     return { q: query, messages: rowsOf(s, merged(s, await localHits(s, at, words), remote), words) };
+  },
+
+  // The pages of the Library whose titles have the words (OmniSearch.pages), at most 8, in the order of the Library:
+  // pinned first, then the newest. A paired phone reads the list of the Mac again each time the search opens.
+  searchPages: async ([query, live, opens, zero]): Promise<FoundPages> => {
+    useLive = live;
+    const words = wordsOf(query);
+    if (words.length === 0) return { q: query, pages: [] };
+    let list = DEMO_PAGES;
+    if (live) {
+      if (opens !== pageListOpens && connected()) {
+        pageListOpens = opens;
+        // A read that fails is tried again at the next key.
+        pageListRead = readPageList().catch(() => { pageListOpens = -1; });
+      }
+      await pageListRead;
+      list = pageList;
+    }
+    const s = ensure();
+    // The demo's times are those of the fixture, moved to the launch as its chats are.
+    const shift = live ? 0 : zero - parse(fx.server_time);
+    const pages = list.filter((d) => rankOf(d.title, words) !== null).slice(0, 8).map((d) => foundPage(s, d, parse(d.updated_at) + shift));
+    return { q: query, pages };
+  },
+
+  // A page as one HTML file (DocumentPage): the demo's from the app's assets, the Mac's from GET /v1/documents/<id>/page
+  // into the phone's scratch folder, once for each version. A Mac without that route is older than this app.
+  openPage: async ([id, live, _round], _store, storage): Promise<PageFile> => {
+    useLive = live;
+    if (!live) {
+      const page = DEMO_PAGES.find((d) => d.id === id);
+      return page ? { id, title: page.title, path: `assets/demo/pages/${id}.html`, error: '', old: false } : pageFailed(id, '', 'This page is not in the demo.');
+    }
+    if (!connected()) return pageFailed(id, '', lastError || 'Your Mac is not connected.');
+    let title = '';
+    try {
+      const page = (await readPageList()).find((d) => d.id === id);
+      if (!page) return pageFailed(id, '', 'This page is no longer in the Library.');
+      title = page.title;
+      const path = `${PAGES}/${id}-${page.version}.html`;
+      const kept = await storage.fs.stat(path).then(() => true, () => false);
+      if (!kept) {
+        const reply = await (tunnel as Tunnel).request('GET', `/v1/documents/${encodeURIComponent(id)}/page`, headers('GET', { 'Accept-Encoding': 'gzip' }));
+        if (reply.status !== 200) {
+          const why = failureOf(reply);
+          return pageFailed(id, title, why, reply.status === 404 && why === 'This route was not found.');
+        }
+        const gzipped = Object.entries(reply.headers).some(([name, value]) => name.toLowerCase() === 'content-encoding' && value.toLowerCase() === 'gzip');
+        await makeFolder(storage, UPLOADS);
+        await makeFolder(storage, PAGES);
+        await storage.fs.atomicWriteFile(path, gzipped ? await gunzip(reply.body) : reply.body);
+        await tidyPages(storage, id, path);
+      }
+      return { id, title, path, error: '', old: false };
+    } catch (error) {
+      return pageFailed(id, title, (error as Error).message || 'The page did not open.');
+    }
   },
 
   loadChat: ([zero, id, live, _version, offset, opened, _media]): Chat => {

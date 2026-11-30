@@ -1,18 +1,20 @@
 // Coconut on Exact. Home: the search field, Needs attention, one flat list of chats (the unread ones first, then the
 // newest), and a message box that is always open, with a project picker that names the project the message goes to. In
-// place of the list, a search shows the chats, the cards that wait and the messages that have its words, and the box
-// leaves while it is open. A chat: its messages with Markdown under the day they came, the New line, photos and their
-// viewer, cards with their previews, drafts and options, the working line, and the composer. Paired with a Mac, app.ts
-// answers it from the Mac's Coconut through the relay, and a round is one connection: `prepare` gets a socket ticket,
-// `sock` is the socket, `deliver` lets the answers that wait for it go on, and `live` is the handshake and the sync.
+// place of the list, a search shows the chats, the cards that wait, the pages of the Library and the messages that have
+// its words, and the box leaves while it is open. A page of the Library opens full screen in a web view. A chat: its
+// messages with Markdown under the day they came, the New line, photos and their viewer, cards with their previews,
+// drafts and options, the working line, and the composer. Paired with a Mac, app.ts answers it from the Mac's Coconut
+// through the relay, and a round is one connection: `prepare` gets a socket ticket, `sock` is the socket, `deliver`
+// lets the answers that wait for it go on, and `live` is the handshake and the sync.
 // Before a pairing the app shows a pairing code; "Look around with demo data" answers from the preview fixture of the
 // Swift app (ios/Coconut/Fixtures). app.forma has the palette of Theme.swift. The rows write its values out, because
 // the SDK snapshot that Exact Build compiles with (2026-11-14) refuses a token name as a colour; name the tokens again
 // once its catalog is newer.
 // Colours, fonts, sizes and the safe area are the platform's unless a row says otherwise.
-use Ack, Chat, DeliveryState, Draft, Edited, Found, Home, Live, MacFound, Made, Media, PairCode, PairState, Photo, Saved, Sock, Suggestion, Time, Viewport from "./shapes.contract"
-use ArtifactCard, AttentionRow, Bubble, CardView, ChatRowView, ChoiceButton, DayPill, DocumentCard, DraftBox, DraftButton, DraftEdit, Face, NewLine, NoticeCard, PhotoTile, ProcessRow, RowTime, SearchCardRow, SearchHeader, SearchMessageRow, SenderLine, QueueRow, WorkingLine from "./parts.contract"
+use Ack, Chat, DeliveryState, Draft, Edited, Found, FoundPages, Home, Live, MacFound, Made, Media, PageFile, PairCode, PairState, Photo, Saved, Sock, Suggestion, Time, Viewport from "./shapes.contract"
+use ArtifactCard, AttentionRow, Bubble, CardView, ChatRowView, ChoiceButton, DayPill, DocumentCard, DraftBox, DraftButton, DraftEdit, Face, NewLine, NoticeCard, PhotoTile, ProcessRow, RowTime, SearchCardRow, SearchHeader, SearchMessageRow, SearchPageRow, SenderLine, QueueRow, WorkingLine from "./parts.contract"
 use EmptyState from "exact:content"
+use CoconutLoader from "./loader.contract"
 
 routes nav
   home "/"
@@ -20,6 +22,7 @@ routes nav
     new "/new"
     draft "/draft"
     photo "/photo"
+    page "/page/:id"
 
 component Coconut
   // The project the box of Home sends to. Empty is the project of the newest chat; app.ts names it in `home.target`.
@@ -70,6 +73,11 @@ component Coconut
   state mediaRound = 0
   state viewed: Photo[] = []
   state viewAt = 0
+  // The page that opens, with the title it had where the person tapped it, a Try again (`pageRound`), and each opening
+  // of the search, which reads the Library's list again (`searchOpens`).
+  state pageTitle = ""
+  state pageRound = 0
+  state searchOpens = 0
   resource time = exactTime() as shape Time
   // The update that runs, and whether a newer one waits to apply.
   resource delivery = exactDelivery() as shape DeliveryState
@@ -87,6 +95,9 @@ component Coconut
   // those of the Mac (`more`), 200 ms after the last key. Each answers with the words it searched (`q`).
   resource found = searchPhone(query, mode == "live", live.version) with time.epochAtZero when searching and mode != "pair" as shape Found else empty()
   resource more = searchMac(query, mode == "live") with time.epochAtZero when searching and mode == "live" as shape MacFound else empty()
+  resource pages = searchPages(query, mode == "live", searchOpens) with time.epochAtZero when searching and mode != "pair" as shape FoundPages else empty()
+  // The open page as one HTML file of the Mac (GET /v1/documents/<id>/page), or of the demo.
+  resource pageFile = openPage(pageId, mode == "live", pageRound) when pageId != "" and mode != "pair" as shape PageFile else empty()
   // A chat reads its rows again for each photo that the phone kept (`media.n`), and its days in the zone of the person.
   resource chat = loadChat(time.epochAtZero, openId, mode == "live", live.version, time.utcOffset, opened, media.n) when openId != "" and mode != "pair" as shape Chat else empty()
   // The photos of the open chat come from the Mac one in each answer (`mediaRound`, see `fetchingMedia`).
@@ -128,6 +139,8 @@ component Coconut
   derive pairText = code.code == "" ? "" : `pair ${code.code}`
   derive pairStatus = code.error != "" ? code.error : pairing.status == "ready" ? (live.error != "" ? live.error : `Pairing with ${pairing.macName}…`) : pairing.status == "expired" ? "This code expired." : pairing.status == "error" ? pairing.error : code.code == "" ? "" : "Waiting for your Mac…"
   derive pairFailed = code.error != "" or pairing.status == "expired" or pairing.status == "error" or (pairing.status == "ready" and live.error != "")
+  derive pageId = match stack(nav).filter(e => e.name == "page").at(-1) { case some(e) => e.params.id, case none => "" }
+  derive pageReady = pageFile.id == pageId
   derive openId = match stack(nav).filter(e => e.name == "chat").at(-1) { case some(e) => e.params.id, case none => "" }
   derive startedId = match started { case some(s) => s.id, case none => "" }
   derive createdId = match created { case some(c) => c.id, case none => "" }
@@ -145,7 +158,7 @@ component Coconut
   derive searching = query.trim() != ""
   derive hits = more.q == query ? more.messages : found.messages
   derive searched = found.q == query and (mode != "live" or more.q == query)
-  derive searchEmpty = searched and found.chats.length == 0 and found.cards.length == 0 and hits.length == 0
+  derive searchEmpty = searched and found.chats.length == 0 and found.cards.length == 0 and hits.length == 0 and pages.q == query and pages.pages.length == 0
   // The box under the list leaves while the search is open, so the keyboard has one field (TabMessageBox).
   derive hideBar = searching or searchFocus
   derive canSend = chatHasText or attached.length > 0
@@ -230,6 +243,12 @@ component Coconut
     change(reveal)
   action reveal
     scrollIntoView("transcript", focusRow, block="center")
+  // A page of the Library full screen (DocumentPage), from its card in a chat or a search.
+  action openPage(id: string, title: string)
+    pageTitle = title
+    nav = push(nav, path("page", id))
+  action retryPage
+    pageRound = pageRound + 1
   action openNew
     projectName = ""
     nav = push(nav, "/new")
@@ -238,6 +257,7 @@ component Coconut
     query = v
   action focusSearch
     searchFocus = true
+    searchOpens = searchOpens + 1
   action blurSearch
     searchFocus = false
   // The box of Home: the project it sends to, the words, and Send, which starts a chat with that project.
@@ -435,8 +455,12 @@ component Coconut
                         SearchHeader(title="Cards", first=(found.chats.length == 0))
                         for k in found.cards key=k.id
                           SearchCardRow(card=k, choose=openAt(k.chat, k.row))
+                      if pages.q == query and pages.pages.length > 0
+                        SearchHeader(title="Pages", first=(found.chats.length == 0 and found.cards.length == 0))
+                        for p in pages.pages key=p.id
+                          SearchPageRow(page=p, now=now, offset=time.utcOffset, choose=openPage(p.id, p.title))
                       if hits.length > 0
-                        SearchHeader(title="Messages", first=(found.chats.length == 0 and found.cards.length == 0))
+                        SearchHeader(title="Messages", first=(found.chats.length == 0 and found.cards.length == 0 and (pages.q != query or pages.pages.length == 0)))
                         for h in hits key=h.id
                           SearchMessageRow(hit=h, now=now, offset=time.utcOffset, choose=openAt(h.chat, h.id))
                   else
@@ -501,7 +525,7 @@ component Coconut
                         if m.kind == "artifact"
                           ArtifactCard(m=m)
                         else if m.kind == "document"
-                          DocumentCard(m=m)
+                          DocumentCard(m=m, open=openPage(m.detail, m.title))
                         else
                           ProcessRow(m=m)
                         RowTime(id=m.id, at=m.at, now=now, offset=time.utcOffset, mine=m.mine)
@@ -601,6 +625,24 @@ component Coconut
                     if canSend
                       button appearance="none" press=sendChat disabled=sending retainFocus=true aria-label="Send" width=32 height=32 border-radius=16 background-color="light-dark(#7a4e2d, #d4a574)" display="flex" align-items="center" justify-content="center" testId="composer-send"
                         image "symbol:send" width=16 height=16 color="-exact-background"
+          // A page of the Library (DocumentPage): its title and Back, and the page in a web view, which draws no menu or
+          // bar of its own. Its scripts run in a sandbox with no network (page_index.py).
+          if e.name == "page"
+            column navigationKey=`${e.id}` position="absolute" inset=0 display="flex" flex-direction="column" background-color="light-dark(#ffffff, #111111)" testId="page"
+              header display="flex" align-items="center" padding="8px 16px"
+                text (pageReady and pageFile.title != "" ? pageFile.title : pageTitle) role="heading" aria-level=2 line-clamp=1 flex=1 testId="page-title"
+              if not pageReady
+                column flex=1 align-items="center" justify-content="center" testId="page-loading"
+                  CoconutLoader(coconut=12, still=still, label="Loading the page")
+              else if pageFile.old
+                EmptyState(symbol="symbol:document", title="Update Coconut on your Mac to open pages here", message="The Coconut on your Mac is older than this app.")
+              else if pageFile.error != ""
+                column flex=1 align-items="center" justify-content="center" gap=12 padding=24 testId="page-error"
+                  text pageFile.error font="-exact-body" color="-exact-secondary-label" text-align="center"
+                  button press=retryPage buttonStyle="bordered" testId="page-retry"
+                    text "Try again"
+              else
+                iframe pageFile.path sandbox="allow-scripts" title=pageFile.title flex=1 min-height=0 width="100%" border="none" testId="page-frame"
           if e.name == "new"
             column navigationKey=`${e.id}` navigationPresentation="modal" navigationScroll="new-form" position="absolute" inset=0 display="flex" flex-direction="column"
               header display="flex" align-items="center" justify-content="space-between" padding="8px 16px"

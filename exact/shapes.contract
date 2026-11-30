@@ -129,7 +129,7 @@ shape Card
 // agent to another agent, `quote` and `quoteAuthor` the message that it answers. `photos` are the photos of a row of
 // photos, and `card` the card of a decision row (none or one). A process row is a background process of Hermes that
 // ended: `title` its name, `body` how it ended with its run time, `detail` the command, or the last output of a
-// failure, and `failed` whether it failed.
+// failure, and `failed` whether it failed. A document row is a page of the Library: `title` its title, `detail` its ID.
 shape Message
   id: string
   kind: string
@@ -296,6 +296,28 @@ shape FoundMessage
 shape Span
   text: string
   hit: bool
+
+// The pages of the Library whose titles have the words of a search (OmniSearch.pages), at most 8: the agent that keeps
+// the page, its last change and its summary.
+shape FoundPages
+  q: string
+  pages: FoundPage[]
+
+shape FoundPage
+  id: string
+  title: string
+  owner: string
+  at: number
+  summary: string
+
+// A page of the Library as one HTML file for the web view (GET /v1/documents/<id>/page): `path` is an app file, or a
+// page of the demo under assets/. `error` says why it did not open, and `old` is a Mac whose Coconut has no such route.
+shape PageFile
+  id: string
+  title: string
+  path: string
+  error: string
+  old: bool
 
 // The messages of a search with those that the Mac finds (GET /v1/search), newest first.
 shape MacFound

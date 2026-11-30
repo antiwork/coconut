@@ -1,9 +1,9 @@
 // The parts of Coconut's screens: a face, a count, a row of the list of chats, a row of Needs attention, the rows of a
-// search (the title of a group, a card, a message and its words), the rows of a chat (a message, a photo, a card and
+// search (the title of a group, a card, a page, a message and its words), the rows of a chat (a message, a photo, a card and
 // its options, a file, a page of the Library, a background process, a notice, the day and the New line), the
 // working line and a row of the queue. A part draws what it is given. An action is the caller's: a part takes one as a prop, already bound to
 // its item (`choose=openChat(c.id)`), as ItemSections does in the list-detail pattern.
-use Attention, Card, ChatRow, Choice, Draft, FoundCard, FoundMessage, Message, Photo, Queued, Turn from "./shapes.contract"
+use Attention, Card, ChatRow, Choice, Draft, FoundCard, FoundMessage, FoundPage, Message, Photo, Queued, Turn from "./shapes.contract"
 use CoconutLoader from "./loader.contract"
 
 // The time of a turn to the second, without leading zeros: 9s, 4m 5s, 1h 2m 5s (ConversationActivity.elapsed).
@@ -117,6 +117,24 @@ component SearchCardRow
       column flex=1 min-width=0 gap=4
         text card.title font="-exact-body" line-clamp=2
         text card.detail font="-exact-subheadline" color="-exact-secondary-label" line-clamp=1
+
+// A page of the Library in a search (HomeView.searchRow): the symbol of a page, its title, the agent that keeps it and
+// its age, and its summary.
+component SearchPageRow
+  props
+    page: FoundPage
+    now: number
+    offset: number
+    choose: action
+  derive detail = page.owner != "" ? `${page.owner} · ${compactAge(page.at, now, offset)}` : compactAge(page.at, now, offset)
+  view
+    button press=choose appearance="none" display="flex" flex-direction="row" align-items="center" gap=12 text-align="start" box-sizing="border-box" padding="12px 16px" min-height=68 width="100%" testId=`search-page-${page.id}`
+      image "symbol:document" width="1.5rem" height="1.5rem" color="-exact-secondary-label" flex-shrink=0 aria-hidden=true
+      column flex=1 min-width=0 gap=4
+        text page.title font="-exact-body" line-clamp=2
+        text detail font="-exact-subheadline" color="-exact-secondary-label" line-clamp=1
+        if page.summary != ""
+          text page.summary font="-exact-subheadline" color="-exact-secondary-label" line-clamp=2
 
 // A message of a search (HomeView.messageRow): the name of its chat and its age, and under them its words around the
 // first word of the search, two lines at most, where each word of the search has the weight and colour of a title. A
@@ -251,12 +269,14 @@ component ArtifactCard
         text m.title font-weight=600 flex=1 min-width=0 line-clamp=1
       text m.body font="-exact-subheadline" color="-exact-secondary-label"
 
-// A page of the Library that an agent made (DocumentCard): its symbol, its title and the words Library page.
+// A page of the Library that an agent made (DocumentCard): its symbol, its title and the words Library page. A tap
+// opens the page.
 component DocumentCard
   props
     m: Message
+    open: action
   view
-    row gap=12 align-items="center" padding=12 border-radius=16 background-color=surface() width="100%" box-sizing="border-box" testId=`document-${m.id}`
+    button press=open appearance="none" display="flex" flex-direction="row" text-align="start" gap=12 align-items="center" padding=12 border-radius=16 background-color=surface() width="100%" box-sizing="border-box" testId=`document-${m.id}`
       column width=36 height=36 border-radius=12 background-color=page() align-items="center" justify-content="center" flex-shrink=0
         image "symbol:document" width=18 height=18 color="-exact-secondary-label" aria-hidden=true
       column flex=1 min-width=0 gap=2

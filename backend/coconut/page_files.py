@@ -330,13 +330,7 @@ class FilePages:
     def _index(self, agent: str):
         """The photo reader for index.html (page_index.page): the bytes of a photo of the agent or of one of its chats.
         None on a team-only Mac, which writes no index.html."""
-        if getattr(self.service, 'team_only', False):
-            return None
-
-        def photo(artifact_id: str) -> bytes | None:
-            owner = self.service._get('bots', self.service._get('artifacts', artifact_id)['bot_id'])
-            return self.service.artifact_content(artifact_id)[0] if (owner.get('chat_of') or owner['id']) == agent else None
-        return photo
+        return None if getattr(self.service, 'team_only', False) else self.service.page_photos(agent)
 
     def _agents(self) -> list[tuple[str, Path]]:
         """Each agent that the Library shows, with its folder. One folder has one agent: the first one."""

@@ -815,6 +815,31 @@ class Documents:
             document = view._shown_document(document_id)
             return dict(view._team_shared_document(document), content=view._pages.content(document) or '')
 
+    def document_page(self, document_id: str) -> str:
+        """GET /v1/documents/<id>/page: the page as one HTML file that loads nothing (page_index.py), for an app that
+        shows it in a web view. It reads the page as GET /v1/documents/<id> does, on a Mac with pages in files or in
+        the database. A team page of another Mac has no photos here."""
+        from .page_index import page
+        from .service_base import ServiceError
+        from .team_pages import team_ids
+        document = self.document(document_id)
+        with self._read_view() as view, view._read_transaction():
+            photo = None
+            if not team_ids(document_id):
+                bot = view._get('bots', document['bot_id'])
+                photo = view.page_photos(bot.get('chat_of') or bot['id'])
+            try:
+                return page(document, document.get('content') or '', photo, app=True)
+            except OSError:
+                raise ServiceError(503, 'Coconut on your Mac is missing the files that show a page. Update Coconut.')
+
+    def page_photos(self, agent: str):
+        """The photo reader for page_index.page: the bytes of a photo of the agent or of one of its chats, else None."""
+        def photo(artifact_id: str) -> bytes | None:
+            owner = self._get('bots', self._get('artifacts', artifact_id)['bot_id'])
+            return self.artifact_content(artifact_id)[0] if (owner.get('chat_of') or owner['id']) == agent else None
+        return photo
+
     def delete_document(self, document_id: str) -> dict:
         """DELETE /v1/documents/<id> from the phone. A document that is already gone counts as deleted. Only the Mac
         that shares a team page can delete it."""
