@@ -161,8 +161,9 @@ dropped.
 
 Delivered and Read (Chat.dc.html). A message sent while the agent works is a normal bubble at once, with no queue box.
 Under the last message of the person that a task held for its next turn (`queued_messages` of the task, also in its
-`steering` state): "Read" once an agent row came after it, else "Delivered". A message that a Stop left in the task
-is not taken by a turn, so it stays "Delivered". A long
+`steering` state): "Read" once an agent row came after it, else "Delivered". A Stop cancels the task that held the
+message, and no turn takes it: it stays "Delivered", also after the Mac's notice of the Stop ("Cancelled. …"), which is
+an agent row. A long
 press on a bubble that the task holds and no turn has taken yet opens Edit (its words in a sheet) and Delete, through the
 routes of the Mac's queue (`message_queue.py`). Stop stays. The queue box, its rows and menus, Send now, Send to a new
 agent, Move up and Move down, and the overlay that showed their changes at once are gone; a change shows with the Mac's
@@ -553,6 +554,22 @@ Not done:
   was read for what it uses: a translate in percent resolves against the box, a `step-end` opacity becomes linear keys,
   an iteration count of 0.476 and a delay below zero carry over, and the animations of a list become tracks in its
   order, so the later of two on one property wins while it plays.
+
+Live checks of 2026-11-30. The data module ran in Bun against a local Coconut service with the fixture provider and a
+temporary data folder. A dev-only copy of `app.ts` (`exact/.exact/live/make-harness.py`, ignored by git) puts plain HTTP
+in place of the relay; `exact/.exact/live/live-check.ts` drives it. Each row is a real answer of the service:
+
+| Part | Proved |
+| --- | --- |
+| Arrangement | GET and PUT `/v1/arrangement` answer 200; four changes in a row land; "The last tab stays."; the file is `hermes/profiles/coconut/arrangement.json` and is the same after a restart |
+| Older Mac | A service of `origin/main` answers 404 to GET and PUT; the app keeps the phone's copy (`old`) and the change |
+| Inbox | Later moves the card to the end; Undo restores the order; Dismiss and Undo bring it back as pending; an option is `executed` after the 10 s Undo; Reply is `replied` |
+| Tell Coconut | The send answers with the task id; the first answer line is the agent's text; a hand-off gives "Passed to Lin." and opens Lin's conversation; the task of the hand-off has `source_task_id` and `parent_task_id` of the sent task, and the message has `recipient_bot_ids`; the main conversation shows the hand-off row |
+| Delivered and Read | A message sent while a turn works is held ("Delivered"); after Stop it stays "Delivered"; a held message that the next turn takes is "Read" once the agent answers |
+
+A held message needs a turn that takes time, and the fixture answers at once, so that row used a scratch copy of the
+service whose fixture turn waits 12 seconds. The hand-off needs an agent named Lin, so the check renamed the Gumroad
+project. A page row needs a `document` message, which the fixture does not post, so it is not proved live.
 
 ## Build
 

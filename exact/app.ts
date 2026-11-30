@@ -487,7 +487,7 @@ const build = (): State => {
     ];
     const last = newest(support);
     for (const [i, h] of support.queue.entries()) {
-      everHeld.add(h.id);
+      everHeld.set(h.id, h.task);
       support.messages.push(message(h.id, 'text', true, last + (i + 1) * MINUTE, h.text, { reads: true }));
     }
   }
@@ -614,9 +614,8 @@ const showOutgoing = (chatId: string): void => {
 
 // MARK: Delivered and Read
 
-// The messages of the person that a task of the Mac held for its next turn at any time this launch: once one leaves the
-// task's list, or an agent row follows it, it is Read.
-const everHeld = new Set<string>();
+// The messages of the person that a task of the Mac held for its next turn at any time this launch, with that task.
+const everHeld = new Map<string, string>();
 
 // The newest message that is no notice: the age and the place of the row of a chat.
 const newest = (chat: ChatState): number => chat.messages.reduce((t, m) => (m.kind === 'notice' ? t : Math.max(t, m.at)), -Infinity);
@@ -979,7 +978,7 @@ const fromSnapshot = (snap: Snapshot): State => {
     // The messages that wait for the next turn stay in the chat as bubbles (Delivered), and the ones that the person
     // deleted go at once.
     const queue = heldOf(queues, bot.id);
-    for (const h of queue) everHeld.add(h.id);
+    for (const h of queue) everHeld.set(h.id, h.task);
     const own = (byBot.get(bot.id) ?? []).filter((m) => !dropped.has(m.id));
     const messages = visible(own.sort(bySent), artifacts).map((m) => rowOfMessage(m, rel(m.created_at), artifacts, names, bot.coconut === true ? handoffOf : undefined));
     // What this phone sends to the chat and the Mac does not show yet.
@@ -2553,11 +2552,13 @@ const sources: Sources = {
       previous = m;
     }
     // Under the last message of the person that a task held, as Messages: Read once an agent row came after it, else
-    // Delivered.
+    // Delivered. A Stop cancels the task that held it, and the Mac's notice of the Stop is an agent row, but no turn
+    // took the message: it stays Delivered.
     const lastMine = lines.map((l) => l.mine && l.kind === 'text').lastIndexOf(true);
-    if (lastMine >= 0 && everHeld.has(lines[lastMine].id)) {
-      const answered = lines.slice(lastMine + 1).some((l) => !l.mine);
-      // A message that leaves the task's list without an agent row after it was not taken (a Stop): it stays Delivered.
+    const holder = lastMine >= 0 ? everHeld.get(lines[lastMine].id) : undefined;
+    if (holder !== undefined) {
+      const stopped = ['cancelled', 'failed'].includes((latest?.tasks ?? []).find((t) => t.id === holder)?.status ?? '');
+      const answered = !stopped && lines.slice(lastMine + 1).some((l) => !l.mine);
       lines[lastMine] = { ...lines[lastMine], receipt: answered ? 'Read' : 'Delivered' };
     }
     // The working line is the last row of a chat whose agent works.
@@ -2687,7 +2688,7 @@ const sources: Sources = {
         const id = `${chat.id}-q${s.counter}`;
         const task = chat.queue[0]?.task ?? `demo-task-${chat.id}`;
         chat.queue = [...chat.queue, { id, task, text: words, files: [], state: 'queued' }];
-        everHeld.add(id);
+        everHeld.set(id, task);
         chat.messages = [...chat.messages, message(id, 'text', true, at, words, { reads: true })];
         return { id: chatId };
       }
