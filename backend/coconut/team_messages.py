@@ -136,7 +136,7 @@ class TeamMessages:
             answer['alerts'] = alerts
         return answer
 
-    def team_send(self, room_id: str, data: dict, repeat: str = '', answer: str | None = None) -> dict:
+    def team_send(self, room_id: str, data: dict, repeat: str = '', answer: str | None = None, check=None) -> dict:
         """Write a new message of this Mac's person, and return it as the chat shows it.
 
         A write can reach the relay without an answer, and the app then sends the request again with the same
@@ -144,6 +144,7 @@ class TeamMessages:
         ID of a message with a key comes from the room, the device and the key, so the repeat finds the first write
         after the read of _team_writable and writes no second message. `repeat` names the device and the key.
         `answer` is the option of a question that the message answers, from the card of that question (team_asks.py).
+        `check` runs under the room lock before a new write, and can refuse it.
         """
         from .service_base import ServiceError
         from .team import team_errors
@@ -165,6 +166,8 @@ class TeamMessages:
             with self.lock:
                 if self.team_store.entry(room_id, entry) is not None:
                     return self._team_message_answer(room_id, entry)
+                if check is not None:
+                    check()
                 chat = self._team_chat_named(room_id, data.get('chat'))
                 if chat is not None:
                     fields['chat'] = chat

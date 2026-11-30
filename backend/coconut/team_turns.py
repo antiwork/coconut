@@ -41,7 +41,7 @@ import threading
 import time
 
 from .gateway_bridge import GatewayBusy, GatewayUnavailable
-from .team_store import ACTIVE, MAX_TEXT, TRIGGER_SECONDS, shown_text
+from .team_store import ACTIVE, MAX_MENTIONS, MAX_TEXT, TRIGGER_SECONDS, shown_text
 from .team_sync import ROOM_ERRORS
 from .team_typing import BotTyping
 
@@ -578,7 +578,8 @@ class TeamTurns:
                     return SAID
                 fields = {'kind': 'message', 'text': text, 'bot': share}
                 if named or mentions:
-                    fields['mentions'] = list(dict.fromkeys(named + (mentions or [])))
+                    # The person of a question first, so the bound of a message keeps that mention.
+                    fields['mentions'] = list(dict.fromkeys((mentions or []) + named))[:MAX_MENTIONS]
                 if ask:
                     fields['ask'] = ask
                 if reply_to:
@@ -675,10 +676,9 @@ class Reply:
         self.lock = threading.RLock()
 
     def say(self, text: str, **question) -> str | None:
-        """Write a message of the bot, and return the result of the last part (SAID, NOT_SAID or SAY_FAILED). The first
-        part of a turn in the team chat answers the trigger. Each later part names the trigger as its `thread`, without
-        a quote, so an inbox chat keeps the whole answer in the notice that the person answered (docs/team-log.md,
-        "Inbox chats"). `question` is the `ask` and the `mentions` of a question (ask)."""
+        """Write a message of the bot, and return the result of its last part. The first part of a turn in the team chat
+        answers the trigger. Each later part names the trigger as its `thread`, without a quote, so an inbox chat keeps
+        the whole answer in one notice (docs/team-log.md, "Inbox chats"). `question` has `ask` and `mentions`."""
         result = None
         with self.lock:
             for piece in parts(text):
@@ -691,9 +691,8 @@ class Reply:
         return result
 
     def ask(self, arguments: dict) -> dict:
-        """coconut_ask in a team chat: the question with its options as one message of the bot. With `person`, the name
-        of a member of the team, the message has `ask` and names that member, whose Mac makes a card (team_asks.py).
-        The result tells the agent whether a card exists, and else why not."""
+        """coconut_ask in a team chat: one message of the bot with `ask`, which names the member of `person`, whose Mac
+        makes a card (team_asks.py). The result says whether a card exists, and else why not."""
         from .decision_inbox import decision_options
         from .service_base import ServiceError
         from .team_asks import MAX_ASK, ask_fields, ask_text

@@ -1,14 +1,8 @@
 """A card for a named person: the question of a team agent for one member (docs/team-log.md, "A question for a person").
 
-The log has no new kind. The question is a `message` of the agent with the field `ask` (title, options), and
-`mentions` names the member. On that member's Mac, the sync turns it into a card of the Inbox (DecisionInbox._lone_card),
-which rings the phone as each card does. A tap on an option writes the answer as a reply to the question, "Chose:
-<option>", with the field `answer`. That reply starts the next turn of the agent as each reply does. The first answer of
-a named member closes the card on each Mac that holds it, and so does a removal of the question. A typed reply on the
-card is a plain reply to the question, and it closes the card too.
-
-The agent side is team_turns.Reply.ask. This replaces later the alerts of team_alerts.py and the inbox chat for a
-question to a person: both go when the Swift app goes.
+The question is a `message` of the agent with `ask`, and `mentions` names the member. That member's Mac makes a card of
+it, and a tap writes "Chose: <option>" with `answer` as a reply to the question. The agent side is team_turns.Reply.ask.
+This replaces later the alerts of team_alerts.py and the inbox chat as the way to reach one person.
 """
 from __future__ import annotations
 
@@ -24,8 +18,7 @@ ASK_SECONDS = 7 * 86400
 CHOSE = 'Chose: {label}'
 GONE = 'The question is no longer in the team chat.'
 ANSWERED = '{name} answered in the team chat.'
-# The open cards of team questions in one room: pending, or dismissed while Undo can bring them back. The partial
-# index decisions_team_ask holds them.
+# The open cards of one room: pending, or dismissed while Undo can bring them back (index decisions_team_ask).
 PENDING = ("SELECT data FROM decisions WHERE json_extract(data,'$._team_ask.room')=? AND (json_extract(data,'$.status')"
            "='pending' OR json_extract(data,'$.inbox_undo_until') IS NOT NULL)")
 # One answer of a card at a time on this Mac, so two devices cannot both post one (answer_team_ask).
@@ -35,31 +28,28 @@ INDEX = ("CREATE INDEX IF NOT EXISTS decisions_team_ask ON decisions (json_extra
 
 
 def ask_fields(value) -> dict | None:
-    """The `ask` of a message payload, or None when it is absent or does not fit: a title and 1 to MAX_OPTIONS
-    distinct options, each a text of 1 to MAX_ASK characters. A reader ignores each other key, and a question that
-    does not fit stays a plain message."""
+    """The `ask` of a message payload, or None: a title and 1 to MAX_OPTIONS different options, each a valid text of
+    1 to MAX_ASK characters. A reader ignores each other key."""
+    from .team_store import unicode_text
     if not isinstance(value, dict):
         return None
     title, options = value.get('title'), value.get('options')
     texts = [title, *(options if isinstance(options, list) else [None])]
-    # The type check comes first: a set of the options needs texts.
     if (not 1 <= len(texts) - 1 <= MAX_OPTIONS
-            or not all(isinstance(text, str) and text.strip() and len(text) <= MAX_ASK for text in texts)
+            or not all(unicode_text(text) and text.strip() and len(text) <= MAX_ASK for text in texts)
             or len(set(texts[1:])) != len(texts) - 1):
         return None
     return dict(title=title, options=list(options))
 
 
 def ask_text(title: str, context: str, options: list[dict]) -> str:
-    """The text of a question: what an older Mac shows, and the context of the card. Each option is one line with its
-    label and its explanation, if any."""
+    """The text of a question, which an older Mac shows: one line for each option, with its explanation."""
     lines = '\n'.join(f'- {o["label"]}' + (f': {o["explanation"]}' if o.get('explanation') else '') for o in options)
     return '\n\n'.join(part for part in (title.strip(), context.strip(), lines) if part)
 
 
 def ask_context(text: str, ask: dict) -> str:
-    """The context of a question: its text without the title, and without the options when they have no
-    explanation. The card shows the labels as its buttons, and the explanations in its text."""
+    """The text of a question without its title, and without its options when they have no explanation."""
     body = text.strip().removeprefix(ask['title'].strip())
     return body.strip().removesuffix('\n'.join('- ' + o for o in ask['options'])).strip()
 
@@ -100,7 +90,8 @@ class TeamAsks:
             if message is None or answer is not None:
                 name = 'You' if answer == (room or {}).get('member') else (
                     (store.member(room_id, answer) or {}).get('name') or 'A member')
-                self._team_ask_close(decision, GONE if message is None else ANSWERED.format(name=name))
+                self._team_ask_close(decision, GONE if message is None else ANSWERED.format(name=name),
+                                     bump=answer is None or answer != (room or {}).get('member'))
 
     def _team_ask_answer(self, room_id: str, message: dict, members: list[str]) -> str | None:
         """The member of the first answer to a question: a reply of one of the named `members`, or None."""
@@ -109,60 +100,73 @@ class TeamAsks:
                               (room_id, message['chat'], message['first'], message['entry'], *members)).fetchone()
         return row[0] if row else None
 
-    def _team_ask_close(self, decision: dict, outcome: str) -> None:
-        """Close a card whose question ended on another Mac or in the chat. The caller holds the transaction."""
+    def _team_ask_close(self, decision: dict, outcome: str, bump: bool = True) -> None:
+        """Close a card whose question ended. An answer of this Mac's person keeps the revision (`bump` false), so the
+        app still sends a retry of that answer. The caller holds the transaction."""
         from .service_base import now
         decision.update(status='resolved', resolution='source_changed', resolved_at=now(), outcome=outcome,
-                        revision=decision['revision'] + 1, inbox_undo_until=None)
+                        revision=decision['revision'] + int(bump), inbox_undo_until=None)
         self._put('decisions', decision)
         self._event('decision.updated', self._public(decision), decision['bot_id'], decision['task_id'])
 
     def answer_team_ask(self, decision_id: str, data: dict, device: str, key: str) -> dict:
-        """POST /v1/decisions/<id>/answer for the card of a team question. A tap on an option writes "Chose: <option>"
-        with `answer`, and a typed reply (`choice` reply with `correction`) writes the reply, each as a reply to the
-        question in its chat. The write goes to the relay, so this runs outside the service transaction. A repeat with
-        the same key writes no second message (team_send)."""
+        """POST /v1/decisions/<id>/answer of a team card: "Chose: <option>" with `answer`, or the typed reply, as a reply
+        to the question. It writes to the relay, so it runs outside the service transaction."""
         with ANSWERING:
-            return self._team_ask_answer_once(decision_id, data, device, key)
+            from .decision_inbox import closed_reason
+            from .service import decision_correction
+            from .service_base import ServiceError, now
+            with self.lock:
+                decision = self._get('decisions', decision_id)
+                ask = decision.get('_team_ask') or {}
+                repeat = f'card:{decision_id}:{device}:{key}' if key else ''
+                # The entry ID of team_send: a repeat finds the answer that reached the relay without an answer here.
+                entry = hashlib.sha256(f'{ask["room"]}:{repeat}'.encode()).hexdigest()[:32]
+                sent = self.team_store.entry(ask['room'], entry) if repeat else None
+            if key and decision.get('_team_answer_key') == key:
+                return self._public(decision)
+            if decision['status'] != 'pending' and not sent:
+                raise ServiceError(409, closed_reason(decision, 'This decision is no longer pending.'))
+            if data.get('revision') != decision['revision'] and not sent:
+                raise ServiceError(409, 'This decision changed. Review it before answering.')
+            if sent:
+                # The reply that reached the relay decides, not the body of the retry.
+                payload = json.loads(sent['payload'])
+                data = dict(option_id=next((item['id'] for item in decision['options']
+                                            if item['label'] == payload.get('answer')), None),
+                            choice='reply', correction=payload.get('text'))
+            option = next((item for item in decision['options'] if item['id'] == data.get('option_id')), None)
+            if option is None and not (data.get('choice') == 'reply' and decision_correction(data).strip()):
+                raise ServiceError(400, 'Choose one of the options, or reply.')
+            text = CHOSE.format(label=option['label']) if option else decision_correction(data)
 
-    def _team_ask_answer_once(self, decision_id: str, data: dict, device: str, key: str) -> dict:
-        from .decision_inbox import closed_reason
-        from .service import decision_correction
-        from .service_base import ServiceError, now
-        with self.lock:
-            decision = self._get('decisions', decision_id)
-            ask = decision.get('_team_ask') or {}
-            repeat = f'card:{decision_id}:{device}:{key}' if key else ''
-            # The entry ID of team_send: a repeat finds the answer that reached the relay without an answer here.
-            sent = bool(repeat) and self.team_store.entry(
-                ask['room'], hashlib.sha256(f'{ask["room"]}:{repeat}'.encode()).hexdigest()[:32]) is not None
-        if key and decision.get('_team_answer_key') == key:
-            return self._public(decision)
-        if decision['status'] != 'pending' and not sent:
-            raise ServiceError(409, closed_reason(decision, 'This decision is no longer pending.'))
-        if data.get('revision') != decision['revision'] and not sent:
-            raise ServiceError(409, 'This decision changed. Review it before answering.')
-        option = next((item for item in decision['options'] if item['id'] == data.get('option_id')), None)
-        if option is None and not (data.get('choice') == 'reply' and decision_correction(data).strip()):
-            raise ServiceError(400, 'Choose one of the options, or reply.')
-        text = CHOSE.format(label=option['label']) if option else decision_correction(data)
-        try:
-            self.team_send(ask['room'], {'text': text, 'reply_to': ask['entry'], 'chat': ask['chat']},
-                           repeat=repeat, answer=option['label'] if option else None)
-        except ServiceError:
+            def still_open():
+                # Under the room lock of the write: a reply that the sync took in the meantime closed the card.
+                if not sent and self._get('decisions', decision_id)['status'] != 'pending':
+                    raise ServiceError(409, closed_reason(self._get('decisions', decision_id),
+                                                          'This decision is no longer pending.'))
+            try:
+                self.team_send(ask['room'], {'text': text, 'reply_to': ask['entry'], 'chat': ask['chat']},
+                               repeat=repeat, answer=option['label'] if option else None, check=still_open)
+            except ServiceError:
+                with self.transaction():
+                    decision = self._get('decisions', decision_id)
+                    room = self.team_store.room(ask['room'])
+                    if decision['status'] == 'pending' and (
+                            room is None or room['state'] != 'active'
+                            or self.team_store.message(ask['room'], ask['entry']) is None):
+                        self._team_ask_close(decision, GONE)
+                raise
             with self.transaction():
                 decision = self._get('decisions', decision_id)
-                if decision['status'] == 'pending' and self.team_store.message(ask['room'], ask['entry']) is None:
-                    self._team_ask_close(decision, GONE)
-            raise
-        with self.transaction():
-            decision = self._get('decisions', decision_id)
-            decision.update(status='approved' if option else 'replied', resolution=None, decided_at=now(),
-                            decided_by=device, decided_by_name=self._actor_name(device), _team_answer_key=key,
-                            selected_option_id=option and option['id'], selected_option_label=option and option['label'],
-                            outcome='Your answer is in the team chat.')
-            decision['_answers'].append(dict(choice='approve' if option else 'reply', option_id=option and option['id'],
-                                              correction=None if option else text, decided_by=device))
-            self._put('decisions', decision)
-            self._event('decision.updated', self._public(decision), decision['bot_id'], decision['task_id'])
-        return self._public(decision)
+                decision.update(status='approved' if option else 'replied', resolution=None, decided_at=now(),
+                                decided_by=device, decided_by_name=self._actor_name(device), _team_answer_key=key,
+                                selected_option_id=option and option['id'],
+                                selected_option_label=option and option['label'],
+                                outcome='Your answer is in the team chat.')
+                decision['_answers'].append(dict(choice='approve' if option else 'reply',
+                                                  option_id=option and option['id'],
+                                                  correction=None if option else text, decided_by=device))
+                self._put('decisions', decision)
+                self._event('decision.updated', self._public(decision), decision['bot_id'], decision['task_id'])
+            return self._public(decision)
