@@ -179,6 +179,10 @@ component Coconut
   // after a change of a page: why the Mac refused it, or the tab that went with a deleted page.
   // The message that press and hold lifted.
   state holdId = ""
+  // Where the held bubble is on the screen (its frame at the long press), or -1 when the frame cannot be read.
+  state holdY = -1
+  state holdH = 0
+  state holdW = 0
   state deletingPage = ""
   state deletingKey = ""
   state deletingShared = false
@@ -329,6 +333,14 @@ component Coconut
   derive heldWaits = match heldMessage.at(0) { case some(x) => x.held, case none => false }
   derive heldReactions = match heldMessage.at(0) { case some(x) => x.reactions, case none => [] }
   derive reactionChoices = ["👍", "👎", "❤️", "😄", "🎉", "👀"]
+  // The lifted group in place: the capsule 8 points above the bubble, the menu 8 points under it; moved only as far as
+  // it must to stay on the screen, as Messages moves it.
+  derive holdCapH = heldReacts ? 72 : 0
+  derive holdMenuH = (heldWaits ? 3 : 1) * 44 + 16 + 8
+  derive holdTop = holdY - holdCapH
+  derive holdBottom = holdY + holdH + holdMenuH
+  derive holdLow = viewport.height > 0 ? viewport.height - 40 : 100000
+  derive holdShift = holdTop < 60 ? 60 - holdTop : (holdBottom > holdLow ? holdLow - holdBottom : 0)
   derive pageChangeOk = match pageChanged { case some(a) => a.ok, case none => false }
   derive pageChangeError = match pageChanged { case some(a) => a.error, case none => "" }
   derive wordsTitle = match pageText { case some(w) => w.title, case none => "" }
@@ -758,6 +770,10 @@ component Coconut
   action holdMessage(id: string)
     if chat.messages.filter(x => x.id == id and (x.react or x.held)).length > 0
       holdId = id
+      let f = frame(`bubble-${id}`)
+      holdY = f.unavailable ? -1 : f.y
+      holdH = f.unavailable ? 0 : f.height
+      holdW = f.unavailable ? 0 : f.width
       haptic("impact-medium")
       showModal("hold-sheet")
   action holdReact(emoji: string)
@@ -858,24 +874,26 @@ component Coconut
       // above it in one glass capsule (the same six, in the same order; a chosen one is marked) and its actions below
       // it in one glass menu with no title. A tap anywhere else closes it. It is the app's own overlay, so UIKit adds no
       // Ask Siri, which it puts in every native context menu on a device.
-      dialog id="hold-sheet" closedby="any" width="100%" height="100%" box-sizing="border-box" background-color="transparent" display="flex" flex-direction="column" testId="hold-sheet"
+      dialog id="hold-sheet" closedby="any" width="100%" height="100%" box-sizing="border-box" background-color="transparent" position="relative" testId="hold-sheet"
         ::backdrop
-          background-color="#00000059"
-        column flex=1 press=closeHold aria-hidden=true
-        column gap=6 padding="0px 16px" align-items=(heldMine ? "flex-end" : "flex-start") flex-shrink=0
+          background-color="transparent"
+        // The screen behind blurs and dims (Messages: a light gray where white was, 206 of 255), so only the lifted
+        // message, its reactions and its actions read. A tap on it closes.
+        view position="absolute" inset=0 backdrop-filter="blur(24px)" press=closeHold aria-hidden=true testId="hold-backdrop"
+        view position="absolute" inset=0 background-color="light-dark(rgba(0,0,0,0.12), rgba(0,0,0,0.6))" pointer-events="none" aria-hidden=true
+        column position="absolute" left=0 right=0 top=(holdY >= 0 ? holdTop + holdShift : "auto") bottom=(holdY >= 0 ? "auto" : 0) height=(holdY >= 0 ? "auto" : "100%") justify-content=(holdY >= 0 ? "flex-start" : "center") gap=8 padding="0px 16px" align-items=(heldMine ? "flex-end" : "flex-start") testId="hold-group"
           if heldReacts
             row gap=1 padding=6 border-radius=32 backgroundMaterial="glass" testId="hold-reactions"
               for e in reactionChoices key=e
                 button press=holdReact(e) appearance="none" aria-label=(heldReactions.includes(e) ? `Remove ${e}` : `React with ${e}`) width=48 height=52 border-radius=26 background-color=(heldReactions.includes(e) ? "light-dark(#d1d1d6, #48484a)" : "transparent") display="flex" align-items="center" justify-content="center" testId=`hold-react-${e}`
                   text e font-size=28
-          column padding="9px 14px" border-radius=20 max-width="75%" box-sizing="border-box" background-color=(heldMine ? "light-dark(#1c1c1e, #f2f2f7)" : "light-dark(#e9e9eb, #2c2c2e)") testId="hold-bubble"
+          column padding="9px 14px" border-radius=20 width=(holdW > 0 ? holdW : "auto") max-width="75%" box-sizing="border-box" background-color=(heldMine ? "light-dark(#1c1c1e, #f2f2f7)" : "light-dark(#e9e9eb, #2c2c2e)") testId="hold-bubble"
             text heldBody markup="markdown" line-clamp=12 color=(heldMine ? "light-dark(#ffffff, #1c1c1e)" : "-exact-label") overflow-wrap="break-word"
-          column min-width=250 padding="6px 0px" margin-top=14 border-radius=26 backgroundMaterial="glass" overflow="hidden" testId="hold-actions"
+          column width=250 padding="8px 0px" border-radius=20 backgroundMaterial="glass" overflow="hidden" testId="hold-actions"
             HoldAction(label="Copy", symbol="symbol:copy", red=false, act=copyMessage(heldBody))
             if heldWaits
               HoldAction(label="Edit", symbol="symbol:pencil", red=false, act=holdEdit)
               HoldAction(label="Delete", symbol="symbol:delete", red=true, act=holdDelete)
-        column flex=1 press=closeHold aria-hidden=true
       // The menu of each page (LibraryDocumentView's "..." and the long press of a row in the Library).
       for p in library.pages key=p.id
         column id=`page-menu-${p.id}` popover="auto" role="menu" aria-label=p.title

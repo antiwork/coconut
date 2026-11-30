@@ -243,6 +243,7 @@ shape Arranged
 shape Viewport
   prefersReducedMotion: bool
   width: number
+  height: number
   accessibilityTextSize: bool
   keyboardHeight: number
 

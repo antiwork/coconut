@@ -147,8 +147,9 @@ that came since the person last read the chat, at the read mark that the chat op
 person's own rows never take it, and the words that the person writes after the mark read the chat, so no row after
 them takes it either. A message between
 agents names its sender and the others (`Gumclaw → Coconut`), a message of the person names the agents it went to, and
-an answer quotes the message or the page that it answers (`MessageQuote`). A long press on a message lifts it, as Messages does:
-the screen dims, the reactions sit above it in one glass capsule (👍 👎 ❤️ 😄 🎉 👀, the same order each time; a
+an answer quotes the message or the page that it answers (`MessageQuote`). A long press on a message lifts it in place, as Messages does
+(its frame, read with `frame(id)` at the press; the group moves only to stay on the screen): the screen blurs and
+dims so nothing behind reads, the reactions sit above it in one glass capsule (👍 👎 ❤️ 😄 🎉 👀, the same order each time; a
 chosen one is marked and a second tap takes it back) and its actions sit under it in one glass menu with no title (Copy,
 and Edit and Delete on a message that a task holds). It is the app's own overlay: UIKit adds "Ask Siri" to every
 native context menu on a device, and the contract cannot remove it. A reaction shows as a small capsule on the top corner of the bubble that
