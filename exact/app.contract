@@ -64,9 +64,11 @@ style InputSend
 
 // One look for a main action of a screen, as iOS 26 draws a large button (the Continue of the Health welcome sheet:
 // 51 points high, a capsule, a semibold body label; exact-look/metrics.md): the native button at its large size, so
-// Dynamic Type grows it. Primary is the prominent glass in the accent; Secondary is the gray one under it.
+// Dynamic Type grows it. Primary is filled with the accent, its label the opposite ink at full strength; Secondary is
+// the gray one under it. The prominent glass drew the label with vibrancy, which turned the dark ink gray on the
+// near-white accent of dark mode (2.7:1).
 style PrimaryButton
-  buttonStyle="prominent-glass"
+  buttonStyle="filled"
   accent-color="light-dark(#1c1c1e, #f2f2f7)"
   -exact-control-size="large"
   -exact-corner-style="capsule"
@@ -1615,14 +1617,17 @@ component Coconut
                       progress aria-label="Waiting for your Mac"
                     text pairLine font="-exact-footnote" color="-exact-secondary-label" flex=1 min-width=0
           // Copy moves the person forward; once the code no longer works, New code does.
-          column gap=12 padding="8px 20px 8px" flex-shrink=0 testId="pair-actions"
-            if pairFailed or pairText == ""
-              button press=newCode class=PrimaryButton width="100%" testId="pair-new"
-                text "New code" font-weight=600 color="light-dark(#ffffff, #1c1c1e)"
-            else
-              button press=copyCode class=PrimaryButton width="100%" testId="pair-copy"
-                text "Copy the command" font-weight=600 color="light-dark(#ffffff, #1c1c1e)"
-              button press=newCode class=SecondaryButton width="100%" testId="pair-new"
-                text "New code" font-weight=600
+          // 12 points between the two large buttons, and the same between New code and the label of Try the demo,
+          // whose 44-point tap area holds the rest. The group ends above the home indicator, as a system sheet's.
+          column padding="8px 20px 0px" padding-bottom="calc(var(--exact-safe-area-inset-bottom) + 8px)" flex-shrink=0 testId="pair-actions"
+            column gap=12
+              if pairFailed or pairText == ""
+                button press=newCode class=PrimaryButton width="100%" testId="pair-new"
+                  text "New code" font-weight=600 color="light-dark(#ffffff, #1c1c1e)"
+              else
+                button press=copyCode class=PrimaryButton width="100%" testId="pair-copy"
+                  text "Copy the command" font-weight=600 color="light-dark(#ffffff, #1c1c1e)"
+                button press=newCode class=SecondaryButton width="100%" testId="pair-new"
+                  text "New code" font-weight=600
             button press=useDemo buttonStyle="plain" width="100%" min-height=44 testId="pair-demo"
               text "Try the demo"

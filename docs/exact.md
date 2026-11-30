@@ -323,11 +323,13 @@ The screen is an iOS setup screen, built from what the person must do (get the c
 one body paragraph in the secondary colour that says what to do, the command in one grouped cell (monospaced, on one line at the usual text sizes; the cell and its copy symbol, a 44-point target, copy it and show "Copied" for two seconds), and one footnote line under
 it: "Waiting for your Mac…" with the system spinner, or what went wrong with its cause ("This code no longer works.",
 "This iPhone is not online…"). The actions sit at the bottom in three weights, 12 points apart: the primary, the app's one large
-button look (`PrimaryButton`: the native prominent glass button at the large size, a capsule about 50 points high, the
-size of the Continue of a system sheet), at full width ("Copy the command", or "New code" once the code no longer works); New code as a gray
+button look (`PrimaryButton`: the native filled button in the accent at the large size, a capsule about 50 points high, the
+size of the Continue of a system sheet, its label the opposite ink at full strength: the prominent glass drew a dark
+label gray on the near-white accent of dark mode), at full width ("Copy the command", or "New code" once the code no longer works); New code as a gray
 button; Try the demo as a plain one. Three text styles (title, body, footnote), all Dynamic Type, 20-point margins on
 the 8-point grid; the words scroll above the actions at the largest sizes. The cell and the words are content, so they
-are not glass.
+are not glass. The group ends above the home indicator with 8 points more, and the label of Try the demo sits 12
+points under New code, as the two large buttons are apart.
 
 Connection. Exact's sockets send no headers, so the relay gives a socket ticket for the client token
 (`POST /v1/tunnels/<route>/client-ticket`, one use, 60 seconds) and the app opens `/client?ticket=`. A round is one
