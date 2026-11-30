@@ -22,13 +22,16 @@ TestFlight and Sparkle. The Python service in `backend/` is unchanged.
 | `app.ts` | The data module: the pairing, the connection to the Mac, the Mac's state and its cache, the search, the queue, attachments, and the fixture for the demo |
 | `tunnel.ts` | The phone's end of the tunnel (`docs/relay-transport.md`): pairing setups and the rendezvous box, Noise IK and IKpsk2 as the initiator, frames, requests as streams side by side |
 | `crypto.ts` | X25519 and Poly1305 of TweetNaCl, and SHA-256, HMAC, HKDF and ChaCha20 from their specs, in TypeScript: Exact's `crypto.subtle` has no X25519 and no ChaCha20-Poly1305 |
-| `app.forma` | The iOS system palette, not the Swift app's `Theme.swift`: the colours without a platform role (the gray bubble, red, orange and green words, the red tints, white on a fill); the contracts name the roles |
+| `app.forma` | Black and white, not the Swift app's `Theme.swift`: the colours without a platform role (the soft black of a control, near white in dark mode, and the ink on it; the gray bubble; the red of a failure; the three grays of the faces); the contracts name the roles |
 | `app.json`, `assets/` | Manifest (iOS and web hosts, the update channel and its signing key), the icon of the Swift app, and the two charts of the demo (`assets/demo`) |
 
 Home is the conversation list of Messages. It has no Needs attention block (the owner, 2026-11-30: "needs attention is
 wrong, it's bad UI"): the four rules of `Attention.swift` (blocked work, an agent that cannot run, a card waiting, with
-its age past 4 hours, an unseen notice of the team) are words on the second line of the row of their chat, in grey,
-with one mark (red for blocked work or an agent that cannot run, orange for a card or a notice). The fixture alone
+its age past 4 hours, an unseen notice of the team) are on the second line of the row of their chat. A row shows one
+fact only, in bold before the last message, in this order: "Can't run." and "Blocked or failed." in red, "Needs you."
+(with the wait past 4 hours), the kind of a team notice, "Working."; the other facts show inside the chat. A dot in the
+gutter left of the face marks a row that is unread or needs the person (Home is about to be replaced, 2026-11-30, so
+this row is not final). The fixture alone
 breaches none, so `app.ts` applies what `AppStore.applyAttentionPreview` applies for the UI test of Home. One flat list
 of chats, with a separator inset to the text: the chats with a mark first, then those with an unread message, then
 the newest (the person, 2026-11-25: "Put unread chats at top"), with no tabs (the person
@@ -37,7 +40,7 @@ Mac (the person merged Idle and Archived, so an archived chat sits among the oth
 Archived row). A muted chat counts no unread, as in the Swift app (`BotChatMute.unread`): it shows no badge and does
 not move up. Each row has the layout of `ChatRowLayout`: face,
 name, age (for a chat that shows its step, the time of that step to the second), a line that is the status or the last
-message, the unread badge, the green dot while the agent works. At the bottom a message box that is always open, with
+message. At the bottom a message box that is always open, in Liquid Glass, with
 a picker that names the project the message goes to and ends with New project. Send starts a chat with that project
 and leaves it closed: the chat is the newest row of the list, and the box keeps the keyboard for the next one (as
 `NewChatBar` of the Swift app).
@@ -59,26 +62,27 @@ blank (#599).
 Chat. The rows of `TranscriptMessageRow`, in the order and with the rules of `TranscriptPresentation`: a message with
 Markdown, a photo, a card, a file, a page of the Library, a background process of Hermes that ended, an activity line
 and the notices of a team, laid out as Messages (the owner, 2026-11-30: "more like imessage"): the bubble of the person
-is blue on the right, the agent's gray on the left, rows of one side sit close, and a small grey time in the middle
+is soft black on the right (near white in dark mode), the agent's gray on the left, rows of one side sit 2 points apart
+and 8 between sides, 16 points from the edges, round at 20, and a small grey time in the middle
 opens a group, with the day on the first row of each day (`DayPill`) and the time alone after 15 quiet minutes; no
-row has a time under it. The working line says the phase and the time of its newest step to the second, with no model,
-count or command (the owner, 2026-11-30: "get rid of this jargon"); the queue says "2 messages waiting · sends when the
-agent is free". While the agent writes, a small coconut juggles before the phase (`BotStatusRow`), except under Reduce Motion. The header names the chat itself
-(`Bot.chatLabel`). Slack's green New line goes above the first row of an agent
+row has a time under it. The working line is a gray bubble on the agent's side: Thinking, Working or Writing and the
+time of its newest step to the second, with no model, count or command (the owner, 2026-11-30: "get rid of this
+jargon"; every tool step is Working); the queue says "2 messages waiting · sends when the agent is free". While the
+agent writes, a small coconut juggles before the phase (`BotStatusRow`), except under Reduce Motion. The header is
+UIKit's bar in glass: the face of the agent and the name of the chat (`Bot.chatLabel`). The New line goes above the first row of an agent
 that came since the person last read the chat, at the read mark that the chat opened with (`UnreadMark`). The
 person's own rows never take it, and the words that the person writes after the mark read the chat, so no row after
 them takes it either. A message between
 agents names its sender and the others (`Gumclaw → Coconut`), a message of the person names the agents it went to, and
 an answer quotes the message or the page that it answers (`MessageQuote`). Photos and cards are described below
-(Photos and cards). The composer is
-one box: a short draft is one line with the plus inside it and Send beside it. A draft over 80 characters, a newline,
-an attachment, or focus opens it, with a row under the text for the plus and Send (`ComposerExpansion`). Send shows
-when there is a draft. Stop shows while the agent works (`sendControls`). A draft that starts with a slash shows the
-slash menu over the box (`ComposerSlash`): `/model` lists the models and `/effort` the efforts of the model, with a
-mark on the one in use, and a row changes the model or the effort of every chat, as in the Swift app, where one Hermes
-profile runs the chats and options have no other place on the screens (#570). Send runs the first row. The menu shows
-only while the draft starts with a slash, so a chosen model or effort, which empties the box, closes it. The model has no
-chip under the text: the Swift app removed its chips (e6c152f).
+(Photos and cards). The composer is the one of Messages in iOS 26 (measured in the simulator): a glass circle of 40
+points with the plus, 12 points to the left of a glass field 40 points high and round at 20, 28 points from the edges
+of the screen. Send, and Stop while the agent works (`sendControls`), sit inside the field at its right edge. The plus
+opens Attach file, Photo library, Model and Effort. Model lists the models of the Mac by name and Effort the efforts of
+the model in plain words (Off, Low, Medium, High, Extra high), each with a check on the one in use; a choice changes the
+model or the effort of every chat, as `/model` and `/effort` did, through the same `PUT /v1/settings/model` (#570).
+There is no slash menu: a draft that starts with "/" is a message like any other. The Exact app has no microphone
+(`Dictation` is not ported): the keyboard's own dictation key types into the field.
 
 A message or a card of a search opens its chat at its row (`ConversationRoute` with a `messageId`,
 `decisionChatRoute`): once the chat holds the row, the transcript brings it to the middle of the screen and follows its
@@ -578,7 +582,7 @@ a `push --watch` update.
   (`@ScaledMetric`). It stands 6 points from the phase, as the phase does from the rest of the line; Swift's row spaces
   its parts by 8. While the agent writes, the line is about 2.8 points taller, as in Swift: the coconut is 22.8 points
   tall.
-- Not ported: the slash commands other than `/model` and `/effort` (new, compact, stop, mute, archive, help), mentions, the access menu, link and GitHub previews,
+- Not ported: the slash commands (new, compact, stop, mute, archive, help; model and effort are the Model and Effort of the + menu), mentions, the access menu, link and GitHub previews,
   the schedule of a message, a pasted image in the message box or a composer (`AttachmentPaste`: Paste in the menu of
   the field on an iPhone, Command-V on a Mac), the fifth rule of `Attention.swift` (stale data, which a preview has none of). Of the chat:
   a reply to a card in words (`DecisionReplyComposer`, which the Swift app has in its Inbox), the links of a
@@ -634,7 +638,7 @@ switch needs it. The Exact Build sign-in of the shared Mac expires on December 1
 
 | Phase | Swift to port | Exact |
 |---|---|---|
-| 1 Live data | `APIClient`, `AppStore` (4,102), `Models`, `TunnelConnection`, `Onboarding`, pairing | Done: the pairing, the tunnel, the state and its updates, the model and effort (`/model`, `/effort`), attachments and the SQLite cache for a launch without the Mac are in `app.ts`, `tunnel.ts` and `crypto.ts` (see Live data). Attachments and the cache need the binary of their grants |
+| 1 Live data | `APIClient`, `AppStore` (4,102), `Models`, `TunnelConnection`, `Onboarding`, pairing | Done: the pairing, the tunnel, the state and its updates, the model and effort (Model and Effort of the + menu), attachments and the SQLite cache for a launch without the Mac are in `app.ts`, `tunnel.ts` and `crypto.ts` (see Live data). Attachments and the cache need the binary of their grants |
 | 2 Conversation | `ConversationView` (1,642), `Cards`, `MessagePhotos`, `MessageQueue`, `BotMentions`, `ModelSettingsView`, `LiveView`, `OmniSearch`, previews | Rows and cards done: days, the New line, senders and quotes, photos with their viewer, cards with sources, risk, previews, drafts, Undo and receipts, background processes and Library pages (see Photos and cards), the coconut that waits in photos and the working line, the editor of a draft card, the search of chats, cards and messages (see Search), and the queue (see Queue). Left: the editing, the holding and the rest of the search and the queue in Not ported, `BotMentions`, `LiveView` |
 | 3 Team | `TeamChat` (2,093), `TeamChatView` (1,710), `TeamViews`, `Team`, `PeopleView` | A second family of chats and a notice board, over the same list |
 | 4 Business and library | `BusinessDashboard` and the other Business files, `Library`, `DocumentPage`, `UsageViews`, `DecisionInboxView`, `AgentProject`, `Bento`, `ChatDeckView`, `SupportDeck` (the rows of Support's open conversations and their deck) | Routes and tabs (`select(nav, name)`); Markdown for documents; charts as `svg`. Since 2026-11-30 a page of the Library already renders through the page kit in a web view (see Pages), so Markdown for documents may not be needed |

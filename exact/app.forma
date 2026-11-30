@@ -1,18 +1,23 @@
-// Coconut's palette is the iOS system palette (Messages, Settings, Notes), not the Swift app's BoardStyle. The
-// contracts name the platform's roles wherever one exists: `-exact-background` for a page, `-exact-secondary-background`
-// for a card, `-exact-tertiary-background` for an option on a card, `-exact-separator`, the labels, `-exact-system-blue`
-// for every control, the bubble of the person and Send, and the system red, orange and green. The accent is the
-// platform's (system blue). What is written here is what has no role: the gray of an agent's bubble, the words in red,
-// orange or green (the increased-contrast system colour in light mode, so they keep 4.5:1 on white) and the white
-// of a letter or a count on a fill. The faces are eight system colours (fn faceFill).
+// Coconut's palette is black and white (the owner, 2026-11-30: "change color scheme to black and white, doesn't need
+// to be pure black though"). The page, the cards, the separators and the labels are the platform's roles
+// (`-exact-background`, `-exact-secondary-background`, `-exact-separator`, `-exact-label`). What has no role is written
+// here: the ink of every control, of Send and of the bubble of the person (a soft black in light mode, a near white in
+// dark mode, also the accent of the app on the root), the words and symbols on that ink, the gray bubble of an agent
+// and the three grays of the faces. Colour carries one status only: the red of work that failed or of an agent that
+// cannot run, and of a destructive action. The contracts write these values out, because the SDK snapshot that Exact
+// Build compiles with (2026-11-14) refuses a token name as a colour.
 forma coconut
 
 theme
-  // The gray bubble of Messages.
-  bubble.other = light-dark(#e9e9eb, #262629)
-  // Words in a status colour: errors, warnings, the New line.
+  // Controls, links, Send, selection, the bubble of the person, the unread badge and the mark of Needs you.
+  ink.control = light-dark(#1c1c1e, #f2f2f7)
+  // Words and symbols on ink.control: 17:1 in light mode, 16:1 in dark mode.
+  ink.on-control = light-dark(#ffffff, #1c1c1e)
+  // The bubble of an agent: the gray of Messages in light mode, a dark gray in dark mode.
+  bubble.other = light-dark(#e9e9eb, #2c2c2e)
+  // Words in red: an error, a failed step (the increased-contrast system red in light mode, 4.5:1 on white).
   ink.red = light-dark(#d70015, #ff453a)
-  ink.orange = light-dark(#c93400, #ff9f0a)
-  ink.green = light-dark(#248a3d, #30d158)
-  // A letter of a face, a count on a badge, the arrow of Send and the words on a blue button.
-  ink.on-fill = #ffffff  scheme=fixed
+  // The faces: three grays with a white letter, as the monogram of Contacts. Neighbours differ a little.
+  face0 = light-dark(#8e8e93, #636366)
+  face1 = light-dark(#6c6c70, #545458)
+  face2 = light-dark(#545458, #48484a)

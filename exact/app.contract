@@ -8,11 +8,13 @@
 // through the relay, and a round is one connection: `prepare` gets a socket ticket, `sock` is the socket, `deliver`
 // lets the answers that wait for it go on, and `live` is the handshake and the sync.
 // Before a pairing the app shows a pairing code; "Look around with demo data" answers from the preview fixture of the
-// Swift app (ios/Coconut/Fixtures). The colours are the iOS system palette: the platform's roles (`-exact-background`,
-// `-exact-system-blue`, …) wherever a role exists, and the values of app.forma written out where none does, because
-// the SDK snapshot that Exact Build compiles with (2026-11-14) refuses a token name as a colour.
+// Swift app (ios/Coconut/Fixtures). The colours are black and white (app.forma): the platform's roles
+// (`-exact-background`, `-exact-label`, …) wherever a role exists, and the values of app.forma written out where none
+// does, because the SDK snapshot that Exact Build compiles with (2026-11-14) refuses a token name as a colour. The
+// accent of the app (`accent-color` on the root) is the soft black of a control, near white in dark mode. Floating
+// controls are iOS 26's Liquid Glass (`backgroundMaterial="glass"`).
 // Colours, fonts, sizes and the safe area are the platform's unless a row says otherwise.
-use Ack, Chat, DeliveryState, Draft, Edited, Found, FoundPages, Home, Live, MacFound, Made, Media, PageAsk, PageFile, PageList, PairCode, PairState, Photo, Saved, Sock, Suggestion, Time, Viewport from "./shapes.contract"
+use Ack, Chat, DeliveryState, Draft, Edited, Found, FoundPages, Home, Live, MacFound, Made, Media, ModelOptions, PageAsk, PageFile, PageList, PairCode, PairState, Photo, Saved, Sock, Time, Viewport from "./shapes.contract"
 use ArtifactCard, Bubble, CardView, ChatRowView, ChoiceButton, DayPill, DocumentCard, DraftBox, DraftButton, DraftEdit, Face, NewLine, NoticeCard, PhotoTile, ProcessRow, SearchCardRow, SearchHeader, SearchMessageRow, SearchPageRow, SenderLine, QueueRow, WorkingLine from "./parts.contract"
 use EmptyState from "exact:content"
 use CoconutLoader from "./loader.contract"
@@ -34,7 +36,6 @@ component Coconut
   // The queued message that the queue edits in place of its row, and the words of that edit (MessageQueue).
   state editingQueued = ""
   state queueDraft = ""
-  state composing = false
   // The words of the search field of Home, and whether the field has the keyboard.
   state query = ""
   state searchFocus = false
@@ -112,11 +113,9 @@ component Coconut
   resource chat = loadChat(time.epochAtZero, openId, mode == "live", live.version, time.utcOffset, opened, media.n) when openId != "" and mode != "pair" as shape Chat else empty()
   // The photos of the open chat come from the Mac one in each answer (`mediaRound`, see `fetchingMedia`).
   resource media = loadMedia(openId, mode == "live", mediaRound) when openId != "" and mode == "live" as shape Media else empty()
-  // The slash menu over the message box: `/model` and `/effort`, as in the Swift app, where they change the model and
-  // the effort of every chat (ComposerSlash). Options have no other place in the screens. A resource whose `when` turns
-  // false keeps the rows it had, so the menu and Send read them only while the draft starts with a slash (`slashing`),
-  // and an empty draft asks once more, which empties them: a chosen model or effort empties the box (#575).
-  resource slash = suggest(openId, chatDraft, mode == "live", live.version) when openId != "" and mode != "pair" and (slashing or chatDraft == "") as shape Suggestion[] else empty()
+  // Model and Effort in the + menu of a chat: the models of the Mac and the efforts of the model that every chat runs
+  // with (ModelChoice). They replace the slash menu: a draft that starts with "/" is a message like any other.
+  resource options = modelOptions(mode == "live", live.version) when openId != "" and mode != "pair" as shape ModelOptions else empty()
   mutation started as shape Made queue refreshes home, found then afterStart
   mutation created as shape Made refreshes home, found then afterCreate
   // A write to the Mac is a queue: a newer send of a mutation that takes the newest reply lets the answer in flight go,
@@ -136,9 +135,9 @@ component Coconut
   mutation dismissed as shape Ack queue refreshes chat, home
   // Save of Edit draft: the sheet closes once the Mac keeps the new message, and says why when it does not.
   mutation draftSaved as shape Edited refreshes chat, home, found then afterDraftSave
-  // The menu asks again once the Mac took a model or an effort, so a `/model` typed before its answer moves the mark.
-  mutation modelSet as shape Ack queue refreshes chat, slash
-  mutation effortSet as shape Ack queue refreshes chat, slash
+  // The menu asks again once the Mac took a model or an effort, so its mark moves.
+  mutation modelSet as shape Ack queue refreshes chat, options
+  mutation effortSet as shape Ack queue refreshes chat, options
   derive now = time.epochAtZero + since
   derive still = viewport.prefersReducedMotion
   derive mode = demo ? "demo" : saved.paired ? "live" : "pair"
@@ -176,10 +175,7 @@ component Coconut
   // The box under the list leaves while the search is open, so the keyboard has one field (TabMessageBox).
   derive hideBar = searching or searchFocus
   derive canSend = chatHasText or attached.length > 0
-  derive slashing = chatDraft.slice(0, 1) == "/"
   derive sending = pending(queued) or pending(sent)
-  // ComposerExpansion.isOpen: a draft of more than one line, or an attachment, or the field with focus on a phone.
-  derive expanded = chat.toolbar and (composing or chatDraft.length > 80 or chatDraft.includes("\n") or attached.length > 0)
 
   task clock mount
     every(1000, tick)
@@ -320,24 +316,15 @@ component Coconut
   // The composer of a chat.
   action editChat(v: string)
     chatDraft = v
-  action focusChat
-    composing = true
-  action blurChat
-    composing = false
-  // Send runs the first row of the slash menu when it shows, as Return does in the Swift app. A message shows at once
-  // (`queued`), and its files and words then go to the Mac (`sent`), which can take seconds for a photo. The rows that a
-  // draft without a slash keeps are no menu: Send sends the words.
+  // A message shows at once (`queued`), and its files and words then go to the Mac (`sent`), which can take seconds for
+  // a photo. Words that start with "/" are a message like any other.
   action sendChat
-    match (slashing ? slash.at(0) : none)
-      case some(s)
-        pickSlash(s.kind, s.value)
-      case none
-        if canSend and not sending
-          send queued = queueMessage(chat.id, chatDraft.trim(), attached, photos, performanceNow())
-          chatDraft = ""
-          attached = []
-          photos = []
-        focus("chat-input")
+    if canSend and not sending
+      send queued = queueMessage(chat.id, chatDraft.trim(), attached, photos, performanceNow())
+      chatDraft = ""
+      attached = []
+      photos = []
+    focus("chat-input")
   action afterQueued
     if queuedId != ""
       send sent = sendMessage(queuedId)
@@ -416,18 +403,11 @@ component Coconut
     nav = push(nav, "/photo")
   action showPhoto(at: number)
     viewAt = at
-  // A row of the slash menu: a command fills the box with itself and keeps the menu open for its choices; a model or
-  // an effort is chosen, and the box empties.
-  action pickSlash(kind: string, value: string)
-    if kind == "complete"
-      chatDraft = value
-    if kind == "model"
-      chatDraft = ""
-      send modelSet = setModel(chat.id, value)
-    if kind == "effort"
-      chatDraft = ""
-      send effortSet = setEffort(chat.id, value)
-    focus("chat-input")
+  // Model and Effort of the + menu: the model or the effort of every chat.
+  action chooseModel(value: string)
+    send modelSet = setModel(chat.id, value)
+  action chooseEffort(value: string)
+    send effortSet = setEffort(chat.id, value)
   action pickFile
     showPicker("attach-file")
   action pickPhoto
@@ -443,7 +423,7 @@ component Coconut
     photos = photos.filter(p => p != path)
 
   view
-    main navigationKey=`${top(nav).id}` navigationBack="back" interactive-widget="resizes-content" testId="app" width="100%" height="100%"
+    main navigationKey=`${top(nav).id}` navigationBack="back" interactive-widget="resizes-content" accent-color="light-dark(#1c1c1e, #f2f2f7)" testId="app" width="100%" height="100%"
       if mode == "pair"
         column position="absolute" inset=0 display="flex" flex-direction="column" justify-content="center" gap=20 padding="24px 28px" background-color="-exact-background" testId="pair"
           text "Pair with your Mac" role="heading" aria-level=1 font="-exact-title2" font-weight=700
@@ -451,13 +431,13 @@ component Coconut
           if pairText != ""
             button appearance="none" press=copyCode aria-label=`Copy ${pairText}` display="flex" flex-direction="row" align-items="center" gap=10 padding="14px 16px" border-radius=14 background-color="-exact-secondary-background" testId="pair-code"
               text pairText font="-exact-body" font-weight=600 flex=1 min-width=0 testId="pair-text"
-              image "symbol:copy" width=18 height=18 color="-exact-system-blue" aria-hidden=true
+              image "symbol:copy" width=18 height=18 color="light-dark(#1c1c1e, #f2f2f7)" aria-hidden=true
           text pairStatus font="-exact-footnote" color="-exact-secondary-label" testId="pair-status"
           if pairFailed
             button press=newCode buttonStyle="bordered-prominent" testId="pair-new"
               text "New code"
           button appearance="none" press=useDemo padding="8px 0px" testId="pair-demo"
-            text "Look around with demo data" font="-exact-subheadline" color="-exact-system-blue"
+            text "Look around with demo data" font="-exact-subheadline" font-weight=600 color="light-dark(#1c1c1e, #f2f2f7)"
       else
         for e in stack(nav) key=e.id
           if e.name == "home"
@@ -505,7 +485,7 @@ component Coconut
                     for c in home.chats key=c.id
                       ChatRowView(chat=c, now=now, offset=time.utcOffset, choose=openChat(c.id))
               column flex-shrink=0 padding="6px 12px 8px" display=(hideBar ? "none" : "flex") testId="home-bar"
-                column border-radius=24 background-color="-exact-secondary-background" testId="home-box"
+                column border-radius=24 backgroundMaterial="glass" testId="home-box"
                   textarea id="home-input" value=draft input=editDraft rows=1 field-sizing="content" max-height=140 placeholder=`Message ${home.target.name}` aria-label="Message" border="none" background-color="transparent" min-width=0 padding="12px 16px 4px" testId="home-input"
                   row align-items="center" gap=4 height=44 padding="0px 6px 6px 6px"
                     button appearance="none" popovertarget="project-menu" retainFocus=true aria-label=`Project, ${home.target.name}` display="flex" flex-direction="row" align-items="center" gap=6 padding="4px 8px" min-width=0 testId="project-picker"
@@ -513,16 +493,20 @@ component Coconut
                       text home.target.name font="-exact-subheadline" font-weight=600 color="-exact-secondary-label" line-clamp=1 testId="project-name"
                       image "symbol:chooser" font="-exact-caption2" color="-exact-secondary-label" aria-hidden=true
                     view flex=1
-                    button appearance="none" press=sendHome disabled=(not hasText or pending(started)) retainFocus=true aria-label="Send" width=32 height=32 border-radius=16 background-color=(hasText ? "-exact-system-blue" : "-exact-system-gray") opacity=(hasText ? 1 : 0.5) display="flex" align-items="center" justify-content="center" testId="home-send"
-                      image "symbol:send" width=16 height=16 color="light-dark(#ffffff, #ffffff)"
+                    button appearance="none" press=sendHome disabled=(not hasText or pending(started)) retainFocus=true aria-label="Send" width=32 height=32 border-radius=16 background-color=(hasText ? "light-dark(#1c1c1e, #f2f2f7)" : "transparent") border-width=(hasText ? 0 : 1) border-style="solid" border-color="-exact-separator" display="flex" align-items="center" justify-content="center" testId="home-send"
+                      image "symbol:send" width=16 height=16 color=(hasText ? "light-dark(#ffffff, #1c1c1e)" : "-exact-tertiary-label")
           if e.name == "chat"
             column navigationKey=`${e.id}` navigationScroll="transcript" position="absolute" inset=0 display="flex" flex-direction="column" background-color="-exact-background"
+              // The face of the agent before its name, as Messages shows a contact (the bar is UIKit's, in glass).
               header display="flex" align-items="center" padding="8px 16px"
-                text chat.title role="heading" aria-level=2 line-clamp=1 flex=1 testId="chat-title"
+                row align-items="center" gap=8 flex=1 min-width=0
+                  Face(letter=chat.letter, face=chat.face, size=30, circle=true)
+                  text chat.title role="heading" aria-level=2 line-clamp=1 testId="chat-title"
               list id="transcript" appearance="none" virtualized=true scroll-start="end" scrollFollowEnd=true keyboardDismissMode="interactive" flex=1 min-height=0 testId="transcript"
                 for m in chat.messages key=m.id
-                  // Rows of one side sit close; a new side, a card or a time opens a gap (Message.follows).
-                  column padding=(m.follows ? "1px 12px" : "5px 12px")
+                  // Rows of one side sit 2 points apart; a new side, a card or a time opens 8 points (Message.follows),
+                  // 16 points from the edges of the screen, as Messages (exact-look/metrics.md).
+                  column padding=(m.follows ? "1px 16px" : "4px 16px")
                     if m.stamped
                       DayPill(at=m.at, now=now, offset=time.utcOffset, day=m.startsDay)
                     if m.newLine
@@ -590,12 +574,12 @@ component Coconut
                                     ChoiceButton(option=o, disabled=(o.approve and not c.previewsReady), pick=pickOption(c.ref, o.id, c.revision))
                     else
                       WorkingLine(turn=chat.turn, now=now, still=still)
-              column flex-shrink=0 padding="6px 12px 8px" testId="composer-bar"
+              column flex-shrink=0 padding="6px 28px 2px" testId="composer-bar"
                 // The queue (MessageQueue) over the box: the messages that wait for the next turn, oldest first. Each
                 // row opens its menu (`queue-menu-<id>`) from its … button or a long press, and Edit puts the words of
                 // its message in place of the row. Past five rows the queue scrolls.
                 if chat.queue.length > 0
-                  column margin-bottom=8 border-radius=16 background-color="-exact-secondary-background" overflow="hidden" padding-bottom=4 testId="message-queue"
+                  column margin-bottom=8 border-radius=20 backgroundMaterial="glass" overflow="hidden" padding-bottom=4 testId="message-queue"
                     row align-items="center" gap=4 padding="8px 12px 4px" testId="queue-count"
                       image "symbol:sf/text.line.first.and.arrowtriangle.forward" width=12 height=12 color="-exact-secondary-label" aria-hidden=true
                       text (chat.queue.length == 1 ? "1 message waiting" : `${chat.queue.length} messages waiting`) font="-exact-caption1" font-weight=500 color="-exact-secondary-label"
@@ -612,45 +596,33 @@ component Coconut
                               button press=cancelRow appearance="none" min-height=44 flex-shrink=0 testId="queue-edit-cancel"
                                 text "Cancel" font="-exact-subheadline" color="-exact-secondary-label"
                               button press=saveRow(q.id, q.text) disabled=(queueDraft.trim() == "") appearance="none" min-height=44 flex-shrink=0 opacity=(queueDraft.trim() == "" ? 0.4 : 1) testId="queue-edit-save"
-                                text "Save" font="-exact-subheadline" font-weight=600 color="-exact-system-blue"
+                                text "Save" font="-exact-subheadline" font-weight=600 color="-exact-label"
                         else
                           QueueRow(q=q, first=(q.position == 1))
-                // The slash menu (ComposerSlashMenu) over the box: a row for each command, model or effort, and a mark on
-                // the one that every chat runs with. It shows only while the draft starts with a slash, so a chosen model
-                // or effort, which empties the box, closes it.
-                if slashing and slash.length > 0
-                  column role="menu" aria-label="Commands" margin-bottom=8 border-radius=16 background-color="-exact-secondary-background" overflow="hidden" testId="slash-menu"
-                    for s in slash key=s.id
-                      button role="menuitem" appearance="none" press=pickSlash(s.kind, s.value) retainFocus=true display="flex" flex-direction="row" align-items="center" gap=10 padding="0px 14px" min-height=44 text-align="start" width="100%" box-sizing="border-box" testId=`slash-${s.id}`
-                        image s.symbol width=20 height=20 color="-exact-secondary-label" aria-hidden=true
-                        text s.title font="-exact-subheadline" font-weight=500 flex-shrink=0
-                        text s.detail font="-exact-subheadline" color="-exact-secondary-label" line-clamp=1 flex=1 min-width=0
-                        if s.chosen
-                          image "symbol:checkmark" width=14 height=14 color="-exact-system-blue" aria-label="Chosen"
-                column position="relative" border-radius=24 background-color="-exact-secondary-background" testId="composer-box"
-                  if attached.length > 0
-                    row flex-wrap="wrap" gap=6 padding="10px 12px 0px 12px" testId="attachments"
-                      for n in attached key=n.path
-                        button appearance="none" press=detach(n.path) aria-label=`Remove ${n.name}` display="flex" flex-direction="row" align-items="center" gap=4 padding="4px 10px" border-radius=12 background-color="-exact-fill" testId=`attached-${n.name}`
-                          text n.name font="-exact-footnote" line-clamp=1 max-width=160
-                          image "symbol:close" width=10 height=10 aria-hidden=true
-                  textarea id="chat-input" value=chatDraft input=editChat focus=focusChat blur=blurChat rows=1 field-sizing="content" max-height=140 placeholder=`Message ${chat.project}` aria-label="Message" border="none" background-color="transparent" min-width=0 padding-top=12 padding-bottom=(expanded ? 4 : 12) padding-left=(expanded ? 16 : 48) padding-right=(expanded ? 16 : 52) testId="chat-input"
-                  // An open box keeps a row under the text for the plus and Send. The model and the effort have no chips
-                  // there: `/model` and `/effort` change them, as in the Swift app.
-                  if expanded
-                    view height=44 testId="composer-toolbar"
-                  // The plus: a file, or a photo of the library (ComposerAttachments).
-                  button appearance="none" popovertarget="plus-menu" retainFocus=true aria-label="More options" position="absolute" left=6 bottom=6 width=32 height=32 border-radius=16 display="flex" align-items="center" justify-content="center" testId="composer-plus"
-                    image "symbol:add" width=18 height=18
-                  // Send and Stop (sendControls): Stop while the agent works, quiet when there is a draft and the
-                  // filled button when there is none; Send when there is a draft.
-                  row position="absolute" right=6 bottom=6 gap=4 align-items="center"
-                    if chat.turn.running
-                      button appearance="none" press=stopChat retainFocus=true aria-label="Stop" width=32 height=32 border-radius=16 background-color=(canSend ? "transparent" : "-exact-system-blue") display="flex" align-items="center" justify-content="center" testId="composer-stop"
-                        image "symbol:stop-fill" width=14 height=14 color=(canSend ? "-exact-secondary-label" : "light-dark(#ffffff, #ffffff)")
-                    if canSend
-                      button appearance="none" press=sendChat disabled=sending retainFocus=true aria-label="Send" width=32 height=32 border-radius=16 background-color="-exact-system-blue" display="flex" align-items="center" justify-content="center" testId="composer-send"
-                        image "symbol:send" width=16 height=16 color="light-dark(#ffffff, #ffffff)"
+                // The composer of Messages (iOS 26, measured: exact-look/metrics.md): a glass circle of 40 points with the
+                // plus, 12 points to its left, and a glass field 40 points high, round at 20, its words 16 points in.
+                // Send and Stop sit inside the field at its right edge (sendControls): Stop while the agent works, quiet
+                // when there is a draft and filled when there is none; Send when there is a draft.
+                row align-items="flex-end" gap=12
+                  // The plus: a file, a photo of the library, the model and the effort (ComposerAttachments, ModelChoice).
+                  button appearance="none" popovertarget="plus-menu" retainFocus=true aria-label="More options" width=40 height=40 border-radius=20 backgroundMaterial="glass" display="flex" align-items="center" justify-content="center" flex-shrink=0 testId="composer-plus"
+                    image "symbol:add" width=18 height=18 color="-exact-label"
+                  column flex=1 min-width=0 min-height=40 border-radius=20 backgroundMaterial="glass" testId="composer-box"
+                    if attached.length > 0
+                      row flex-wrap="wrap" gap=6 padding="10px 12px 0px 12px" testId="attachments"
+                        for n in attached key=n.path
+                          button appearance="none" press=detach(n.path) aria-label=`Remove ${n.name}` display="flex" flex-direction="row" align-items="center" gap=4 padding="4px 10px" border-radius=12 background-color="-exact-fill" testId=`attached-${n.name}`
+                            text n.name font="-exact-footnote" line-clamp=1 max-width=160
+                            image "symbol:close" width=10 height=10 aria-hidden=true
+                    row align-items="flex-end" padding-right=6
+                      textarea id="chat-input" value=chatDraft input=editChat rows=1 field-sizing="content" max-height=140 placeholder=`Message ${chat.project}` aria-label="Message" border="none" background-color="transparent" flex=1 min-width=0 padding="10px 8px 10px 16px" testId="chat-input"
+                      row gap=4 align-items="center" margin-bottom=6 flex-shrink=0
+                        if chat.turn.running
+                          button appearance="none" press=stopChat retainFocus=true aria-label="Stop" width=28 height=28 border-radius=14 background-color=(canSend ? "transparent" : "light-dark(#1c1c1e, #f2f2f7)") display="flex" align-items="center" justify-content="center" testId="composer-stop"
+                            image "symbol:stop-fill" width=12 height=12 color=(canSend ? "-exact-secondary-label" : "light-dark(#ffffff, #1c1c1e)")
+                        if canSend
+                          button appearance="none" press=sendChat disabled=sending retainFocus=true aria-label="Send" width=28 height=28 border-radius=14 background-color="light-dark(#1c1c1e, #f2f2f7)" opacity=(sending ? 0.4 : 1) display="flex" align-items="center" justify-content="center" testId="composer-send"
+                            image "symbol:send" width=14 height=14 color="light-dark(#ffffff, #1c1c1e)"
           // A page of the Library (DocumentPage): Back, and the page in a web view, which shows its own title and date and
           // draws no menu or bar of its own. Its scripts run in a sandbox with no network (page_index.py). Under the page
           // the screen takes the ground of the Mac's page.css (#111111 in the dark), so no seam shows above it.
@@ -784,6 +756,24 @@ component Coconut
         button press=pickPhoto popovertarget="plus-menu" popovertargetaction="hide" testId="attach-photo-item"
           image "symbol:photo"
           text "Photo library"
+        // Model and Effort (ModelChoice): each opens its list, the one that every chat runs with checked.
+        if chat.kind == "agent" and options.models.length > 0
+          hr
+          button popovertarget="model-menu" testId="model-item"
+            text "Model"
+            text "›" aria-hidden=true
+          if options.efforts.length > 0
+            button popovertarget="effort-menu" testId="effort-item"
+              text "Effort"
+              text "›" aria-hidden=true
+      column id="model-menu" popover="auto" role="menu" aria-label="Model" position-area="right span-bottom"
+        for o, i in options.models key=o.value
+          button role="menuitemradio" aria-checked=o.chosen press=chooseModel(o.value) popovertarget="plus-menu" popovertargetaction="hide" testId=`model-${i}`
+            text o.title
+      column id="effort-menu" popover="auto" role="menu" aria-label="Effort" position-area="right span-bottom"
+        for o in options.efforts key=o.value
+          button role="menuitemradio" aria-checked=o.chosen press=chooseEffort(o.value) popovertarget="plus-menu" popovertargetaction="hide" testId=`effort-${o.value}`
+            text o.title
       // The menu of each queued message of the open chat, from the … of its row or a long press on the row. The roles
       // `send` and `download` draw arrow.up and arrow.down, as Swift's Move up and Move down.
       for q in chat.queue key=q.id

@@ -18,9 +18,10 @@ shape Project
   letter: string
   face: number
 
-// One row of the list of chats. `status` is needs_you, working, health or idle: it picks what the line under the name
-// is, and the line holds its words. `step` is the start of the step that a working chat does now, or 0: the row then
-// shows the time since that step started in place of the age of its newest message (ChatRowLayout.step).
+// One row of the list of chats. `status` is alert, needs_you, working or idle. `lead` is the one fact of the row in
+// bold before the line (Can't run., Blocked., Needs you., the kind of a team notice, Working.), or empty; `line` is
+// what follows it, or the last message. `step` is the start of the step that a working chat does now, or 0: the row
+// then shows the time since that step started in place of the age of its newest message (ChatRowLayout.step).
 shape ChatRow
   id: string
   kind: string
@@ -28,6 +29,7 @@ shape ChatRow
   letter: string
   face: number
   circle: bool
+  lead: string
   line: string
   status: string
   active: bool
@@ -196,17 +198,17 @@ shape Media
   n: number
   missing: number
 
-// A row of the slash menu over the message box (ComposerSlash): a command to complete (`kind` complete, `value` the
-// text it completes to), or a model or an effort to choose (`value` the model's key or the effort). `chosen` marks the
-// one every chat runs with now.
-shape Suggestion
-  id: string
-  kind: string
+// A choice of Model or Effort in the + menu of a chat (ModelChoice): `value` is the model's key or the effort, `title`
+// its plain name, and `chosen` marks the one every chat runs with now.
+shape Choosable
   value: string
   title: string
-  detail: string
-  symbol: string
   chosen: bool
+
+// The models of the Mac and the efforts of the model that every chat runs with; both empty before the Mac answers.
+shape ModelOptions
+  models: Choosable[]
+  efforts: Choosable[]
 
 shape Ack
   ok: bool

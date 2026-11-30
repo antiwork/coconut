@@ -119,11 +119,11 @@ const letterOf = (avatar: string, name: string): string => {
   return m ? m[1] : (name.trim().slice(0, 1).toUpperCase() || 'A');
 };
 
-// BotPhase.label.
+// BotPhase.label, in plain words: a tool step of any kind is Working (the owner, 2026-11-30: "get rid of this jargon").
+// Only thinking before the first step and writing the answer have words of their own.
 const PHASES: Record<string, string> = {
-  thinking: 'Thinking it through', working: 'Working on it', reading: 'Reading files', editing: 'Editing files',
-  command: 'Running a command', testing: 'Running tests', searching: 'Searching files', browsing: 'Searching the web',
-  memory: 'Checking memory', github: 'Working in GitHub', helpers: 'Working with helpers', writing: 'Writing…',
+  thinking: 'Thinking', working: 'Working', reading: 'Working', editing: 'Working', command: 'Working', testing: 'Working',
+  searching: 'Working', browsing: 'Working', memory: 'Working', github: 'Working', helpers: 'Working', writing: 'Writing',
 };
 
 // A photo as the data module keeps it: a file of the Mac by its artifact id (`file`), or an address that the view loads
@@ -583,8 +583,6 @@ const showOutgoing = (chatId: string): void => {
 // The messages on their way that the running turn of a chat will hold (AppStore.queueSending): the sends that have not
 // failed, while the chat holds.
 const sendingOf = (chat: ChatState): Outgoing[] => (chat.holding ? (outgoing.get(chat.id) ?? []).filter((send) => !send.failed) : []);
-// How many messages of a chat wait for the next turn (AppStore.queuedCount).
-const queuedCount = (chat: ChatState): number => chat.queue.length + sendingOf(chat).length;
 // One line of a queued message for its row (MessageQueue.preview): its first line with words, or the count of its files.
 const previewOf = (text: string, files: number): string => {
   if (text === ATTACHMENT_ONLY || text.trim() === '') return files === 1 ? '1 attachment' : `${files} attachments`;
@@ -637,34 +635,29 @@ const lastLine = (chat: ChatState): string => {
   return 'No messages yet';
 };
 
-// The line under the name of a chat (BotRowSubtitle), in plain words. What needs the person comes first and replaces
-// the Needs attention block of Home that the app had before: a card that waits (with its age past four hours), an
-// agent that cannot run, work of the chat that got blocked or failed in the last day, and for the team an active Status or
-// Deadline that the person has not seen. Then the phase of the work with the messages that wait for the next turn,
-// then the last message. `status` is alert (failed or cannot run: a red mark), needs_you (a card or a notice: an
-// orange mark), working or idle. A row that shows the phase times its newest step (`step`), as BotContactRow does.
+// The line under the name of a chat (BotRowSubtitle): one fact in bold, then the last message, as the second line of
+// Messages. The fact is the most important one of: an agent that cannot run, work of the chat that got blocked or
+// failed in the last day, a card that waits (with its age past four hours, even when its message is no longer in the
+// history that the phone holds), for the team an active Status or Deadline that the person has not seen, and work that
+// runs. The other facts show inside the chat. `status` is alert (cannot run or failed: the fact in red), needs_you (a
+// card or a notice), working or idle. A working row times its newest step (`step`), as BotContactRow does.
 const rowOf = (s: State, chat: ChatState, zero: number): Row => {
-  const parts: string[] = [];
   const waits = s.waits.filter((w) => w.chat === chat.id).sort((a, b) => a.at - b.at);
-  // The short reasons first, so two lines show each of them before a long title is cut. A card past four hours counts
-  // even when its message is no longer in the history that the phone holds.
   const overdue = waits.length > 0 && -waits[0].at > 4 * HOUR;
   const asks = waitingCard(chat) || overdue;
-  if (asks) parts.push(overdue ? `Needs you · waiting ${shortAge(-waits[0].at)}` : 'Needs you');
-  if (chat.health !== '') parts.push(`Can't run: ${chat.health}`);
   const blocked = s.stuck.filter((w) => w.chat === chat.id && -w.at <= DAY).sort((a, b) => b.at - a.at);
-  if (blocked.length > 0) parts.push(blocked.length === 1 ? `Blocked or failed: ${blocked[0].title}` : `${blocked.length} blocked or failed · newest: ${blocked[0].title}`);
   const urgent = chat.id === s.teamId
     ? s.notices.filter((n) => n.active && !n.seen && (n.type === 'status' || n.type === 'deadline')).sort((a, b) => b.at - a.at) : [];
-  if (urgent.length > 0) parts.push(`${kindName(urgent[0].type)}: ${urgent[0].text.trim()}`);
-  const alert = blocked.length > 0 || chat.health !== '';
-  const status = alert ? 'alert' : asks || urgent.length > 0 ? 'needs_you' : chat.run ? 'working' : 'idle';
-  const queued = queuedCount(chat);
-  const phase = chat.run ? (queued > 0 ? `${chat.run.phase} · ${queued} waiting` : chat.run.phase) : '';
-  const line = parts.length > 0 ? parts.join(' · ') : status === 'working' ? phase : lastLine(chat);
+  const status = chat.health !== '' || blocked.length > 0 ? 'alert' : asks || urgent.length > 0 ? 'needs_you' : chat.run ? 'working' : 'idle';
+  const [lead, line] = chat.health !== '' ? ["Can't run.", chat.health]
+    : blocked.length > 0 ? ['Blocked or failed.', blocked[0].title]
+    : asks ? [overdue ? `Needs you, waiting ${shortAge(-waits[0].at)}.` : 'Needs you.', lastLine(chat)]
+    : urgent.length > 0 ? [`${kindName(urgent[0].type)}.`, urgent[0].text.trim()]
+    : chat.run ? ['Working.', lastLine(chat)]
+    : ['', lastLine(chat)];
   const at = newest(chat);
   return {
-    id: chat.id, kind: chat.kind, title: chat.title, letter: chat.letter, face: chat.face, circle: chat.circle, line, status,
+    id: chat.id, kind: chat.kind, title: chat.title, letter: chat.letter, face: chat.face, circle: chat.circle, lead, line, status,
     // A muted chat counts no unread, as in the Swift app (BotChatMute.unread): no badge, and it does not move up.
     active: chat.run !== null, unread: chat.muted === true ? 0 : chat.unread, at: Number.isFinite(at) ? zero + at : zero,
     step: status === 'working' && chat.run ? zero + chat.run.startedAt : 0,
@@ -817,7 +810,7 @@ const catalogNow = (): Catalog | null => {
   return demoCatalog;
 };
 const entryOf = (catalog: Catalog, s: Selection): CatalogModel | undefined => catalog.models.find((m) => m.id === s.model && m.provider === s.provider);
-// A model in the slash menu: its provider and its id, as ModelCatalogEntry.selectionKey.
+// A model in the Model menu: its provider and its id, as ModelCatalogEntry.selectionKey.
 const keyOf = (m: { provider: string; id: string }): string => `${m.provider}\u001f${m.id}`;
 // The name of the model of a chat, as the working line shows it: its own model on the Mac, else the default.
 const modelOfChat = (id: string): string => {
@@ -826,14 +819,9 @@ const modelOfChat = (id: string): string => {
   if (!selection) return '';
   return (catalog ? entryOf(catalog, selection)?.name : undefined) ?? modelName(selection.model);
 };
-// ModelPresentation.effortName: none is Off, low is Low.
-const effortName = (effort: string): string => (effort === 'none' ? 'Off' : effort.slice(0, 1).toUpperCase() + effort.slice(1));
-// The commands of the slash menu that the app knows. The Swift app has more (ComposerSlash.commands), which come with
-// the rest of its composer.
-const COMMANDS = [
-  { name: 'model', detail: 'Change the model', symbol: 'symbol:sf/cpu' },
-  { name: 'effort', detail: 'Change the reasoning effort', symbol: 'symbol:sf/brain' },
-];
+// ModelPresentation.effortName, in plain words: none is Off, low is Low, xhigh is Extra high.
+const EFFORTS: Record<string, string> = { none: 'Off', xhigh: 'Extra high', max: 'Maximum' };
+const effortName = (effort: string): string => EFFORTS[effort] ?? effort.slice(0, 1).toUpperCase() + effort.slice(1);
 
 // The text of a message of files alone: the Mac needs a text for each message, and the chat does not show this one
 // (AttachmentOnly).
@@ -2450,39 +2438,19 @@ const sources: Sources = {
     return { n: mediaCount, missing: filesOf(chat).filter((file) => !kept.has(file) && !unloadable.has(file)).length };
   },
 
-  // The slash menu over the message box (ComposerSlash.suggestions): the commands that start with what follows the
-  // slash, then the models or the efforts of the command. Without a catalog of the Mac yet it has no models.
-  suggest: ([id, draft, live]) => {
+  // Model and Effort in the + menu of a chat (ModelChoice): the models of the Mac by their names, without the provider,
+  // and the efforts of the model that every chat runs with. Without a catalog of the Mac yet both are empty.
+  modelOptions: ([live]) => {
     useLive = live;
-    const chat = ensure().chats.get(id);
-    if (!chat || chat.kind !== 'agent' || !draft.startsWith('/') || draft.includes('\n')) return [];
-    const body = draft.slice(1);
-    const space = body.indexOf(' ');
-    if (space < 0) {
-      const head = body.toLowerCase();
-      return COMMANDS.filter((c) => c.name.startsWith(head)).map((c) => ({
-        id: c.name, kind: 'complete', value: `/${c.name} `, title: `/${c.name}`, detail: c.detail, symbol: c.symbol, chosen: false,
-      }));
-    }
     const catalog = catalogNow();
-    if (!catalog) return [];
-    const head = body.slice(0, space).toLowerCase();
-    const argument = body.slice(space + 1).trim().toLowerCase();
+    if (!catalog) return { models: [], efforts: [] };
     const current = catalog.default;
-    if (head === 'model') {
-      return catalog.models.filter((m) => argument === '' || m.name.toLowerCase().includes(argument)).slice(0, 6).map((m, i) => ({
-        id: `model-${i}`, kind: 'model', value: keyOf(m), title: m.name, detail: m.provider, symbol: 'symbol:sf/cpu',
-        chosen: m.id === current.model && m.provider === current.provider,
-      }));
-    }
-    if (head === 'effort') {
-      const entry = entryOf(catalog, current);
-      const chosen = current.reasoning_effort ?? entry?.default_reasoning_effort ?? '';
-      return (entry?.reasoning_efforts ?? []).filter((e) => argument === '' || e.toLowerCase().startsWith(argument)).map((e) => ({
-        id: `effort-${e}`, kind: 'effort', value: e, title: effortName(e), detail: 'Reasoning effort', symbol: 'symbol:sf/brain', chosen: e === chosen,
-      }));
-    }
-    return [];
+    const entry = entryOf(catalog, current);
+    const effort = current.reasoning_effort ?? entry?.default_reasoning_effort ?? '';
+    return {
+      models: catalog.models.map((m) => ({ value: keyOf(m), title: m.name, chosen: m.id === current.model && m.provider === current.provider })),
+      efforts: (entry?.reasoning_efforts ?? []).map((e) => ({ value: e, title: effortName(e), chosen: e === effort })),
+    };
   },
 
   // Opening a chat reads it: its unread count goes, and the notices of a team are seen. The New line keeps the read mark
@@ -2862,7 +2830,7 @@ const sources: Sources = {
     return { ok: true, error: '' };
   },
 
-  // `/model` and `/effort` change the model and the effort of every chat, as ModelChoice of the Swift app does: on the
+  // Model and Effort change the model and the effort of every chat, as ModelChoice of the Swift app does: on the
   // Mac with PUT /v1/settings/model, in the demo in the fixture's catalog. A new model takes its own default effort.
   setModel: async ([chatId, key]) => {
     const catalog = catalogNow();

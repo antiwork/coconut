@@ -8,10 +8,8 @@ use CoconutLoader from "./loader.contract"
 
 // The time of a turn to the second, without leading zeros: 9s, 4m 5s, 1h 2m 5s (ConversationActivity.elapsed).
 fn elapsed(ms: number): string = ms < 60000 ? `${floor(max(ms, 0) / 1000)}s` : ms < 3600000 ? `${floor(ms / 60000)}m ${floor(ms / 1000) % 60}s` : `${floor(ms / 3600000)}h ${floor(ms / 60000) % 60}m ${floor(ms / 1000) % 60}s`
-// The count of an unread badge: over 99 shows 99+ (UnreadBadge.text).
-fn badgeText(n: number): string = n > 99 ? "99+" : `${n}`
-// The colours of a face: eight system colours of iOS with a white letter (see app.forma).
-fn faceFill(i: number): string = i == 0 ? "-exact-system-blue" : i == 1 ? "-exact-system-green" : i == 2 ? "-exact-system-purple" : i == 3 ? "-exact-system-indigo" : i == 4 ? "-exact-system-orange" : i == 5 ? "-exact-system-pink" : i == 6 ? "-exact-system-teal" : "-exact-system-gray"
+// The fill of a face: one of three grays with a white letter, as the monogram of Contacts (app.forma face0 to face2).
+fn faceFill(i: number): string = i % 3 == 0 ? "light-dark(#8e8e93, #636366)" : i % 3 == 1 ? "light-dark(#6c6c70, #545458)" : "light-dark(#545458, #48484a)"
 // The day of an instant as a key in the zone of the person; two keys are the same day when they are equal.
 fn dayKey(ms: number, offset: number): string = formatDate(ms, offset, "iso")
 // The time of a message, as MessageTimes.label shows it: 4:02 PM today, Yesterday 4:02 PM, Mon 4:02 PM within six days,
@@ -20,14 +18,14 @@ fn messageTime(at: number, now: number, offset: number): string = dayKey(at, off
 // The age of a row of a list: Now under a minute, then 4 min and 3 hr, and from a day on the date, Nov 3
 // (CompactAgeLabel).
 fn compactAge(at: number, now: number, offset: number): string = now - at < 60000 ? "Now" : now - at < 3600000 ? `${floor((now - at) / 60000)} min` : now - at < 86400000 ? `${floor((now - at) / 3600000)} hr` : formatDate(at, offset, "month-day")
-// The iOS system palette: the surface of a card, the third level under an option on a card, the green of a finished
-// step, and the line around an option. Words in red, orange or green take the increased-contrast system colour in
-// light mode, so they keep 4.5:1 on white; a symbol or a fill takes the system colour itself.
+// Black and white (app.forma): the surface of a card, the third level under an option on a card, the line around an
+// option, the ink of a control (soft black, near white in dark mode) and the words on it. Red is the one colour: words
+// of an error take the increased-contrast system red in light mode, so they keep 4.5:1 on white.
 fn surface(): string = "-exact-secondary-background"
 fn page(): string = "-exact-tertiary-background"
-fn positive(): string = "-exact-system-green"
+fn ink(): string = "light-dark(#1c1c1e, #f2f2f7)"
+fn onInk(): string = "light-dark(#ffffff, #1c1c1e)"
 fn attention(): string = "light-dark(#d70015, #ff453a)"
-fn warning(): string = "light-dark(#c93400, #ff9f0a)"
 fn line(): string = "-exact-separator"
 
 // The face of an agent is a rounded square, the face of a person or a team a circle; its letter is bold at 56% of the
@@ -42,16 +40,11 @@ component Face
     column width=size height=size border-radius=(circle ? size / 2 : size * 0.3) background-color=faceFill(face) color="light-dark(#ffffff, #ffffff)" align-items="center" justify-content="center" flex-shrink=0 aria-hidden=true
       text letter font-size=(size * 0.56) font-weight=700
 
-// The unread count of a chat: white on system green (UnreadBadge).
-component CountBadge
-  props
-    count: number
-  view
-    text badgeText(count) font="-exact-caption2" font-weight=600 font-variant-numeric="tabular-nums" color="light-dark(#ffffff, #ffffff)" background-color="-exact-system-green" border-radius=9 min-width=18 height=18 padding="0px 6px" text-align="center" line-height="18px" flex-shrink=0 box-sizing="border-box" aria-label=`${count} unread` testId="unread-badge"
-
-// One row of the list of chats (ChatRowLayout): the face, the name with the age of the newest message, and under it the
-// line with the unread count. The line is the status of the chat in words, or its last message. A working chat shows
-// the time of its newest step in place of the age, to the second, as its working line does.
+// One row of the list of chats, as a row of Messages (iOS 26, measured: exact-look/metrics.md): a gutter of 26 points
+// with a dot for a chat that is unread or needs the person, a gray face of 45 points, the name with the age of the
+// newest message, and two lines under it: the one fact of the row in bold (red for Can't run. and Blocked or failed.),
+// then the last message. A working chat shows the time of its newest step in place of the age, to the second. The
+// separator runs from the text to the right edge.
 component ChatRowView
   props
     chat: ChatRow
@@ -59,27 +52,22 @@ component ChatRowView
     offset: number
     choose: action
   derive age = chat.step > 0 ? elapsed(now - chat.step) : compactAge(chat.at, now, offset)
+  derive marked = chat.unread > 0 or chat.status == "alert" or chat.status == "needs_you"
   view
-    column width="100%"
-      button press=choose appearance="none" display="flex" flex-direction="row" align-items="center" gap=12 text-align="start" box-sizing="border-box" padding="8px 16px" min-height=52 width="100%" testId=`chat-${chat.id}`
-        column position="relative" width=46 height=46 flex-shrink=0
-          Face(letter=chat.letter, face=chat.face, size=46, circle=chat.circle)
-          if chat.active
-            view position="absolute" right=-2 bottom=-2 width=12 height=12 border-radius=6 background-color="-exact-system-green" border-width=2 border-style="solid" border-color="-exact-background" aria-hidden=true testId=`active-${chat.id}`
-        column flex=1 min-width=0 gap=2
-          row align-items="baseline" gap=8
-            text chat.title font="-exact-body" font-weight=(chat.unread > 0 ? 600 : 400) line-clamp=1 flex=1 min-width=0 testId=`title-${chat.id}`
-            text age font="-exact-footnote" font-variant-numeric="tabular-nums" color="-exact-secondary-label" flex-shrink=0 testId=`age-${chat.id}`
-          row align-items="flex-start" gap=8
-            // At most one mark: red for work that failed or an agent that cannot run, orange for a card or a notice that
-            // waits on the person. The words stay grey, as the second line of Messages.
-            if chat.status == "alert" or chat.status == "needs_you"
-              view width=8 height=8 border-radius=4 flex-shrink=0 margin-top=6 background-color=(chat.status == "alert" ? "-exact-system-red" : "-exact-system-orange") role="img" aria-label=(chat.status == "alert" ? "Alert" : "Needs you") testId=`mark-${chat.id}`
-            text chat.line font="-exact-subheadline" color="-exact-secondary-label" line-clamp=2 flex=1 min-width=0 testId=`line-${chat.id}`
-            if chat.unread > 0
-              CountBadge(count=chat.unread)
-      // The line of Messages between rows, from the text to the right edge.
-      view height=0.5 margin-left=74 background-color="-exact-separator" aria-hidden=true
+    button press=choose appearance="none" display="flex" flex-direction="row" align-items="flex-start" text-align="start" box-sizing="border-box" padding="0px 0px 0px 0px" min-height=86 width="100%" testId=`chat-${chat.id}`
+      column width=26 flex-shrink=0 align-items="center" padding-top=38
+        if marked
+          view width=10 height=10 border-radius=5 background-color=ink() role="img" aria-label=(chat.unread > 0 ? "Unread" : "Needs you") testId=`mark-${chat.id}`
+      column padding-top=10 flex-shrink=0
+        Face(letter=chat.letter, face=chat.face, size=45, circle=true)
+      column flex=1 min-width=0 align-self="stretch" gap=1 margin-left=12 padding="10px 16px 10px 0px" border-bottom-width=0.5 border-bottom-style="solid" border-color="-exact-separator"
+        row align-items="baseline" gap=8
+          text chat.title font="-exact-body" font-weight=(marked ? 600 : 400) line-clamp=1 flex=1 min-width=0 testId=`title-${chat.id}`
+          text age font="-exact-subheadline" font-variant-numeric="tabular-nums" color="-exact-secondary-label" flex-shrink=0 testId=`age-${chat.id}`
+        text font="-exact-subheadline" color="-exact-secondary-label" line-clamp=2 testId=`line-${chat.id}`
+          if chat.lead != ""
+            text `${chat.lead} ` font-weight=600 color=(chat.status == "alert" ? attention() : "-exact-label")
+          text chat.line
 
 // The title of a group of a search, in the quiet colour of a title; the first group starts close under the field
 // (HomeView.searchHeader).
@@ -98,7 +86,7 @@ component SearchCardRow
     choose: action
   view
     button press=choose appearance="none" display="flex" flex-direction="row" align-items="center" gap=12 text-align="start" box-sizing="border-box" padding="12px 16px" min-height=68 width="100%" testId=`search-card-${card.id}`
-      image "symbol:sf/circle.inset.filled" font="-exact-title3" color="-exact-system-orange" width="1.5rem" flex-shrink=0 aria-hidden=true
+      image "symbol:sf/circle.inset.filled" font="-exact-title3" color=ink() width="1.5rem" flex-shrink=0 aria-hidden=true
       column flex=1 min-width=0 gap=4
         text card.title font="-exact-body" line-clamp=2
         text card.detail font="-exact-subheadline" color="-exact-secondary-label" line-clamp=1
@@ -161,16 +149,16 @@ component DayPill
   view
     row justify-content="center" gap=4 padding=(day ? "16px 0px 8px" : "12px 0px 8px") testId=(day ? "day" : "stamp")
       if day
-        text formatDay(at, now, offset, "section") role="heading" aria-level=3 font="-exact-caption1" font-weight=600 color="-exact-secondary-label"
-      text formatTime(at, offset, "short") font="-exact-caption1" font-variant-numeric="tabular-nums" color="-exact-secondary-label"
+        text formatDay(at, now, offset, "section") role="heading" aria-level=3 font="-exact-caption2" font-weight=600 color="-exact-secondary-label"
+      text formatTime(at, offset, "short") font="-exact-caption2" font-weight=500 font-variant-numeric="tabular-nums" color="-exact-secondary-label"
 
-// Slack's line above the first message that came since the person last read the chat: a thin green rule and New
-// (NewMessagesLine).
+// Slack's line above the first message that came since the person last read the chat: a thin rule and New
+// (NewMessagesLine), in the ink of a control.
 component NewLine
   view
     row align-items="center" gap=8 padding="8px 0px" aria-label="New messages" testId="new-line"
-      view flex=1 height=1 background-color=positive() aria-hidden=true
-      text "New" font="-exact-caption1" font-weight=600 color="light-dark(#248a3d, #30d158)" aria-hidden=true
+      view flex=1 height=1 background-color=ink() aria-hidden=true
+      text "New" font="-exact-caption1" font-weight=600 color=ink() aria-hidden=true
 
 // Who wrote a message to another agent and to whom, or the agents that a message of the person went to
 // (TranscriptMessageRow).
@@ -194,8 +182,8 @@ component Quote
           text author font="-exact-footnote" font-weight=600
         text words font="-exact-subheadline" color="-exact-secondary-label" line-clamp=2
 
-// A message: on the right in the bubble of the person, on the left in the surface of a card (ChatBubbleBackground), with
-// its time under it (MessageTimestamp). A team's message names who wrote it, a message between agents its sender, and
+// A message: on the right in the soft black bubble of the person (near white in dark mode), on the left in the gray
+// bubble of an agent (ChatBubbleBackground). A link in the bubble of the person takes the ink of its words. A team's message names who wrote it, a message between agents its sender, and
 // an answer the message that it answers.
 component Bubble
   props
@@ -206,7 +194,7 @@ component Bubble
         text m.author font="-exact-footnote" color="-exact-secondary-label" padding-left=12
       if m.sender != ""
         SenderLine(sender=m.sender, mine=m.mine)
-      column gap=4 padding="8px 12px" border-radius=18 max-width="78%" box-sizing="border-box" background-color=(m.mine ? "-exact-system-blue" : "light-dark(#e9e9eb, #262629)") color=(m.mine ? "light-dark(#ffffff, #ffffff)" : "-exact-label") testId=`message-${m.id}`
+      column gap=4 padding="9px 14px" border-radius=20 max-width="75%" box-sizing="border-box" background-color=(m.mine ? ink() : "light-dark(#e9e9eb, #2c2c2e)") color=(m.mine ? onInk() : "-exact-label") accent-color=(m.mine ? onInk() : ink()) testId=`message-${m.id}`
         if m.quote != ""
           Quote(author=m.quoteAuthor, words=m.quote)
         text m.body markup="markdown" overflow-wrap="break-word"
@@ -261,13 +249,14 @@ component DocumentCard
         text m.title font="-exact-subheadline" font-weight=600 line-clamp=2
         text "Library page" font="-exact-subheadline" color="-exact-secondary-label" line-clamp=1
 
-// A background process of Hermes that ended (ProcessNoticeRow): a check or a cross, its name, how it ended with its run
-// time, and an edge in the colour of the outcome. A tap shows the command; a failure shows its last output at once.
+// A background process of Hermes that ended (ProcessNoticeRow): a check or a red cross, the words A background job
+// finished or failed, where and how long it ran, and an edge in the colour of the outcome. The command is words of the
+// machine, so it shows only behind a tap; a failure shows its last output at once.
 component ProcessRow
   props
     m: Message
   state open = false
-  derive tint = m.failed ? "-exact-system-red" : positive()
+  derive tint = m.failed ? "-exact-system-red" : "-exact-secondary-label"
   derive shows = m.detail != "" and (m.failed or open)
   action toggle
     open = not open
@@ -275,23 +264,23 @@ component ProcessRow
     row border-radius=12 overflow="hidden" background-color="-exact-tertiary-fill" width="100%" box-sizing="border-box" testId=`process-${m.id}`
       view width=3 align-self="stretch" background-color=tint aria-hidden=true
       column flex=1 min-width=0 gap=8 padding="4px 12px"
-        button press=toggle disabled=(m.failed or m.detail == "") appearance="none" display="flex" flex-direction="row" align-items="center" gap=8 min-height=44 padding=0 width="100%" text-align="start" aria-label=`Background task ${m.failed ? "failed" : "finished"}: ${m.title}` aria-expanded=shows testId=`process-toggle-${m.id}`
+        button press=toggle disabled=(m.failed or m.detail == "") appearance="none" display="flex" flex-direction="row" align-items="center" gap=8 min-height=44 padding=0 width="100%" text-align="start" aria-label=(m.failed ? "A background job failed" : "A background job finished") aria-expanded=shows testId=`process-toggle-${m.id}`
           image (m.failed ? "symbol:sf/xmark.circle.fill" : "symbol:select-fill") width=20 height=20 color=tint aria-hidden=true
           column flex=1 min-width=0 gap=1
-            text m.title font="-exact-subheadline" font-weight=500 line-clamp=1
+            text (m.failed ? "A background job failed" : "A background job finished") font="-exact-subheadline" font-weight=500 line-clamp=1
             text m.body font="-exact-caption1" font-variant-numeric="tabular-nums" color="-exact-secondary-label" line-clamp=1
           if not m.failed and m.detail != ""
             image (open ? "symbol:sf/chevron.down" : "symbol:forward-chevron") width=12 height=12 color="-exact-tertiary-label" aria-hidden=true
         if shows
           text m.detail font="-exact-caption1" font-family="monospace" padding=8 margin-bottom=4 border-radius=8 background-color=page() overflow-wrap="anywhere" testId=`process-detail-${m.id}`
 
-// A notice of a team: its kind, its words and who posted it; its time is the one above its group.
+// A notice of a team: its kind in bold, its words and who posted it; its time is the one above its group.
 component NoticeCard
   props
     m: Message
   view
     column gap=2 padding=12 border-radius=16 background-color=surface() testId=`notice-${m.id}`
-      text m.title font="-exact-footnote" font-weight=600 color=warning()
+      text m.title font="-exact-footnote" font-weight=600
       text m.body markup="markdown"
       text m.author font="-exact-caption2" color="-exact-secondary-label"
 
@@ -306,7 +295,7 @@ component CardView
     undo: action
   slot
   derive closed = not card.pending and not card.refreshing
-  derive markTint = card.sending or card.mark == "symbol:close" ? "-exact-secondary-label" : card.mark == "symbol:alert" ? "-exact-system-red" : positive()
+  derive markTint = card.sending or card.mark == "symbol:close" ? "-exact-secondary-label" : card.mark == "symbol:alert" ? "-exact-system-red" : ink()
   derive markLabel = card.sending ? "Sending choice" : card.mark == "symbol:close" ? "Dismissed" : card.mark == "symbol:alert" ? "Action failed" : "Choice recorded"
   view
     column gap=16 padding=16 border-radius=24 background-color=surface() width="100%" box-sizing="border-box" testId=`card-${card.ref}`
@@ -403,15 +392,15 @@ component DraftField
       text label font="-exact-subheadline" color="-exact-secondary-label" width="3.7rem" flex-shrink=0
       text value font="-exact-subheadline" flex=1 min-width=0 overflow-wrap="anywhere"
 
-// Send and Discard of a draft card (MessageDraftActions): Send fills system blue, Discard is quiet.
+// Send and Discard of a draft card (MessageDraftActions): Send fills the ink of a control, Discard is quiet.
 component DraftButton
   props
     label: string
     primary: bool
     pick: action
   view
-    button press=pick appearance="none" display="flex" align-items="center" justify-content="center" min-height=44 padding="0px 16px" border-radius=22 background-color=(primary ? "-exact-system-blue" : "transparent") testId=`draft-${label}`
-      text label font="-exact-body" font-weight=(primary ? 600 : 400) color=(primary ? "light-dark(#ffffff, #ffffff)" : "-exact-secondary-label")
+    button press=pick appearance="none" display="flex" align-items="center" justify-content="center" min-height=44 padding="0px 16px" border-radius=22 background-color=(primary ? ink() : "transparent") testId=`draft-${label}`
+      text label font="-exact-body" font-weight=(primary ? 600 : 400) color=(primary ? onInk() : "-exact-secondary-label")
 
 // Edit of a draft card (MessageDraftActions): between Send and Discard, plain, in the ink of a label.
 component DraftEdit
@@ -429,23 +418,24 @@ component UndoRow
   view
     row gap=12 align-items="center" testId="undo-row"
       row gap=6 align-items="center" flex=1 min-width=0
-        image "symbol:select-fill" width=18 height=18 color=positive() aria-hidden=true
+        image "symbol:select-fill" width=18 height=18 color=ink() aria-hidden=true
         text label font="-exact-subheadline" font-weight=600 line-clamp=2
       button press=undo buttonStyle="bordered" testId="undo-answer"
         text "Undo"
 
-// What the agent does now, as BotStatusRow shows it under the newest message: the phase, then the time of its newest
-// step to the second. The model, the count of waiting messages and the raw command are not shown: they are words of the
-// machine, not of the person (the owner, 2026-11-30: "get rid of this jargon"). While the agent writes, a small coconut
-// juggles before the phase, except under Reduce Motion (`still`).
+// What the agent does now, as BotStatusRow shows it under the newest message, in a gray bubble on the agent's side as
+// the typing bubble of Messages: Thinking, Working or Writing, then the time of its newest step to the second. The
+// model, the count of waiting messages and the raw command are not shown: they are words of the machine, not of the
+// person (the owner, 2026-11-30: "get rid of this jargon"). While the agent writes, a small coconut juggles before the
+// phase, except under Reduce Motion (`still`).
 component WorkingLine
   props
     turn: Turn
     now: number
     still: bool
   view
-    column padding="6px 14px 10px" gap=2 testId="working"
-      row gap=6 align-items="center" flex-wrap="wrap"
+    row padding="4px 0px 8px" testId="working"
+      row gap=6 align-items="center" flex-wrap="wrap" padding="9px 14px" border-radius=20 background-color="light-dark(#e9e9eb, #2c2c2e)"
         if turn.writing and not still
           CoconutLoader(coconut=5, still=false, label="")
         text turn.phase font="-exact-subheadline" color="-exact-secondary-label" testId="working-phase"
