@@ -1261,7 +1261,8 @@ component Coconut
               image "symbol:copy" width=18 height=18 color="light-dark(#1c1c1e, #f2f2f7)" aria-hidden=true
           text pairStatus font="-exact-footnote" color="-exact-secondary-label" testId="pair-status"
           if pairFailed
+            // The accent is near white in dark mode, so the words take the dark ink there (UIKit keeps them white).
             button press=newCode buttonStyle="bordered-prominent" testId="pair-new"
-              text "New code"
+              text "New code" color="light-dark(#ffffff, #000000)"
           button appearance="none" press=useDemo padding="8px 0px" testId="pair-demo"
             text "Look around with demo data" font="-exact-subheadline" font-weight=600 color="light-dark(#1c1c1e, #f2f2f7)"
