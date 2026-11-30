@@ -1990,9 +1990,15 @@ let searchSeq = 0;
 // MARK: The pages of the Library
 
 // A page of the Library list (GET /v1/documents, BotDocument), without its content.
-interface LvDocument { id: string; key?: string; bot_id: string; title: string; summary?: string | null; version: number; updated_at: string; pinned?: boolean | null; team?: { name?: string } | null }
+// `team` is a page that a bot of another Mac shares; `teams` the teams this Mac shares the page with (an older Mac
+// sends none, and then the page has no share items).
+interface LvDocument {
+  id: string; key?: string; bot_id: string; title: string; summary?: string | null; version: number; updated_at: string; pinned?: boolean | null;
+  team?: { name?: string } | null; teams?: { room: string; name: string }[] | null;
+}
 // The pages of the demo (BotDocument.previews), which page_index.py wrote into assets/demo/pages from Library.swift.
-const DEMO_PAGES: LvDocument[] = [
+// Delete and Star change the demo's list for the launch, as the Swift app's demo does.
+let demoPages: LvDocument[] = [
   { id: 'preview-revenue', key: 'revenue', bot_id: '00000000-0000-4000-8000-000000000003', title: 'Revenue by category', summary: '$95,000 this month, up 6%', version: 14, updated_at: '2026-09-08T11:00:00Z' },
   { id: 'preview-summary', key: 'weekly-summary', bot_id: '00000000-0000-4000-8000-000000000002', title: 'Weekly summary', summary: null, version: 3, updated_at: '2026-09-07T06:00:00Z' },
 ];
@@ -2006,12 +2012,17 @@ const PAGE_FILES = 20;
 // why it failed, or nothing.
 let pageList: LvDocument[] = [];
 let pageListOpens = -1;
+// The teams of this Mac (GET /v1/team/rooms), read with the list, for the share items of a page. A Mac without teams,
+// or without the route, has none.
+let teamRooms: { room: string; name: string; state: string }[] = [];
 let pageListRead: Promise<string> = Promise.resolve('');
 
 const readPageList = async (): Promise<LvDocument[]> => {
   const reply = await (tunnel as Tunnel).request('GET', '/v1/documents', headers('GET', { 'Accept-Encoding': 'gzip' }));
   if (reply.status !== 200) throw new Error(failureOf(reply));
   pageList = ((await jsonOf(reply)) as { documents?: LvDocument[] }).documents ?? [];
+  const rooms = await (tunnel as Tunnel).request('GET', '/v1/team/rooms', headers('GET')).catch(() => null);
+  teamRooms = rooms && rooms.status === 200 ? ((await jsonOf(rooms)) as { rooms?: typeof teamRooms }).rooms ?? [] : [];
   return pageList;
 };
 
@@ -2030,8 +2041,19 @@ const pageListFor = (opens: number): Promise<string> => {
 // The page of a search: the agent that keeps it (a chat of the phone, or the team of a page of another Mac).
 const foundPage = (s: State, d: LvDocument, at: number): FoundPage => ({
   id: d.id, key: d.key ?? '', title: d.title, summary: d.summary ?? '', at, owner: s.chats.get(d.bot_id)?.projectName ?? d.team?.name ?? '',
-  pinned: d.pinned === true,
+  pinned: d.pinned === true, team: d.team != null, shared: !d.team && (d.teams ?? []).length > 0, shares: sharesOf(d),
 });
+
+// The share items of a page (PageShareItem.items): one for each active team of this Mac, Stop for a team that has the
+// page, in the order of the names. A team page of another Mac has none, and so has a page of an older Mac.
+const sharesOf = (d: LvDocument): FoundPage['shares'] => {
+  if (d.team || !d.teams) return [];
+  const has = new Set(d.teams.map((t) => t.room));
+  const items = teamRooms.filter((r) => r.state === 'active').map((r) => ({ room: r.room, name: r.name, shared: has.has(r.room) }));
+  const listed = new Set(items.map((i) => i.room));
+  items.push(...d.teams.filter((t) => !listed.has(t.room)).map((t) => ({ room: t.room, name: t.name, shared: true })));
+  return items.sort((a, b) => a.name.localeCompare(b.name) || a.room.localeCompare(b.room));
+};
 
 // MARK: The arrangement
 
@@ -2486,7 +2508,7 @@ const sources: Sources = {
     useLive = live;
     const words = wordsOf(query);
     if (words.length === 0) return { q: query, pages: [] };
-    let list = DEMO_PAGES;
+    let list = demoPages;
     if (live) {
       await pageListFor(opens);
       list = pageList;
@@ -2504,7 +2526,7 @@ const sources: Sources = {
   loadPages: async ([live, opens, pairs, zero]): Promise<PageList> => {
     useLive = live;
     const s = ensure();
-    if (!live) return { pages: DEMO_PAGES.map((d) => foundPage(s, d, parse(d.updated_at) + zero - parse(fx.server_time))), error: '', loaded: true, pairs };
+    if (!live) return { pages: demoPages.map((d) => foundPage(s, d, parse(d.updated_at) + zero - parse(fx.server_time))), error: '', loaded: true, pairs };
     for (let waited = 0; opens !== pageListOpens && !connected(); waited += CONNECT_LOOK) {
       if (waited >= CONNECT_WAIT) return { pages: [], error: lastError || 'Your Mac is not connected.', loaded: true, pairs };
       await new Promise<void>((resolve) => setTimeout(resolve, CONNECT_LOOK));
@@ -2521,7 +2543,7 @@ const sources: Sources = {
   openPage: async ([id, live, _round], _store, storage): Promise<PageFile> => {
     useLive = live;
     if (!live) {
-      const page = DEMO_PAGES.find((d) => d.id === id);
+      const page = demoPages.find((d) => d.id === id);
       return page ? { id, title: page.title, path: `assets/demo/pages/${id}.html`, error: '', old: false } : pageFailed(id, '', 'This page is not in the demo.');
     }
     if (!connected()) return pageFailed(id, '', lastError || 'Your Mac is not connected.');
@@ -2547,6 +2569,51 @@ const sources: Sources = {
       return { id, title, path, error: '', old: false };
     } catch (error) {
       return pageFailed(id, title, (error as Error).message || 'The page did not open.');
+    }
+  },
+
+  // The actions of a page (LibraryDocumentView's menu): Delete (DELETE /v1/documents/<id>, which also takes its kept
+  // files off the phone), Star (PATCH with `pinned`), and the share with a team (PUT or DELETE
+  // /v1/team/rooms/<room>/pages/<id>). Each answers why the Mac refused, in its words.
+  changePage: async ([op, id, room, on], _store, storage): Promise<{ ok: boolean; error: string }> => {
+    if (!useLive) {
+      if (op === 'delete') demoPages = demoPages.filter((d) => d.id !== id);
+      else if (op === 'star') demoPages = demoPages.map((d) => (d.id === id ? { ...d, pinned: on } : d));
+      return { ok: true, error: '' };
+    }
+    try {
+      if (op === 'delete') {
+        await write('DELETE', `/v1/documents/${encodeURIComponent(id)}`, {});
+        // The Mac deleted it, so a kept file that does not go stays unread (tidyPages takes it later).
+        try {
+          const names = await storage.fs.readdir(PAGES).catch((): string[] => []);
+          for (const name of names) if (name.startsWith(`${id}-`)) await storage.fs.rm(`${PAGES}/${name}`).catch(() => undefined);
+        } catch { /* no folder of pages */ }
+      } else if (op === 'star') await write('PATCH', `/v1/documents/${encodeURIComponent(id)}`, { pinned: on });
+      else if (op === 'share') await write(on ? 'PUT' : 'DELETE', `/v1/team/rooms/${encodeURIComponent(room)}/pages/${encodeURIComponent(id)}`, {});
+      else return { ok: false, error: '' };
+      pageListOpens = -1;
+      return { ok: true, error: '' };
+    } catch (error) {
+      return { ok: false, error: (error as Error).message || 'Your Mac did not change the page.' };
+    }
+  },
+
+  // The words of a page for the system share sheet, as the Swift app's ShareLink shares them (GET /v1/documents/<id>).
+  // The demo shares the title and the summary.
+  pageWords: async ([id]): Promise<{ id: string; title: string; text: string; error: string }> => {
+    if (!useLive) {
+      const page = demoPages.find((d) => d.id === id);
+      if (!page) return { id, title: '', text: '', error: 'This page is not in the demo.' };
+      return { id, title: page.title, text: [page.title, page.summary ?? ''].filter((t) => t !== '').join('\n\n'), error: '' };
+    }
+    try {
+      const reply = await (tunnel as Tunnel).request('GET', `/v1/documents/${encodeURIComponent(id)}`, headers('GET', { 'Accept-Encoding': 'gzip' }));
+      if (reply.status !== 200) return { id, title: '', text: '', error: failureOf(reply) };
+      const document = (await jsonOf(reply)) as { title?: string; content?: string };
+      return { id, title: document.title ?? '', text: document.content ?? '', error: '' };
+    } catch (error) {
+      return { id, title: '', text: '', error: (error as Error).message || 'The page did not load.' };
     }
   },
 

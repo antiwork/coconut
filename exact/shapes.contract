@@ -353,6 +353,24 @@ shape FoundPage
   at: number
   summary: string
   pinned: bool
+  // A page that a bot of another Mac shares: only that Mac can delete it, and it has no share items.
+  team: bool
+  // The person shares this page of this Mac with at least one team.
+  shared: bool
+  shares: PageShare[]
+
+// One share item of a page (PageShareItem): a team of this Mac, and whether it has the page now.
+shape PageShare
+  room: string
+  name: string
+  shared: bool
+
+// The words of a page for the system share sheet (GET /v1/documents/<id>), or why they did not load.
+shape PageWords
+  id: string
+  title: string
+  text: string
+  error: string
 
 // Every page of the Library for Pages, in the order of the Library. `error` says why the list did not load, and `pairs`
 // names the pairing that read it.

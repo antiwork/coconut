@@ -13,7 +13,7 @@
 // accent of the app (`accent-color` on the root) is the soft black of a control, near white in dark mode. Floating
 // controls are iOS 26's Liquid Glass (`backgroundMaterial="glass"`).
 // Colours, fonts, sizes and the safe area are the platform's unless a row says otherwise.
-use Ack, Arranged, Chat, DeliveryState, Draft, Edited, Found, FoundPages, Home, Inbox, Layout, Live, Told, MacFound, Made, Media, ModelOptions, PageAsk, PageFile, PageList, PairCode, PairState, Photo, Saved, Sock, Time, Viewport from "./shapes.contract"
+use Ack, Arranged, PageWords, Chat, DeliveryState, Draft, Edited, Found, FoundPages, Home, Inbox, Layout, Live, Told, MacFound, Made, Media, ModelOptions, PageAsk, PageFile, PageList, PairCode, PairState, Photo, Saved, Sock, Time, Viewport from "./shapes.contract"
 use AboutChip, ArtifactCard, Bubble, HandoffRow, Switch, YouButton, CardView, ChatRowView, ChoiceButton, DayPill, DocumentCard, DraftBox, DraftButton, DraftEdit, Face, NewLine, NoticeCard, PhotoTile, ProcessRow, SearchCardRow, SearchHeader, SearchMessageRow, SearchPageRow, SenderLine, WorkingLine from "./parts.contract"
 use EmptyState from "exact:content"
 use CoconutLoader from "./loader.contract"
@@ -167,6 +167,12 @@ component Coconut
   state shownHost = ""
   state asking = false
   state libraryOpens = 0
+  // The page that Delete asks about, whether a team has it (the question says so), and the one line that Pages shows
+  // after a change of a page: why the Mac refused it, or the tab that went with a deleted page.
+  state deletingPage = ""
+  state deletingKey = ""
+  state deletingShared = false
+  state pageNote = ""
   resource time = exactTime() as shape Time
   // The update that runs, and whether a newer one waits to apply.
   resource delivery = exactDelivery() as shape DeliveryState
@@ -189,10 +195,12 @@ component Coconut
   resource pages = searchPages(query, mode == "live", libraryOpens) with time.epochAtZero when searching and mode != "pair" as shape FoundPages else empty()
   // Pages: every page of the Library, from the same read of the list as the search. It waits for the Mac's connection,
   // and its rows show only for the pairing that read them (`pairs`).
-  resource library = loadPages(mode == "live", libraryOpens, pairsRead) with time.epochAtZero when (onPages or youShown or onPageTab or nav.tab == "search") and mode != "pair" as shape PageList else empty()
+  resource library = loadPages(mode == "live", libraryOpens, pairsRead) with time.epochAtZero when (onPages or youShown or onPageTab or nav.tab == "search" or pageId != "") and mode != "pair" as shape PageList else empty()
   // The arrangement: the Mac's arrangement.json, read again for each round of the connection, or the phone's copy.
   resource layout = loadArrangement(mode == "live", round, arrangementJson) when mode != "pair" as shape Layout else empty()
   mutation arrangedNow as shape Arranged queue then afterArrange
+  mutation pageChanged as shape Edited queue refreshes library, pages then afterPageChange
+  mutation pageText as shape PageWords then sharePageText
   mutation told as shape Made queue refreshes chat, home then afterTell
   resource tellResult = tellAnswer(tellTask, tellAgent, live.version) when tellTask != "" and mode != "pair" as shape Told else empty()
   // What the open page asks the app, which app.ts checks: a link opens only after the person sees its host and taps Open.
@@ -293,6 +301,14 @@ component Coconut
   derive opensSlot = match layout.tabs.filter(b => b.id == layout.opens).at(0) { case some(b) => b.slot, case none => "inbox" }
   derive arrangedJson = match arrangedNow { case some(a) => a.json, case none => "" }
   derive arrangedError = match arrangedNow { case some(a) => a.error, case none => "" }
+  // The pages that are tabs, and whether the tab bar takes one more (four tabs, two of them pages).
+  derive tabPages = layout.tabs.map(t => t.page).filter(k => k != "")
+  derive tabRoom = layout.tabs.length < 4 and tabPages.length < 2
+  derive pageChangeOk = match pageChanged { case some(a) => a.ok, case none => false }
+  derive pageChangeError = match pageChanged { case some(a) => a.error, case none => "" }
+  derive wordsTitle = match pageText { case some(w) => w.title, case none => "" }
+  derive wordsText = match pageText { case some(w) => w.text, case none => "" }
+  derive wordsError = match pageText { case some(w) => w.error, case none => "" }
   // The symbols of a tab's sheet: SF Symbols that name the kinds of work of a tab.
   derive symbolChoices = ["tray", "bubble.left", "rectangle.3.group", "doc.text", "house", "star", "heart", "bookmark", "flag", "bell", "calendar", "chart.bar", "book", "folder", "person.2", "envelope", "cart", "bag", "lightbulb", "sparkles", "checklist", "list.bullet", "pin", "gearshape"]
   derive keepsText = layout.where == "mac" ? "These choices are yours. They are saved in your own folder on your Mac, and they do not change the app of anyone else." : layout.where == "old" ? "Update Coconut on your Mac to keep your arrangement there. Until then this phone keeps it." : "In the demo, this phone keeps your choices."
@@ -407,6 +423,54 @@ component Coconut
   // Pull to refresh and Try again of Pages: each reads the Library's list again.
   action reloadPages
     libraryOpens = libraryOpens + 1
+  // The actions of a page (the "..." of an open page, and the long press on its row or tile), as the Swift app's menu:
+  // Star, the page as a tab, the share with each team, the system share, and Delete.
+  action starPage(id: string, on: bool)
+    send pageChanged = changePage("star", id, "", on)
+  action sharePageWith(id: string, room: string, on: bool)
+    send pageChanged = changePage("share", id, room, on)
+  action pinPageTab(key: string, title: string)
+    arrange("add", `${key}\t${title}`, "")
+  action unpinPageTab(key: string)
+    arrange("remove", `page:${key}`, "")
+  action sharePage(id: string)
+    send pageText = pageWords(id)
+  action sharePageText
+    if wordsError != ""
+      pageNote = wordsError
+    else if wordsText != ""
+      share(title=wordsTitle, text=wordsText)
+  action askDelete(id: string, key: string, shared: bool)
+    deletingPage = id
+    deletingKey = key
+    deletingShared = shared
+    showModal("delete-page")
+  action deletePage
+    if deletingPage != ""
+      send pageChanged = changePage("delete", deletingPage, "", false)
+  // After a delete: the open page goes back to the list, a tab that showed it goes with one line, and the list reads
+  // again. A refusal shows the Mac's sentence.
+  action afterPageChange
+    if not pageChangeOk
+      pageNote = pageChangeError != "" ? pageChangeError : "Your Mac did not change the page."
+      deletingPage = ""
+    else if deletingPage != ""
+      if stack(nav).filter(e => e.name == "page" and e.params.id == deletingPage).length > 0
+        nav = back(nav)
+      if deletingKey != "" and tabPages.includes(deletingKey)
+        // From the page's own tab the person lands on Pages, where the line shows.
+        if onPageTab and layout.tabs.filter(t => t.slot == "pages").length > 0
+          nav = select(nav, "pages")
+        unpinPageTab(deletingKey)
+        pageNote = "The tab of that page went with it."
+      deletingPage = ""
+      libraryOpens = libraryOpens + 1
+    else
+      libraryOpens = libraryOpens + 1
+  task notingPage when pageNote != "" key=pageNote
+    after(6000, endPageNote)
+  action endPageNote
+    pageNote = ""
   action pageAsked(data: string)
     send pageAsk = readPageAsk(data)
   // The alert keeps the link that it shows: a message that comes while it is open changes nothing.
@@ -745,6 +809,39 @@ component Coconut
         button press=openAsked commandfor="open-link" command="close" testId="open-link-confirm"
           text "Open"
         button commandfor="open-link" command="close" testId="open-link-cancel"
+          text "Cancel"
+      // The menu of each page (LibraryDocumentView's "..." and the long press of a row in the Library).
+      for p in library.pages key=p.id
+        column id=`page-menu-${p.id}` popover="auto" role="menu" aria-label=p.title
+          button press=starPage(p.id, not p.pinned) popovertarget=`page-menu-${p.id}` popovertargetaction="hide" testId=`page-star-${p.id}`
+            image (p.pinned ? "symbol:sf/star.slash" : "symbol:star")
+            text (p.pinned ? "Unstar" : "Star")
+          if p.key != ""
+            if tabPages.includes(p.key)
+              button press=unpinPageTab(p.key) popovertarget=`page-menu-${p.id}` popovertargetaction="hide" testId=`page-untab-${p.id}`
+                image "symbol:sf/pin.slash"
+                text "Remove from tabs"
+            else if tabRoom
+              button press=pinPageTab(p.key, p.title) popovertarget=`page-menu-${p.id}` popovertargetaction="hide" testId=`page-tab-${p.id}`
+                image "symbol:pin"
+                text "Pin as a tab"
+          for t in p.shares key=t.room
+            button press=sharePageWith(p.id, t.room, not t.shared) popovertarget=`page-menu-${p.id}` popovertargetaction="hide" testId=`page-share-${t.room}`
+              image (t.shared ? "symbol:sf/person.2.slash" : "symbol:people")
+              text (t.shared ? `Stop sharing with ${t.name}` : `Share with ${t.name}`)
+          button press=sharePage(p.id) popovertarget=`page-menu-${p.id}` popovertargetaction="hide" testId=`page-share-${p.id}`
+            image "symbol:share"
+            text "Share"
+          if not p.team
+            button press=askDelete(p.id, p.key, p.shared) destructive=true popovertarget=`page-menu-${p.id}` popovertargetaction="hide" testId=`page-delete-${p.id}`
+              image "symbol:delete"
+              text "Delete…"
+      // Delete asks first, in the words of the Swift app (DeletePageDialog).
+      dialog id="delete-page" role="alertdialog" aria-label="Delete this page?" testId="delete-page"
+        text (deletingShared ? "Coconut removes each version, also for your team. You cannot undo this." : "Coconut removes each version. You cannot undo this.")
+        button press=deletePage destructive=true commandfor="delete-page" command="close" testId="delete-page-confirm"
+          text "Delete"
+        button commandfor="delete-page" command="close" testId="delete-page-cancel"
           text "Cancel"
       // The long-press menu of the top card of Inbox: the same as its swipes.
       for it in inboxItems.slice(0, 1) key=it.ref
@@ -1095,7 +1192,7 @@ component Coconut
                                     text (searchMore == "pages" ? "Show Less" : "See All") font="-exact-body" color="light-dark(#1c1c1e, #f2f2f7)" font-weight=500
                               row flex-wrap="wrap" gap=12
                                 for p in (searchMore == "pages" ? library.pages : library.pages.slice(0, 4)) key=p.id
-                                  button press=openPage(p.id) appearance="none" display="flex" flex-direction="column" gap=4 width="calc(50% - 6px)" min-height=140 box-sizing="border-box" padding=12 border-radius=18 background-color="-exact-secondary-background" text-align="start" position="relative" aria-label=p.title testId=`search-page-${p.id}`
+                                  button press=openPage(p.id) appearance="none" display="flex" flex-direction="column" gap=4 width="calc(50% - 6px)" min-height=140 box-sizing="border-box" padding=12 border-radius=18 background-color="-exact-secondary-background" text-align="start" position="relative" aria-label=p.title contextPopover=`page-menu-${p.id}` testId=`search-page-${p.id}`
                                     column flex=1 justify-content="center"
                                       image "symbol:document" width=34 height=34 color="-exact-secondary-label" aria-hidden=true
                                     match home.agents.filter(x => x.name == p.owner).at(0)
@@ -1274,10 +1371,21 @@ component Coconut
                 column navigationKey=`${e.id}` position="absolute" inset=0 display="flex" flex-direction="column" background-color="light-dark(#ffffff, #111111)" testId="page"
                   // A page pinned as a tab has the bar of every tab: You at the left. The bar has no title, because the
                   // page shows its own.
+                  // The "..." at the right opens the actions of the page (its menu above).
                   if e.name == "page1" or e.name == "page2"
                     header display="flex" align-items="center" padding="8px 16px"
                       YouButton(open=openYou)
-                      text "" role="heading" aria-level=2
+                      text "" role="heading" aria-level=2 flex=1
+                      if library.pages.filter(p => p.id == pageId).length > 0
+                        button popovertarget=`page-menu-${pageId}` aria-label="Page actions" testId="page-actions"
+                          image "symbol:ellipsis"
+                  else if library.pages.filter(p => p.id == pageId).length > 0
+                    header display="flex" align-items="center" padding="8px 16px"
+                      text "" role="heading" aria-level=2 flex=1
+                      button popovertarget=`page-menu-${pageId}` aria-label="Page actions" testId="page-actions"
+                        image "symbol:ellipsis"
+                  if pageNote != ""
+                    text pageNote font="-exact-footnote" color="-exact-secondary-label" padding="0px 16px 6px" testId="page-note"
                   if not pageReady
                     column flex=1 align-items="center" justify-content="center" testId="page-loading"
                       CoconutLoader(coconut=12, still=still, label="Loading the page")
@@ -1308,6 +1416,8 @@ component Coconut
                   header display="flex" align-items="center" padding="8px 16px"
                     YouButton(open=openYou)
                     text "Pages" role="heading" aria-level=1 flex=1 testId="pages-title"
+                  if pageNote != ""
+                    text pageNote font="-exact-footnote" color="-exact-secondary-label" padding="0px 16px 6px" testId="pages-note"
                   if (pending(library) and libraryFailed) or (not libraryFailed and (not library.loaded or library.pairs != pairsRead))
                     column flex=1 align-items="center" justify-content="center" testId="pages-loading"
                       CoconutLoader(coconut=12, still=still, label="Loading the pages")
@@ -1324,7 +1434,8 @@ component Coconut
                       else
                         column padding="4px 0px 24px"
                           for p in library.pages key=p.id
-                            SearchPageRow(page=p, now=now, offset=time.utcOffset, choose=openPage(p.id))
+                            column contextPopover=`page-menu-${p.id}`
+                              SearchPageRow(page=p, now=now, offset=time.utcOffset, choose=openPage(p.id))
               // Edit draft (MessageDraftEditor): Via as it is, From and Reply to where the draft has them, To, Subject and the
               // message. Cancel and Save wait while a Save goes.
               if e.name == "draft"
