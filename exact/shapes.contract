@@ -238,6 +238,7 @@ shape Arranged
 // The facts of the screen that the app reads: Reduce Motion keeps the coconut that waits still (CoconutLoader).
 shape Viewport
   prefersReducedMotion: bool
+  width: number
 
 // The photos that the phone loaded from the Mac for the open chat: `n` moves with each, so the chat reads them.
 shape Media

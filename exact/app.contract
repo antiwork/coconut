@@ -34,6 +34,8 @@ routes nav
   tab page2 "/tab/page2"
   tab search "/search"
 
+fn mag(v: number): number = max(v, 0 - v)
+
 component Coconut
   // The words of a new conversation, before its first Send makes it.
   state newDraft = ""
@@ -50,6 +52,14 @@ component Coconut
   state undoRef = ""
   state undoText = ""
   state swipedOnce = false persist
+  // The drag of the top card of Inbox (DecisionInboxView.swipe): its travel in x, whether the finger holds it, the way it
+  // leaves once a release passed the threshold, and the speed of that release, which the fly-out spring starts with.
+  state swipeX = 0
+  state swiping = false
+  state leaving = ""
+  state leavingRef = ""
+  state leavingRev = 0
+  state flingV = 0
   // Tell Coconut: the words of its sheet, the task that the Mac made for the last words, and the one line that the bar
   // shows for a few seconds after a send (what happened), with the conversation that a tap on it opens.
   state tellDraft = ""
@@ -223,6 +233,9 @@ component Coconut
   // The photos to load: the open chat's, else the previews of the top card of Inbox while Inbox shows.
   derive inboxMissing = match inboxItems.at(0) { case some(i) => i.card.previews.filter(p => p.state == "loading").length, case none => 0 }
   derive mediaChat = openId != "" ? openId : (nav.tab == "inbox" and inboxMissing > 0 ? (match inboxItems.at(0) { case some(i) => i.chat, case none => "" }) : "")
+  // The card's width (16 points from each edge) and how far it travelled, 0 to 1: the layers behind rise with it.
+  derive cardW = max(viewport.width - 32, 1)
+  derive swipeProgress = min(mag(swipeX) / cardW, 1)
   derive inboxTitle = inboxItems.length > 0 ? `${inboxItems.length} left` : "Inbox"
   // The tab that the sheet changes, and the tab that opens first.
   derive editedName = match layout.tabs.filter(b => b.id == editTab).at(0) { case some(b) => b.name, case none => "" }
@@ -409,6 +422,36 @@ component Coconut
     undoText = "Dismissed."
     replyText = ""
     swipedOnce = true
+  // The card follows the finger 1:1 in x. A release past a third of the card (0.32 of its width), by where it is or
+  // where its speed would carry it (UIKit's projection, 0.499 s of the speed), flies it out with that speed; anything
+  // else springs back. Under 24 points nothing leaves (InboxSwipeAction.resolve).
+  action dragCard(dx: number, dy: number)
+    if leaving == ""
+      swipeX = swipeX + dx
+      swiping = true
+  action releaseCard(ref: string, revision: number, vx: number, vy: number)
+    swiping = false
+    if leaving == ""
+      let carried = swipeX + vx * 0.499
+      let dest = (mag(carried) > mag(swipeX) and carried * swipeX > 0) ? carried : swipeX
+      flingV = vx
+      if mag(swipeX) > 24 and mag(dest) > cardW * 0.32
+        leaving = dest > 0 ? "dismiss" : "later"
+        leavingRef = ref
+        leavingRev = revision
+        swipeX = (dest > 0 ? 1 : -1) * cardW * 1.3
+      else
+        swipeX = 0
+  task flying when leaving != "" key=leavingRef
+    after(280, finishLeave)
+  action finishLeave
+    if leaving == "dismiss"
+      dismissTop(leavingRef, leavingRev)
+    else if leaving == "later"
+      keepForLater(leavingRef, leavingRev)
+    leaving = ""
+    swipeX = 0
+    flingV = 0
   action afterSwipe
     if not swipeOk
       undoRef = ""
@@ -826,19 +869,24 @@ component Coconut
               // it and so do the two layers behind it; inside, only fills part one surface from another. The title
               // says how many are left.
               if e.name == "inbox"
-                column navigationKey=`${e.id}` navigationScroll="inbox-scroll" position="absolute" inset=0 display="flex" flex-direction="column" background-color="-exact-background" testId="inbox"
+                column navigationKey=`${e.id}` navigationScroll=(layout.inboxAs == "list" ? "inbox-scroll" : "") position="absolute" inset=0 display="flex" flex-direction="column" background-color="-exact-background" testId="inbox"
                   // You at the left, the action of the screen at the right (Inbox has none).
                   header display="flex" align-items="center" padding="8px 16px"
                     YouButton(open=openYou)
                     text inboxTitle role="heading" aria-level=2 testId="inbox-title"
                   if home.banner != ""
                     text home.banner font="-exact-footnote" color="-exact-secondary-label" text-align="center" padding="0px 16px 6px" testId="inbox-banner"
-                  // The last swipe can be taken back for 10 seconds, also when it emptied the stack.
-                  if undoRef != ""
+                  // The last swipe can be taken back for 10 seconds, also when it emptied the stack. The row keeps its
+                  // height while cards wait, so the stack under it never moves; before the first swipe it explains the
+                  // swipes.
+                  if undoRef != "" or (layout.inboxAs != "list" and inboxItems.length > 0)
                     row align-items="center" justify-content="center" gap=12 min-height=44 padding="0px 16px 4px" testId="inbox-undo"
-                      text undoText font="-exact-subheadline" color="-exact-secondary-label"
-                      button press=undoLast buttonStyle="bordered" testId="inbox-undo-button"
-                        text "Undo"
+                      if undoRef != ""
+                        text undoText font="-exact-subheadline" color="-exact-secondary-label"
+                        button press=undoLast buttonStyle="bordered" testId="inbox-undo-button"
+                          text "Undo"
+                      else if not swipedOnce
+                        text "Swipe right to dismiss. Swipe left to keep it for later." font="-exact-footnote" color="-exact-secondary-label" text-align="center" testId="inbox-hint"
                   if not inbox.loaded and inboxItems.length == 0
                     column flex=1 align-items="center" justify-content="center" testId="inbox-loading"
                       CoconutLoader(coconut=12, still=still, label="Loading your to-dos")
@@ -859,25 +907,29 @@ component Coconut
                               text (it.later ? `${it.agent} · Kept for later` : it.agent) font="-exact-subheadline" color="-exact-secondary-label" line-clamp=1
                             image "symbol:forward-chevron" width=12 height=12 color="-exact-tertiary-label" aria-hidden=true
                   else
-                    scroll id="inbox-scroll" flex=1 min-height=0 keyboardDismissMode="interactive" testId="inbox-scroll"
-                      column padding="4px 16px 24px" gap=12
-                        for it in inboxItems.slice(0, 1) key=it.ref
-                          // The stack: two layers peek out under the card, 8 and 16 points lower and narrower.
-                          column position="relative" padding-bottom=(inboxItems.length > 2 ? 16 : inboxItems.length > 1 ? 8 : 0)
-                            if inboxItems.length > 2
-                              view position="absolute" left=16 right=16 top=16 bottom=0 border-radius=26 border-width=1 border-style="solid" border-color="-exact-separator" background-color="-exact-secondary-background" aria-hidden=true
-                            if inboxItems.length > 1
-                              view position="absolute" left=8 right=8 top=8 bottom=8 border-radius=26 border-width=1 border-style="solid" border-color="-exact-separator" background-color="-exact-secondary-background" aria-hidden=true
-                            // A swipe right dismisses, a swipe left keeps the card for later; the long-press menu
-                            // names both, and VoiceOver reads them as its actions.
-                            column swipe=dismissTop(it.ref, it.card.revision) swipe-follow="right" touch-action="pan-y"
-                              column swipe=keepForLater(it.ref, it.card.revision) swipe-follow="left" touch-action="pan-y" contextPopover=`card-menu-${it.ref}` gap=12 padding="4px 14px 14px" border-radius=26 border-width=1 border-style="solid" border-color="-exact-separator" background-color="-exact-secondary-background" testId="inbox-card"
-                                row align-items="center" gap=10 min-height=44
-                                  Face(letter=it.letter, face=it.face, size=24, circle=false)
-                                  text it.agent font="-exact-body" line-clamp=1 flex=1 min-width=0 testId="inbox-agent"
-                                  button press=openAt(it.chat, it.row) appearance="none" display="flex" flex-direction="row" align-items="center" gap=6 min-height=44 testId="inbox-open-chat"
-                                    text "Open chat" font="-exact-body" color="-exact-secondary-label"
-                                    image "symbol:forward-chevron" width=12 height=12 color="-exact-secondary-label" aria-hidden=true
+                    // The stack (DecisionInboxView.cardStack): every card has the height of the space less 24 points, and
+                    // the two layers behind have the same size, scaled down and lower, rising as the card travels, so
+                    // nothing moves when a card leaves. Only the top card shows its content.
+                    column flex=1 min-height=0 position="relative" margin="0px 16px 12px" testId="inbox-stack"
+                      if inboxItems.length > 2
+                        view position="absolute" left=0 right=0 top=0 bottom=24 border-radius=26 border-width=1 border-style="solid" border-color="-exact-separator" background-color="-exact-secondary-background" transform-origin="50% 100%" scale=(0.92 + swipeProgress * 0.04) translate=`0px ${20 - 10 * swipeProgress}px` transition=(swiping ? "none" : "scale -exact-spring(439, 34, 1), translate -exact-spring(439, 34, 1)") aria-hidden=true
+                      if inboxItems.length > 1
+                        view position="absolute" left=0 right=0 top=0 bottom=24 border-radius=26 border-width=1 border-style="solid" border-color="-exact-separator" background-color="-exact-secondary-background" transform-origin="50% 100%" scale=(0.96 + swipeProgress * 0.04) translate=`0px ${10 - 10 * swipeProgress}px` transition=(swiping ? "none" : "scale -exact-spring(439, 34, 1), translate -exact-spring(439, 34, 1)") aria-hidden=true
+                      for it in inboxItems.slice(0, 1) key=it.ref
+                        // The whole card is the drag (a tap on an option or the reply field still taps): it follows the
+                        // finger in x and turns around its bottom edge, 7 degrees for one card width, as the Swift app.
+                        column position="absolute" left=0 right=0 top=0 bottom=24 display="flex" flex-direction="column" overflow="hidden" border-radius=26 border-width=1 border-style="solid" border-color="-exact-separator" background-color="-exact-secondary-background" touch-action="pan-y" pan=dragCard panrelease=releaseCard(it.ref, it.card.revision) contextPopover=`card-menu-${it.ref}` transform-origin="50% 100%" translate=`${swipeX}px 0px` rotate=(still ? 0 : swipeX / cardW * -7) transition=(swiping ? "none" : (leaving != "" ? "translate -exact-spring(439, 40, 1), rotate -exact-spring(439, 40, 1)" : "translate -exact-spring(439, 34, 1), rotate -exact-spring(439, 34, 1)")) -exact-translate-velocity=(swiping ? none : `${flingV} 0`) testId="inbox-card"
+                          row align-items="center" gap=10 min-height=44 padding="4px 14px 0px" flex-shrink=0
+                            Face(letter=it.letter, face=it.face, size=24, circle=false)
+                            text it.agent font="-exact-body" line-clamp=1 flex=1 min-width=0 testId="inbox-agent"
+                            button press=openAt(it.chat, it.row) appearance="none" display="flex" flex-direction="row" align-items="center" gap=6 min-height=44 testId="inbox-open-chat"
+                              text "Open chat" font="-exact-body" color="-exact-secondary-label"
+                              image "symbol:forward-chevron" width=12 height=12 color="-exact-secondary-label" aria-hidden=true
+                          // The question, its context and evidence scroll inside the card when they are longer than the
+                          // space; the card keeps its size.
+                          column flex=1 min-height=0
+                            scroll id="inbox-scroll" flex=1 min-height=0 keyboardDismissMode="interactive" mask-image="linear-gradient(to bottom, transparent 0px, #000000 12px, #000000 92%, transparent 100%)" testId="inbox-scroll"
+                              column gap=12 padding="12px 14px 16px"
                                 CardView(card=it.card, dismiss=dismissTop(it.ref, it.card.revision), undo=takeBack(it.ref), inbox=true)
                                   if it.card.previews.length == 1
                                     for p in it.card.previews key=p.key
@@ -889,29 +941,36 @@ component Coconut
                                           PhotoTile(photo=p, wide=false, still=still, open=openPhotos(it.card.previews, i))
                                   for d in it.card.drafts key=d.to
                                     DraftBox(draft=d)
-                                  if it.card.pending and it.card.chosen == ""
-                                    if it.card.drafts.length > 0
-                                      row gap=8 align-items="center" flex-wrap="wrap"
-                                        for o in it.card.options.slice(0, 1) key=o.id
-                                          DraftButton(label=o.label, primary=true, pick=pickOption(it.chat, it.ref, o.id, it.card.revision))
-                                        for d in it.card.drafts key=d.to
-                                          DraftEdit(edit=openDraftOf(it.chat, it.ref, d, it.card.revision))
-                                        for o in it.card.options.slice(1) key=o.id
-                                          DraftButton(label=o.label, primary=false, pick=pickOption(it.chat, it.ref, o.id, it.card.revision))
-                                    else
-                                      column gap=8
-                                        for o in it.card.options key=o.id
-                                          ChoiceButton(option=o, disabled=(o.approve and not it.card.previewsReady), pick=pickOption(it.chat, it.ref, o.id, it.card.revision))
-                                        if not it.card.previewsReady
-                                          text "An answer that approves waits until the pictures have loaded." font="-exact-footnote" color="-exact-secondary-label" testId="inbox-previews-wait"
-                                // Reply…: an answer in words, which the agent reads (DecisionReplyComposer).
-                                if it.card.pending and it.card.chosen == ""
-                                  row align-items="flex-end" gap=6 border-radius=14 background-color="-exact-tertiary-background" padding="0px 6px 0px 0px" testId="inbox-reply"
-                                    textarea value=(replyRef == it.ref ? replyText : "") input=typeReply(it.ref) rows=1 field-sizing="content" max-height=120 placeholder="Reply…" aria-label="Reply" border="none" background-color="transparent" flex=1 min-width=0 padding="12px 4px 12px 14px" testId="inbox-reply-field"
-                                    button press=sendReply(it.ref, it.card.revision) disabled=(replyRef != it.ref or replyText.trim() == "" or pending(repliedCard)) appearance="none" aria-label="Send the reply" width=32 height=32 margin-bottom=6 border-radius=16 background-color=(replyRef != it.ref or replyText.trim() == "" ? "-exact-tertiary-label" : "light-dark(#1c1c1e, #f2f2f7)") display="flex" align-items="center" justify-content="center" flex-shrink=0 testId="inbox-reply-send"
-                                      image "symbol:send" width=14 height=14 color="light-dark(#ffffff, #1c1c1e)"
-                        if undoRef == "" and not swipedOnce
-                          text "Swipe right to dismiss. Swipe left to keep it for later." font="-exact-footnote" color="-exact-secondary-label" text-align="center" padding="4px 16px" testId="inbox-hint"
+                          // The options and Reply… at the bottom of the card.
+                          column gap=12 padding="4px 14px 14px" flex-shrink=0
+                            if it.card.pending and it.card.chosen == ""
+                              if it.card.drafts.length > 0
+                                row gap=8 align-items="center" flex-wrap="wrap"
+                                  for o in it.card.options.slice(0, 1) key=o.id
+                                    DraftButton(label=o.label, primary=true, pick=pickOption(it.chat, it.ref, o.id, it.card.revision))
+                                  for d in it.card.drafts key=d.to
+                                    DraftEdit(edit=openDraftOf(it.chat, it.ref, d, it.card.revision))
+                                  for o in it.card.options.slice(1) key=o.id
+                                    DraftButton(label=o.label, primary=false, pick=pickOption(it.chat, it.ref, o.id, it.card.revision))
+                              else
+                                column gap=8
+                                  for o in it.card.options key=o.id
+                                    ChoiceButton(option=o, disabled=(o.approve and not it.card.previewsReady), pick=pickOption(it.chat, it.ref, o.id, it.card.revision))
+                                  if not it.card.previewsReady
+                                    text "An answer that approves waits until the pictures have loaded." font="-exact-footnote" color="-exact-secondary-label" testId="inbox-previews-wait"
+                            // Reply…: an answer in words, which the agent reads (DecisionReplyComposer).
+                            if it.card.pending and it.card.chosen == ""
+                              row align-items="flex-end" gap=6 border-radius=14 background-color="-exact-tertiary-background" padding="0px 6px 0px 0px" testId="inbox-reply"
+                                textarea value=(replyRef == it.ref ? replyText : "") input=typeReply(it.ref) rows=1 field-sizing="content" max-height=120 placeholder="Reply…" aria-label="Reply" border="none" background-color="transparent" flex=1 min-width=0 padding="12px 4px 12px 14px" testId="inbox-reply-field"
+                                button press=sendReply(it.ref, it.card.revision) disabled=(replyRef != it.ref or replyText.trim() == "" or pending(repliedCard)) appearance="none" aria-label="Send the reply" width=32 height=32 margin-bottom=6 border-radius=16 background-color=(replyRef != it.ref or replyText.trim() == "" ? "-exact-tertiary-label" : "light-dark(#1c1c1e, #f2f2f7)") display="flex" align-items="center" justify-content="center" flex-shrink=0 testId="inbox-reply-send"
+                                  image "symbol:send" width=14 height=14 color="light-dark(#ffffff, #1c1c1e)"
+                          // The hint of the drag (swipeLabel): the colour of the way the card goes, then its symbol and word at
+                          // the top corner it leaves from.
+                          if swipeX != 0
+                            view position="absolute" inset=0 background-color=(swipeX > 0 ? "-exact-system-red" : "light-dark(#1c1c1e, #f2f2f7)") opacity=min(mag(swipeX) / (cardW * 0.4), 0.85) pointer-events="none" aria-hidden=true
+                            column position="absolute" top=24 left=(swipeX > 0 ? 24 : "auto") right=(swipeX > 0 ? "auto" : 24) gap=8 align-items=(swipeX > 0 ? "flex-start" : "flex-end") max-width="9rem" opacity=min(mag(swipeX) / 60, 1) pointer-events="none" aria-hidden=true testId="inbox-swipe-hint"
+                              image (swipeX > 0 ? "symbol:close" : "symbol:history") width=34 height=34 color=(swipeX > 0 ? "light-dark(#ffffff, #ffffff)" : "light-dark(#ffffff, #1c1c1e)")
+                              text (swipeX > 0 ? "Dismiss" : "Later") font="-exact-title3" font-weight=600 color=(swipeX > 0 ? "light-dark(#ffffff, #ffffff)" : "light-dark(#ffffff, #1c1c1e)")
               // Chats: one row for each conversation, those that need the person first, then the newest. The pencil
               // is UIKit's bar button on the line of the large title.
               if e.name == "chats"

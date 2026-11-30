@@ -39,10 +39,17 @@ Inbox (`DecisionInboxView`): the cards that wait, one at a time, oldest first, a
 (`inbox_deferred_at`). The title says how many are left ("3 left"). The top card has a thin line around it, and so do
 the two layers behind it; inside, only fills part one surface from another. Its head is the agent's face and name and
 "Open chat ›", which opens the conversation at the card. Under it the card as a chat shows it (`CardView` with
-`inbox`: no X, one paragraph of context), its options as white rows with Recommended at the right, and Reply…, which
+`inbox`: no X, all its context), its options as white rows with Recommended at the right, and Reply…, which
 answers the card in words (`choice: "reply"` with the words as `correction`, as `replyToDecision` of the Swift app).
 A swipe right dismisses the card, a swipe left keeps it for later (`InboxSwipeAction`); the long-press menu of the
-card does both too. Each sends `POST /v1/decisions/<id>/inbox` (`later` or `dismiss`, with the revision), and Undo,
+card does both too. The swipe copies the numbers of `DecisionInboxView.swift`: the whole card is the drag (`pan`, a tap
+on an option or the reply field still taps), it follows the finger 1:1 in x and turns around its bottom edge, 7
+degrees for one card width; the colour of the way it goes rises over it with Dismiss or Later at the top corner. A
+release past 0.32 of the card's width, where it is or where its speed would carry it, flies it out with that speed;
+under that it springs back. The layer behind rises and grows as the card travels. Every card has the same height, the
+space between the bar and Tell Coconut less 24 points: the header at the top, the options and Reply… at the bottom,
+and the question, context, photos and draft between them, which scroll inside the card with a soft fade. The row of
+Undo (or the first hint) above the stack keeps its height, so the stack never moves. Each sends `POST /v1/decisions/<id>/inbox` (`later` or `dismiss`, with the revision), and Undo,
 above the stack for 10 seconds, sends `restore` with the swipe's id. A line under the stack explains the swipes until
 the person swipes once (`swipedOnce`, kept on the phone). Empty: "Nothing needs you."
 

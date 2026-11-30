@@ -349,8 +349,8 @@ component CardView
           if card.pending and card.context.length > 0
             column gap=8
               if inbox
-                for p in card.context.slice(0, 1) key=p
-                  text p font="-exact-body" color="light-dark(#48484a, #c7c7cc)" line-clamp=3
+                for p in card.context key=p
+                  text p font="-exact-body" color="light-dark(#48484a, #c7c7cc)"
               else
                 for p in card.context key=p
                   text p font="-exact-subheadline" color="-exact-secondary-label"
