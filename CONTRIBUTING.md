@@ -2,12 +2,12 @@
 
 ## Principle: a thin client over Hermes
 
-Coconut is a phone client for [Hermes](https://github.com/NousResearch/hermes-agent). Hermes owns the behavior. Coconut presents it.
+Coconut is a client for the harness of the Mac: [Hermes](https://github.com/NousResearch/hermes-agent) by default, or mote, Claude Code or Codex (`backend/coconut/runtimes.py`). The harness owns each run of a turn. Coconut presents it.
 
 - Before you add a feature, check if Hermes already has it. Use the native feature, setting, hook, or plugin API.
 - When Hermes and Coconut disagree, change Coconut to match Hermes.
 - Do not change the Hermes source. Do not install files into the Hermes checkout.
-- Keep a Coconut copy of Hermes data only when the phone must show it. Native files own the data (see the table in [architecture](docs/architecture.md#ownership)).
+- Keep a Coconut copy of Hermes data only when an app must show it. Native files own the data (see the table in [architecture](docs/architecture.md#ownership)).
 - Prefer to delete code. A change that removes a Coconut layer is better than a change that adds one.
 - Each import of a private Hermes module makes the next upgrade harder. Add one only when no public surface exists, and say why in the PR.
 - If Hermes lacks a feature that Coconut needs, write down the gap in the PR. Prefer an upstream change to a local work-around.
@@ -31,7 +31,7 @@ A small client is easy to keep up to date with Hermes releases. This matters mor
 
 ## Tests
 
-The repository has no tests, no commit hook and no CI. Do not write tests or run test suites. QA each change by hand
+The repository has no tests, no commit hook and no regression CI. Do not write tests or run test suites. QA each change by hand
 before the push: build it and use it the way a person would (see [AGENTS.md](AGENTS.md)). The release agent starts the
 TestFlight and Mac release workflows twice a day.
 

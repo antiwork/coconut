@@ -100,7 +100,7 @@ The edit uses the config reader and writer of Hermes, so comments and the other 
 
 An update replaces the skill files with the other source files. In an install, the skill files and folders are read-only, so `skill_manage` of Hermes cannot change them. The update makes the folders writable for its own changes, then read-only again.
 
-The same step installs the `coconut` platform of the Hermes gateway in each of these profiles. It links `<Hermes home>/plugins/coconut` to `<install folder>/hermes_plugin/coconut`, adds `coconut` to `plugins.enabled`, and sets `gateway.platforms.coconut.enabled: true`. A plugin of another source with the name `coconut` stays, and the step reports it. The platform runs chat turns only when the chat runtime is `gateway`. See [the Hermes gateway](architecture.md#the-hermes-gateway). A gateway that already runs loads the platform after its next restart (`hermes gateway restart`).
+The same step installs the `coconut` platform of the Hermes gateway in each of these profiles. It links `<Hermes home>/plugins/coconut` to `<install folder>/hermes_plugin/coconut`, adds `coconut` to `plugins.enabled`, and sets `gateway.platforms.coconut.enabled: true`. A plugin of another source with the name `coconut` stays, and the step reports it. The platform runs the chat turns of the harness `hermes`, and the turns that another harness lacks (`backend/coconut/runtimes.py`). See [the Hermes gateway](architecture.md#the-hermes-gateway). A gateway that already runs loads the platform after its next restart (`hermes gateway restart`).
 Each update and each start set these entries again, as for the skills folder. Coconut owns the keys that it sets in `gateway.platforms.coconut`. The other keys of that block stay.
 The uninstaller removes the link and both settings.
 
@@ -334,7 +334,7 @@ The app reads `--set-up`, `--team-only` and `--remove` only when it starts, so a
 
 ## Releases
 
-No GitHub workflow builds or publishes Coconut. A person publishes each release by hand. Sparkle in Coconut.app installs
+The release agent starts `mac-release.yml` and `testflight.yml` twice a day. Sparkle in Coconut.app installs
 a published Mac build on each Mac. See [the iPhone setup](iphone-install.md#testflight-releases) for TestFlight.
 
 Sparkle runs only inside the app, and the service keeps running when the person quits the app. So while the app does not

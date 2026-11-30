@@ -21,8 +21,6 @@ Each side rekeys its send key after 2^16 messages or 30 minutes. It sends a REKE
 
 The handshake accepts any iPhone key. After it reads the first message, the Mac must check the iPhone's static key against its paired devices before it answers.
 
-`NoiseTests` checks the code against the official test vectors from [cacophony](https://github.com/haskell-cryptography/cacophony/blob/master/vectors/cacophony.txt).
-
 ## Frames
 
 The relay forwards `RelayFrame`: `channel u32 (big-endian) | ciphertext`. A relay frame is at most 65,539 bytes: the channel and one Noise message.
@@ -58,9 +56,9 @@ python3 scripts/tunnel.py install
 - `install` creates the Mac's identity key, registers a route with the relay, and starts the LaunchAgent.
 - `status` prints `tunnel/status.json`.
 - `uninstall` stops the LaunchAgent. The identity key and the route stay.
-- `rebuild` is the last step of each deploy. It runs only after the update is complete, so a rollback never leaves a newer sidecar running. When the sidecar is installed and its sources changed, it compiles the sidecar again and restarts it. A failed restart removes the build receipt, so the next `rebuild` tries again. When the deploy reports a failed sidecar build, the host update stays installed. To try again, run `python3 scripts/tunnel.py rebuild`. A Mac without the sidecar stays without it.
+- `rebuild` is the last step of each deploy. It runs only after the update is complete, so a rollback never leaves a newer sidecar running. When the sidecar is installed and its sources changed, it compiles the sidecar again and restarts it. A failed restart removes the build receipt, so the next `rebuild` tries again. When the deploy reports a failed sidecar build, the host update stays installed. To try again, run `python3 scripts/tunnel.py rebuild`. A Mac without the sidecar gets it, unless `uninstall` removed it.
 
-The deploy package carries `ios/Tunnel/*.swift`, so the live install can compile the sidecar. No setup step installs the sidecar on a new Mac yet. `scripts/setup_coconut.py` must install it in the same release as the app on the tunnel (R4). Until then, a Mac with the sidecar makes version 2 pairing links, which current app builds cannot read. Use `pairing.py --legacy` for those builds.
+The deploy package carries `ios/Tunnel/*.swift`, so the live install can compile the sidecar. Coconut.app runs its own signed sidecar with the login item `com.gumroad.coconut.relay` instead (`mac/README.md`).
 
 The sidecar keeps one WebSocket to the relay. When a socket that was up for more than 60 seconds ends, the sidecar connects again at once. When an attempt fails, it waits 1 second, then up to 60 seconds. A network change or a wake from sleep starts a new connection after 0.2 seconds. The sidecar sends a text `ping` after 20 silent seconds, and ends a socket that stays silent for 45 seconds.
 

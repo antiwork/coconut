@@ -1,8 +1,8 @@
 # Architecture
 
 The SwiftUI app consumes a versioned HTTP API through an end-to-end encrypted relay tunnel. It never parses Hermes CLI output.
-The Mac service owns coordination. The person's Hermes gateway runs each turn of an agent, through Coconut's `coconut`
-gateway plugin (`hermes_plugin/coconut`).
+The Mac service owns coordination. The harness of the Mac runs each turn of an agent: on Hermes, the gateway runs it
+through Coconut's `coconut` plugin (`hermes_plugin/coconut`). See [another harness](#the-agents-on-another-harness).
 A future execution provider can move work to another host without changing agent, task, decision, or artifact IDs.
 
 ## Ownership
@@ -16,7 +16,7 @@ A future execution provider can move work to another host without changing agent
 | Working conversation, compression, and searchable history | Native profile `state.db` |
 | Model, effort, tool settings | Native `config.yaml` |
 | Access of every chat | Native `approvals.mode` of the default profile |
-| Schedules and cron state | Native `cron/jobs.json` |
+| Schedules | Calendar files in `<profile>/calendar/`; Hermes `cron/jobs.json` until the one-time `--move` |
 | Each agent's queue of work | Coconut's Hermes Kanban board, one tenant per agent |
 | Limits of parallel work | Native `kanban.max_in_progress_per_profile` of the board home; there is no total limit (Coconut applies it to each agent's tenant), and `delegation.max_concurrent_children` of the default profile |
 | Name, pinning, notification preference | Coconut presentation data |
@@ -109,7 +109,7 @@ actual progress until the service returns the required data.
 
 Coconut installs no files into the Hermes source checkout.
 Coconut ships its `coconut` skill in `skills/` of the install folder. Hermes loads it through `skills.external_dirs`: setup adds that folder to the person's Hermes profiles, which are also the agents, and a profile that Coconut creates gets it at creation. The person's other Hermes surfaces, such as the Telegram gateway, then know how to update, pair, and repair Coconut. See [the coconut skill](install-and-update.md#the-coconut-skill-for-hermes).
-The gateway of the person's Hermes runs each turn with the agent's profile: its tools, context, memory and skills.
+On Hermes, the gateway runs each turn with the agent's profile: its tools, context, memory and skills.
 The `coconut` plugin adds Coconut's tools and hooks through Hermes's plugin API.
 The service records the board tools of a turn as receipts of the turn.
 The recorded card choice keeps its exact action scope.
@@ -144,7 +144,7 @@ It does not promise exactly-once execution for arbitrary shell commands or exter
 Agent deliveries commit their task and receipt together.
 The explicit Coconut file executor reconciles output identity and content before retrying.
 
-Routines are native jobs of each profile. The gateway runs them, and each job belongs to the chat of its `origin.chat_id`, else to the oldest bot of that profile (see "Phase 4: routines in the gateway").
+Routines are calendar files of each profile, which Coconut's clock runs (`calendar_routines.py`). A Hermes job that has not moved still runs in the gateway, in the chat of its `origin.chat_id`, else of the oldest bot of that profile (see "Phase 4: routines in the gateway").
 
 ## Isolation and routing
 
@@ -197,7 +197,7 @@ Native profile data is not copied into peer messages automatically.
 
 ### The model of an agent
 
-Every chat uses the default model, `<Hermes home>/config.yaml`, unless its project's profile sets a model of its own. The Coconut chat changes the default model (`coconut_settings` `default_model`, `PUT /v1/settings/model`), and so does `/model` in the message box. A chat has no model of its own.
+On Hermes, every chat uses the default model, `<Hermes home>/config.yaml`, unless its project's profile sets a model of its own. The Coconut chat changes the default model (`coconut_settings` `default_model`, `PUT /v1/settings/model`), and so does `/model` in the message box. A chat has no model of its own.
 
 ### Brainstorm
 
@@ -219,12 +219,12 @@ Coconut moves its agent turns from its own worker processes to the person's Herm
 1. Phase 2: plain chat turns run in the gateway, behind a setting.
 2. Phase 3: Coconut tools and cards become tools of the `coconut` plugin, and both runtimes share one conversation.
 3. Phase 4: routines run in the gateway as Coconut turns, and each profile keeps its model keys the Hermes way. Kanban stays with Coconut for now.
-4. Phase 5: the gateway is always on. Then the other turn types move to the gateway, one group at a time, and Coconut deletes the worker code that served them. Group 1 moved attachments and reactions, group 2a card answers, and group 2b the work of a chat, group 2c recovery turns, and group 3 agent exchanges. Group 4 moved GitHub activity, PR reviews and agent changes. Work sessions in the gateway, part 1, is this version.
+4. Phase 5: the gateway is always on. Then the other turn types move to the gateway, one group at a time, and Coconut deletes the worker code that served them. Group 1 moved attachments and reactions, group 2a card answers, and group 2b the work of a chat, group 2c recovery turns, and group 3 agent exchanges. Group 4 moved GitHub activity, PR reviews and agent changes. The last groups removed the worker (see "The worker is gone").
 
 ### Rules for the phases
 
 - Coconut's own entries in the Hermes profiles (the skills folder, the plugin link, `plugins.enabled` and `gateway.platforms.coconut`) are set again at each update and at each service start. A later phase that needs another Coconut entry adds it to that same edit (`skill_dirs.py`, `gateway_plugin.py`). Coconut never changes other settings of the person.
-- No manual migration scripts. A data change that the service needs runs inside the service at its start, after the running turns drain, with a backup.
+- A change that moves a person's data is a one-time command with a way back (`--move`, `--back`). It never runs by itself.
 
 ### Phase 2: plain chat turns
 
@@ -319,7 +319,7 @@ What the guard does not cover:
 ### Phase 4: routines in the gateway
 
 - Evidence. Every Hermes gateway ticks the cron store of each profile that it serves, also with one profile only (`gateway/run_bootstrap.py`, `_start_gateway_start_cron_and_housekeeping` and `_cron_tick_profile_homes`). Hermes has no setting that keeps a served profile or a job out of these ticks. A `cron.provider` of a plugin cannot replace the ticker of a multiplexing gateway (`cron/scheduler_provider.py`, `scheduler_for_profile_mode`). A cron run executes in a Hermes cron session, often in a separate worker process, never as an inbound turn of a platform. So the gateway cannot deliver a cron run "as a Coconut turn" through `deliver=coconut`: delivery carries only the final text.
-- One firing owner. A gateway that serves an agent's profile fires the agent's routines. Since phase 5, the evidence is the connected coconut adapter of the profile (`gateway_chat.gateway_served_bots`), not the config. The routines of an agent whose profile no gateway serves are paused (see phase 5). A run that the person starts is a trigger in Hermes, which the gateway runs too. Coconut fires no routine itself.
+- One firing owner. A gateway that serves an agent's profile fires the agent's routines. Since phase 5, the evidence is the connected coconut adapter of the profile (`gateway_chat.gateway_served_bots`), not the config. The routines of an agent whose profile no gateway serves are paused (see phase 5). A run that the person starts is a trigger in Hermes, which the gateway runs too. Coconut fires no Hermes job itself.
 - A cron run is a Coconut turn. The plugin's session hooks see a cron run through `cron.execution_identity.current_cron_execution`. At its start (`on_session_start`) the plugin opens a turn with `POST /v1/gateway/cron`, and the service makes a routine task in the agent's chat. The run reports to that turn: commentary (`on_interim_message`), the answer (`post_llm_call`) and the end (`on_session_end`). The coconut tools act for that task. A card of `coconut_ask` ends the run, and its answer continues the run's Hermes session in a gateway turn (phase 5, group 2a).
 - Model keys. Each profile reads its provider keys from its own `.env`, as Hermes keeps them. The Hermes entries of each update and start copy the provider keys of the default profile to each agent profile that does not have them (#284).
 
@@ -360,7 +360,7 @@ What the guard does not cover:
 - A chat turn goes only to the gateway. The service no longer gives a chat turn to the worker when no adapter is connected or no adapter takes the turn.
 - When no adapter of the agent's profile is connected, the turn waits, at most 5 minutes (`GATEWAY_WAIT_SECONDS`). The task stays working, and its summary says that it waits for the Hermes gateway. `GET /v1/setup` shows the state of the gateway, the reason and the connected profiles. When the wait ends without an adapter, the task fails with a reason that names the gateway log.
 - While the supervised gateway starts again, the chat turns wait. The service starts it again 30 seconds after an exit, and the adapters connect after the gateway restored its sessions. The waiting turns then run. A turn that the gateway ran when it stopped fails, because the adapter stops listing it.
-- The gateway fires the routines of each profile that it serves (phase 4). The routines of a profile that no gateway serves do not run: a profile that the person parked in Hermes (`gateway.parked`), or any profile while the gateway starts again. Hermes runs an agent cron job only in the profile's gateway (`hermes cron run` sends the job to that gateway, and `hermes cron tick` skips agent jobs without one), so Coconut has no other way to run them without its worker. Each such routine shows that it is paused, and why (`routine_coordinator._pause_unserved_routines`, the routine's `error`), in the style of the refusal of a parked chat. It runs again on its schedule when a gateway serves the profile, without a catch-up by Coconut. Coconut does not remove a parked file, because that is the person's setting. `GET /v1/setup` lists these profiles in `gateway.unserved_profiles`. A chat turn of a parked profile fails at once and says why.
+- The gateway fires the routines of each profile that it serves (phase 4). The Hermes jobs of a profile that no gateway serves do not run: a profile that the person parked in Hermes (`gateway.parked`), or any profile while the gateway starts again. Hermes runs an agent cron job only in the profile's gateway (`hermes cron run` sends the job to that gateway, and `hermes cron tick` skips agent jobs without one), so Coconut has no other way to run them without its worker. Each such routine shows that it is paused, and why (`routine_coordinator._pause_unserved_routines`, the routine's `error`), in the style of the refusal of a parked chat. It runs again on its schedule when a gateway serves the profile, without a catch-up by Coconut. Coconut does not remove a parked file, because that is the person's setting. `GET /v1/setup` lists these profiles in `gateway.unserved_profiles`. A chat turn of a parked profile fails at once and says why.
 - Coconut starts no worker with the gateway on. See "No worker with the gateway".
 - A service without a Hermes home (fixture mode) has no gateway. Its provider runs every turn.
 

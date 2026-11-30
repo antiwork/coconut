@@ -66,7 +66,7 @@ Its App Store Connect name is **Coconut Work**, because Apple refuses plain Coco
 TestFlight and the App Store show that name. The installed app displays **Coconut**.
 The [private group](https://appstoreconnect.apple.com/teams/69a6de79-1356-47e3-e053-5b8c7c11a4d1/apps/6810507745/testflight/groups/3c816f8d-3acf-49fd-b6dd-68e59ecc7069) has automatic distribution enabled.
 
-Keep this group limited to Gianfranco. Do not add other testers or create a public link.
+Keep this group limited to Gianfranco. Do not add other testers to it.
 The upload command does not create groups or enforce their membership.
 See [Apple’s internal tester instructions](https://developer.apple.com/help/app-store-connect/test-a-beta-version/add-internal-testers).
 
@@ -83,7 +83,7 @@ The command archives Release and asks Xcode to sign and upload it.
 Use `configure --version 1.0.0` with the team and device arguments to select a fixed version.
 Use `--version date` to return to calendar versions.
 An upload with `--skip-build` keeps the existing archive's version and build number.
-It sets `testFlightInternalTestingOnly` to prevent external testing and App Store distribution.
+Without `--public`, it sets `testFlightInternalTestingOnly` to prevent external testing and App Store distribution.
 It requires the Gumroad team and Coconut bundle ID.
 It records an upload only after Xcode reports success. Apple processing and tester availability require separate checks.
 The log is `.build/iphone/testflight.log`.
@@ -111,5 +111,5 @@ The `archive` and `export` commands remain available for local preparation witho
 
 ## TestFlight releases
 
-The release agent starts `.github/workflows/testflight.yml` twice a day. It uses the App Store Connect key of the GitHub environment `mac-release`. The upload is for internal testing only and does not change TestFlight groups.
+The release agent starts `.github/workflows/testflight.yml` twice a day. It uses the App Store Connect key of the GitHub environment `mac-release`. Unless a run turns `public` off, the build also goes to the external group Public and to TestFlight App Review. The upload does not change the internal groups.
 `python3 scripts/iphone.py testflight` uploads a build from a Mac with Xcode.
