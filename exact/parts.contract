@@ -77,8 +77,15 @@ component SearchHeader
   props
     title: string
     first: bool
+    more: bool
+    open: bool
+    toggle: action
   view
-    text title role="heading" aria-level=2 font="-exact-subheadline" font-weight=600 color="-exact-secondary-label" line-clamp=1 padding=(first ? "8px 16px" : "16px 16px 8px") testId=`search-section-${title.toLowerCase()}`
+    row align-items="center" padding=(first ? "8px 16px" : "16px 16px 8px")
+      text title role="heading" aria-level=2 font="-exact-title3" font-weight=700 color="-exact-label" line-clamp=1 flex=1 testId=`search-section-${title.toLowerCase()}`
+      if more
+        button press=toggle appearance="none" testId=`search-more-${title.toLowerCase()}`
+          text (open ? "Show Less" : "See All") font="-exact-body" font-weight=500 color="light-dark(#1c1c1e, #f2f2f7)"
 
 // A card of a search, as a row of a to-do list: the symbol of a card that waits, its title, and the agent of the card
 // (HomeView.searchRow).

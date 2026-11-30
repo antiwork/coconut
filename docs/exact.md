@@ -106,8 +106,14 @@ pencil starts with it. People and agents and Spend open the pages of the Library
 The app has no notifications and no second pairing yet, so You has neither row. The person's own name and face are
 not in the Mac's state, so the sheet shows the Mac.
 
-Search. The search tab's field finds as the person types (`OmniSearch`, the field of Chats in the Swift app).
-In place of the list it shows Chats, Cards and Messages, each under its title, and a group without hits does not show.
+Search copies the search of Messages (iOS 26). The tab opens its field at once with the keyboard up (`autofocus`,
+UIKit's `automaticallyActivatesSearch`, which also keeps Search apart at the end of the tab bar); the field is the
+system's glass capsule above the keyboard with its round close button. Before the first letter the screen shows the
+faces of the newest conversations (agents as rounded squares, people as circles, 72 points, the name under each; a tap
+opens the conversation), then Pages and To-dos as tiles, two to a row, each with the face of its agent at the top
+right and See All when there are more than four. While the person types the field finds as before (`OmniSearch`):
+Chats, then Messages, then Pages, then To-dos, each with three rows and See All, and a group without hits does not
+show.
 A name or a text matches when it has every word of the first 200 characters, without case, accents or width (Ａ, á and
 a match). Chats: at most 8, a name that starts with the words first, then a name whose words start with them, then the
 rest, an archived chat after the others, then the newest. Cards: at most 3 that wait, in the same order. Messages: at

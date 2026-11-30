@@ -54,6 +54,8 @@ component Coconut
   state swipedOnce = false persist
   // The drag of the top card of Inbox (DecisionInboxView.swipe): its travel in x, whether the finger holds it, the way it
   // leaves once a release passed the threshold, and the speed of that release, which the fly-out spring starts with.
+  // Search before the first letter: the section that See All opened ("pages" or "todos"), else none.
+  state searchMore = ""
   state swipeX = 0
   state swiping = false
   state leaving = ""
@@ -149,7 +151,7 @@ component Coconut
   resource pages = searchPages(query, mode == "live", libraryOpens) with time.epochAtZero when searching and mode != "pair" as shape FoundPages else empty()
   // Pages: every page of the Library, from the same read of the list as the search. It waits for the Mac's connection,
   // and its rows show only for the pairing that read them (`pairs`).
-  resource library = loadPages(mode == "live", libraryOpens, pairsRead) with time.epochAtZero when (onPages or youShown or onPageTab) and mode != "pair" as shape PageList else empty()
+  resource library = loadPages(mode == "live", libraryOpens, pairsRead) with time.epochAtZero when (onPages or youShown or onPageTab or nav.tab == "search") and mode != "pair" as shape PageList else empty()
   // The arrangement: the Mac's arrangement.json, read again for each round of the connection, or the phone's copy.
   resource layout = loadArrangement(mode == "live", round, arrangementJson) when mode != "pair" as shape Layout else empty()
   mutation arrangedNow as shape Arranged queue then afterArrange
@@ -347,6 +349,8 @@ component Coconut
   action reveal
     scrollIntoView("transcript", focusRow, block="center")
   // A page of the Library full screen (DocumentPage), from its card in a chat or a search.
+  action showMore(section: string)
+    searchMore = searchMore == section ? "" : section
   action openPage(id: string)
     nav = push(nav, path("page", id))
   action retryPage
@@ -1006,29 +1010,78 @@ component Coconut
                 column navigationKey=`${e.id}` navigationScroll="search-scroll" position="absolute" inset=0 display="flex" flex-direction="column" background-color="-exact-background" testId="search-tab"
                   header display="flex" flex-wrap="wrap" align-items="center" gap=8 padding="8px 16px"
                     text "Search" role="heading" aria-level=1 flex=1
-                    input type="search" value=query input=search focus=focusSearch placeholder="Search" aria-label="Search" width="100%" testId="search"
+                    input type="search" autofocus value=query input=search focus=focusSearch placeholder="Search" aria-label="Search" width="100%" testId="search"
                   if searching and searchEmpty
                     EmptyState(symbol="symbol:search", title=`No Results for “${query.trim()}”`, message="Check the spelling or try a new search.")
                   else
                     scroll id="search-scroll" flex=1 min-height=0 keyboardDismissMode="on-drag" testId="search-scroll"
+                      // Before the first letter, as the search of Messages: the people and agents of the newest
+                      // conversations as large faces, then Pages and To-dos as tiles, two to a row, each with See All.
+                      if not searching
+                        column padding="8px 16px 24px" gap=24 testId="search-home"
+                          if home.chats.filter(c => c.agent == "").length > 0
+                            scroll overflow-x="auto" overflow-y="hidden" scrollbar-width="none" margin="0px -16px"
+                              row gap=12 padding="0px 16px" testId="search-faces"
+                                for c in home.chats.filter(x => x.agent == "").slice(0, 8) key=c.id
+                                  button press=openChat(c.id) appearance="none" display="flex" flex-direction="column" align-items="center" gap=6 width="5.25rem" aria-label=c.title testId=`search-face-${c.id}`
+                                    Face(letter=c.letter, face=c.face, size=72, circle=c.circle)
+                                    text c.title font="-exact-footnote" color="-exact-label" line-clamp=1 text-align="center" width="100%"
+                          if library.pages.length > 0
+                            column gap=10 testId="search-pages"
+                              row align-items="center"
+                                text "Pages" font="-exact-title3" font-weight=700 flex=1 role="heading" aria-level=2
+                                if library.pages.length > 4
+                                  button press=showMore("pages") appearance="none" testId="search-pages-all"
+                                    text (searchMore == "pages" ? "Show Less" : "See All") font="-exact-body" color="light-dark(#1c1c1e, #f2f2f7)" font-weight=500
+                              row flex-wrap="wrap" gap=12
+                                for p in (searchMore == "pages" ? library.pages : library.pages.slice(0, 4)) key=p.id
+                                  button press=openPage(p.id) appearance="none" display="flex" flex-direction="column" gap=4 width="calc(50% - 6px)" min-height=140 box-sizing="border-box" padding=12 border-radius=18 background-color="-exact-secondary-background" text-align="start" position="relative" aria-label=p.title testId=`search-page-${p.id}`
+                                    column flex=1 justify-content="center"
+                                      image "symbol:document" width=34 height=34 color="-exact-secondary-label" aria-hidden=true
+                                    match home.agents.filter(x => x.name == p.owner).at(0)
+                                      case some(a)
+                                        column position="absolute" top=10 right=10
+                                          Face(letter=a.letter, face=a.face, size=22, circle=false)
+                                      case none
+                                        view display="none"
+                                    text p.title font="-exact-subheadline" font-weight=600 color="-exact-label" line-clamp=2
+                                    text (p.owner != "" ? p.owner : "Page") font="-exact-footnote" color="-exact-secondary-label" line-clamp=1
+                          if inboxItems.length > 0
+                            column gap=10 testId="search-todos"
+                              row align-items="center"
+                                text "To-dos" font="-exact-title3" font-weight=700 flex=1 role="heading" aria-level=2
+                                if inboxItems.length > 4
+                                  button press=showMore("todos") appearance="none" testId="search-todos-all"
+                                    text (searchMore == "todos" ? "Show Less" : "See All") font="-exact-body" color="light-dark(#1c1c1e, #f2f2f7)" font-weight=500
+                              row flex-wrap="wrap" gap=12
+                                for it in (searchMore == "todos" ? inboxItems : inboxItems.slice(0, 4)) key=it.ref
+                                  button press=openAt(it.chat, it.row) appearance="none" display="flex" flex-direction="column" gap=4 width="calc(50% - 6px)" min-height=140 box-sizing="border-box" padding=12 border-radius=18 background-color="-exact-secondary-background" text-align="start" position="relative" aria-label=it.card.title testId=`search-todo-${it.ref}`
+                                    column flex=1 justify-content="center"
+                                      image "symbol:checkmark" width=30 height=30 color="-exact-secondary-label" aria-hidden=true
+                                    column position="absolute" top=10 right=10
+                                      Face(letter=it.letter, face=it.face, size=22, circle=false)
+                                    text it.card.title font="-exact-subheadline" font-weight=600 color="-exact-label" line-clamp=2
+                                    text it.agent font="-exact-footnote" color="-exact-secondary-label" line-clamp=1
                       if searching
+                        // As Messages: the best conversations first, then the messages, then Pages and To-dos; each
+                        // section shows three rows and See All shows the rest.
                         column padding="8px 0px 24px" testId="search-results"
                           if found.chats.length > 0
-                            SearchHeader(title="Chats", first=true)
-                            for c in found.chats key=c.id
+                            SearchHeader(title="Chats", first=true, more=(found.chats.length > 3), open=(searchMore == "chats"), toggle=showMore("chats"))
+                            for c in (searchMore == "chats" ? found.chats : found.chats.slice(0, 3)) key=c.id
                               ChatRowView(chat=c, now=now, offset=time.utcOffset, choose=openChat(c.id))
-                          if found.cards.length > 0
-                            SearchHeader(title="Cards", first=(found.chats.length == 0))
-                            for k in found.cards key=k.id
-                              SearchCardRow(card=k, choose=openAt(k.chat, k.row))
-                          if pages.q == query and pages.pages.length > 0
-                            SearchHeader(title="Pages", first=(found.chats.length == 0 and found.cards.length == 0))
-                            for p in pages.pages key=p.id
-                              SearchPageRow(page=p, now=now, offset=time.utcOffset, choose=openPage(p.id))
                           if hits.length > 0
-                            SearchHeader(title="Messages", first=(found.chats.length == 0 and found.cards.length == 0 and (pages.q != query or pages.pages.length == 0)))
-                            for h in hits key=h.id
+                            SearchHeader(title="Messages", first=(found.chats.length == 0), more=(hits.length > 3), open=(searchMore == "messages"), toggle=showMore("messages"))
+                            for h in (searchMore == "messages" ? hits : hits.slice(0, 3)) key=h.id
                               SearchMessageRow(hit=h, now=now, offset=time.utcOffset, choose=openAt(h.chat, h.id))
+                          if pages.q == query and pages.pages.length > 0
+                            SearchHeader(title="Pages", first=(found.chats.length == 0 and hits.length == 0), more=(pages.pages.length > 3), open=(searchMore == "pages"), toggle=showMore("pages"))
+                            for p in (searchMore == "pages" ? pages.pages : pages.pages.slice(0, 3)) key=p.id
+                              SearchPageRow(page=p, now=now, offset=time.utcOffset, choose=openPage(p.id))
+                          if found.cards.length > 0
+                            SearchHeader(title="To-dos", first=(found.chats.length == 0 and hits.length == 0 and (pages.q != query or pages.pages.length == 0)), more=(found.cards.length > 3), open=(searchMore == "todos"), toggle=showMore("todos"))
+                            for k in (searchMore == "todos" ? found.cards : found.cards.slice(0, 3)) key=k.id
+                              SearchCardRow(card=k, choose=openAt(k.chat, k.row))
               // A new conversation (NewChat.dc.html): empty, with the field focused. The first Send makes it.
               if e.name == "newChat"
                 column navigationKey=`${e.id}` position="absolute" inset=0 display="flex" flex-direction="column" background-color="-exact-background" testId="new-conversation"
