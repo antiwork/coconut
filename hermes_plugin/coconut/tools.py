@@ -38,6 +38,8 @@ service acts for the bot of that profile, as for the tooling of the Mac (gateway
 gateway scopes the home to the profile of each turn, so a bot never reaches the documents of another bot. A save there
 shows no card, because no Coconut chat asked for it (_outside_page).
 
+Usage. coconut_read_usage reads the spend of the agents of this Mac for a page (usage.usage_summary).
+
 Card checks. coconut_refresh_decision records the result of an automatic check of a pending card. Only a check turn
 (mode `refresh`) can call it, and a check turn can call no other Coconut tool (hooks.guard_tool). The model calls of
 the other turns do not get its schema (hooks.add_turn_context). coconut_suggest, coconut_resolve_reply and the revision of
@@ -106,6 +108,11 @@ TEAM_MESSAGE = {'name': 'coconut_team_message', 'description': (
         'text': {'type': 'string', 'maxLength': 4000, 'description': 'The message. The whole team reads it.'},
         'reply_to': {'type': 'string', 'description': 'The message ID that you answer, as the message gave it.'}},
         'required': ['agent', 'text']}}
+
+READ_USAGE = {'name': 'coconut_read_usage', 'description': (
+    'Read the spend of the agents of this Mac for a Spend page, as references/spend-page.md of the coconut skill says.'),
+    'parameters': {'type': 'object', 'properties': {
+        'days': {'type': 'integer', 'minimum': 1, 'maximum': 42, 'description': 'The days of the period. Default 7.'}}}}
 
 
 def _turn():
@@ -278,6 +285,7 @@ def register(ctx):
                             (module.KANBAN_SHOW_SCHEMA, _service_tool('kanban_show')),
                             (TRACK_PR, _service_tool('track_pr')), (MESSAGE_BOT, _service_tool('message_bot')),
                             (TEAM_MESSAGE, _service_tool('team_message')),
+                            (READ_USAGE, _service_tool('read_usage')),
                             (backend('work_recovery').BLOCK_PAUSE_SCHEMA, _service_tool('record_pause')),
                             (backend('native_receipt_context').SCHEMA, _service_tool('read_receipts')),
                             (backend('technical_lane').CONTINUE_SCHEMA, _service_tool('continue_work')),

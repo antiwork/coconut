@@ -104,6 +104,7 @@ Where the rules of Coconut name coconut_ask, coconut_suggest and so on, they mea
 - `coconut kanban_create`, `kanban_list`, `kanban_show` and `kanban_comment` act on the board of Coconut.
 - `coconut save_document`, `read_document` and `delete_document` keep pages in the Library of the app.
 - `coconut message_bot` hands work to another agent of this Mac.
+- `coconut read_usage` reads the spend of the agents of this Mac, for a Spend page. It changes nothing.
 - `coconut todos` saves the steps of an assignment for the Work view of the app. It is not a to-do of the person.
   Where the rules of Coconut name todo_list, they mean this command. Send the whole list each time.
 - Your routines are files `<name>.md` in the folder `calendar` of your profile folder, the parent folder of your

@@ -690,6 +690,8 @@ files of the agent in its profile folder and everything between turns.
   a warning and adds no prices. A model without a price, and a row without tokens, keep an unknown cost. A new price
   also changes the cost of past days. It shows at once on a chat, and within one minute on the report of the
   projects, which keeps its answer for 60 seconds. Hermes prices its own sessions, so this file does not change them.
+- `coconut_read_usage` (`usage.usage_summary`) gives an agent a short summary of that report for a Spend page: the
+  last N days against the N days before, by agent, model and day (`skills/coconut/references/spend-page.md`).
 
 #### Claude Code and Codex
 

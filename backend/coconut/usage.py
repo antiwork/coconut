@@ -22,7 +22,7 @@ import threading
 import time
 
 from .profiles import ProfileError, read_regular
-from .team_usage import person_days
+from .team_usage import USAGE_DAYS, person_days
 
 DEFAULT_DAYS = 30
 MAX_DAYS = 90
@@ -294,7 +294,11 @@ def read_usage(path, days=DEFAULT_DAYS, now=None, chat_id=None, runs=()):
                     entry[field] += row[field] * share
                 entry['cost_usd'] += row['cost_usd'] * share
                 spent = rows_by.setdefault((owners.get(session_id, ''), row['model'], day.isoformat()),
-                                           dict(cost_usd=0.0, tokens=0.0))
+                                           dict(cost_usd=0.0, tokens=0.0, costs=set()))
+                # How the cost of the row is known: exact, estimate, none (Hermes has no price) or runner (no price in
+                # the price file).
+                spent['costs'].add(('exact' if row['cost_exact'] else 'estimate') if row['cost_known']
+                                   else 'runner' if session_id.startswith('run ') else 'none')
                 spent['cost_usd'] += row['cost_usd'] * share
                 spent['tokens'] += sum(row[field] for field in TOKEN_FIELDS if field != 'reasoning_tokens') * share
                 cost_known = cost_known or row['cost_known']
@@ -309,7 +313,7 @@ def read_usage(path, days=DEFAULT_DAYS, now=None, chat_id=None, runs=()):
         report['total'] = _total(usage)
         report['turns'] = _chat_turns(spans, usage, begun)
     report['rows'] = [dict(chat=key[0], model=key[1], day=key[2], cost_usd=round(value['cost_usd'], 4),
-                           tokens=round(value['tokens']))
+                           tokens=round(value['tokens']), costs=sorted(value['costs']))
                       for key, value in sorted(rows_by.items()) if value['cost_usd'] > 0 or value['tokens'] >= 1]
     return report
 
@@ -512,6 +516,63 @@ class Usage:
             if now is None:
                 self._usage_cache = (days, current, report)
             return report
+
+    def usage_summary(self, days=7) -> dict:
+        """coconut_read_usage: the spend of the last `days` days and of the `days` days before, small enough for a page
+        (skills/coconut/references/spend-page.md). It slices the report of the app (USAGE_DAYS), so it shares its cache.
+        `change` is the percent against the period before, or None without spend then. The cost of an agent or a model
+        in the period is "exact", "estimate", "partial" (the sum of the known costs) or "unknown" (cost_usd None).
+        `estimate_share` is the percent of the cost that is an estimate. `price_file` names the file that prices a
+        runner turn without a price."""
+        days = max(1, min(int(days or 7), USAGE_DAYS // 2))
+        report = self.usage_report(USAGE_DAYS)
+        with self._read_view() as view, view._read_transaction():
+            names = {bot['id']: bot['name'] for bot in view._all('bots')}
+
+        def change(cost, before):
+            return round(100 * (cost - before) / before) if before else None
+
+        def status(costs):
+            known, unknown = costs & {'exact', 'estimate'}, costs & {'none', 'runner'}
+            return ('partial' if known else 'unknown') if unknown else 'estimate' if 'estimate' in known else 'exact'
+
+        agents, daily, models, estimated = [], [], {}, 0.0
+        for bot_id, usage in report['agents'].items():
+            now, before = usage['days'][-days:], usage['days'][-2 * days:-days]
+            cost, turns = sum(day['cost_usd'] for day in now), sum(day['turns'] for day in now)
+            earlier = sum(day['cost_usd'] for day in before)
+            rows = [row for row in usage.get('rows', ()) if row['day'] >= now[0]['day'] and row['model']]
+            if not (cost or turns or earlier or rows):
+                continue
+            name = names.get(bot_id, bot_id)
+            agents.append(dict(agent=name, cost_usd=round(cost, 4), before_usd=round(earlier, 4),
+                               change=change(cost, earlier), turns=turns,
+                               turn_cost_usd=round(cost / turns, 4) if turns else None,
+                               cost=status(set().union(*(row['costs'] for row in rows)))))
+            daily += [dict(day=day['day'], agent=name, cost_usd=round(day['cost_usd'], 4)) for day in now]
+            for row in rows:
+                model = models.setdefault(row['model'], dict(model=row['model'], cost_usd=0.0, tokens=0, cost=set()))
+                model['cost_usd'] += row['cost_usd']
+                model['tokens'] += row['tokens']
+                model['cost'] |= set(row['costs'])
+                estimated += row['cost_usd'] if 'estimate' in row['costs'] else 0
+        agents.sort(key=lambda agent: (-agent['cost_usd'], agent['agent']))
+        cost, before = sum(agent['cost_usd'] for agent in agents), sum(agent['before_usd'] for agent in agents)
+        for agent in agents:
+            if agent['cost'] == 'unknown':
+                agent.update(cost_usd=None, change=None, turn_cost_usd=None)
+        runner = any('runner' in model['cost'] for model in models.values())
+        for model in models.values():
+            model['cost'] = status(model['cost'])
+            model['cost_usd'] = None if model['cost'] == 'unknown' else round(model['cost_usd'], 4)
+        first = date.fromisoformat(report['today']) - timedelta(days=days - 1)
+        return dict(
+            start=first.isoformat(), end=report['today'],
+            total=dict(cost_usd=round(cost, 4), before_usd=round(before, 4), change=change(cost, before),
+                       turns=sum(agent['turns'] for agent in agents),
+                       estimate_share=round(100 * estimated / cost) if cost else None),
+            agents=agents, models=sorted(models.values(), key=lambda model: (-(model['cost_usd'] or 0), -model['tokens'])),
+            daily=daily if cost else [], **({'price_file': str(Path(self.root) / PRICES.name)} if runner else {}))
 
     def chat_usage(self, bot_id, days=DEFAULT_DAYS, now=None) -> dict:
         """`GET /v1/bots/<id>/usage`: the tokens and the cost of one chat, since its start and by day. A new chat of an
