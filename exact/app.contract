@@ -1,5 +1,5 @@
-// Coconut on Exact. Home: the search field, Needs attention, one flat list of chats (the unread ones first, then the
-// newest), and a message box that is always open, with a project picker that names the project the message goes to. In
+// Coconut on Exact. Home: the search field, one flat list of chats (those that need the person first, then the unread
+// ones, then the newest), and a message box that is always open, with a project picker that names the project the message goes to. In
 // place of the list, a search shows the chats, the cards that wait, the pages of the Library and the messages that have
 // its words, and the box leaves while it is open. Pages, at the top of Home, lists every page of the Library, and a
 // page opens full screen in a web view. A chat: its
@@ -13,7 +13,7 @@
 // the SDK snapshot that Exact Build compiles with (2026-11-14) refuses a token name as a colour.
 // Colours, fonts, sizes and the safe area are the platform's unless a row says otherwise.
 use Ack, Chat, DeliveryState, Draft, Edited, Found, FoundPages, Home, Live, MacFound, Made, Media, PageAsk, PageFile, PageList, PairCode, PairState, Photo, Saved, Sock, Suggestion, Time, Viewport from "./shapes.contract"
-use ArtifactCard, AttentionRow, Bubble, CardView, ChatRowView, ChoiceButton, DayPill, DocumentCard, DraftBox, DraftButton, DraftEdit, Face, NewLine, NoticeCard, PhotoTile, ProcessRow, RowTime, SearchCardRow, SearchHeader, SearchMessageRow, SearchPageRow, SenderLine, QueueRow, WorkingLine from "./parts.contract"
+use ArtifactCard, Bubble, CardView, ChatRowView, ChoiceButton, DayPill, DocumentCard, DraftBox, DraftButton, DraftEdit, Face, NewLine, NoticeCard, PhotoTile, ProcessRow, SearchCardRow, SearchHeader, SearchMessageRow, SearchPageRow, SenderLine, QueueRow, WorkingLine from "./parts.contract"
 use EmptyState from "exact:content"
 use CoconutLoader from "./loader.contract"
 
@@ -163,7 +163,7 @@ component Coconut
   derive draftSavedOk = match draftSaved { case some(e) => e.ok, case none => false }
   derive draftSaveError = match draftSaved { case some(e) => e.error, case none => "" }
   derive canSaveDraft = editTo.trim() != "" and editBody.trim() != "" and not pending(draftSaved)
-  derive attentionTotal = sum(home.attention.map(a => a.count))
+
   derive hasText = draft.trim() != ""
   derive chatHasText = chatDraft.trim() != ""
   // The field has words, so the list shows what the search finds. A resource whose `when` turns false keeps its
@@ -499,16 +499,9 @@ component Coconut
                         for h in hits key=h.id
                           SearchMessageRow(hit=h, now=now, offset=time.utcOffset, choose=openAt(h.chat, h.id))
                   else
-                    if home.attention.length > 0
-                      column gap=8 padding="4px 16px 12px" testId="attention-card"
-                        row align-items="center" gap=8 testId="attention-header"
-                          text "Needs attention" font="-exact-subheadline" font-weight=600 color="-exact-system-red"
-                          text `${attentionTotal}` font="-exact-caption1" font-weight=600 font-variant-numeric="tabular-nums" color="light-dark(#ffffff, #ffffff)" background-color="-exact-system-red" border-radius=9 min-width=18 height=18 padding="0px 6px" text-align="center" line-height="18px" box-sizing="border-box" testId="attention-count"
-                        column border-radius=12 background-color="light-dark(rgb(255 59 48 / 0.08), rgb(255 69 58 / 0.12))" border-width=1 border-style="solid" border-color="light-dark(rgb(255 59 48 / 0.22), rgb(255 69 58 / 0.3))" overflow="hidden"
-                          for a, i in home.attention key=a.id
-                            AttentionRow(item=a, first=(i == 0), choose=openChat(a.chat))
-                    // One list, with no tabs: the person found that nobody taps them (2026-11-24). The unread chats come
-                    // first (app.ts, loadHome), and archived chats sit among the others by their newest message.
+                    // One list, with no tabs: the person found that nobody taps them (2026-11-24). The chats that need the
+                    // person come first, then the unread ones (app.ts, loadHome), and archived chats sit among the others
+                    // by their newest message. What needs the person is on its row: there is no Needs attention block.
                     for c in home.chats key=c.id
                       ChatRowView(chat=c, now=now, offset=time.utcOffset, choose=openChat(c.id))
               column flex-shrink=0 padding="6px 12px 8px" display=(hideBar ? "none" : "flex") testId="home-bar"
@@ -528,13 +521,14 @@ component Coconut
                 text chat.title role="heading" aria-level=2 line-clamp=1 flex=1 testId="chat-title"
               list id="transcript" appearance="none" virtualized=true scroll-start="end" scrollFollowEnd=true keyboardDismissMode="interactive" flex=1 min-height=0 testId="transcript"
                 for m in chat.messages key=m.id
-                  column padding="3px 12px"
-                    if m.startsDay
-                      DayPill(at=m.at, now=now, offset=time.utcOffset)
+                  // Rows of one side sit close; a new side, a card or a time opens a gap (Message.follows).
+                  column padding=(m.follows ? "1px 12px" : "5px 12px")
+                    if m.stamped
+                      DayPill(at=m.at, now=now, offset=time.utcOffset, day=m.startsDay)
                     if m.newLine
                       NewLine()
                     if m.kind == "text"
-                      Bubble(m=m, now=now, offset=time.utcOffset)
+                      Bubble(m=m)
                     else if m.kind == "photos"
                       // One photo stands on its side of the chat; more scroll sideways (PhotoTileRow).
                       column gap=2 align-items=(m.mine ? "flex-end" : "flex-start") testId=`entry-${m.id}`
@@ -548,11 +542,10 @@ component Coconut
                             row gap=8
                               for p, i in m.photos key=p.key
                                 PhotoTile(photo=p, wide=false, still=still, open=openPhotos(m.photos, i))
-                        RowTime(id=m.id, at=m.at, now=now, offset=time.utcOffset, mine=m.mine)
                     else if m.kind == "activity"
                       text m.body font="-exact-footnote" color="-exact-secondary-label" padding="2px 12px" testId=`activity-${m.id}`
                     else if m.kind == "notice"
-                      NoticeCard(m=m, now=now, offset=time.utcOffset)
+                      NoticeCard(m=m)
                     else if m.kind == "artifact" or m.kind == "document" or m.kind == "process"
                       column gap=2 testId=`entry-${m.id}`
                         if m.sender != ""
@@ -563,7 +556,6 @@ component Coconut
                           DocumentCard(m=m, open=openPage(m.detail))
                         else
                           ProcessRow(m=m)
-                        RowTime(id=m.id, at=m.at, now=now, offset=time.utcOffset, mine=m.mine)
                     else if m.kind == "decision"
                       // A card: its previews, its draft, then Send and Discard of a draft or the options of the rest.
                       // The options show while the card waits and no choice is held for it.
@@ -596,7 +588,6 @@ component Coconut
                                 column gap=8
                                   for o in c.options key=o.id
                                     ChoiceButton(option=o, disabled=(o.approve and not c.previewsReady), pick=pickOption(c.ref, o.id, c.revision))
-                        RowTime(id=m.id, at=m.at, now=now, offset=time.utcOffset, mine=false)
                     else
                       WorkingLine(turn=chat.turn, now=now, still=still)
               column flex-shrink=0 padding="6px 12px 8px" testId="composer-bar"
@@ -607,8 +598,8 @@ component Coconut
                   column margin-bottom=8 border-radius=16 background-color="-exact-secondary-background" overflow="hidden" padding-bottom=4 testId="message-queue"
                     row align-items="center" gap=4 padding="8px 12px 4px" testId="queue-count"
                       image "symbol:sf/text.line.first.and.arrowtriangle.forward" width=12 height=12 color="-exact-secondary-label" aria-hidden=true
-                      text `${chat.queue.length} queued` font="-exact-caption1" font-weight=500 color="-exact-secondary-label"
-                      text "· next turn" font="-exact-caption1" font-weight=500 color="-exact-tertiary-label"
+                      text (chat.queue.length == 1 ? "1 message waiting" : `${chat.queue.length} messages waiting`) font="-exact-caption1" font-weight=500 color="-exact-secondary-label"
+                      text "· sends when the agent is free" font="-exact-caption1" font-weight=500 color="-exact-tertiary-label"
                     column max-height=242 overflow-y="auto"
                       for q in chat.queue key=q.id
                         if editingQueued == q.id

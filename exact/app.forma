@@ -3,20 +3,16 @@
 // for a card, `-exact-tertiary-background` for an option on a card, `-exact-separator`, the labels, `-exact-system-blue`
 // for every control, the bubble of the person and Send, and the system red, orange and green. The accent is the
 // platform's (system blue). What is written here is what has no role: the gray of an agent's bubble, the words in red,
-// orange or green (the increased-contrast system colour in light mode, so they keep 4.5:1 on white), the tints of the
-// Needs attention card and the white of a letter or a count on a fill. The faces are eight system colours (fn faceFill).
+// orange or green (the increased-contrast system colour in light mode, so they keep 4.5:1 on white) and the white
+// of a letter or a count on a fill. The faces are eight system colours (fn faceFill).
 forma coconut
 
 theme
   // The gray bubble of Messages.
   bubble.other = light-dark(#e9e9eb, #262629)
-  // Words in a status colour: Needs attention and errors, Needs you and warnings, the New line.
+  // Words in a status colour: errors, warnings, the New line.
   ink.red = light-dark(#d70015, #ff453a)
   ink.orange = light-dark(#c93400, #ff9f0a)
   ink.green = light-dark(#248a3d, #30d158)
-  // The Needs attention card: system red at 8% under the card, 22% on its edge, 18% between its rows.
-  attention.fill = light-dark(rgb(255 59 48 / 0.08), rgb(255 69 58 / 0.12))
-  attention.line = light-dark(rgb(255 59 48 / 0.22), rgb(255 69 58 / 0.3))
-  attention.divider = light-dark(rgb(255 59 48 / 0.18), rgb(255 69 58 / 0.18))
   // A letter of a face, a count on a badge, the arrow of Send and the words on a blue button.
   ink.on-fill = #ffffff  scheme=fixed

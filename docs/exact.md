@@ -16,7 +16,7 @@ TestFlight and Sparkle. The Python service in `backend/` is unchanged.
 | File | What |
 |---|---|
 | `app.contract` | The root: Home and its search, a chat, a page of the Library, the New project sheet, the composer, the queue and the menus |
-| `parts.contract` | Parts that only draw: face, unread badge, chat row, Needs attention row, the rows of a search (the title of a group, a card, a page, a message and its words), the rows of a chat (bubble, quote, sender, day, New line, time, photo tile, file, Library page, background process, notice), the card with its options, draft, Undo and receipt, the working line, and a row of the queue |
+| `parts.contract` | Parts that only draw: face, unread badge, chat row, the rows of a search (the title of a group, a card, a page, a message and its words), the rows of a chat (bubble, quote, sender, the time between groups, New line, photo tile, file, Library page, background process, notice), the card with its options, draft, Undo and receipt, the working line, and a row of the queue |
 | `loader.contract` | The coconut that waits (`CoconutLoader.swift`): three dots that break from the mark into a juggle, a throw that goes wide after 20 seconds and every 30 after, and the still mark that pulses under Reduce Motion |
 | `shapes.contract` | The records `app.ts` answers |
 | `app.ts` | The data module: the pairing, the connection to the Mac, the Mac's state and its cache, the search, the queue, attachments, and the fixture for the demo |
@@ -25,10 +25,13 @@ TestFlight and Sparkle. The Python service in `backend/` is unchanged.
 | `app.forma` | The iOS system palette, not the Swift app's `Theme.swift`: the colours without a platform role (the gray bubble, red, orange and green words, the red tints, white on a fill); the contracts name the roles |
 | `app.json`, `assets/` | Manifest (iOS and web hosts, the update channel and its signing key), the icon of the Swift app, and the two charts of the demo (`assets/demo`) |
 
-Home. Needs attention at the top, with the four rules of `Attention.swift` (a card waiting over 4 hours, an agent that
-cannot run, blocked work, an unseen notice of the team); the fixture alone breaches none, so `app.ts` applies what
-`AppStore.applyAttentionPreview` applies for the UI test of Home. Then one flat list of chats, the chats with an
-unread message first and then the newest (the person, 2026-11-25: "Put unread chats at top"), with no tabs (the person
+Home is the conversation list of Messages. It has no Needs attention block (the owner, 2026-11-30: "needs attention is
+wrong, it's bad UI"): the four rules of `Attention.swift` (blocked work, an agent that cannot run, a card waiting, with
+its age past 4 hours, an unseen notice of the team) are words on the second line of the row of their chat, in grey,
+with one mark (red for blocked work or an agent that cannot run, orange for a card or a notice). The fixture alone
+breaches none, so `app.ts` applies what `AppStore.applyAttentionPreview` applies for the UI test of Home. One flat list
+of chats, with a separator inset to the text: the chats with a mark first, then those with an unread message, then
+the newest (the person, 2026-11-25: "Put unread chats at top"), with no tabs (the person
 found that nobody taps them, 2026-11-24): working and idle chats, chats with people too, and the archived chats of the
 Mac (the person merged Idle and Archived, so an archived chat sits among the others by its newest message, with no
 Archived row). A muted chat counts no unread, as in the Swift app (`BotChatMute.unread`): it shows no badge and does
@@ -55,10 +58,13 @@ blank (#599).
 
 Chat. The rows of `TranscriptMessageRow`, in the order and with the rules of `TranscriptPresentation`: a message with
 Markdown, a photo, a card, a file, a page of the Library, a background process of Hermes that ended, an activity line
-and the notices of a team, each with its time under it (`MessageTimes.label`), and the working line: the phase, the
-time of its newest step to the second, the model. While the agent writes, a small coconut juggles before the phase
-(`BotStatusRow`), except under Reduce Motion. The header names the chat itself (`Bot.chatLabel`). The day shows
-in a pill above the first row of each day (`DayPill`), and Slack's green New line goes above the first row of an agent
+and the notices of a team, laid out as Messages (the owner, 2026-11-30: "more like imessage"): the bubble of the person
+is blue on the right, the agent's gray on the left, rows of one side sit close, and a small grey time in the middle
+opens a group, with the day on the first row of each day (`DayPill`) and the time alone after 15 quiet minutes; no
+row has a time under it. The working line says the phase and the time of its newest step to the second, with no model,
+count or command (the owner, 2026-11-30: "get rid of this jargon"); the queue says "2 messages waiting · sends when the
+agent is free". While the agent writes, a small coconut juggles before the phase (`BotStatusRow`), except under Reduce Motion. The header names the chat itself
+(`Bot.chatLabel`). Slack's green New line goes above the first row of an agent
 that came since the person last read the chat, at the read mark that the chat opened with (`UnreadMark`). The
 person's own rows never take it, and the words that the person writes after the mark read the chat, so no row after
 them takes it either. A message between
@@ -349,7 +355,7 @@ checked there: the menu after a pick, and whether the app still drops frames.
 ## What was checked, and what was not
 
 Checked by running. `app.ts` under bun against the fixture: every answer is exactly its declared shape, the sources
-and their argument counts are the ones `app.contract` calls, and the behaviour holds (four Needs attention rows, seven
+and their argument counts are the ones `app.contract` calls, and the behaviour holds (a red mark on the row of the first agent, seven
 chats with the two unread ones first and then the newest, a muted unread chat of a state of the Mac with no badge
 among the read ones, a message starts a chat, a second one waits for the next turn, Stop, an answered card, model and
 effort, a new project takes its letter). The check is a scratch script, not in the repository, which has no tests.
@@ -550,9 +556,8 @@ a `push --watch` update.
 - `exact/exact.mjs` tries the bun of this Mac (`/opt/homebrew/Cellar/bun/1.4.4`), then the one on the path. Its first
   run links the Exact checkout as `exact/.exact/checkout`: the one `EXACT` names, else `../../exact` beside the
   repository or its main worktree. To point a worktree at another checkout, set `EXACT` for one command.
-- `symbol:sf/<name>` draws blank on the web host (a warning). Fourteen are used: `cpu`, `brain`, `paperclip`,
-  `circle.inset.filled`, `hourglass`, `bolt.slash.fill`, `exclamationmark.octagon.fill`, `megaphone.fill` for the
-  rows of Needs attention, `checkmark.circle.fill`, `xmark.circle.fill`, `chevron.down` and `arrow.up` for a
+- `symbol:sf/<name>` draws blank on the web host (a warning). Eleven are used: `cpu`, `brain`, `paperclip`,
+  `circle.inset.filled`, `circle.fill` for the mark on a row of Home, `checkmark.circle.fill`, `xmark.circle.fill`, `chevron.down` and `arrow.up` for a
   background process, an Undo and a choice on its way, and `text.line.first.and.arrowtriangle.forward` and
   `arrow.turn.down.right` for the title of the queue and its Send now. The rest are roles, which every host draws:
   Move up and Move down use `send` and `download`, which are `arrow.up` and `arrow.down` on Apple.
@@ -575,7 +580,7 @@ a `push --watch` update.
   tall.
 - Not ported: the slash commands other than `/model` and `/effort` (new, compact, stop, mute, archive, help), mentions, the access menu, link and GitHub previews,
   the schedule of a message, a pasted image in the message box or a composer (`AttachmentPaste`: Paste in the menu of
-  the field on an iPhone, Command-V on a Mac), the fifth rule of Needs attention (stale data, which a preview has none of). Of the chat:
+  the field on an iPhone, Command-V on a Mac), the fifth rule of `Attention.swift` (stale data, which a preview has none of). Of the chat:
   a reply to a card in words (`DecisionReplyComposer`, which the Swift app has in its Inbox), the links of a
   card's sources and its GitHub embeds, View revised proposal, the zoom, swipe and
   share of the photo viewer, and the hold of a message or a photo (copy, reply, reactions). Of the queue (`MessageQueue`):

@@ -18,17 +18,6 @@ shape Project
   letter: string
   face: number
 
-// One row of Needs attention: a rule that breaches, how many things breach it, the chat that holds the fix, and the
-// symbol of the rule. `value` is the big number of the row.
-shape Attention
-  id: string
-  chat: string
-  label: string
-  detail: string
-  value: string
-  count: number
-  symbol: string
-
 // One row of the list of chats. `status` is needs_you, working, health or idle: it picks what the line under the name
 // is, and the line holds its words. `step` is the start of the step that a working chat does now, or 0: the row then
 // shows the time since that step started in place of the age of its newest message (ChatRowLayout.step).
@@ -50,7 +39,6 @@ shape ChatRow
 shape Home
   target: Project
   projects: Project[]
-  attention: Attention[]
   chats: ChatRow[]
   live: bool
   banner: string
@@ -124,7 +112,8 @@ shape Card
   revision: number
 
 // A row of a chat. `kind` is text, photos, activity, decision, artifact, document, process, notice or status; the
-// working line is the last row of a chat whose agent works. `startsDay` puts the day above the row, and `newLine` the
+// working line is the last row of a chat whose agent works. `startsDay` puts the day above the row, `stamped` the time
+// (a new day, or 15 minutes since the row before), `follows` keeps the row close under a row of the same side, and `newLine` the
 // New line of the messages that came since the person last read the chat. `sender` names who wrote a message of an
 // agent to another agent, `quote` and `quoteAuthor` the message that it answers. `photos` are the photos of a row of
 // photos, and `card` the card of a decision row (none or one). A process row is a background process of Hermes that
@@ -141,6 +130,8 @@ shape Message
   detail: string
   failed: bool
   startsDay: bool
+  stamped: bool
+  follows: bool
   newLine: bool
   sender: string
   quote: string

@@ -1,9 +1,9 @@
-// The parts of Coconut's screens: a face, a count, a row of the list of chats, a row of Needs attention, the rows of a
+// The parts of Coconut's screens: a face, a count, a row of the list of chats, the rows of a
 // search (the title of a group, a card, a page, a message and its words), the rows of a chat (a message, a photo, a card and
 // its options, a file, a page of the Library, a background process, a notice, the day and the New line), the
 // working line and a row of the queue. A part draws what it is given. An action is the caller's: a part takes one as a prop, already bound to
 // its item (`choose=openChat(c.id)`), as ItemSections does in the list-detail pattern.
-use Attention, Card, ChatRow, Choice, Draft, FoundCard, FoundMessage, FoundPage, Message, Photo, Queued, Turn from "./shapes.contract"
+use Card, ChatRow, Choice, Draft, FoundCard, FoundMessage, FoundPage, Message, Photo, Queued, Turn from "./shapes.contract"
 use CoconutLoader from "./loader.contract"
 
 // The time of a turn to the second, without leading zeros: 9s, 4m 5s, 1h 2m 5s (ConversationActivity.elapsed).
@@ -60,42 +60,26 @@ component ChatRowView
     choose: action
   derive age = chat.step > 0 ? elapsed(now - chat.step) : compactAge(chat.at, now, offset)
   view
-    button press=choose appearance="none" display="flex" flex-direction="row" align-items="center" gap=12 text-align="start" box-sizing="border-box" padding="8px 16px" min-height=52 width="100%" testId=`chat-${chat.id}`
-      column position="relative" width=46 height=46 flex-shrink=0
-        Face(letter=chat.letter, face=chat.face, size=46, circle=chat.circle)
-        if chat.active
-          view position="absolute" right=-2 bottom=-2 width=12 height=12 border-radius=6 background-color="-exact-system-green" border-width=2 border-style="solid" border-color="-exact-background" aria-hidden=true testId=`active-${chat.id}`
-      column flex=1 min-width=0 gap=2
-        row align-items="baseline" gap=8
-          text chat.title font="-exact-body" font-weight=(chat.unread > 0 ? 600 : 400) line-clamp=1 flex=1 min-width=0 testId=`title-${chat.id}`
-          text age font="-exact-footnote" font-variant-numeric="tabular-nums" color="-exact-secondary-label" flex-shrink=0 testId=`age-${chat.id}`
-        row align-items="center" gap=8
-          if chat.status == "needs_you"
-            row align-items="center" gap=4 flex=1 min-width=0
-              image "symbol:sf/circle.inset.filled" font="-exact-subheadline" color="-exact-system-orange" aria-hidden=true
-              text chat.line font="-exact-subheadline" color=warning() line-clamp=1 testId=`line-${chat.id}`
-          else
-            text chat.line font="-exact-subheadline" color=(chat.status == "health" ? warning() : "-exact-secondary-label") line-clamp=1 flex=1 min-width=0 testId=`line-${chat.id}`
-          if chat.unread > 0
-            CountBadge(count=chat.unread)
-
-// One row of Needs attention (AttentionCard.row): the symbol of the rule, its label and detail, and the big number.
-component AttentionRow
-  props
-    item: Attention
-    first: bool
-    choose: action
-  view
     column width="100%"
-      if not first
-        view height=1 margin-left=44 background-color="light-dark(rgb(255 59 48 / 0.18), rgb(255 69 58 / 0.18))"
-      button press=choose appearance="none" display="flex" flex-direction="row" align-items="center" gap=12 text-align="start" box-sizing="border-box" padding="10px 12px" width="100%" testId=`attention-${item.id}`
-        image item.symbol width=20 height=20 color="-exact-system-red" aria-hidden=true
+      button press=choose appearance="none" display="flex" flex-direction="row" align-items="center" gap=12 text-align="start" box-sizing="border-box" padding="8px 16px" min-height=52 width="100%" testId=`chat-${chat.id}`
+        column position="relative" width=46 height=46 flex-shrink=0
+          Face(letter=chat.letter, face=chat.face, size=46, circle=chat.circle)
+          if chat.active
+            view position="absolute" right=-2 bottom=-2 width=12 height=12 border-radius=6 background-color="-exact-system-green" border-width=2 border-style="solid" border-color="-exact-background" aria-hidden=true testId=`active-${chat.id}`
         column flex=1 min-width=0 gap=2
-          text item.label font="-exact-body" font-weight=600 color=attention() line-clamp=1
-          text item.detail font="-exact-subheadline" color="-exact-secondary-label" line-clamp=1
-        text item.value font="-exact-title2" font-weight=600 font-variant-numeric="tabular-nums" color=attention() flex-shrink=0
-        image "symbol:forward-chevron" color="-exact-system-red" opacity=0.6 aria-hidden=true
+          row align-items="baseline" gap=8
+            text chat.title font="-exact-body" font-weight=(chat.unread > 0 ? 600 : 400) line-clamp=1 flex=1 min-width=0 testId=`title-${chat.id}`
+            text age font="-exact-footnote" font-variant-numeric="tabular-nums" color="-exact-secondary-label" flex-shrink=0 testId=`age-${chat.id}`
+          row align-items="flex-start" gap=8
+            // At most one mark: red for work that failed or an agent that cannot run, orange for a card or a notice that
+            // waits on the person. The words stay grey, as the second line of Messages.
+            if chat.status == "alert" or chat.status == "needs_you"
+              view width=8 height=8 border-radius=4 flex-shrink=0 margin-top=6 background-color=(chat.status == "alert" ? "-exact-system-red" : "-exact-system-orange") role="img" aria-label=(chat.status == "alert" ? "Alert" : "Needs you") testId=`mark-${chat.id}`
+            text chat.line font="-exact-subheadline" color="-exact-secondary-label" line-clamp=2 flex=1 min-width=0 testId=`line-${chat.id}`
+            if chat.unread > 0
+              CountBadge(count=chat.unread)
+      // The line of Messages between rows, from the text to the right edge.
+      view height=0.5 margin-left=74 background-color="-exact-separator" aria-hidden=true
 
 // The title of a group of a search, in the quiet colour of a title; the first group starts close under the field
 // (HomeView.searchHeader).
@@ -166,15 +150,19 @@ component SearchMessageRow
           for r, i in hit.runs key=i
             text r.text font-weight=(r.hit ? 600 : 400) color=(r.hit ? "-exact-label" : "-exact-secondary-label")
 
-// The day above the first row of each day (DayPill): a small capsule in the fill of an agent's bubble, in the middle.
+// The time above a group of rows, small and grey in the middle, as Messages shows it: the day in bold and the time on
+// the first row of a day (Today 9:41 AM), the time alone after 15 quiet minutes. It replaces the time under each row.
 component DayPill
   props
     at: number
     now: number
     offset: number
+    day: bool
   view
-    row justify-content="center" padding="16px 0px 12px" testId="day"
-      text formatDay(at, now, offset, "section") role="heading" aria-level=3 font="-exact-footnote" font-weight=600 padding="4px 12px" border-radius=12 background-color=surface()
+    row justify-content="center" gap=4 padding=(day ? "16px 0px 8px" : "12px 0px 8px") testId=(day ? "day" : "stamp")
+      if day
+        text formatDay(at, now, offset, "section") role="heading" aria-level=3 font="-exact-caption1" font-weight=600 color="-exact-secondary-label"
+      text formatTime(at, offset, "short") font="-exact-caption1" font-variant-numeric="tabular-nums" color="-exact-secondary-label"
 
 // Slack's line above the first message that came since the person last read the chat: a thin green rule and New
 // (NewMessagesLine).
@@ -183,17 +171,6 @@ component NewLine
     row align-items="center" gap=8 padding="8px 0px" aria-label="New messages" testId="new-line"
       view flex=1 height=1 background-color=positive() aria-hidden=true
       text "New" font="-exact-caption1" font-weight=600 color="light-dark(#248a3d, #30d158)" aria-hidden=true
-
-// The time under a row (MessageTimestamp), at the right edge under a message of the person.
-component RowTime
-  props
-    id: string
-    at: number
-    now: number
-    offset: number
-    mine: bool
-  view
-    text messageTime(at, now, offset) font="-exact-caption2" font-variant-numeric="tabular-nums" color="-exact-tertiary-label" padding="0px 12px" align-self=(mine ? "flex-end" : "flex-start") testId=`time-${id}`
 
 // Who wrote a message to another agent and to whom, or the agents that a message of the person went to
 // (TranscriptMessageRow).
@@ -223,19 +200,16 @@ component Quote
 component Bubble
   props
     m: Message
-    now: number
-    offset: number
   view
     column gap=2 align-items=(m.mine ? "flex-end" : "flex-start") testId=`entry-${m.id}`
       if m.author != ""
         text m.author font="-exact-footnote" color="-exact-secondary-label" padding-left=12
       if m.sender != ""
         SenderLine(sender=m.sender, mine=m.mine)
-      column gap=4 padding=12 border-radius=24 max-width="82%" box-sizing="border-box" background-color=(m.mine ? "-exact-system-blue" : "light-dark(#e9e9eb, #262629)") color=(m.mine ? "light-dark(#ffffff, #ffffff)" : "-exact-label") testId=`message-${m.id}`
+      column gap=4 padding="8px 12px" border-radius=18 max-width="78%" box-sizing="border-box" background-color=(m.mine ? "-exact-system-blue" : "light-dark(#e9e9eb, #262629)") color=(m.mine ? "light-dark(#ffffff, #ffffff)" : "-exact-label") testId=`message-${m.id}`
         if m.quote != ""
           Quote(author=m.quoteAuthor, words=m.quote)
         text m.body markup="markdown" overflow-wrap="break-word"
-      text messageTime(m.at, now, offset) font="-exact-caption2" font-variant-numeric="tabular-nums" color="-exact-tertiary-label" padding="0px 12px" testId=`time-${m.id}`
 
 // One photo (PhotoTileRow.tile): a tile of 280 by 180 points alone, 236 by 180 beside others, with its caption under it.
 // A hairline keeps the edge of a white picture on the white page. A photo that loads shows the coconut that waits, still
@@ -311,17 +285,15 @@ component ProcessRow
         if shows
           text m.detail font="-exact-caption1" font-family="monospace" padding=8 margin-bottom=4 border-radius=8 background-color=page() overflow-wrap="anywhere" testId=`process-detail-${m.id}`
 
-// A notice of a team: its kind, its words, who posted it and when.
+// A notice of a team: its kind, its words and who posted it; its time is the one above its group.
 component NoticeCard
   props
     m: Message
-    now: number
-    offset: number
   view
     column gap=2 padding=12 border-radius=16 background-color=surface() testId=`notice-${m.id}`
       text m.title font="-exact-footnote" font-weight=600 color=warning()
       text m.body markup="markdown"
-      text `${m.author} · ${messageTime(m.at, now, offset)}` font="-exact-caption2" font-variant-numeric="tabular-nums" color="-exact-secondary-label"
+      text m.author font="-exact-caption2" color="-exact-secondary-label"
 
 // A card of an agent (DecisionCard): the earlier choice of a follow-up, the title with its sources and the size of a
 // pull request, and the X that dismisses it. While it waits, the context and the risk; then what the caller puts in it
@@ -463,8 +435,9 @@ component UndoRow
         text "Undo"
 
 // What the agent does now, as BotStatusRow shows it under the newest message: the phase, then the time of its newest
-// step to the second, the model and the messages that wait, and the command in monospace under them. While the agent
-// writes, a small coconut juggles before the phase, except under Reduce Motion (`still`).
+// step to the second. The model, the count of waiting messages and the raw command are not shown: they are words of the
+// machine, not of the person (the owner, 2026-11-30: "get rid of this jargon"). While the agent writes, a small coconut
+// juggles before the phase, except under Reduce Motion (`still`).
 component WorkingLine
   props
     turn: Turn
@@ -476,12 +449,10 @@ component WorkingLine
         if turn.writing and not still
           CoconutLoader(coconut=5, still=false, label="")
         text turn.phase font="-exact-subheadline" color="-exact-secondary-label" testId="working-phase"
-        text `· ${elapsed(now - turn.startedAt)} · ${turn.model}${turn.queued > 0 ? ` · ${turn.queued} queued` : ""}` font="-exact-subheadline" font-variant-numeric="tabular-nums" color="-exact-secondary-label" testId="working-meta"
-      if turn.detail != ""
-        text turn.detail font="-exact-caption1" font-family="monospace" color="-exact-secondary-label" line-clamp=1 testId="working-detail"
+        text `· ${elapsed(now - turn.startedAt)}` font="-exact-subheadline" font-variant-numeric="tabular-nums" color="-exact-secondary-label" testId="working-meta"
 
 // A message that waits for the next turn (MessageQueue's QueueItemRow): its place, its first line, its files, and what
-// happens to it now: Sending, Steering, or the … button of its menu, `queue-menu-<id>`, which the screen writes and
+// happens to it now: Sending, Sending now, or the … button of its menu, `queue-menu-<id>`, which the screen writes and
 // which a long press on the row opens too. A row after the first has a line over it, from the text on.
 component QueueRow
   props
@@ -491,7 +462,7 @@ component QueueRow
     column
       if not first
         view height=1 margin-left=36 background-color=line() aria-hidden=true
-      row align-items="center" gap=8 min-height=44 padding="0px 12px" contextPopover=(q.canChange ? `queue-menu-${q.id}` : "") aria-label=`Queued ${q.position}: ${q.preview}` testId=`queue-row-${q.position}`
+      row align-items="center" gap=8 min-height=44 padding="0px 12px" contextPopover=(q.canChange ? `queue-menu-${q.id}` : "") aria-label=`Waiting ${q.position}: ${q.preview}` testId=`queue-row-${q.position}`
         text `${q.position}` font="-exact-caption1" font-weight=500 font-variant-numeric="tabular-nums" color="-exact-secondary-label" min-width="1rem" flex-shrink=0 text-align="end" aria-hidden=true
         text q.preview font="-exact-subheadline" color=(q.state == "sending" ? "-exact-secondary-label" : "-exact-label") line-clamp=1 flex=1 min-width=0
         if q.attachments > 0
@@ -501,7 +472,7 @@ component QueueRow
         if q.state == "sending"
           text "Sending" font="-exact-caption1" color="-exact-tertiary-label" flex-shrink=0
         else if q.state == "steering"
-          text "Steering" font="-exact-caption1" color="-exact-secondary-label" flex-shrink=0
+          text "Sending now" font="-exact-caption1" color="-exact-secondary-label" flex-shrink=0
         else if q.canChange or q.canSteer
-          button appearance="none" popovertarget=`queue-menu-${q.id}` aria-label=`Actions of queued message ${q.position}` width=36 height=44 flex-shrink=0 display="flex" align-items="center" justify-content="center" testId=`queue-actions-${q.position}`
+          button appearance="none" popovertarget=`queue-menu-${q.id}` aria-label=`Actions of waiting message ${q.position}` width=36 height=44 flex-shrink=0 display="flex" align-items="center" justify-content="center" testId=`queue-actions-${q.position}`
             image "symbol:ellipsis" width=16 height=16 color="-exact-secondary-label"

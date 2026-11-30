@@ -44,7 +44,6 @@ type Home = Result<'loadHome'>;
 type Chat = Result<'loadChat'>;
 type Project = Home['projects'][number];
 type Row = Home['chats'][number];
-type Attention = Home['attention'][number];
 type Message = Chat['messages'][number];
 type Card = Message['card'][number];
 type Photo = Message['photos'][number];
@@ -394,7 +393,7 @@ const LEGACY_SETTINGS = 'New actions use this permission mode. An action already
 
 const kindName = (kind: string): string => kind.slice(0, 1).toUpperCase() + kind.slice(1);
 
-// A short age, as AttentionRules.age gives it: 12m, 5h, 3d.
+// A short age: 12m, 5h, 3d.
 const shortAge = (ms: number): string => {
   const minutes = Math.max(0, Math.floor(ms / MINUTE));
   return minutes < 60 ? `${minutes}m` : minutes < 48 * 60 ? `${Math.floor(minutes / 60)}h` : `${Math.floor(minutes / (24 * 60))}d`;
@@ -460,7 +459,7 @@ const build = (): State => {
   }
 
   // What AppStore.applyAttentionPreview does for the UI test of Home: a card that waits for 5 hours, an agent with a
-  // provider limit and a blocked To-do, all of the first agent. Without it a clear day shows no Needs attention.
+  // provider limit and a blocked To-do, all of the first agent. Without it a clear day shows no alert on a row.
   const stuck: Stuck[] = [];
   const first = fx.bots.find((b) => !b.archived && !b.chat_of);
   if (first) {
@@ -638,13 +637,31 @@ const lastLine = (chat: ChatState): string => {
   return 'No messages yet';
 };
 
-// BotRowSubtitle: a card that waits first, then the phase of the work with the messages that wait for the next turn,
-// then a health, then the last message. A row that shows the phase times its newest step (`step`), as BotContactRow does.
-const rowOf = (chat: ChatState, zero: number): Row => {
-  const status = waitingCard(chat) ? 'needs_you' : chat.run ? 'working' : chat.health !== '' ? 'health' : 'idle';
+// The line under the name of a chat (BotRowSubtitle), in plain words. What needs the person comes first and replaces
+// the Needs attention block of Home that the app had before: a card that waits (with its age past four hours), an
+// agent that cannot run, work of the chat that got blocked or failed in the last day, and for the team an active Status or
+// Deadline that the person has not seen. Then the phase of the work with the messages that wait for the next turn,
+// then the last message. `status` is alert (failed or cannot run: a red mark), needs_you (a card or a notice: an
+// orange mark), working or idle. A row that shows the phase times its newest step (`step`), as BotContactRow does.
+const rowOf = (s: State, chat: ChatState, zero: number): Row => {
+  const parts: string[] = [];
+  const waits = s.waits.filter((w) => w.chat === chat.id).sort((a, b) => a.at - b.at);
+  // The short reasons first, so two lines show each of them before a long title is cut. A card past four hours counts
+  // even when its message is no longer in the history that the phone holds.
+  const overdue = waits.length > 0 && -waits[0].at > 4 * HOUR;
+  const asks = waitingCard(chat) || overdue;
+  if (asks) parts.push(overdue ? `Needs you · waiting ${shortAge(-waits[0].at)}` : 'Needs you');
+  if (chat.health !== '') parts.push(`Can't run: ${chat.health}`);
+  const blocked = s.stuck.filter((w) => w.chat === chat.id && -w.at <= DAY).sort((a, b) => b.at - a.at);
+  if (blocked.length > 0) parts.push(blocked.length === 1 ? `Blocked or failed: ${blocked[0].title}` : `${blocked.length} blocked or failed · newest: ${blocked[0].title}`);
+  const urgent = chat.id === s.teamId
+    ? s.notices.filter((n) => n.active && !n.seen && (n.type === 'status' || n.type === 'deadline')).sort((a, b) => b.at - a.at) : [];
+  if (urgent.length > 0) parts.push(`${kindName(urgent[0].type)}: ${urgent[0].text.trim()}`);
+  const alert = blocked.length > 0 || chat.health !== '';
+  const status = alert ? 'alert' : asks || urgent.length > 0 ? 'needs_you' : chat.run ? 'working' : 'idle';
   const queued = queuedCount(chat);
-  const phase = chat.run ? (queued > 0 ? `${chat.run.phase} · ${queued} queued` : chat.run.phase) : '';
-  const line = status === 'needs_you' ? 'Needs you' : status === 'working' ? phase : status === 'health' ? chat.health : lastLine(chat);
+  const phase = chat.run ? (queued > 0 ? `${chat.run.phase} · ${queued} waiting` : chat.run.phase) : '';
+  const line = parts.length > 0 ? parts.join(' · ') : status === 'working' ? phase : lastLine(chat);
   const at = newest(chat);
   return {
     id: chat.id, kind: chat.kind, title: chat.title, letter: chat.letter, face: chat.face, circle: chat.circle, line, status,
@@ -652,36 +669,6 @@ const rowOf = (chat: ChatState, zero: number): Row => {
     active: chat.run !== null, unread: chat.muted === true ? 0 : chat.unread, at: Number.isFinite(at) ? zero + at : zero,
     step: status === 'working' && chat.run ? zero + chat.run.startedAt : 0,
   };
-};
-
-// AttentionRules.items: the rows in a fixed order, each one only while something breaches its rule.
-const attention = (s: State): Attention[] => {
-  const items: Attention[] = [];
-  const row = (id: string, chat: string, label: string, detail: string, count: number, symbol: string): void => {
-    items.push({ id, chat, label, detail, value: String(count), count, symbol: `symbol:sf/${symbol}` });
-  };
-  // A card that waits on the person for more than four hours.
-  const overdue = s.waits.filter((w) => -w.at > 4 * HOUR).sort((a, b) => a.at - b.at);
-  if (overdue.length > 0) {
-    row('waiting', overdue[0].chat, overdue.length === 1 ? 'Card waiting on you' : 'Cards waiting on you', `Past 4h · oldest ${shortAge(-overdue[0].at)}`, overdue.length, 'hourglass');
-  }
-  // An agent that cannot run: a provider limit or an error.
-  const halted = Array.from(s.chats.values()).filter((c) => c.kind === 'agent' && c.health !== '' && c.project === c.id);
-  if (halted.length > 0) {
-    const names = halted.slice(0, 2).map((c) => c.projectName).join(', ') + (halted.length > 2 ? ` and ${halted.length - 2} more` : '');
-    row('agents', halted[0].id, halted.length === 1 ? "Agent can't run" : "Agents can't run", halted.length === 1 ? `${halted[0].projectName} · ${halted[0].health}` : names, halted.length, 'bolt.slash.fill');
-  }
-  // Work that got blocked or failed in the last day.
-  const blocked = s.stuck.filter((w) => -w.at <= DAY).sort((a, b) => b.at - a.at);
-  if (blocked.length > 0) {
-    row('work', blocked[0].chat, 'Blocked or failed', blocked.length === 1 ? blocked[0].title : `Last 24h · newest: ${blocked[0].title}`, blocked.length, 'exclamationmark.octagon.fill');
-  }
-  // A notice of the team that holds its work: an active Status or Deadline that the person has not seen.
-  const urgent = s.notices.filter((n) => n.active && !n.seen && (n.type === 'status' || n.type === 'deadline')).sort((a, b) => b.at - a.at);
-  if (urgent.length > 0) {
-    row('notices', s.teamId, urgent.length === 1 ? 'Team notice' : 'Team notices', `${kindName(urgent[0].type)} · ${urgent[0].text.trim()}`, urgent.length, 'megaphone.fill');
-  }
-  return items;
 };
 
 // The projects with the newest chat first: the picker lists them so, and the first is where a message goes by default.
@@ -1159,7 +1146,7 @@ const RELAY_ERRORS: Record<string, string> = {
 };
 // Why a socket ended without a word of the relay: it had opened, or the relay refused it before it opened.
 const LOST = 'The connection to your Mac ended.';
-const REFUSED = 'The relay refused the connection.';
+const REFUSED = 'Coconut could not connect to your Mac.';
 
 const end = (c: Conn, reason: string): void => {
   if (c.ended !== '') return;
@@ -1221,7 +1208,7 @@ const failureOf = (reply: Reply): string => {
   } catch {
     // Not JSON.
   }
-  return `Your Mac answered ${reply.status}.`;
+  return `Your Mac could not do this (error ${reply.status}).`;
 };
 
 // Whether the session of the open socket takes requests.
@@ -1559,7 +1546,7 @@ const emptyChat: Chat = {
   queue: [], newAgent: false,
 };
 const rowDefaults: Message = {
-  id: '', kind: 'text', mine: false, author: '', at: 0, title: '', body: '', detail: '', failed: false, startsDay: false, newLine: false, sender: '',
+  id: '', kind: 'text', mine: false, author: '', at: 0, title: '', body: '', detail: '', failed: false, startsDay: false, stamped: false, follows: false, newLine: false, sender: '',
   quote: '', quoteAuthor: '', photos: [], card: [],
 };
 
@@ -1853,7 +1840,7 @@ const chatsFound = (s: State, zero: number, words: string[]): Row[] => {
   const ranked: Array<{ row: Row; rank: number; archived: boolean }> = [];
   for (const chat of s.chats.values()) {
     const rank = rankOf(chat.title, words);
-    if (rank !== null) ranked.push({ row: rowOf(chat, zero), rank, archived: chat.archived === true });
+    if (rank !== null) ranked.push({ row: rowOf(s, chat, zero), rank, archived: chat.archived === true });
   }
   return ranked.sort((a, b) => a.rank - b.rank || Number(a.archived) - Number(b.archived) || b.row.at - a.row.at)
     .slice(0, CHAT_LIMIT).map((r) => r.row);
@@ -2042,9 +2029,9 @@ const sources: Sources = {
     try {
       const made = await boxRequest('PUT');
       if (made.status === 201 || made.status === 200) return { code: box.code, id: box.id, error: '' };
-      return { code: '', id: '', error: made.status === 429 ? 'The relay is busy. Wait one minute, then ask for a new code.' : `The relay answered ${made.status}.` };
+      return { code: '', id: '', error: made.status === 429 ? 'Coconut is busy. Wait one minute, then ask for a new code.' : `Coconut could not make a code (error ${made.status}). Ask for a new code.` };
     } catch {
-      return { code: '', id: '', error: 'The relay cannot be reached. Check the connection, then ask for a new code.' };
+      return { code: '', id: '', error: 'Coconut cannot reach the internet. Check the connection, then ask for a new code.' };
     }
   },
 
@@ -2057,11 +2044,11 @@ const sources: Sources = {
       const got = await boxRequest('GET', '?wait=25');
       if (got.status === 204) return state('waiting');
       if (got.status === 404) return state('expired');
-      if (got.status !== 200) return state('error', '', `The relay answered ${got.status}.`);
+      if (got.status !== 200) return state('error', '', `Coconut could not check the code (error ${got.status}). Ask for a new code.`);
       const opened = await openBox(box, new Uint8Array(await got.arrayBuffer()), pause);
       await boxRequest('DELETE').catch(() => undefined);
       if (!opened) return state('error', '', 'The setup from the Mac did not open. Ask for a new code.');
-      if (opened.relay !== RELAY) return state('error', '', 'This Mac uses another relay, which this app cannot reach.');
+      if (opened.relay !== RELAY) return state('error', '', 'This Mac uses another Coconut server, which this app cannot reach.');
       setup = opened;
       return state('ready', opened.name);
     } catch {
@@ -2094,7 +2081,7 @@ const sources: Sources = {
         if (next.kind === 'token') forget(store, storage);
         throw new Error(next.kind === 'token' ? 'This phone is no longer paired with your Mac.' : 'This pairing code no longer works. Ask for a new one.');
       }
-      if (!minted.ok) throw new Error(minted.status === 429 ? 'The relay is busy. Coconut tries again soon.' : `The relay answered ${minted.status}.`);
+      if (!minted.ok) throw new Error(minted.status === 429 ? 'Coconut is busy and tries again soon.' : `Coconut could not connect (error ${minted.status}). It tries again soon.`);
       const { ticket } = (await minted.json()) as { ticket: string };
       tickets.clear();
       tickets.set(key, { ticket, plan: next });
@@ -2110,7 +2097,7 @@ const sources: Sources = {
   socket: ([key]) => {
     const entry = tickets.get(key);
     tickets.delete(key);
-    if (!entry) throw new Error('Connect again for a new ticket.');
+    if (!entry) throw new Error('Connect again.');
     if (conn) end(conn, 'A new connection replaced this one.');
     const c: Conn = { key, socket: null, open: false, ended: '', queue: [], waiters: [], n: 0 };
     conn = c;
@@ -2127,7 +2114,7 @@ const sources: Sources = {
             // The relay's own words: an error before it closes the socket, or a pong.
             try {
               const said = JSON.parse(event.data) as { type?: string; code?: string };
-              if (said.type === 'error') end(c, RELAY_ERRORS[said.code ?? ''] ?? 'The relay closed the connection.');
+              if (said.type === 'error') end(c, RELAY_ERRORS[said.code ?? ''] ?? 'The connection to your Mac ended.');
             } catch {
               // A pong.
             }
@@ -2267,10 +2254,11 @@ const sources: Sources = {
     return {
       target: list.find((p) => p.id === chosen) ?? list[0] ?? none,
       projects: list,
-      attention: attention(s),
-      // The chats with an unread message first, then the newest (the person, 2026-11-25: "Put unread chats at top").
-      chats: Array.from(s.chats.values()).map((c) => rowOf(c, at))
-        .sort((a, b) => Number(b.unread > 0) - Number(a.unread > 0) || b.at - a.at || (a.id < b.id ? -1 : 1)),
+      // The chats that need the person first, then those with an unread message, then the newest (the person,
+      // 2026-11-25: "Put unread chats at top"; 2026-11-30: Needs attention moved onto the rows).
+      chats: Array.from(s.chats.values()).map((c) => rowOf(s, c, at))
+        .sort((a, b) => Number(b.status === 'alert' || b.status === 'needs_you') - Number(a.status === 'alert' || a.status === 'needs_you')
+          || Number(b.unread > 0) - Number(a.unread > 0) || b.at - a.at || (a.id < b.id ? -1 : 1)),
       live,
       banner,
     };
@@ -2399,12 +2387,17 @@ const sources: Sources = {
       missing += photos.filter((p) => p.state === 'loading').length + card.reduce((n, c) => n + c.previews.filter((p) => p.state === 'loading').length, 0);
       // Photos that one agent sent one after another on one day are one row (TranscriptEntry.grouped).
       const last = lines[lines.length - 1];
-      if (m.kind === 'photos' && previous?.kind === 'photos' && previous.from === m.from && last && dayOf(last.at) === day) {
+      if (m.kind === 'photos' && previous?.kind === 'photos' && previous.from === m.from && last && dayOf(last.at) === day && time - (at + previous.at) < 15 * MINUTE) {
         lines[lines.length - 1] = { ...last, photos: [...last.photos, ...photos] };
       } else {
+        // As Messages: a time in the middle above a row of a new day or after 15 quiet minutes, and rows of one side
+        // close together until the other side speaks, a card or a notice comes, or a time shows.
+        const stamped = day !== lastDay || !previous || time - (at + previous.at) >= 15 * MINUTE;
+        const plain = (k: string): boolean => k === 'text' || k === 'photos' || k === 'activity';
+        const follows = !stamped && !!last && last.mine === m.mine && plain(last.kind) && plain(m.kind);
         lines.push({
           id: m.id, kind: m.kind, mine: m.mine, author: m.author, at: time, title: m.title, body: m.body, detail: m.detail, failed: m.failed,
-          startsDay: day !== lastDay, newLine: read && !m.mine, sender: m.sender, quote: m.quote, quoteAuthor: m.quoteAuthor, photos, card,
+          startsDay: day !== lastDay, stamped, follows, newLine: read && !m.mine, sender: m.sender, quote: m.quote, quoteAuthor: m.quoteAuthor, photos, card,
         });
         // The person's own rows never take the line, and the person's words read the chat: no later row takes it.
         if (!m.mine || m.reads) read = false;
