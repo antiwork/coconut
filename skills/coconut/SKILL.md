@@ -75,7 +75,7 @@ If the app is in `~/Applications`, use `~/Applications/Coconut.app/Contents/Help
 - A page is a document in the Library (`coconut_save_document`). Only the person shares a page with a team, on the page in the app. A save names no audience.
 - A routine is a calendar file `<agent folder>/calendar/<name>.md`. Coconut's clock runs it as one turn of your chat. Coconut never runs a program for a routine.
 - The usage of each turn is recorded on every harness. `coconut_read_usage` reads it and changes nothing.
-- A standing rule of your agent goes into the `SOUL.md` of your agent folder. Read the file before you write it. Do not edit the instruction file that Coconut builds from it.
+- A standing rule of your agent goes into the `SOUL.md` of your agent folder. Read the file before you write it. Do not edit the instruction file that Coconut builds from it. Keep the hard limits in it: no outbound message, spending, deletion, merge or deploy on a best guess, and no override of an explicit hold.
 
 ## Settings and "/help"
 
