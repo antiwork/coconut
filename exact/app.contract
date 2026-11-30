@@ -1102,10 +1102,11 @@ component Coconut
                           button press=openAt(it.chat, it.row) appearance="none" display="flex" flex-direction="row" align-items="center" gap=10 min-height=44 padding="4px 14px 0px" text-align="start" flex-shrink=0 aria-label=`Open the conversation with ${it.agent}` testId="inbox-open-chat"
                             Face(letter=it.letter, face=it.face, size=24, circle=false)
                             text it.agent font="-exact-body" line-clamp=1 flex=1 min-width=0 testId="inbox-agent"
-                          // The question, its context and evidence scroll inside the card when they are longer than the
-                          // space; the card keeps its size.
-                          column flex=1 min-height=0
-                            scroll id="inbox-scroll" flex=1 min-height=0 keyboardDismissMode="interactive" mask-image="linear-gradient(to bottom, transparent 0px, #000000 12px, #000000 92%, transparent 100%)" testId="inbox-scroll"
+                          // The question, its context and evidence take their own height, and the options follow right under
+                          // them; the space left is at the bottom of the card. Only when they are taller than the card do
+                          // they scroll, and the options stay in view under them. The card keeps its size.
+                          column flex-grow=0 flex-shrink=1 flex-basis="auto" min-height=0
+                            scroll id="inbox-scroll" flex-grow=0 flex-shrink=1 flex-basis="auto" min-height=0 max-height="100%" keyboardDismissMode="interactive" mask-image="linear-gradient(to bottom, transparent 0px, #000000 12px, #000000 92%, transparent 100%)" testId="inbox-scroll"
                               column gap=12 padding="12px 14px 16px"
                                 CardView(card=it.card, dismiss=dismissTop(it.ref, it.card.revision), undo=takeBack(it.ref), inbox=true)
                                   if it.card.previews.length == 1
@@ -1118,7 +1119,7 @@ component Coconut
                                           PhotoTile(photo=p, wide=false, still=still, open=openPhotos(it.card.previews, i))
                                   for d in it.card.drafts key=d.to
                                     DraftBox(draft=d)
-                          // The options and Reply in chat at the bottom of the card.
+                          // The options and Reply in chat, under the content.
                           column gap=12 padding="4px 14px 14px" flex-shrink=0
                             if it.card.pending and it.card.chosen == ""
                               if it.card.drafts.length > 0

@@ -51,8 +51,9 @@ on an option or on Reply in chat still taps), it follows the finger 1:1 in x and
 degrees for one card width; the colour of the way it goes rises over it with Dismiss or Later at the top corner. A
 release past 0.32 of the card's width, where it is or where its speed would carry it, flies it out with that speed;
 under that it springs back. The layer behind rises and grows as the card travels. Every card has the same height, the
-space between the bar and Tell Coconut less 24 points: the header at the top, the options and Reply in chat at the bottom,
-and the question, context, photos and draft between them, which scroll inside the card with a soft fade. The row of
+space between the bar and Tell Coconut less 24 points: the header, the question, context, photos and draft, then the
+options and Reply in chat right under them, and the space left at the bottom. Only when the content is taller than the
+card does it scroll, with a soft fade, and the options stay in view under it. The row of
 Undo (or the first hint) above the stack keeps its height, so the stack never moves. Each sends `POST /v1/decisions/<id>/inbox` (`later` or `dismiss`, with the revision), and Undo,
 above the stack for 10 seconds, sends `restore` with the swipe's id. A line under the stack explains the swipes until
 the person swipes once (`swipedOnce`, kept on the phone). Empty: "Nothing needs you."
