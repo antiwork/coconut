@@ -1120,7 +1120,7 @@ component Coconut
                                   for d in it.card.drafts key=d.to
                                     DraftBox(draft=d)
                           // The options and Reply in chat, under the content.
-                          column gap=12 padding="4px 14px 14px" flex-shrink=0
+                          column gap=8 padding="4px 14px 14px" flex-shrink=0
                             if it.card.pending and it.card.chosen == ""
                               if it.card.drafts.length > 0
                                 row gap=8 align-items="center" flex-wrap="wrap"
@@ -1136,12 +1136,13 @@ component Coconut
                                     ChoiceButton(option=o, disabled=(o.approve and not it.card.previewsReady), pick=pickOption(it.chat, it.ref, o.id, it.card.revision))
                                   if not it.card.previewsReady
                                     text "An answer that approves waits until the pictures have loaded." font="-exact-footnote" color="-exact-secondary-label" testId="inbox-previews-wait"
-                            // Reply in chat: an answer in words goes from the composer of the card's conversation, the one field
-                            // to write in (DecisionReplyComposer).
+                            // Reply in chat: the last row of the options, in their row style with a disclosure chevron, quieter
+                            // than an option. An answer in words goes from the composer of the card's conversation, the one
+                            // field to write in (DecisionReplyComposer).
                             if it.card.pending and it.card.chosen == ""
-                              button press=replyInChat(it.chat, it.row, it.ref, it.card.title, it.card.revision) appearance="none" display="flex" flex-direction="row" align-items="center" justify-content="center" gap=6 min-height=44 testId="inbox-reply"
-                                image "symbol:reply" width=15 height=15 color="-exact-secondary-label" aria-hidden=true
-                                text "Reply in chat" font="-exact-body" color="-exact-secondary-label"
+                              button press=replyInChat(it.chat, it.row, it.ref, it.card.title, it.card.revision) appearance="none" display="flex" flex-direction="row" align-items="center" gap=8 padding="12px 14px" min-height=44 width="100%" box-sizing="border-box" text-align="start" border-radius=14 background-color="-exact-tertiary-background" testId="inbox-reply"
+                                text "Reply in chat" font="-exact-body" color="-exact-label" flex=1
+                                image "symbol:forward-chevron" width=12 height=12 color="-exact-tertiary-label" aria-hidden=true
                           // The hint of the drag (swipeLabel): the colour of the way the card goes, then its symbol and word at
                           // the top corner it leaves from.
                           if swipeX != 0

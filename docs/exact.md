@@ -39,8 +39,8 @@ Inbox (`DecisionInboxView`): the cards that wait, one at a time, oldest first, a
 (`inbox_deferred_at`). The title says how many are left ("3 left"). The top card has a thin line around it, and so do
 the two layers behind it; inside, only fills part one surface from another. Its head is the agent's face and name and
 name, which open the conversation at the card to read it. Under it the card as a chat shows it (`CardView` with
-`inbox`: no X, all its context), its options as white rows with Recommended at the right, and one quiet text button,
-Reply in chat. The card has no field: Reply in chat opens the conversation at the card with its composer focused and
+`inbox`: no X, all its context), its options as white rows with Recommended at the right, and under them, as the last row of
+the group, Reply in chat with a disclosure chevron and no description. The card has no field: Reply in chat opens the conversation at the card with its composer focused and
 the line "About: <the question>" with an x above it (`AboutChip`, the part of Tell Coconut). A Send with that line
 answers the card in words (`choice: "reply"` with the words as `correction`, as `replyToDecision` of the Swift app),
 so the card shows Replied and leaves Inbox. After the x, Send sends a plain message and the card waits. The list form
