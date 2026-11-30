@@ -154,10 +154,13 @@ The reactions of a team chat (`TeamReactions`, one per person with a count) wait
 the demo's here. Photos and cards are described below
 (Photos and cards). The composer has the shape of Messages in iOS 26: a glass circle with the plus, 12 points to the
 left of the field, 28 points from the edges of the screen. Every text field of the app has one look (`InputBox`,
-`InputText`, `InputSend`): 48 points high at one line, as UIKit sizes the Tell Coconut bar, round at 24, the words 16
-points in at the body size, Send a circle of 32 points 8 points from the right and bottom edges. The glass has a tint of
-85 percent and a hairline edge, and the placeholder a fixed gray, so the words keep 4.5:1 over a colourful page (5.7:1
-in light and 6.9:1 in dark over the demo chart). The plus is 48 points too. The field's bottom sits 16 points above the keyboard and 9 above the home indicator, as in Messages
+`InputText`, `InputSend`), the system search field's: the regular Liquid Glass with no tint and no edge, which turns
+light or dark with what is under it, 48 points high at one line (the search field measures 47.5), round at 24, the
+words 16 points in at the body size, and the search field's placeholder gray. Send shows only with words, as in Messages:
+the system's prominent glass button in the accent (soft black in light, near white in dark), and Stop, while the agent
+works and the field is empty, is the same button. Over the bright blue of the demo chart the placeholder has 2.5:1 in
+light mode until the glass turns dark (then 4.0:1), and 4.5:1 in dark; typed words keep 6.5:1 or more (metrics.md).
+The plus is 48 points too. The field's bottom sits 16 points above the keyboard and 9 above the home indicator, as in Messages
 (measured on 2026-11-30: the field ends at 523 points and the keyboard starts at 539.5 in both apps). Send, and Stop while the agent works (`sendControls`), sit inside the field at its right edge. The plus
 opens Attach file, Photo library, Model and Effort. Model lists the models of the Mac by name and Effort the efforts of
 the model in plain words (Off, Low, Medium, High, Extra high), each with a check on the one in use; a choice changes the
@@ -216,12 +219,12 @@ next state. The Mac still says `steering` and steers through Hermes's live hook 
 change that.
 
 Tell Coconut (Tell.dc.html, Sent.dc.html). On iOS 26 a glass bar sits above the tab bar on every tab
-(`navigationTabAccessory`, UIKit's bottom accessory). It looks like a field: "Tell Coconut" and a gray send circle. It
+(`navigationTabAccessory`, UIKit's bottom accessory). It looks like the search field: the placeholder "Tell Coconut" alone, with no send button. It
 is a button, because the accessory cannot rise above the keyboard and stays about 48 points high (spike pictures,
 2026-11-30). A tap opens the field as the composer of Messages: one capsule with the look of every field, 16 points from the
 edges and 16 points above the keyboard (measured in Messages), over the page dimmed a little, with no sheet around it
 (a full-window `dialog` with a transparent ground; a tap above the capsule closes it). The field has one line and grows
-to about five, and Send sits in the capsule at its bottom right.
+to about five, and Send shows at its bottom right once it has words.
 When the screen shows one thing, a small "About: <title>" line with an x sits above the capsule: on a pinned page tab
 the page, on Inbox the top card; elsewhere nothing (a page pushed from Pages or a link hides the tab bar, so the bar and
 its field do not show there). Send adds one plain line after the words for the agent, `(The person was looking at the

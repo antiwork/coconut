@@ -271,7 +271,7 @@ component AboutChip
     drop: action
     test: string
   view
-    row align-items="center" gap=6 align-self="flex-start" padding="6px 8px 6px 12px" border-radius=16 backgroundMaterial="glass" -exact-glass-tint="light-dark(rgba(255,255,255,0.85), rgba(28,28,30,0.85))" border-width=0.5 border-style="solid" border-color="light-dark(rgba(0,0,0,0.12), rgba(255,255,255,0.16))" flex-shrink=0 min-width=0 max-width="100%" box-sizing="border-box" testId=test
+    row align-items="center" gap=6 align-self="flex-start" padding="6px 8px 6px 12px" border-radius=16 backgroundMaterial="glass" flex-shrink=0 min-width=0 max-width="100%" box-sizing="border-box" testId=test
       text `About: ${title}` font="-exact-footnote" color="-exact-label" line-clamp=1 min-width=0
       button press=drop appearance="none" aria-label="Send without it" width=22 height=22 display="flex" align-items="center" justify-content="center" flex-shrink=0 testId=`${test}-drop`
         image "symbol:close" width=10 height=10 color="-exact-secondary-label"
