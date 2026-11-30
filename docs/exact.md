@@ -193,6 +193,13 @@ A page shows as a row only when the Mac posts a `document` message for it; the M
 that made it, so no row comes for a page without that message. The demo shows both rows, and its main agent passes the
 words of Tell Coconut to Support at once.
 
+Glass. Each control that floats over content is iOS 26's Liquid Glass, checked in light and dark on 2026-11-30. UIKit
+draws it for the bar items (You, the pencil, Back, Done, Cancel and Save of the sheets), the tab bar and Search, the
+Tell Coconut bar (the bottom accessory), the sheets and the menus. `backgroundMaterial="glass"` draws it for the plus
+and the field of the composer, the field of a new conversation, and Close and the arrows of the photo viewer, which
+were flat before. A control that sits on a surface is not glass, as in iOS: the options and Reply… of a card, Send,
+Edit and Discard of a draft, Send inside a field, and the send circle inside the Tell Coconut bar.
+
 ## Photos and cards
 
 Photos (`MessagePhotos.swift`). A message of an agent that is one Markdown image, `![caption](address)`, with a web
