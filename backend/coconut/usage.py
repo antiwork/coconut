@@ -123,7 +123,7 @@ def _session_usage(db):
     seen = set()
     if models:
         fields = [field for field in TOKEN_FIELDS if field in models]
-        cost = [name for name in ('actual_cost_usd', 'estimated_cost_usd') if name in models]
+        cost = [name for name in ('actual_cost_usd', 'estimated_cost_usd', 'cost_status') if name in models]
         query = ('SELECT session_id, model, ' + ('billing_provider' if 'billing_provider' in models else "''")
                  + ''.join(', ' + field for field in fields + cost) + ' FROM session_model_usage')
         for row in db.execute(query):
@@ -132,7 +132,7 @@ def _session_usage(db):
             seen.add(row[0])
     # A session from before the per-model table has only its own totals.
     fields = [field for field in TOKEN_FIELDS if field in sessions]
-    cost = [name for name in ('actual_cost_usd', 'estimated_cost_usd') if name in sessions]
+    cost = [name for name in ('actual_cost_usd', 'estimated_cost_usd', 'cost_status') if name in sessions]
     provider = 'billing_provider' if 'billing_provider' in sessions else "''"
     model = 'model' if 'model' in sessions else "''"
     query = f'SELECT id, {model}, {provider}, started_at' + ''.join(', ' + field for field in fields + cost) + ' FROM sessions'
@@ -145,11 +145,18 @@ def _session_usage(db):
 
 
 def _usage_row(model, provider, values):
-    actual, estimated = values.get('actual_cost_usd') or 0, values.get('estimated_cost_usd')
+    status, actual, estimated = values.get('cost_status'), values.get('actual_cost_usd') or 0, values.get('estimated_cost_usd')
+    # Hermes stores a cost of 0 for a call without a price: with the status `unknown`, or with no status (an
+    # auxiliary call, or a row from before the status).
+    if not actual and not estimated and status in (None, '', 'unknown'):
+        estimated = None
     # Hermes knows the real cost of a few providers. For the others it estimates from its price list, or knows none.
     cost, known, exact = (actual, True, True) if actual else (estimated or 0, estimated is not None, False)
+    tokens = {field: int(values.get(field) or 0) for field in TOKEN_FIELDS}
+    # Usage included in a plan (a sign-in subscription) has no cost for each turn: Hermes stores 0 with `included`.
+    plan = not cost and status == 'included'
     return dict(model=model or '', provider=provider or '', cost_usd=float(cost), cost_known=known, cost_exact=exact,
-                **{field: int(values.get(field) or 0) for field in TOKEN_FIELDS})
+                plan=bool(plan), **tokens)
 
 
 def chat_sessions(db, chat_id):
@@ -268,7 +275,8 @@ def read_usage(path, days=DEFAULT_DAYS, now=None, chat_id=None, runs=()):
     # A turn that a runner ran counts as a session of its own with one model call on the day that it started.
     for run in runs:
         key, day = 'run ' + run['turn_id'], _day(run['started_at'])
-        usage[key] = [_usage_row(run['model'], run['provider'], dict(run, estimated_cost_usd=run['cost_usd']))]
+        # A runner turn is never on a plan: a cost of 0 is a price of 0, and no price is an unknown cost.
+        usage[key] = [_usage_row(run['model'], run['provider'], dict(run, estimated_cost_usd=run['cost_usd'], cost_status='runner'))]
         calls[key], owners[key] = {day: 1}, run['chat_id']
         if chat_id is not None:
             spans[key] = [dict(started_at=run['started_at'], ended_at=run['ended_at'], calls=1)]
@@ -298,13 +306,13 @@ def read_usage(path, days=DEFAULT_DAYS, now=None, chat_id=None, runs=()):
                 # How the cost of the row is known: exact, estimate, none (Hermes has no price) or runner (no price in
                 # the price file). A record without tokens and without a cost has no tag.
                 if row['cost_usd'] or any(row[field] for field in TOKEN_FIELDS):
-                    spent['costs'].add(('exact' if row['cost_exact'] else 'estimate') if row['cost_known']
+                    spent['costs'].add('plan' if row.get('plan') else ('exact' if row['cost_exact'] else 'estimate') if row['cost_known']
                                        else 'runner' if session_id.startswith('run ') else 'none')
                 spent['cost_usd'] += row['cost_usd'] * share
                 tokens = sum(row[field] for field in TOKEN_FIELDS if field != 'reasoning_tokens') * share
                 spent['tokens'] += tokens
                 # Tokens without a cost, for example of a sign-in plan of Hermes.
-                spent['free'] += 0 if row['cost_known'] else tokens
+                spent['free'] += 0 if row['cost_known'] and not row.get('plan') else tokens
                 cost_known = cost_known or row['cost_known']
                 cost_exact = cost_exact and row['cost_exact']
                 model = models.setdefault((row['model'], row['provider']), dict(
@@ -527,7 +535,7 @@ class Usage:
         (skills/coconut/references/spend-page.md) says what a Spend page shows. Any agent can use it, for example to
         answer a question in a chat. It slices the report of the app (USAGE_DAYS), so it shares its cache.
         The cost of the total, an agent or a model is "exact", "estimate", "partial" (only the known part: some tokens
-        have no cost, for example on a sign-in plan) or "unknown" (cost_usd None). `change` is the percent against the
+        have no cost, for example on a sign-in plan), "plan" or "unknown" (cost_usd None for both). `change` is the percent against the
         `days` days before, only when both periods have a cost for every token. An agent or a model under one cent and
         under 1% of the tokens has `small` true. `price_file` names the file that prices a runner
         turn without a price."""
@@ -537,8 +545,10 @@ class Usage:
             names = {bot['id']: bot['name'] for bot in view._all('bots')}
 
         def status(costs):
-            known, unknown = costs & {'exact', 'estimate'}, costs & {'none', 'runner'}
-            return ('partial' if known else 'unknown') if unknown else 'estimate' if 'estimate' in known else 'exact'
+            known, unknown = costs & {'exact', 'estimate'}, costs & {'none', 'runner', 'plan'}
+            if not known and unknown:
+                return 'plan' if unknown == {'plan'} else 'unknown'
+            return 'partial' if unknown else 'estimate' if 'estimate' in known else 'exact'
 
         def change(cost, before, priced):
             return round(100 * (cost - before) / before) if before and priced else None
@@ -575,8 +585,8 @@ class Usage:
         runner = any('runner' in model['cost'] for model in models.values())
         for item in agents + list(models.values()):
             item['cost'] = status(item['cost']) if isinstance(item['cost'], set) else item['cost']
-            if item['cost'] == 'unknown':
-                item.update(cost_usd=None, change=None, turn_cost_usd=None)
+            if item['cost'] in ('unknown', 'plan'):
+                item.update({key: None for key in ('cost_usd', 'before_usd', 'change', 'turn_cost_usd') if key in item})
             elif 'model' in item:
                 item['cost_usd'] = round(item['cost_usd'], 4)
 
@@ -585,13 +595,14 @@ class Usage:
         listed = sorted(agents, key=lambda agent: (-(agent['cost_usd'] or 0), -agent['tokens']))
         ranked = sorted(models.values(), key=lambda model: (-(model['cost_usd'] or 0), -model['tokens']))
         daily = [dict(day=day['day'], agent=agent['agent'], cost_usd=round(day['cost_usd'], 4))
-                 for agent in listed for day in agent['days']]
+                 for agent in listed if agent['cost_usd'] is not None for day in agent['days']]
         for agent in agents:
             del agent['days']
         first = date.fromisoformat(report['today']) - timedelta(days=days - 1)
         return dict(
             start=first.isoformat(), end=report['today'],
-            total=dict(cost_usd=None if status(costs) == 'unknown' else round(cost, 4), before_usd=round(before, 4),
+            total=dict(**({'cost_usd': None, 'before_usd': None} if status(costs) in ('unknown', 'plan') else
+                          {'cost_usd': round(cost, 4), 'before_usd': round(before, 4)}),
                        change=change(cost, before, not free and not free_before), turns=sum(a['turns'] for a in agents),
                        cost=status(costs), tokens=tokens, no_cost_tokens=free,
                        no_cost_share=100 * free // tokens if tokens else None),

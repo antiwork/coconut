@@ -11,18 +11,18 @@ The Spend page shows the person what the agents of this Mac cost: the total, eac
 
 The answer of the tool: `start` and `end` (the dates of the period), `total` (`cost_usd`, `before_usd`, `change`, `turns`, `cost`, `tokens`, `no_cost_tokens`, `no_cost_share`), `agents` (`agent`, `cost_usd`, `before_usd`, `change`, `turns`, `turn_cost_usd`, `cost`, `tokens`, `no_cost_tokens`), `models` (`model`, `cost_usd`, `tokens`, `no_cost_tokens`, `cost`), `daily` (`day`, `agent`, `cost_usd`) and `price_file`. Each agent and model has `small`: true when it is under 1¢ and under 1% of the tokens. Each list is in the order to show.
 
-A `cost` is `exact`, `estimate` (from list prices), `partial` or `unknown`. A partial cost is only the known part: some tokens have no cost, for example on a sign-in plan of Hermes. An unknown cost has `cost_usd` null: never write $0.00 for it. `change` is a percent against the period before. It is null when a period has tokens with no cost.
+A `cost` is `exact`, `estimate` (from list prices), `plan`, `partial` or `unknown`. `plan` is usage included in a plan, such as a sign-in subscription: it has no cost for each turn. A partial cost is only the known part: some tokens are on a plan or have no price. A plan or an unknown cost has `cost_usd` and `before_usd` null: never write $0.00 for it. `daily` has no rows for it. `change` is a percent against the period before. It is null when a period has tokens with no cost.
 
 ## The layout, from top to bottom
 
-1. The lead. With a total `cost` of `exact` or `estimate`: "Your agents spent $46.10 from Nov 23 to Nov 29, up 12% from the week before." Leave out the change when it is null. Write "an estimated" before an estimate. With `partial`: "From Nov 23 to Nov 29, the usage with a price cost $5.26 (an estimate). 99% of the tokens had no cost, for example on a sign-in plan." Write "(an estimate)" only when an agent or a model in the page has an estimate. With `unknown`: "The cost of your agents from Nov 23 to Nov 29 is unknown."
+1. The lead. With a total `cost` of `exact` or `estimate`: "Your agents spent $46.10 from Nov 23 to Nov 29, up 12% from the week before." Leave out the change when it is null. Write "an estimated" before an estimate. With `partial`: "From Nov 23 to Nov 29, the usage with a price cost $5.26 (an estimate). 98% of the tokens are not in the spend: they ran on a plan or had no price." Write "(an estimate)" only when an agent or a model in the page has an estimate. With `plan`: "From Nov 23 to Nov 29, your agents ran on a plan with no cost for each turn." With `unknown`: "The cost of your agents from Nov 23 to Nov 29 is unknown."
 2. A metrics table: Spend (`cost_usd`), Turns, No cost (`no_cost_share` as a percent), Change. Leave out Spend when the total `cost_usd` is null, No cost when it is 0, and Change when it is null. A tile holds only a number, with no word: a word makes the tiles too wide for a row of three on a phone. Put "estimate" and "partial" in the lead and the rows.
 3. `## Spend by day`: a bar chart with `x` `day`, `y` `cost_usd`, `series` `agent`. Put the rows of `daily` in `data`, except the rows of an agent with `small` true or with no cost in the period. Leave out the chart when no row is left.
 4. `## Agents`: a table with the columns Agent, Spend, Turns, Per turn. Leave out Per turn when the total `cost` is `partial`, or when each value in it is under 1¢.
 5. `## Models`: a table with the columns Model, Spend, Tokens.
 6. Do not show a row with `small` true. Under its table, write one plain line with the count: "2 models under 1¢ are not shown."
 7. At most one callout, about the most important fact, in this order:
-   - `no_cost_share` of 50 or more: name the model with the most `no_cost_tokens`, and say that the spend does not include its tokens.
+   - `no_cost_share` of 50 or more: name the models with `cost` `plan`, and say that the spend does not include their tokens. Without such a model, name the model with the most `no_cost_tokens`.
    - An unknown or partial cost: name the model. With a `price_file`, its price goes in that file. Without it, Hermes prices that model.
    - An agent with a `change` of 100 or more: name it with both amounts.
 
@@ -30,7 +30,7 @@ A `cost` is `exact`, `estimate` (from list prices), `partial` or `unknown`. A pa
 
 - Use only these blocks. No HTML, no other heading, no other table.
 - Copy each number from the answer of the tool. Never invent, guess or fill a number.
-- In a table, write "estimate" or "partial" after the amount, for example `$15.20 estimate`. Leave the cell empty for an unknown cost.
+- In a table, write "estimate" or "partial" after the amount, for example `$15.20 estimate`. Write "plan" for a `cost` of `plan`. Leave the cell empty for an unknown cost.
 - At most 8 rows in a table. With more, show the first 7 and one row "Other" with the sum of the rest.
 - Sentence case for the title, the headings and the headers. No emoji.
 - With no turns in the period, save the lead sentence "Your agents had no turns from <start> to <end>." and nothing more.
@@ -53,7 +53,7 @@ A tile shows only a number, so a Spend tile under $1 is $0.42.
 A week where most tokens ran on a sign-in plan. This page follows each rule. A save of it gets no notes.
 
 ````markdown
-From Nov 23 to Nov 29, the usage with a price cost $5.26 (an estimate). 99% of the tokens had no cost, for example on a sign-in plan.
+From Nov 23 to Nov 29, the usage with a price cost $5.26 (an estimate). 99% of the tokens are not in the spend: they ran on a plan or had no price.
 
 | Spend | Turns | No cost |
 |---|---|---|
@@ -86,10 +86,11 @@ From Nov 23 to Nov 29, the usage with a price cost $5.26 (an estimate). 99% of t
 |---|---|---|
 | claude-opus-5-5 | $3.90 estimate | 3.1M |
 | claude-sonnet-5-5 | $1.10 estimate | 4.2M |
-| gpt-6.1-sol | $0.26 partial | 2.4B |
+| gpt-6-astra | $0.26 estimate | 2.1M |
+| gpt-6.1-sol | plan | 2.4B |
 
 2 models under 1¢ are not shown.
 
-> [!NOTE] Tokens with no cost
-> The 2.4B tokens of gpt-6.1-sol have no cost in the report. The spend above does not include them.
+> [!NOTE] Tokens on a plan
+> gpt-6.1-sol ran 2.4B tokens on a plan with no cost for each turn. The spend above does not include them.
 ````
