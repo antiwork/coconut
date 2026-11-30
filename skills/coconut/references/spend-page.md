@@ -40,7 +40,7 @@ How to write each number:
 | Value | Write |
 |---|---|
 | $1 or more | $46.10 |
-| 1¢ to $1 | 42¢ |
+| 1¢ to $1 | $0.42 |
 | More than 0, under 1¢ | under 1¢ |
 | Change | +12% |
 | Turns | 4,151 |
@@ -78,7 +78,7 @@ From Nov 23 to Nov 29, the usage with a price cost $5.26 (an estimate). 99% of t
 |---|---|---|
 | Coconut | $3.12 estimate | 412 |
 | Personal | $1.30 | 58 |
-| Gumroad | 84¢ partial | 1,906 |
+| Gumroad | $0.84 partial | 1,906 |
 
 ## Models
 
@@ -86,7 +86,7 @@ From Nov 23 to Nov 29, the usage with a price cost $5.26 (an estimate). 99% of t
 |---|---|---|
 | claude-opus-5-5 | $3.90 estimate | 3.1M |
 | claude-sonnet-5-5 | $1.10 estimate | 4.2M |
-| gpt-6.1-sol | 26¢ partial | 2.4B |
+| gpt-6.1-sol | $0.26 partial | 2.4B |
 
 2 models under 1¢ are not shown.
 
