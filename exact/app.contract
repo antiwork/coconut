@@ -93,6 +93,11 @@ component Coconut
   // Ask Coconut knows what the screen shows (a pinned page, the top card of Inbox) and says so under its field; the x
   // takes it off for this time.
   state tellAboutOff = false
+  // Whether the Ask Coconut field is open, and its height: the screen under it ends at its top.
+  state tellOpen = false
+  state tellH = 40
+  // The height of the Inbox stack before the field opened: the card keeps it while the field is open.
+  state stackH = 0
   // You: whether its sheet shows, which reads the Library's list for its pages, and the main agent that the person
   // chose on this phone (empty: the one that the Mac marks).
   state youShown = false
@@ -285,6 +290,13 @@ component Coconut
   derive aboutKind = tellAboutOff ? "" : (aboutPageTitle != "" ? "page" : (nav.tab == "inbox" and stack(nav).length == 1 and inboxItems.length > 0 ? "todo" : ""))
   derive aboutTitle = aboutKind == "page" ? aboutPageTitle : (aboutKind == "todo" ? (match inboxItems.at(0) { case some(i) => i.card.title, case none => "" }) : "")
   derive aboutAgent = aboutKind == "page" ? aboutPageOwner : (aboutKind == "todo" ? (match inboxItems.at(0) { case some(i) => i.agent, case none => "" }) : "")
+  // While the Ask Coconut field is open the screen under it ends 8 points above its top, which is that far from the
+  // bottom of the screen: a route pads its bottom by it, or by its own bars where they reach higher.
+  derive tellLift = tellOpen ? viewport.keyboardHeight + 16 + tellH + 8 : 0
+  derive tellInset = tellOpen ? `max(${tellLift}px, var(--exact-safe-area-inset-bottom))` : "0px"
+  // The keyboard's motion, as a critically damped spring that settles in about as long as the keyboard takes (measured
+  // on the iPhone 17 Pro simulator), for what moves with it; none under Reduce Motion.
+  derive withKeys = still ? "none" : "-exact-spring(600, 49, 1)"
   derive inboxTitle = inboxItems.length > 0 ? `${inboxItems.length} left` : "Inbox"
   // The tab that the sheet changes, and the tab that opens first.
   derive editedName = match layout.tabs.filter(b => b.id == editTab).at(0) { case some(b) => b.name, case none => "" }
@@ -672,10 +684,19 @@ component Coconut
       tellTask = ""
     else
       tellAboutOff = false
+      tellOpen = true
       showModal("tell-sheet")
+  action tellClosed
+    tellOpen = false
+  action tellSized(w: number, h: number)
+    tellH = h
+  action stackSized(w: number, h: number)
+    if not tellOpen
+      stackH = h
   action dropAbout
     tellAboutOff = true
   action closeTellSheet
+    tellOpen = false
     close("tell-sheet")
   action editTell(v: string)
     tellDraft = v
@@ -687,6 +708,7 @@ component Coconut
       tellLine = "Sent to Coconut."
       tellChat = home.main.id
       tellAgent = home.main.id
+    tellOpen = false
     close("tell-sheet")
   // Only while the bar still shows the confirmation of a send: a tap on it before the Mac answered ends the line.
   action afterTell
@@ -1082,17 +1104,19 @@ component Coconut
               // it and so do the two layers behind it; inside, only fills part one surface from another. The title
               // says how many are left.
               if e.name == "inbox"
-                column navigationKey=`${e.id}` navigationScroll=(layout.inboxAs == "list" ? "inbox-scroll" : "") position="absolute" inset=0 display="flex" flex-direction="column" background-color="-exact-background" testId="inbox"
-                  // You at the left, the action of the screen at the right (Inbox has none).
-                  header display="flex" align-items="center" padding="8px 16px"
-                    YouButton(open=openYou)
-                    text inboxTitle role="heading" aria-level=2 testId="inbox-title"
+                column navigationKey=`${e.id}` navigationScroll=(layout.inboxAs == "list" ? "inbox-scroll" : "") position="absolute" inset=0 display="flex" flex-direction="column" background-color="-exact-background" padding-bottom=tellInset testId="inbox"
+                  // You at the left, the action of the screen at the right (Inbox has none). While Ask Coconut is open the
+                  // bar goes, as the bar of the search does, and the card rises under the status bar.
+                  if not tellOpen
+                    header display="flex" align-items="center" padding="8px 16px"
+                      YouButton(open=openYou)
+                      text inboxTitle role="heading" aria-level=2 testId="inbox-title"
                   if home.banner != ""
                     text home.banner font="-exact-footnote" color="-exact-secondary-label" text-align="center" padding="0px 16px 6px" testId="inbox-banner"
                   // The last swipe can be taken back for 10 seconds, also when it emptied the stack. The row keeps its
                   // height while cards wait, so the stack under it never moves; before the first swipe it explains the
                   // swipes.
-                  if undoRef != "" or (layout.inboxAs != "list" and inboxItems.length > 0)
+                  if not tellOpen and (undoRef != "" or (layout.inboxAs != "list" and inboxItems.length > 0))
                     row align-items="center" justify-content="center" gap=12 min-height=44 padding="0px 16px 4px" testId="inbox-undo"
                       if undoRef != ""
                         text undoText font="-exact-subheadline" color="-exact-secondary-label"
@@ -1123,7 +1147,8 @@ component Coconut
                     // The stack (DecisionInboxView.cardStack): every card has the height of the space less 24 points, and
                     // the two layers behind have the same size, scaled down and lower, rising as the card travels, so
                     // nothing moves when a card leaves. Only the top card shows its content.
-                    column flex=1 min-height=0 position="relative" margin="0px 16px 12px" testId="inbox-stack"
+                    // While Ask Coconut is open the stack keeps its height, so the card keeps its layout and only moves.
+                    column flex=(tellOpen and stackH > 0 ? "none" : 1) height=(tellOpen and stackH > 0 ? stackH : "auto") min-height=0 position="relative" margin="0px 16px 12px" resize=stackSized -exact-layout-transition=withKeys testId="inbox-stack"
                       if inboxItems.length > 2
                         view position="absolute" left=0 right=0 top=0 bottom=24 border-radius=26 border-width=1 border-style="solid" border-color="-exact-separator" background-color="-exact-secondary-background" transform-origin="50% 100%" scale=(0.92 + swipeProgress * 0.04) translate=`0px ${20 - 10 * swipeProgress}px` transition=(swiping ? "none" : "scale -exact-spring(439, 34, 1), translate -exact-spring(439, 34, 1)") aria-hidden=true
                       if inboxItems.length > 1
@@ -1187,7 +1212,7 @@ component Coconut
               // Chats: one row for each conversation, those that need the person first, then the newest. The pencil
               // is UIKit's bar button on the line of the large title.
               if e.name == "chats"
-                column navigationKey=`${e.id}` navigationScroll="chats-scroll" position="absolute" inset=0 display="flex" flex-direction="column" background-color="-exact-background" testId="chats"
+                column navigationKey=`${e.id}` navigationScroll="chats-scroll" position="absolute" inset=0 display="flex" flex-direction="column" background-color="-exact-background" padding-bottom=tellInset testId="chats"
                   header display="flex" align-items="center" padding="8px 16px"
                     YouButton(open=openYou)
                     text "Chats" role="heading" aria-level=1 flex=1 testId="chats-title"
@@ -1411,7 +1436,7 @@ component Coconut
               // draws no menu or bar of its own. Its scripts run in a sandbox with no network (page_index.py). Under the page
               // the screen takes the ground of the Mac's page.css (#111111 in the dark), so no seam shows above it.
               if e.name == "page" or ((e.name == "page1" or e.name == "page2") and slotPageId != "")
-                column navigationKey=`${e.id}` position="absolute" inset=0 display="flex" flex-direction="column" background-color="light-dark(#ffffff, #111111)" testId="page"
+                column navigationKey=`${e.id}` position="absolute" inset=0 display="flex" flex-direction="column" background-color="light-dark(#ffffff, #111111)" padding-bottom=tellInset testId="page"
                   // A page pinned as a tab has the bar of every tab: You at the left. The bar has no title, because the
                   // page shows its own.
                   // The "..." at the right opens the actions of the page (its menu above).
@@ -1455,7 +1480,7 @@ component Coconut
                       CoconutLoader(coconut=12, still=still, label="Loading the page")
               // Pages (LibraryView): every page of the Library, the pinned ones first, then the newest. A row opens its page.
               if e.name == "pages"
-                column navigationKey=`${e.id}` navigationScroll="pages-list" position="absolute" inset=0 display="flex" flex-direction="column" background-color="-exact-background" testId="pages"
+                column navigationKey=`${e.id}` navigationScroll="pages-list" position="absolute" inset=0 display="flex" flex-direction="column" background-color="-exact-background" padding-bottom=tellInset testId="pages"
                   header display="flex" align-items="center" padding="8px 16px"
                     YouButton(open=openYou)
                     text "Pages" role="heading" aria-level=1 flex=1 testId="pages-title"
@@ -1559,14 +1584,14 @@ component Coconut
       // 16.5 points above the keys as drawn (measured in Messages, exact-look/metrics.md), with no sheet around it and no
       // dim. It takes its place above the keys in the commit that brings `keyboardHeight`, a few frames before the keys
       // end their rise: a field the host must reveal instead waited under the keys until they settled.
-      // As Messages does over a conversation, the screen fades
+      // The screen under it moves out of its way (`tellLift`). As Messages does over a conversation, the screen fades
       // to its ground under the field and the keyboard, so no words read through the glass behind the typed ones. A tap
       // above it closes it.
-      dialog id="tell-sheet" closedby="any" width="100%" height="100%" box-sizing="border-box" background-color="transparent" display="flex" flex-direction="column" testId="tell-sheet"
+      dialog id="tell-sheet" closedby="any" close=tellClosed width="100%" height="100%" box-sizing="border-box" background-color="transparent" display="flex" flex-direction="column" testId="tell-sheet"
         ::backdrop
           background-color="transparent"
         column flex=1 press=closeTellSheet aria-hidden=true
-        column flex-shrink=0 padding=`32px 28px ${viewport.keyboardHeight + 16}px` background-image="linear-gradient(light-dark(rgba(255,255,255,0), rgba(0,0,0,0)), light-dark(#ffffff, #000000) 32px)" testId="tell-fade"
+        column flex-shrink=0 padding=`32px 28px ${viewport.keyboardHeight + 16}px` background-image="linear-gradient(light-dark(rgba(255,255,255,0), rgba(0,0,0,0)), light-dark(#ffffff, #000000) 32px)" resize=tellSized testId="tell-fade"
           row testId="tell-capsule"
             Composer(field="tell-input", value=tellDraft, edit=editTell, placeholder=askLabel, about=(aboutKind != ""), canSend=(tellDraft.trim() != ""), send=sendTell, busy=false, running=false, stop=sendTell, focus=true, boxTest="tell-box", inputTest="tell-input", sendTest="tell-send")
               if aboutKind != ""
