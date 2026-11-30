@@ -1039,7 +1039,7 @@ component Coconut
                   column flex=1 align-items="center" justify-content="center" gap=6 padding="0px 32px"
                     text "New conversation" font="-exact-headline" text-align="center"
                     text `${newAgent.name} starts fresh here. It still knows your notes and its own memory.` font="-exact-subheadline" color="-exact-secondary-label" text-align="center" testId="new-hint"
-                  column flex-shrink=0 padding="6px 28px 2px"
+                  column flex-shrink=0 padding=(viewport.keyboardHeight > 0 ? "6px 28px 16px" : "6px 28px 9px")
                     row align-items="flex-end" padding-right=6 min-height=40 border-radius=20 backgroundMaterial="glass"
                       textarea id=`new-input-${e.id}` value=newDraft input=editNew autofocus=true rows=1 field-sizing="content" max-height=140 placeholder="Message" aria-label="Message" border="none" background-color="transparent" flex=1 min-width=0 padding="10px 8px 10px 16px" testId="new-input"
                       if newDraft.trim() != ""
@@ -1126,7 +1126,7 @@ component Coconut
                                         ChoiceButton(option=o, disabled=(o.approve and not c.previewsReady), pick=pickOption(chat.id, c.ref, o.id, c.revision))
                         else
                           WorkingLine(turn=chat.turn, now=now, still=still)
-                  column flex-shrink=0 padding="6px 28px 2px" testId="composer-bar"
+                  column flex-shrink=0 padding=(viewport.keyboardHeight > 0 ? "6px 28px 16px" : "6px 28px 9px") testId="composer-bar"
                     // The composer of Messages (iOS 26, measured: exact-look/metrics.md): a glass circle of 40 points with the
                     // plus, 12 points to its left, and a glass field 40 points high, round at 20, its words 16 points in.
                     // Send and Stop sit inside the field at its right edge (sendControls): Stop while the agent works, quiet

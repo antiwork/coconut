@@ -138,7 +138,8 @@ agents names its sender and the others (`Gumclaw → Coconut`), a message of the
 an answer quotes the message or the page that it answers (`MessageQuote`). Photos and cards are described below
 (Photos and cards). The composer is the one of Messages in iOS 26 (measured in the simulator): a glass circle of 40
 points with the plus, 12 points to the left of a glass field 40 points high and round at 20, 28 points from the edges
-of the screen. Send, and Stop while the agent works (`sendControls`), sit inside the field at its right edge. The plus
+of the screen. The field's bottom sits 16 points above the keyboard and 9 above the home indicator, as in Messages
+(measured on 2026-11-30: the field ends at 523 points and the keyboard starts at 539.5 in both apps). Send, and Stop while the agent works (`sendControls`), sit inside the field at its right edge. The plus
 opens Attach file, Photo library, Model and Effort. Model lists the models of the Mac by name and Effort the efforts of
 the model in plain words (Off, Low, Medium, High, Extra high), each with a check on the one in use; a choice changes the
 model or the effort of every chat, as `/model` and `/effort` did, through the same `PUT /v1/settings/model` (#570).
