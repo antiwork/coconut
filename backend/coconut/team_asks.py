@@ -147,7 +147,7 @@ class TeamAsks:
                                                           'This decision is no longer pending.'))
             try:
                 posted = self.team_send(ask['room'], {'text': text, 'reply_to': ask['entry'], 'chat': ask['chat']},
-                                        repeat=repeat, answer=label, check=still_open)['message']['text']
+                                        repeat=repeat, answer=label, check=still_open)['message']['id']
             except ServiceError:
                 with self.transaction():
                     decision = self._get('decisions', decision_id)
@@ -157,8 +157,10 @@ class TeamAsks:
                             or self.team_store.message(ask['room'], ask['entry']) is None):
                         self._team_ask_close(decision, GONE)
                 raise
-            # The receipt follows the reply in the chat: team_send returns the earlier write of a repeat.
-            option = next((item for item in decision['options'] if CHOSE.format(label=item['label']) == posted), None)
+            # The receipt follows the stored reply: team_send returns the earlier write of a repeat.
+            with self.lock:
+                stored = json.loads(self.team_store.entry(ask['room'], posted)['payload'])
+            option = next((item for item in decision['options'] if item['label'] == stored.get('answer')), None)
             with self.transaction():
                 decision = self._get('decisions', decision_id)
                 decision.update(status='approved' if option else 'replied', resolution=None, decided_at=now(),
@@ -168,7 +170,7 @@ class TeamAsks:
                                 outcome='Your answer is in the team chat.')
                 decision['_answers'].append(dict(choice='approve' if option else 'reply',
                                                   option_id=option and option['id'],
-                                                  correction=None if option else posted, decided_by=device))
+                                                  correction=None if option else stored.get('text'), decided_by=device))
                 self._put('decisions', decision)
                 self._event('decision.updated', self._public(decision), decision['bot_id'], decision['task_id'])
             return self._public(decision)
