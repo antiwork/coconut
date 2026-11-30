@@ -309,6 +309,15 @@ shape FoundPage
   owner: string
   at: number
   summary: string
+  pinned: bool
+
+// Every page of the Library for Pages, in the order of the Library. `error` says why the list did not load, and `pairs`
+// names the pairing that read it.
+shape PageList
+  pages: FoundPage[]
+  error: string
+  loaded: bool
+  pairs: number
 
 // A page of the Library as one HTML file for the web view (GET /v1/documents/<id>/page): `path` is an app file, or a
 // page of the demo under assets/. `error` says why it did not open, and `old` is a Mac whose Coconut has no such route.

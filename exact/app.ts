@@ -60,6 +60,7 @@ type Span = FoundMessage['runs'][number];
 type MacFound = Result<'searchMac'>;
 type FoundPages = Result<'searchPages'>;
 type FoundPage = FoundPages['pages'][number];
+type PageList = Result<'loadPages'>;
 type PageFile = Result<'openPage'>;
 type PageAsk = Result<'readPageAsk'>;
 
@@ -1953,7 +1954,7 @@ let searchSeq = 0;
 // MARK: The pages of the Library
 
 // A page of the Library list (GET /v1/documents, BotDocument), without its content.
-interface LvDocument { id: string; bot_id: string; title: string; summary?: string | null; version: number; updated_at: string; team?: { name?: string } | null }
+interface LvDocument { id: string; bot_id: string; title: string; summary?: string | null; version: number; updated_at: string; pinned?: boolean | null; team?: { name?: string } | null }
 // The pages of the demo (BotDocument.previews), which page_index.py wrote into assets/demo/pages from Library.swift.
 const DEMO_PAGES: LvDocument[] = [
   { id: 'preview-revenue', bot_id: '00000000-0000-4000-8000-000000000003', title: 'Revenue by category', summary: '$95,000 this month, up 6%', version: 14, updated_at: '2026-09-08T11:00:00Z' },
@@ -1964,11 +1965,12 @@ const DEMO_PAGES: LvDocument[] = [
 // that opens.
 const PAGES = `${UPLOADS}/pages`;
 const PAGE_FILES = 20;
-// The Library list of the Mac, read again each time the search opens (`opens`) and for each page that opens. Each key
-// of a search waits for the read of its opening, which a later key does not start again.
+// The Library list of the Mac, read again each time the search or Pages opens (`opens`) and for each page that opens.
+// Each key of a search and Pages wait for the read of their opening, which they do not start again. The read answers
+// why it failed, or nothing.
 let pageList: LvDocument[] = [];
 let pageListOpens = -1;
-let pageListRead: Promise<unknown> = Promise.resolve();
+let pageListRead: Promise<string> = Promise.resolve('');
 
 const readPageList = async (): Promise<LvDocument[]> => {
   const reply = await (tunnel as Tunnel).request('GET', '/v1/documents', headers('GET', { 'Accept-Encoding': 'gzip' }));
@@ -1977,9 +1979,22 @@ const readPageList = async (): Promise<LvDocument[]> => {
   return pageList;
 };
 
+// The read of the list for this opening. A read that fails is tried again by the next reader.
+const pageListFor = (opens: number): Promise<string> => {
+  if (opens !== pageListOpens && connected()) {
+    pageListOpens = opens;
+    pageListRead = readPageList().then(() => '', (error) => {
+      if (pageListOpens === opens) pageListOpens = -1;
+      return (error as Error).message || 'The pages did not load.';
+    });
+  }
+  return pageListRead;
+};
+
 // The page of a search: the agent that keeps it (a chat of the phone, or the team of a page of another Mac).
 const foundPage = (s: State, d: LvDocument, at: number): FoundPage => ({
   id: d.id, title: d.title, summary: d.summary ?? '', at, owner: s.chats.get(d.bot_id)?.projectName ?? d.team?.name ?? '',
+  pinned: d.pinned === true,
 });
 
 // What a page asks the app: one JSON object with a `type`. A link is an http(s) address of at most 2,048 characters,
@@ -2297,12 +2312,7 @@ const sources: Sources = {
     if (words.length === 0) return { q: query, pages: [] };
     let list = DEMO_PAGES;
     if (live) {
-      if (opens !== pageListOpens && connected()) {
-        pageListOpens = opens;
-        // A read that fails is tried again at the next key.
-        pageListRead = readPageList().catch(() => { pageListOpens = -1; });
-      }
-      await pageListRead;
+      await pageListFor(opens);
       list = pageList;
     }
     const s = ensure();
@@ -2310,6 +2320,21 @@ const sources: Sources = {
     const shift = live ? 0 : zero - parse(fx.server_time);
     const pages = list.filter((d) => rankOf(d.title, words) !== null).slice(0, 8).map((d) => foundPage(s, d, parse(d.updated_at) + shift));
     return { q: query, pages };
+  },
+
+  // Every page of the Library for Pages (LibraryView), in the order of the Library: pinned first, then the newest.
+  // `GET /v1/documents` is older than the pages, so a Mac that cannot open a page still lists it.
+  // Before the Mac's connection is ready, it waits for it as a write does.
+  loadPages: async ([live, opens, pairs, zero]): Promise<PageList> => {
+    useLive = live;
+    const s = ensure();
+    if (!live) return { pages: DEMO_PAGES.map((d) => foundPage(s, d, parse(d.updated_at) + zero - parse(fx.server_time))), error: '', loaded: true, pairs };
+    for (let waited = 0; opens !== pageListOpens && !connected(); waited += CONNECT_LOOK) {
+      if (waited >= CONNECT_WAIT) return { pages: [], error: lastError || 'Your Mac is not connected.', loaded: true, pairs };
+      await new Promise<void>((resolve) => setTimeout(resolve, CONNECT_LOOK));
+    }
+    const error = await pageListFor(opens);
+    return { pages: error ? [] : pageList.map((d) => foundPage(s, d, parse(d.updated_at))), error, loaded: true, pairs };
   },
 
   // A message of the open page's web view (`message=` of its iframe): what it asks, or nothing.

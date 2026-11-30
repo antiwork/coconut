@@ -118,8 +118,8 @@ component SearchCardRow
         text card.title font="-exact-body" line-clamp=2
         text card.detail font="-exact-subheadline" color="-exact-secondary-label" line-clamp=1
 
-// A page of the Library in a search (HomeView.searchRow): the symbol of a page, its title, the agent that keeps it and
-// its age, and its summary.
+// A page of the Library in a search or in Pages (HomeView.searchRow): the symbol of a page, its title with the star of a
+// pinned page (DocumentRow), the agent that keeps it and its age, and its summary.
 component SearchPageRow
   props
     page: FoundPage
@@ -131,7 +131,10 @@ component SearchPageRow
     button press=choose appearance="none" display="flex" flex-direction="row" align-items="center" gap=12 text-align="start" box-sizing="border-box" padding="12px 16px" min-height=68 width="100%" testId=`search-page-${page.id}`
       image "symbol:document" width="1.5rem" height="1.5rem" color="-exact-secondary-label" flex-shrink=0 aria-hidden=true
       column flex=1 min-width=0 gap=4
-        text page.title font="-exact-body" line-clamp=2
+        row align-items="baseline" gap=4
+          text page.title font="-exact-body" line-clamp=2 min-width=0
+          if page.pinned
+            image "symbol:star-fill" width=12 height=12 flex-shrink=0 color="-exact-secondary-label" aria-label="Starred"
         text detail font="-exact-subheadline" color="-exact-secondary-label" line-clamp=1
         if page.summary != ""
           text page.summary font="-exact-subheadline" color="-exact-secondary-label" line-clamp=2

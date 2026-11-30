@@ -78,7 +78,11 @@ A message or a card of a search opens its chat at its row (`ConversationRoute` w
 `decisionChatRoute`): once the chat holds the row, the transcript brings it to the middle of the screen and follows its
 end again only when the person scrolls there. A message that the phone does not hold opens the chat at its end.
 
-Pages. A page of the Library opens full screen (`DocumentPage`) from its card in a chat or from Pages in the search: the
+Pages. Pages, a bar button beside the title of Home, opens a list of every page of the Library (`/pages`, as All pages
+of the Swift app): the rows of the search, pinned first with a star, then the newest, with a loader, an empty state, Try
+again and pull to refresh. It reads `GET /v1/documents` once each time it opens, the same read as the search's
+(`loadPages` in `app.ts`), so a Mac that cannot open a page still lists it. A page of the Library opens full screen
+(`DocumentPage`) from its card in a chat, from Pages or from Pages in the search: the
 route has no header, so iOS shows its Back alone (the web host has the browser's), the page shows its own title and
 date, and it is an `iframe` with `sandbox="allow-scripts"`, which shows the coconut that waits while it loads or tries
 again. Pages in the search are the pages whose titles have the words, at most 8, in the order of the Library (pinned,

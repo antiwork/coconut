@@ -1,7 +1,8 @@
 // Coconut on Exact. Home: the search field, Needs attention, one flat list of chats (the unread ones first, then the
 // newest), and a message box that is always open, with a project picker that names the project the message goes to. In
 // place of the list, a search shows the chats, the cards that wait, the pages of the Library and the messages that have
-// its words, and the box leaves while it is open. A page of the Library opens full screen in a web view. A chat: its
+// its words, and the box leaves while it is open. Pages, at the top of Home, lists every page of the Library, and a
+// page opens full screen in a web view. A chat: its
 // messages with Markdown under the day they came, the New line, photos and their viewer, cards with their previews,
 // drafts and options, the working line, and the composer. Paired with a Mac, app.ts answers it from the Mac's Coconut
 // through the relay, and a round is one connection: `prepare` gets a socket ticket, `sock` is the socket, `deliver`
@@ -11,7 +12,7 @@
 // the SDK snapshot that Exact Build compiles with (2026-11-14) refuses a token name as a colour; name the tokens again
 // once its catalog is newer.
 // Colours, fonts, sizes and the safe area are the platform's unless a row says otherwise.
-use Ack, Chat, DeliveryState, Draft, Edited, Found, FoundPages, Home, Live, MacFound, Made, Media, PageAsk, PageFile, PairCode, PairState, Photo, Saved, Sock, Suggestion, Time, Viewport from "./shapes.contract"
+use Ack, Chat, DeliveryState, Draft, Edited, Found, FoundPages, Home, Live, MacFound, Made, Media, PageAsk, PageFile, PageList, PairCode, PairState, Photo, Saved, Sock, Suggestion, Time, Viewport from "./shapes.contract"
 use ArtifactCard, AttentionRow, Bubble, CardView, ChatRowView, ChoiceButton, DayPill, DocumentCard, DraftBox, DraftButton, DraftEdit, Face, NewLine, NoticeCard, PhotoTile, ProcessRow, RowTime, SearchCardRow, SearchHeader, SearchMessageRow, SearchPageRow, SenderLine, QueueRow, WorkingLine from "./parts.contract"
 use EmptyState from "exact:content"
 use CoconutLoader from "./loader.contract"
@@ -23,6 +24,7 @@ routes nav
     draft "/draft"
     photo "/photo"
     page "/page/:id"
+    pages "/pages"
 
 component Coconut
   // The project the box of Home sends to. Empty is the project of the newest chat; app.ts names it in `home.target`.
@@ -73,14 +75,14 @@ component Coconut
   state mediaRound = 0
   state viewed: Photo[] = []
   state viewAt = 0
-  // Try again of the page that opens (`pageRound`), and each opening of the search, which reads the Library's list
-  // again (`searchOpens`).
+  // Try again of the page that opens (`pageRound`), and each opening of the search or of Pages, which reads the
+  // Library's list again (`libraryOpens`).
   state pageRound = 0
   // The link that the open alert of a page shows, which Open opens.
   state shownUrl = ""
   state shownHost = ""
   state asking = false
-  state searchOpens = 0
+  state libraryOpens = 0
   resource time = exactTime() as shape Time
   // The update that runs, and whether a newer one waits to apply.
   resource delivery = exactDelivery() as shape DeliveryState
@@ -98,7 +100,10 @@ component Coconut
   // those of the Mac (`more`), 200 ms after the last key. Each answers with the words it searched (`q`).
   resource found = searchPhone(query, mode == "live", live.version) with time.epochAtZero when searching and mode != "pair" as shape Found else empty()
   resource more = searchMac(query, mode == "live") with time.epochAtZero when searching and mode == "live" as shape MacFound else empty()
-  resource pages = searchPages(query, mode == "live", searchOpens) with time.epochAtZero when searching and mode != "pair" as shape FoundPages else empty()
+  resource pages = searchPages(query, mode == "live", libraryOpens) with time.epochAtZero when searching and mode != "pair" as shape FoundPages else empty()
+  // Pages: every page of the Library, from the same read of the list as the search. It waits for the Mac's connection,
+  // and its rows show only for the pairing that read them (`pairs`).
+  resource library = loadPages(mode == "live", libraryOpens, pairsRead) with time.epochAtZero when onPages and mode != "pair" as shape PageList else empty()
   // What the open page asks the app, which app.ts checks: a link opens only after the person sees its host and taps Open.
   mutation pageAsk as shape PageAsk then askPage
   // The open page as one HTML file of the Mac (GET /v1/documents/<id>/page), or of the demo.
@@ -145,6 +150,8 @@ component Coconut
   derive pairStatus = code.error != "" ? code.error : pairing.status == "ready" ? (live.error != "" ? live.error : `Pairing with ${pairing.macName}…`) : pairing.status == "expired" ? "This code expired." : pairing.status == "error" ? pairing.error : code.code == "" ? "" : "Waiting for your Mac…"
   derive pairFailed = code.error != "" or pairing.status == "expired" or pairing.status == "error" or (pairing.status == "ready" and live.error != "")
   derive pageId = match stack(nav).filter(e => e.name == "page").at(-1) { case some(e) => e.params.id, case none => "" }
+  derive onPages = stack(nav).filter(e => e.name == "pages").length > 0
+  derive libraryFailed = failed(library) or library.error != ""
   derive pageReady = pageFile.id == pageId and not pending(pageFile)
   derive askedUrl = match pageAsk { case some(a) => a.url, case none => "" }
   derive askedHost = match pageAsk { case some(a) => a.host, case none => "" }
@@ -255,6 +262,12 @@ component Coconut
     nav = push(nav, path("page", id))
   action retryPage
     pageRound = pageRound + 1
+  // Pages from Home, and its Try again and pull to refresh: each reads the Library's list again.
+  action openPages
+    libraryOpens = libraryOpens + 1
+    nav = push(nav, "/pages")
+  action reloadPages
+    libraryOpens = libraryOpens + 1
   action pageAsked(data: string)
     send pageAsk = readPageAsk(data)
   // The alert keeps the link that it shows: a message that comes while it is open changes nothing.
@@ -276,7 +289,7 @@ component Coconut
     query = v
   action focusSearch
     searchFocus = true
-    searchOpens = searchOpens + 1
+    libraryOpens = libraryOpens + 1
   action blurSearch
     searchFocus = false
   // The box of Home: the project it sends to, the words, and Send, which starts a chat with that project.
@@ -449,10 +462,13 @@ component Coconut
         for e in stack(nav) key=e.id
           if e.name == "home"
             column navigationKey=`${e.id}` navigationScroll="home-scroll" position="absolute" inset=0 display="flex" flex-direction="column" background-color="light-dark(#ffffff, #111111)"
-              // The list is titled Agents, as the Agents tab of the Swift app is. Under the title, the search field (iOS:
-              // UIKit's search controller) finds as the person types.
+              // The list is titled Agents, as the Agents tab of the Swift app is. Pages, a bar button beside the title,
+              // opens the Library without a search. Under the title, the search field (iOS: UIKit's search controller)
+              // finds as the person types.
               header display="flex" flex-wrap="wrap" align-items="center" gap=8 padding="8px 16px"
                 text "Agents" role="heading" aria-level=1 flex=1 testId="home-title"
+                button press=openPages testId="home-pages"
+                  text "Pages"
                 input type="search" value=query input=search focus=focusSearch blur=blurSearch placeholder="Search" aria-label="Search" width="100%" testId="search"
               if home.banner != ""
                 text home.banner font="-exact-footnote" color="-exact-secondary-label" padding="0px 16px 6px" testId="home-banner"
@@ -667,6 +683,28 @@ component Coconut
                   text "Open"
                 button commandfor="open-link" command="close" testId="open-link-cancel"
                   text "Cancel"
+          // Pages (LibraryView): every page of the Library, the pinned ones first, then the newest. A row opens its page.
+          if e.name == "pages"
+            column navigationKey=`${e.id}` navigationScroll="pages-list" position="absolute" inset=0 display="flex" flex-direction="column" background-color="light-dark(#ffffff, #111111)" testId="pages"
+              header display="flex" align-items="center" padding="8px 16px"
+                text "Pages" role="heading" aria-level=2 flex=1 testId="pages-title"
+              if (pending(library) and libraryFailed) or (not libraryFailed and (not library.loaded or library.pairs != pairsRead))
+                column flex=1 align-items="center" justify-content="center" testId="pages-loading"
+                  CoconutLoader(coconut=12, still=still, label="Loading the pages")
+              else if libraryFailed
+                column flex=1 align-items="center" justify-content="center" gap=12 padding=24 testId="pages-error"
+                  text (library.error != "" ? library.error : "The pages did not load.") font="-exact-body" color="-exact-secondary-label" text-align="center"
+                  button press=reloadPages buttonStyle="bordered" testId="pages-retry"
+                    text "Try again"
+              else
+                // The empty state sits in the list, so a pull reads the list again there too.
+                scroll id="pages-list" refresh=reloadPages refreshing=pending(library) display="flex" flex-direction="column" flex=1 min-height=0 testId="pages-list"
+                  if library.pages.length == 0
+                    EmptyState(symbol="symbol:document", title="No pages yet", message="Ask an agent to write one.")
+                  else
+                    column padding="4px 0px 24px"
+                      for p in library.pages key=p.id
+                        SearchPageRow(page=p, now=now, offset=time.utcOffset, choose=openPage(p.id))
           if e.name == "new"
             column navigationKey=`${e.id}` navigationPresentation="modal" navigationScroll="new-form" position="absolute" inset=0 display="flex" flex-direction="column"
               header display="flex" align-items="center" justify-content="space-between" padding="8px 16px"
