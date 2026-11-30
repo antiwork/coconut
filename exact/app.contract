@@ -156,6 +156,9 @@ component Coconut
   // Library's list again (`libraryOpens`).
   state pageRound = 0
   state libraryOpens = 0
+  // "Copied" shows under the pairing command for two seconds after a copy.
+  state copiedCode = false
+  state copiedRound = 0
   // The page that Delete asks about, whether a team has it (the question says so), and the one line that Pages shows
   // after a change of a page: why the Mac refused it, or the tab that went with a deleted page.
   state deletingPage = ""
@@ -237,7 +240,10 @@ component Coconut
   // update is part of the round.
   derive connectKey = mode == "live" ? `token:${delivery.seq}:${round}` : mode == "pair" and pairing.status == "ready" ? `pair:${pairing.id}` : ""
   derive pairText = code.code == "" ? "" : `pair ${code.code}`
-  derive pairStatus = code.error != "" ? code.error : pairing.status == "ready" ? (live.error != "" ? live.error : `Pairing with ${pairing.macName}…`) : pairing.status == "expired" ? "This code expired." : pairing.status == "error" ? pairing.error : code.code == "" ? "" : "Waiting for your Mac…"
+  derive pairStatus = code.error != "" ? code.error : pairing.status == "ready" ? (live.error != "" ? live.error : `Pairing with ${pairing.macName}…`) : pairing.status == "expired" ? "This code no longer works." : pairing.status == "error" ? pairing.error : code.code == "" ? "" : "Waiting for your Mac…"
+  // The one status line under the command: "Copied" for a moment after a copy, else the state of the pairing.
+  derive pairLine = copiedCode ? "Copied" : pairStatus
+  derive pairWaiting = not copiedCode and not pairFailed and code.code != "" and pairing.status != "ready"
   derive pairFailed = code.error != "" or pairing.status == "expired" or pairing.status == "error" or (pairing.status == "ready" and live.error != "")
   // The page that shows: a page opened on the stack, else the page that a page tab pins.
   derive onPageTab = nav.tab == "page1" or nav.tab == "page2"
@@ -377,6 +383,12 @@ component Coconut
 
   action copyCode
     copyText(pairText)
+    copiedCode = true
+    copiedRound = copiedRound + 1
+  task copying when copiedCode key=copiedRound
+    after(2000, endCopied)
+  action endCopied
+    copiedCode = false
   action newCode
     codeRound = codeRound + 1
   action useDemo
@@ -1562,18 +1574,37 @@ component Coconut
         button role="tab" rel="search" aria-controls="panel-search" aria-selected=(nav.tab == "search") press=pick("search") testId="tab-search" flex=1
           image "symbol:search"
           text "Search"
+      // Pairing, as an iOS setup screen: a large title, one paragraph that says what to do, the command in one grouped
+      // cell, and one status line under it; the actions sit at the bottom, in three weights. Three text styles (title,
+      // body, footnote), all Dynamic Type, on the 8-point grid with the 20-point margins of the lists. The words scroll at
+      // the largest text sizes. The cell and the words are content, so they are not glass; the primary action floats at
+      // the bottom, so it is the prominent glass button.
       if mode == "pair"
-        column position="absolute" inset=0 z-index=10 display="flex" flex-direction="column" justify-content="center" gap=20 padding="24px 28px" background-color="-exact-background" testId="pair"
-          text "Pair with your Mac" role="heading" aria-level=1 font="-exact-title2" font-weight=700
-          text "Send this to Coconut on your Mac." font="-exact-body" color="-exact-secondary-label"
-          if pairText != ""
-            button appearance="none" press=copyCode aria-label=`Copy ${pairText}` display="flex" flex-direction="row" align-items="center" gap=10 padding="14px 16px" border-radius=14 background-color="-exact-secondary-background" testId="pair-code"
-              text pairText font="-exact-body" font-weight=600 flex=1 min-width=0 testId="pair-text"
-              image "symbol:copy" width=18 height=18 color="light-dark(#1c1c1e, #f2f2f7)" aria-hidden=true
-          text pairStatus font="-exact-footnote" color="-exact-secondary-label" testId="pair-status"
-          if pairFailed
-            // The accent is near white in dark mode, so the words take the dark ink there (UIKit keeps them white).
-            button press=newCode buttonStyle="bordered-prominent" testId="pair-new"
-              text "New code" color="light-dark(#ffffff, #000000)"
-          button appearance="none" press=useDemo padding="8px 0px" testId="pair-demo"
-            text "Look around with demo data" font="-exact-subheadline" font-weight=600 color="light-dark(#1c1c1e, #f2f2f7)"
+        column position="absolute" inset=0 z-index=10 display="flex" flex-direction="column" background-color="-exact-background" testId="pair"
+          scroll flex=1 min-height=0 testId="pair-scroll"
+            column gap=16 padding="64px 20px 24px"
+              text "Pair with your Mac" role="heading" aria-level=1 font="-exact-large-title" font-weight=700
+              text "On your Mac, send this command to Coconut. This iPhone connects as soon as your Mac answers." font="-exact-body" color="-exact-secondary-label"
+              column gap=8
+                if pairText != ""
+                  button appearance="none" press=copyCode aria-label=`Copy the command ${pairText}` display="flex" flex-direction="row" align-items="center" gap=8 padding="0px 0px 0px 16px" min-height=52 border-radius=12 background-color="-exact-secondary-background" text-align="start" testId="pair-code"
+                    text pairText font="-exact-body" font-family="monospace" flex=1 min-width=0 testId="pair-text"
+                    column width=44 height=44 align-items="center" justify-content="center" flex-shrink=0 aria-hidden=true
+                      image "symbol:copy" width=18 height=18 color="-exact-label"
+                if pairLine != ""
+                  row gap=8 align-items="center" padding="0px 16px" testId="pair-status"
+                    if pairWaiting
+                      progress aria-label="Waiting for your Mac"
+                    text pairLine font="-exact-footnote" color="-exact-secondary-label" flex=1 min-width=0
+          // Copy moves the person forward; once the code no longer works, New code does.
+          column gap=8 padding="8px 20px 16px" flex-shrink=0 testId="pair-actions"
+            if pairFailed or pairText == ""
+              button press=newCode buttonStyle="prominent-glass" accent-color="light-dark(#1c1c1e, #f2f2f7)" width="100%" testId="pair-new"
+                text "New code" color="light-dark(#ffffff, #1c1c1e)"
+            else
+              button press=copyCode buttonStyle="prominent-glass" accent-color="light-dark(#1c1c1e, #f2f2f7)" width="100%" testId="pair-copy"
+                text "Copy the command" color="light-dark(#ffffff, #1c1c1e)"
+              button press=newCode buttonStyle="gray" width="100%" testId="pair-new"
+                text "New code"
+            button press=useDemo buttonStyle="plain" width="100%" testId="pair-demo"
+              text "Try the demo"

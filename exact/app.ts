@@ -2246,25 +2246,25 @@ const sources: Sources = {
     try {
       const made = await boxRequest('PUT');
       if (made.status === 201 || made.status === 200) return { code: box.code, id: box.id, error: '' };
-      return { code: '', id: '', error: made.status === 429 ? 'Coconut is busy. Wait one minute, then ask for a new code.' : `Coconut could not make a code (error ${made.status}). Ask for a new code.` };
+      return { code: '', id: '', error: made.status === 429 ? 'Coconut is busy. Wait one minute, then make a new code.' : `Coconut could not make a code (error ${made.status}).` };
     } catch {
-      return { code: '', id: '', error: 'Coconut cannot reach the internet. Check the connection, then ask for a new code.' };
+      return { code: '', id: '', error: 'This iPhone is not online. Check the connection, then make a new code.' };
     }
   },
 
   // Waits up to 25 seconds for the setup that the Mac seals into the box, then opens it.
   pairWait: async ([id]) => {
     const state = (status: string, macName = '', error = '') => ({ status, id, macName, error });
-    if (!box || box.id !== id) return state('error', '', 'Ask for a new code.');
+    if (!box || box.id !== id) return state('expired');
     if (setup) return state('ready', setup.name);
     try {
       const got = await boxRequest('GET', '?wait=25');
       if (got.status === 204) return state('waiting');
       if (got.status === 404) return state('expired');
-      if (got.status !== 200) return state('error', '', `Coconut could not check the code (error ${got.status}). Ask for a new code.`);
+      if (got.status !== 200) return state('error', '', `Coconut could not check the code (error ${got.status}).`);
       const opened = await openBox(box, new Uint8Array(await got.arrayBuffer()), pause);
       await boxRequest('DELETE').catch(() => undefined);
-      if (!opened) return state('error', '', 'The setup from the Mac did not open. Ask for a new code.');
+      if (!opened) return state('error', '', 'The answer from your Mac did not open. Make a new code.');
       if (opened.relay !== RELAY) return state('error', '', 'This Mac uses another Coconut server, which this app cannot reach.');
       setup = opened;
       return state('ready', opened.name);
@@ -2280,7 +2280,7 @@ const sources: Sources = {
       let next: Plan;
       let authorization: string;
       if (key.startsWith('pair:')) {
-        if (!setup) throw new Error('Ask for a new code.');
+        if (!setup) throw new Error('This code no longer works.');
         pairKeys = pairKeys ?? (await newKeys(pause));
         next = { kind: 'pair', route: setup.route, macKey: setup.macKey, keys: pairKeys, psk: pairingPsk(setup.secret) };
         authorization = `Ticket ${relayTicket(setup.secret)}`;
@@ -2296,7 +2296,7 @@ const sources: Sources = {
       const minted = await fetch(`${RELAY}/v1/tunnels/${next.route}/client-ticket`, { method: 'POST', headers: { Authorization: authorization } });
       if (minted.status === 401 || minted.status === 404) {
         if (next.kind === 'token') forget(store, storage);
-        throw new Error(next.kind === 'token' ? 'This phone is no longer paired with your Mac.' : 'This pairing code no longer works. Ask for a new one.');
+        throw new Error(next.kind === 'token' ? 'This phone is no longer paired with your Mac.' : 'This code no longer works.');
       }
       if (!minted.ok) throw new Error(minted.status === 429 ? 'Coconut is busy and tries again soon.' : `Coconut could not connect (error ${minted.status}). It tries again soon.`);
       const { ticket } = (await minted.json()) as { ticket: string };
@@ -2387,10 +2387,10 @@ const sources: Sources = {
       // The tunnel of this round, also when a newer round replaces the module's meanwhile.
       const mac = tunnel;
       if (plan.kind === 'pair') {
-        if (!setup) throw new Error('Ask for a new code.');
+        if (!setup) throw new Error('This code no longer works.');
         const reply = await mac.request('POST', '/v1/pair', { Accept: 'application/json', 'Content-Type': 'application/json', 'Idempotency-Key': crypto.randomUUID() },
           utf8(JSON.stringify({ code: setup.code, device_name: 'Coconut on Exact' })));
-        if (reply.status !== 200) throw new Error(reply.status === 401 ? 'This pairing code no longer works. Ask for a new one.' : failureOf(reply));
+        if (reply.status !== 200) throw new Error(reply.status === 401 ? 'This code no longer works.' : failureOf(reply));
         const made = JSON.parse(text(reply.body)) as { token: string; device_id: string };
         const kept: Pairing = {
           route: plan.route, macKey: toBase64Url(plan.macKey), macName: setup.name, deviceId: made.device_id, token: made.token,

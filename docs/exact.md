@@ -7,7 +7,7 @@ TestFlight and Sparkle. The Python service in `backend/` is unchanged.
 - Exact: github.com/expo/exact at `88fa1f1818895e776f6268caa9503b89ddf2e97b` (2026-11-25). Build with that value as `exact`.
 - Name Coconut, bundle id `com.gumroad.coconut.exact`. Never `com.gumroad.coconut` or `com.gumroad.coconut.mac`.
 - Data: the Mac's Coconut once the phone is paired, read through the relay with the tunnel of the Swift app (see Live
-  data). Before a pairing, "Look around with demo data" shows the preview fixture of the Swift app
+  data). Before a pairing, "Try the demo" shows the preview fixture of the Swift app
   (`ios/Coconut/Fixtures/PreviewState.json`, copied to `exact/preview.json`) and the Gumroad team of its team preview
   (`exact/team-preview.json`).
 
@@ -316,8 +316,18 @@ of the code on the relay (`docs/relay-transport.md`, "Pairing code from the iPho
 Coconut on the Mac, whose agent runs `coconut pair <code>`, which seals a setup into the box. The app opens it, pairs
 with Noise IKpsk2 and `POST /v1/pair` (device name "Coconut on Exact"), and keeps the Mac's route and key, its own key,
 the device token and the relay's client token in the Keychain (`secret.keep coconut-pairing`). A link of the Mac
-(`coconut://pair/...`) would open the Swift app, so the Exact app takes the code. "Look around with demo data" shows the
-fixture instead.
+(`coconut://pair/...`) would open the Swift app, so the Exact app takes the code. "Try the demo" shows the fixture
+instead.
+
+The screen is an iOS setup screen, built from what the person must do (get the command to the Mac): a large title,
+one body paragraph in the secondary colour that says what to do, the command in one grouped cell (monospaced; the
+cell and its copy symbol, a 44-point target, copy it and show "Copied" for two seconds), and one footnote line under
+it: "Waiting for your Mac…" with the system spinner, or what went wrong with its cause ("This code no longer works.",
+"This iPhone is not online…"). The actions sit at the bottom in three weights: the primary, the prominent glass button
+in the accent at full width ("Copy the command", or "New code" once the code no longer works); New code as a gray
+button; Try the demo as a plain one. Three text styles (title, body, footnote), all Dynamic Type, 20-point margins on
+the 8-point grid; the words scroll above the actions at the largest sizes. The cell and the words are content, so they
+are not glass.
 
 Connection. Exact's sockets send no headers, so the relay gives a socket ticket for the client token
 (`POST /v1/tunnels/<route>/client-ticket`, one use, 60 seconds) and the app opens `/client?ticket=`. A round is one
