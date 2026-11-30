@@ -538,9 +538,14 @@ class TeamSync:
         if room_id in self.team_store.changed:
             self.team_store.changed.discard(room_id)
             self._event(TEAM_EVENT, {'team': room_id})
-        if room_id in self.team_store.chatted:
+        chatted = room_id in self.team_store.chatted
+        if chatted:
             self.team_store.chatted.discard(room_id)
             self._event(MESSAGES_EVENT, {'team': room_id})
+        asked = self.team_store.asked.pop(room_id, [])
+        if (asked or chatted) and not self.team_store.answers:
+            # A question for this Mac's person makes a card, and an answer or a removal closes it (team_asks.py).
+            self._team_asks(room_id, asked)
         if room_id in self.team_store.typed:
             self.team_store.typed.discard(room_id)
             self._event(TYPING_EVENT, {'team': room_id})

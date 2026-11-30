@@ -364,6 +364,17 @@ RECOMMENDED_FIRST = ('List the recommended choice first. Move the option with id
                      'and send the card again. If you letter or number the choices, letter them again in the new order, '
                      'also in the labels, explanations and any text that a choice posts.')
 
+# The field of coconut_ask in a chat of a team (team_turns.Reply.ask): the member who gets the card.
+TEAM_PERSON = {'type': 'string', 'description': (
+    'In a team chat: the name of the one member who must answer. That member gets a card, and the whole team reads the '
+    'question, the explanations of the choices and the answer. Without it, nobody gets a card.')}
+
+
+def team_question_schema():
+    """coconut_ask with `person`, for a chat of a team."""
+    properties = dict(QUESTION_SCHEMA['parameters']['properties'], person=TEAM_PERSON)
+    return dict(QUESTION_SCHEMA, parameters=dict(QUESTION_SCHEMA['parameters'], properties=properties))
+
 # The result of coconut_ask in the gateway. The plugin then blocks each further tool call of the turn.
 PAUSED = ('Coconut shows this card in chat and Inbox. Call no other tool. End this turn now with one short sentence. '
           'Coconut continues this conversation with the answer.')

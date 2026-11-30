@@ -125,6 +125,34 @@ def closed_reason(decision, text):
 
 
 class DecisionInbox:
+    def _lone_card(self, bot, title, text, options, action, **marks):
+        """A pending card in the chat of `bot` that no agent turn waits for, with its own finished task, so it never
+        shares one with a message that the person may answer. `marks` name the card for its own answer path (the fuse,
+        a question of a team agent). The caller holds the transaction."""
+        from .service import digest, encoded, now, uid
+        moment = now()
+        anchor = dict(id=uid(), parent_task_id=None, bot_id=bot['id'], conversation_bot_id=bot['id'],
+                      session_id=bot['session_id'], source_bot_id=None, source_task_id=None,
+                      exchange_id=self._new_exchange(), exchange_depth=0, title=title[:72], status='completed',
+                      summary='Complete.', created_at=moment, updated_at=moment, scheduled_at=None,
+                      _attachment_ids=[], _silent_completion=True)
+        anchor['thread_id'] = anchor['id']
+        self._put('tasks', anchor)
+        self._event('task.updated', self._public(anchor), bot['id'], anchor['id'])
+        decision = dict(
+            id=uid(), bot_id=bot['id'], task_id=anchor['id'], title=title, explanation=text,
+            action_type='question', resource='', consequences='', recommended='approve', options=options,
+            recommended_option_id=None, status='pending', urgency='normal', needs_attention_now=False, risk_level=None,
+            risk='', created_at=moment, decided_at=None, decided_by=None, decided_by_name=None, correction=None,
+            outcome=None, revision=1, inbox_kind='decision', _action=action, _action_hash=digest(encoded(action)),
+            _answers=[], **marks)
+        message = self._message(bot['id'], title, task_id=anchor['id'], kind='decision', decision_id=decision['id'])
+        # A typed reply can quote the card in its chat.
+        decision['_message_id'] = message['id']
+        self._put('decisions', decision)
+        self._event('decision.created', self._public(decision), bot['id'], anchor['id'])
+        return decision
+
     def edit_message_draft(self, decision, task, data, device):
         from .service import ServiceError, now, digest, encoded
         from .message_drafts import message_draft

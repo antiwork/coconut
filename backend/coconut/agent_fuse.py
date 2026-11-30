@@ -132,8 +132,7 @@ class AgentFuse:
 
     def _agent_fuse_card(self, bot: dict, recent: int, average: float) -> None:
         from .decision_inbox import decision_options
-        from .service import digest, encoded
-        from .service_base import now as stamp, uid
+        from .service_base import now as stamp
         moment = stamp()
         # A new card replaces an older one, so an old answer cannot undo a newer one. A dismissed card counts too, because
         # Undo can bring it back. `resolved` shows the outcome in the apps, as a card that its source closed.
@@ -147,32 +146,11 @@ class AgentFuse:
         title = CARD_TITLE.format(ratio=f'{recent / average:.1f}') if average >= 1 else NEW_TITLE
         text = (CARD_TEXT.format(count=recent, average=round(average)) if average >= 1
                 else NEW_TEXT.format(count=recent, floor=FLOOR))
-        # The card has its own task, so it never shares one with a message that the person may answer.
-        anchor = dict(id=uid(), parent_task_id=None, bot_id=bot['id'], conversation_bot_id=bot['id'],
-                      session_id=bot['session_id'], source_bot_id=None, source_task_id=None,
-                      exchange_id=self._new_exchange(), exchange_depth=0, title=title[:72], status='completed',
-                      summary='Complete.', created_at=moment, updated_at=moment, scheduled_at=None,
-                      _attachment_ids=[], _silent_completion=True)
-        anchor['thread_id'] = anchor['id']
-        self._put('tasks', anchor)
-        self._event('task.updated', self._public(anchor), bot['id'], anchor['id'])
         options = decision_options([dict(id='continue', label='Continue', explanation=CONTINUE),
                                     dict(id='stop', label='Stop', explanation=STOP)])
         options[1]['answer'] = 'reject'
-        action = {'type': 'agent_fuse'}
-        decision = dict(
-            id=uid(), bot_id=bot['id'], task_id=anchor['id'], title=title, explanation=text,
-            action_type='question', resource='', consequences='', recommended='approve', options=options,
-            recommended_option_id=None, status='pending', urgency='normal', needs_attention_now=False, risk_level=None,
-            risk='', created_at=moment, decided_at=None, decided_by=None, decided_by_name=None, correction=None,
-            outcome=None, revision=1, inbox_kind='decision', _action=action, _action_hash=digest(encoded(action)),
-            _answers=[], _agent_fuse_card=True)
-        self._put('decisions', decision)
-        message = self._message(bot['id'], title, task_id=anchor['id'], kind='decision', decision_id=decision['id'])
         # A typed reply quotes the card in the Coconut chat (_agent_fuse_reply).
-        decision['_message_id'] = message['id']
-        self._put('decisions', decision)
-        self._event('decision.created', self._public(decision), bot['id'], anchor['id'])
+        self._lone_card(bot, title, text, options, {'type': 'agent_fuse'}, _agent_fuse_card=True)
 
     def agent_fuse_refusal(self, gate: str) -> str:
         """The answer that a sending agent gets when the fuse holds its request."""

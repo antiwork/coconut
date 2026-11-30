@@ -139,6 +139,7 @@ from .approval_updates import ApprovalUpdates
 from .parallel_work_updates import ParallelWorkUpdates
 from .personal_budget import PersonalBudget
 from .agent_fuse import AgentFuse, INDEXES as AGENT_STARTED_INDEXES
+from .team_asks import INDEX as TEAM_ASK_INDEX
 from .native_fallback_updates import NativeFallbackUpdates
 from .task_cache import SCHEMA as TASK_CHANGES_SCHEMA, TaskCache, TaskStates
 from .history_cache import SCHEMA as MESSAGE_CHANGES_SCHEMA, HistoryCache, HistoryStates
@@ -291,7 +292,7 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, NativeKanban, Stat
             self.db.execute('DROP INDEX IF EXISTS ' + name)
         self.db.execute('CREATE INDEX IF NOT EXISTS tasks_routine_open ON tasks (id) WHERE ' + OPEN_ROUTINE_TASK)
         self.db.execute("CREATE INDEX IF NOT EXISTS tasks_source ON tasks (json_extract(data,'$.source_task_id'))")
-        for index in AGENT_STARTED_INDEXES:
+        for index in (*AGENT_STARTED_INDEXES, TEAM_ASK_INDEX):
             self.db.execute(index)
         self.db.execute("CREATE INDEX IF NOT EXISTS tasks_relay_callback_owner ON tasks (json_extract(data,'$._relay_callback_owner'))")
         self.db.execute('CREATE INDEX IF NOT EXISTS messages_human ON messages (id) WHERE ' + HUMAN_MESSAGE)
@@ -1236,6 +1237,12 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, NativeKanban, Stat
                 raise ServiceError(409, HOLDS_MODEL)
             return self._mutate_model_default(data, key, fingerprint)
         parts = path.strip('/').split('/')
+        if method == 'POST' and len(parts) == 4 and parts[1] == 'decisions' and parts[3] == 'answer':
+            # The answer to the card of a team question goes to the relay, outside the transaction (team_asks.py).
+            with self.lock:
+                team_ask = self._get('decisions', parts[2]).get('_team_ask')
+            if team_ask:
+                return self.answer_team_ask(parts[2], data, device_id, key)
         if method == 'PATCH' and len(parts) == 3 and parts[:2] == ['v1', 'bots'] and isinstance(data, dict):
             from .coconut_chat import refuse_removal
             refuse_removal(self, parts[2], data)
@@ -2898,6 +2905,8 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, NativeKanban, Stat
             return self.answer_gateway_question(decision, task, data, device)
         if decision.get('_agent_fuse_card'):
             return self.answer_agent_fuse(decision, data, device)
+        if decision.get('_team_ask'):
+            raise ServiceError(409, 'Answer this card with one of its options or a reply.')
         if not isinstance(data.get('revision'), int) or isinstance(data['revision'], bool) or data['revision'] != decision['revision']:
             raise ServiceError(409, 'This decision changed. Refresh it before answering.')
         if data.get('option') is not None:

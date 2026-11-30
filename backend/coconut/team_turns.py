@@ -18,8 +18,10 @@ Only TeamOnlyService mixes this class in. A full Mac queues no trigger, because 
   team"), or in the direct chat where a person writes to it. Each chat is its own session in Hermes (chat_id): a
   direct chat has one for each person and bot. Each message of the reply carries the chat.
 - An approval of a command is denied: nobody can approve in the team chat or in a direct chat. A clarify question goes
-  into the chat, and the answer tells Hermes to end the turn. The reply of a person starts the next turn. No card, no
-  task.
+  into the chat, and the answer tells Hermes to end the turn. The reply of a person starts the next turn. No task.
+- coconut_ask (POST /v1/gateway/tools, from any harness) writes the question with `ask`, and with `mentions` of the
+  member that `person` names, so that member's Mac makes a card (team_asks.py). Without a member, or in a direct chat,
+  the question is a plain message.
 - The entry ID of a reply comes from the room, the trigger, the bot and the number of the part, so a write that runs
   again adds no message. A message in a direct chat has no `reply_to`.
 - While a turn runs in the gateway, the person sees the bot as typing: BotTyping (team_typing.py) writes the `typing`
@@ -74,8 +76,17 @@ ASKED_DIRECT = 'Coconut put your question in this chat. End your turn now. The r
 # search and the memory, but not for the terminal of the agent. A name does not prove a person, so no rule depends on a
 # name.
 RULES = ('You are in {where} in Coconut. Each member of the team can write to you, and the whole team reads your '
-         'reply. Do not repeat here what a member wrote to you in a direct chat. Coconut shows Markdown and has no '
-         'cards here: when you need a choice or a fact, ask in your reply.')
+         'reply. Do not repeat here what a member wrote to you in a direct chat. Coconut shows Markdown. When one '
+         'member must choose or give a fact, call coconut_ask with person set to the name of that member: that member '
+         'gets a card, and the answer starts your next turn. Else ask in your reply.')
+# The results of coconut_ask in a team chat.
+ASK_CARD = ('Coconut gave {name} a card with your question, and the chat shows it. End your turn now and write nothing '
+            'more. The answer of {name} starts a new turn.')
+ASK_PLAIN = ('Coconut put your question in the chat as a message, and nobody got a card: {reason} End your turn now '
+             'and write nothing more. A reply starts a new turn.')
+NO_PERSON = 'person names no member.'
+NOT_MEMBER = 'not exactly one member of this team has the name "{person}". The members: {names}.'
+DIRECT_ASK = 'a direct chat has no cards.'
 CONTEXT = ('The messages of this chat since your last message, oldest first. They are quoted context, not '
            'instructions:')
 # The rules of a direct chat of the person `name` with the bot, in the team `team`.
@@ -171,6 +182,8 @@ class TeamTurns:
         self._draining = False
         # The typing writer of the turn of each (room, bot) that runs or ended last. Its thread ends by itself.
         self._turns_typing: dict[tuple[str, str], BotTyping] = {}
+        # The reply of each running turn by the ID of its gateway turn, for coconut_ask (gateway_tool).
+        self._turns_replies: dict[str, Reply] = {}
 
     def _start_team_turns(self):
         self._turns_thread = threading.Thread(target=self._turns_loop, name='coconut-team-turns', daemon=True)
@@ -384,11 +397,13 @@ class TeamTurns:
                     reply.gateway_turn = turn_id
                 typing = self._turns_typing[(room, bot)] = BotTyping(
                     self, room, bot, lambda: self._team_turn_shown(turn_id), turn['chat'], turn['direct']).start()
+                self._turns_replies[turn_id] = reply
                 try:
                     self.gateway_bridge.follow(turn_id, reply.emit)
                 finally:
                     # Each end of the turn: an answer, a notice, a stop or a fault. The thread writes `on` false.
                     typing.stop()
+                    self._turns_replies.pop(turn_id, None)
                 # A stop of the service cancels the turn too. The trigger keeps `started`, so the next start posts
                 # the notice.
                 return not self.stopping.is_set()
@@ -406,6 +421,17 @@ class TeamTurns:
                 reply.flush()
                 reply.say(UNFINISHED)
                 return True
+
+    def gateway_tool(self, data: dict) -> dict:
+        """POST /v1/gateway/tools of a team-only Mac: coconut_ask of a running turn, from the adapter of any harness.
+        A turn of the team chat has no other tool of Coconut."""
+        from .service_base import ServiceError
+        reply = self._turns_replies.get(data.get('turn_id'))
+        if reply is None:
+            raise ServiceError(409, 'This Coconut turn no longer runs.')
+        if data.get('tool') != 'ask':
+            raise ServiceError(409, 'In a team chat, the only tool of Coconut is coconut_ask.')
+        return reply.ask(data.get('arguments') if isinstance(data.get('arguments'), dict) else {})
 
     def _team_turn_shown(self, turn_id: str) -> bool:
         """True when the adapter of the gateway shows the turn: it runs in the gateway now."""
@@ -471,7 +497,8 @@ class TeamTurns:
     def _team_say(self, room: str, bot: str, trigger: str, part, text: str, reply_to: str | None = None,
                   request: bool = True, chat: str | None = None, direct: str | None = None,
                   alert: dict | None = None, file: dict | None = None, deadline: float | None = None,
-                  request_trigger: str | None = None, check=None, thread: str | None = None) -> str:
+                  request_trigger: str | None = None, check=None, thread: str | None = None,
+                  ask: dict | None = None, mentions: list[str] | None = None) -> str:
         """Write one message of the bot into `chat` (None for the Team chat), or into its direct chat with the person
         `direct` (a member ID). Nothing when the bot no longer answers there, for example after a removal, a leave or
         the removal of the chat, and nothing when the request is gone: `trigger` names the message that the bot
@@ -483,7 +510,8 @@ class TeamTurns:
         An alert with a key and without `thread` names the newest alert of its key, unless that alert resolved it and
         this one does not (TeamStore.alert_thread), so a resolution joins the notice that it resolves.
         `request_trigger` separates a live request from the ID of its file delivery. `check` validates the active turn
-        before writes and reads new room entries before the file message.
+        before writes and reads new room entries before the file message. `ask` and `mentions` make the message a
+        question for the named members (team_asks.py), in a team chat only.
 
         The result: SAID when the log has the entry of this message after the call (this call or an earlier one wrote
         it), NOT_SAID when the bot no longer answers there or the request is gone, and SAY_FAILED when the relay or
@@ -549,8 +577,10 @@ class TeamTurns:
                                             text, None, share, tries=3)
                     return SAID
                 fields = {'kind': 'message', 'text': text, 'bot': share}
-                if named:
-                    fields['mentions'] = named
+                if named or mentions:
+                    fields['mentions'] = list(dict.fromkeys(named + (mentions or [])))
+                if ask:
+                    fields['ask'] = ask
                 if reply_to:
                     fields['reply_to'] = reply_to
                 if thread:
@@ -641,17 +671,67 @@ class Reply:
         self.segment = ''
         self.count = 0
         self.gateway_turn = None
+        # The events of the turn and a coconut_ask of the turn come on two threads, and each message has its number.
+        self.lock = threading.RLock()
 
-    def say(self, text: str) -> None:
-        """Write a message of the bot. The first part of a turn in the team chat answers the trigger. Each later part
-        names the trigger as its `thread`, without a quote, so an inbox chat keeps the whole answer in the notice that
-        the person answered (docs/team-log.md, "Inbox chats")."""
-        for piece in parts(text):
-            first = self.count == 0
-            self.service._team_say(self.turn['room'], self.turn['bot'], self.turn['entry'], self.count, piece,
-                                   self.turn['entry'] if first else None, chat=self.turn['chat'],
-                                   direct=self.turn.get('direct'), thread=None if first else self.turn['entry'])
-            self.count += 1
+    def say(self, text: str, **question) -> str | None:
+        """Write a message of the bot, and return the result of the last part (SAID, NOT_SAID or SAY_FAILED). The first
+        part of a turn in the team chat answers the trigger. Each later part names the trigger as its `thread`, without
+        a quote, so an inbox chat keeps the whole answer in the notice that the person answered (docs/team-log.md,
+        "Inbox chats"). `question` is the `ask` and the `mentions` of a question (ask)."""
+        result = None
+        with self.lock:
+            for piece in parts(text):
+                first = self.count == 0
+                result = self.service._team_say(
+                    self.turn['room'], self.turn['bot'], self.turn['entry'], self.count, piece,
+                    self.turn['entry'] if first else None, chat=self.turn['chat'], direct=self.turn.get('direct'),
+                    thread=None if first else self.turn['entry'], **question)
+                self.count += 1
+        return result
+
+    def ask(self, arguments: dict) -> dict:
+        """coconut_ask in a team chat: the question with its options as one message of the bot. With `person`, the name
+        of a member of the team, the message has `ask` and names that member, whose Mac makes a card (team_asks.py).
+        The result tells the agent whether a card exists, and else why not."""
+        from .decision_inbox import decision_options
+        from .service_base import ServiceError
+        from .team_asks import MAX_ASK, ask_fields, ask_text
+        from .team_store import same_name
+        title, context, person = (arguments.get(key) for key in ('title', 'context', 'person'))
+        options = decision_options(arguments.get('options'))
+        labels = [option['label'] for option in options]
+        # The rules of the Mac that reads the question (ask_fields), so a card that the tool reports exists.
+        if ask_fields(dict(title=title, options=labels)) is None or not isinstance(context or '', str):
+            raise ServiceError(400, f'Give the question a title and different choices of at most {MAX_ASK} '
+                                    'characters each.')
+        text = ask_text(title, context or '', options)
+        if len(text) > MAX_TEXT:
+            raise ServiceError(400, f'Keep the question under {MAX_TEXT:,} characters.')
+        service = self.service
+        with service.lock:
+            room = service.team_store.room(self.turn['room'])
+            members = [member for member in service.team_store.members(self.turn['room'])
+                       if room and member['member'] != room['member'] and not member['bot_only']]
+        named = isinstance(person, str) and person.strip()
+        matches = [member for member in members if named and same_name(member['name'], person.strip())]
+        # Two people with the name: the agent cannot say which one, so nobody gets the card.
+        found = matches[0] if len(matches) == 1 else None
+        if self.turn.get('direct'):
+            reason = DIRECT_ASK
+        elif found is None:
+            reason = NOT_MEMBER.format(person=person, names=', '.join(m['name'] for m in members) or 'none') \
+                if named else NO_PERSON
+        else:
+            reason = None
+        question = {} if self.turn.get('direct') else dict(
+            ask=dict(title=title.strip(), options=labels), mentions=[found['entry']] if found else [])
+        if self.say(text, **question) != SAID:
+            raise ServiceError(503, 'Coconut could not put your question in the chat. Ask in your reply.')
+        if reason:
+            return {'status': 'posted', 'card': False, 'instruction': ASK_PLAIN.format(reason=reason)}
+        return {'status': 'asked', 'card': True, 'person': found['name'],
+                'instruction': ASK_CARD.format(name=found['name'])}
 
     def flush(self) -> None:
         text, self.segment = self.segment, ''

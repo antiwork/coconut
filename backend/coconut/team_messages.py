@@ -136,13 +136,14 @@ class TeamMessages:
             answer['alerts'] = alerts
         return answer
 
-    def team_send(self, room_id: str, data: dict, repeat: str = '') -> dict:
+    def team_send(self, room_id: str, data: dict, repeat: str = '', answer: str | None = None) -> dict:
         """Write a new message of this Mac's person, and return it as the chat shows it.
 
         A write can reach the relay without an answer, and the app then sends the request again with the same
         `Idempotency-Key`. team_request keeps no answer of a request that failed, so the repeat runs again. The entry
         ID of a message with a key comes from the room, the device and the key, so the repeat finds the first write
         after the read of _team_writable and writes no second message. `repeat` names the device and the key.
+        `answer` is the option of a question that the message answers, from the card of that question (team_asks.py).
         """
         from .service_base import ServiceError
         from .team import team_errors
@@ -176,6 +177,8 @@ class TeamMessages:
                     fields['mentions'] = self._team_mention_entries(room, mentions)
                 if preview is not None:
                     fields['preview'] = preview
+                if answer is not None:
+                    fields['answer'] = answer
                 # The drafts are gone after a send, so this check comes after the check of a repeat above.
                 files = self._team_send_drafts(room, drafts) if drafts else []
             # The pieces come first, so a Mac that shows the message can get them soon after it.

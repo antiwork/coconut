@@ -101,6 +101,7 @@ import time
 import unicodedata
 
 from .team_alerts import alert_fields, stored_alert, summary_view
+from .team_asks import ASK_SECONDS, ask_fields
 from .team_relay import HEX32, HEX64, number
 
 log = logging.getLogger(__name__)
@@ -702,7 +703,8 @@ def message_fields(fields: dict) -> dict | None:
     files_fields, or an empty list for a value that does not fit. `alert` is the alert of a message of a bot
     (team_alerts.alert_fields), or None: a person writes no alert. `thread` names a message whose thread the message
     joins without a quote (docs/team-log.md, "Inbox chats"): a later part of the answer of an agent. A value that is not
-    an entry ID is left out, and the message stays.
+    an entry ID is left out, and the message stays. `ask` is the question of a bot for a named member (team_asks.py),
+    or None.
     """
     text, reply_to, mentions, bot, chat = (fields.get(name) for name in ('text', 'reply_to', 'mentions', 'bot', 'chat'))
     files = files_fields(fields.get('files')) or []
@@ -717,6 +719,7 @@ def message_fields(fields: dict) -> dict | None:
     return dict(text=text, reply_to=reply_to, mentions=list(dict.fromkeys(mentions)), bot=bot, chat=chat,
                 preview=preview_fields(fields.get('preview'), text), files=files,
                 alert=alert_fields(fields.get('alert')) if bot is not None else None,
+                ask=ask_fields(fields.get('ask')) if bot is not None else None,
                 thread=thread if entry_id(thread) else None)
 
 
@@ -1039,6 +1042,9 @@ class TeamStore:
         # The fresh messages of the other members, by room (_note_fresh). TeamSync gives them to the push code of a
         # person's Mac and empties the list. A team-only Mac has no push, and the list goes nowhere.
         self.fresh: dict[str, list[str]] = {}
+        # On a person's Mac: the new questions of team agents that name this Mac's person, by room (_note_ask). TeamSync
+        # makes their cards and empties the list.
+        self.asked: dict[str, list[str]] = {}
         # The direct chats that `accept` changed, as (room, other member), and the fresh direct messages of the other
         # members by room (_note_direct_fresh). TeamSync tells the phone and empties both.
         self.directed: set[tuple[str, str]] = set()
@@ -1632,7 +1638,9 @@ class TeamStore:
         if other and fields['kind'] == 'message' and shown and shown['bot'] is None:
             self._end_typing(room['room'], entry['member'], None)
         # The last step, so a failure of an earlier step leaves no note of an entry that the savepoint takes back.
-        if existing is None and fields['kind'] == 'message' and fields['rev'] == 1 and shown:
+        # A question for this Mac's person rings the phone as its card, not as a message.
+        if existing is None and fields['kind'] == 'message' and fields['rev'] == 1 and shown and not (
+                other and not self.answers and self._note_ask(room, entry, shown)):
             self._note_fresh(room, entry, shown)
         if existing is None and fields['kind'] == 'direct' and fields['rev'] == 1 and other and opened.get('direct'):
             self._note_direct_fresh(room, entry)
@@ -2599,6 +2607,17 @@ class TeamStore:
                 if self.db.execute('INSERT OR IGNORE INTO team_agent_mail (room, bot, entry) VALUES (?, ?, ?)',
                                    (room_id, bot, entry['id'])).rowcount:
                     self.mailed.add(room_id)
+
+    def _note_ask(self, room: dict, entry: dict, message: dict) -> bool:
+        """Keep a question of a team agent for a card when `mentions` names this Mac's person, the question is under
+        ASK_SECONDS old and its member is in the list. True when it does (team_asks.py)."""
+        own = self.member(room['room'], room['member'])
+        if (message['ask'] is None or own is None or own['entry'] not in message['mentions']
+                or self.clock() * 1000 - entry['at'] >= ASK_SECONDS * 1000
+                or self.member(room['room'], entry['member']) is None):
+            return False
+        self.asked.setdefault(room['room'], []).append(entry['id'])
+        return True
 
     def agent_mail(self) -> list[dict]:
         return [dict(zip(('number', 'room', 'bot', 'entry'), row)) for row in self.db.execute(

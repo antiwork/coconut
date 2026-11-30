@@ -72,6 +72,7 @@ from uuid import UUID
 from . import team_keys
 from .push_relay import RELAY_URL
 from .team_helper import TeamFormatError, TeamHelper, TeamHelperError
+from .team_asks import TeamAsks
 from .team_chats import TeamChats
 from .team_directs import TeamDirects
 from .team_epochs import TeamEpochs
@@ -233,7 +234,7 @@ def team_errors():
 
 
 class Team(TeamSync, TeamSocket, TeamPages, TeamMessages, TeamChats, TeamDirects, TeamEpochs, TeamTyping,
-           TeamReactions, TeamFiles, TeamNotices, TeamUsage):
+           TeamReactions, TeamFiles, TeamNotices, TeamUsage, TeamAsks):
     """The team rooms of this Mac: the routes of the tools, and the thread that copies each log."""
 
     def _init_team(self):

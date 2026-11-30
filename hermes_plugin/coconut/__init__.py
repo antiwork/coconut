@@ -5,7 +5,7 @@ creates it, and the tools and hooks act only in a Coconut chat of the gateway.
 
 `gateway.platforms.coconut.extra.mode: team` in the profile is the mode of the team chat of a Mac that runs Coconut
 for a team only (team.py). In that mode the plugin registers the guard of the direct chats (privacy.py), the platform
-and its adapter, and nothing else. A fault in that mode turns the channel off with one log line, and the gateway and
+and its adapter, and coconut_ask with `person` (a card for one member, backend/coconut/team_asks.py), and nothing else. A fault in that mode turns the channel off with one log line, and the gateway and
 its other channels go on. Only in that mode does the plugin register a sender for a cron run without a gateway
 (team.send_standalone).
 """
@@ -20,7 +20,7 @@ TEAM = 'team'
 HOME_CHANNEL = 'COCONUT_HOME_CHANNEL'
 LOG = logging.getLogger(__name__)
 # The hint of each session of the platform: the Team chat, a named chat and a direct chat. The rules of each turn
-# (team_turns.RULES and RULES_DIRECT) say who can write and who reads, and that Coconut shows Markdown without cards.
+# (team_turns.RULES and RULES_DIRECT) say who can write and who reads, and when coconut_ask gives a member a card.
 # The person removed to-do creation from Coconut (2026-11-26): "Agent does that only as part of getting blocked on doing
 # something". So the hint lets an agent file a to-do only when it is blocked, and Coconut itself creates none
 # (backend/coconut/github_todos.py). Nobody connects GitHub or Gmail in Coconut (the person, 2026-11-28: "a team member
@@ -110,6 +110,10 @@ def register_team(ctx):
                         team.TeamAdapter.lacking)
         ctx.register_platform(name=NAME, label='Coconut', adapter_factory=team.TeamAdapter, check_fn=lambda: True,
                               **{key: value for key, value in options.items() if key in known})
+        from . import tools
+        # The service makes the question a message for the team, with a card for the member (team_turns.Reply.ask).
+        ctx.register_tool(name='coconut_ask', toolset=tools.TOOLSET, schema=tools.cards().team_question_schema(),
+                          handler=tools._service_tool('ask'), emoji='🥥')
     except Exception as error:
         LOG.warning('Coconut: the team chat stays off, because the plugin cannot work with this Hermes (%s).',
                     type(error).__name__)
