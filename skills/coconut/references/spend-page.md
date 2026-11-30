@@ -1,6 +1,6 @@
 # The Spend page
 
-The Spend page shows the person what the agents of this Mac cost: the total, each agent, each model and each day. It is an ordinary page of the Library. Make it when the person asks for it, or from a routine each morning.
+The Spend page shows the person what the agents of this Mac cost: the total, each agent, each model and each day. The tool `coconut_read_usage` reads the usage and does the sums; this guide says what a Spend page shows. Any agent can also use the tool for another purpose, for example to answer a question in a chat. The page is an ordinary page of the Library. Make it when the person asks for it, or from a routine each morning.
 
 ## The recipe
 
@@ -9,65 +9,87 @@ The Spend page shows the person what the agents of this Mac cost: the total, eac
 3. Save one page with `coconut_save_document`: key `spend`, title `Spend`, format `markdown`. The same key replaces the page at each run.
 4. For each morning, write the routine file `calendar/spend-page.md` (`references/routines.md`) with `when: 0 7 * * *` and the prompt "Update the Spend page. Follow references/spend-page.md of the coconut skill."
 
-The answer of the tool: `start` and `end` (the dates of the period), `total` (`cost_usd`, `before_usd`, `change`, `turns`, `estimate_share`), `agents` (the most cost first: `agent`, `cost_usd`, `before_usd`, `change`, `turns`, `turn_cost_usd`, `cost`), `models` (`model`, `cost_usd`, `tokens`, `cost`), `daily` (`day`, `agent`, `cost_usd`), and `price_file` when a turn of mote, Claude Code or Codex used a model without a price. `change` is a percent against the period before. A `cost` is `exact`, `estimate` (from list prices), `partial` (only the known part: some usage has no price) or `unknown`. A model with a `cost_usd` of null, or an agent with a `cost` of `unknown`, has an unknown cost: never write $0.00 for it.
+The answer of the tool: `start` and `end` (the dates of the period), `total` (`cost_usd`, `before_usd`, `change`, `turns`, `cost`, `tokens`, `no_cost_tokens`, `no_cost_share`), `agents` (`agent`, `cost_usd`, `before_usd`, `change`, `turns`, `turn_cost_usd`, `cost`, `tokens`, `no_cost_tokens`), `models` (`model`, `cost_usd`, `tokens`, `no_cost_tokens`, `cost`), `daily` (`day`, `agent`, `cost_usd`) and `price_file`. Each agent and model has `small`: true when it is under 1¢ and under 1% of the tokens. Each list is in the order to show.
+
+A `cost` is `exact`, `estimate` (from list prices), `partial` or `unknown`. A partial cost is only the known part: some tokens have no cost, for example on a sign-in plan of Hermes. An unknown cost has `cost_usd` null: never write $0.00 for it. `change` is a percent against the period before. It is null when a period has tokens with no cost.
 
 ## The layout, from top to bottom
 
-1. A lead sentence with the period and the total.
-2. A metrics table with four tiles: Spend, Change, Turns, Estimate (`estimate_share` as a percent). Four tiles make two rows of two on a phone. The agent that spent most and the cost of one turn are in the table of agents. Leave out a tile whose number is null: a tile with text turns the row into a table.
-3. `## Spend by day`: a bar chart of `daily`, `x` `day`, `y` `cost_usd`, `series` `agent`: put the rows of `daily` in `data` as they are. The bars stack by agent.
-4. `## Agents`: a table with the columns Agent, Spend, Turns, Per turn, the most spend first.
+1. The lead. With a total `cost` of `exact` or `estimate`: "Your agents spent $46.10 from Nov 23 to Nov 29, up 12% from the week before." Leave out the change when it is null. Write "an estimated" before an estimate. With `partial`: "From Nov 23 to Nov 29, the usage with a price cost $5.26 (an estimate). 99% of the tokens had no cost, for example on a sign-in plan." Write "(an estimate)" only when an agent or a model in the page has an estimate. With `unknown`: "The cost of your agents from Nov 23 to Nov 29 is unknown."
+2. A metrics table: Spend (`cost_usd`), Turns, No cost (`no_cost_share` as a percent), Change. Leave out Spend when the total `cost_usd` is null, No cost when it is 0, and Change when it is null. A tile holds only a number, with no word: a word makes the tiles too wide for a row of three on a phone. Put "estimate" and "partial" in the lead and the rows.
+3. `## Spend by day`: a bar chart with `x` `day`, `y` `cost_usd`, `series` `agent`. Put the rows of `daily` in `data`, except the rows of an agent with `small` true or with no cost in the period. Leave out the chart when no row is left.
+4. `## Agents`: a table with the columns Agent, Spend, Turns, Per turn. Leave out Per turn when the total `cost` is `partial`, or when each value in it is under 1¢.
 5. `## Models`: a table with the columns Model, Spend, Tokens.
-6. One callout, only when something needs attention. An agent with a `change` of 100 or more: name it with both amounts. A model with a `cost` of `unknown` or `partial`: name the model. With a `price_file`, say that its price goes in that file. Without it, say that Hermes prices that model. When both facts apply, write the unknown cost.
+6. Do not show a row with `small` true. Under its table, write one plain line with the count: "2 models under 1¢ are not shown."
+7. At most one callout, about the most important fact, in this order:
+   - `no_cost_share` of 50 or more: name the model with the most `no_cost_tokens`, and say that the spend does not include its tokens.
+   - An unknown or partial cost: name the model. With a `price_file`, its price goes in that file. Without it, Hermes prices that model.
+   - An agent with a `change` of 100 or more: name it with both amounts.
 
 ## The rules
 
 - Use only these blocks. No HTML, no other heading, no other table.
 - Copy each number from the answer of the tool. Never invent, guess or fill a number.
-- Write "estimate" after an amount whose cost is an estimate, for example `$15.20 estimate`. Write "partial" after a partial amount. Leave the cell empty for an unknown cost.
-- Money: two decimals from $1 up (`$46.10`), cents below $1 (`$0.14`), three decimals below one cent (`$0.004`). A change has a sign and no decimal (`+12%`, `-8%`). Tokens are short (`41.2M`, `830k`).
+- In a table, write "estimate" or "partial" after the amount, for example `$15.20 estimate`. Leave the cell empty for an unknown cost.
 - At most 8 rows in a table. With more, show the first 7 and one row "Other" with the sum of the rest.
 - Sentence case for the title, the headings and the headers. No emoji.
 - With no turns in the period, save the lead sentence "Your agents had no turns from <start> to <end>." and nothing more.
-- With turns but no known cost, the lead says that the cost of the period is unknown, and the callout names the models without a price.
+
+How to write each number:
+
+| Value | Write |
+|---|---|
+| $1 or more | $46.10 |
+| 1¢ to $1 | 42¢ |
+| More than 0, under 1¢ | under 1¢ |
+| Change | +12% |
+| Turns | 4,151 |
+| Tokens | 41.2M |
+
+A tile shows only a number, so a Spend tile under $1 is $0.42.
 
 ## Example
 
-````markdown
-Your agents spent $46.10 from Nov 23 to Nov 29, up 12% from the week before.
+A week where most tokens ran on a sign-in plan. This page follows each rule. A save of it gets no notes.
 
-| Spend | Change | Turns | Estimate |
-|---|---|---|---|
-| $46.10 | +12% | 337 | 33% |
+````markdown
+From Nov 23 to Nov 29, the usage with a price cost $5.26 (an estimate). 99% of the tokens had no cost, for example on a sign-in plan.
+
+| Spend | Turns | No cost |
+|---|---|---|
+| $5.26 | 2,376 | 99% |
 
 ## Spend by day
 
 ```chart
 {"type": "bar", "x": "day", "y": "cost_usd", "series": "agent", "y_label": "US dollars", "title": "Nov 23 to Nov 29", "data": [
-  {"day": "2026-11-23", "agent": "Coconut", "cost_usd": 3.10}, {"day": "2026-11-23", "agent": "Gumroad", "cost_usd": 1.20}, {"day": "2026-11-23", "agent": "Personal", "cost_usd": 0.40},
-  {"day": "2026-11-24", "agent": "Coconut", "cost_usd": 4.20}, {"day": "2026-11-24", "agent": "Gumroad", "cost_usd": 1.80}, {"day": "2026-11-24", "agent": "Personal", "cost_usd": 0.20},
-  {"day": "2026-11-25", "agent": "Coconut", "cost_usd": 2.80}, {"day": "2026-11-25", "agent": "Gumroad", "cost_usd": 2.10}, {"day": "2026-11-25", "agent": "Personal", "cost_usd": 0.60},
-  {"day": "2026-11-26", "agent": "Coconut", "cost_usd": 5.60}, {"day": "2026-11-26", "agent": "Gumroad", "cost_usd": 1.50}, {"day": "2026-11-26", "agent": "Personal", "cost_usd": 0.30},
-  {"day": "2026-11-27", "agent": "Coconut", "cost_usd": 4.90}, {"day": "2026-11-27", "agent": "Gumroad", "cost_usd": 2.60}, {"day": "2026-11-27", "agent": "Personal", "cost_usd": 0.50},
-  {"day": "2026-11-28", "agent": "Coconut", "cost_usd": 3.30}, {"day": "2026-11-28", "agent": "Gumroad", "cost_usd": 2.90}, {"day": "2026-11-28", "agent": "Personal", "cost_usd": 0.20},
-  {"day": "2026-11-29", "agent": "Coconut", "cost_usd": 4.40}, {"day": "2026-11-29", "agent": "Gumroad", "cost_usd": 3.10}, {"day": "2026-11-29", "agent": "Personal", "cost_usd": 0.40}]}
+  {"day": "2026-11-23", "agent": "Coconut", "cost_usd": 0.40}, {"day": "2026-11-23", "agent": "Personal", "cost_usd": 0.20}, {"day": "2026-11-23", "agent": "Gumroad", "cost_usd": 0.10},
+  {"day": "2026-11-24", "agent": "Coconut", "cost_usd": 0.52}, {"day": "2026-11-24", "agent": "Personal", "cost_usd": 0.15}, {"day": "2026-11-24", "agent": "Gumroad", "cost_usd": 0.14},
+  {"day": "2026-11-25", "agent": "Coconut", "cost_usd": 0.38}, {"day": "2026-11-25", "agent": "Personal", "cost_usd": 0.22}, {"day": "2026-11-25", "agent": "Gumroad", "cost_usd": 0.12},
+  {"day": "2026-11-26", "agent": "Coconut", "cost_usd": 0.61}, {"day": "2026-11-26", "agent": "Personal", "cost_usd": 0.18}, {"day": "2026-11-26", "agent": "Gumroad", "cost_usd": 0.09},
+  {"day": "2026-11-27", "agent": "Coconut", "cost_usd": 0.44}, {"day": "2026-11-27", "agent": "Personal", "cost_usd": 0.25}, {"day": "2026-11-27", "agent": "Gumroad", "cost_usd": 0.15},
+  {"day": "2026-11-28", "agent": "Coconut", "cost_usd": 0.35}, {"day": "2026-11-28", "agent": "Personal", "cost_usd": 0.12}, {"day": "2026-11-28", "agent": "Gumroad", "cost_usd": 0.11},
+  {"day": "2026-11-29", "agent": "Coconut", "cost_usd": 0.42}, {"day": "2026-11-29", "agent": "Personal", "cost_usd": 0.18}, {"day": "2026-11-29", "agent": "Gumroad", "cost_usd": 0.13}]}
 ```
 
 ## Agents
 
-| Agent | Spend | Turns | Per turn |
-|---|---|---|---|
-| Coconut | $28.30 | 210 | $0.13 |
-| Gumroad | $15.20 estimate | 96 | $0.16 |
-| Personal | $2.60 | 31 | $0.08 |
+| Agent | Spend | Turns |
+|---|---|---|
+| Coconut | $3.12 estimate | 412 |
+| Personal | $1.30 | 58 |
+| Gumroad | 84¢ partial | 1,906 |
 
 ## Models
 
 | Model | Spend | Tokens |
 |---|---|---|
-| claude-opus-5-5 | $38.90 | 41.2M |
-| claude-sonnet-5-5 | $7.20 | 12.6M |
+| claude-opus-5-5 | $3.90 estimate | 3.1M |
+| claude-sonnet-5-5 | $1.10 estimate | 4.2M |
+| gpt-6.1-sol | 26¢ partial | 2.4B |
 
-> [!WARNING] Gumroad doubled
-> Gumroad spent $15.20 this week against $6.90 the week before. Its cost is an estimate.
+2 models under 1¢ are not shown.
+
+> [!NOTE] Tokens with no cost
+> The 2.4B tokens of gpt-6.1-sol have no cost in the report. The spend above does not include them.
 ````

@@ -33,3 +33,14 @@ Read these before you change how data is kept or shared. If a change breaks one,
 - A routine is a calendar file. Coconut's clock never runs a program.
 - A change that moves a person's data is a one-time command with a way back. It never runs by itself.
 - A new path names the old path that it deletes. State the net lines of each change.
+
+Each part does one thing. Before you add code, find the part that the change belongs to.
+
+- The fixed parts are people, agents, conversations and to-dos. Coconut keeps them and their records, such as the usage.
+- A tool reads or changes a fixed part or one of its records. It gives facts and does the sums. It does not decide what a
+  page shows or which words it uses.
+- A guide in `skills/` is plain text that tells an agent how to do one kind of work. What a page shows is in its guide.
+- A page is a file that an agent writes. It has no tools of its own. A new kind of page is a new guide, never new code.
+- Add a tool only when an agent cannot reach a record at all. Name that record in the commit message.
+- The fixed parts have native screens. Everything else is a page. A page draws no menu, sheet or dialog of its own.
+  It asks the app for one. (Target.)
