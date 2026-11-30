@@ -206,9 +206,9 @@ update.
 A page asks the app; it opens nothing itself. It posts one JSON string to its parent, `{"type": …}` with no version,
 which the iframe's `message=` hears (`readPageAsk` in `app.ts`). The one type now is `link` with `url`: the page file's
 tap on an http(s) link sends it. The app takes only http(s) with a plain host, no user name and at most 2,048
-characters, shows the host and the address in an alert, which no later message changes, and opens that link with
-`openURL` only on Open. A page script can post the same message, so every link asks; an unknown type or address is
-dropped.
+characters and a host that a browser reads as written, and opens that link at once with `openURL`, in the browser.
+An unknown type or an address that fails a check does nothing. The owner's rule for every button of a page: it acts at
+once and its label says what it does; there is no confirmation alert, and an action that can be taken back has Undo.
 
 Delivered and Read (Chat.dc.html). A message sent while the agent works is a normal bubble at once, with no queue box.
 Under the last message of the person that a task held for its next turn (`queued_messages` of the task, also in its
