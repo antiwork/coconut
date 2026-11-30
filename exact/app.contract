@@ -267,8 +267,9 @@ component Coconut
   derive draftSavedOk = match draftSaved { case some(e) => e.ok, case none => false }
   derive draftSaveError = match draftSaved { case some(e) => e.error, case none => "" }
   derive canSaveDraft = editTo.trim() != "" and editBody.trim() != "" and not pending(draftSaved)
-  // The tab bar hides under a chat, a new conversation, a page and the photos, which have their own bars.
-  derive barHidden = top(nav).name == "chat" or top(nav).name == "newChat" or top(nav).name == "page" or top(nav).name == "photo"
+  // The tab bar hides under a chat, a new conversation and the photos, which have their own bars. A page is a place
+  // inside its tab, as a note in Notes, so the tab bar and Ask Coconut stay over it.
+  derive barHidden = top(nav).name == "chat" or top(nav).name == "newChat" or top(nav).name == "photo"
   // The pages that You opens by their keys, when the Library has them.
   derive peoplePage = match library.pages.filter(p => p.key == "people").at(0) { case some(p) => p.id, case none => "" }
   derive spendPage = match library.pages.filter(p => p.key == "spend").at(0) { case some(p) => p.id, case none => "" }
@@ -280,12 +281,14 @@ component Coconut
   // The card's width (16 points from each edge) and how far it travelled, 0 to 1: the layers behind rise with it.
   derive cardW = max(viewport.width - 32, 1)
   derive swipeProgress = min(mag(swipeX) / cardW, 1)
-  // What Ask Coconut is about: the page of a pinned page tab, or the top card of Inbox; nothing elsewhere.
-  derive aboutPages = library.pages.filter(p => p.id == slotPageId and slotPageId != "")
+  // What Ask Coconut is about: the page on the screen (opened from anywhere, or a page tab), or the top card of Inbox;
+  // nothing elsewhere.
+  derive shownPage = top(nav).name == "page" ? top(nav).params.id : (onPageTab and stack(nav).length == 1 ? slotPageId : "")
+  derive aboutPages = library.pages.filter(p => p.id == shownPage and shownPage != "")
   derive aboutPageTitle = match aboutPages.at(0) { case some(p) => p.title, case none => "" }
   derive aboutPageKey = match aboutPages.at(0) { case some(p) => p.key, case none => "" }
   derive aboutPageOwner = match aboutPages.at(0) { case some(p) => p.owner, case none => "" }
-  derive aboutKind = tellAboutOff ? "" : (onPageTab and aboutPageTitle != "" ? "page" : (nav.tab == "inbox" and inboxItems.length > 0 ? "todo" : ""))
+  derive aboutKind = tellAboutOff ? "" : (aboutPageTitle != "" ? "page" : (nav.tab == "inbox" and stack(nav).length == 1 and inboxItems.length > 0 ? "todo" : ""))
   derive aboutTitle = aboutKind == "page" ? aboutPageTitle : (aboutKind == "todo" ? (match inboxItems.at(0) { case some(i) => i.card.title, case none => "" }) : "")
   derive aboutAgent = aboutKind == "page" ? aboutPageOwner : (aboutKind == "todo" ? (match inboxItems.at(0) { case some(i) => i.agent, case none => "" }) : "")
   derive inboxTitle = inboxItems.length > 0 ? `${inboxItems.length} left` : "Inbox"

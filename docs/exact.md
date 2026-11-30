@@ -229,9 +229,11 @@ is a button, because the accessory cannot rise above the keyboard and stays abou
 edges and 16 points above the keyboard (measured in Messages), over the page dimmed a little, with no sheet around it
 (a full-window `dialog` with a transparent ground; a tap above the capsule closes it). The field has one line and grows
 to about five, and Send shows at its bottom right once it has words.
-When the screen shows one thing, a small "About: <title>" line with an x sits above the capsule: on a pinned page tab
-the page, on Inbox the top card; elsewhere nothing (a page pushed from Pages or a link hides the tab bar, so the bar and
-its field do not show there). Send adds one plain line after the words for the agent, `(The person was looking at the
+When the screen shows one thing, a small "About: <title>" line with an x sits above the capsule: on an open page that
+page, however it opened (a page tab, Pages, the search, a card or a link in a chat), on Inbox the top card; elsewhere
+nothing. A page is a place inside its tab, as a note in Notes, so it keeps the tab bar and the Ask Coconut bar; only a
+conversation, a new conversation and the photos hide them for their own bars. Back from a page moves nothing at the
+bottom, so the bar does not flicker there. Send adds one plain line after the words for the agent, `(The person was looking at the
 page "<title>", key <key>, written by <agent>.)` or the same for a to-do. The service has no field for this: a message
 names a document only when the Mac posts it, and a card's reply goes to the card, not to the main agent, so the line is
 the smallest honest carrier. The person's bubble shows only their words with "About: <title>" under it
