@@ -78,17 +78,19 @@ A message or a card of a search opens its chat at its row (`ConversationRoute` w
 `decisionChatRoute`): once the chat holds the row, the transcript brings it to the middle of the screen and follows its
 end again only when the person scrolls there. A message that the phone does not hold opens the chat at its end.
 
-Pages. A page of the Library opens full screen (`DocumentPage`) from its card in a chat or from Pages in the search:
-the title and Back are native, and the page is an `iframe` with `sandbox="allow-scripts"`. Pages in the search are the
-pages whose titles have the words, at most 8, in the order of the Library (pinned, then the newest), with the agent,
-the age and the summary; the phone reads `GET /v1/documents` each time the search opens. The Mac's
-`GET /v1/documents/<id>/page` gives the page as one HTML file of `page_index.py` (the kit and the photos inside, no
-network), for pages in files or in the database. The phone keeps it as `app:/tmp/upload/pages/<id>-<version>.html`,
-one file for each page, and at most 20. A Mac without that route answers 404, and the page says to update Coconut on
-the Mac. A link in a page opens nothing: the sandbox has no popups, so its bar shows the address as text. The demo has
-three pages from `BotDocument.previews`, baked by `page_index.py` into `assets/demo/pages` (the page with Mermaid
-is left out: it adds 2.6 MB). An `iframe` links Exact's web views into a production binary, so a binary built before
-this change does not take it as an update.
+Pages. A page of the Library opens full screen (`DocumentPage`) from its card in a chat or from Pages in the search: the
+route has no header, so iOS shows its Back alone (the web host has the browser's), the page shows its own title and
+date, and it is an `iframe` with `sandbox="allow-scripts"`, which shows the coconut that waits while it loads or tries
+again. Pages in the search are the pages whose titles have the words, at most 8, in the order of the Library (pinned,
+then the newest), with the agent, the age and the summary; the phone reads `GET /v1/documents` each time the search
+opens. The Mac's `GET /v1/documents/<id>/page` gives the page as one HTML file of `page_index.py` (the kit and the
+photos inside, no network), for pages in files or in the database. The phone keeps it as
+`app:/tmp/upload/pages/<id>-<version>.html`, one file for each page, and at most 20. A Mac without that route answers
+404, and the page says to update Coconut on the Mac. A link in a page opens nothing: the sandbox has no popups, so its
+bar shows the address as text. The demo has two pages from `BotDocument.previews`, a chart and a text, baked by
+`page_index.py` into `assets/demo/pages` (437 KB, 143 KB as gzip; the page with Mermaid is left out: it adds 2.6 MB). An
+empty search shows Home, not groups, so the Pages group shows only for words, as Chats and Cards do. An `iframe` links
+Exact's web views into a production binary, so a binary built before this change does not take it as an update.
 
 Queue. A message sent while the agent works waits for the next turn, and the queue shows over the message box
 (`MessageQueue`): "2 queued · next turn", then a row for each message, oldest first, with its place, the first line of

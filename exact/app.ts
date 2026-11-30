@@ -1956,7 +1956,6 @@ interface LvDocument { id: string; bot_id: string; title: string; summary?: stri
 // The pages of the demo (BotDocument.previews), which page_index.py wrote into assets/demo/pages from Library.swift.
 const DEMO_PAGES: LvDocument[] = [
   { id: 'preview-revenue', bot_id: '00000000-0000-4000-8000-000000000003', title: 'Revenue by category', summary: '$95,000 this month, up 6%', version: 14, updated_at: '2026-09-08T11:00:00Z' },
-  { id: 'preview-checklist', bot_id: '00000000-0000-4000-8000-000000000001', title: 'Launch checklist', summary: '2 of 4 done', version: 3, updated_at: '2026-09-08T09:00:00Z' },
   { id: 'preview-summary', bot_id: '00000000-0000-4000-8000-000000000002', title: 'Weekly summary', summary: null, version: 3, updated_at: '2026-09-07T06:00:00Z' },
 ];
 // The HTML files of the pages that the phone opened, one for each version (`<id>-<version>.html`). Past PAGE_FILES the

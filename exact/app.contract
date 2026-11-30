@@ -73,9 +73,8 @@ component Coconut
   state mediaRound = 0
   state viewed: Photo[] = []
   state viewAt = 0
-  // The page that opens, with the title it had where the person tapped it, a Try again (`pageRound`), and each opening
-  // of the search, which reads the Library's list again (`searchOpens`).
-  state pageTitle = ""
+  // Try again of the page that opens (`pageRound`), and each opening of the search, which reads the Library's list
+  // again (`searchOpens`).
   state pageRound = 0
   state searchOpens = 0
   resource time = exactTime() as shape Time
@@ -140,7 +139,7 @@ component Coconut
   derive pairStatus = code.error != "" ? code.error : pairing.status == "ready" ? (live.error != "" ? live.error : `Pairing with ${pairing.macName}…`) : pairing.status == "expired" ? "This code expired." : pairing.status == "error" ? pairing.error : code.code == "" ? "" : "Waiting for your Mac…"
   derive pairFailed = code.error != "" or pairing.status == "expired" or pairing.status == "error" or (pairing.status == "ready" and live.error != "")
   derive pageId = match stack(nav).filter(e => e.name == "page").at(-1) { case some(e) => e.params.id, case none => "" }
-  derive pageReady = pageFile.id == pageId
+  derive pageReady = pageFile.id == pageId and not pending(pageFile)
   derive openId = match stack(nav).filter(e => e.name == "chat").at(-1) { case some(e) => e.params.id, case none => "" }
   derive startedId = match started { case some(s) => s.id, case none => "" }
   derive createdId = match created { case some(c) => c.id, case none => "" }
@@ -244,8 +243,7 @@ component Coconut
   action reveal
     scrollIntoView("transcript", focusRow, block="center")
   // A page of the Library full screen (DocumentPage), from its card in a chat or a search.
-  action openPage(id: string, title: string)
-    pageTitle = title
+  action openPage(id: string)
     nav = push(nav, path("page", id))
   action retryPage
     pageRound = pageRound + 1
@@ -458,7 +456,7 @@ component Coconut
                       if pages.q == query and pages.pages.length > 0
                         SearchHeader(title="Pages", first=(found.chats.length == 0 and found.cards.length == 0))
                         for p in pages.pages key=p.id
-                          SearchPageRow(page=p, now=now, offset=time.utcOffset, choose=openPage(p.id, p.title))
+                          SearchPageRow(page=p, now=now, offset=time.utcOffset, choose=openPage(p.id))
                       if hits.length > 0
                         SearchHeader(title="Messages", first=(found.chats.length == 0 and found.cards.length == 0 and (pages.q != query or pages.pages.length == 0)))
                         for h in hits key=h.id
@@ -525,7 +523,7 @@ component Coconut
                         if m.kind == "artifact"
                           ArtifactCard(m=m)
                         else if m.kind == "document"
-                          DocumentCard(m=m, open=openPage(m.detail, m.title))
+                          DocumentCard(m=m, open=openPage(m.detail))
                         else
                           ProcessRow(m=m)
                         RowTime(id=m.id, at=m.at, now=now, offset=time.utcOffset, mine=m.mine)
@@ -625,12 +623,10 @@ component Coconut
                     if canSend
                       button appearance="none" press=sendChat disabled=sending retainFocus=true aria-label="Send" width=32 height=32 border-radius=16 background-color="light-dark(#7a4e2d, #d4a574)" display="flex" align-items="center" justify-content="center" testId="composer-send"
                         image "symbol:send" width=16 height=16 color="-exact-background"
-          // A page of the Library (DocumentPage): its title and Back, and the page in a web view, which draws no menu or
-          // bar of its own. Its scripts run in a sandbox with no network (page_index.py).
+          // A page of the Library (DocumentPage): Back, and the page in a web view, which shows its own title and date and
+          // draws no menu or bar of its own. Its scripts run in a sandbox with no network (page_index.py).
           if e.name == "page"
             column navigationKey=`${e.id}` position="absolute" inset=0 display="flex" flex-direction="column" background-color="light-dark(#ffffff, #111111)" testId="page"
-              header display="flex" align-items="center" padding="8px 16px"
-                text (pageReady and pageFile.title != "" ? pageFile.title : pageTitle) role="heading" aria-level=2 line-clamp=1 flex=1 testId="page-title"
               if not pageReady
                 column flex=1 align-items="center" justify-content="center" testId="page-loading"
                   CoconutLoader(coconut=12, still=still, label="Loading the page")

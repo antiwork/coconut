@@ -172,8 +172,11 @@ def page(fields: dict, content: str, photo=None, app: bool = False) -> str:
     markdown = fields['format'] == 'markdown'
     content = _photos(content, photo)
     lower = content.lower()
-    charts = re.search(r'(```|~~~)\s*chart', lower) if markdown else re.search(r'\bd3\b|\bplot\b|data-spec', lower)
-    start = (['d3.min.js', 'plot.umd.min.js'] if charts else []) + (['marked.min.js'] if markdown else []) + ['tokens.js']
+    charts = re.search(r'(```|~~~)\s*chart', lower) if markdown else re.search(r'\bplot\b|data-spec', lower)
+    # Plot needs d3. An HTML page that uses only d3 does without Plot (200 KB).
+    d3 = charts or (not markdown and re.search(r'\bd3\b', lower))
+    start = ((['d3.min.js'] if d3 else []) + (['plot.umd.min.js'] if charts else [])
+             + (['marked.min.js'] if markdown else []) + ['tokens.js'])
     end = (['mermaid.min.js'] if 'mermaid' in lower else []) + ['page.js']
     script = lambda text: f'<script>{text}</script>'  # noqa: E731
     if markdown:
