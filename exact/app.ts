@@ -61,6 +61,7 @@ type MacFound = Result<'searchMac'>;
 type FoundPages = Result<'searchPages'>;
 type FoundPage = FoundPages['pages'][number];
 type PageFile = Result<'openPage'>;
+type PageAsk = Result<'readPageAsk'>;
 
 // The parts of the fixture that are read here.
 interface FxOption { id: string; label: string; explanation: string; answer?: string; risk?: string | null; risk_level?: string | null }
@@ -1958,8 +1959,9 @@ const DEMO_PAGES: LvDocument[] = [
   { id: 'preview-revenue', bot_id: '00000000-0000-4000-8000-000000000003', title: 'Revenue by category', summary: '$95,000 this month, up 6%', version: 14, updated_at: '2026-09-08T11:00:00Z' },
   { id: 'preview-summary', bot_id: '00000000-0000-4000-8000-000000000002', title: 'Weekly summary', summary: null, version: 3, updated_at: '2026-09-07T06:00:00Z' },
 ];
-// The HTML files of the pages that the phone opened, one for each version (`<id>-<version>.html`). Past PAGE_FILES the
-// folder keeps only the page that opens.
+// The HTML files of the pages that the phone opened, one for each version (`<id>-<version>-a2.html`: a2 is the page file
+// whose links ask the app, so a copy from an earlier app is read again). Past PAGE_FILES the folder keeps only the page
+// that opens.
 const PAGES = `${UPLOADS}/pages`;
 const PAGE_FILES = 20;
 // The Library list of the Mac, read again each time the search opens (`opens`) and for each page that opens. Each key
@@ -1979,6 +1981,25 @@ const readPageList = async (): Promise<LvDocument[]> => {
 const foundPage = (s: State, d: LvDocument, at: number): FoundPage => ({
   id: d.id, title: d.title, summary: d.summary ?? '', at, owner: s.chats.get(d.bot_id)?.projectName ?? d.team?.name ?? '',
 });
+
+// What a page asks the app: one JSON object with a `type`. A link is an http(s) address of at most 2,048 characters,
+// with a host and no user name, spaces or control characters. The host is a name whose last label starts with a letter,
+// or four numbers of 0 to 255, so a browser reads it as the app shows it (it would read 192.0.513 as 192.0.2.1).
+const LINK = /^https?:\/\/([a-z0-9.-]+)(:\d{1,5})?(?:[/?#][^\s\u0000-\u001f\u007f]*)?$/i;
+const NAME = /(^|\.)[a-z][a-z0-9-]*\.?$/i;
+const IPV4 = /^((25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)$/;
+const pageAskOf = (data: string): PageAsk => {
+  const none = { type: '', url: '', host: '' };
+  try {
+    const ask = JSON.parse(data) as { type?: unknown; url?: unknown };
+    const found = ask.type === 'link' && typeof ask.url === 'string' && ask.url.length <= 2048 ? LINK.exec(ask.url) : null;
+    const name = found ? found[1].toLowerCase() : '';
+    if (!found || !(NAME.test(name) || IPV4.test(name))) return none;
+    return { type: 'link', url: ask.url as string, host: name + (found[2] ?? '') };
+  } catch {
+    return none;
+  }
+};
 
 // A page that did not open, and why. `old` is a Mac whose service has no route for pages.
 const pageFailed = (id: string, title: string, error: string, old = false): PageFile => ({ id, title, path: '', error, old });
@@ -2291,6 +2312,9 @@ const sources: Sources = {
     return { q: query, pages };
   },
 
+  // A message of the open page's web view (`message=` of its iframe): what it asks, or nothing.
+  readPageAsk: ([data]): PageAsk => pageAskOf(data),
+
   // A page as one HTML file (DocumentPage): the demo's from the app's assets, the Mac's from GET /v1/documents/<id>/page
   // into the phone's scratch folder, once for each version. A Mac without that route is older than this app.
   openPage: async ([id, live, _round], _store, storage): Promise<PageFile> => {
@@ -2305,7 +2329,7 @@ const sources: Sources = {
       const page = (await readPageList()).find((d) => d.id === id);
       if (!page) return pageFailed(id, '', 'This page is no longer in the Library.');
       title = page.title;
-      const path = `${PAGES}/${id}-${page.version}.html`;
+      const path = `${PAGES}/${id}-${page.version}-a2.html`;
       const kept = await storage.fs.stat(path).then(() => true, () => false);
       if (!kept) {
         const reply = await (tunnel as Tunnel).request('GET', `/v1/documents/${encodeURIComponent(id)}/page`, headers('GET', { 'Accept-Encoding': 'gzip' }));

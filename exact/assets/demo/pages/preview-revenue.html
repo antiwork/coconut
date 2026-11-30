@@ -875,11 +875,14 @@ big.append("text").attr("class", "on-color quiet").attr("x", 8).attr("y", 33)
       scrollTo({ top: frame.getBoundingClientRect().top + scrollY + place, behavior: "smooth" });
     }
     if (typeof link === "string" && /^https?:\/\//i.test(link)) {
-      // The web view of an app (the Exact app) runs this file in a sandbox that opens no link: there the bar shows the
-      // address only (`app` of page_index.page).
-      const opens = !document.documentElement.hasAttribute("data-app");
-      if (opens) open.href = link;
-      open.textContent = (opens ? "Open " : "") + link;
+      // In the web view of an app (`app` of page_index.page) the page opens nothing: it asks the app, which asks the
+      // person (docs/exact.md, Pages). A browser shows the link in the bar.
+      if (document.documentElement.hasAttribute("data-app")) {
+        parent.postMessage(JSON.stringify({ type: "link", url: link }), "*");
+        return;
+      }
+      open.href = link;
+      open.textContent = "Open " + link;
       bar.hidden = false;
     }
   });

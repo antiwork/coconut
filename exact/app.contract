@@ -11,7 +11,7 @@
 // the SDK snapshot that Exact Build compiles with (2026-11-14) refuses a token name as a colour; name the tokens again
 // once its catalog is newer.
 // Colours, fonts, sizes and the safe area are the platform's unless a row says otherwise.
-use Ack, Chat, DeliveryState, Draft, Edited, Found, FoundPages, Home, Live, MacFound, Made, Media, PageFile, PairCode, PairState, Photo, Saved, Sock, Suggestion, Time, Viewport from "./shapes.contract"
+use Ack, Chat, DeliveryState, Draft, Edited, Found, FoundPages, Home, Live, MacFound, Made, Media, PageAsk, PageFile, PairCode, PairState, Photo, Saved, Sock, Suggestion, Time, Viewport from "./shapes.contract"
 use ArtifactCard, AttentionRow, Bubble, CardView, ChatRowView, ChoiceButton, DayPill, DocumentCard, DraftBox, DraftButton, DraftEdit, Face, NewLine, NoticeCard, PhotoTile, ProcessRow, RowTime, SearchCardRow, SearchHeader, SearchMessageRow, SearchPageRow, SenderLine, QueueRow, WorkingLine from "./parts.contract"
 use EmptyState from "exact:content"
 use CoconutLoader from "./loader.contract"
@@ -76,6 +76,10 @@ component Coconut
   // Try again of the page that opens (`pageRound`), and each opening of the search, which reads the Library's list
   // again (`searchOpens`).
   state pageRound = 0
+  // The link that the open alert of a page shows, which Open opens.
+  state shownUrl = ""
+  state shownHost = ""
+  state asking = false
   state searchOpens = 0
   resource time = exactTime() as shape Time
   // The update that runs, and whether a newer one waits to apply.
@@ -95,6 +99,8 @@ component Coconut
   resource found = searchPhone(query, mode == "live", live.version) with time.epochAtZero when searching and mode != "pair" as shape Found else empty()
   resource more = searchMac(query, mode == "live") with time.epochAtZero when searching and mode == "live" as shape MacFound else empty()
   resource pages = searchPages(query, mode == "live", searchOpens) with time.epochAtZero when searching and mode != "pair" as shape FoundPages else empty()
+  // What the open page asks the app, which app.ts checks: a link opens only after the person sees its host and taps Open.
+  mutation pageAsk as shape PageAsk then askPage
   // The open page as one HTML file of the Mac (GET /v1/documents/<id>/page), or of the demo.
   resource pageFile = openPage(pageId, mode == "live", pageRound) when pageId != "" and mode != "pair" as shape PageFile else empty()
   // A chat reads its rows again for each photo that the phone kept (`media.n`), and its days in the zone of the person.
@@ -140,6 +146,8 @@ component Coconut
   derive pairFailed = code.error != "" or pairing.status == "expired" or pairing.status == "error" or (pairing.status == "ready" and live.error != "")
   derive pageId = match stack(nav).filter(e => e.name == "page").at(-1) { case some(e) => e.params.id, case none => "" }
   derive pageReady = pageFile.id == pageId and not pending(pageFile)
+  derive askedUrl = match pageAsk { case some(a) => a.url, case none => "" }
+  derive askedHost = match pageAsk { case some(a) => a.host, case none => "" }
   derive openId = match stack(nav).filter(e => e.name == "chat").at(-1) { case some(e) => e.params.id, case none => "" }
   derive startedId = match started { case some(s) => s.id, case none => "" }
   derive createdId = match created { case some(c) => c.id, case none => "" }
@@ -247,6 +255,19 @@ component Coconut
     nav = push(nav, path("page", id))
   action retryPage
     pageRound = pageRound + 1
+  action pageAsked(data: string)
+    send pageAsk = readPageAsk(data)
+  // The alert keeps the link that it shows: a message that comes while it is open changes nothing.
+  action askPage
+    if askedUrl != "" and not asking
+      shownUrl = askedUrl
+      shownHost = askedHost
+      asking = true
+      showModal("open-link")
+  action openAsked
+    openURL(shownUrl)
+  action closeAsk
+    asking = false
   action openNew
     projectName = ""
     nav = push(nav, "/new")
@@ -638,7 +659,14 @@ component Coconut
                   button press=retryPage buttonStyle="bordered" testId="page-retry"
                     text "Try again"
               else
-                iframe pageFile.path sandbox="allow-scripts" title=pageFile.title flex=1 min-height=0 width="100%" border="none" testId="page-frame"
+                iframe pageFile.path sandbox="allow-scripts" message=pageAsked title=pageFile.title flex=1 min-height=0 width="100%" border="none" testId="page-frame"
+              // A link of the page: the app shows its host and the whole address, and opens it only on Open.
+              dialog id="open-link" role="alertdialog" aria-label=`Open ${shownHost}?` close=closeAsk
+                text shownUrl
+                button press=openAsked commandfor="open-link" command="close" testId="open-link-confirm"
+                  text "Open"
+                button commandfor="open-link" command="close" testId="open-link-cancel"
+                  text "Cancel"
           if e.name == "new"
             column navigationKey=`${e.id}` navigationPresentation="modal" navigationScroll="new-form" position="absolute" inset=0 display="flex" flex-direction="column"
               header display="flex" align-items="center" justify-content="space-between" padding="8px 16px"

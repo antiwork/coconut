@@ -85,12 +85,19 @@ again. Pages in the search are the pages whose titles have the words, at most 8,
 then the newest), with the agent, the age and the summary; the phone reads `GET /v1/documents` each time the search
 opens. The Mac's `GET /v1/documents/<id>/page` gives the page as one HTML file of `page_index.py` (the kit and the
 photos inside, no network), for pages in files or in the database. The phone keeps it as
-`app:/tmp/upload/pages/<id>-<version>.html`, one file for each page, and at most 20. A Mac without that route answers
-404, and the page says to update Coconut on the Mac. A link in a page opens nothing: the sandbox has no popups, so its
-bar shows the address as text. The demo has two pages from `BotDocument.previews`, a chart and a text, baked by
-`page_index.py` into `assets/demo/pages` (437 KB, 143 KB as gzip; the page with Mermaid is left out: it adds 2.6 MB). An
-empty search shows Home, not groups, so the Pages group shows only for words, as Chats and Cards do. An `iframe` links
-Exact's web views into a production binary, so a binary built before this change does not take it as an update.
+`app:/tmp/upload/pages/<id>-<version>-a2.html`, one file for each page, and at most 20. A Mac without that route answers
+404, and the page says to update Coconut on the Mac. The demo has two pages from `BotDocument.previews`, a chart and a
+text, baked by `page_index.py` into `assets/demo/pages` (437 KB, 143 KB as gzip; the page with Mermaid is left out: it
+adds 2.6 MB). An empty search shows Home, not groups, so the Pages group shows only for words, as Chats and Cards do. An
+`iframe` links Exact's web views into a production binary, so a binary built before this change does not take it as an
+update.
+
+A page asks the app; it opens nothing itself. It posts one JSON string to its parent, `{"type": …}` with no version,
+which the iframe's `message=` hears (`readPageAsk` in `app.ts`). The one type now is `link` with `url`: the page file's
+tap on an http(s) link sends it. The app takes only http(s) with a plain host, no user name and at most 2,048
+characters, shows the host and the address in an alert, which no later message changes, and opens that link with
+`openURL` only on Open. A page script can post the same message, so every link asks; an unknown type or address is
+dropped.
 
 Queue. A message sent while the agent works waits for the next turn, and the queue shows over the message box
 (`MessageQueue`): "2 queued · next turn", then a row for each message, oldest first, with its place, the first line of

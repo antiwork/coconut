@@ -319,6 +319,13 @@ shape PageFile
   error: string
   old: bool
 
+// What a page asks the app (docs/exact.md, Pages), checked by app.ts: a link to open, with its host. Empty for a
+// message that the app does not take.
+shape PageAsk
+  type: string
+  url: string
+  host: string
+
 // The messages of a search with those that the Mac finds (GET /v1/search), newest first.
 shape MacFound
   q: string

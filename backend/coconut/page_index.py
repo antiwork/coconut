@@ -9,7 +9,7 @@ A browser has no web view delegate, so the page runs in a frame with `sandbox="a
 cannot navigate the tab, open a window, submit a form or read the file system. The content security policy of the outer
 file and of the page allows only inline scripts and styles and `data:` images, and `frame-src 'none'` keeps the frame
 from loading another address. The frame sends its height, so the page scrolls as one document, and a link that the
-person taps, which the outer file shows as a link to open, or as text in the frame of an app.
+person taps, which the outer file shows as a link to open, or asks the app to open in the frame of an app.
 
 index.html is derived output. Coconut never reads it as content, and it is not a version. page_files writes it at each
 save and adoption, and at a read when it is missing or older than the kit. It goes with the page.
@@ -96,11 +96,14 @@ OUTER = r'''(function () {
       scrollTo({ top: frame.getBoundingClientRect().top + scrollY + place, behavior: "smooth" });
     }
     if (typeof link === "string" && /^https?:\/\//i.test(link)) {
-      // The web view of an app (the Exact app) runs this file in a sandbox that opens no link: there the bar shows the
-      // address only (`app` of page_index.page).
-      const opens = !document.documentElement.hasAttribute("data-app");
-      if (opens) open.href = link;
-      open.textContent = (opens ? "Open " : "") + link;
+      // In the web view of an app (`app` of page_index.page) the page opens nothing: it asks the app, which asks the
+      // person (docs/exact.md, Pages). A browser shows the link in the bar.
+      if (document.documentElement.hasAttribute("data-app")) {
+        parent.postMessage(JSON.stringify({ type: "link", url: link }), "*");
+        return;
+      }
+      open.href = link;
+      open.textContent = "Open " + link;
       bar.hidden = false;
     }
   });
@@ -167,8 +170,8 @@ def _body(markdown: str) -> str:
 
 def page(fields: dict, content: str, photo=None, app: bool = False) -> str:
     """The text of index.html for a page: its fields (title, format, updated_at) and its content. `photo(id)` gives the
-    bytes of a `coconut-file://` photo or None. `app` is the file for the web view of an app, whose link bar shows the
-    address as text."""
+    bytes of a `coconut-file://` photo or None. `app` is the file for the web view of an app, where a tapped link asks
+    the app with a message `{"type": "link", "url": …}` in place of the link bar."""
     markdown = fields['format'] == 'markdown'
     content = _photos(content, photo)
     lower = content.lower()
