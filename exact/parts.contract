@@ -277,6 +277,20 @@ component AboutLine
       button press=drop appearance="none" aria-label="Send without it" width=44 height=44 margin="-8px 0px" display="flex" align-items="center" justify-content="center" flex-shrink=0 testId=`${test}-drop`
         image "symbol:close" width=10 height=10 color="-exact-secondary-label"
 
+// One row of the pairing screen, as a row of the Fitness welcome screen: a 34-point symbol in the label colour, then
+// a bold title and what goes under it.
+component PairRow
+  props
+    symbol: string
+    title: string
+  slot
+  view
+    row gap=18 align-items="flex-start"
+      image symbol width=34 height=34 color="-exact-label" flex-shrink=0 margin-top=2 aria-hidden=true
+      column gap=2 flex=1 min-width=0
+        text title font="-exact-headline"
+        children
+
 // A hand-off of the main agent (Coconut.dc.html): a link row with a thin line around it to the conversation that took
 // the work, its title and the agent that works in it.
 component HandoffRow
