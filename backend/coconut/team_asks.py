@@ -110,8 +110,8 @@ class TeamAsks:
         self._event('decision.updated', self._public(decision), decision['bot_id'], decision['task_id'])
 
     def answer_team_ask(self, decision_id: str, data: dict, device: str, key: str) -> dict:
-        """POST /v1/decisions/<id>/answer of a team card: "Chose: <option>" with `answer`, or the typed reply, as a reply
-        to the question. It writes to the relay, so it runs outside the service transaction."""
+        """POST /v1/decisions/<id>/answer of a team card: "Chose: <option>" with `answer`, or the typed reply, as a
+        reply to the question. It writes to the relay, so it runs outside the service transaction."""
         with ANSWERING:
             from .decision_inbox import closed_reason
             from .service import decision_correction
@@ -132,13 +132,13 @@ class TeamAsks:
             if sent:
                 # The reply that reached the relay decides, not the body of the retry.
                 payload = json.loads(sent['payload'])
-                data = dict(option_id=next((item['id'] for item in decision['options']
-                                            if item['label'] == payload.get('answer')), None),
-                            choice='reply', correction=payload.get('text'))
-            option = next((item for item in decision['options'] if item['id'] == data.get('option_id')), None)
-            if option is None and not (data.get('choice') == 'reply' and decision_correction(data).strip()):
-                raise ServiceError(400, 'Choose one of the options, or reply.')
-            text = CHOSE.format(label=option['label']) if option else decision_correction(data)
+                text, label = payload.get('text') or '', payload.get('answer')
+            else:
+                option = next((item for item in decision['options'] if item['id'] == data.get('option_id')), None)
+                if option is None and not (data.get('choice') == 'reply' and decision_correction(data).strip()):
+                    raise ServiceError(400, 'Choose one of the options, or reply.')
+                text = CHOSE.format(label=option['label']) if option else decision_correction(data)
+                label = option and option['label']
 
             def still_open():
                 # Under the room lock of the write: a reply that the sync took in the meantime closed the card.
@@ -146,8 +146,8 @@ class TeamAsks:
                     raise ServiceError(409, closed_reason(self._get('decisions', decision_id),
                                                           'This decision is no longer pending.'))
             try:
-                self.team_send(ask['room'], {'text': text, 'reply_to': ask['entry'], 'chat': ask['chat']},
-                               repeat=repeat, answer=option['label'] if option else None, check=still_open)
+                posted = self.team_send(ask['room'], {'text': text, 'reply_to': ask['entry'], 'chat': ask['chat']},
+                                        repeat=repeat, answer=label, check=still_open)['message']['text']
             except ServiceError:
                 with self.transaction():
                     decision = self._get('decisions', decision_id)
@@ -157,6 +157,8 @@ class TeamAsks:
                             or self.team_store.message(ask['room'], ask['entry']) is None):
                         self._team_ask_close(decision, GONE)
                 raise
+            # The receipt follows the reply in the chat: team_send returns the earlier write of a repeat.
+            option = next((item for item in decision['options'] if CHOSE.format(label=item['label']) == posted), None)
             with self.transaction():
                 decision = self._get('decisions', decision_id)
                 decision.update(status='approved' if option else 'replied', resolution=None, decided_at=now(),
@@ -166,7 +168,7 @@ class TeamAsks:
                                 outcome='Your answer is in the team chat.')
                 decision['_answers'].append(dict(choice='approve' if option else 'reply',
                                                   option_id=option and option['id'],
-                                                  correction=None if option else text, decided_by=device))
+                                                  correction=None if option else posted, decided_by=device))
                 self._put('decisions', decision)
                 self._event('decision.updated', self._public(decision), decision['bot_id'], decision['task_id'])
             return self._public(decision)
