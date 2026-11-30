@@ -200,6 +200,7 @@ component Coconut
   resource layout = loadArrangement(mode == "live", round, arrangementJson) when mode != "pair" as shape Layout else empty()
   mutation arrangedNow as shape Arranged queue then afterArrange
   mutation pageChanged as shape Edited queue refreshes library, pages then afterPageChange
+  mutation reaction as shape Edited queue refreshes chat
   mutation pageText as shape PageWords then sharePageText
   mutation told as shape Made queue refreshes chat, home then afterTell
   resource tellResult = tellAnswer(tellTask, tellAgent, live.version) when tellTask != "" and mode != "pair" as shape Told else empty()
@@ -718,6 +719,12 @@ component Coconut
     send stopped = stopTurn(chat.id)
   // A message that a task holds for its next turn: Edit opens its words in a sheet, Delete takes it back (the long
   // press on its bubble).
+  // A reaction on a message (MessageReactions): the menu of its bubble adds or removes one, and a tap on one on the
+  // bubble removes it.
+  action react(id: string, emoji: string, on: bool)
+    send reaction = reactMessage(chat.id, id, emoji, on)
+  action copyMessage(text: string)
+    copyText(text)
   action editHeld(id: string, text: string)
     editingHeld = id
     heldDraft = text
@@ -810,6 +817,18 @@ component Coconut
           text "Open"
         button commandfor="open-link" command="close" testId="open-link-cancel"
           text "Cancel"
+      // The long-press menu of a message of an agent's chat: Thumbs up and Thumbs down on top, as the Swift app's
+      // HeldMessageView, then Copy.
+      for m in chat.messages.filter(x => x.react) key=m.id
+        column id=`message-menu-${m.id}` popover="auto" role="menu" aria-label="Message"
+          column role="group" aria-label="React"
+            button press=react(m.id, "👍", not m.reactions.includes("👍")) popovertarget=`message-menu-${m.id}` popovertargetaction="hide" testId=`react-up-${m.id}`
+              text (m.reactions.includes("👍") ? "👍  Remove Thumbs up" : "👍  Thumbs up")
+            button press=react(m.id, "👎", not m.reactions.includes("👎")) popovertarget=`message-menu-${m.id}` popovertargetaction="hide" testId=`react-down-${m.id}`
+              text (m.reactions.includes("👎") ? "👎  Remove Thumbs down" : "👎  Thumbs down")
+          button press=copyMessage(m.body) popovertarget=`message-menu-${m.id}` popovertargetaction="hide" testId=`copy-${m.id}`
+            image "symbol:copy"
+            text "Copy"
       // The menu of each page (LibraryDocumentView's "..." and the long press of a row in the Library).
       for p in library.pages key=p.id
         column id=`page-menu-${p.id}` popover="auto" role="menu" aria-label=p.title
@@ -1272,7 +1291,14 @@ component Coconut
                         if m.newLine
                           NewLine()
                         if m.kind == "text"
+                          // The reactions sit on the top corner of the bubble that faces the middle, as a tapback of
+                          // Messages: a small capsule with a line around it. A tap on one removes it.
                           Bubble(m=m)
+                            if m.reactions.length > 0
+                              row position="absolute" top=-14 left=(m.mine ? -10 : "auto") right=(m.mine ? "auto" : -10) gap=2 padding="2px 6px" border-radius=14 background-color="light-dark(#ffffff, #2c2c2e)" border-width=1 border-style="solid" border-color="-exact-separator" testId=`reactions-${m.id}`
+                                for r in m.reactions key=r
+                                  button press=react(m.id, r, false) appearance="none" aria-label=`Remove ${r == "👍" ? "Thumbs up" : "Thumbs down"}` min-width=24 min-height=24 display="flex" align-items="center" justify-content="center" testId=`reaction-${m.id}-${r == "👍" ? "up" : "down"}`
+                                    text r font="-exact-footnote"
                         else if m.kind == "photos"
                           // One photo stands on its side of the chat; more scroll sideways (PhotoTileRow).
                           column gap=2 align-items=(m.mine ? "flex-end" : "flex-start") testId=`entry-${m.id}`

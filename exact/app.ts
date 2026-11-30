@@ -157,6 +157,7 @@ interface CardData {
 interface Msg {
   id: string; kind: string; mine: boolean; author: string; at: number; title: string; body: string; detail: string; failed: boolean;
   sender: string; quote: string; quoteAuthor: string; photos: PhotoRef[]; card: CardData | null; from: string; reads: boolean;
+  reactions: string[];
 }
 // A turn that runs: `startedAt` is the start of its newest step (the Mac's `phase_started_at`), which the working line
 // and the row of the chat time.
@@ -217,7 +218,7 @@ const message = (id: string, kind: string, mine: boolean, at: number, body: stri
   const about = kind === 'text' && mine ? aboutOf(body) : null;
   return {
     id, kind, mine, author: '', at, title: '', body: about ? about.words : body, detail: about ? `About: ${about.title}` : '', failed: false,
-    sender: '', quote: '', quoteAuthor: '', photos: [], card: null, from: '', reads: false, ...extra,
+    sender: '', quote: '', quoteAuthor: '', photos: [], card: null, from: '', reads: false, reactions: [], ...extra,
   };
 };
 
@@ -709,7 +710,7 @@ interface LvMessage {
   id: string; bot_id: string; task_id: string | null; kind: string; role: string; text: string; created_at: string; decision_id: string | null;
   artifact_id: string | null; streaming?: boolean; sender_bot_id?: string | null; recipient_bot_ids?: string[] | null; thread_id?: string | null;
   reply_to?: LvReference | null; work_context?: { id: string; title: string } | null; reaction_event?: unknown; process_notice?: LvNotice | null;
-  document_id?: string | null;
+  document_id?: string | null; reactions?: string[] | null;
 }
 // A message that a task holds for its next turn (message_queue.py): absent when none waits.
 interface LvQueued { id: string; text: string; created_at: string; attachment_ids?: string[] | null; state: string; can_steer?: boolean }
@@ -917,7 +918,7 @@ const rowOfMessage = (m: LvMessage, at: number, artifacts: Map<string, LvArtifac
     quote = m.reply_to.text;
     quoteAuthor = m.reply_to.role === 'document' ? 'Library page' : m.reply_to.author;
   }
-  const base = { sender, quote, quoteAuthor, from: `${m.role} ${[m.sender_bot_id ?? m.bot_id, ...recipients].join(' ')}` };
+  const base = { sender, quote, quoteAuthor, from: `${m.role} ${[m.sender_bot_id ?? m.bot_id, ...recipients].join(' ')}`, reactions: m.reactions ?? [] };
   // An image that the person attached shows as the image, and so does a reply of an agent that is one image.
   const artifact = m.artifact_id ? artifacts.get(m.artifact_id) : undefined;
   if (mine && m.kind === 'artifact' && m.artifact_id && IMAGE_NAME.test(m.text)) {
@@ -1557,8 +1558,19 @@ const emptyChat: Chat = {
 };
 const rowDefaults: Message = {
   id: '', kind: 'text', mine: false, author: '', at: 0, title: '', body: '', detail: '', failed: false, startsDay: false, stamped: false, follows: false, newLine: false, sender: '',
-  quote: '', quoteAuthor: '', photos: [], card: [], receipt: '', held: false,
+  quote: '', quoteAuthor: '', photos: [], card: [], receipt: '', held: false, reactions: [], react: false,
 };
+
+const reactionsOf = (m: Msg): string[] => {
+  const mine = reacted.get(m.id);
+  if (mine && mine.join() === m.reactions.join()) reacted.delete(m.id);
+  return mine ?? m.reactions;
+};
+
+// The reactions of a message (MessageReactions): the person's own, as the Swift app offers them on a saved message of a
+// chat with an agent, Thumbs up and Thumbs down. A change shows at once and stays until the Mac's state has it.
+const REACTIONS = ['👍', '👎'];
+const reacted = new Map<string, string[]>();
 
 const failed = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
@@ -2617,6 +2629,29 @@ const sources: Sources = {
     }
   },
 
+  // A reaction on a message, or its removal (POST /v1/messages/<id>/reactions with `emoji` and `active`, as
+  // AppStore.react). A Thumbs up or down that the person adds goes to the agent as feedback, on the Mac's side.
+  reactMessage: async ([chatId, id, emoji, on]): Promise<{ ok: boolean; error: string }> => {
+    if (!REACTIONS.includes(emoji)) return { ok: false, error: '' };
+    const m = ensure().chats.get(chatId)?.messages.find((x) => x.id === id);
+    const before = m ? reactionsOf(m) : [];
+    const after = on ? [...before.filter((e) => e !== emoji), emoji] : before.filter((e) => e !== emoji);
+    reacted.set(id, after);
+    if (!useLive) {
+      if (m) m.reactions = after;
+      return { ok: true, error: '' };
+    }
+    try {
+      const answer = (await write('POST', `/v1/messages/${encodeURIComponent(id)}/reactions`, { emoji, active: on })) as { reactions?: string[] };
+      reacted.set(id, answer.reactions ?? after);
+      if (m) m.reactions = answer.reactions ?? after;
+      return { ok: true, error: '' };
+    } catch (error) {
+      reacted.delete(id);
+      return { ok: false, error: (error as Error).message || 'The reaction was not confirmed. Try again.' };
+    }
+  },
+
   loadChat: ([zero, id, live, _version, offset, opened, _media]): Chat => {
     useLive = live;
     launchAt = zero;
@@ -2656,7 +2691,8 @@ const sources: Sources = {
         lines.push({
           id: m.id, kind: m.kind, mine: m.mine, author: m.author, at: time, title: m.title, body: m.body, detail: m.detail, failed: m.failed,
           startsDay: day !== lastDay, stamped, follows, newLine: read && !m.mine, sender: m.sender, quote: m.quote, quoteAuthor: m.quoteAuthor, photos, card,
-          receipt: '', held: editable.has(m.id),
+          receipt: '', held: editable.has(m.id), reactions: reactionsOf(m),
+          react: agent && m.kind === 'text' && !m.failed && !editable.has(m.id) && !m.id.startsWith('out-'),
         });
         // The person's own rows never take the line, and the person's words read the chat: no later row takes it.
         if (!m.mine || m.reads) read = false;
