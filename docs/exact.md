@@ -781,21 +781,20 @@ a `push --watch` update.
   card's sources and its GitHub embeds, View revised proposal, the zoom, swipe and
   share of the photo viewer, and the hold of a message or a photo (copy, reply, reactions). Of the queue (`MessageQueue`):
   Up Arrow in an empty box, which edits the last queued message, the buttons that show on hover on the Mac, drag to
-  reorder, the notice when the Mac refuses a change, and a blank chat taken again by Send to a new agent. Also the nested Chats tab of
-  the Swift app (`ChatList.sections`, `ChatListSection`, `ChatSectionRow`): Pinned first with its chats, which holds
-  every chat that the person pinned with a swipe to the right on its row, Unread under it with every unread chat that
-  is not pinned (`ChatList.unreadSection`), then one row for each project, Coconut first, then Team chats, Other
-  agents, Personal at the bottom and Archived last. An unread chat shows only in Unread until the person reads it, as in
-  the Mac sidebar (`ChatList.tree`). Each row says what waits for the person and what works inside, with no number of
-  chats, and opens its active chats in place under it, set in as the branches of a tree (`ChatListRow`), with Load more
-  for the others (`ChatSectionMore`), or all its chats when none is active. Archived opens its
-  chats on a page of their own (`ChatSectionRoute`), so an archived chat shows only there. The Exact app still lists
+  reorder, the notice when the Mac refuses a change, and a blank chat taken again by Send to a new agent. Also the sections of the
+  Swift app's Chats tab (`ChatList.sections`, `ChatList.tree`, `ChatListSection`), in one level with a title over all
+  the chats of each (`ChatSectionHeader`) and no number of chats: Working first, with every chat that works or whose
+  card waits for the person, then Pinned, which holds every chat that the person pinned with a swipe to the right on
+  its row, Unread with every unread chat that is not pinned (`ChatList.unreadSection`), then a section for each
+  project, Coconut first, then Team chats, Other agents, Personal at the bottom and the row Archived last
+  (`ArchivedChatsRow`). A chat shows once: in Working while it works, else in Pinned, else in Unread until the person
+  reads it, as in the Mac sidebar, else in its section (`ChatList.tree`). Archived opens its chats on a page of their
+  own (`ChatSectionRoute`), so an archived chat shows only there. The Exact app still lists
   every chat in one list, the unread ones first, archived chats among the others, and its title Agents in place of
   Chats. The rows name a further chat of a project after the project and its own title (`Bot.listName`, from the Mac's
   `chat_of` and `chat_title`), which a section of a project names by its title alone; the Mac sends `project_key`
   (coconut, gumroad, personal) for the order of the sections. Also the buttons at the top right of the Swift app's
-  Chats: Mark all as read (`MarkAllReadButton`, a read bubble while a chat is unread), the filter (`ChatsFilterMenu`), whose Unreads shows only Pinned and Unread and whose Working lists only the
-  chats that work or wait for the person, and the grid of the agents that work (`ChatGridView`), which the Exact app
+  Chats: Mark all as read (`MarkAllReadButton`, a read bubble while a chat is unread), the filter (`ChatsFilterMenu`), whose Unreads shows only Working, Pinned and Unread, and the grid of the agents that work (`ChatGridView`), which the Exact app
   has no deck for. Also the coconut of rows and buttons
   (`CoconutLoader` `.row` and `.button`): the Exact app has none of the rows and buttons that wait with it in Swift yet
   (earlier messages, an invite). Nor the white coconut of Swift's viewer: the Exact viewer opens only a

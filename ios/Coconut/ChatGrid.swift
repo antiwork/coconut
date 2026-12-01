@@ -700,38 +700,31 @@ struct ChatGridButton: View {
 }
 
 /// The filter at the top right of Chats, one menu of what Chats shows, as the filter of the sidebar of Slack: All
-/// chats, Unreads or Working, one at a time. Working is the person's request of 2026-11-24 ("Ability to show working
-/// only from chats top right"): Chats lists only the chats that work or whose card waits for the person
-/// (AppStore.botWorks), in one list without the rows of the sections, and its title says Working. Unreads is the
-/// person's request of 2026-11-27 ("Starred and only show unread option. Mirror slack almost exactly"), the "Unreads
-/// only" of Slack along with everything the person pinned: Chats shows Pinned with all its chats and Unread, and
-/// no other row, and its title says Unreads. The icon fills while a filter is on. The phone keeps the choice, each
-/// filter in its key, and Working wins while both are on, because the Working link of a widget sets its key alone.
+/// chats or Unreads. Unreads is the person's request of 2026-11-27 ("Starred and only show unread option. Mirror slack
+/// almost exactly"), the "Unreads only" of Slack along with everything the person pinned: Chats shows Working, Pinned
+/// with all its chats and Unread, and no other section, and its title says Unreads. Working left the menu for a section
+/// at the top of Chats (the person, 2026-12-01: "Working can not be a filter remove that button from there and just
+/// make it a section at top"), and Unreads keeps it, because a pinned chat that works is there and not in Pinned.
+/// The icon fills while the filter is on. The phone keeps the choice.
 struct ChatsFilterMenu: View {
-    enum Choice: Hashable { case all, unreads, working }
-    static let workingKey = "chats-working-only"
+    enum Choice: Hashable { case all, unreads }
     static let unreadsKey = "chats-unreads-only"
-    @Binding var working: Bool
     @Binding var unreads: Bool
 
     var body: some View {
         let choice = Binding<Choice> {
-            working ? .working : unreads ? .unreads : .all
+            unreads ? .unreads : .all
         } set: { choice in
-            withAnimation(.snappy) {
-                working = choice == .working
-                unreads = choice == .unreads
-            }
+            withAnimation(.snappy) { unreads = choice == .unreads }
         }
         Menu {
             Picker("Show", selection: choice) {
                 Text("All chats").tag(Choice.all)
                 Text("Unreads").tag(Choice.unreads)
-                Text("Working").tag(Choice.working)
             }
         } label: {
-            Label("Filter chats", systemImage: choice.wrappedValue == .all
-                  ? "line.3.horizontal.decrease.circle" : "line.3.horizontal.decrease.circle.fill")
+            Label("Filter chats", systemImage: unreads ? "line.3.horizontal.decrease.circle.fill"
+                                                       : "line.3.horizontal.decrease.circle")
         }
         .accessibilityIdentifier("chats-filter")
     }

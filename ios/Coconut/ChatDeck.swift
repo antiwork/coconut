@@ -27,14 +27,13 @@ extension AppStore {
         return ChatDeck.cards(bots, latest: chatSummaries.newestActivity, working: working, keeping: keeping)
     }
 
-    /// A chat works while its row says so: a working line, or a card that waits for the person. The Working filter of
+    /// A chat works while its row says so: a working line, or a card that waits for the person. Working at the top of
     /// Chats and the grid of the working agents (ChatGridView) read it.
     func botWorks(_ bot: Bot) -> Bool { botPhase(bot) != nil || botNeedsYou(bot) }
 
     /// A row of a chat list works: an agent chat that works or whose card waits (botWorks), or a direct chat with a bot
-    /// of a team while the bot types in it. Every other chat is idle, also a chat with people. An open section of Chats
-    /// on the iPhone shows such a row before Load more (ChatSectionMore), and a folded section of the Mac sidebar keeps
-    /// it in sight.
+    /// of a team while the bot types in it. Every other chat is idle, also a chat with people. Chats on the iPhone lists
+    /// such a row in Working at its top (ChatList.tree), and a folded section of the Mac sidebar keeps it in sight.
     func chatWorks(_ item: ChatListItem, at date: Date) -> Bool {
         switch item {
         case .bot(let bot): botWorks(bot)

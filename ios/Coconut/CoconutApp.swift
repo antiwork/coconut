@@ -324,7 +324,7 @@ struct CoconutHome: View {
                     BotExchangeView(route: route).inlineNavigationTitle()
                 }
                 .navigationDestination(for: AgentListRoute.self) { _ in AgentsView() }
-                // The row Archived of Chats opens the archived chats on a page (ChatSectionRow).
+                // The row Archived of Chats opens the archived chats on a page (ArchivedChatsRow).
                 .navigationDestination(for: ChatSectionRoute.self) { route in
                     HomeLaunchView(part: .section(route)) { open($0, on: path) }.inlineNavigationTitle()
                 }
@@ -450,8 +450,8 @@ struct CoconutHome: View {
     }
 
     /// Opens the place of a widget, of the Live Activity, of the New agent control or of a shortcut, as a tap on its row
-    /// in the app would: a chat on the stack of Chats, at its card while the card waits; every working chat (the Working
-    /// filter of Chats); the message box of Chats with the keyboard up; or a tab.
+    /// in the app would: a chat on the stack of Chats, at its card while the card waits; every working chat (Working at
+    /// the top of Chats); the message box of Chats with the keyboard up; or a tab.
     private func openHomeScreenLink(_ link: HomeScreenLink) {
         notificationDecisionId = nil
         switch link {
@@ -461,8 +461,9 @@ struct CoconutHome: View {
         case .team(let room, let member, let chat, let bot):
             showTeamChat(TeamChatKey(room: room, member: member, chat: chat, bot: bot))
         case .working:
-            UserDefaults.standard.set(true, forKey: ChatsFilterMenu.workingKey)
+            // Working is the first section of Chats, so the list goes back to its top (NewChatReveal).
             show(.chats)
+            NotificationCenter.default.post(name: .showWorkingChats, object: nil)
         case .newAgent:
             // The box of Chats takes the request and its keyboard comes up (NewChatBar); its project stays.
             show(.chats)
@@ -588,19 +589,12 @@ extension CoconutHome {
         case "coconut": open(.chats, [ConversationRoute(botId: store.bots.coconutChat?.id ?? agent)])
         // The page of the archived chats, which the last row of Chats opens.
         case "archived": open(.chats, [ChatSectionRoute.archived])
-        // Chats with its filter on Unreads, as the menu at its top right leaves it: Pinned and Unread alone. The phone
-        // keeps the filter, so the next launch shows Unreads too until the menu or `--open all-chats` takes it off.
+        // Chats with its filter on Unreads, as the menu at its top right leaves it: Working, Pinned and Unread alone.
+        // The phone keeps the filter, so the next launch shows Unreads too until the menu or `--open all-chats` takes
+        // it off.
         case "unreads", "all-chats":
             UserDefaults.standard.set(place == "unreads", forKey: ChatsFilterMenu.unreadsKey)
-            UserDefaults.standard.set(false, forKey: ChatsFilterMenu.workingKey)
             open(.chats)
-        // Chats with the first project, Coconut, open in place, as a tap on its row leaves it.
-        case "chat-section":
-            let sections = ChatList.sections(bots: store.bots, latest: store.chatSummaries.newestActivity,
-                                             rooms: store.shownTeamRooms)
-            let project = sections.first { if case .project = $0.kind { true } else { false } }
-            UserDefaults.standard.set(project?.id ?? "", forKey: ChatSectionRow.key)
-            open(.chats, [])
         case "team-chat": open(.chats, [TeamChatRoute(chat: TeamChatKey(room: room))])
         case "agent": open(.chats, [AgentRoute(botId: agent)])
         case "agent-routines": open(.chats, [AgentRoute(botId: agent), BotSettingsRoute(botId: agent)])

@@ -134,7 +134,7 @@ enum HomeScreenLink: Codable, Hashable, Sendable {
     case chat(String, card: String?)
     /// A chat of a team: the Team chat, a named chat or a direct chat (TeamChatKey).
     case team(room: String, member: String?, chat: String?, bot: String?)
-    /// Chats with its Working filter on: every chat that works.
+    /// Chats at Working, its first section: every chat that works.
     case working
     /// The message box of Chats, with the keyboard up.
     case newAgent

@@ -1677,9 +1677,9 @@ enum ChatList {
     /// The Chats list of the iPhone in the sections of Slack (ChatListSection; the person, 2026-11-25: "Sections by
     /// project and personal agents at bottom"): a section for each project, Coconut first and then Gumroad, then the
     /// chats with people, the agents of an earlier release with the chats whose project is gone, then Personal at the
-    /// bottom, then Archived. Chats shows them as a tree (the person: "Everything should be nested", then "Nested don't
-    /// look nested"): Pinned shows its chats, every other section is one row that opens its chats in place under it,
-    /// and Archived opens a page (ChatSectionRow). The chats that the person pinned, an agent chat (a project or one
+    /// bottom, then Archived. Chats shows them in one level (tree; the person, 2026-12-01: "let's remove the folders it
+    /// adds too much hiding"): the title of each section over all its chats, under Working, and Archived as one row
+    /// that opens a page (ArchivedChatsRow). The chats that the person pinned, an agent chat (a project or one
     /// of its further chats) and a pinned chat of a team, come first in Pinned, as in the sidebar of Slack, and they
     /// show nowhere else. A project's own chat comes first in its section, as a channel of Slack, and its further chats
     /// follow newest activity first. The chats with people come newest activity first. Above that order a chat with an
@@ -1786,30 +1786,45 @@ enum ChatList {
             .map(\.element)
     }
 
-    /// Unread at the top of Chats on the iPhone, under Pinned (the person, 2026-11-25: "Put unread chats at top"): the
-    /// chats with an unread message of every section of `sections` but Pinned and Archived, newest activity first. A
-    /// pinned chat stays in Pinned, as in Slack. Chats takes an unread chat out of its own section (tree). Nil while
-    /// every chat is read.
+    /// Unread at the top of Chats on the iPhone, under Working and Pinned (the person, 2026-11-25: "Put unread chats
+    /// at top"): the chats with an unread message of every section of `sections` but Pinned and Archived, newest
+    /// activity first. A pinned chat stays in Pinned, as in Slack. Chats takes an unread chat out of its own section
+    /// (tree). Nil while every chat is read.
     static func unreadSection(_ sections: [ChatListSection], latest: [String: Date]) -> ChatListSection? {
         let listed = sections.filter { $0.kind != .pinned && $0.kind != .archived }
         let items = unread(listed.flatMap(\.items), latest: latest)
         return items.isEmpty ? nil : ChatListSection(kind: .unread, title: "Unread", items: items)
     }
 
-    /// The rows of Chats on the iPhone, as the Mac sidebar has them (ChatSections.make): Pinned, then Unread
-    /// (unreadSection), then the other sections without the chats of Unread. So each chat shows once, and the row of a
-    /// section counts only the chats under it. Reading a chat takes it back to its section, and a section whose chats
-    /// are all in Unread does not show until then.
-    static func tree(_ sections: [ChatListSection], latest: [String: Date]) -> [ChatListSection] {
-        guard let unread = unreadSection(sections, latest: latest) else { return sections }
-        let moved = Set(unread.items.map(\.id))
-        var tree = sections.compactMap { section -> ChatListSection? in
-            guard section.kind != .pinned && section.kind != .archived else { return section }
+    /// The sections of Chats on the iPhone, one level (HomeLaunchView.chatList). Working comes first (the person,
+    /// 2026-12-01: "Working can not be a filter remove that button from there and just make it a section at top"):
+    /// every chat of `sections` but the archived ones that `works` (AppStore.chatWorks), in the order of the sections.
+    /// Then Pinned, then Unread (unreadSection), as the Mac sidebar has them (ChatSections.make), then the other
+    /// sections and Archived. Each chat shows once: a chat leaves Pinned, Unread or its section while it works, and
+    /// its section while it is unread, and it comes back when it stops or the person reads it. A section whose chats
+    /// all left does not show until then.
+    static func tree(_ sections: [ChatListSection], latest: [String: Date],
+                     works: (ChatListItem) -> Bool) -> [ChatListSection] {
+        let working = sections.filter { $0.kind != .archived }.flatMap(\.items).filter(works)
+        var tree = without(Set(working.map(\.id)), in: sections) { $0 == .archived }
+        if let unread = unreadSection(tree, latest: latest) {
+            tree = without(Set(unread.items.map(\.id)), in: tree) { $0 == .pinned || $0 == .archived }
+            tree.insert(unread, at: tree.first?.kind == .pinned ? 1 : 0)
+        }
+        if !working.isEmpty { tree.insert(ChatListSection(kind: .working, title: "Working", items: working), at: 0) }
+        return tree
+    }
+
+    /// `sections` without the chats whose IDs are in `moved`, but for the sections whose kind `keeps`. A section that
+    /// has no chat left does not show.
+    private static func without(_ moved: Set<String>, in sections: [ChatListSection],
+                                keeps: (ChatListSection.Kind) -> Bool) -> [ChatListSection] {
+        guard !moved.isEmpty else { return sections }
+        return sections.compactMap { section in
+            guard !keeps(section.kind) else { return section }
             let items = section.items.filter { !moved.contains($0.id) }
             return items.isEmpty ? nil : ChatListSection(kind: section.kind, title: section.title, items: items)
         }
-        tree.insert(unread, at: tree.first?.kind == .pinned ? 1 : 0)
-        return tree
     }
 
     /// The chats of a section with an unread message first, then the others, each in the order of the section: the
@@ -1836,7 +1851,7 @@ struct ChatSections: Equatable {
     /// unread chats and the Coconut chat. A section without rows does not show.
     var groups: [ChatListSection] = []
     /// The archived chats and agents, newest activity first: the chats of Archived on the iPhone, so the title here and
-    /// the row Archived of Chats count the same chats (ChatSectionRow).
+    /// the row Archived of Chats count the same chats (ArchivedChatsRow).
     var archived: [Bot] = []
 
     /// A pinned chat stays in "Pinned", also with an unread message, as in Slack. `bots` are all the bots of the
