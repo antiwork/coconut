@@ -724,8 +724,13 @@ interface LvOption { id: string; label: string; explanation: string; answer: str
 interface LvBot {
   id: string; name: string; avatar: string; archived: boolean; pinned: boolean; project?: boolean; profile: string; status: string;
   unread_count: number; chat_of?: string | null; chat_title?: string | null; last_read_message_id?: string | null; notifications?: boolean;
-  coconut?: boolean;
+  coconut?: boolean; project_key?: string | null; chats?: boolean;
 }
+// An agent is every live bot of this Mac that is no chat (no `chat_of`, not archived), each Hermes profile's own and the
+// Hermes home's. The flagged bot is named Coconut, and the home's project Personal (the Mac may name it "New chat").
+const agentName = (b: LvBot): string => (b.coconut === true ? 'Coconut' : b.project_key === 'personal' ? 'Personal' : b.name);
+// The agents that take a new chat (POST /v1/bots/<id>/chats). A Mac without `chats` takes new chats only in a project.
+const newChats = new Set<string>();
 interface LvReference { message_id: string; text: string; author: string; role: string; document_id?: string | null }
 interface LvNotice { ok: boolean; command?: string | null; label?: string | null; place?: string | null; duration?: string | null; exit_code?: number | null; output?: string | null }
 interface LvMessage {
@@ -1081,8 +1086,10 @@ const fromSnapshot = (snap: Snapshot): State => {
   // An archived chat shows too: Idle has it among the others, as ChatList.all of the Swift app has it since the person
   // merged Idle and Archived. A message of the person brings it back on the Mac.
   const bots = snap.bots;
-  // A project is a bot with `project`; its chats are the bots of its Hermes profile. The Mac never archives a project.
+  // A chat belongs to the agent that `chat_of` names; a chat of an older Mac without it, to the project of its profile.
+  const agentById = new Map(bots.filter((b) => !b.chat_of).map((b) => [b.id, b]));
   const projectOf = new Map(bots.filter((b) => b.project === true && !b.archived).map((b) => [b.profile, b]));
+  newChats.clear();
   const artifacts = new Map(snap.artifacts.map((a) => [a.id, a]));
   decisions.clear();
   for (const d of snap.decisions) decisions.set(d.id, d);
@@ -1131,9 +1138,11 @@ const fromSnapshot = (snap: Snapshot): State => {
     if (!holding.has(id) && status !== '' && status !== 'cancelled' && status !== 'failed') taken.add(id);
   }
   for (const bot of bots) {
-    const project = projectOf.get(bot.profile) ?? bot;
-    const letter = letterOf(bot.avatar || project.avatar, project.name);
-    if (bot.project === true && !bot.archived) projects.push({ id: bot.id, name: bot.name, letter, face: toneOf(bot.id, mainId) });
+    const project = !bot.chat_of ? bot : agentById.get(bot.chat_of) ?? projectOf.get(bot.profile) ?? bot;
+    const agent = agentName(project);
+    const letter = letterOf(bot.avatar || project.avatar, agent);
+    if (!bot.chat_of && !bot.archived) projects.push({ id: bot.id, name: agent, letter, face: toneOf(bot.id, mainId) });
+    if (!bot.chat_of && !bot.archived && (bot.chats === true || (bot.chats === undefined && bot.project === true))) newChats.add(bot.id);
     // The messages that wait for the next turn stay in the chat as bubbles (Delivered), and the ones that the person
     // deleted go at once.
     const queue = heldOf(queues, bot.id);
@@ -1145,13 +1154,12 @@ const fromSnapshot = (snap: Snapshot): State => {
     if (sends.length > 0) outgoing.set(bot.id, sends);
     else outgoing.delete(bot.id);
     for (const send of sends) for (const row of send.rows) messages.push({ ...row, at: row.at - server });
-    // A chat that nobody wrote in shows nowhere (AgentChats.isBlank), but a project and a starred chat always show.
-    if (messages.length === 0 && queue.length === 0 && bot.unread_count === 0 && bot.status === 'idle' && !bot.pinned && bot.project !== true) continue;
-    // A further chat of a project has a title of its own, which the list names after the project (Bot.listName).
-    // The flagged bot is named Coconut, whatever name the Mac reports for it.
-    const label = bot.coconut === true ? 'Coconut' : bot.chat_of ? said(bot.chat_title) || UNTITLED : bot.name;
+    // A chat that nobody wrote in shows nowhere (AgentChats.isBlank), but an agent's own and a starred chat always show.
+    if (messages.length === 0 && queue.length === 0 && bot.unread_count === 0 && bot.status === 'idle' && !bot.pinned && (!!bot.chat_of || bot.archived)) continue;
+    // A further chat of an agent has a title of its own, which the list names after the agent (Bot.listName).
+    const label = bot.chat_of ? said(bot.chat_title) || UNTITLED : agentName(bot);
     chats.set(bot.id, {
-      id: bot.id, kind: 'agent', project: project.id, projectName: project.name, title: bot.chat_of ? `${bot.name} · ${label}` : label, label,
+      id: bot.id, kind: 'agent', project: project.id, projectName: agent, title: bot.chat_of ? `${agent} · ${label}` : label, label,
       letter, face: toneOf(project.id, mainId), circle: false, messages, run: null, unread: bot.unread_count, readMark: bot.last_read_message_id ?? '',
       health: '', archived: bot.archived, muted: bot.notifications === false, queue, coconut: bot.coconut === true,
     });
@@ -1405,7 +1413,7 @@ const write = async (method: string, path: string, body: unknown): Promise<unkno
   const t = tunnel as Tunnel;
   const bytes = body instanceof Uint8Array ? body : utf8(JSON.stringify(body ?? {}));
   const reply = await t.request(method, path, headers(method), bytes);
-  if (reply.status < 200 || reply.status >= 300) throw new Error(failureOf(reply));
+  if (reply.status < 200 || reply.status >= 300) throw Object.assign(new Error(failureOf(reply)), { status: reply.status });
   return reply.body.length > 0 ? JSON.parse(text(reply.body)) : {};
 };
 
@@ -2825,7 +2833,8 @@ const sources: Sources = {
     // The agents of the person, the main agent first: the pencil of Chats starts a conversation with one of them.
     // The person can choose another main agent on this phone (You); else it is the one that the Mac marks.
     const mainId = s.projects.some((p) => p.id === chosenMain) ? chosenMain : s.mainId;
-    const agents = ordered(s).sort((a, b) => Number(b.id === mainId) - Number(a.id === mainId));
+    const coconut = (p: Project): number => Number(s.chats.get(p.id)?.coconut === true);
+    const agents = ordered(s).sort((a, b) => coconut(b) - coconut(a) || Number(b.id === mainId) - Number(a.id === mainId));
     // The people of the team, each with the conversation that the person has with them.
     // The pencil's menu takes the team agents first, then the people (each one's conversation, also before its first
     // message).
@@ -3242,16 +3251,30 @@ const sources: Sources = {
   },
 
   // A message of Home starts a chat with the project, titled by its words, and its agent starts a turn.
-  startChat: async ([projectId, words, at]) => {
+  startChat: async ([projectId, words, at], store, storage, native) => {
     const s = ensure();
     const project = s.projects.find((p) => p.id === projectId) ?? s.projects[0];
     if (!project) return { id: '' };
     s.counter += 1;
     let id = `chat-${s.counter}`;
     if (useLive) {
+      let made: { id?: string } = {};
       try {
-        const made = (await write('POST', `/v1/bots/${project.id}/chats`, { todo: false })) as { id?: string };
-        if (!made.id) return { id: '' };
+        // A Mac that takes no new chat of this agent (an older service, for an agent that is no project) answers 4xx.
+        made = newChats.has(project.id) ? (await write('POST', `/v1/bots/${project.id}/chats`, { todo: false })) as { id?: string } : {};
+      } catch (error) {
+        const status = (error as { status?: number }).status ?? 0;
+        if (status < 400 || status >= 500) {
+          lastError = failed(error);
+          return { id: '' };
+        }
+      }
+      if (!made.id) {
+        // Then the words go to the agent's own conversation, with no error shown.
+        if ((await sources.queueMessage([project.id, words, [], [], at], store, storage, native)).id === '') return { id: '' };
+        return (await sources.sendMessage([project.id], store, storage, native)).ok ? { id: project.id } : { id: '' };
+      }
+      try {
         id = made.id;
         await write('POST', `/v1/bots/${id}/messages`, { text: words, mode: 'auto', attachment_ids: [], recipient_bot_ids: [] });
       } catch (error) {
