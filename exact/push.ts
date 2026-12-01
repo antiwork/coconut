@@ -115,3 +115,18 @@ export const relayRoute = async (deps: RelayDeps, deviceId: string, token: strin
     return { route_id, send_token, public_key: kept.publicKey };
   }
 };
+
+// A build that the relay refuses (one of another team, as a build installed by cable with a personal team: App Attest
+// names that team and bundle id) or a phone without App Attest gets no route. The Mac then sends to Apple itself when it
+// has its own APNs key (scripts/push.py). After one refusal, this run of the app does not ask the relay again.
+let refused = false;
+export const relayOrDirect = async (deps: RelayDeps, deviceId: string, token: string, environment: 'development' | 'production',
+  config: PushConfig): Promise<RelayRoute | undefined> => {
+  if (refused) return undefined;
+  try {
+    return await relayRoute(deps, deviceId, token, environment, config);
+  } catch {
+    refused = true;
+    return undefined;
+  }
+};

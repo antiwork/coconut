@@ -19,7 +19,7 @@
 import type { Answer, Database, NativeModule, Result, Sources, Storage, StreamEvent, StreamSocket, Store } from './app.contract.d.ts';
 import { attest, resetAttestation } from '@exact/attestation';
 import { noPause, random, type Pause } from './crypto.ts';
-import { registerPush, relayRoute, type PushConfig, type PushSubscription } from './push.ts';
+import { registerPush, relayOrDirect, type PushConfig, type PushSubscription } from './push.ts';
 import {
   MAX_PAYLOAD, clientToken, connect, fromBase64Url, newBox, newKeys, openBox, pairingPsk, relayTicket, text, toBase64Url, utf8,
   type Box, type Keys, type Link, type Reply, type Setup, type Tunnel,
@@ -2788,17 +2788,18 @@ const sources: Sources = {
     return { paired: saved !== null, macName: saved?.macName ?? '' };
   },
 
-  // The APNs token of @exact/push to the Mac, with a route of the relay when the Mac has the relay
-  // (PushRegistration.sync of the Swift app). It runs again when the token changes and when the connection opens; a
-  // token the Mac has already got from this run of the app is not sent again. The environment is App Attest's, which
-  // comes from the same provisioning profile as aps-environment.
+  // The APNs token of @exact/push to the Mac, with a route of the relay when the Mac has the relay and the relay takes
+  // this build (PushRegistration.sync of the Swift app), else with no route (relayOrDirect). It runs again when the
+  // token changes and when the connection opens; a token the Mac has already got from this run of the app is not sent
+  // again. The environment is App Attest's, which comes from the same provisioning profile as aps-environment: a
+  // development profile (a build installed by cable) gives development.
   registerPhonePush: async ([subscription, status, open], store) => {
     const token = (subscription as PushSubscription | null)?.apple?.deviceToken ?? '';
     const saved = loadPairing(store);
     if (!token || !open || !saved) return { ok: false };
     const environment = (status as { apple?: { environment?: string } | null })?.apple?.environment === 'development' ? 'development' : 'production';
     const config = (await write('GET', '/v1/push/config', new Uint8Array())) as PushConfig;
-    const route = await relayRoute({
+    const route = await relayOrDirect({
       relay: RELAY, appId: 'com.gumroad.coconut.exact', fetch, attest, resetAttestation, keys: () => newKeys(), random,
       get: () => store.get(PUSH), set: (value) => store.set(PUSH, value),
     }, saved.deviceId, token, environment, config);
