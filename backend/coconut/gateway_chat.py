@@ -118,6 +118,11 @@ def gateway_turn_text(request) -> str | None:
         # The results of the task's background processes, and a message of the person that came with them, as the
         # worker gives them.
         text = background_results_prompt(task, text)
+    if task.get('_stopped_processes'):
+        # The background processes of the chat that a shutdown of the Hermes gateway stopped, and a message of the person
+        # that came with them (stopped_processes.py).
+        from .stopped_processes import turn_input
+        text = turn_input(task, text)
     if task.get('_source_audit_prompt') and not task.get('_background_completion'):
         # The worker's text of an audit of a work source, and a message of the person that came with it.
         text = (task['_source_audit_prompt'] + ('\nNew message from the person:\n' + text if text.strip() else '')
@@ -165,6 +170,10 @@ def gateway_turn_own(request) -> str:
         # them from the session.
         from .native_conversation import background_results_prompt
         return background_results_prompt(task, text)
+    if task.get('_stopped_processes'):
+        # So are the background processes that a shutdown of the Hermes gateway stopped (stopped_processes.py).
+        from .stopped_processes import turn_input
+        return turn_input(task, text, own=True)
     return (text if text.strip() else (request.get('mail') or {}).get('text') or task.get('_routine_text')
             or task['title'])
 

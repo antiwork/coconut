@@ -83,6 +83,8 @@ class BackgroundProcesses:
                     if not self.restart_pending:
                         self._drain_task_completions()
                         self._expire_work_descriptions()
+                        # The background processes that a shutdown of the Hermes gateway stopped (stopped_processes.py).
+                        self.report_stopped_processes()
             except Exception:
                 logging.getLogger(__name__).exception('Could not deliver the result of a wait.')
             self.stopping.wait(1)
