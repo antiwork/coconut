@@ -670,7 +670,7 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, NativeKanban, Stat
         for entry in entries:
             self.push.record_notice(room_id, entry)
 
-    def _message(self, bot_id: str, text: str, *, task_id: str | None = None, role: str = 'assistant', kind: str = 'text', decision_id: str | None = None, artifact_id: str | None = None, document_id: str | None = None, streaming: bool = False, sender_bot_id: str | None = None, recipient_bot_ids: list[str] | None = None, human_authored: bool = False, direct_reply_message_id: str | None = None, interim: bool = False, merged_into: dict | None = None) -> dict:
+    def _message(self, bot_id: str, text: str, *, task_id: str | None = None, role: str = 'assistant', kind: str = 'text', decision_id: str | None = None, artifact_id: str | None = None, document_id: str | None = None, streaming: bool = False, sender_bot_id: str | None = None, recipient_bot_ids: list[str] | None = None, human_authored: bool = False, direct_reply_message_id: str | None = None, interim: bool = False, merged_into: dict | None = None, delivery: str | None = None) -> dict:
         task = self._get('tasks', task_id) if task_id else None
         thread_id = task['thread_id'] if task else None
         display_bot_id = (task['bot_id'] if task.get('source_bot_id') else task['conversation_bot_id']) if task else bot_id
@@ -683,6 +683,9 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, NativeKanban, Stat
         message = dict(id=uid(), bot_id=display_bot_id, task_id=task_id, thread_id=thread_id, sender_bot_id=sender_bot_id, recipient_bot_ids=recipients, role=role, kind=kind, text=text, decision_id=decision_id, artifact_id=artifact_id, created_at=now(), streaming=streaming)
         if document_id:
             message['document_id'] = document_id
+        if delivery:
+            # A message that waits for a turn of a working task (_accept_input).
+            message['delivery'] = delivery
         if interim:
             message['_interim'] = True
         if merged_into:
@@ -2597,6 +2600,7 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, NativeKanban, Stat
                 task.setdefault('_turn_message_ids', []).append(message['id'])
                 taken.append(message)
             if taken:
+                self._accept_input([message['id'] for message in taken])
                 self._record_direct_reply(task)
                 self._put('tasks', task)
                 self._event('task.updated', self._public(task), task.get('conversation_bot_id', task['bot_id']), task['id'])
@@ -2646,8 +2650,21 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, NativeKanban, Stat
             except (OSError, RuntimeError):
                 logging.getLogger(__name__).exception('Live input delivery failed; input remains queued.')
 
+    def _accept_input(self, message_ids) -> None:
+        """A turn took these messages: mid-turn at a safe point (gateway_steering, `steering_consumed`) or as the input
+        of its start. A message that waited (`delivery` pending) becomes accepted, so an app shows Read only for a message
+        that the agent has. The caller holds the transaction."""
+        for identity in message_ids:
+            row = self.db.execute("SELECT data FROM messages WHERE id=? AND json_extract(data,'$.delivery')='pending'",
+                                  (identity,)).fetchone()
+            if row:
+                message = dict(json.loads(row[0]), delivery='accepted')
+                self._put('messages', message)
+                self._event('message.updated', self._public(message), message['bot_id'], message.get('task_id'))
+
     def _steer_task(self, task, text, attachments, conversation_bot_id, human_authored=True):
-        message = self._message(task['bot_id'], text, task_id=task['id'], role='user', human_authored=human_authored)
+        message = self._message(task['bot_id'], text, task_id=task['id'], role='user', human_authored=human_authored,
+                                delivery='pending')
         task.setdefault('_preference_source_ids', [])
         if message.get('_human_device_id'):
             task['_preference_source_ids'].append(message['id'])
@@ -2758,10 +2775,12 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, NativeKanban, Stat
             if was_waiting:
                 self._advance_input(task)
                 task['status'] = 'queued'
-            message = self._message(bot['id'], text, task_id=task['id'], role='user', human_authored=True)
+            waits = was_waiting or task.get('_steering') or '_turn_message_ids' in task
+            message = self._message(bot['id'], text, task_id=task['id'], role='user', human_authored=True,
+                                    delivery='pending' if waits else None)
             # A human message replaces a queued blocked-work check. It is not a service check.
             self._end_block_context(task)
-            if was_waiting or task.get('_steering') or '_turn_message_ids' in task:
+            if waits:
                 task.setdefault('_steering', []).append(text)
             task.setdefault('_preference_source_ids', [])
             if message.get('_human_device_id'):
@@ -3742,6 +3761,7 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, NativeKanban, Stat
                             messages = messages[boundary + 1:]
                         task.update(_turn_message_ids=[m['id'] for m in messages], _turn_started_at=now(),
                                     _steering=[], _live_messages={}, _turn_preference_source_ids=list(task.get('_preference_source_ids', [])))
+                        self._accept_input(task['_turn_message_ids'])
                     # Text after the card of an earlier turn never shows with a later card.
                     task.pop('_after_card', None)
                     task.pop('_after_card_sealed', None)
@@ -4169,6 +4189,7 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, NativeKanban, Stat
                     if text in task.get('_steering', []):
                         task['_steering'].remove(text)
                     task.setdefault('_turn_message_ids', []).append(identity)
+                    self._accept_input([identity])
                 self._record_direct_reply(task)
                 self._put('tasks', task)
             elif kind in ('completed', 'failed'):
