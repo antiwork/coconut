@@ -58,6 +58,30 @@ test "Support shows the median resolution time with its 90th percentile"
   expect tree has "tile-resolution"
   expect tree has "tile-closed"
 
+test "the tiles of Support open the conversations and the times to resolution"
+  size 390x844
+  tap "pair-demo"
+  clock data
+  clock settle
+  tap "tab-support"
+  clock settle
+  tap "tile-open"
+  clock settle
+  expect tree has "detail-conversations"
+  expect tree has "chart-volume"
+  expect tree has "conversation-c1"
+  type "detail-search" "refund"
+  expect tree has "conversation-c2"
+  expect tree missing "conversation-c1"
+  back
+  clock settle
+  tap "tile-closed"
+  clock settle
+  expect tree has "detail-resolution"
+  expect tree has "chart-resolution"
+  expect tree has "tile-p90"
+  expect tree has "closer-closer-0"
+
 test "Chat keeps its search field under the title"
   tap "pair-demo"
   clock data

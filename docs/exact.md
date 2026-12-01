@@ -868,9 +868,18 @@ Done in the first port of the four tabs (issue #628, part of it):
 - Chat has the search field under its title; its results replace the list, and its list has one level of sections: Working, Pinned, Unread and Chats (no section for each project yet). The Library opens from a "Library" row of
   You and from the menu of an agent's chat. There is no Brainstorm (#626).
 
-Not ported yet (so #628 stays open): a section for each project in Chat, the detail pages of the tiles, the support deck, the decisions of risk reviews,
-the stack of cards on Ship (the rows open the card; the stack stays in the optional Inbox tab), and the tiles that come
-before the letters of the Search.
+- The tiles of Support open the detail pages of the Swift `SupportDetailView`: Volume, Open and Unassigned open the
+  conversations (the volume of each of the last 7 days, the open and unassigned counts, and the open conversations with
+  a search field), and Closed and Median resolution open the times to resolution (the median, the 90th percentile, the
+  conversations closed in 24 hours, the buckets from under 15 minutes to over 24 hours, and who closed them). The bars
+  are rows with a bar under each (a column chart does not fit at the largest text size). The tiles of Grow and Ship, and
+  the CSAT tile, open nothing yet.
+
+Not ported yet (so #628 stays open): a section for each project in Chat, the detail pages of the tiles of Grow (reports,
+accounting, risk, ledger) and the CSAT page of Support, the support deck (the open conversations show their queue and date),
+the decisions of risk reviews, and the stack of cards on Ship (the rows open the card; the stack stays in the optional
+Inbox tab). The Search tab has no tiles before the letters: the Swift Chats search (`ChatSearchField`, `OmniSearch`) shows
+none either.
 
 From December 14 a new feature of either app is built in `exact/` first, and in Swift only when a release before the
 switch needs it. The Exact Build sign-in of the shared Mac expires on December 17: renew it the week before.

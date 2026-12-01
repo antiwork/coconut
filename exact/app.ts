@@ -68,6 +68,7 @@ type Layout = Result<'loadArrangement'>;
 type Business = Result<'loadBusiness'>;
 type Todo = Business['todos'][number];
 type Tile = Business['finance'][number];
+type Bar = Business['volume'][number];
 type BizRow = Business['waiting'][number];
 type Told = Result<'tellAnswer'>;
 type InboxItem = Inbox['items'][number];
@@ -2507,16 +2508,20 @@ const todoOf = (raw: Record<string, unknown>): Todo => {
 };
 
 // The tiles of Grow: GMV of 30 days with its change, and the last twelve months' revenue, EBITDA and net income.
+type TileIn = Omit<Tile, 'to'>;
+// A tile opens the detail that `to` names (Support: conversations, resolution), or none.
+const withTo = (tiles: TileIn[], to: Record<string, string> = {}): Tile[] => tiles.map((t) => ({ ...t, to: to[t.id] ?? '' }));
+const SUPPORT_TO = { volume: 'conversations', open: 'conversations', unassigned: 'conversations', closed: 'resolution', resolution: 'resolution' };
 const financeTiles = (data: Record<string, unknown>): Tile[] => {
   const gmv = rec(data.gmv);
   const m = rec(data.money);
   const change = typeof gmv.change_pct === 'number' ? `${gmv.change_pct >= 0 ? '+' : ''}${gmv.change_pct.toFixed(1)}% ${String(gmv.change_label ?? '')}`.trim() : '';
-  return [
+  return withTo([
     { id: 'gmv', label: 'GMV · 30 days', value: money(gmv.gmv_30d), note: change },
     { id: 'revenue', label: 'Revenue · LTM', value: money(m.ltm_revenue), note: '' },
     { id: 'ebitda', label: 'EBITDA · LTM', value: money(m.ltm_ebitda), note: typeof m.ebitda_margin_pct === 'number' ? `${m.ebitda_margin_pct.toFixed(1)}% margin` : '' },
     { id: 'net', label: 'Net income · LTM', value: money(m.ltm_net_income), note: '' },
-  ];
+  ]);
 };
 
 // The open conversations of the support report, the longest wait first, each with how long it waited from the last
@@ -2564,14 +2569,53 @@ const supportTiles = (data: Record<string, unknown>, csat: Record<string, unknow
   const counts = rec(s.counts);
   const volume = list(s.dailyVolume).slice(-7).reduce((n, d) => n + num(d.count), 0);
   const score = rec(csat.today).score;
-  return [
+  return withTo([
     { id: 'volume', label: 'Volume · 7 days', value: count(volume), note: '' },
     { id: 'open', label: 'Open', value: count(counts.all), note: '' },
     { id: 'unassigned', label: 'Unassigned', value: count(counts.unassigned), note: '' },
     { id: 'closed', label: 'Closed · 24 hours', value: count(rec(s.closedCount).total), note: topCloser(rec(s.closedCount)) },
     { id: 'resolution', label: 'Median resolution', value: durationOf(median), note: p90 === undefined ? '' : `90th percentile ${durationOf(p90)}` },
     { id: 'csat', label: 'CSAT · today', value: typeof score === 'number' ? `${score.toFixed(1)}` : '–', note: '' },
-  ];
+  ], SUPPORT_TO);
+};
+
+// The details that the tiles of Support open (SupportDetailView): the open conversations under the volume of each day,
+// and the times to resolution with who closed them.
+const BUCKETS = ['<15m', '15–30m', '30–60m', '1–2h', '2–4h', '4–8h', '8–24h', '>24h'];
+const BUCKET_SHORT = ['<15m', '15m', '30m', '1h', '2h', '4h', '8h', '>24h'];
+const bars = (rows: { id: string; label: string; short: string; count: number; late?: boolean }[]): Bar[] => {
+  const most = Math.max(1, ...rows.map((r) => r.count));
+  return rows.map((r) => ({ id: r.id, label: r.label, short: r.short, count: r.count, share: Math.round((r.count / most) * 100), late: r.late === true }));
+};
+// "2026-11-24" as "Nov 24".
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const dayOf = (raw: string): string => {
+  const [y, m, d] = raw.slice(0, 10).split('-').map(Number);
+  return y && m && d ? `${MONTHS[m - 1] ?? ''} ${d}` : raw;
+};
+const supportDetail = (data: Record<string, unknown>): Pick<Business, 'queue' | 'volume' | 'buckets' | 'closers' | 'resolved' | 'median' | 'p90'> => {
+  const s = rec(data.support);
+  const minutes = resolutionOf(data);
+  const counts = [0, 0, 0, 0, 0, 0, 0, 0];
+  for (const m of minutes) {
+    const at = [15, 30, 60, 120, 240, 480, 1440].findIndex((limit) => m < limit);
+    counts[at === -1 ? 7 : at] += 1;
+  }
+  const by = rec(s.closedCount).byAgent;
+  const rows = Array.isArray(by) ? list(by) : Object.entries(rec(by)).sort(([a], [b]) => (a < b ? -1 : 1)).map(([, v]) => rec(v));
+  const closers = rows.filter((r) => typeof r.count === 'number').map((r, i) => ({ id: `closer-${i}`, label: String(r.displayName ?? '') || 'Unknown closer', short: '', count: num(r.count) })).sort((a, b) => b.count - a.count);
+  const volume = list(s.dailyVolume).filter((r) => typeof r.count === 'number').map((r) => ({ id: `day-${String(r.date ?? '')}`, label: dayOf(String(r.date ?? '')), short: dayOf(String(r.date ?? '')), count: num(r.count) }));
+  const queue = list(s.open).map((c) => {
+    const at = Date.parse(String(c.createdAt ?? ''));
+    const when = Number.isFinite(at) ? dayOf(new Date(at).toISOString()) : '';
+    const queueName = String(c.queue ?? '');
+    return { id: String(c.slug ?? ''), title: String(c.subject ?? '(no subject)'), detail: [queueName === '' ? '' : queueName[0].toUpperCase() + queueName.slice(1), when].filter((t) => t !== '').join(' · '), at: Number.isFinite(at) ? at : 0, limited: false };
+  });
+  return {
+    queue, volume: bars(volume), buckets: bars(counts.map((count, i) => ({ id: `bucket-${i}`, label: BUCKETS[i], short: BUCKET_SHORT[i], count, late: i >= 6 }))),
+    closers: bars(closers), resolved: minutes.length,
+    median: durationOf(minutes[Math.trunc(minutes.length / 2)]), p90: durationOf(minutes[Math.min(minutes.length - 1, Math.trunc(minutes.length * 0.9))]),
+  };
 };
 
 // The open pull requests of the engineering report, the newest change first.
@@ -2596,20 +2640,31 @@ const demoBusiness = (zero: number): Business => ({
     { number: 395, title: 'Fix the slow library page on Android', list: 'product', tags: 'Urgent', urgent: true, working: false, mine: false, url: '' },
     { number: 390, title: 'Decide the next Discover experiment', list: 'product', tags: '', urgent: false, working: false, mine: true, url: '' },
   ],
-  finance: [
+  finance: withTo([
     { id: 'gmv', label: 'GMV · 30 days', value: '$38.2M', note: '+4.1% vs the month before' },
     { id: 'revenue', label: 'Revenue · LTM', value: '$24.6M', note: '' },
     { id: 'ebitda', label: 'EBITDA · LTM', value: '$6.3M', note: '25.6% margin' },
     { id: 'net', label: 'Net income · LTM', value: '$5.1M', note: '' },
-  ],
-  support: [
+  ]),
+
+  support: withTo([
     { id: 'volume', label: 'Volume · 7 days', value: '412', note: '' },
     { id: 'open', label: 'Open', value: '9', note: '' },
     { id: 'unassigned', label: 'Unassigned', value: '2', note: '' },
     { id: 'closed', label: 'Closed · 24 hours', value: '388', note: 'Mira closed 141' },
     { id: 'resolution', label: 'Median resolution', value: '42m', note: '90th percentile 3.4h' },
     { id: 'csat', label: 'CSAT · today', value: '4.7', note: '' },
+  ], SUPPORT_TO),
+
+  queue: [
+    { id: 'c1', title: 'Payout still pending after 9 days', detail: 'Support · Nov 21', at: zero - 11 * HOUR, limited: false },
+    { id: 'c2', title: 'Refund for a duplicate order', detail: 'Support · Nov 29', at: zero - 5 * HOUR, limited: false },
+    { id: 'c3', title: 'Cannot upload a 2 GB file', detail: 'Support · Nov 30', at: zero - HOUR, limited: false },
   ],
+  volume: bars([['Nov 25', 52], ['Nov 26', 61], ['Nov 27', 38], ['Nov 28', 44], ['Nov 29', 71], ['Nov 30', 80], ['Dec 1', 66]].map(([label, count]) => ({ id: `day-${label}`, label: String(label), short: String(label), count: Number(count) }))),
+  buckets: bars([41, 96, 88, 72, 49, 27, 11, 4].map((count, i) => ({ id: `bucket-${i}`, label: BUCKETS[i], short: BUCKET_SHORT[i], count, late: i >= 6 }))),
+  closers: bars([['Mira', 141], ['Jon', 118], ['Sam', 87], ['Ana', 42]].map(([label, count], i) => ({ id: `closer-${i}`, label: String(label), short: '', count: Number(count) }))),
+  resolved: 388, median: '42m', p90: '3.4h',
   waiting: [
     { id: 'c1', title: 'Payout still pending after 9 days', detail: 'lee@studio.example', at: zero - 11 * HOUR, limited: true },
     { id: 'c2', title: 'Refund for a duplicate order', detail: 'sam@example.com', at: zero - 5 * HOUR, limited: false },
@@ -3253,7 +3308,7 @@ const sources: Sources = {
     useLive = live;
     if (!live) return demoBusiness(zero);
     for (let waited = 0; !connected(); waited += CONNECT_LOOK) {
-      if (waited >= CONNECT_WAIT) return { todos: [], finance: [], support: [], waiting: [], prs: [], financeLate: 0, supportLate: 0, error: lastError || 'Your Mac is not connected.', loaded: true };
+      if (waited >= CONNECT_WAIT) return { todos: [], finance: [], support: [], waiting: [], queue: [], volume: [], buckets: [], closers: [], resolved: 0, median: '—', p90: '—', prs: [], financeLate: 0, supportLate: 0, error: lastError || 'Your Mac is not connected.', loaded: true };
       await new Promise<void>((resolve) => setTimeout(resolve, CONNECT_LOOK));
     }
     const get = async (path: string): Promise<Record<string, unknown> | null> => {
@@ -3276,6 +3331,7 @@ const sources: Sources = {
       finance: financeTiles(o),
       support: supportTiles(rec(support?.data), csat ?? {}),
       waiting: waitingOf(rec(support?.data), zero),
+      ...supportDetail(rec(support?.data)),
       prs: pullsOf(rec(engineering?.data)),
       financeLate: num(rec(o.risk).past_sla),
       supportLate: num(rec(o.support).gumroad_past_sla),

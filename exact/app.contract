@@ -15,7 +15,7 @@
 // controls are iOS 26's Liquid Glass (`backgroundMaterial="glass"`).
 // Colours, fonts, sizes and the safe area are the platform's unless a row says otherwise.
 use Ack, Arranged, Business, PageWords, Chat, DeliveryState, Draft, Edited, Found, FoundPages, Home, Inbox, Layout, Live, Told, MacFound, Made, Media, ModelOptions, PageAsk, PageFile, PageList, PairCode, PairState, Photo, Saved, Sock, Time, Viewport, Named from "./shapes.contract"
-use AboutLine, BreachRow, Breaks, TileView, TodoRowView, WaitRow, ChoiceRow, Composer, HoldAction, Thumb, UndoRow, PairRow, ArtifactCard, Bubble, HandoffRow, Switch, YouButton, CardView, ChatRowView, ChoiceButton, DayPill, DocumentCard, DraftBox, DraftButton, DraftEdit, Face, NewLine, NoticeCard, PhotoTile, ProcessRow, SearchCardRow, SearchHeader, SearchMessageRow, SearchPageRow, SenderLine, WorkingLine, ChatSectionHeader from "./parts.contract"
+use AboutLine, BarChart, BreachRow, Breaks, CloserRow, TileView, TodoRowView, WaitRow, ChoiceRow, Composer, HoldAction, Thumb, UndoRow, PairRow, ArtifactCard, Bubble, HandoffRow, Switch, YouButton, CardView, ChatRowView, ChoiceButton, DayPill, DocumentCard, DraftBox, DraftButton, DraftEdit, Face, NewLine, NoticeCard, PhotoTile, ProcessRow, SearchCardRow, SearchHeader, SearchMessageRow, SearchPageRow, SenderLine, WorkingLine, ChatSectionHeader, surface from "./parts.contract"
 use EmptyState from "exact:content"
 use CoconutLoader from "./loader.contract"
 
@@ -31,6 +31,7 @@ routes nav
     photo "/photo"
     page "/page/:id"
     pages "/pages"
+    detail "/detail/:kind"
   tab support "/support"
   tab product "/product"
   tab chats "/chats"
@@ -102,6 +103,9 @@ component Coconut
   // leaves once a release passed the threshold, and the speed of that release, which the fly-out spring starts with.
   // Search before the first letter: the section that See All opened ("pages" or "todos"), else none.
   state searchMore = ""
+  // The words in the field of the conversations of Support, and how many rows it shows.
+  state detailQuery = ""
+  state detailShown = 25
   state swipeX = 0
   state swiping = false
   state leaving = ""
@@ -306,6 +310,7 @@ component Coconut
   derive slotPageId = match library.pages.filter(p => p.key == slotKey and slotKey != "").at(0) { case some(p) => p.id, case none => "" }
   derive pageId = match stack(nav).filter(e => e.name == "page").at(-1) { case some(e) => e.params.id, case none => onPageTab ? slotPageId : "" }
   derive financeTodos = business.todos.filter(t => t.list == "finance")
+  derive detailRows = business.queue.filter(r => detailQuery.trim() == "" or r.title.toLowerCase().includes(detailQuery.trim().toLowerCase()))
   derive supportTodos = business.todos.filter(t => t.list == "support")
   derive productTodos = business.todos.filter(t => t.list == "product")
   // The badge of a tab: its to-dos and its breaches (support past SLA, risk reviews past SLA); Chats counts what is unread.
@@ -533,6 +538,15 @@ component Coconut
   action openLibrary
     nav = push(nav, path("pages"))
     libraryOpens = libraryOpens + 1
+  // The detail that a tile opens (Support: its conversations or its times to resolution).
+  action openDetail(kind: string)
+    if kind != ""
+      nav = push(nav, path("detail", kind))
+  action typeDetail(v: string)
+    detailQuery = v
+    detailShown = 25
+  action moreDetail
+    detailShown = detailShown + 100
   action back
     nav = back(nav)
   action openChat(id: string)
@@ -1572,7 +1586,7 @@ component Coconut
                       text business.error font="-exact-footnote" color="-exact-secondary-label" padding="0px 16px 6px" testId="finance-error"
                     row flex-wrap="wrap" gap=10 padding="4px 16px 8px" testId="finance-tiles"
                       for t in business.finance key=t.id
-                        TileView(tile=t)
+                        TileView(tile=t, open=openDetail(t.to))
                     scroll id="finance-scroll" flex=1 min-height=0 testId="finance-todos"
                       column padding-bottom=24
                         if business.financeLate > 0
@@ -1596,7 +1610,7 @@ component Coconut
                       text business.error font="-exact-footnote" color="-exact-secondary-label" padding="0px 16px 6px" testId="support-error"
                     row flex-wrap="wrap" gap=10 padding="4px 16px 8px" testId="support-tiles"
                       for t in business.support key=t.id
-                        TileView(tile=t)
+                        TileView(tile=t, open=openDetail(t.to))
                     scroll id="support-scroll" flex=1 min-height=0 testId="support-todos"
                       column padding-bottom=24
                         // The open conversations, the longest wait first, then the to-dos of the list.
@@ -2044,6 +2058,55 @@ component Coconut
                           for p in library.pages key=p.id
                             column contextPopover=`page-menu-${p.id}`
                               SearchPageRow(page=p, now=now, offset=time.utcOffset, choose=openPage(p.id))
+              // The detail of a tile of Support (SupportDetailView): the open conversations under the volume of each day, or the
+              // conversations closed in 24 hours, how fast and by whom. The page scrolls.
+              if e.name == "detail"
+                column navigationKey=`${e.id}` navigationScroll="detail-scroll" position="absolute" inset=0 display="flex" flex-direction="column" background-color="-exact-background" padding-bottom=tellInset testId=`detail-${e.params.kind}`
+                  header display="flex" align-items="center" padding="8px 16px"
+                    text (e.params.kind == "resolution" ? "Resolution" : "Conversations") role="heading" aria-level=2 flex=1 testId="detail-title"
+                  if not business.loaded
+                    column flex=1 align-items="center" justify-content="center" testId="detail-loading"
+                      CoconutLoader(coconut=12, still=still, label="Loading the report")
+                  else
+                    scroll id="detail-scroll" flex=1 min-height=0 testId="detail-scroll"
+                      column gap=10 padding="4px 16px 24px"
+                        if business.error != ""
+                          text business.error font="-exact-footnote" color="-exact-secondary-label" testId="detail-error"
+                        if e.params.kind == "resolution"
+                          row flex-wrap="wrap" gap=10
+                            for t in business.support.filter(t => t.id == "closed" or t.id == "resolution") key=t.id
+                              TileView(tile=t, open=openDetail(""))
+                            column flex="1 1 9rem" min-width=0 gap=2 padding="12px 14px" border-radius=14 background-color=surface() testId="tile-p90"
+                              text "90th percentile" font="-exact-footnote" color="-exact-secondary-label" line-clamp=1
+                              text business.p90 font="-exact-title2" font-weight=700 font-variant-numeric="tabular-nums" line-clamp=1
+                              text `${business.resolved} resolved in 24 hours` font="-exact-footnote" color="-exact-secondary-label" line-clamp=1
+                          BarChart(id="resolution", title="Time to resolution", bars=business.buckets)
+                          column gap=4 padding="12px 14px" border-radius=14 background-color=surface() testId="closers"
+                            text "Closed by · 24 hours" font="-exact-footnote" color="-exact-secondary-label"
+                            if business.closers.length == 0
+                              text "No closures published." font="-exact-subheadline" color="-exact-secondary-label"
+                            for b in business.closers key=b.id
+                              CloserRow(bar=b)
+                        else
+                          if business.volume.length > 0
+                            BarChart(id="volume", title="Incoming volume", bars=business.volume)
+                          row flex-wrap="wrap" gap=10
+                            for t in business.support.filter(t => t.id == "open" or t.id == "unassigned") key=t.id
+                              TileView(tile=t, open=openDetail(""))
+                          column gap=4 padding="12px 0px" border-radius=14 background-color=surface() testId="conversations"
+                            row align-items="center" gap=8 padding="0px 14px"
+                              text `Conversations · ${detailRows.length}` font="-exact-footnote" color="-exact-secondary-label" flex=1
+                            row padding="4px 14px 8px"
+                              input type="search" value=detailQuery input=typeDetail placeholder="Search conversations" aria-label="Search conversations" width="100%" testId="detail-search"
+                            if detailRows.length == 0
+                              text "No conversations in this snapshot." font="-exact-subheadline" color="-exact-secondary-label" padding="4px 14px"
+                            for c in detailRows.slice(0, detailShown) key=c.id
+                              row align-items="center" gap=8 padding="10px 14px" testId=`conversation-${c.id}`
+                                text c.title font="-exact-subheadline" line-clamp=2 flex=1 min-width=0
+                                text c.detail font="-exact-caption2" color="-exact-secondary-label" line-clamp=1 flex-shrink=0
+                            if detailRows.length > detailShown
+                              button press=moreDetail appearance="none" padding="10px 14px" testId="detail-more"
+                                text `Show more · ${detailRows.length - detailShown} left` font="-exact-subheadline" font-weight=500
               // Edit draft (MessageDraftEditor): Via as it is, From and Reply to where the draft has them, To, Subject and the
               // message. Cancel and Save wait while a Save goes.
               if e.name == "draft"

@@ -276,6 +276,17 @@ shape Tile
   label: string
   value: string
   note: string
+  to: string
+
+// One bar of a chart of the support details: its label under it, the short label of the axis, its count, and its share
+// of the largest bar (0 to 100).
+shape Bar
+  id: string
+  label: string
+  short: string
+  count: number
+  share: number
+  late: bool
 
 // A line of a page of the business: a conversation that waits (Support) or a pull request that is open (Product).
 // `at` is the time that it waited from, in milliseconds, and `limited` says a limit of 8 hours counts for it (a conversation
@@ -294,6 +305,13 @@ shape Business
   finance: Tile[]
   support: Tile[]
   waiting: Row[]
+  queue: Row[]
+  volume: Bar[]
+  buckets: Bar[]
+  closers: Bar[]
+  resolved: number
+  median: string
+  p90: string
   prs: Row[]
   financeLate: number
   supportLate: number
