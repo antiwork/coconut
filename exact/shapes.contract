@@ -10,6 +10,8 @@ shape Time
 shape DeliveryState
   seq: number
   staged: bool
+  version: string
+  buildNumber: string
 
 // An agent of the person, which the Mac calls a project. `face` is its colour (parts.contract, faceFill).
 shape Project

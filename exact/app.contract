@@ -404,6 +404,9 @@ component Coconut
   derive wordsError = match pageText { case some(w) => w.error, case none => "" }
   // The symbols of a tab's sheet: SF Symbols that name the kinds of work of a tab.
   derive symbolChoices = ["tray", "bubble.left", "rectangle.3.group", "doc.text", "house", "star", "heart", "bookmark", "flag", "bell", "calendar", "chart.bar", "book", "folder", "person.2", "envelope", "cart", "bag", "lightbulb", "sparkles", "checklist", "list.bullet", "pin", "gearshape"]
+  // The stamp of the content: change it in each commit of exact/, so the footnote of You names the content that runs.
+  derive contentStamp = "2026-12-01 b"
+  derive buildLine = `Build ${delivery.version != "" ? delivery.version : "?"} (${delivery.buildNumber != "" ? delivery.buildNumber : "?"}) · update ${delivery.seq} · content ${contentStamp}`
   derive keepsText = layout.where == "mac" ? "These choices are yours. They are saved in your own folder on your Mac, and they do not change the app of anyone else." : layout.where == "old" ? "Update Coconut on your Mac to keep your arrangement there. Until then this phone keeps it." : "In the demo, this phone keeps your choices."
 
   derive chatHasText = chatDraft.trim() != ""
@@ -1377,6 +1380,10 @@ component Coconut
                     text d.agent font="-exact-footnote" color="-exact-secondary-label" line-clamp=1
                 button press=restoreChat(d.id) testId=`you-restore-${d.id}`
                   text "Restore"
+          // Which binary and which content this phone runs, so the person can say it when something is wrong.
+          section
+            footer
+              text buildLine testId="you-build"
       // The sheet of one tab (TabMenu.dc.html and InboxSet.dc.html): its name, its symbol, whether it opens first, its place
       // in the tab bar, and for Inbox its own settings. Each change goes to the arrangement at once.
       // The sheet's accent is the one of its switch (see Switch): a host takes the accent of the sheet, not of the input.
