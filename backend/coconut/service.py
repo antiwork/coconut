@@ -796,12 +796,12 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, NativeKanban, Stat
                 continue
             sources.append({'id': source['id'], 'text': source['text']})
         source_ids = {source['id'] for source in sources}
+        kept = self._own_agents(task) | set(self._project_ids())
         return {'_bot_deletion_sources': sources,
                 '_bot_deletion_receipts': [record['receipt'] for record in self._all('bot_deletion_receipts')
                                             if record['source_message_id'] in source_ids],
                 '_deletable_bots': [{'id': bot['id'], 'name': bot['name'], 'role': bot['role'], 'archived': bot['archived']}
-                                    for bot in self._all('bots') if not bot.get('_deleted') and not self._is_project(bot['id'])
-                                    and bot['id'] not in self._own_agents(task)]}
+                                    for bot in self._all('bots') if not bot.get('_deleted') and bot['id'] not in kept]}
 
     def _own_agents(self, task: dict) -> set:
         """The bots of a turn and their agents. A chat of any agent can start a turn (agent_chats._new_chat), so the
