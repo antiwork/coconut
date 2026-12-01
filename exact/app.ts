@@ -736,7 +736,7 @@ const rowOf = (s: State, chat: ChatState, zero: number): Row => {
     // A muted chat counts no unread, as in the Swift app (BotChatMute.unread): no badge, and it does not move up.
     active: chat.run !== null, unread: chat.muted === true ? 0 : chat.unread, at: Number.isFinite(at) ? zero + at : zero,
     step: status === 'working' && chat.run ? zero + chat.run.startedAt : 0,
-    canDelete: chat.kind === 'agent' && !chat.coconut,
+    canDelete: (chat.kind === 'agent' && !chat.coconut) || hasThreads(chat),
   };
 };
 
@@ -853,6 +853,8 @@ const threadChatId = (bot: string, thread: string): string => (thread === '' || 
 // keeps each one for Restore until the list has it again.
 const archivedThreads = new Map<string, LiveDirect>();
 // The original conversation with a team agent, which stands for the agent (the pencil's menu, a link of a page).
+// A conversation with a team agent on a Mac with conversations: Delete archives it on that Mac.
+const hasThreads = (c: ChatState): boolean => c.kind === 'direct' && c.bot !== undefined && (c.thread ?? '') !== '';
 const isAgentMain = (c: ChatState): boolean => c.kind === 'direct' && c.id.startsWith('dm-t-') && !isAgentThread(c);
 // A further conversation with a team agent, which the person started.
 const isAgentThread = (c: ChatState): boolean => c.kind === 'direct' && c.thread !== undefined && c.thread !== '' && c.thread !== 'main';
@@ -2749,6 +2751,28 @@ const startThread = async (s: State, main: ChatState, words: string, at: number,
   return { id };
 };
 
+// Delete of a conversation with a team agent (PUT <chat>/threads/<id>), its Undo and its Restore. The list of the Mac
+// leaves an archived conversation out, so the phone keeps it under Deleted chats until the list shows it again.
+const archiveThread = async (s: State, chat: ChatState, on: boolean): Promise<{ ok: boolean; error: string }> => {
+  if (useLive) {
+    const direct = directOf(chat.id);
+    if (!direct) return { ok: false, error: '' };
+    try {
+      await write('PUT', `/v1/team/rooms/${encodeURIComponent(direct.room)}/directs/${encodeURIComponent(direct.other)}/threads/${encodeURIComponent(direct.thread)}`, { archived: on });
+    } catch (error) {
+      return { ok: false, error: failed(error) };
+    }
+    if (on) archivedThreads.set(chat.id, direct);
+    else archivedThreads.delete(chat.id);
+    await readTeams(tunnel as Tunnel).catch(() => undefined);
+    if (latest) liveState = fromSnapshot(latest);
+  } else {
+    chat.archived = on;
+  }
+  version += 1;
+  return { ok: true, error: '' };
+};
+
 const sources: Sources = {
   loadSaved: (_args, store) => {
     const saved = loadPairing(store);
@@ -3379,10 +3403,12 @@ const sources: Sources = {
   // Opening a chat reads it: its unread count goes, and the notices of a team are seen. The New line keeps the read mark
   // that the chat opened with.
   // Delete of a chat or an agent, and its Undo or Restore: the archive of the Mac (PATCH /v1/bots/<id>), which keeps
-  // everything and stops its routines. The Mac keeps a project ("Your Mac keeps Personal.") and the Coconut agent.
+  // everything and stops its routines. The Mac keeps a project ("Your Mac keeps Personal.") and the Coconut agent. A
+  // conversation with a team agent goes by the archive of its conversation, on this Mac only.
   archiveChat: async ([id, on]): Promise<{ ok: boolean; error: string }> => {
     const s = ensure();
     const chat = s.chats.get(id);
+    if (chat && hasThreads(chat)) return archiveThread(s, chat, on);
     if (!chat || chat.kind !== 'agent' || chat.coconut) return { ok: false, error: '' };
     if (useLive) {
       try {
