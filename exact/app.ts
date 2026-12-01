@@ -35,6 +35,9 @@ const CACHE = 'app:/data/coconut.db';
 export const grants = [
   `net.fetch ${RELAY}`, 'net.websocket wss://coconut-push.gumroad.workers.dev', `secret.keep ${SAVED}`,
   'fs.read app:/tmp/picked', `fs.read ${UPLOADS}`, `fs.write ${UPLOADS}`, `sqlite.open ${CACHE}`,
+  // Notifications through the relay (push.ts): the system prompt, the APNs token and App Attest. A binary built
+  // before these grants cannot take an update that has them.
+  'device.notifications purpose.notifications', 'device.push', 'device.attestation',
 ].join('\n');
 // How long a read of updates waits for each frame of its answer: the Mac holds it up to 25 seconds (the Swift app
 // gives a long poll 45).
