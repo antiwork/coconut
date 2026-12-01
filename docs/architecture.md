@@ -56,8 +56,8 @@ repository, `antiwork/gumroad-private` (`COCONUT_TODO_REPOSITORY` selects anothe
 of an issue names its list, `finance`, `support` or `product`; an issue without one is a to-do of Product. The iPhone
 shows each list on its tab with its own count. `GET /v1/todos` lists the open to-dos with their lists, and
 `PATCH /v1/todos` moves one to another list. `/v1/business/work` filters the same issues by function (Accounting and
-Marketing read the list of Finance, Support its own), project and state. Coconut creates no to-do and no work: an agent
-files an issue only when it gets blocked (the hint of the platform), so `POST /v1/todos`,
+Marketing read the list `finance` of Grow, Support its own), project and state. Coconut creates no to-do and no work:
+an agent files an issue only when it gets blocked (the hint of the platform), so `POST /v1/todos`,
 `POST /v1/business/functions/<key>/work` and a new chat with `todo: true` answer 410. A GitHub receipt in the issue body
 recovers an accepted write after a lost response. Coconut's local request receipts coordinate retries; they do not own
 business records.

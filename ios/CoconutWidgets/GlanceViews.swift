@@ -178,7 +178,7 @@ struct GlanceRowView: View {
     }
 }
 
-/// The counts of the three lists of to-dos, each opening its tab: Finance, Support and Product, in the order of the
+/// The counts of the three lists of to-dos, each opening its tab: Grow, Support and Product, in the order of the
 /// tabs. The names of the tabs say what each count is, so the strip has no symbols, which left no room for them. The
 /// count of a list with to-dos past their service level is red, as those rows are in the list.
 struct TodoStrip: View {
@@ -203,7 +203,7 @@ struct TodoStrip: View {
         }
     }
 
-    /// "Finance 3 · Support 5 · Product 12", for a widget with no room for the strip, with the same red counts.
+    /// "Grow 3 · Support 5 · Product 12", for a widget with no room for the strip, with the same red counts.
     static func line(_ todos: [CoconutGlance.Todos]) -> Text {
         todos.enumerated().reduce(Text(verbatim: "")) { line, item in
             let (index, list) = item

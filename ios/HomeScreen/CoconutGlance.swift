@@ -267,7 +267,7 @@ extension CoconutGlance {
                             preview: "1,204 payouts went out. 7 failed: 5 sellers need to update a bank detail.", count: 1,
                             date: now.addingTimeInterval(-40 * 60), link: .chat("sample-personal", card: nil))],
             unreadCount: 1,
-            todos: [Todos(id: "finance", title: "Finance", count: 3, late: 2),
+            todos: [Todos(id: "finance", title: "Grow", count: 3, late: 2),
                     Todos(id: "support", title: "Support", count: 5, late: 3),
                     Todos(id: "product", title: "Product", count: 12)],
             updatedAt: now)

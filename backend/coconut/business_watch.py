@@ -1,6 +1,6 @@
 """Tell the apps at once when GitHub or Gmail changes, so a page shows the change without a pull to refresh.
 
-The apps read the to-dos, the reports of Finance and Support, issues, pull requests and support conversations from the
+The apps read the to-dos, the reports of Grow and Support, issues, pull requests and support conversations from the
 Mac while a page shows them (github_todos, business_reports, github_items, support_threads), and nothing told the Mac
 when GitHub or Gmail changed: a list stayed as it was until the person pulled to refresh, or until the next timed read
 minutes later (the person: "Make it so things update instantly and optimistically so one does not need to refresh to
@@ -8,7 +8,7 @@ see changes on GitHub Gmail finance chat and others"). While an app reads the up
 asks every few seconds whether one of these changed:
 
     issues   the issues and pull requests of the work repository (business.work_repository), by the newest change
-    reports  the reports that the dashboards repository publishes for Finance, Support and Product (business_reports)
+    reports  the reports that the dashboards repository publishes for Grow, Support and Product (business_reports)
     mail     the mailbox that support conversations read, when this Mac has one (support_threads): its history ID
 
 GitHub answers an unchanged read with 304 Not Modified, which costs nothing of its rate limit (GitHubBusiness._read).

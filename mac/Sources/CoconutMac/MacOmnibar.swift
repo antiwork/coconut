@@ -43,7 +43,7 @@ struct MacOmnibar: View {
         .place(title: "Home", symbol: "house", .home),
         .place(title: "Live", symbol: "dot.radiowaves.left.and.right", .live),
         .place(title: "Spend", symbol: "dollarsign.circle", .spend),
-        .place(title: "Finance", symbol: "chart.xyaxis.line", .business),
+        .place(title: "Grow", symbol: "chart.xyaxis.line", .business),
         .place(title: "Support", symbol: "lifepreserver", .support),
         .place(title: "Projects", symbol: "square.stack.3d.up", .agents),
         .place(title: "You", symbol: "person.crop.circle", .profile),

@@ -66,7 +66,7 @@ struct ProfileView: View {
                 BoardRow(symbol: "link", title: "Connections", detail: "Tools of your agents")
                     .boardButton("mcp-settings") { pushRoute?(ProfileRoute.connections) }
                 // The repositories of GitHub that Coconut follows for the work of the business: a setting, so it is
-                // here and not on Finance.
+                // here and not on Grow.
                 BoardRow(symbol: "shippingbox", title: "Repositories", value: repositorySummary)
                     .boardButton("profile-repositories") { pushRoute?(BusinessRoute.projects) }
             }

@@ -1176,7 +1176,7 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, NativeKanban, Stat
         if path == '/v1/risk/reviews':
             from .risk_reviews import mutate_risk
             result = mutate_risk(self, method, data, key, fingerprint)
-            # The review of a decision is an issue of Finance, so the next list of the to-dos reads GitHub again.
+            # The review of a decision is an issue of Grow, so the next list of the to-dos reads GitHub again.
             self.todos.forget()
             return result
         if path == '/v1/support/handoffs':
@@ -1194,7 +1194,7 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, NativeKanban, Stat
         if path == '/v1/github/item' or path.startswith('/v1/github/item/'):
             from .github_items import mutate_github_item
             result = mutate_github_item(self, method, path.split('/')[4:], data, key, fingerprint)
-            # A close or a reopen of an issue changes the to-dos, the state of a review of Finance, and the issue of a
+            # A close or a reopen of an issue changes the to-dos, the state of a review of Grow, and the issue of a
             # conversation of Support.
             self.todos.forget()
             self.risk_reviews.forget()
