@@ -5,7 +5,7 @@ A card is a question from an agent that waits for the person in the Inbox. Make 
 ## The limits
 
 - Title: one short question.
-- Context: plain text, at most 400 characters. Aim for 300.
+- Context: plain text, at most 400 characters. Aim for 300. Say the decision and the one fact it turns on in the first two lines of the context. Put the long material after them: the Inbox shows the start, and the rest is one tap away.
 - Choices: one to eight. Give 2 or 3, 4 at most (rule 9). Each label has at most 300 characters. Put the recommended choice first.
 - Pictures (`previews`): at most 6, each with a caption of at most 160 characters. Use local absolute PNG, JPEG or WebP paths, at most 4 MB each and 12 MB in total. Download the photos of a web page to files first.
 - `explanation` goes to the chat, not to the card.
