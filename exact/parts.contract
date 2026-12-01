@@ -527,6 +527,39 @@ component ChoiceButton
           text option.risk font="-exact-subheadline" font-weight=500
           text option.reason font="-exact-subheadline" color="-exact-secondary-label"
 
+// One option on the summary card of Inbox: the ChoiceButton row, compact. The label on one line at the headline weight,
+// what it does on one line under it, both cut with an ellipsis; the whole option is in the full card.
+component ChoiceRow
+  props
+    option: Choice
+    disabled: bool
+    pick: action
+  view
+    button press=pick disabled=disabled appearance="none" display="flex" flex-direction="column" align-items="stretch" gap=1 padding="9px 14px" min-height=44 width="100%" box-sizing="border-box" text-align="start" border-radius=14 background-color=page() opacity=(disabled ? 0.5 : 1) aria-label=(option.recommended ? `${option.label}, Recommended` : option.label) testId=`option-${option.id}`
+      row align-items="baseline" gap=8
+        text option.label font="-exact-headline" line-clamp=1 flex=1 min-width=0
+        if option.recommended
+          text "Recommended" font="-exact-footnote" font-weight=600 flex-shrink=0
+      if option.explanation != ""
+        text option.explanation font="-exact-subheadline" color="-exact-secondary-label" line-clamp=1
+
+// A picture on the summary card of Inbox: a 56-point square that opens the viewer at it. The last one of the row says
+// how many more the card has ("+2").
+component Thumb
+  props
+    photo: Photo
+    more: number
+    open: action
+  view
+    button press=open disabled=(photo.state != "ready") opacity=1 appearance="none" width=56 height=56 padding=0 flex-shrink=0 position="relative" border-radius=10 border-width=1 border-style="solid" border-color=line() overflow="hidden" background-color=surface() box-sizing="border-box" aria-label=(more > 0 ? `Photo, and ${more} more` : (photo.caption != "" ? `Photo, ${photo.caption}` : "Photo")) testId=`thumb-${photo.key}`
+      if photo.state == "ready"
+        image photo.src width=56 height=56 object-fit="cover" aria-hidden=true
+      else
+        image "symbol:photo" width=18 height=18 color="-exact-secondary-label" margin="18px" aria-hidden=true
+      if more > 0
+        column position="absolute" inset=0 align-items="center" justify-content="center" background-color="light-dark(rgba(0,0,0,0.45), rgba(0,0,0,0.55))"
+          text `+${more}` font="-exact-headline" color="light-dark(#ffffff, #ffffff)"
+
 // The message of a draft card (MessageDraftContent): Via, From, To, Reply to and Subject, a rule, and the body.
 component DraftBox
   props
