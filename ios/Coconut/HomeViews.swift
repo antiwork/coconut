@@ -81,8 +81,7 @@ struct HomeLaunchView: View {
             .contentMargins(.top, BoardStyle.Space.l, for: .scrollContent)
             .contentMargins(.bottom, BoardStyle.Space.xl, for: .scrollContent)
             .background(BoardStyle.paper)
-            // A pull puts the keyboard away, as on Chats and the dashboards (DashboardPage), and an empty message box
-            // goes with it.
+            // A pull puts the keyboard of the message box away, as on Chats and the dashboards (DashboardPage).
             .scrollDismissesKeyboard(.interactively)
             // A screenshot of the end of the page starts the app with `--bottom` (PreviewLaunch).
             .task {
