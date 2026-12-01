@@ -618,14 +618,6 @@ extension CoconutHome {
                 guard let bot = store.bots.first(where: { $0.id == agent }) else { return }
                 _ = await store.sendNewChat(in: bot, text: "Which sellers had a payout held on Friday?")
             }
-        // Brainstorm: the page with the talk of the demo, and with Next steps the message box of Product that gets them.
-        case "brainstorm": open(.product); later { PendingBrainstorm.shared.opening = true }
-        case "brainstorm-steps":
-            open(.product)
-            later {
-                PendingBrainstorm.shared.finishing = true
-                PendingBrainstorm.shared.opening = true
-            }
         case "agent-list": open(.chats, [AgentListRoute()])
         // The search of Chats with the words after `--query`, "payout" without them.
         case "search":
@@ -767,7 +759,7 @@ private struct ChatSearchField: ViewModifier {
 }
 
 /// The message box of a tab. A New agent brings it up (CoconutHome.compose, AppStore.startChat), as does a request
-/// with text (Brainstorm, SupportCsat). It stays while the person uses it or a draft waits in it (NewChatBar.holds), so
+/// with text (SupportCsat). It stays while the person uses it or a draft waits in it (NewChatBar.holds), so
 /// the rest of the time the list of the tab reaches the tab bar. It leaves while the search of Chats is open, so the
 /// keyboard has one field.
 private struct TabMessageBox: View {

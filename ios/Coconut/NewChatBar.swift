@@ -89,8 +89,7 @@ enum NewChatTarget: Equatable {
 /// and the project follows where the person is: Finance, Support and Product send to Gumclaw, the agent of the
 /// business (ChatProject.businessAgent; the person: "those 3 tabs should go to gumclaw"), and to the project of the
 /// business while the person cannot write to it. Chats keeps the project that each New agent chooses
-/// (AppStore.startChat), and only its box takes those starts. The box of Product takes the next steps of a brainstorm
-/// (NewChatRequest.place, Brainstorm.swift), which shares the choice of the person.
+/// (AppStore.startChat), and only its box takes those starts.
 enum NewChatPlace: String {
     case chats, product, support, finance
 
@@ -123,7 +122,7 @@ enum NewChatPlace: String {
 
     /// What the box sends to: the choice of the person while it is in the list, else on Finance, Support and Product
     /// the agent of the business (`business`), else the project that the place starts with, else the newest project.
-    /// Nil before the Mac sends its projects. A brainstorm passes no agent, because only a project of this Mac talks.
+    /// Nil before the Mac sends its projects.
     func target(chosen: String, projects: [Bot], agents: [TeamAgentChoice],
                 business: TeamAgentChoice? = nil) -> NewChatTarget? {
         if let project = projects.first(where: { $0.id == chosen }) { return .project(project) }
