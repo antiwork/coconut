@@ -116,6 +116,8 @@ class TeamSync:
         self._team_status: dict[str, dict] = {}
         # The rooms whose waiting bodies this process tried again.
         self._team_retried: set[str] = set()
+        # The rooms whose stored questions this process checked for a card after a read to the end (team_asks.py).
+        self._team_asks_found: set[str] = set()
         self._team_announced: dict[str, float] = {}
         # The rooms with a write that got no answer. The relay can have that write, so the next write reads first.
         self._team_unsure: set[str] = set()
@@ -180,6 +182,10 @@ class TeamSync:
             failures, due = self._team_failures.get(room, (0, 0))
             # A room with kept entries to write again with a new room key reads at each pass (TeamEpochs).
             if time.monotonic() < due or not (self._team_due(room, every, woken) or room in self._team_busy):
+                # A question that waits for its card tries again at each pass, also in a room that is not due. After a
+                # failure the read can be short of the end, so the question waits for the next read.
+                if not failures:
+                    self._team_asks_waiting(room)
                 continue
             try:
                 self.team_sync_room(room)
@@ -203,6 +209,8 @@ class TeamSync:
                 self._team_failures.pop(room, None)
                 self._team_status[room] = {'synced_at': utc_now(), 'error': None}
                 self._team_socket_read(room)
+                # After a read to the end, so a later answer or erase counts first.
+                self._team_asks_waiting(room)
             self._team_tell_sync(room)
 
     def _team_tell_sync(self, room_id: str) -> None:
@@ -257,6 +265,10 @@ class TeamSync:
             if not more:
                 self._team_retry_directs(room)
             self._team_announce(room)
+            # After the first read to the end, so the answers and erases of the relay count, and after the own `member`
+            # entry: the questions that came while this Mac could make no card (team_asks.py).
+            if not more and room not in self._team_asks_found and self._team_asks_waiting(room, start=True):
+                self._team_asks_found.add(room)
             self._team_change_key(room)
             self._team_publish(room)
             self._team_write_again(room)

@@ -974,6 +974,7 @@ class Team(TeamSync, TeamSocket, TeamPages, TeamMessages, TeamChats, TeamDirects
                       self._team_noted):
             state.pop(room_id, None)
         self._team_retried.discard(room_id)
+        self._team_asks_found.discard(room_id)
         self._team_unsure.discard(room_id)
         self._team_forget_epochs(room_id)
         self._team_socket_forget(room_id)
