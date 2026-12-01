@@ -929,8 +929,6 @@ class GatewayChat:
                 self.stopping.wait(1)
         finally:
             self._gateway_wait_summary(task['id'], None)
-            if context_id is None:
-                self._close_gateway_questions(task['id'])
 
     def _notices_record(self) -> list[dict]:
         """The active notices of the teams of this Mac as one data record (team_notices.notices_text). Its ID changes
@@ -1804,7 +1802,6 @@ class GatewayChat:
                     except Exception:
                         LOG.exception('The routine task %s did not record its failure.', task_id)
         finally:
-            self._close_gateway_questions(task_id)
             if not self.stopping.is_set():
                 with self.transaction():
                     task = self._get('tasks', task_id)
@@ -1816,15 +1813,25 @@ class GatewayChat:
                             self.push.record('message.completed', message, message['bot_id'], task_id)
                     self._refresh_bot(task['bot_id'])
 
-    def _close_gateway_questions(self, task_id: str) -> None:
-        """Close the open questions of a gateway turn that ended. Hermes no longer waits for their answers."""
-        with self.transaction():
-            for decision in self._all('decisions'):
-                if (decision['task_id'] == task_id and decision.get('_gateway_question')
-                        and decision['status'] == 'pending'):
-                    decision.update(status='failed', outcome='Hermes stopped waiting for this answer.')
-                    self._put('decisions', decision)
-                    self._event('decision.updated', self._public(decision), decision['bot_id'], task_id)
+    def settle_turn(self, task: dict) -> None:
+        """Settle what the turn of a task left open, at each end of a turn: it finished, stopped, failed or crashed, or
+        a start of the service found it dead. Service._put calls this in its transaction for each write of a task that
+        does not work, so no end path needs a call of its own.
+
+        - The live activity of the turn ends: a tool call without a result stops running (end_activity).
+        - When the task stops working, each question of its turn that waits (record_gateway_question) closes, because no
+          turn waits for its answer now. A card of coconut_ask stays: it ended its turn on purpose, and its answer
+          starts the next turn."""
+        self.end_activity(task['id'])
+        row = self.db.execute("SELECT json_extract(data,'$.status') FROM tasks WHERE id=?", (task['id'],)).fetchone()
+        if row is None or row[0] != 'working':
+            return
+        for decision in self._all('decisions'):
+            if (decision['task_id'] == task['id'] and decision.get('_gateway_question')
+                    and decision['status'] == 'pending'):
+                decision.update(status='failed', outcome='Hermes stopped waiting for this answer.')
+                self._put('decisions', decision)
+                self._event('decision.updated', self._public(decision), decision['bot_id'], task['id'])
 
     def _start_gateway_supervisor(self):
         # Only a service on the person's Hermes runs a gateway. Fixture mode has no Hermes home.
