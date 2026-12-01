@@ -2524,8 +2524,7 @@ const arrangementOf = (value: unknown): RawArrangement => {
       from: Array.isArray(first.from) ? first.from.filter((n): n is string => typeof n === 'string') : 'all',
     } : { kind };
     const tab: RawTab = { name: textOf(r.name, 20) || NAMES[kind] || page, symbol: textOf(r.symbol, 60) || SYMBOLS[kind], blocks: [block] };
-    const pages = tabs.filter((t) => t.blocks[0].kind === 'page').length;
-    if (seen.has(tabId(tab)) || tabs.length >= MOST_TABS || (kind === 'page' && pages >= 2)) continue;
+    if (seen.has(tabId(tab)) || tabs.length >= MOST_TABS) continue;
     seen.add(tabId(tab));
     tabs.push(tab);
   }
@@ -2546,10 +2545,10 @@ const parsedOf = (json: string): RawArrangement => {
 const layoutOf = (a: RawArrangement, where: string): Layout => {
   const inbox = a.tabs.find((t) => t.blocks[0].kind === 'inbox')?.blocks[0];
   return {
-    // A page's tab takes the slot page1 or page2 of the routes, in the order of the tabs.
+    // A page's tab takes the slot page1 to page4 of the routes, in the order of the tabs.
     tabs: a.tabs.map((t, i) => ({
       id: tabId(t), kind: t.blocks[0].kind, name: shortName(t.name), symbol: t.symbol, page: t.blocks[0].page ?? '',
-      slot: t.blocks[0].kind !== 'page' ? t.blocks[0].kind : a.tabs.slice(0, i).some((o) => o.blocks[0].kind === 'page') ? 'page2' : 'page1',
+      slot: t.blocks[0].kind !== 'page' ? t.blocks[0].kind : `page${a.tabs.slice(0, i + 1).filter((o) => o.blocks[0].kind === 'page').length}`,
     })),
     opens: a.opens, inboxAs: inbox?.as ?? 'stack', inboxFrom: Array.isArray(inbox?.from) ? inbox.from : [], json: JSON.stringify(a), where,
   };
@@ -2574,7 +2573,7 @@ const arranged = (a: RawArrangement, op: string, x: string, y: string): RawArran
   else if (op === 'add' && tabs.length < MOST_TABS) {
     // `x` is the key of the page and its title, apart by a tab.
     const [key, title] = x.split('\t');
-    if (!key || !title || tabs.some((t) => tabId(t) === `page:${key}`) || tabs.filter((t) => t.blocks[0].kind === 'page').length >= 2) return null;
+    if (!key || !title || tabs.some((t) => tabId(t) === `page:${key}`)) return null;
     tabs.push({ name: shortName(title), symbol: 'doc.text', blocks: [{ kind: 'page', page: key }] });
   }
   else if ((op === 'inboxAs' || op === 'inboxFrom') && at >= 0 && tabs[at].blocks[0].kind === 'inbox') {
@@ -3964,7 +3963,7 @@ const sources: Sources = {
     // Changes go one after another, so each one builds on the file that the last one wrote.
     const base = lastArranged ?? json;
     const next = arranged(parsedOf(base), op, x, y);
-    if (!next) return { json: base, error: op === 'remove' ? 'The last tab stays.' : op === 'rename' ? `A tab's name has at most ${NAME_MOST} letters.` : op === 'add' ? 'The tab bar holds two pages, four tabs in all, and Search.' : '' };
+    if (!next) return { json: base, error: op === 'remove' ? 'The last tab stays.' : op === 'rename' && y.trim().length > NAME_MOST ? `A tab's name has at most ${NAME_MOST} letters.` : op === 'add' ? 'The tab bar holds four tabs and Search.' : '' };
     const text = JSON.stringify(next);
     if (live) {
       try {

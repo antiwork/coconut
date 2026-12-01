@@ -30,12 +30,16 @@ routes nav
     you "/you"
   tab chats "/chats"
   tab pages "/pages"
-  // Two slots for pages that the person pins as tabs (the arrangement says which).
+  // Four slots for pages that the person pins as tabs (the arrangement says which): all four tabs may be pages.
   tab page1 "/tab/page1"
   tab page2 "/tab/page2"
+  tab page3 "/tab/page3"
+  tab page4 "/tab/page4"
   tab search "/search"
 
 fn mag(v: number): number = max(v, 0 - v)
+// Whether a tab of the routes is one of the four slots that show a page pinned as a tab.
+fn isPageSlot(name: string): bool = name == "page1" or name == "page2" or name == "page3" or name == "page4"
 
 // One look for a main action of a screen, as iOS 26 draws a large button (the Continue of the Health welcome sheet:
 // 51 points high, a capsule, a semibold body label; exact-look/metrics.md): the native button at its large size, so
@@ -295,7 +299,7 @@ component Coconut
   derive pairWaiting = not pairFailed and code.code != "" and pairing.status != "ready"
   derive pairFailed = code.error != "" or pairing.status == "expired" or pairing.status == "error" or (pairing.status == "ready" and live.error != "")
   // The page that shows: a page opened on the stack, else the page that a page tab pins.
-  derive onPageTab = nav.tab == "page1" or nav.tab == "page2"
+  derive onPageTab = isPageSlot(nav.tab)
   derive slotKey = match layout.tabs.filter(b => b.slot == nav.tab and b.kind == "page").at(0) { case some(b) => b.page, case none => "" }
   derive slotPageId = match library.pages.filter(p => p.key == slotKey and slotKey != "").at(0) { case some(p) => p.id, case none => "" }
   derive pageId = match stack(nav).filter(e => e.name == "page").at(-1) { case some(e) => e.params.id, case none => onPageTab ? slotPageId : "" }
@@ -351,8 +355,8 @@ component Coconut
   // What Ask Coconut is about: the page on the screen (opened from anywhere, or a page tab), or the top card of Inbox;
   // nothing elsewhere.
   // The pages on the stack of the tab, the first of them, and how many: a page that a link pushed names itself in the bar.
-  derive firstPageId = match stack(nav).filter(x => x.name == "page" or x.name == "page1" or x.name == "page2").at(0) { case some(x) => x.name == "page" ? x.params.id : slotPageId, case none => "" }
-  derive pageDepth = stack(nav).filter(x => x.name == "page" or x.name == "page1" or x.name == "page2").length
+  derive firstPageId = match stack(nav).filter(x => x.name == "page" or isPageSlot(x.name)).at(0) { case some(x) => x.name == "page" ? x.params.id : slotPageId, case none => "" }
+  derive pageDepth = stack(nav).filter(x => x.name == "page" or isPageSlot(x.name)).length
   derive shownPage = top(nav).name == "page" ? top(nav).params.id : (onPageTab and stack(nav).length == 1 ? slotPageId : "")
   derive aboutPages = library.pages.filter(p => p.id == shownPage and shownPage != "")
   derive aboutPageTitle = match aboutPages.at(0) { case some(p) => p.title, case none => "" }
@@ -377,9 +381,9 @@ component Coconut
   derive opensSlot = match layout.tabs.filter(b => b.id == layout.opens).at(0) { case some(b) => b.slot, case none => "inbox" }
   derive arrangedJson = match arrangedNow { case some(a) => a.json, case none => "" }
   derive arrangedError = match arrangedNow { case some(a) => a.error, case none => "" }
-  // The pages that are tabs, and whether the tab bar takes one more (four tabs, two of them pages).
+  // The pages that are tabs, and whether the tab bar takes one more (four tabs in all).
   derive tabPages = layout.tabs.map(t => t.page).filter(k => k != "")
-  derive tabRoom = layout.tabs.length < 4 and tabPages.length < 2
+  derive tabRoom = layout.tabs.length < 4
   // The lifted message and what it offers: reactions on a saved message of an agent's chat, Edit and Delete on one
   // that a task holds.
   derive heldMessage = chat.messages.filter(x => x.id == holdId)
@@ -410,7 +414,7 @@ component Coconut
   // The symbols of a tab's sheet: SF Symbols that name the kinds of work of a tab.
   derive symbolChoices = ["tray", "bubble.left", "rectangle.3.group", "doc.text", "house", "star", "heart", "bookmark", "flag", "bell", "calendar", "chart.bar", "book", "folder", "person.2", "envelope", "cart", "bag", "lightbulb", "sparkles", "checklist", "list.bullet", "pin", "gearshape"]
   // The stamp of the content: change it in each commit of exact/, so the footnote of You names the content that runs.
-  derive contentStamp = "2026-12-01 h"
+  derive contentStamp = "2026-12-01 i"
   derive buildLine = `Build ${delivery.version != "" ? delivery.version : "?"} (${delivery.buildNumber != "" ? delivery.buildNumber : "?"}) · update ${delivery.seq} · content ${contentStamp}`
   derive keepsText = layout.where == "mac" ? "These choices are yours. They are saved in your own folder on your Mac, and they do not change the app of anyone else." : layout.where == "old" ? "Update Coconut on your Mac to keep your arrangement there. Until then this phone keeps it." : "In the demo, this phone keeps your choices."
 
@@ -1842,12 +1846,12 @@ component Coconut
               // A page of the Library (DocumentPage): Back, and the page in a web view, which shows its own title and date and
               // draws no menu or bar of its own. Its scripts run in a sandbox with no network (page_index.py). Under the page
               // the screen takes the ground of the Mac's page.css (#111111 in the dark), so no seam shows above it.
-              if e.name == "page" or ((e.name == "page1" or e.name == "page2") and slotPageId != "")
+              if e.name == "page" or (isPageSlot(e.name) and slotPageId != "")
                 column navigationKey=`${e.id}` position="absolute" inset=0 display="flex" flex-direction="column" background-color="light-dark(#ffffff, #111111)" padding-bottom=tellInset testId="page"
                   // A page pinned as a tab has the bar of every tab: You at the left. The bar has no title, because the
                   // page shows its own.
                   // The "..." at the right opens the actions of the page (its menu above).
-                  if e.name == "page1" or e.name == "page2"
+                  if isPageSlot(e.name)
                     header display="flex" align-items="center" padding="8px 16px"
                       button href="/you" aria-label="You" testId="you"
                         image "symbol:person-fill"
@@ -1889,7 +1893,7 @@ component Coconut
                           text "Undo" font="-exact-subheadline" font-weight=600 color="light-dark(#64d2ff, #0a84ff)"
     
               // A page tab whose page is not in the Library (yet).
-              if (e.name == "page1" or e.name == "page2") and slotPageId == ""
+              if isPageSlot(e.name) and slotPageId == ""
                 column navigationKey=`${e.id}` position="absolute" inset=0 display="flex" flex-direction="column" background-color="-exact-background"
                   header display="flex" align-items="center" padding="8px 16px"
                     button href="/you" aria-label="You" testId="you"
