@@ -7,8 +7,8 @@ import UIKit
 // to."). A hold of one finger anywhere in the iPhone app takes a screenshot of the screen with a ring where the finger
 // is, and opens the message box over the screen with the screenshot in it and the keyboard up. The person asks about a
 // Gumroad issue, a number of a dashboard, or a part of Coconut to change. Send starts a new agent of the project of the
-// chip, as the box above the tabs does: the words, the screenshot, and a line that names the page and what the ring
-// marks. The chat stays closed, and the box goes.
+// chip, as the box above the tabs does: the words, the screenshot, a close-up of the ring, and under the words a quote
+// that names the page and what the ring marks. The chat stays closed, and the box goes.
 //
 // A hold that a place already has wins, so nothing that a hold did before changes: the deck of a chat row, the menu of
 // a message, every context menu, the loupe of a text field, the tab bar. A hold on a button or a link opens the box and
@@ -183,16 +183,22 @@ final class WindowHold: NSObject, UIGestureRecognizerDelegate {
     }
 }
 
-/// What a hold took: the screenshot with its ring, the place of the ring for the chip of the box, and the words that
-/// name the page and what the finger held.
+/// What a hold took: the screenshot with its ring, a close-up of the ring, the place of the ring for the chip of the
+/// box, and the words that name the page and what the finger held.
 @MainActor
 struct HoldCapture {
     /// The screenshot as a PNG, at two pixels a point: a model reads its text, and it goes to the Mac quickly.
     let image: Data
+    /// The ring in a band of the screenshot as wide as the screen, which goes last: a chat shows a tall screenshot as a
+    /// tile that crops it to its middle, where the ring may not be (Tastelint on #635), and the row of the person's own
+    /// photos opens at its last tile (MessagePhotoRow), which shows the close-up whole.
+    let closeUp: Data
     /// The ring and what is around it, for the chip of the box.
     let preview: UIImage?
     /// "Screenshot 10.42.05.png", as a pasted image is named.
     let name: String
+    /// "Close-up 10.42.05.png".
+    let closeUpName: String
     /// The title of the page, or the name of its tab.
     let page: String
     /// What the finger held, as VoiceOver reads it: "GMV, $48,210", or a bar of a chart. Nil over an empty place.
@@ -204,6 +210,9 @@ struct HoldCapture {
 
     /// The side of the square around the ring that the chip shows, in points.
     static let previewSide: CGFloat = 132
+    /// The close-up has the shape of a photo tile of a row with others in a chat (MessagePhotoRow: 236 by 180), so the
+    /// chat shows it whole.
+    static let closeUpRatio: CGFloat = 180 / 236
     /// The ring is as wide as a fingertip.
     static let ringDiameter: CGFloat = 44
 
@@ -231,8 +240,13 @@ struct HoldCapture {
             UIColor(BoardStyle.control).resolvedColor(with: traits).setStroke()
             line.stroke()
         }
-        return HoldCapture(image: marked.pngData() ?? Data(), preview: crop(marked, around: point),
-                           name: PastedAttachment.timedName("Screenshot", at: .now, ext: "png"), page: page,
+        let width = marked.size.width
+        let band = crop(marked, around: point, size: CGSize(width: width, height: (width * closeUpRatio).rounded()))
+        let time = Date.now
+        return HoldCapture(image: marked.pngData() ?? Data(), closeUp: band?.pngData() ?? Data(),
+                           preview: crop(marked, around: point, size: CGSize(width: previewSide, height: previewSide)),
+                           name: PastedAttachment.timedName("Screenshot", at: time, ext: "png"),
+                           closeUpName: PastedAttachment.timedName("Close-up", at: time, ext: "png"), page: page,
                            element: element, identifier: identifier, place: place)
     }
 
@@ -241,18 +255,24 @@ struct HoldCapture {
     func note(identifier shows: Bool) -> String {
         var marked = element.map { "“" + $0 + "”" } ?? "where I held"
         if shows, let identifier { marked += " (" + identifier + ")" }
-        return "Screenshot of " + page + " in Coconut. The ring marks " + marked + "."
+        return "Screenshot of " + page + " in Coconut, with a close-up. The ring marks " + marked + "."
     }
 
-    /// The square around the ring, inside the screen.
-    private static func crop(_ image: UIImage, around point: CGPoint) -> UIImage? {
+    /// The message: the words of the person, then the line as a quote, which the bubble shows in the gray of a quote, so
+    /// it does not read as typed words (Tastelint on #635). Without words the line is the message.
+    func message(_ words: String, identifier shows: Bool) -> String {
+        words.isEmpty ? note(identifier: shows) : words + "\n\n> " + note(identifier: shows)
+    }
+
+    /// The part of the screenshot of `size` around the ring, inside the screen.
+    private static func crop(_ image: UIImage, around point: CGPoint, size: CGSize) -> UIImage? {
         guard let picture = image.cgImage else { return nil }
-        let side = min(previewSide, image.size.width, image.size.height)
-        let x = min(max(point.x - side / 2, 0), image.size.width - side)
-        let y = min(max(point.y - side / 2, 0), image.size.height - side)
+        let width = min(size.width, image.size.width), height = min(size.height, image.size.height)
+        let x = min(max(point.x - width / 2, 0), image.size.width - width)
+        let y = min(max(point.y - height / 2, 0), image.size.height - height)
         let scale = image.scale
-        guard let part = picture.cropping(to: CGRect(x: x * scale, y: y * scale, width: side * scale, height: side * scale))
-        else { return nil }
+        let pixels = CGRect(x: x * scale, y: y * scale, width: width * scale, height: height * scale).integral
+        guard let part = picture.cropping(to: pixels) else { return nil }
         return UIImage(cgImage: part, scale: scale, orientation: .up)
     }
 
@@ -434,25 +454,34 @@ private struct HoldAskBox: View {
             defer { sending = false }
             var attachments: [String] = []
             if screenshot {
-                guard let id = await upload(to: project) else { return }
-                attachments = [id]
+                guard let ids = await upload(to: project) else { return }
+                attachments = ids
             }
-            let note = screenshot ? capture.note(identifier: project.projectKey == "coconut" || project.coconut) : ""
-            let message = [typed, note].filter { !$0.isEmpty }.joined(separator: "\n\n")
+            let coconut = project.projectKey == "coconut" || project.coconut
+            let message = screenshot ? capture.message(typed, identifier: coconut) : typed
             guard await store.sendNewChat(in: project, text: message, attachments: attachments) != nil else { return }
             UINotificationFeedbackGenerator().notificationOccurred(.success)
             close()
         }
     }
 
-    /// Uploads the screenshot to the project, fitted to the limit of the Mac first (FileFit), as a paste of the box.
-    private func upload(to project: Bot) async -> String? {
-        let outcome = await FileFit.fitted(PickedFile(data: capture.image, name: capture.name), removesPosition: false)
-        guard let fitted = outcome.file else {
-            store.error = outcome.text
-            return nil
+    /// Uploads the screenshot, then the close-up, to the project, each fitted to the limit of the Mac first (FileFit),
+    /// as a paste of the box. Nil when one does not go; the notice says why.
+    private func upload(to project: Bot) async -> [String]? {
+        var ids: [String] = []
+        let files = [PickedFile(data: capture.image, name: capture.name),
+                     PickedFile(data: capture.closeUp, name: capture.closeUpName)]
+        for file in files where !file.data.isEmpty {
+            let outcome = await FileFit.fitted(file, removesPosition: false)
+            guard let fitted = outcome.file else {
+                store.error = outcome.text
+                return nil
+            }
+            guard let artifact = await store.uploadAttachment(bot: project, data: fitted.data, filename: fitted.name)
+            else { return nil }
+            ids.append(artifact.id)
         }
-        return await store.uploadAttachment(bot: project, data: fitted.data, filename: fitted.name)?.id
+        return ids
     }
 }
 #endif

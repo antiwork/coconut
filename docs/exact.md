@@ -785,7 +785,7 @@ a `push --watch` update.
   card's sources and its GitHub embeds, View revised proposal, the zoom, swipe and
   share of the photo viewer, and the hold of a message or a photo (copy, reply, reactions). Nor the hold anywhere of the
   Swift iPhone app (`HoldToAsk`), which opens the message box over the screen with a screenshot that rings the finger
-  and sends it with a line that names the page and what the ring marks. Of the queue (`MessageQueue`):
+  and sends the screenshot, a close-up of the ring and a quote that names the page and what the ring marks. Of the queue (`MessageQueue`):
   Up Arrow in an empty box, which edits the last queued message, the buttons that show on hover on the Mac, drag to
   reorder, the notice when the Mac refuses a change, and a blank chat taken again by Send to a new agent. Also the sections of the
   Swift app's Chats tab (`ChatList.sections`, `ChatList.tree`, `ChatListSection`), in one level with a title over all
