@@ -766,6 +766,7 @@ interface Page {
   removed_decisions?: string[];
   removed_artifacts?: string[];
   settings_changed?: boolean;
+  documents_changed?: boolean;
   team_changed?: boolean;
   team_messages_changed?: string[];
   team_directs_changed?: unknown[];
@@ -1287,6 +1288,8 @@ let plan: Plan | null = null;
 let tunnel: Tunnel | null = null;
 let tunnelKey = '';
 let version = 0;
+// Each update of the Mac that says a page of the Library changed: the open page and a page tab read it again.
+let pagesChanged = 0;
 let lastError = '';
 // Whether the last error only says that a socket ended after its round read the Mac: no fault that the screens show.
 let quiet = false;
@@ -1700,7 +1703,7 @@ const saveCache = async (storage: Storage, route: string, snap: Snapshot): Promi
 // The answer of `sync` for the round of `key`. A round whose session read the Mac and then ended gives way to the next
 // one soon (`quick`), so a connection that drops comes back within seconds; a round that never reached the Mac waits
 // the longer time of `retrying`.
-const status = (key = ''): Live => ({ version, pairs, error: lastError, quick: key !== '' && polled === key });
+const status = (key = ''): Live => ({ version, pairs, error: lastError, quick: key !== '' && polled === key, pages: pagesChanged });
 
 const none: Project = { id: '', name: '', letter: '', face: 0 };
 const idle: Turn = { running: false, startedAt: 0, phase: '', writing: false, detail: '', model: '' };
@@ -2471,13 +2474,16 @@ const LINK = /^https?:\/\/([a-z0-9.-]+)(:\d{1,5})?(?:[/?#][^\s\u0000-\u001f\u007
 const NAME = /(^|\.)[a-z][a-z0-9-]*\.?$/i;
 const IPV4 = /^((25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)$/;
 const pageAskOf = (data: string): PageAsk => {
-  const none = { type: '', url: '', host: '' };
+  const none = { type: '', url: '', host: '', y: 0 };
   try {
-    const ask = JSON.parse(data) as { type?: unknown; url?: unknown };
+    const ask = JSON.parse(data) as { type?: unknown; url?: unknown; y?: unknown };
+    // The outer file of the page (page_index.py) says where the person scrolled, and that a new file has its height.
+    if (ask.type === 'scroll' && typeof ask.y === 'number' && Number.isFinite(ask.y)) return { ...none, type: 'scroll', y: Math.max(0, Math.round(ask.y)) };
+    if (ask.type === 'ready') return { ...none, type: 'ready' };
     const found = ask.type === 'link' && typeof ask.url === 'string' && ask.url.length <= 2048 ? LINK.exec(ask.url) : null;
     const name = found ? found[1].toLowerCase() : '';
     if (!found || !(NAME.test(name) || IPV4.test(name))) return none;
-    return { type: 'link', url: ask.url as string, host: name + (found[2] ?? '') };
+    return { type: 'link', url: ask.url as string, host: name + (found[2] ?? ''), y: 0 };
   } catch {
     return none;
   }
@@ -2485,6 +2491,10 @@ const pageAskOf = (data: string): PageAsk => {
 
 // A page that did not open, and why. `old` is a Mac whose service has no route for pages.
 const pageFailed = (id: string, title: string, error: string, old = false): PageFile => ({ id, title, path: '', error, old });
+// The open page reads the Mac again when a page changed, at most once in PAGE_EVERY, so a page that its agent saves
+// every few seconds does not reload at each save. The last read of a page wins: a change in the wait is not lost.
+const PAGE_EVERY = 4000;
+let pageGate = { id: '', open: Promise.resolve() };
 
 // The folder of pages holds the newest version of each page, and at most PAGE_FILES files.
 const tidyPages = async (storage: Storage, id: string, keep: string): Promise<void> => {
@@ -2694,6 +2704,7 @@ const sources: Sources = {
       }
       latest = next;
       polled = key;
+      if (next && page?.documents_changed) pagesChanged += 1;
       const teamsChanged = !page || !!page.reset || !!page.team_changed || (page.team_messages_changed ?? []).length > 0
         || (page.team_directs_changed ?? []).length > 0 || (page.team_bot_directs_changed ?? []).length > 0;
       if (next && teamsChanged) await readTeams(mac).catch(() => undefined);
@@ -2827,13 +2838,15 @@ const sources: Sources = {
 
   // A page as one HTML file (DocumentPage): the demo's from the app's assets, the Mac's from GET /v1/documents/<id>/page
   // into the phone's scratch folder, once for each version. A Mac without that route is older than this app.
-  openPage: async ([id, live, _round], _store, storage): Promise<PageFile> => {
+  openPage: async ([id, live, _round, _changed], _store, storage): Promise<PageFile> => {
     useLive = live;
     if (!live) {
       const page = demoPages.find((d) => d.id === id);
       return page ? { id, title: page.title, path: `assets/demo/pages/${id}.html`, error: '', old: false } : pageFailed(id, '', 'This page is not in the demo.');
     }
     if (!connected()) return pageFailed(id, '', lastError || 'Your Mac is not connected.');
+    if (pageGate.id === id) await pageGate.open;
+    pageGate = { id, open: new Promise<void>((resolve) => setTimeout(resolve, PAGE_EVERY)) };
     let title = '';
     try {
       const page = (await readPageList()).find((d) => d.id === id);

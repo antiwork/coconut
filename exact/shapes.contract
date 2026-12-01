@@ -348,6 +348,8 @@ shape Live
   pairs: number
   error: string
   quick: bool
+  // Each update of the Mac that says a page changed.
+  pages: number
 
 // What the phone finds for the words of the search field of Home (OmniSearch): `q` is the search it answers, `chats`
 // the chats whose names have its words, `cards` the cards that wait whose titles have them, and `messages` the text
@@ -440,6 +442,8 @@ shape PageAsk
   type: string
   url: string
   host: string
+  // Where the person scrolled the page (`scroll`).
+  y: number
 
 // The messages of a search with those that the Mac finds (GET /v1/search), newest first.
 shape MacFound

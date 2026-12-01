@@ -167,6 +167,9 @@ component Coconut
   // Library's list again (`libraryOpens`).
   state pageRound = 0
   state libraryOpens = 0
+  // Where the person scrolled the open page (`pageYOf`): a newer file of the same page opens there.
+  state pageY = 0
+  state pageYOf = ""
   // "Copied" shows under the pairing command for two seconds after a copy.
   state copiedCode = false
   state copiedRound = 0
@@ -217,8 +220,9 @@ component Coconut
   resource tellResult = tellAnswer(tellTask, tellAgent, live.version) when tellTask != "" and mode != "pair" as shape Told else empty()
   // What the open page asks the app, which app.ts checks: a link opens only after the person sees its host and taps Open.
   mutation pageAsk as shape PageAsk then askPage
-  // The open page as one HTML file of the Mac (GET /v1/documents/<id>/page), or of the demo.
-  resource pageFile = openPage(pageId, mode == "live", pageRound) when pageId != "" and mode != "pair" as shape PageFile else empty()
+  // The open page as one HTML file of the Mac (GET /v1/documents/<id>/page), or of the demo. It reads again when the
+  // Mac says that a page changed, and the old file shows until the new one is ready.
+  resource pageFile = openPage(pageId, mode == "live", pageRound, live.pages) when pageId != "" and mode != "pair" as shape PageFile else empty()
   // A chat reads its rows again for each photo that the phone kept (`media.n`), and its days in the zone of the person.
   resource chat = loadChat(time.epochAtZero, openId, mode == "live", live.version, time.utcOffset, opened, media.n) when openId != "" and mode != "pair" as shape Chat else empty()
   // The photos of the open chat come from the Mac one in each answer (`mediaRound`, see `fetchingMedia`).
@@ -269,8 +273,10 @@ component Coconut
   derive pageId = match stack(nav).filter(e => e.name == "page").at(-1) { case some(e) => e.params.id, case none => onPageTab ? slotPageId : "" }
   derive onPages = nav.tab == "pages"
   derive libraryFailed = failed(library) or library.error != ""
-  derive pageReady = pageFile.id == pageId and not pending(pageFile)
+  derive pageReady = pageFile.id == pageId and (not pending(pageFile) or pageFile.path != "")
   derive askedUrl = match pageAsk { case some(a) => a.url, case none => "" }
+  derive askedType = match pageAsk { case some(a) => a.type, case none => "" }
+  derive askedY = match pageAsk { case some(a) => a.y, case none => 0 }
   derive openId = match stack(nav).filter(e => e.name == "chat").at(-1) { case some(e) => e.params.id, case none => "" }
   // The agent of the new conversation that shows.
   derive newAgentId = match stack(nav).filter(e => e.name == "newChat").at(-1) { case some(e) => e.params.agent, case none => "" }
@@ -541,7 +547,17 @@ component Coconut
     send pageAsk = readPageAsk(data)
   // A link that passed the checks of readPageAsk opens at once in the browser: a button acts, and its label says what.
   action askPage
-    if askedUrl != ""
+    if askedType == "scroll"
+      pageY = askedY
+      pageYOf = pageId
+    else if askedType == "ready"
+      // A new file of the page that shows opens where the person was.
+      if pageYOf == pageId and pageY > 0
+        postMessage(`{"type":"scroll","y":${pageY}}`, "page-frame")
+      else
+        pageY = 0
+        pageYOf = pageId
+    else if askedUrl != ""
       openURL(askedUrl)
   // The search tab's field.
   action search(v: string)
@@ -1668,7 +1684,7 @@ component Coconut
                       button press=retryPage class=PrimaryButton testId="page-retry"
                         text "Try again" font-weight=600 color="light-dark(#ffffff, #1c1c1e)"
                   else
-                    iframe pageFile.path sandbox="allow-scripts" message=pageAsked title=pageFile.title flex=1 min-height=0 width="100%" border="none" testId="page-frame"
+                    iframe pageFile.path id="page-frame" sandbox="allow-scripts" message=pageAsked title=pageFile.title flex=1 min-height=0 width="100%" border="none" testId="page-frame"
     
               // A page tab whose page is not in the Library (yet).
               if (e.name == "page1" or e.name == "page2") and slotPageId == ""
