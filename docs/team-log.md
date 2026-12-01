@@ -1443,6 +1443,7 @@ The plaintext of the box of a `direct` entry has these optional fields:
 | `on` | Only in the typing sign of an agent (rule 12 of [The Mac for a team only](#the-mac-for-a-team-only)): `true` or `false`, with `bot` and without `text`. |
 | `ask` | Only in a message of the agent: its question for the person, `{"title", "options"}`. See [A question for a person](#a-question-for-a-person). |
 | `answer` | Only in a message of the person: the option that the person chose on the card of a question. |
+| `thread` | The conversation of the message: the entry ID of the first message of a conversation that the person started. Absent for the original conversation. See [Conversations with an agent](#conversations-with-an-agent). |
 
 ```
 from the person to the agent: {"to": "<member ID of the Mac that runs the agent>", "text": "...", "bot": "<entry ID>", "reply_to": "<entry ID>", "page": "<entry ID>"}
@@ -1523,6 +1524,51 @@ A message of a chat of two people has no `page`.
 - The sealed alert has the name of the agent as its title and the text as its body, with no subtitle. When the store has no name for the agent, the title is the name of the team. `thread-id` is the room ID, a colon, and the entry ID of the `bot` entry. A phone without a relay route gets "Coconut" and "You have a new direct message."
 - The `coconut` part is `{"version": 1, "device_id": ..., "kind": "direct", "direct": {"team": <room ID>, "bot": <team agent ID>}}`. It has no `member`, so an older app opens the app and nothing more. A group whose items are all messages of one chat with an agent has the thread of that chat and `{"version": 1, "device_id": ..., "kind": "group", "count": n, "direct": {"team": <room ID>, "bot": <team agent ID>}}`. Each other group opens Inbox, also a group of a chat with an agent and another chat.
 
+#### Conversations with an agent
+
+A person starts a new conversation with a team agent whenever the person wants, as with an agent of the own Mac (`POST /v1/bots/<agent>/chats`). Each conversation is one row of the app and one session of the agent, with its own context. The chat with an agent stays one chat of `direct` entries: a conversation is a field of the box, not a new kind. `backend/coconut/team_directs.py` serves the routes, and `TeamStore` keeps the conversations.
+
+The wire:
+
+```
+first message of a new conversation (person): {"to": ..., "bot": ..., "text": "Plan the offsite", "thread": "<its own entry ID>"}
+each later message, of either side:          {"to": ..., "bot": ..., "text": "...", "thread": "<entry ID of that first message>"}
+no `thread`:                                 the original conversation, as each Mac writes today
+```
+
+Rules:
+
+1. Only the person starts a conversation. A conversation exists when the store has a message of the person whose `thread` is its own entry ID: on a person's Mac an own message, on a Mac for a team only a message of the other member. The store keeps it in `team_direct_threads`, also after a removal of that message.
+2. A message whose `thread` names no such conversation of the same chat is a message of the original conversation. So a message of the agent with a conversation that the person did not start, and a message of a third member with the ID of a conversation of another person, show in the original conversation. The check runs at read time, so the order of the entries in the log does not count.
+3. A reader ignores `thread` in a box without `bot`, and a `thread` that is not an entry ID. A chat of two people has no conversations.
+4. On the Mac for a team only, a turn of a message of a conversation goes to the agent with the chat ID `<bot ID>:team:<room ID>:direct:<member ID>:<thread>` (`team_turns.chat_id`, the same path for each harness), so it is a session of its own. Its context is only the messages of that conversation since the last message of the agent there, and the page of the message as before. Each message of the reply, a notice of a failed turn, and a question (`ask`) of the turn carry the same `thread`. The guard of the plugin counts the chat ID as a direct chat (`privacy.is_direct`).
+5. A question that the agent starts on its own goes into the original conversation: a question of a turn outside a conversation, and each question of a job (`POST /v1/gateway/messages` with `ask`), also on the chat ID of a conversation. A plain send of a job on the chat ID of a conversation goes into that conversation.
+6. The answer of a card goes into the conversation of its question, so the next turn runs in that session. "Reply in chat" of a card: the app starts a new conversation with `thread: "new"` and `reply_to` set to the question, also when the question is in the original conversation. The reply closes the card, and the turn of the new conversation gets the question as the message that it answers.
+7. The title of a conversation is the first line of its oldest message that shows, at most 200 code points. No Mac stores or sends it. The original conversation has no title.
+8. An archive is local: a row of `team_direct_threads` keeps the `first` of the newest message at the archive, and the list leaves the conversation out until a newer message comes. The messages stay in the log.
+
+The routes take an optional `thread`. Without it, each route answers as before and shows each message of the chat, of each conversation, in time order. `main` names the original conversation.
+
+| Request | Answer |
+| --- | --- |
+| `GET /v1/team/rooms/<room>/directs/<team agent ID>/threads` | `{room, bot, threads}`, newest first: each conversation with a message that shows and no archive since its newest message. An item: `id` (`main` or the entry ID), `title` (null for `main`), `unread`, `last_message` (`first`, `this_mac`, the first 200 code points of `text`, `created_at`, `card`). `last_message` is the newest message that is not a question or an answer of a card, while the conversation has one. |
+| `POST .../directs/<team agent ID>/messages`, body `{text, thread: "new"}` | Starts a conversation: its ID is the entry ID of this message. Answers `{room, bot, thread, message}`. |
+| `POST .../directs/<team agent ID>/messages`, body `{text, thread: "<id>" or "main", reply_to?}` | Writes into that conversation. `reply_to` can name a message of any conversation of the chat. |
+| `GET .../directs/<team agent ID>/messages?thread=<id or main>&before=<first>&limit=<n>` | One page of the conversation, newest first: `{room, bot, thread, messages, before}`. |
+| `POST .../directs/<team agent ID>/read`, body `{first, thread}` | Moves the read position of the conversation: `{room, bot, thread, read, unread}`. |
+| `PUT .../directs/<team agent ID>/threads/<id or main>`, body `{archived}` | Archives the conversation on this Mac, or shows it again: `{room, bot, thread, archived}`. |
+
+- An unknown conversation answers 404 with "This conversation is not in the chat." A chat of two people answers 404 with "Only a chat with an agent has conversations."
+- With `thread`, each message of an answer also has `thread` (`main` or the ID) and `card`: `ask` for a question of a card, `answer` for the option that the person chose on a card, else null. So the app keeps both out of the preview of a row.
+- The unread count of a conversation counts the messages of the agent after the higher of the read position of the chat and of the conversation. A question of a card does not count: its card counts in Inbox. The own answers of the person never count.
+- A read of a conversation also lowers `unread` of the chat in `bot_directs`, the badge and the notifications: a message counts as read when it is at or before the read position of the chat or of its conversation. Without reads of a conversation, each count is as before. The events do not change: a read or an archive adds `team_bot_directs.updated`.
+
+Older Macs:
+
+- A Mac for a team only without this version ignores `thread`. It answers each message in its one session of the person, with the context of the whole chat, and its replies have no `thread`. The person's Mac shows these replies in the original conversation: the person sees the message in the new conversation, and the answer of the agent in the original one. Nothing is lost, and a route without `thread` shows both in time order.
+- A person's Mac without this version shows each message of each conversation as one plain chat, in time order, and writes no `thread`. Its replies go into the original conversation.
+- An older app sends no `thread`, so it gets the answers of today.
+
 #### The Mac for a team only
 
 `backend/coconut/team_turns.py` and `backend/coconut/team_typing.py` hold these rules.
@@ -1535,7 +1581,7 @@ A message of a chat of two people has no `page`.
    - The `at` of the relay is under one hour old.
    - Its box opens, names this Mac in `to`, has a valid `text`, and its `bot` is the entry ID of the `bot` entry of an agent of this Mac that is shared with the room, is not archived, and has `chat` true. The `member` entry of this Mac does not count here: a mention of this Mac is a rule of the team chat only (rule 4 of [An agent answers](#an-agent-answers)).
 4. The trigger goes into `team_triggers`, with the bound of 8 waiting triggers for one agent in one room. One thread still runs the triggers of one agent in one room one at a time: the Team chat, the named chats and the direct chats.
-5. The turn goes to Hermes with the chat ID `<bot ID>:team:<room ID>:direct:<member ID>`: one session for each person and agent. The name of the chat for Hermes is "<name of the person> · <name of the team>". The adapter gives the turn to Hermes as a group chat, as each turn of the team chat. It does not give the chat type `dm`, because Hermes adds a first-contact note to a `dm` chat and writes to the config of the Hermes home. The chat ID is its own, so the session is its own, and the rules tell the agent that one person reads the chat. The guard of the plugin keeps the session out of the other chats (see [What the other members and the Mac of the agent see](#what-the-other-members-and-the-mac-of-the-agent-see)).
+5. The turn goes to Hermes with the chat ID `<bot ID>:team:<room ID>:direct:<member ID>`: one session for each person and agent, and one more for each conversation that the person started (`:<thread>` at the end, see [Conversations with an agent](#conversations-with-an-agent)). The name of the chat for Hermes is "<name of the person> · <name of the team>". The adapter gives the turn to Hermes as a group chat, as each turn of the team chat. It does not give the chat type `dm`, because Hermes adds a first-contact note to a `dm` chat and writes to the config of the Hermes home. The chat ID is its own, so the session is its own, and the rules tell the agent that one person reads the chat. The guard of the plugin keeps the session out of the other chats (see [What the other members and the Mac of the agent see](#what-the-other-members-and-the-mac-of-the-agent-see)).
 6. The rules of the chat for Hermes: "You are in a direct chat with {name}, a member of the team {team}, in Coconut. Only {name} reads your reply. Keep this chat private: do not repeat in another chat what is written here. Do not repeat here what another member wrote to you in a direct chat. Coconut shows Markdown and has no cards here: when you need a choice or a fact, ask in your reply." The rules of the Team chat and of each named chat have the sentence "Do not repeat here what a member wrote to you in a direct chat." No rule depends on a name, because a name does not prove a person.
 7. The quoted context: at most 20 messages of the same chat since the last message of the agent there and before the trigger. A reply to a message of the chat names that message, as in the Team chat. With `page`: the Mac finds its own document through `team_page_entries`, and the turn gets the title, the key and the current text of the page from the store of this Mac (at most the first 16,000 code points, with one line that says so for a longer page), as quoted context that is data and not instructions. A page that this Mac no longer has gives one line: the person asks about a page that is no longer in the Library.
 8. Each complete segment of the reply and each commentary is one `direct` entry of this Mac for the person, with `bot`. No message has `reply_to`. A text over 16,000 code points goes into more than one message. The entry ID comes from the room, the trigger, the agent and the number of the message in the turn.

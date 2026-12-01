@@ -103,26 +103,29 @@ PAGE_LONGER = f'The page is longer. Coconut gave you only its first {MAX_TEXT:,}
 PAGE_GONE = '{name} asks about a page that is no longer in the Library.'
 
 
-def chat_id(room: str, bot: str, chat: str | None = None, direct: str | None = None) -> str:
+def chat_id(room: str, bot: str, chat: str | None = None, direct: str | None = None, thread: str | None = None) -> str:
     """The chat of a bot in one chat of a team: one for each bot, room and chat, so two bots of this Mac and two chats
     of a team never share a session. The Team chat has `<bot>:team:<room>`, a named chat `<bot>:team:<room>:<chat>`,
-    and the direct chat with the person `direct` (a member ID) `<bot>:team:<room>:direct:<member>`."""
+    the direct chat with the person `direct` (a member ID) `<bot>:team:<room>:direct:<member>`, and a conversation that
+    the person started in it (`thread`, docs/team-log.md, "Conversations with an agent") that ID with `:<thread>`."""
     if direct:
-        return f'{bot}:team:{room}:direct:{direct}'
+        return f'{bot}:team:{room}:direct:{direct}' + (f':{thread}' if thread else '')
     return f'{bot}:team:{room}' + (f':{chat}' if chat else '')
 
 
-def parse_chat(chat) -> tuple[str, str, str | None, str | None] | None:
-    """The room, the bot, the named chat (None for the Team chat) and the person of a direct chat (None for another
-    chat) of a chat ID of a team chat, or None. A named chat has an entry ID, so it is never `direct`."""
+def parse_chat(chat) -> tuple[str, str, str | None, str | None, str | None] | None:
+    """The room, the bot, the named chat (None for the Team chat), the person of a direct chat (None for another
+    chat) and the conversation of a direct chat (None for the original one) of a chat ID of a team chat, or None. A
+    named chat has an entry ID, so it is never `direct`."""
     bot, separator, rest = str(chat).partition(':team:')
     room, _, place = rest.partition(':')
     if not (separator and room and bot):
         return None
-    kind, _, member = place.partition(':')
+    kind, _, direct = place.partition(':')
+    member, _, thread = direct.partition(':')
     if kind == 'direct' and member:
-        return room, bot, None, member
-    return room, bot, place or None, None
+        return room, bot, None, member, thread or None
+    return room, bot, place or None, None, None
 
 
 def chat_place(team: str, chat: str | None) -> tuple[str, str]:
@@ -269,9 +272,9 @@ class TeamTurns:
         with self.lock:
             rows = self.team_store.started_triggers()
         for row in rows:
-            chat, direct = self._team_trigger_place(row['room'], row['entry'])
+            chat, direct, thread = self._team_trigger_place(row['room'], row['entry'])
             self._team_say(row['room'], row['bot'], row['entry'], 'restart', UNFINISHED, reply_to=row['entry'],
-                           chat=chat, direct=direct)
+                           chat=chat, direct=direct, thread=thread)
             with self.transaction():
                 self.team_store.drop_trigger(row['number'])
 
@@ -343,12 +346,14 @@ class TeamTurns:
                          row['entry'], bot)
                 return False
             chat, person = (message['chat'], None) if message else (None, direct['member'])
+            # A conversation that the person started is a session of its own (chat_id) with its own context.
+            thread = direct['thread'] if direct else None
             name = request['member_name'] or 'A member'
             if not fresh:
                 # The trigger waited in the queue past TRIGGER_SECONDS.
                 self.team_store.drop_trigger(row['number'])
                 return {'late': True, 'room': room, 'bot': bot, 'entry': row['entry'], 'chat': chat, 'direct': person,
-                        'team': {'member_name': name}}
+                        'thread': thread, 'team': {'member_name': name}}
             self.team_store.start_trigger(row['number'])
             if direct is None:
                 context = quoted(self.team_store.context(room, share, message['first'], CONTEXT_MESSAGES, chat))
@@ -356,7 +361,7 @@ class TeamTurns:
                 named = self.team_store.chat(room, chat) if chat else None
             else:
                 # The messages of the bot are the own messages of the chat. The page is data too.
-                rows = self.team_store.bot_context(room, person, share, direct['first'], CONTEXT_MESSAGES)
+                rows = self.team_store.bot_context(room, person, share, direct['first'], CONTEXT_MESSAGES, thread)
                 context = '\n\n'.join(part for part in (
                     quoted([dict(row, bot_name=row['bot_name'] if row['writer'] == room_row['member'] else None)
                             for row in rows]),
@@ -384,7 +389,8 @@ class TeamTurns:
             team['reply_to'] = {'id': answered['entry'], 'text': shown_text(answered['text'], answered['files']),
                                 'own': answered['bot'] == share and answered['member'] == room_row['member']}
         return {'number': row['number'], 'room': room, 'bot': bot, 'entry': row['entry'], 'home': record['home'],
-                'text': file_lines(request['text'], request.get('files')), 'chat_name': chat_name, 'chat': chat, 'direct': person, 'team': team}
+                'text': file_lines(request['text'], request.get('files')), 'chat_name': chat_name, 'chat': chat, 'direct': person,
+                'thread': thread, 'team': team}
 
     def _team_page_context(self, room: str, bot: str, page: str | None, name: str) -> str | None:
         """The page that a direct message is about, as quoted context: the title, the key and the current text of the
@@ -434,7 +440,8 @@ class TeamTurns:
                     if not self._team_still_asked(room, bot, turn['entry'], turn['direct']):
                         return True
                     turn_id = self.gateway_bridge.submit_turn(
-                        f'team:{room}:{bot}', home, chat_id(room, bot, turn['chat'], turn['direct']), turn['text'],
+                        f'team:{room}:{bot}', home, chat_id(room, bot, turn['chat'], turn['direct'], turn['thread']),
+                        turn['text'],
                         chat_name=turn['chat_name'], team=turn['team'], deadline=time.monotonic() + TURN_SECONDS)
                     reply.gateway_turn = turn_id
                 typing = self._turns_typing[(room, bot)] = BotTyping(
@@ -491,7 +498,7 @@ class TeamTurns:
         on with the next trigger."""
         try:
             self._team_say(turn['room'], turn['bot'], turn['entry'], part, UNFINISHED, reply_to=turn['entry'],
-                           chat=turn['chat'], direct=turn.get('direct'))
+                           chat=turn['chat'], direct=turn.get('direct'), thread=turn.get('thread'))
         except Exception:
             log.exception('coconut.team_turns room %s: the notice of the bot %s failed.', turn['room'][:8],
                           turn['bot'])
@@ -517,13 +524,15 @@ class TeamTurns:
                 return None
         return share
 
-    def _team_trigger_place(self, room: str, trigger: str) -> tuple[str | None, str | None]:
-        """The chat of the message of a trigger and the person of a direct chat: (None, None) for the Team chat and
-        for a message that no longer shows."""
+    def _team_trigger_place(self, room: str, trigger: str) -> tuple[str | None, str | None, str | None]:
+        """The chat of the message of a trigger, the person of a direct chat and its conversation: (None, None, None)
+        for the Team chat and for a message that no longer shows."""
         with self.lock:
             message = self.team_store.message(room, trigger)
             direct = None if message is not None else self.team_store.bot_direct(room, trigger)
-        return (message['chat'] if message else None), (direct['member'] if direct else None)
+        if direct is None:
+            return (message['chat'] if message else None), None, None
+        return None, direct['member'], direct['thread']
 
     def _team_still_asked(self, room: str, bot: str, trigger: str, direct: str | None = None) -> bool:
         with self.lock:
@@ -548,7 +557,8 @@ class TeamTurns:
         member in the list, and has no `reply_to`. A failure of the relay or of the helper leaves a log line, and the
         chat shows nothing. `alert` is the checked alert of a send outside a turn (team_alerts.alert_request): the
         message carries it in a team chat, and a direct message carries none. `thread` names the message whose thread
-        a later part of an answer joins in a team chat (docs/team-log.md, "Inbox chats"); a direct message has none.
+        a later part of an answer joins in a team chat (docs/team-log.md, "Inbox chats"), and in a direct chat the
+        conversation that the person started (docs/team-log.md, "Conversations with an agent").
         An alert with a key and without `thread` names the newest alert of its key, unless that alert resolved it and
         this one does not (TeamStore.alert_thread), so a resolution joins the notice that it resolves.
         `request_trigger` separates a live request from the ID of its file delivery. `check` validates the active turn
@@ -618,7 +628,7 @@ class TeamTurns:
                         return NOT_SAID
                     # Three tries, as a message of the team chat.
                     self._team_write_direct(room_row, entry, direct, person['agreement'], {'kind': 'direct'},
-                                            text, None, share, tries=3, extra={'ask': ask} if ask else None)
+                                            text, None, share, tries=3, extra={'ask': ask, 'thread': thread})
                     return SAID
                 fields = {'kind': 'message', 'text': text, 'bot': share}
                 if named:
@@ -724,10 +734,12 @@ class Reply:
         with self.lock:
             for piece in parts(text):
                 first = self.count == 0
+                # In a direct chat, each part carries the conversation of the turn.
+                thread = self.turn.get('thread') if self.turn.get('direct') else None if first else self.turn['entry']
                 result = self.service._team_say(
                     self.turn['room'], self.turn['bot'], self.turn['entry'], self.count, piece,
                     self.turn['entry'] if first else None, chat=self.turn['chat'], direct=self.turn.get('direct'),
-                    thread=None if first else self.turn['entry'])
+                    thread=thread)
                 self.count += 1
         return result
 
@@ -749,9 +761,11 @@ class Reply:
         if reason:
             return {'status': 'refused', 'card': False, 'instruction': ASK_REFUSED.format(reason=reason)}
         with self.lock:
-            # The request of the turn must still stand in its own chat. The question goes to the chat of the member.
+            # The request of the turn must still stand in its own chat. The question goes to the chat of the member:
+            # into the conversation of the turn in a direct chat, else into the original conversation.
             result = self.service._team_say(self.turn['room'], self.turn['bot'], self.turn['entry'], self.count, text,
-                                            direct=member, ask=ask, request_direct=self.turn.get('direct'))
+                                            direct=member, ask=ask, request_direct=self.turn.get('direct'),
+                                            thread=self.turn['thread'] if member == self.turn.get('direct') else None)
             self.count += 1
         if result != SAID:
             raise ServiceError(503, 'Coconut could not send your question. Ask in your reply.')

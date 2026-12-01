@@ -25,7 +25,7 @@ from . import app_badge, unread
 from .home_screen import HomeScreenPush
 from .push_relay import (RelayTransport, validate_route, notification_alert, group_text, team_alert, direct_alert,
                          notice_alert, source_alert)
-from .team_store import ACTIVE
+from .team_store import ACTIVE, thread_key
 from .push_schedule import (LEGACY_SCHEDULE, OUTSIDE, due, holds_urgent, merge as merge_schedule,
                             stored as stored_schedule)
 from .notification_settings import DEFAULTS as NOTIFICATION_DEFAULTS, SOURCE_KINDS, keyword_match, notifies
@@ -574,8 +574,8 @@ class PushDelivery:
         if room is None or room['state'] != ACTIVE:
             return False
         message = store.direct(item['team'], item['message_id'])
-        return message is not None and message['first'] > store.direct_read_position(item['team'], message['member'],
-                                                                                      message['bot'])
+        return message is not None and message['first'] > store.direct_read_position(
+            item['team'], message['member'], message['bot'], thread_key(message))
 
     def direct_chat(self, item):
         """The direct chat of an item as (other member, bot entry or None), or None when the chat no longer shows its

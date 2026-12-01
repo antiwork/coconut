@@ -50,6 +50,10 @@ Each table has the room ID in its key, because a Mac can be in more than one roo
   chat of two people, `page` the page that a message is about, and `preview` the link preview as in `team_messages`.
   On a team-only Mac each row is a message of a chat of a person with a bot of this Mac: `member` is the person. No
   query of the Team chat reads this table.
+- `team_direct_threads`: the conversations of a direct chat with a bot (docs/team-log.md, "Conversations with an
+  agent"): one row for each conversation that the person started (`thread`, the entry ID of its first message), made
+  when that message first shows, and the read position (`read`) and the archive mark (`archived`, the `first` of the
+  newest message at the archive) that the person set. `thread` is empty for the original conversation.
 - `team_direct_reads`: the read position of this Mac in each direct chat of two people: one row for each room and
   other member.
 - `team_bot_direct_reads`: the read position of this Mac in each direct chat with a bot: one row for each room and
@@ -147,6 +151,8 @@ CREATE TABLE IF NOT EXISTS team_agent_mail (number INTEGER PRIMARY KEY AUTOINCRE
 CREATE TABLE IF NOT EXISTS team_directs (room TEXT NOT NULL, entry TEXT NOT NULL, first INTEGER NOT NULL,
     writer TEXT NOT NULL, member TEXT NOT NULL, text TEXT NOT NULL, reply_to TEXT, created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL, edited INTEGER NOT NULL, bot TEXT, page TEXT, PRIMARY KEY (room, entry));
+CREATE TABLE IF NOT EXISTS team_direct_threads (room TEXT NOT NULL, member TEXT NOT NULL, bot TEXT NOT NULL,
+    thread TEXT NOT NULL, read INTEGER NOT NULL DEFAULT 0, archived INTEGER, PRIMARY KEY (room, member, bot, thread));
 CREATE TABLE IF NOT EXISTS team_direct_reads (room TEXT NOT NULL, member TEXT NOT NULL, first INTEGER NOT NULL,
     PRIMARY KEY (room, member));
 CREATE TABLE IF NOT EXISTS team_bot_direct_reads (room TEXT NOT NULL, bot TEXT NOT NULL, first INTEGER NOT NULL,
@@ -188,7 +194,7 @@ INSERT OR IGNORE INTO team_names (room, entry, member, kind, name)
 '''
 TABLES = ('team_rooms', 'team_entries', 'team_members', 'team_pending', 'team_shares', 'team_page_shares',
           'team_page_entries', 'team_bots', 'team_pages', 'team_messages', 'team_names', 'team_reads', 'team_triggers',
-          'team_directs', 'team_direct_reads', 'team_bot_direct_reads', 'team_direct_waits', 'team_removed',
+          'team_directs', 'team_direct_threads', 'team_direct_reads', 'team_bot_direct_reads', 'team_direct_waits', 'team_removed',
           'team_invites', 'team_agent_mail',
           'team_erased', 'team_chats', 'team_chat_reads', 'team_thread_reads', 'team_chat_mutes', 'team_chat_pins',
           'team_direct_pins',
@@ -268,7 +274,15 @@ MESSAGES_EVENT = 'team_messages.updated'
 # member of the chat, and `writer` is the member that wrote the message. `bot` is the entry ID of the `bot` entry of a
 # chat with a bot, or null for a chat of two people. `page` is the entry ID of the page that a message is about.
 DIRECT_FIELDS = ('entry', 'first', 'writer', 'member', 'member_name', 'text', 'reply_to', 'created_at', 'updated_at',
-                 'edited', 'bot', 'bot_name', 'page', 'preview')
+                 'edited', 'bot', 'bot_name', 'page', 'preview', 'thread', 'ask', 'answer')
+# The conversation of a direct message with a bot: its `thread` while a row of team_direct_threads says that the person
+# of the chat started that conversation, else null (the original conversation). The check runs at read time, so the
+# order in which the entries come does not count, and the removal of the first message keeps the conversation.
+THREAD_OF = '''(SELECT t.thread FROM team_direct_threads t WHERE t.room=d.room AND t.member=d.member AND t.bot=d.bot
+    AND t.thread=d.thread AND t.thread!='')'''
+# The read position of the conversation of a message: 0 without a row.
+THREAD_READ = f'''COALESCE((SELECT t.read FROM team_direct_threads t WHERE t.room=d.room AND t.member=d.member
+    AND t.bot=d.bot AND t.thread=COALESCE({THREAD_OF}, '')), 0)'''
 # A direct message with `bot` shows only while `bot` names a `bot` entry of the member of the chat that the store showed
 # once (team_names), as a message of a bot in the Team chat. The `bot` entry can come after the message, so the check
 # runs at read time.
@@ -825,7 +839,8 @@ def direct_fields(plaintext, to: str, page: bool = False) -> dict | None:
     reader also takes the field `page`: the entry ID of the page that a message of the person is about. A reader
     ignores `page` in a box without `bot` and in a message of the Mac of the bot, so a person's Mac reads it only in
     an own message. `preview` is the link preview of preview_fields, or None. `ask` is the question of an agent for
-    the person of the chat (team_asks.py), only in a box with `bot`, or None.
+    the person of the chat (team_asks.py), only in a box with `bot`, or None. `thread` is the conversation of a message
+    with `bot` (an entry ID), and `answer` the option of a card that a message of the person answers, or None.
     """
     fields = box_fields(plaintext, to)
     if fields is None:
@@ -837,8 +852,17 @@ def direct_fields(plaintext, to: str, page: bool = False) -> dict | None:
     about = fields.get('page') if page and bot is not None else None
     if any(value is not None and not entry_id(value) for value in (reply_to, bot, about)):
         return None
+    thread, answer = (fields.get('thread'), fields.get('answer')) if bot is not None else (None, None)
     return dict(text=text, reply_to=reply_to, bot=bot, page=about, preview=preview_fields(fields.get('preview'), text),
-                ask=ask_fields(fields.get('ask')) if bot is not None else None)
+                ask=ask_fields(fields.get('ask')) if bot is not None else None,
+                thread=thread if entry_id(thread) else None,
+                answer=answer if unicode_text(answer) and 0 < len(answer) <= MAX_TEXT else None)
+
+
+def thread_key(row: dict) -> str | None:
+    """The conversation of a stored direct message for direct_read_position: None for a chat of two people, an empty
+    text for the original conversation of a chat with a bot."""
+    return None if row['bot'] is None else row['thread'] or ''
 
 
 def direct_typing_fields(plaintext, to: str) -> dict | None:
@@ -1098,7 +1122,8 @@ class TeamStore:
         # Each direct message of an older version is a message of a chat of two people.
         columns = {row[1] for row in self.db.execute('PRAGMA table_info(team_directs)')}
         # `ask` is the question of an agent as JSON (team_asks.py). No older version wrote one in a box.
-        for column in ('bot', 'page', 'ask'):
+        # `thread` and `answer` are the conversation and the chosen option of a message of a chat with a bot.
+        for column in ('bot', 'page', 'ask', 'thread', 'answer'):
             if column not in columns:
                 self.db.execute(f'ALTER TABLE team_directs ADD COLUMN {column} TEXT')
         # One index on the room, the member, the bot and `first` gives a page, the unread count and the newest message
@@ -2331,15 +2356,22 @@ class TeamStore:
         if direct is None or at is None:
             self.db.execute('DELETE FROM team_directs WHERE room=? AND entry=?', (room, entry['id']))
             return changed
-        bot, page, ask = direct.get('bot'), direct.get('page'), direct.get('ask')
+        bot, page, ask, thread = direct.get('bot'), direct.get('page'), direct.get('ask'), direct.get('thread')
         self.db.execute('''INSERT INTO team_directs (room, entry, first, writer, member, text, reply_to, created_at,
-            updated_at, edited, bot, page, preview, ask) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            updated_at, edited, bot, page, preview, ask, thread, answer) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT (room, entry) DO UPDATE SET first=excluded.first, writer=excluded.writer, member=excluded.member, text=excluded.text,
             reply_to=excluded.reply_to, updated_at=excluded.updated_at, edited=excluded.edited, bot=excluded.bot,
-            page=excluded.page, preview=excluded.preview, ask=excluded.ask''',
+            page=excluded.page, preview=excluded.preview, ask=excluded.ask, thread=excluded.thread, answer=excluded.answer''',
                         (room, entry['id'], entry['first'], entry['member'], direct['member'], direct['text'],
                          direct['reply_to'], at, at, int(rev > 1), bot, page, stored_preview(direct.get('preview')),
-                         json.dumps(ask) if ask else None))
+                         json.dumps(ask) if ask else None, thread, direct.get('answer')))
+        # Only the person starts a conversation: the first message of the person names its own entry ID as `thread`.
+        # The person is this Mac on a person's Mac, and the other member on a Mac for a team only. A message of the
+        # agent only joins a conversation that the person started (THREAD_OF).
+        own = entry['member'] == self.db.execute('SELECT member FROM team_rooms WHERE room=?', (room,)).fetchone()[0]
+        if bot is not None and thread == entry['id'] and own != self.answers:
+            self.db.execute('INSERT OR IGNORE INTO team_direct_threads (room, member, bot, thread) VALUES (?, ?, ?, ?)',
+                            (room, direct['member'], bot, thread))
         return changed | {(direct['member'], bot)}
 
     def _direct_changed(self, room: str, chats) -> None:
@@ -2473,7 +2505,8 @@ class TeamStore:
         if self.clock() * 1000 - entry['at'] >= TRIGGER_SECONDS * 1000:
             return
         row = self.direct(room['room'], entry['id'])
-        if row is None or entry['first'] <= self.direct_read_position(room['room'], row['member'], row['bot']):
+        if row is None or entry['first'] <= self.direct_read_position(room['room'], row['member'], row['bot'],
+                                                                      thread_key(row)):
             return
         self.fresh_directs.setdefault(room['room'], []).append(entry['id'])
 
@@ -2716,14 +2749,17 @@ class TeamStore:
         rows = self._rows(DIRECT_FIELDS, self._direct_sql('d.entry=?', OWN_BOT_DIRECT), (room, entry))
         return rows[0] if rows else None
 
-    def bot_context(self, room: str, member: str, bot: str, first: int, limit: int) -> list[dict]:
-        """The messages of the direct chat of `member` with a bot of this Mac (its `bot` entry ID) before `first` and
-        after the newest message of the bot there, at most `limit`, oldest first."""
-        last = self.db.execute('''SELECT MAX(d.first) FROM team_directs d JOIN team_rooms r ON r.room=d.room
-            WHERE d.room=? AND d.member=? AND d.bot=? AND d.writer=r.member''', (room, member, bot)).fetchone()[0]
+    def bot_context(self, room: str, member: str, bot: str, first: int, limit: int, thread: str | None = None
+                    ) -> list[dict]:
+        """The messages of one conversation (`thread`, None for the original one) of the direct chat of `member` with a
+        bot of this Mac (its `bot` entry ID) before `first` and after the newest message of the bot there, at most
+        `limit`, oldest first."""
+        last = self.db.execute(f'''SELECT MAX(d.first) FROM team_directs d JOIN team_rooms r ON r.room=d.room
+            WHERE d.room=? AND d.member=? AND d.bot=? AND d.writer=r.member AND {THREAD_OF} IS ?''',
+                               (room, member, bot, thread)).fetchone()[0]
         rows = self._rows(DIRECT_FIELDS, self._direct_sql(
-            'd.member=? AND d.bot=? AND d.first<? AND d.first>? ORDER BY d.first DESC LIMIT ?', OWN_BOT_DIRECT),
-                          (room, member, bot, first, last or 0, limit))
+            f'd.member=? AND d.bot=? AND {THREAD_OF} IS ? AND d.first<? AND d.first>? ORDER BY d.first DESC LIMIT ?',
+            OWN_BOT_DIRECT), (room, member, bot, thread, first, last or 0, limit))
         return rows[::-1]
 
     # What this Mac shares
@@ -3107,9 +3143,14 @@ class TeamStore:
     # shows only by the rule of SHOWN_DIRECT.
 
     def directs(self, room: str, member: str, before: int | None = None, limit: int = 50,
-                bot: str | None = None) -> list[dict]:
+                bot: str | None = None, thread: str | None = None) -> list[dict]:
         """The messages of one direct chat before the `first` of `before`, newest first, at most `limit`. A page with
-        `before` has `d.first<?` as a plain term, so the index team_directs_chat starts there."""
+        `before` has `d.first<?` as a plain term, so the index team_directs_chat starts there. With `thread`, only the
+        messages of one conversation: an empty text is the original one."""
+        if thread is not None:
+            return self._rows(DIRECT_FIELDS, self._direct_sql(
+                f'''d.member=? AND d.bot IS ? AND COALESCE({THREAD_OF}, '')=? AND d.first<?
+                ORDER BY d.first DESC LIMIT ?'''), (room, member, bot, thread, before or 2 ** 62, limit))
         if before is None:
             return self._rows(DIRECT_FIELDS, self._direct_sql(
                 'd.member=? AND d.bot IS ? ORDER BY d.first DESC LIMIT ?'), (room, member, bot, limit))
@@ -3149,14 +3190,20 @@ class TeamStore:
         # The name of the other member and of the bot is the last one that the store showed, also after a `delete`
         # (team_names).
         return f'''SELECT d.entry, d.first, d.writer, d.member, n.name, d.text, d.reply_to, d.created_at, d.updated_at,
-            d.edited, d.bot, k.name, d.page, d.preview FROM team_directs d
+            d.edited, d.bot, k.name, d.page, d.preview, {THREAD_OF}, d.ask, d.answer FROM team_directs d
             LEFT JOIN team_names n ON n.room=d.room AND n.member=d.member AND n.kind='member'
             LEFT JOIN team_names k ON k.room=d.room AND k.entry=d.bot AND k.kind='bot'
             WHERE d.room=? AND {shown} AND {where}'''
 
-    def direct_read_position(self, room: str, member: str, bot: str | None = None) -> int:
+    def direct_read_position(self, room: str, member: str, bot: str | None = None, thread: str | None = None) -> int:
         """The `first` of the newest message that the person read in one direct chat. It starts at 0, so each message
-        that arrives counts as unread. A chat with a bot keeps its position in team_bot_direct_reads."""
+        that arrives counts as unread. A chat with a bot keeps its position in team_bot_direct_reads. With `thread`
+        (an empty text for the original conversation), the position of that conversation of a chat with a bot: the
+        higher of the position of the chat and its own."""
+        if bot is not None and thread is not None:
+            row = self.db.execute('SELECT read FROM team_direct_threads WHERE room=? AND member=? AND bot=? AND thread=?',
+                                  (room, member, bot, thread)).fetchone()
+            return max(row[0] if row else 0, self.direct_read_position(room, member, bot))
         if bot is not None:
             row = self.db.execute('SELECT first FROM team_bot_direct_reads WHERE room=? AND bot=?',
                                   (room, bot)).fetchone()
@@ -3182,10 +3229,60 @@ class TeamStore:
         return position
 
     def direct_unread(self, room: str, member: str, bot: str | None = None) -> int:
-        """How many messages of the other side are after the read position of the direct chat, up to MAX_UNREAD."""
+        """How many messages of the other side are after the read position of the direct chat and of their
+        conversation, up to MAX_UNREAD."""
         return self.db.execute(f'''SELECT COUNT(*) FROM (SELECT 1 FROM team_directs d WHERE d.room=? AND d.member=?
-            AND d.bot IS ? AND d.writer=? AND d.first>? AND {SHOWN_DIRECT} LIMIT {MAX_UNREAD})''',
+            AND d.bot IS ? AND d.writer=? AND d.first>? AND d.first>{THREAD_READ} AND {SHOWN_DIRECT}
+            LIMIT {MAX_UNREAD})''',
                                (room, member, bot, member, self.direct_read_position(room, member, bot))).fetchone()[0]
+
+    # The conversations of a direct chat with a bot (docs/team-log.md, "Conversations with an agent"). `thread` is the
+    # entry ID of the first message of a conversation that the person started, or an empty text for the original one.
+
+    def direct_threads(self, room: str, member: str, bot: str) -> list[tuple[str, int | None]]:
+        """The conversations of a chat with a bot, each as (thread, archive mark): the original one first, then each
+        one that the person started."""
+        rows = dict(self.db.execute('''SELECT thread, archived FROM team_direct_threads WHERE room=? AND member=?
+            AND bot=? ORDER BY thread''', (room, member, bot)).fetchall())
+        return [('', rows.pop('', None)), *rows.items()]
+
+    def direct_thread_known(self, room: str, member: str | None, bot: str, thread: str) -> bool:
+        return thread == '' or self.db.execute('''SELECT 1 FROM team_direct_threads WHERE room=? AND member=? AND bot=?
+            AND thread=?''', (room, member, bot, thread)).fetchone() is not None
+
+    def direct_thread_first(self, room: str, member: str, bot: str, thread: str) -> dict | None:
+        """The oldest message of a conversation that shows, or None."""
+        rows = self._rows(DIRECT_FIELDS, self._direct_sql(
+            f"d.member=? AND d.bot=? AND COALESCE({THREAD_OF}, '')=? ORDER BY d.first LIMIT 1"),
+                          (room, member, bot, thread))
+        return rows[0] if rows else None
+
+    def direct_thread_unread(self, room: str, member: str, bot: str, thread: str) -> int:
+        """How many messages of the agent are after the read position of a conversation, up to MAX_UNREAD. A question
+        of the agent does not count: its card counts in Inbox."""
+        return self.db.execute(f'''SELECT COUNT(*) FROM (SELECT 1 FROM team_directs d WHERE d.room=? AND d.member=?
+            AND d.bot=? AND d.writer=? AND COALESCE({THREAD_OF}, '')=? AND d.ask IS NULL AND d.first>? AND {SHOWN_DIRECT}
+            LIMIT {MAX_UNREAD})''', (room, member, bot, member, thread,
+                                     self.direct_read_position(room, member, bot, thread))).fetchone()[0]
+
+    def mark_direct_thread(self, room: str, member: str, bot: str, thread: str, first: int | None = None,
+                           archived=...) -> bool:
+        """Move the read position of a conversation to `first` (only forward, never past its newest message), or set
+        its archive mark: the `first` of its newest message, or None to show it again. True when the row changed."""
+        newest = self.db.execute(f'''SELECT MAX(d.first) FROM team_directs d WHERE d.room=? AND d.member=? AND d.bot=?
+            AND COALESCE({THREAD_OF}, '')=? AND {SHOWN_DIRECT}''', (room, member, bot, thread)).fetchone()[0] or 0
+        self.db.execute('INSERT OR IGNORE INTO team_direct_threads (room, member, bot, thread) VALUES (?, ?, ?, ?)',
+                        (room, member, bot, thread))
+        if archived is not ...:
+            value = newest if archived else None
+            return self.db.execute('''UPDATE team_direct_threads SET archived=? WHERE room=? AND member=? AND bot=?
+                AND thread=? AND archived IS NOT ?''', (value, room, member, bot, thread, value)).rowcount > 0
+        position = min(first, newest)
+        if position <= self.direct_read_position(room, member, bot, thread):
+            return False
+        self.db.execute('UPDATE team_direct_threads SET read=? WHERE room=? AND member=? AND bot=? AND thread=?',
+                        (position, room, member, bot, thread))
+        return True
 
     # The Library of the phone
 

@@ -362,7 +362,7 @@ class TeamOnlyService(TeamTurns, Documents, Team):
             alert = alert_request(data['alert'] if data.get('alert') is not None else named_alert)
         except ValueError as error:
             raise ServiceError(400, str(error)) from None
-        room, bot_id, named, direct = chat
+        room, bot_id, named, direct, _ = chat
         with self.lock:
             bot = self._team_bot(bot_id) if unicode_text(bot_id) else None
         if bot is None or bot['home'] != os.path.realpath(home):
@@ -451,7 +451,7 @@ class TeamOnlyService(TeamTurns, Documents, Team):
             alert = alert_request(data['alert'] if data.get('alert') is not None else named_alert)
         except ValueError as error:
             raise ServiceError(400, str(error)) from None
-        room, bot_id, named, direct = chat
+        room, bot_id, named, direct, thread = chat
         with self.lock:
             bot = self._team_bot(bot_id) if unicode_text(bot_id) else None
         if bot is None or bot['home'] != os.path.realpath(home):
@@ -494,8 +494,9 @@ class TeamOnlyService(TeamTurns, Documents, Team):
                 data.get('person'))
             if reason:
                 return {'recorded': False, 'card': False, 'reason': reason}
-            # The question goes into the direct chat with the member, not into the chat of the chat ID.
-            pieces, named, direct, alert, fields = [question_text], None, member, None, {'ask': ask}
+            # The question goes into the direct chat with the member, not into the chat of the chat ID, and into its
+            # original conversation: only the person starts a conversation.
+            pieces, named, direct, alert, fields, thread = [question_text], None, member, None, {'ask': ask}, None
             card = {'card': True, 'person': name}
         shown, result = 0, SAID
         for number, piece in enumerate(pieces):
@@ -503,7 +504,7 @@ class TeamOnlyService(TeamTurns, Documents, Team):
             # A part that the log did not take stops the send, so the chat shows no later part before it.
             try:
                 result = self._team_say(room, bot_id, message_id, number, piece, request=False, chat=named, direct=direct,
-                                        alert=alert, deadline=deadline, **fields)
+                                        alert=alert, deadline=deadline, thread=thread, **fields)
             except ServiceError as error:
                 if deadline is None or error.status != 503:
                     raise

@@ -257,9 +257,13 @@ class TeamAsks:
                                                           'This decision is no longer pending.'))
             try:
                 if direct:
+                    # The answer goes into the conversation of the question, so the agent answers in that session.
+                    with self.lock:
+                        question = self.team_store.direct(ask['room'], ask['entry'])
+                    thread = {'thread': question['thread']} if question and question['thread'] else {}
                     posted = self.team_direct_send(ask['room'], team_id(ask['room'], ask['bot']),
-                                                   {'text': text, 'reply_to': ask['entry']}, repeat, answer=label,
-                                                   check=still_open)['message']['id']
+                                                   {'text': text, 'reply_to': ask['entry'], **thread}, repeat,
+                                                   answer=label, check=still_open)['message']['id']
                 else:
                     posted = self.team_send(ask['room'], {'text': text, 'reply_to': ask['entry'], 'chat': ask['chat']},
                                             repeat=repeat, answer=label, check=still_open)['message']['id']
