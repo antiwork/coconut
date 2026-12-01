@@ -708,6 +708,9 @@ The target of Exact is 100 ms from saving an edit to seeing it, on the web host 
    grant cannot take a module that declares it, so it keeps what it has: since 88fa1f18, Exact's `push` leaves a stream
    that provably needs a new binary as it is (LLP 1156.006.000 D25), so Coconut's patch for that is gone. CI applies
    `.github/exact-patches/push-dry-run.patch`, the dry run of `check`; when `EXACT_COMMIT` moves, check that it applies.
+   Icons: a system symbol and an SVG path icon go over the air. Exact records only whether the app has any icon with
+   `fill-rule="evenodd"`, and a binary takes no update that changes this. `assets/icons/tray.svg` and `pages.svg` are
+   such icons since build 41, so do not remove the last one. A raster icon that is new or changed needs a new binary.
    The channel is `"appdrop"`, AppDrop's origin for the key. The private key is the secret `EXACT_SIGNING_KEY` of the
    environment `exact-updates`, and on the Mac that made it `~/.config/exact/keys/coconut.pem`; the public half is in
    `app.json`. Exact Build cannot make such a binary: it builds development binaries, which never check the channel
