@@ -807,8 +807,10 @@ class Documents:
         return {'documents': shown, 'team_bots': team_bots}
 
     def document(self, document_id: str) -> dict:
-        """GET /v1/documents/<id>: one document with the content of its current version."""
+        """GET /v1/documents/<id>: one document with the content of its current version. The ID can also be a key
+        (_keyed_document)."""
         from .team_pages import team_ids, team_page
+        document_id = self._keyed_document(document_id)
         with self._read_view() as view, view._read_transaction():
             if team_ids(document_id):
                 return team_page(view.db, document_id, view._now(), content=True)
@@ -822,6 +824,7 @@ class Documents:
         from .page_index import page
         from .service_base import ServiceError
         from .team_pages import team_ids
+        document_id = self._keyed_document(document_id)
         document = self.document(document_id)
         with self._read_view() as view, view._read_transaction():
             photo = None
@@ -832,6 +835,26 @@ class Documents:
                 return page(document, document.get('content') or '', photo, app=True)
             except OSError:
                 raise ServiceError(503, 'Coconut on your Mac is missing the files that show a page. Update Coconut.')
+
+    def _keyed_document(self, value: str) -> str:
+        """The ID of a document for a route that names it. A value that is no ID of a document but a key (a link
+        `coconut://page/<key>` of a page) names the newest page with that key that the Mac shows: a page of an agent,
+        else a team page, also one that the Library hides (team_store.APP_PAGES). Else the value as it is."""
+        from .team_pages import team_id, team_ids
+        from .team_store import TeamStore
+        if team_ids(value) or not KEY.fullmatch(value):
+            return value
+        with self._read_view() as view, view._read_transaction():
+            if view._pages.get(value) is not None:
+                return value
+            current = view._now()
+            bots = {bot['id'] for bot in view._all('bots') if not bot.get('_deleted')}
+            own = [document for document in view._pages.all() if document.get('key') == value
+                   and document['bot_id'] in bots and not expired(document, current)]
+            if own:
+                return max(own, key=lambda document: document['updated_at'])['id']
+            row = TeamStore(view.db).keyed_page(value, current)
+            return team_id(row['room'], row['entry']) if row else value
 
     def page_photos(self, agent: str):
         """The photo reader for page_index.page: the bytes of a photo of the agent or of one of its chats, else None."""

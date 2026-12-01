@@ -108,13 +108,43 @@ table.records .trail::after { content: ""; font-size: var(--size-3); }
 table:not(.fitted) { display: block; overflow-x: auto; }
 /* Tiles in balanced rows: page.js sets --columns, and the tiles of a shorter last row share its width. */
 .metrics { display: flex; flex-wrap: wrap; gap: var(--space); --columns: 2; }
-.metrics > div { flex: 1 1 calc((100% - (var(--columns) - 1) * var(--space)) / var(--columns)); min-width: 0;
+.metrics > :is(div, a) { flex: 1 1 calc((100% - (var(--columns) - 1) * var(--space)) / var(--columns)); min-width: 0;
                  background: var(--surface); border-radius: var(--radius); padding: 12px 16px; }
 .metrics p { margin: 0; }
 .metrics .label { font-size: var(--size-1); color: var(--text-2); }
 .metrics .value { margin-top: 4px; font-size: var(--size-5); font-weight: 600; line-height: 1.2;
                   white-space: nowrap; }
 .metrics .unit { font-size: var(--size-2); font-weight: 400; color: var(--text-2); }
+/* A link of the app (coconut://) is a button: the surface, the link color and semibold text. On a phone a paragraph
+   of buttons is a column of full-width buttons. In a table a button is compact, and a row with one link is tappable
+   as a whole, with a chevron. A tile that is a link has the chevron too. An ask that went is quiet and has a check. */
+a.action { display: inline-block; padding: 12px 16px; border-radius: var(--radius); background: var(--surface);
+           color: var(--c2); font-weight: 600; text-align: center; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+a.action:active, tr.tap:active { opacity: 0.6; }
+a.action.sent, tr.tap:has(a.sent) { opacity: 0.5; pointer-events: none; }
+a.action.sent::before { content: "\2713\00a0"; }
+p.actions { display: flex; flex-wrap: wrap; gap: var(--space); }
+p.actions > a.action { flex: 1 1 100%; }
+@media (min-width: 500px) { p.actions > a.action { flex: 0 1 auto; } }
+:is(td, th) a.action { padding: 4px 12px; border-radius: var(--space); font-size: var(--size-2); }
+:is(td, th).acts { white-space: normal; }
+:is(td, th).acts a.action { margin: 0 4px 4px 0; }
+table.records td.acts { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; }
+table.records td.acts a.action { margin: 0; }
+table.records td.acts::before { display: none; }
+tr.tap { cursor: pointer; }
+table.records tr.tap { padding-right: 24px; }
+table.records tr.tap .trail { right: 24px; }
+table.records tr.tap:has(> .trail) > .name { padding-right: calc(var(--trail) + 40px); }
+table.records tr.tap::after, .metrics > a.action::after {
+  content: ""; position: absolute; right: 4px; top: 50%; width: 8px; height: 8px; margin-top: -5px;
+  border: solid var(--text-2); border-width: 2px 2px 0 0; transform: rotate(45deg); }
+.metrics > a.action { position: relative; display: block; text-align: start; color: var(--text); font-weight: 400;
+                      padding-right: 32px; }
+.metrics > a.action::after { right: 16px; }
+input:not([type=checkbox]), textarea { font: inherit; color: var(--text); background: var(--bg); width: 100%;
+                                       padding: 12px 16px; border: 1px solid var(--line); border-radius: var(--radius);
+                                       margin: 0 0 8px; }
 img { max-width: 100%; height: auto; border-radius: var(--radius); display: block; }
 svg { display: block; max-width: 100%; height: auto; overflow: visible; }
 svg text { font-family: -apple-system, system-ui, sans-serif; fill: var(--text-2); font-size: var(--size-1); }

@@ -9,7 +9,9 @@ A browser has no web view delegate, so the page runs in a frame with `sandbox="a
 cannot navigate the tab, open a window, submit a form or read the file system. The content security policy of the outer
 file and of the page allows only inline scripts and styles and `data:` images, and `frame-src 'none'` keeps the frame
 from loading another address. The frame sends its height, so the page scrolls as one document, and a link that the
-person taps, which the outer file shows as a link to open, or asks the app to open in the frame of an app.
+person taps, which the outer file shows as a link to open, or asks the app to open in the frame of an app. In the frame
+of an app, a `coconut://` link asks the app for one action (skills/coconut/references/pages.md), and the outer file
+says where the person scrolled and when a new file has its height, so the app keeps the place at a reload.
 
 index.html is derived output. Coconut never reads it as content, and it is not a version. page_files writes it at each
 save and adoption, and at a read when it is missing or older than the kit. It goes with the page.
@@ -67,22 +69,55 @@ FRAME = r'''(function () {
       const found = name && target(name);
       if (found) send({ coconutScroll: found.getBoundingClientRect().top + scrollY });
     } else if (/^https?:/i.test(link.href)) send({ coconutLink: link.href });
+    else if (/^coconut:\/\//i.test(href) && !link.classList.contains("sent")) {
+      // A link of the app. With data-input, the words of that field end the link. An ask or an answer is sent once:
+      // the link shows that it went until the page reloads.
+      let url = href;
+      const field = link.dataset.input ? document.getElementById(link.dataset.input) : null;
+      if (field) {
+        const words = field.value.trim();
+        if (!words) return field.focus();
+        url += encodeURIComponent(words);
+        field.value = "";
+      } else if (/^coconut:\/\/(ask|todo)\b/i.test(href)) link.classList.add("sent");
+      send({ coconutAsk: url });
+    }
   }, true);
+  // Return in a field sends it with the link that names it.
+  addEventListener("keydown", (event) => {
+    const link = event.key === "Enter" && event.target.id
+      && [...document.querySelectorAll("a[data-input]")].find((a) => a.dataset.input === event.target.id);
+    if (link) { event.preventDefault(); link.click(); }
+  });
 })();'''
 # A page that still navigates its frame gets the blocked page of the browser, which sends no height. The outer file then
 # loads the page again, at most three times.
 OUTER = r'''(function () {
   const frame = document.querySelector("iframe"), bar = document.querySelector("nav"), open = bar.querySelector("a");
   const source = frame.getAttribute("srcdoc");
-  let heard = false, restores = 0, last = 0, step = 0, at = 0, repeats = 0, fixed = false;
+  let heard = false, restores = 0, last = 0, step = 0, at = 0, repeats = 0, fixed = false, ready = false, still = 0;
+  const app = document.documentElement.hasAttribute("data-app");
+  const tell = (message) => parent.postMessage(JSON.stringify(message), "*");
+  // The app keeps the place of the person, and sends it back to a new file of the same page: {"type":"scroll","y":…}.
+  if (app) addEventListener("scroll", () => {
+    clearTimeout(still);
+    still = setTimeout(() => tell({ type: "scroll", y: Math.round(scrollY) }), 250);
+  });
   frame.addEventListener("load", () => {
     heard = false;
     setTimeout(() => { if (!heard && restores < 3) { restores += 1; frame.srcdoc = source; } }, 1500);
   });
   addEventListener("message", (event) => {
+    if (app && typeof event.data === "string" && event.source !== frame.contentWindow) {
+      try {
+        const asked = JSON.parse(event.data);
+        if (asked.type === "scroll" && typeof asked.y === "number") scrollTo(0, asked.y);
+      } catch (error) { /* Not a message of the app. */ }
+      return;
+    }
     if (event.source !== frame.contentWindow || !event.data) return;
     heard = true;
-    const { coconutHeight: height, coconutLink: link, coconutScroll: place } = event.data;
+    const { coconutHeight: height, coconutLink: link, coconutScroll: place, coconutAsk: ask } = event.data;
     if (typeof height === "number" && height > 0 && !fixed) {
       // A page with a box of 100vh grows with its frame: each height is the last one plus the same step, at once.
       // After three such steps the frame keeps the height of the window and scrolls by itself.
@@ -91,15 +126,18 @@ OUTER = r'''(function () {
       [last, step, at] = [height, grow, now];
       fixed = repeats >= 3;
       frame.style.height = fixed ? "100vh" : Math.min(height, 1e6) + "px";
+      if (app && !ready) { ready = true; tell({ type: "ready" }); }
     }
+    // A link of the app (FRAME) goes to the app. A browser has no app, so it does nothing.
+    if (app && typeof ask === "string" && ask.length <= 4096 && /^coconut:\/\//i.test(ask)) tell({ type: "ask", url: ask });
     if (typeof place === "number" && isFinite(place)) {
       scrollTo({ top: frame.getBoundingClientRect().top + scrollY + place, behavior: "smooth" });
     }
     if (typeof link === "string" && /^https?:\/\//i.test(link)) {
       // In the web view of an app (`app` of page_index.page) the page opens nothing: it asks the app, which asks the
       // person (docs/exact.md, Pages). A browser shows the link in the bar.
-      if (document.documentElement.hasAttribute("data-app")) {
-        parent.postMessage(JSON.stringify({ type: "link", url: link }), "*");
+      if (app) {
+        tell({ type: "link", url: link });
         return;
       }
       open.href = link;

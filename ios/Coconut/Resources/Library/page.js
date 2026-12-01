@@ -61,6 +61,22 @@
     }
   }
 
+  // A link of the app (coconut://, skills/coconut/references/pages.md) is a button that names one action. A paragraph
+  // of only such links is a row of buttons: on a phone each takes the full width. The web view of an app sends the
+  // tap to the app (page_index.py). In a table, see the record below.
+  for (const link of main.querySelectorAll("a[href]")) {
+    if (/^coconut:\/\//i.test(link.getAttribute("href"))) link.classList.add("action");
+  }
+  // The links of the app that are the whole content of a box, else none.
+  const actions = (box) => {
+    const parts = [...box.childNodes].filter((node) => node.nodeType !== Node.TEXT_NODE || node.textContent.trim());
+    return parts.length && parts.every((node) => node.nodeType === Node.ELEMENT_NODE
+      && (node.matches("a.action") || node.tagName === "BR")) ? parts.filter((node) => node.tagName === "A") : [];
+  };
+  for (const paragraph of main.querySelectorAll("p")) {
+    if (actions(paragraph).length) paragraph.classList.add("actions");
+  }
+
   // The width of a table column comes from its content, and a chart has no width before it draws. So a chart in a
   // table cell asks for the width of the page column, and takes less when its cell gives less: an empty drawing of
   // that width stands in the chart. The table then gives each chart its room before the chart draws, and the drawn
@@ -142,16 +158,27 @@
     if (!body.length) continue;
     if (head) head.classList.add("head");
     // Metrics: one row of plain numbers, 1 to 6 columns and 1 to 24 characters in each cell. Each column is a tile
-    // with the header as its label. A row with a text cell stays a table, so a list of one row keeps its form.
+    // with the header as its label. A row with a text cell stays a table, so a list of one row keeps its form. A
+    // number that is one link of the app makes its whole tile the link, with a chevron.
     const count = head ? head.cells.length : 0;
+    const linked = (cell) => {
+      const found = actions(cell);
+      return found.length === 1 && plain(found[0]) ? found[0] : null;
+    };
     if (count >= 1 && count <= 6 && body.length === 1 && body[0].cells.length === count
-        && [...head.cells, ...body[0].cells].every((cell) => plain(cell) && text(cell).length >= 1
+        && [...head.cells, ...body[0].cells].every((cell) => (plain(cell) || (cell.parentElement === body[0]
+          && linked(cell))) && text(cell).length >= 1
           && text(cell).length <= 24)
         && [...body[0].cells].every((cell) => number(text(cell)))) {
       const metrics = document.createElement("div");
       metrics.className = "metrics";
       [...head.cells].forEach((header, index) => {
-        const tile = document.createElement("div");
+        const link = linked(body[0].cells[index]);
+        const tile = document.createElement(link ? "a" : "div");
+        if (link) {
+          tile.href = link.getAttribute("href");
+          tile.className = "action";
+        }
         const label = document.createElement("p");
         label.className = "label";
         label.textContent = text(header);
@@ -205,7 +232,17 @@
       for (const node of [...row.childNodes]) {
         if (node.nodeType === Node.TEXT_NODE && !node.textContent.trim()) node.remove();
       }
-      const cells = [...row.cells].filter(filled);
+      // A row with one link of the app that is the whole content of its cell is tappable as a whole, with a chevron:
+      // the cell of the link has no place in the record. A cell of several such links is a row of compact buttons.
+      const links = row.querySelectorAll("a.action");
+      const go = links.length === 1 && [...row.cells].find((cell) => actions(cell).length === 1);
+      if (go) {
+        row.classList.add("tap");
+        go.classList.add("go");
+        row.addEventListener("click", (event) => { if (!event.target.closest("a")) links[0].click(); });
+      }
+      for (const cell of row.cells) if (cell !== go && actions(cell).length) cell.classList.add("acts");
+      const cells = [...row.cells].filter((cell) => filled(cell) && cell !== go);
       if (!cells.length) continue;
       cells[0].classList.add("name");
       const trail = trailing && row.cells[last] !== cells[0] ? row.cells[last] : null;
@@ -217,6 +254,7 @@
         cell.dataset.label = (index ? "\u00a0· " : "") + label(cell);
       });
       for (const cell of cells) if (numeric[cell.cellIndex]) cell.classList.add("number");
+      for (const cell of cells) if (cell.classList.contains("acts") && cell !== cells[0]) cell.dataset.label = "";
     }
     table.classList.add("fitted");
     tables.push(table);
