@@ -694,6 +694,15 @@ AppDrop signs each copy with the Apple ID of the person and gives it a bundle id
 the Coconut server and no app extensions (share, notification service, widgets). TestFlight stays for the real app;
 AppDrop is for previews.
 
+The Mac app, since 2026-12-01: `host.macos` is in `app.json`, and `bun exact.mjs mac` builds the same app for a Mac
+(checked on a Mac with Xcode 27.0: it opens on the pairing screen, and the demo loads). The workflow `Exact Mac app`
+(`.github/workflows/exact-mac.yml`) makes the build to hand out: Exact's `release` signs it with the Developer ID
+Application certificate, notarizes and staples it, and the artifact `coconut-exact-mac` holds `Coconut.dmg` and
+`Coconut.zip` for `npx appdrop Coconut.dmg`. It is the window only, with the layout of the iPhone: it pairs with the
+Coconut of a Mac as the phone does and installs beside the Swift app, which keeps the service, the login items and
+the menu bar until phase 5. `deploy.store.macos` is `"0"`, so the Mac app takes no update over the air yet and a
+change needs a new build.
+
 ## Hot reload
 
 The target of Exact is 100 ms from saving an edit to seeing it, on the web host and the simulator. `app.json` sets

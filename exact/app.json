@@ -7,12 +7,20 @@
         "iphone",
         "ipad"
       ]
+    },
+    "macos": {
+      "minimumOS": "14.0",
+      "window": {
+        "width": 900,
+        "height": 700
+      }
     }
   },
   "deploy": {
     "store": {
       "web": "0",
-      "ios": "A"
+      "ios": "A",
+      "macos": "0"
     },
     "channels": {
       "prod": "appdrop"
