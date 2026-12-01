@@ -23,9 +23,9 @@ shape Project
 // One row of Chats: one conversation. `title` is the agent's name for its main conversation, else the topic of the
 // conversation, or the name of a person or a team; `agent` names the agent under the topic of a further conversation,
 // else it is empty. `face` is the colour of the face: the agent's (0 to 7, the main agent 8), 9 for a person or a team.
-// `status` is alert, needs_you, working or idle. `lead` is the one fact of the row in
-// bold before the line (Can't run., Blocked., Needs you., the kind of a team notice, Working.), or empty; `line` is
-// what follows it, or the last message. `step` is the start of the step that a working chat does now, or 0: the row
+// `status` is alert, needs_you (a notice of the team), working or idle. `lead` is the one fact of the row in
+// bold before the line (Can't run., Blocked., the kind of a team notice, Working.), or empty; `line` is what follows
+// it, or the last message of talk: a card and its tap answer count only in Inbox. `step` is the start of the step that a working chat does now, or 0: the row
 // then shows the time since that step started in place of the age of its newest message (ChatRowLayout.step).
 shape ChatRow
   id: string
@@ -130,7 +130,8 @@ shape Card
   error: string
   revision: number
 
-// A row of a chat. `kind` is text, photos, activity, decision, artifact, document, process, notice or status; the
+// A row of a chat. `kind` is text, photos, activity, decision, artifact, document, process, notice, status, asked (the
+// question of a card of a team agent: `title` and its options in `body`) or chose (the option that was tapped); the
 // working line is the last row of a chat whose agent works. `startsDay` puts the day above the row, `stamped` the time
 // (a new day, or 15 minutes since the row before), `follows` keeps the row close under a row of the same side, and `newLine` the
 // New line of the messages that came since the person last read the chat. `sender` names who wrote a message of an

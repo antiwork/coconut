@@ -314,7 +314,9 @@ component Coconut
   // The words of the bar and its field: always "Ask Coconut". The name of the main agent read "Ask New chat" where the
   // Mac's main agent kept the name of a new conversation.
   derive askLabel = askTo != "" ? `Ask ${askToName}` : "Ask Coconut"
-  derive newAgent = match home.agents.filter(a => a.id == newAgentId).at(0) { case some(a) => a, case none => home.main }
+  derive newAgent = match home.agents.concat(home.people).filter(a => a.id == newAgentId).at(0) { case some(a) => a, case none => home.main }
+  // A new conversation with a team agent: its face is the face of an agent, and it does not know the person's notes.
+  derive newIsTeam = newAgentId.startsWith("dm-t-")
   derive toldId = match told { case some(t) => t.id, case none => "" }
   derive startedId = match started { case some(s) => s.id, case none => "" }
   derive queuedId = match queued { case some(q) => q.id, case none => "" }
@@ -405,7 +407,7 @@ component Coconut
   // The symbols of a tab's sheet: SF Symbols that name the kinds of work of a tab.
   derive symbolChoices = ["tray", "bubble.left", "rectangle.3.group", "doc.text", "house", "star", "heart", "bookmark", "flag", "bell", "calendar", "chart.bar", "book", "folder", "person.2", "envelope", "cart", "bag", "lightbulb", "sparkles", "checklist", "list.bullet", "pin", "gearshape"]
   // The stamp of the content: change it in each commit of exact/, so the footnote of You names the content that runs.
-  derive contentStamp = "2026-12-01 c"
+  derive contentStamp = "2026-12-01 d"
   derive buildLine = `Build ${delivery.version != "" ? delivery.version : "?"} (${delivery.buildNumber != "" ? delivery.buildNumber : "?"}) · update ${delivery.seq} · content ${contentStamp}`
   derive keepsText = layout.where == "mac" ? "These choices are yours. They are saved in your own folder on your Mac, and they do not change the app of anyone else." : layout.where == "old" ? "Update Coconut on your Mac to keep your arrangement there. Until then this phone keeps it." : "In the demo, this phone keeps your choices."
 
@@ -697,6 +699,13 @@ component Coconut
   // Mac, which takes its title from those words, and the chat takes the place of the new conversation.
   action newConversation
     newWith(home.main.id != "" ? home.main.id : (match home.agents.at(0) { case some(a) => a.id, case none => "" }))
+  // A name of the team in the pencil's menu: a team agent (`dm-t-…`) gets a new conversation, as an agent of the
+  // person does; a person opens the one conversation with that person.
+  action startWith(id: string)
+    if id.startsWith("dm-t-")
+      newWith(id)
+    else
+      openChat(id)
   // The menu of the pencil: a new conversation with one of the person's agents.
   action newWith(agent: string)
     if agent != ""
@@ -1313,7 +1322,7 @@ component Coconut
         if home.people.length > 0
           column role="group" aria-label=(home.team != "" ? home.team : "People")
             for p in home.people key=p.id
-              button press=openChat(p.id) popovertarget="new-menu" popovertargetaction="hide" testId=`new-with-${p.id}`
+              button press=startWith(p.id) popovertarget="new-menu" popovertargetaction="hide" testId=`new-with-${p.id}`
                 text p.name
       // You (You.dc.html): a sheet of what is the person's own. Notifications and another Mac are not in this app yet.
       dialog id="you" navigationDetent="large" height="100%" display="flex" flex-direction="column" close=closeYou width="100%" box-sizing="border-box" testId="you-sheet"
@@ -1728,7 +1737,7 @@ component Coconut
                       text newAgent.name role="heading" aria-level=2 line-clamp=1 testId="new-title"
                   column flex=1 align-items="center" justify-content="center" gap=6 padding="0px 32px"
                     text "New conversation" font="-exact-headline" text-align="center"
-                    text `${newAgent.name} starts fresh here. It still knows your notes and its own memory.` font="-exact-subheadline" color="-exact-secondary-label" text-align="center" testId="new-hint"
+                    text (newIsTeam ? `${newAgent.name} starts fresh here. It still knows its own memory.` : `${newAgent.name} starts fresh here. It still knows your notes and its own memory.`) font="-exact-subheadline" color="-exact-secondary-label" text-align="center" testId="new-hint"
                   column flex-shrink=0 padding=(viewport.keyboardHeight > 0 ? "6px 28px 16px" : "6px 28px 0px") margin-bottom=(viewport.keyboardHeight > 0 ? 0 : -6)
                     Composer(field=`new-input-${e.id}`, value=newDraft, edit=editNew, placeholder="Message", about=false, canSend=(newDraft.trim() != ""), send=sendNew(e.params.agent), busy=pending(started), running=false, stop=sendNew(e.params.agent), focus=true, boxTest="new-box", inputTest="new-input", sendTest="new-send", names=[], named=false)
               if e.name == "chat"
@@ -1788,6 +1797,15 @@ component Coconut
                               ProcessRow(m=m)
                         else if m.kind == "handoff"
                           HandoffRow(m=m, open=openChat(m.detail))
+                        // The question of a card of a team agent: a quiet card with a line around it and no fill, because
+                        // its card waits in Inbox; the option that the person tapped is one small line under it.
+                        else if m.kind == "asked"
+                          column gap=4 max-width="87%" padding="10px 14px" border-radius=18 border-width=1 border-style="solid" border-color="-exact-separator" box-sizing="border-box" testId=`asked-${m.id}`
+                            text m.title font="-exact-subheadline" font-weight=600 class=Breaks
+                            if m.body != ""
+                              text m.body markup="markdown" font="-exact-footnote" color="-exact-secondary-label" class=Breaks
+                        else if m.kind == "chose"
+                          text `You chose: ${m.body}` font="-exact-footnote" color="-exact-secondary-label" padding="0px 14px" class=Breaks testId=`chose-${m.id}`
                         else if m.kind == "decision"
                           // A card: its previews, its draft, then Send and Discard of a draft or the options of the rest.
                           // The options show while the card waits and no choice is held for it.
