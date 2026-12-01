@@ -11,7 +11,7 @@ struct BotSettingsView: View {
     var showsPages = false
     @State private var routineOpen = false
 
-    /// The pages of the agent, the starred first, then the newest update first, as on the page of the agent.
+    /// The pages of the agent, the pinned first, then the newest update first, as on the page of the agent.
     private var pages: [BotDocument] {
         (store.documents ?? []).filter { $0.botId == botId }
             .sorted { ($0.isPinned ? 1 : 0, $0.updatedAt, $1.id) > ($1.isPinned ? 1 : 0, $1.updatedAt, $0.id) }
@@ -40,7 +40,7 @@ struct BotSettingsView: View {
                     if pages.isEmpty { Text("No pages.").foregroundStyle(.secondary) }
                     ForEach(pages) { page in
                         NavigationLink(value: DocumentRoute(id: page.id)) {
-                            Label(page.title, systemImage: page.isPinned ? "star.fill" : page.symbol).lineLimit(1)
+                            Label(page.title, systemImage: page.isPinned ? "pin.fill" : page.symbol).lineLimit(1)
                         }
                         .accessibilityIdentifier("bot-page-" + page.id)
                     }

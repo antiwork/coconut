@@ -227,7 +227,7 @@ class AgentChats:
 
     @staticmethod
     def _may_archive(bot: dict) -> bool:
-        """A further chat that a list shows and that holds nothing for the person: no star, no unread reply, and no
+        """A further chat that a list shows and that holds nothing for the person: no pin, no unread reply, and no
         work or card that its status shows."""
         return (bool(bot.get('chat_of')) and not bot.get('archived') and not bot.get('_deleted')
                 and not bot.get('pinned') and not bot.get('unread_count')

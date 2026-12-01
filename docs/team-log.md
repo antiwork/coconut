@@ -416,8 +416,8 @@ Everything else is in `coconut.sqlite3`:
 | `team_chats` | A view of `team_entries`: the valid `chat` entries of the admin and the valid `member_chat` entries, with the name, the `first` and the time of the first write that this Mac saw. See [Chats of a team](#chats-of-a-team). |
 | `team_chat_reads` | The read position of this Mac in each named chat that the person read: one row for each room and chat. |
 | `team_chat_mutes` | The named chats that the person of this Mac muted: one row for each room and muted chat. See rule 4 of [Notifications](#notifications). |
-| `team_chat_pins` | The chats that the person of this Mac pinned: one row for each room and pinned chat, with an empty `chat` for the Team chat. See [Starred chats](#starred-chats). |
-| `team_direct_pins` | The direct chats that the person of this Mac pinned: one row for each room and direct chat, with the member ID of the other person or the team agent ID. See [Starred chats](#starred-chats). |
+| `team_chat_pins` | The chats that the person of this Mac pinned: one row for each room and pinned chat, with an empty `chat` for the Team chat. See [Pinned chats](#pinned-chats). |
+| `team_direct_pins` | The direct chats that the person of this Mac pinned: one row for each room and direct chat, with the member ID of the other person or the team agent ID. See [Pinned chats](#pinned-chats). |
 | `team_triggers` | Only on a team-only Mac: the messages that start a turn of an agent of this Mac, in the order in which the Mac accepted them, each with a mark for a turn that began. See [An agent answers](#an-agent-answers). |
 | `team_directs` | The direct messages that this Mac shows: one row for each `direct` entry whose box opens for this Mac, with the other member of its chat, and `bot`, `page` and the link preview from the box. `bot` is null for a chat of two people. An index on the room, the member, `bot` and `first` gives a page and the unread count of one chat. See [Direct messages](#direct-messages) and [Direct chat with an agent](#direct-chat-with-an-agent). |
 | `team_direct_reads` | The read position of this Mac in each direct chat of two people: one row for each room and other member. |
@@ -529,7 +529,7 @@ A room in an answer has what the Team screen shows, so the app needs no other re
 | `mentioned`, `mention_first` | `mentioned` is true while an unread message of the Team chat names this Mac's person. The rule of the unread count decides which message is unread. `mention_first` is the `first` of the newest such message, and it is absent when `mentioned` is false. An older service sends neither, so the app shows people in its `@` list only for a room with `mentioned`. See [Mentions of a person](#mentions-of-a-person). |
 | `typing` | Who types in the Team chat now, the earliest start first: `member`, `name`, `bot`, `bot_name` and `seconds` for each other subject. See [Typing](#typing). An older service sends none. |
 | `chats`, `can_make_chats`, `can_manage_chats` | The named chats of the team, true on each Mac of an `active` room, and true on the admin's Mac of an `active` room. See [Chats of a team](#chats-of-a-team). An older service sends no `can_make_chats`, and an older one still sends none of the three. |
-| `pinned` | Only on a person's Mac: true when the person pinned the Team chat. Each item of `chats` has its own `pinned` too. See [Starred chats](#starred-chats). |
+| `pinned` | Only on a person's Mac: true when the person pinned the Team chat. Each item of `chats` has its own `pinned` too. See [Pinned chats](#pinned-chats). |
 | `relay`, `member`, `admin`, `epoch` | For the tools. |
 | `directs` | Only for a request with `X-Coconut-Team: direct` from a paired device. Then each member also has `direct`. See [Direct messages](#direct-messages). |
 | `bot_directs` | Only for a request with `X-Coconut-Team: direct` from a paired device. Then each item of `bots` also has `direct`. See [Direct chat with an agent](#direct-chat-with-an-agent). |
@@ -678,8 +678,8 @@ The routes have the authorization of the other team routes, and a write with an 
 | The routes of the named chats | See [Chats of a team](#chats-of-a-team). Without `chat`, each route above means the Team chat. |
 | `PUT /v1/team/rooms/<room>/notifications`, body `{enabled}` | Turns the notifications of the room on or off for the phones of this Mac, and answers `{room, notifications}`. See [Notifications](#notifications). |
 | `PUT /v1/team/rooms/<room>/chats/<id>/notifications`, body `{enabled}` | Mutes (`false`) or unmutes (`true`) one named chat for the phones of this Mac, and answers `{room, chat, notifications}`. See [Notifications](#notifications). |
-| `PUT /v1/team/rooms/<room>/pin` and `PUT /v1/team/rooms/<room>/chats/<id>/pin`, body `{pinned}` | Pins or unpins the Team chat or one named chat on this Mac, and answers `{room, chat, pinned}` (`chat` is null for the Team chat). See [Starred chats](#starred-chats). |
-| `PUT /v1/team/rooms/<room>/directs/<chat>/pin`, body `{pinned}` | Pins or unpins one direct chat on this Mac, and answers `{room, member, pinned}` or `{room, bot, pinned}`. See [Starred chats](#starred-chats). |
+| `PUT /v1/team/rooms/<room>/pin` and `PUT /v1/team/rooms/<room>/chats/<id>/pin`, body `{pinned}` | Pins or unpins the Team chat or one named chat on this Mac, and answers `{room, chat, pinned}` (`chat` is null for the Team chat). See [Pinned chats](#pinned-chats). |
+| `PUT /v1/team/rooms/<room>/directs/<chat>/pin`, body `{pinned}` | Pins or unpins one direct chat on this Mac, and answers `{room, member, pinned}` or `{room, bot, pinned}`. See [Pinned chats](#pinned-chats). |
 
 A message in an answer:
 
@@ -984,9 +984,9 @@ An agent of a Mac for a team only answers in the chat where a person names it (s
 
 No log line has the name of a chat.
 
-#### Starred chats
+#### Pinned chats
 
-A person stars the Team chat, a named chat, or a direct chat with a person or an agent, as the person stars an agent.
+A person pins the Team chat, a named chat, or a direct chat with a person or an agent, as the person pins an agent.
 
 - The choice stays on this Mac: in `team_chat_pins` for the chats of the team, and in `team_direct_pins` for a direct chat. It never goes into the log or to the relay.
 - The Mac deletes the choice of a named chat when it removes the chat, and every choice of a room when it leaves the team. The choice of a direct chat stays, so a chat that the person can no longer write to keeps its place.
@@ -997,14 +997,14 @@ A person stars the Team chat, a named chat, or a direct chat with a person or an
 - `PUT /v1/team/rooms/<room>/directs/<chat>/pin` changes a direct chat choice with the same body, and answers `{room, member, pinned}` for a chat with a person or `{room, bot, pinned}` for a chat with an agent.
 - Only a paired device can change the choice. A Mac for a team only returns 409. An unknown chat returns 404.
 - A change adds `team.updated`. The same value again writes nothing. These routes keep no answer for an `Idempotency-Key`.
-- The menu shows "Star" or "Unstar" with `star` or `star.slash`, above "Mute" for a named chat.
-- "Star" shows only for an active team. "Unstar" shows in each state, so the person can remove a star without deleting history.
+- The menu shows "Pin" or "Unpin" with `pin` or `pin.slash`, above "Mute" for a named chat.
+- "Pin" shows only for an active team. "Unpin" shows in each state, so the person can remove a pin without deleting history.
 - The row shows the new choice at once. A failed request restores the old state and shows the error.
-- VoiceOver says "Starred" for a starred chat.
-- Starred chats keep one order: teams in the Mac order, then the Team chat before each named chat in its order, then the direct chats with a person and with an agent by their ID, so a message does not move a starred chat.
-- On iPhone, starred chats show below the starred agent tiles, with a `star` mark, before the other rows.
-- A starred chat shows where its row shows: in "All" and "People" for a chat with a person, and in "All" and "Agents" for a chat with an agent. The Chats list of the app shows every chat, with no filter.
-- On Mac, "Starred" shows starred agents, starred chats, then starred pages. An unread message does not move a starred chat.
+- VoiceOver says "Pinned" for a pinned chat.
+- Pinned chats keep one order: teams in the Mac order, then the Team chat before each named chat in its order, then the direct chats with a person and with an agent by their ID, so a message does not move a pinned chat.
+- On iPhone, pinned chats show below the pinned agent tiles, with a `pin` mark, before the other rows.
+- A pinned chat shows where its row shows: in "All" and "People" for a chat with a person, and in "All" and "Agents" for a chat with an agent. The Chats list of the app shows every chat, with no filter.
+- On Mac, "Pinned" shows pinned agents, pinned chats, then pinned pages. An unread message does not move a pinned chat.
 
 #### Reactions
 

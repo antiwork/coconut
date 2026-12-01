@@ -483,7 +483,7 @@ class TeamDirects:
     def _team_direct_summary(self, room: dict) -> list[dict]:
         """The direct chats of two people of a room for GET /v1/team/rooms: one item for each chat with a message that
         shows, newest chat first. A chat with a member that left stays. On a person's Mac each item also has `pinned`:
-        true when the person pinned the chat (TeamDirects.team_direct_pin), so the app shows it with the starred
+        true when the person pinned the chat (TeamDirects.team_direct_pin), so the app shows it with the pinned
         chats. The caller holds the service lock."""
         pinned = self.team_store.pinned_directs(room['room']) if self._team_has_phones else None
         return [{'member': row['member'], 'member_name': row['member_name'],
