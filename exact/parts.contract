@@ -330,7 +330,7 @@ style InputText
   font="-exact-body"
   flex=1
   min-width=0
-  padding="10px 8px 8px 16px"
+  padding="10px 8px 10px 16px"
 style InputSend
   appearance="none"
   width=38
@@ -376,7 +376,7 @@ component Composer
           textarea id=field value=value input=edit autofocus=focus rows=1 field-sizing="content" max-height=140 placeholder=placeholder aria-label=placeholder class=InputText padding-top=(about ? 3 : 10) markup="markdown" atoms="mention" atomFaces=names testId=inputTest
         else
           textarea id=field value=value input=edit autofocus=focus rows=1 field-sizing="content" max-height=140 placeholder=placeholder aria-label=placeholder class=InputText padding-top=(about ? 3 : 10) testId=inputTest
-        row align-items="center" margin-bottom=4 flex-shrink=0
+        row align-items="center" margin-bottom=6 flex-shrink=0
           if canSend
             button press=send disabled=busy retainFocus=true aria-label="Send" class=InputSend testId=sendTest
               image "symbol:send" font-size=17 font-weight=700 color="light-dark(#ffffff, #1c1c1e)"

@@ -405,7 +405,7 @@ component Coconut
   // The symbols of a tab's sheet: SF Symbols that name the kinds of work of a tab.
   derive symbolChoices = ["tray", "bubble.left", "rectangle.3.group", "doc.text", "house", "star", "heart", "bookmark", "flag", "bell", "calendar", "chart.bar", "book", "folder", "person.2", "envelope", "cart", "bag", "lightbulb", "sparkles", "checklist", "list.bullet", "pin", "gearshape"]
   // The stamp of the content: change it in each commit of exact/, so the footnote of You names the content that runs.
-  derive contentStamp = "2026-12-01 b"
+  derive contentStamp = "2026-12-01 c"
   derive buildLine = `Build ${delivery.version != "" ? delivery.version : "?"} (${delivery.buildNumber != "" ? delivery.buildNumber : "?"}) · update ${delivery.seq} · content ${contentStamp}`
   derive keepsText = layout.where == "mac" ? "These choices are yours. They are saved in your own folder on your Mac, and they do not change the app of anyone else." : layout.where == "old" ? "Update Coconut on your Mac to keep your arrangement there. Until then this phone keeps it." : "In the demo, this phone keeps your choices."
 
@@ -1844,7 +1844,7 @@ component Coconut
                       // A glass circle of 40 points, as Messages' plus, in a tap area of 44.
                       button appearance="none" popovertarget="plus-menu" retainFocus=true aria-label="More options" width=44 height=44 margin="-2px" display="flex" align-items="center" justify-content="center" flex-shrink=0 testId="composer-plus"
                         column width=40 height=40 border-radius=20 backgroundMaterial="glass" align-items="center" justify-content="center" aria-hidden=true
-                          image "symbol:add" width=18 height=18 color="-exact-label"
+                          image "symbol:add" font-size=19 font-weight=400 color="-exact-label"
                       Composer(field=`chat-input-${e.id}`, value=chatDraft, edit=editChat, placeholder=`Message ${chat.project}`, about=replyOpen, canSend=canSend, send=sendChat, busy=sending, running=chat.turn.running, stop=stopChat, focus=false, boxTest="composer-box", inputTest="chat-input", sendTest="composer-send", names=nameFaces, named=(chat.kind == "team"))
                         if replyOpen
                           AboutLine(title=replyTitle, drop=dropReply, test="chat-about")
