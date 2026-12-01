@@ -150,10 +150,10 @@ class TeamAsks:
             ask = decision['_team_ask']
             direct = 'bot' in ask
             message = store.direct(room_id, ask['entry']) if direct else store.message(room_id, ask['entry'])
-            if direct and store.member(room_id, ask['peer']) is None:
+            answer = self._team_ask_answer(room_id, message, ask['members'], direct) if message else None
+            if direct and answer is None and store.member(room_id, ask['peer']) is None:
                 # The chat keeps its history after the Mac of the agent left, but nobody can answer there.
                 message = None
-            answer =self._team_ask_answer(room_id, message, ask['members'], direct) if message else None
             if message is None or answer is not None:
                 if direct:
                     outcome = GONE_DIRECT if message is None else ANSWERED_DIRECT
