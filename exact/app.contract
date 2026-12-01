@@ -69,6 +69,9 @@ component Coconut
   // The message that a task holds which the sheet of Edit changes, and its words.
   state editingHeld = ""
   state heldDraft = ""
+  // Rename of the open chat: the name in its sheet, and why the Mac kept the old one (a line over the field).
+  state renameDraft = ""
+  state renameLine = ""
   // The words of the search tab's field.
   state query = ""
   // Inbox: the card that Reply in chat answers in its conversation (its ref, question and revision; "" when the
@@ -272,6 +275,8 @@ component Coconut
   // and an answer let go stops wherever it is on the connection that every answer shares (app.ts, `write`).
   mutation read as shape Ack queue refreshes home, found
   mutation archived as shape Edited queue refreshes home, chat then afterArchive
+  mutation named as shape Edited queue refreshes chat, home, inbox, found then afterNamed
+  mutation renamed as shape Edited queue refreshes chat, home, inbox, found then afterRename
   // A write needs no read of its own after it: the Mac's change ends the read that waits for one (see `following`).
   mutation queued as shape Made refreshes chat, home, found then afterQueued
   mutation sent as shape Ack queue refreshes chat, home, found
@@ -412,6 +417,9 @@ component Coconut
   derive pageChangeOk = match pageChanged { case some(a) => a.ok, case none => false }
   derive archivedOk = match archived { case some(a) => a.ok, case none => false }
   derive archivedError = match archived { case some(a) => a.error, case none => "" }
+  derive namedOk = match named { case some(a) => a.ok, case none => false }
+  derive renamedOk = match renamed { case some(a) => a.ok, case none => false }
+  derive renamedError = match renamed { case some(a) => a.error, case none => "" }
   derive shownChats = home.chats.filter(c => not goneChats.includes(c.id))
   derive pageChangeError = match pageChanged { case some(a) => a.error, case none => "" }
   derive wordsTitle = match pageText { case some(w) => w.title, case none => "" }
@@ -422,7 +430,7 @@ component Coconut
   // The symbols of a tab's sheet: SF Symbols that name the kinds of work of a tab.
   derive symbolChoices = ["tray", "bubble.left", "rectangle.3.group", "doc.text", "house", "star", "heart", "bookmark", "flag", "bell", "calendar", "chart.bar", "book", "folder", "person.2", "envelope", "cart", "bag", "lightbulb", "sparkles", "checklist", "list.bullet", "pin", "gearshape"]
   // The stamp of the content: change it in each commit of exact/, so the footnote of You names the content that runs.
-  derive contentStamp = "2026-12-01 k"
+  derive contentStamp = "2026-12-01 l"
   derive buildLine = `Build ${delivery.version != "" ? delivery.version : "?"} (${delivery.buildNumber != "" ? delivery.buildNumber : "?"}) · update ${delivery.seq} · content ${contentStamp}`
   derive keepsText = layout.where == "mac" ? "These choices are yours. They are saved in your own folder on your Mac, and they do not change the app of anyone else." : layout.where == "old" ? "Update Coconut on your Mac to keep your arrangement there. Until then this phone keeps it." : "In the demo, this phone keeps your choices."
 
@@ -749,6 +757,8 @@ component Coconut
       saveDraft()
     else if url == "/do/save-held"
       saveHeld()
+    else if url == "/do/save-name"
+      saveName()
     else
       nav = go(nav, url)
   // You: the person's Mac, tabs, main agent and pages, a screen on the stack of the tab shown, also when another tab
@@ -1132,6 +1142,28 @@ component Coconut
     if heldDraft.trim() != "" and editingHeld != ""
       send queueChanged = editQueued(chat.id, editingHeld, heldDraft)
     close("held-edit")
+  // Rename in the "..." of an agent's conversation or a further chat: one field with the name selected, Cancel and
+  // Save. The new name shows at once; a refusal of the Mac brings the old one back and says why.
+  action openRename
+    renameDraft = chat.title
+    showModal("rename-sheet")
+    selectText("rename-field")
+  action typeName(v: string)
+    renameDraft = v
+  action saveName
+    if renameDraft.trim() != "" and renameDraft.trim() != chat.title
+      send named = nameChat(chat.id, renameDraft)
+    close("rename-sheet")
+  action afterNamed
+    if namedOk
+      send renamed = renameChat(chat.id)
+  action afterRename
+    if not renamedOk
+      renameLine = renamedError != "" ? renamedError : "Not renamed. Your Mac did not take it."
+  task renameLineFading when renameLine != "" key=renameLine
+    after(6000, endRenameLine)
+  action endRenameLine
+    renameLine = ""
   action deleteHeld(id: string)
     send queueChanged = removeQueued(chat.id, id)
   // A card: a choice, its Undo, and the X that dismisses the card without an answer. The choice and the X name the
@@ -1360,11 +1392,16 @@ component Coconut
           button press=deleteChat(aimedChat, aimedName) destructive=true popovertarget="chat-row-menu" popovertargetaction="hide" testId="row-delete"
             image "symbol:delete"
             text "Delete"
-      // The "..." of an agent's own conversation.
+      // The "..." of an agent's conversation or a further chat of one.
       column id="agent-menu" popover="auto" role="menu"
-        button press=deleteChat(chat.id, chat.title) destructive=true popovertarget="agent-menu" popovertargetaction="hide" testId="agent-delete"
-          image "symbol:delete"
-          text "Delete agent"
+        if chat.canRename
+          button press=openRename popovertarget="agent-menu" popovertargetaction="hide" testId="agent-rename"
+            image "symbol:pencil"
+            text "Rename"
+        if chat.canDelete
+          button press=deleteChat(chat.id, chat.title) destructive=true popovertarget="agent-menu" popovertargetaction="hide" testId="agent-delete"
+            image "symbol:delete"
+            text "Delete agent"
       // The pencil's menu: the person's agents, the main agent first, then the people of the team.
       column id="new-menu" popover="auto" role="menu" aria-label="New conversation with"
         for a in home.agents key=a.id
@@ -1480,6 +1517,16 @@ component Coconut
           button href="/do/save-held" disabled=(heldDraft.trim() == "") testId="held-save"
             text "Save"
         textarea value=heldDraft input=typeHeld autofocus=true rows=4 field-sizing="content" min-height=120 aria-label="Message" border="none" background-color="transparent" width="100%" box-sizing="border-box" padding="8px 16px" testId="held-field"
+      // Rename of the open chat: its name in one field, all of it selected, with Cancel and Save.
+      dialog id="rename-sheet" navigationDetent="medium" width="100%" box-sizing="border-box" testId="rename-sheet"
+        header
+          button commandfor="rename-sheet" command="close" testId="rename-cancel"
+            text "Cancel"
+          text "Rename" role="heading" aria-level=2
+          button href="/do/save-name" disabled=(renameDraft.trim() == "") testId="rename-save"
+            text "Save"
+        column padding="8px 16px"
+          input id="rename-field" value=renameDraft input=typeName submit=saveName maxlength=160 enterkeyhint="done" autocapitalize="words" autocorrect="off" spellcheck=false aria-label="Name" font="-exact-body" border="none" background-color="-exact-tertiary-fill" border-radius=10 padding="12px 14px" width="100%" box-sizing="border-box" testId="rename-field"
       input type="file" id="attach-file" multiple=true display="none" change=pickedFiles testId="attach-file"
       input type="file" id="attach-photo" accept="image/*" multiple=true display="none" change=pickedPhotos testId="attach-photo"
       column flex=1 min-height=0 position="relative"
@@ -1736,8 +1783,8 @@ component Coconut
                     row align-items="center" gap=8 flex=1 min-width=0
                       Face(letter=chat.letter, face=chat.face, size=30, circle=chat.circle)
                       text chat.title role="heading" aria-level=2 line-clamp=1 testId="chat-title"
-                    if chat.canDelete
-                      button popovertarget="agent-menu" aria-label="Agent actions" testId="agent-actions"
+                    if chat.canDelete or chat.canRename
+                      button popovertarget="agent-menu" aria-label=(chat.canDelete ? "Agent actions" : "Chat actions") testId="agent-actions"
                         image "symbol:ellipsis"
                   list id="transcript" appearance="none" virtualized=true scroll-start="end" scrollFollowEnd=true keyboardDismissMode="interactive" flex=1 min-height=0 testId="transcript"
                     for m in chat.messages key=m.id
@@ -1841,9 +1888,12 @@ component Coconut
                   // words read through the glass behind the placeholder. The fade lies over the end of the transcript, which
                   // keeps 16 points of space there, so the last message still scrolls fully above the field.
                   column flex-shrink=0 margin-top=-16 padding=(viewport.keyboardHeight > 0 ? "22px 28px 16px" : "22px 28px 0px") margin-bottom=(viewport.keyboardHeight > 0 ? 0 : -6) background-image="linear-gradient(light-dark(rgba(255,255,255,0), rgba(0,0,0,0)), light-dark(#ffffff, #000000) 16px)" testId="composer-bar"
-                    // The one state of the chat that is not the working line: a card of this chat waits for the person. A tap
-                    // brings the card into view.
-                    if chat.waiting != ""
+                    // Why the Mac kept the old name of the chat, for 6 seconds. Else the one state of the chat that is not the
+                    // working line: a card of this chat waits for the person. A tap brings the card into view.
+                    if renameLine != ""
+                      row padding="10px 16px" margin-bottom=10 border-radius=14 background-color="light-dark(#1c1c1e, #f2f2f7)" testId="rename-line"
+                        text renameLine font="-exact-subheadline" font-weight=600 color="light-dark(#ffffff, #1c1c1e)" line-clamp=3 flex=1 min-width=0
+                    else if chat.waiting != ""
                       row justify-content="center" padding-bottom=10
                         button press=showWaiting appearance="none" display="flex" padding=0 aria-label="Waiting for you. Show the question." testId="waiting-pill"
                           row align-items="center" padding="8px 16px" min-height=36 box-sizing="border-box" border-radius=18 backgroundMaterial="glass" aria-hidden=true

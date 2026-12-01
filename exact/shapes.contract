@@ -216,6 +216,8 @@ shape Chat
   muted: bool
   // An agent's own conversation that the person can delete: its "..." has Delete agent.
   canDelete: bool
+  // An agent or a further chat of one that the person can rename: its "..." has Rename.
+  canRename: bool
   // The row of the newest card of this chat that waits for the person, or empty: "Waiting for you" brings it into view.
   waiting: string
   // In a Team chat, the agents that answer a teammate and the other people (the Mac's `mentions` take their `id`), and

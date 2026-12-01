@@ -188,6 +188,8 @@ interface ChatState {
   unread: number;
   // The newest message that the person read (`last_read_message_id`): the New line goes under it.
   readMark: string;
+  // The person can rename it: an agent of this Mac or a further chat of one, not Coconut and not Personal.
+  renamable?: boolean;
   // An archived chat of the Mac. It shows in Idle with the others, but gives its project no place in the picker.
   archived?: boolean;
   muted?: boolean;
@@ -466,7 +468,7 @@ const build = (): State => {
     chats.set(bot.id, {
       id: bot.id, kind: 'agent', project: bot.chat_of ?? bot.id, projectName: bot.name, title: bot.chat_of ? `${bot.name} · ${label}` : bot.name,
       label, letter, face: toneOf(agent, DEMO_MAIN), circle: false, messages, run: null, unread: bot.unread_count, readMark: read?.id ?? '',
-      queue: [], coconut: false,
+      queue: [], coconut: false, renamable: true,
     });
     for (const d of fx.decisions) {
       if (d.bot_id === bot.id && d.status === 'pending') waits.push({ ref: d.id, chat: bot.id, at: rel(d.created_at), later: 0 });
@@ -1143,6 +1145,19 @@ const visible = (messages: LvMessage[], artifacts: Map<string, LvArtifact>): LvM
   });
 };
 
+// The names that the person gave and the Mac does not show yet, and the name before each rename that has yet to go.
+const renames = new Map<string, string>();
+const namedFrom = new Map<string, string>();
+// A new name of a chat in this phone's state: an agent's goes to each of its chats, its row and its place in the menus.
+const relabel = (s: State, chat: ChatState, to: string): void => {
+  if (chat.id === chat.project) {
+    for (const c of s.chats.values()) if (c.project === chat.id && c.id !== chat.id) Object.assign(c, { projectName: to, title: `${to} · ${c.label}` });
+    for (const p of s.projects) if (p.id === chat.id) p.name = to;
+    Object.assign(chat, { projectName: to, title: to, label: to });
+  } else Object.assign(chat, { label: to, title: `${chat.projectName} · ${to}` });
+  version += 1;
+};
+
 // "This turn stopped: <reason>" for the summary of a failed task: its first sentence in plain words. An error of the
 // model's service that the Mac passes on as it came (an "API Error" with its JSON) reads as that.
 const stoppedLine = (summary: string): string => {
@@ -1217,7 +1232,15 @@ const fromSnapshot = (snap: Snapshot): State => {
   const rel = (iso: string): number => parse(iso) - server;
   // An archived chat shows too: Idle has it among the others, as ChatList.all of the Swift app has it since the person
   // merged Idle and Archived. A message of the person brings it back on the Mac.
-  const bots = snap.bots;
+  // A name that the person gave shows until the Mac has it (`nameChat`).
+  for (const [id, to] of renames) {
+    const b = snap.bots.find((x) => x.id === id);
+    if (!b || (b.chat_of ? b.chat_title : b.name) === to) renames.delete(id);
+  }
+  const bots = snap.bots.map((b) => {
+    const to = renames.get(b.id);
+    return to === undefined ? b : b.chat_of ? { ...b, chat_title: to } : { ...b, name: to };
+  });
   // A chat belongs to the agent that `chat_of` names; a chat of an older Mac without it, to the project of its profile.
   const agentById = new Map(bots.filter((b) => !b.chat_of).map((b) => [b.id, b]));
   const projectOf = new Map(bots.filter((b) => b.project === true && !b.archived).map((b) => [b.profile, b]));
@@ -1300,6 +1323,7 @@ const fromSnapshot = (snap: Snapshot): State => {
       id: bot.id, kind: 'agent', project: project.id, projectName: agent, title: bot.chat_of ? `${agent} · ${label}` : label, label,
       letter, face: toneOf(project.id, mainId), circle: false, messages, run: null, unread, readMark: bot.last_read_message_id ?? '',
       archived: bot.archived, muted: bot.notifications === false, queue, coconut: bot.coconut === true,
+      renamable: bot.coconut !== true && (!!bot.chat_of || bot.project_key !== 'personal'),
     });
   }
   for (const d of snap.decisions) {
@@ -1852,7 +1876,7 @@ const status = (key = ''): Live => ({ version, pairs, error: lastError, quick: k
 const none: Project = { id: '', name: '', letter: '', face: 0 };
 const idle: Turn = { running: false, startedAt: 0, phase: '', writing: false, detail: '', model: '' };
 const emptyChat: Chat = {
-  id: '', kind: 'agent', title: '', project: '', letter: '', face: 0, circle: false, messages: [], turn: idle, toolbar: false, live: false, missing: 0, muted: false, canDelete: false, waiting: '',
+  id: '', kind: 'agent', title: '', project: '', letter: '', face: 0, circle: false, messages: [], turn: idle, toolbar: false, live: false, missing: 0, muted: false, canDelete: false, canRename: false, waiting: '',
   names: [], atoms: [],
 };
 const rowDefaults: Message = {
@@ -3393,6 +3417,7 @@ const sources: Sources = {
       id: chat.id, kind: chat.kind, title: chat.label, project: chat.projectName, letter: chat.letter, face: chat.face, circle: chat.circle,
       messages: lines, turn, toolbar: agent, live, missing, muted: chat.muted === true,
       canDelete: chat.kind === 'agent' && chat.id === chat.project && !chat.coconut,
+      canRename: chat.kind === 'agent' && chat.renamable === true,
       // The newest card of this chat that waits for the person, which "Waiting for you" brings into view.
       waiting: [...lines].reverse().find((l) => l.kind === 'decision' && l.card.some((c) => c.pending && !c.waiting && !c.sending))?.id ?? '',
       names: chat.names ?? [], atoms: atomsOf(chat.names ?? []),
@@ -3511,6 +3536,35 @@ const sources: Sources = {
     return { ok: true, error: '' };
   },
 
+  // Rename of an agent or of a further chat of one ("..." of its conversation): the new name shows at once everywhere
+  // (`nameChat`), then goes to the Mac (`renameChat`: PATCH /v1/bots/<id> with `name`, or `chat_title` for a chat). A
+  // refusal puts the old name back and says the Mac's sentence.
+  nameChat: async ([id, name]): Promise<{ ok: boolean; error: string }> => {
+    const s = ensure();
+    const chat = s.chats.get(id);
+    const to = name.trim().replace(/\s+/g, ' ');
+    if (!chat || chat.kind !== 'agent' || chat.renamable !== true || to === '' || to === chat.label) return { ok: false, error: '' };
+    namedFrom.set(id, chat.label);
+    if (useLive) renames.set(id, to);
+    relabel(s, chat, to);
+    return { ok: true, error: '' };
+  },
+  renameChat: async ([id]): Promise<{ ok: boolean; error: string }> => {
+    const s = ensure();
+    const chat = s.chats.get(id);
+    const before = namedFrom.get(id);
+    namedFrom.delete(id);
+    if (!chat || before === undefined || !useLive) return { ok: true, error: '' };
+    try {
+      await write('PATCH', `/v1/bots/${id}`, chat.id === chat.project ? { name: chat.label } : { chat_title: chat.label });
+      return { ok: true, error: '' };
+    } catch (error) {
+      renames.delete(id);
+      relabel(s, chat, before);
+      return { ok: false, error: `Not renamed. ${failed(error)}` };
+    }
+  },
+
   markRead: async ([id, opened]) => {
     const s = ensure();
     const chat = s.chats.get(id);
@@ -3583,7 +3637,7 @@ const sources: Sources = {
     s.chats.set(id, {
       id, kind: 'agent', project: project.id, projectName: project.name, title: `${project.name} · ${title}`, label: title,
       letter: project.letter, face: project.face, circle: false, messages: [message(`${id}-1`, 'text', true, firstAt, words)],
-      run: { startedAt: firstAt, phase: PHASES.thinking, detail: '' }, unread: 0, readMark: '', queue: [], coconut: false,
+      run: { startedAt: firstAt, phase: PHASES.thinking, detail: '' }, unread: 0, readMark: '', queue: [], coconut: false, renamable: true,
     });
     return { id };
   },
