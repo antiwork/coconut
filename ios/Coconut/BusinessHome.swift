@@ -48,7 +48,7 @@ struct BusinessHomePresentation {
     var attention: [AttentionRow] {
         [attentionRow("support", source: "support", name: "Support", count: data["support"]["gumroad_past_sla"].number,
                       breach: "Support past SLA", detail: supportDetail, symbol: "lifepreserver", route: .conversations("support")),
-         // The hammer of the Product tab.
+         // The hammer of the product issues. Their tab, Ship, has a rocket, which SF Symbols lacks.
          attentionRow("issues", source: "issues", name: "Product issues", count: data["issues"]["past_sla"].number,
                       breach: "Product issues past SLA", detail: nil, symbol: "hammer", route: .conversations("issues")),
          attentionRow("high-priority", source: "issues", name: "High priority", count: data["high_priority"]["count"].number,

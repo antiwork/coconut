@@ -2495,12 +2495,12 @@ const shortName = (name: string): string => {
   out = kept.join(' ');
   return out !== '' ? out : words.length > 0 ? `${words[0].slice(0, NAME_MOST - 1)}…` : '';
 };
-const NAMES: Record<string, string> = { inbox: 'Inbox', chats: 'Chats', pages: 'Pages' };
+const NAMES: Record<string, string> = { inbox: 'Inbox', chats: 'Chat', pages: 'Pages' };
 const SYMBOLS: Record<string, string> = { inbox: 'tray', chats: 'bubble.left', pages: 'rectangle.3.group', page: 'doc.text' };
 const defaultArrangement = (): RawArrangement => ({
   version: 1, opens: 'inbox', tabs: [
     { name: 'Inbox', symbol: 'tray', blocks: [{ kind: 'inbox', as: 'stack', from: 'all', later: 'end' }] },
-    { name: 'Chats', symbol: 'bubble.left', blocks: [{ kind: 'chats' }] },
+    { name: 'Chat', symbol: 'bubble.left', blocks: [{ kind: 'chats' }] },
     { name: 'Pages', symbol: 'rectangle.3.group', blocks: [{ kind: 'pages' }] },
   ],
 });

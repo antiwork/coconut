@@ -85,7 +85,7 @@ struct HomeLaunchView: View {
                 }
             }
         }
-        .navigationTitle("Product")
+        .navigationTitle("Ship")
         .task(id: "\(store.connection)/\(store.businessChanges)") { await loadProductWork() }
         // No + in the bar, as on Grow and Support: agents add the to-dos of the three lists.
         // The root of the app loads the to-dos and the overview for the counts of the tabs (CoconutHome), so a pull only
@@ -243,7 +243,7 @@ struct HomeLaunchView: View {
         .task(id: query) {
             if await OmniSearch.messages(query, in: store, show: { messageHits = $0 }) { searchedQuery = query }
         }
-        .navigationTitle(unreadsOnly ? "Unreads" : "Chats")
+        .navigationTitle(unreadsOnly ? "Unreads" : "Chat")
         .toolbar {
             #if os(iOS)
             // You, the person and the settings, behind the face of the person, as at the top of Slack. The face shows
