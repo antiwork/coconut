@@ -179,6 +179,11 @@ component Coconut
   state actPage = ""
   state actChat = ""
   state actRound = 0
+  // "Ask <agent> to change this page…" (the menu of a page): Ask Coconut sends to that agent, about that page.
+  state askTo = ""
+  state askToName = ""
+  state askToChat = ""
+  state askToPage = ""
   // "Copied" shows under the pairing command for two seconds after a copy.
   state copiedCode = false
   state copiedRound = 0
@@ -298,7 +303,7 @@ component Coconut
   // The label of the bar and its field: "Ask Coconut", or the name of the main agent that the person picked.
   // The words of the bar and its field: always "Ask Coconut". The name of the main agent read "Ask New chat" where the
   // Mac's main agent kept the name of a new conversation.
-  derive askLabel = "Ask Coconut"
+  derive askLabel = askTo != "" ? `Ask ${askToName}` : "Ask Coconut"
   derive newAgent = match home.agents.filter(a => a.id == newAgentId).at(0) { case some(a) => a, case none => home.main }
   derive toldId = match told { case some(t) => t.id, case none => "" }
   derive startedId = match started { case some(s) => s.id, case none => "" }
@@ -601,6 +606,14 @@ component Coconut
     if actUrl != ""
       send pageActed = actOnPage(actUrl, actPage)
       actUrl = ""
+  action askWriterOf(id: string, name: string, team: bool, page: string)
+    askTo = id
+    askToName = name
+    askToChat = team ? "" : id
+    askToPage = page
+    tellAboutOff = false
+    tellOpen = true
+    showModal("tell-sheet")
   action undoPageAct
     actUrl = ""
     actLine = ""
@@ -830,6 +843,7 @@ component Coconut
   action tellClosed
     tellOpen = false
     tellPull = 0
+    askTo = ""
   action pullTell(dx: number, dy: number)
     tellPull = max(tellPull + dy, 0)
     tellPulling = true
@@ -852,7 +866,14 @@ component Coconut
   action editTell(v: string)
     tellDraft = v
   action sendTell
-    if tellDraft.trim() != "" and home.main.id != ""
+    if tellDraft.trim() != "" and askTo != ""
+      send pageActed = askWriter(askToPage, askTo, tellDraft.trim())
+      tellDraft = ""
+      actUrl = ""
+      actLine = `Sent to ${askToName}`
+      actChat = askToChat
+      askTo = ""
+    else if tellDraft.trim() != "" and home.main.id != ""
       send told = tellMain(home.main.id, tellDraft.trim(), aboutKind, aboutTitle, aboutPageKey, aboutAgent)
       tellDraft = ""
       tellTask = ""
@@ -1172,6 +1193,11 @@ component Coconut
               button press=pinPageTab(p.key, p.title) popovertarget=`page-menu-${p.id}` popovertargetaction="hide" testId=`page-tab-${p.id}`
                 image "symbol:pin"
                 text "Pin as a tab"
+          // A page of another agent: the person asks that agent, about this page, in its conversation.
+          if p.writer != "" and p.writer != home.main.id
+            button press=askWriterOf(p.writer, p.owner, p.team, p.id) popovertarget=`page-menu-${p.id}` popovertargetaction="hide" testId=`page-ask-${p.id}`
+              image "symbol:compose"
+              text `Ask ${p.owner} to change this page…`
           button press=sharePage(p.id) popovertarget=`page-menu-${p.id}` popovertargetaction="hide" testId=`page-send-${p.id}`
             image "symbol:share"
             text "Send a copy…"

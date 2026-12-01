@@ -395,6 +395,8 @@ shape FoundPage
   key: string
   title: string
   owner: string
+  // The agent that wrote the page: an agent of this Mac or a team agent, by its ID; empty when the phone does not know it.
+  writer: string
   at: number
   summary: string
   pinned: bool

@@ -2323,9 +2323,10 @@ const pageListFor = (opens: number): Promise<string> => {
   return pageListRead;
 };
 
-// The page of a search: the agent that keeps it (a chat of the phone, or the team of a page of another Mac).
+// The page of a search: the agent that wrote it (`writer`, a chat of the phone or a team agent of another Mac, and
+// `owner`, its name), else the team of a page of another Mac.
 const foundPage = (s: State, d: LvDocument, at: number): FoundPage => ({
-  id: d.id, key: d.key ?? '', title: d.title, summary: d.summary ?? '', at, owner: s.chats.get(d.bot_id)?.projectName ?? d.team?.name ?? '',
+  id: d.id, key: d.key ?? '', title: d.title, summary: d.summary ?? '', at, owner: writerOf(s, d)?.name ?? d.team?.name ?? '', writer: writerOf(s, d)?.id ?? '',
   pinned: d.pinned === true, team: d.team != null, shared: !d.team && (d.teams ?? []).length > 0, shares: sharesOf(d),
   sharedWith: d.team ? '' : (d.teams ?? []).map((t) => t.name).join(', '),
 });
@@ -2907,6 +2908,10 @@ const sources: Sources = {
 
   // A message of the open page's web view (`message=` of its iframe): what it asks, or nothing.
   readPageAsk: ([data, pageId]): PageAsk => pageAskOf(data, pageId),
+
+  // "Ask <agent> to change this page…": the words go to the agent that wrote the page, as a link of the page sends them.
+  askWriter: async ([pageId, agent, words], store, storage, native): Promise<{ ok: boolean; error: string }> => sources.actOnPage(
+    [`coconut://ask/${encodeURIComponent(agent)}?text=${encodeURIComponent(words)}`, pageId], store, storage, native),
 
   // What a link of the app on a page asks, once the Undo of its line passed (`appLink`): words for an agent, with the
   // page as context, or the answer of a card as a tap gives it. An agent of this Mac gets the words in its
