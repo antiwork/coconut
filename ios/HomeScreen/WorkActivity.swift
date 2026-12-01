@@ -100,8 +100,8 @@ extension CoconutWorkAttributes.ContentState {
         return .working
     }
 
-    /// "1 needs you · 2 working": what the header of the activity counts, the cards first, as the widgets and the rows of
-    /// Chats count them (ChatSectionSummary).
+    /// "1 needs you · 2 working": what the header of the activity counts, the cards first, as the widgets count them
+    /// (GlanceCounts).
     var summary: String {
         var parts: [String] = []
         if cards > 0 { parts.append(cards == 1 ? "1 needs you" : "\(cards) need you") }

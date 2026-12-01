@@ -81,7 +81,7 @@ enum GlanceTime {
     }
 }
 
-/// What waits and what works, as the row of a section of Chats says it (ChatSectionSummary): "1 needs you · 2 working".
+/// What waits and what works, the cards first, in the words of the row of a chat: "1 needs you · 2 working".
 struct GlanceCounts: View {
     let glance: CoconutGlance
 

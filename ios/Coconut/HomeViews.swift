@@ -2,14 +2,13 @@ import SwiftUI
 
 /// Two tabs of the iPhone, and the page that the row Archived of Chats opens. Product has the rules that breach for the
 /// agents and the cards that wait, then its to-dos, the issues of gumroad-private with the label product
-/// (TodoLists.swift), and the open pull requests (ProductWork). Chats is a tree (the person, 2026-11-25: "Everything
-/// should be nested", then "Nested don't look nested"): Pinned with its chats, Unread with the chats that the person
-/// has not read, then one row for each project, the chats with people, the agents of an earlier release and Personal at
-/// the bottom, which each open in place with their active chats set in under them and Load more for the others, and
-/// Archived, which opens its chats on a page of their own (ChatSectionRow, ChatList.sections), with the message box
-/// under the list (NewChatBar). Its top
-/// right has the filter (ChatsFilterMenu): Unreads, which shows only Pinned and Unread, and Working, which lists only
-/// the chats that work. Beside it is the grid of the agents that work (ChatGrid).
+/// (TodoLists.swift), and the open pull requests (ProductWork). Chats is one list of one level (the person, 2026-12-01:
+/// "let's remove the folders it adds too much hiding. On telegram and others one level seems to work fine."): Working
+/// with the chats that work, Pinned, Unread, then a section for each project, the chats with people, the agents of an
+/// earlier release and Personal at the bottom, each title over all its chats, and Archived, which opens its chats on a
+/// page of their own (ArchivedChatsRow, ChatList.tree), with the message box under the list (NewChatBar). Its top
+/// right has the filter (ChatsFilterMenu), whose Unreads shows only Working, Pinned and Unread, and beside it the grid
+/// of the agents that work (ChatGrid).
 struct HomeLaunchView: View {
     /// What the view shows: Product, Chats, or the chats of one section on a page, Archived, which its row opens.
     enum Part: Equatable { case product, chats, section(ChatSectionRoute) }
@@ -17,14 +16,8 @@ struct HomeLaunchView: View {
     /// What the field at the top of Chats searches (OmniSearch). Chats lists its hits in place of its rows.
     var query = ""
     @Environment(AppStore.self) private var store
-    /// The filters at the top right of Chats, Working and Unreads, one at a time (ChatsFilterMenu). The phone keeps them.
-    @AppStorage(ChatsFilterMenu.workingKey) private var workingOnly = false
+    /// The filter at the top right of Chats, Unreads (ChatsFilterMenu). The phone keeps it.
     @AppStorage(ChatsFilterMenu.unreadsKey) private var unreadsOnly = false
-    /// The sections of Chats that the person opened, one on each line (ChatListSection.open). The phone keeps them.
-    @AppStorage(ChatSectionRow.key) private var openSections = ""
-    /// The open sections of Chats that show all their chats, after a tap on Load more (ChatSectionMore). A section
-    /// that folds leaves it, so it opens again with only its active chats. The phone does not keep it.
-    @State private var loadedSections: Set<String> = []
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.pushRoute) private var pushRoute
     @Environment(\.openURL) private var openURL
@@ -173,54 +166,37 @@ struct HomeLaunchView: View {
         .homeRow()
     }
 
-    /// The list of Chats, a tree (the person, 2026-11-25: "Everything should be nested chat would help A TON", after
-    /// "Chats should look/be more like slack and almost everything should be archived / hidden to focus on real work.
-    /// Sections by project and personal agents at bottom", then 2026-11-26: "Nested don't look nested"). Each section
-    /// is one row (ChatSectionRow): a row for each project, Coconut first, then the chats with people, the agents of an
-    /// earlier release and Personal at the bottom. A tap opens a row in place, as a folder of Notes or Reminders: its
-    /// chevron turns down and its chats show under it, set in to its title with a line down from its symbol
-    /// (ChatListRow). Another tap folds it. Every section starts folded, and the phone keeps the ones that the person
-    /// opened. An open section shows its active chats, and Load more shows the others (the person, 2026-11-26: "load
-    /// only active by default when expanded with load more"). A section with no active chat opens to all its chats.
-    /// A folded row shows what works or waits inside, so a live
-    /// chat in a folded section still says so. No row counts its chats (the person, 2026-11-26: "Don't need counts of
-    /// chats stressful"). Pinned comes first and stays open, because the person chose its chats: a swipe to the
-    /// right on any chat pins it, as in Messages and Telegram (the person: "Don't see a way to pin a chat to the
-    /// top of list"). Unread follows and stays open too (the person, 2026-11-25: "Put unread chats at top"): every chat
-    /// with an unread message that is not pinned, newest activity first. Such a chat leaves its section until the
-    /// person reads it, as in the Mac sidebar, so each chat shows once (ChatList.tree). Pinned and Unread show all
-    /// their chats. They have the rows of the sections, so their chats are set in as the chats of a project are, and
-    /// the rows under them read as rows of their own. Archived is the last row and opens its chats on a page of their
-    /// own (the person: "Archived should be behind a tap just one row with number at bottom of chats"). Its number
-    /// went with the others. The list has no tabs or filters inside it, because the person found that nobody taps them
-    /// (2026-11-24), and a chat archives itself after the time that You sets (AutoArchiveMenu, 14 hours unless the
-    /// person picks another). The top right has the filter (ChatsFilterMenu) and the grid of the agents that work
-    /// (ChatGridButton), which the person asked for that evening. The filter has Working, which lists every chat that
-    /// works in one list without the rows of the sections, and Unreads (the person, 2026-11-27: "Starred and only show
-    /// unread option. Mirror slack almost exactly"), which shows Pinned and Unread alone, as Slack shows "Unreads
-    /// only" along with everything the person pinned, and says so when no chat is unread.
+    /// The list of Chats, one level (the person, 2026-12-01: "let's remove the folders it adds too much hiding. On
+    /// telegram and others one level seems to work fine."): the title of each section over all its chats, as the
+    /// sections of the sidebar of Slack, and nothing folds. It replaced a tree whose rows folded their chats (the
+    /// person, 2026-11-25: "Everything should be nested"), with Load more for the chats that did not work. Working
+    /// comes first (the person, 2026-12-01: "Working can not be a filter remove that button from there and just make
+    /// it a section at top"), with every chat that works or whose card waits for the person (AppStore.chatWorks), so a
+    /// chat that a Send of the message box starts shows at the top. Pinned follows, with the chats that the person
+    /// pinned: a swipe to the right on any chat pins it, as in Messages and Telegram (the person: "Don't see a
+    /// way to pin a chat to the top of list"). Unread follows (the person, 2026-11-25: "Put unread chats at top"),
+    /// with every other chat with an unread message, newest activity first. Then a section for each project, Coconut
+    /// first, the chats with people, the agents of an earlier release, and Personal at the bottom (the person,
+    /// 2026-11-25: "Sections by project and personal agents at bottom"). Each chat shows once (ChatList.tree): in
+    /// Working while it works, else in Pinned, else in Unread until the person reads it, else in its section. A title
+    /// does not count its chats (the person, 2026-11-26: "Don't need counts of chats stressful"). Archived is the last
+    /// row and opens its chats on a page of their own (the person: "Archived should be behind a tap just one row with
+    /// number at bottom of chats"), as Archived Chats of Telegram. The list has no tabs or filters inside it, because
+    /// the person found that nobody taps them (2026-11-24), and a chat archives itself after the time that You sets
+    /// (AutoArchiveMenu, 14 hours unless the person picks another), so the list holds the real work. The top right has
+    /// the filter (ChatsFilterMenu) and the grid of the agents that work (ChatGridButton). The filter's Unreads (the
+    /// person, 2026-11-27: "Starred and only show unread option. Mirror slack almost exactly") shows Working, Pinned
+    /// and Unread alone, as Slack shows "Unreads only" along with everything the person pinned, and says so when no
+    /// chat is unread. Working stays, because a pinned chat that works is there and not in Pinned.
     private func chatList(_ sections: [ChatListSection]) -> some View {
         let now = Date.now
-        // The chats that work, in the order of the sections, for the Working filter.
-        let working = workingOnly ? sections.flatMap(\.items).filter { works($0, at: now) } : []
-        let opened = ChatListSection.open(openSections)
-        // Unreads keeps Pinned, with all its chats, and Unread.
-        let tree = ChatList.tree(sections, latest: store.chatSummaries.newestActivity)
-            .filter { !unreadsOnly || $0.kind == .pinned || $0.kind == .unread }
+        let tree = ChatList.tree(sections, latest: store.chatSummaries.newestActivity) { works($0, at: now) }
+            .filter { !unreadsOnly || [.working, .pinned, .unread].contains($0.kind) }
         let words = OmniSearch.words(query)
         // A list, not a stack, so that a row of a chat has the swipe of the system: swipe left to archive.
         return List {
             if !words.isEmpty {
                 searchRows(words)
-            } else if workingOnly {
-                if working.isEmpty {
-                    Text("No agent is working.")
-                        .font(.subheadline).foregroundStyle(.secondary)
-                        .frame(maxWidth: .infinity).padding(.vertical, BoardStyle.Space.xxl)
-                        .accessibilityIdentifier("chats-working-empty")
-                        .homeRow()
-                }
-                ForEach(working) { item in chatRow(item, in: nil) }
             } else {
                 if sections.isEmpty {
                     Text("No chats yet.")
@@ -230,39 +206,20 @@ struct HomeLaunchView: View {
                         .homeRow()
                 }
                 ForEach(tree) { section in
-                    // Archived opens a page, so it never unfolds here.
-                    let open = section.alwaysOpen || (section.kind != .archived && opened.contains(section.id))
-                    ChatSectionRow(section: section, summary: summary(of: section, at: now), open: open) {
-                        if section.kind == .archived {
-                            pushRoute?(ChatSectionRoute(section))
-                        } else {
-                            withAnimation(.snappy) {
-                                openSections = ChatListSection.toggle(section.id, openSections)
-                                loadedSections.remove(section.id)
-                            }
-                        }
-                    }
-                    .id(section.id)
-                    .homeRow()
-                    if open {
-                        // Pinned and Unread show every chat: the person chose them, or has not read them. A section
-                        // with no active chat shows them all, because Load more alone read as an empty section
-                        // (Tastelint on #598).
-                        let isActive = { (item: ChatListItem) in active(item, at: now) }
-                        let all = section.alwaysOpen || loadedSections.contains(section.id)
-                            || !section.items.contains(where: isActive)
-                        let shown = section.shown(all: all, stays: isActive)
-                        ForEach(shown) { item in chatRow(item, in: section, nested: true) }
-                        if shown.count < section.items.count {
-                            ChatSectionMore(section: section) {
-                                withAnimation(.snappy) { _ = loadedSections.insert(section.id) }
-                            }
-                            .modifier(ChatListRow(nested: true))
-                        }
+                    if section.kind == .archived {
+                        // Archived opens a page, so its chats never show here.
+                        ArchivedChatsRow(title: section.title) { pushRoute?(ChatSectionRoute(section)) }
+                            .homeRow()
+                    } else {
+                        ChatSectionHeader(title: section.title, id: section.id, first: section.id == tree.first?.id)
+                            .id(section.id)
+                            .homeRow()
+                        ForEach(section.items) { item in chatRow(item, in: section) }
                     }
                 }
-                // Under Pinned while every chat is read, so the filter does not read as a list that lost its chats.
-                if unreadsOnly && !sections.isEmpty && !tree.contains(where: { $0.kind == .unread }) {
+                // Under Working and Pinned while no chat is unread, so the filter does not read as a list that lost
+                // its chats. A chat of Working can be unread, so the line looks at every row.
+                if unreadsOnly && !sections.isEmpty && !tree.contains(where: { $0.items.contains { $0.unreadCount > 0 } }) {
                     Text("All caught up.")
                         .font(.subheadline).foregroundStyle(.secondary)
                         .frame(maxWidth: .infinity).padding(.vertical, BoardStyle.Space.xxl)
@@ -286,7 +243,7 @@ struct HomeLaunchView: View {
         .task(id: query) {
             if await OmniSearch.messages(query, in: store, show: { messageHits = $0 }) { searchedQuery = query }
         }
-        .navigationTitle(workingOnly ? "Working" : unreadsOnly ? "Unreads" : "Chats")
+        .navigationTitle(unreadsOnly ? "Unreads" : "Chats")
         .toolbar {
             #if os(iOS)
             // You, the person and the settings, behind the face of the person, as at the top of Slack. The face shows
@@ -305,20 +262,21 @@ struct HomeLaunchView: View {
                     MarkAllReadButton(iconOnly: true).accessibilityIdentifier("chats-mark-all-read")
                 }
             }
-            ToolbarItem(placement: .primaryAction) { ChatsFilterMenu(working: $workingOnly, unreads: $unreadsOnly) }
+            ToolbarItem(placement: .primaryAction) { ChatsFilterMenu(unreads: $unreadsOnly) }
             ToolbarItem(placement: .primaryAction) { ChatGridButton() }
         }
         .refreshable { await store.reconnect() }
         // The message box under the list gives the keyboard back when the list moves.
         .scrollDismissesKeyboard(.interactively)
-        // A new chat shows in its section, and the list scrolls to it, or to the row of its section while it is folded.
+        // A new chat shows in Working at the top while it works, and the list scrolls to it.
         .modifier(NewChatReveal())
     }
 
     /// The chats of one section on a page of their own: Archived, newest first, which its row at the bottom of Chats
-    /// opens (ChatSectionRow), while every other section opens in place. Each row is the row of a chat: a tap opens the
-    /// chat, and a swipe to the left offers Unarchive, which takes the chat back to its section, and Mute. A message of
-    /// the person brings a chat back too (agent_chats.py). The page keeps its title when its last chat leaves.
+    /// opens (ArchivedChatsRow), while every other section shows its chats under its title. Each row is the row of a
+    /// chat: a tap opens the chat, and a swipe to the left offers Unarchive, which takes the chat back to its section,
+    /// and Mute. A message of the person brings a chat back too (agent_chats.py). The page keeps its title when its
+    /// last chat leaves.
     private func sectionList(_ route: ChatSectionRoute, section: ChatListSection?) -> some View {
         List {
             if let section {
@@ -341,29 +299,12 @@ struct HomeLaunchView: View {
         .refreshable { await store.reconnect() }
     }
 
-    /// What the row of a section shows of its chats: the chats whose card waits and the chats that work. Its unread
-    /// chats are in Unread (ChatList.tree). Archived shows nothing: an archived chat runs nothing.
-    private func summary(of section: ChatListSection, at date: Date) -> ChatSectionSummary {
-        var summary = ChatSectionSummary()
-        guard section.kind != .archived else { return summary }
-        for item in section.items {
-            // A card that waits comes first, as on the row of the chat (BotRowSubtitle).
-            if case .bot(let bot) = item, store.botNeedsYou(bot) {
-                summary.waiting += 1
-            } else if works(item, at: date) {
-                summary.working += 1
-            }
-        }
-        return summary
-    }
-
-    /// One chat of a list. The row of a project names the project, so a further chat of the project shows its own
-    /// title (ChatListSection.title). Pinned and the Working list name the agent too (Bot.listName). A chat inside a
-    /// section of Chats is `nested`: it sits set in under the row of its section (ChatListRow). A pinned chat shows
-    /// its pin only outside Pinned, whose row already says it, as a pinned page of the Library does (Tastelint on
-    /// #592).
+    /// One chat of a list. The title of a project names the project, so a further chat of the project shows its own
+    /// title (ChatListSection.title). Working, Pinned and Unread name the agent too (Bot.listName). A pinned chat
+    /// shows its pin only outside Pinned, whose title already says it, as a pinned page of the Library does
+    /// (Tastelint on #592).
     @ViewBuilder
-    private func chatRow(_ item: ChatListItem, in section: ChatListSection?, nested: Bool = false) -> some View {
+    private func chatRow(_ item: ChatListItem, in section: ChatListSection?) -> some View {
         let inPinned = section?.kind == .pinned
         switch item {
         case .bot(let bot):
@@ -386,7 +327,7 @@ struct HomeLaunchView: View {
                 .swipeActions(edge: .leading, allowsFullSwipe: true) {
                     if ChatList.canPin(bot) { pinButton(bot) }
                 }
-                .modifier(ChatListRow(nested: nested))
+                .homeRow()
         case .team, .direct, .botDirect:
             // A team chat has Pin and Mute in its menu, and on its swipes as an agent chat has them: Pin alone to the
             // right, and to the left Mute for a named chat, then Pin. The Team screen has the leave action.
@@ -409,7 +350,7 @@ struct HomeLaunchView: View {
                     .swipeActions(edge: .leading, allowsFullSwipe: true) {
                         if let pin = TeamChatPin.listAction(item) { teamPinButton(pin) }
                     }
-                    .modifier(ChatListRow(nested: nested))
+                    .homeRow()
             }
         }
     }
@@ -557,17 +498,8 @@ struct HomeLaunchView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    /// A chat works while its row says so (AppStore.chatWorks), as in the sidebar of the Mac.
+    /// A chat works while its row says so (AppStore.chatWorks), as in the sidebar of the Mac: it is in Working.
     private func works(_ item: ChatListItem, at date: Date) -> Bool { store.chatWorks(item, at: date) }
-
-    /// A chat that an open section of Chats shows before Load more (the person, 2026-11-26: "load only active by
-    /// default when expanded with load more"): a chat that works or whose card waits (AppStore.chatWorks), and the
-    /// chat that a Send of the message box made last, as a folded section of the Mac sidebar keeps them in sight
-    /// (MacSidebar.stays). Its unread chats are in Unread (ChatList.tree).
-    private func active(_ item: ChatListItem, at date: Date) -> Bool {
-        if case .bot(let bot) = item, bot.id == store.newChatSend?.chat { return true }
-        return works(item, at: date)
-    }
 
     /// What asks for the person comes first on Product: the rules that breach now, then the cards that wait. Each row
     /// draws nothing when there is nothing to show. The breaches of the business are not here: Support past SLA is a
@@ -684,19 +616,24 @@ struct HomeLaunchView: View {
 
 }
 
-/// A section of Chats, as a section of the sidebar of Slack: the chats that the person pinned, the chats of one
-/// project, the chats with people, the agents of an earlier release, or Archived (ChatList.sections). Chats on the
-/// iPhone shows them as a tree: each section is one row that opens in place with its chats set in under it, Pinned
-/// and Unread stay open, and Archived opens a page (ChatSectionRow). The Mac sidebar folds them as Slack does
-/// (MacSidebar, ChatSections). Both keep the sections that the person opened: one section on each line (open, toggle).
+/// A section of Chats, as a section of the sidebar of Slack: the chats that work, the chats that the person pinned,
+/// the unread chats, the chats of one project, the chats with people, the agents of an earlier release, or Archived
+/// (ChatList.sections, ChatList.tree). Chats on the iPhone shows them in one level: the title of each section over all
+/// its chats (ChatSectionHeader), and Archived as one row that opens a page (ArchivedChatsRow). The Mac sidebar folds
+/// them as Slack does (MacSidebar, ChatSections), and keeps the sections that the person opened: one section on each
+/// line (open, toggle).
 struct ChatListSection: Identifiable, Equatable {
     enum Kind: Equatable {
+        /// The chats that work or whose card waits for the person (AppStore.chatWorks), at the top of Chats on the
+        /// iPhone (ChatList.tree; the person, 2026-12-01: "Working can not be a filter remove that button from there
+        /// and just make it a section at top"). A chat is here while it works, and not in its other section.
+        case working
         /// The chats that the person pinned, as the Starred section of Slack: the pinned agent chats and the pinned
-        /// chats of the teams. It comes first, and it stays open: the person chose these chats to have them at hand.
-        /// Its name is Pinned, not Starred as in Slack (the person, 2026-12-01: "Change starred to pinned").
+        /// chats of the teams. The person chose these chats to have them at hand. Its name is Pinned, not Starred as
+        /// in Slack (the person, 2026-12-01: "Change starred to pinned").
         case pinned
         /// The chats with an unread message that the person did not pin, under Pinned in Chats on the iPhone
-        /// (ChatList.unreadSection). It stays open too: the person asked for the unread chats at the top.
+        /// (ChatList.unreadSection): the person asked for the unread chats at the top.
         case unread
         /// The chats of a project, its own chat first: the ID of the project.
         case project(String)
@@ -706,7 +643,7 @@ struct ChatListSection: Identifiable, Equatable {
         /// gone (AgentChats.orphans).
         case others
         /// The archived chats and agents, newest activity first. Chats has them on their own page behind the last row
-        /// (ChatSectionRow), and the Mac sidebar in its folded Archived (ChatSections.archived).
+        /// (ArchivedChatsRow), and the Mac sidebar in its folded Archived (ChatSections.archived).
         case archived
     }
 
@@ -714,12 +651,12 @@ struct ChatListSection: Identifiable, Equatable {
     let title: String
     let items: [ChatListItem]
 
-    /// The section holds the chats that the person chose or has not read, so it shows them without a tap, as Pinned
-    /// and Unreads of Slack.
-    var alwaysOpen: Bool { kind == .pinned || kind == .unread }
+    /// The ID of Working (ChatListSection.Kind.working).
+    static let workingId = "working"
 
     var id: String {
         switch kind {
+        case .working: Self.workingId
         case .pinned: "pinned"
         case .unread: "unread"
         case .project(let id): "project-" + id
@@ -730,8 +667,7 @@ struct ChatListSection: Identifiable, Equatable {
     }
 
     /// The rows of a section that keeps its active chats in sight: every chat when `all`, else the chats that `stays`
-    /// keeps. A folded section of the Mac sidebar keeps them, and so does an open section of Chats on the iPhone until
-    /// the person taps Load more (ChatSectionMore).
+    /// keeps. A folded section of the Mac sidebar keeps them (MacSidebar.stays).
     func shown(all: Bool, stays: (ChatListItem) -> Bool) -> [ChatListItem] {
         all ? items : items.filter(stays)
     }
@@ -743,7 +679,7 @@ struct ChatListSection: Identifiable, Equatable {
         return bot.listName
     }
 
-    /// The sections that the person opened, from the kept value.
+    /// The sections of the Mac sidebar that the person opened, from the kept value.
     static func open(_ kept: String) -> Set<String> {
         Set(kept.split(separator: "\n").map(String.init))
     }
@@ -756,223 +692,106 @@ struct ChatListSection: Identifiable, Equatable {
     }
 }
 
-/// What the row of a section of Chats shows of its chats (ChatSectionRow).
-struct ChatSectionSummary: Equatable {
-    /// The chats whose card waits for the person.
-    var waiting = 0
-    /// The chats that work, without the chats whose card waits (AppStore.chatWorks).
-    var working = 0
-
-    /// The line under the title: what waits for the person, then what works. Nil when nothing does.
-    var waitingText: String? { waiting > 0 ? (waiting == 1 ? "1 needs you" : "\(waiting) need you") : nil }
-    var workingText: String? { working > 0 ? "\(working) working" : nil }
-}
-
-/// A section of Chats as one row of a tree (the person, 2026-11-25: "Everything should be nested chat would help A
-/// TON", then 2026-11-26: "Nested don't look nested"), in the form of a folder of Notes or Reminders: the symbol of the
-/// section, its title and a chevron. The row does not count its chats (the person, 2026-11-26: "Don't need counts of
-/// chats stressful"). Its unread chats are in Unread until the person reads them (ChatList.tree). A tap opens the
-/// section in place: the chevron turns down, and its active chats show under the row, set in to its title
-/// (ChatListRow), with Load more for the others (ChatSectionMore). A section with no active chat shows them all.
-/// Another tap folds it. While it is folded, a line
-/// under the title says what waits for the person and what works inside, in the words and colors of the row of a chat,
-/// so a live chat in a folded section still shows from the list; Working at the top right lists every chat that works.
-/// Pinned and Unread have the row without the chevron, because they stay open. Archived is the last row, under
-/// Personal, and its chevron opens the archived chats on a page of their own (the person: "Archived should be behind a
-/// tap just one row with number at bottom of chats"). That chevron is gray and the chevron of a section has the color
-/// of its symbol, because a folded section and Archived looked the same while only one leaves the list (Tastelint on
-/// #589).
-struct ChatSectionRow: View {
-    /// The key of the sections that the person opened on the phone. Every section starts folded.
-    static let key = "chats-open"
-    /// The width of the symbol of a section at the default text size. A chat inside a section is set in by it.
-    static let symbolSize: CGFloat = 28
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    @ScaledMetric(relativeTo: .title3) private var symbolWidth = ChatSectionRow.symbolSize
-    let section: ChatListSection
-    var summary = ChatSectionSummary()
-    /// The section shows its chats under the row.
-    var open = false
-    /// Opens or folds the section, or opens the page of Archived.
-    var tap: () -> Void = {}
+/// The title of a section of Chats over its chats, as a section of the sidebar of Slack (the person, 2026-12-01:
+/// "let's remove the folders it adds too much hiding. On telegram and others one level seems to work fine."). Nothing
+/// folds, so it has no chevron, and it shows no symbol and no number (the person, 2026-11-26: "Don't need counts of
+/// chats stressful"): the quiet title of a group of the search of Chats (searchHeader). The first one starts close
+/// under the bar.
+struct ChatSectionHeader: View {
+    let title: String
+    /// The ID of the section (ChatListSection.id).
+    let id: String
+    var first = false
 
     var body: some View {
-        if section.alwaysOpen {
-            label
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(section.title)
-                .accessibilityAddTraits(.isHeader)
-                .accessibilityIdentifier("chat-section-" + section.id)
-        } else {
-            Button(action: tap) { label }
-                .buttonStyle(HomePressStyle())
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(spoken)
-                .accessibilityValue(section.kind == .archived ? "" : open ? "Expanded" : "Collapsed")
-                .accessibilityAddTraits(.isButton)
-                .accessibilityIdentifier(section.kind == .archived ? "chats-archived" : "chat-section-" + section.id)
-        }
-    }
-
-    private var label: some View {
-        HStack(spacing: BoardStyle.Space.m) {
-            Image(systemName: Self.symbol(section.kind))
-                .font(.title3)
-                .foregroundStyle(BoardStyle.control)
-                .frame(width: symbolWidth)
-                .overlay(alignment: .bottom) {
-                    // The line of an open section starts under its symbol and goes on beside its chats (ChatListRow).
-                    // The row cuts it at its bottom.
-                    if open {
-                        BoardStyle.line.frame(width: 1, height: 200).offset(y: 200 + BoardStyle.Space.xs)
-                    }
-                }
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: BoardStyle.Space.line) {
-                Text(section.title)
-                    .font(.body)
-                    .foregroundStyle(.primary)
-                    .lineLimit(1)
-                // An open section shows its chats, so the line would say again what their rows say.
-                if !open && (summary.waitingText != nil || summary.workingText != nil) { state }
-            }
-            Spacer(minLength: 0)
-            if !section.alwaysOpen {
-                // The arrow of a section has the color of its symbol, as a disclosure arrow of iOS, and turns where the
-                // section opens. The gray arrow of Archived leads to a page, as in a list of settings.
-                Image(systemName: "chevron.right")
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(section.kind == .archived ? AnyShapeStyle(.tertiary)
-                                                               : AnyShapeStyle(BoardStyle.control))
-                    .rotationEffect(.degrees(open ? 90 : 0))
-                    .accessibilityHidden(true)
-            }
-        }
-        .frame(minHeight: 44)
-        .padding(.vertical, BoardStyle.Space.m)
-        .background(BoardStyle.paper)
-        .clipped()
-        .contentShape(Rectangle())
-    }
-
-    /// What waits and what works, as the line under the name of a chat: a card in the color of attention, the work in
-    /// the shimmer of a working step.
-    private var state: some View {
-        HStack(spacing: BoardStyle.Space.xs) {
-            if let waiting = summary.waitingText {
-                Text(waiting).foregroundStyle(BoardStyle.attention).lineLimit(1)
-            }
-            if summary.waitingText != nil && summary.workingText != nil {
-                Text("·").foregroundStyle(.secondary)
-            }
-            if let working = summary.workingText {
-                // The shimmer has one line, so the largest text sizes show the words without it.
-                if dynamicTypeSize.isAccessibilitySize {
-                    Text(working).foregroundStyle(.secondary).lineLimit(1)
-                } else {
-                    ShimmerText(text: working)
-                }
-            }
-        }
-        .font(.subheadline)
-    }
-
-    /// VoiceOver reads the title, and what waits and works while the section is folded. It reads no number, as the row
-    /// shows none.
-    private var spoken: String {
-        var parts = [section.title]
-        if !open { parts += [summary.waitingText, summary.workingText].compactMap { $0 } }
-        return parts.joined(separator: ", ")
-    }
-
-    /// The symbol of a section: a folder for a project and for the agents of an earlier release, two people for the
-    /// chats with people, a pin for Pinned, a message with a dot for Unread, and the box of Archive in Mail for
-    /// Archived.
-    static func symbol(_ kind: ChatListSection.Kind) -> String {
-        switch kind {
-        case .people: "person.2"
-        case .archived: "archivebox"
-        case .pinned: "pin"
-        case .unread: "message.badge"
-        case .project, .others: "folder"
-        }
+        Text(title)
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(.secondary)
+            .lineLimit(1)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.top, first ? BoardStyle.Space.s : BoardStyle.Space.l)
+            .padding(.bottom, BoardStyle.Space.xs)
+            .background(BoardStyle.paper)
+            .accessibilityAddTraits(.isHeader)
+            .accessibilityIdentifier("chat-section-" + id)
     }
 }
 
-/// The last row of an open section of Chats while it hides chats that are not active (the person, 2026-11-26: "load
-/// only active by default when expanded with load more"). A tap shows all the chats of the section. It names no
-/// number, as the row of the section names none. The section shows only its active chats again after it folds.
-struct ChatSectionMore: View {
-    let section: ChatListSection
+/// The last row of Chats, under Personal: the archived chats, on a page of their own that a tap opens (the person:
+/// "Archived should be behind a tap just one row with number at bottom of chats"), as Archived Chats of Telegram. The
+/// row names no number (the person, 2026-11-26: "Don't need counts of chats stressful"). Its gray chevron leads to a
+/// page, as in a list of settings.
+struct ArchivedChatsRow: View {
+    @ScaledMetric(relativeTo: .title3) private var symbolWidth: CGFloat = 28
+    let title: String
     let tap: () -> Void
 
     var body: some View {
         Button(action: tap) {
-            Text("Load more")
-                .font(.subheadline)
-                .foregroundStyle(BoardStyle.control)
-                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                .contentShape(Rectangle())
+            HStack(spacing: BoardStyle.Space.m) {
+                // The box of Archive in Mail.
+                Image(systemName: "archivebox")
+                    .font(.title3)
+                    .foregroundStyle(BoardStyle.control)
+                    .frame(width: symbolWidth)
+                    .accessibilityHidden(true)
+                Text(title)
+                    .font(.body)
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(.tertiary)
+                    .accessibilityHidden(true)
+            }
+            .frame(minHeight: 44)
+            .padding(.vertical, BoardStyle.Space.m)
+            .background(BoardStyle.paper)
+            .contentShape(Rectangle())
         }
         .buttonStyle(HomePressStyle())
-        .accessibilityHint("Shows all the chats of \(section.title)")
-        .accessibilityIdentifier("chat-section-more-" + section.id)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(title)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityIdentifier("chats-archived")
     }
 }
 
 /// A Send that starts a chat leaves the chat closed (sendNewChat): the Send of the message box, and Send to a new agent
-/// in a chat, which keeps the person in that chat. The new chat is in its section, whose row shows it working, and an
-/// open section shows it before Load more (HomeLaunchView.active). The list scrolls to the chat, or to the row of its
-/// section while the section is folded.
+/// in a chat, which keeps the person in that chat. The new chat works, so it is in Working at the top of Chats, and the
+/// list scrolls to it. The Live Activity of several working agents opens Chats at Working too (showWorkingChats).
 private struct NewChatReveal: ViewModifier {
     @Environment(AppStore.self) private var store
-    @AppStorage(ChatSectionRow.key) private var openSections = ""
 
     func body(content: Content) -> some View {
         ScrollViewReader { proxy in
-            content.onChange(of: store.newChatSend) { _, send in
-                guard let send, let bot = store.bots.first(where: { $0.id == send.chat }) else { return }
-                let item = ChatListItem.bot(bot).id
-                let store = store
-                let opened = ChatListSection.open(openSections)
-                Task {
-                    // The chat is in its section after the update that its message makes.
-                    try? await Task.sleep(for: .milliseconds(150))
-                    let sections = ChatList.sections(bots: store.bots, latest: store.chatSummaries.newestActivity,
-                                                      rooms: store.shownTeamRooms, local: store.newestLocalMessages)
-                    let tree = ChatList.tree(sections, latest: store.chatSummaries.newestActivity)
-                    guard let section = tree.first(where: { $0.items.contains { $0.id == item } }) else { return }
-                    // A chat shows under the row of its section while the section is open, and Pinned and Unread
-                    // stay open.
-                    let shown = section.alwaysOpen || opened.contains(section.id)
-                    withAnimation { proxy.scrollTo(shown ? item : section.id) }
+            content
+                .onReceive(NotificationCenter.default.publisher(for: .showWorkingChats)) { _ in
+                    withAnimation { proxy.scrollTo(ChatListSection.workingId, anchor: .top) }
                 }
-            }
+                .onChange(of: store.newChatSend) { _, send in
+                    guard let send, let bot = store.bots.first(where: { $0.id == send.chat }) else { return }
+                    let item = ChatListItem.bot(bot).id
+                    let store = store
+                    Task {
+                        // The chat is in the list after the update that its message makes.
+                        try? await Task.sleep(for: .milliseconds(150))
+                        let sections = ChatList.sections(bots: store.bots, latest: store.chatSummaries.newestActivity,
+                                                          rooms: store.shownTeamRooms, local: store.newestLocalMessages)
+                        // Every section but Archived shows its chats.
+                        guard sections.contains(where: { $0.kind != .archived && $0.items.contains { $0.id == item } })
+                        else { return }
+                        withAnimation { proxy.scrollTo(item) }
+                    }
+                }
         }
     }
 }
 
-/// A row of a chat in the Chats list. Inside a section it is set in to the title of the section, and a line runs down
-/// from the symbol of the section beside its chats, so that they show as the branches of the section (the person,
-/// 2026-11-26: "Nested don't look nested"). The Working list has its chats at the side space of the page.
-private struct ChatListRow: ViewModifier {
-    let nested: Bool
-    @ScaledMetric(relativeTo: .title3) private var symbolWidth = ChatSectionRow.symbolSize
-
-    @ViewBuilder
-    func body(content: Content) -> some View {
-        if nested {
-            content
-                .listRowInsets(EdgeInsets(top: 0, leading: BoardStyle.Space.l + symbolWidth + BoardStyle.Space.m,
-                                          bottom: 0, trailing: BoardStyle.Space.l))
-                .listRowSeparator(.hidden)
-                .listRowBackground(BoardStyle.paper.overlay(alignment: .leading) {
-                    BoardStyle.line.frame(width: 1).padding(.leading, BoardStyle.Space.l + (symbolWidth - 1) / 2)
-                })
-        } else {
-            content.homeRow()
-        }
-    }
+extension Notification.Name {
+    /// A link to the agents that work (HomeScreenLink.working) asks Chats to show Working, its first section.
+    static let showWorkingChats = Notification.Name("coconut.showWorkingChats")
 }
 
 extension View {

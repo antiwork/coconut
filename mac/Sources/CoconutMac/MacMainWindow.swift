@@ -642,7 +642,7 @@ struct MacSidebar: View {
                 }
             }
             // The archived chats, newest first and folded until the person opens the section. The title has no count.
-            // An archived chat stays readable. The iPhone has them on a page behind one row (ChatSectionRow), and the person chose on a card
+            // An archived chat stays readable. The iPhone has them on a page behind one row (ArchivedChatsRow), and the person chose on a card
             // to keep them folding in place here.
             if !unreadsOnly && !sections.archived.isEmpty {
                 Section {
