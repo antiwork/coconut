@@ -93,9 +93,9 @@ struct CoconutApp: App {
 /// - Support: its to-dos, with the conversations past their service level first, then the queue of the customers.
 /// - Ship: the rules that breach for the agents and the cards that wait, then its to-dos and the open pull requests.
 ///   Its symbol is a rocket of the app (Symbols.xcassets, drawn by scripts/rocket-symbol.py): SF Symbols has none.
-/// - Chat: every agent and every chat with people in the sections of Slack, one for each project, Personal at the
-///   bottom and one row Archived last, which opens the archived chats on a page of their own, with the message box
-///   under the list. Each section is a row that opens its chats in place under it, as a tree (ChatList.sections).
+/// - Chat: every agent and every chat with people in one list of one level, as in Telegram: Working first, then Pinned,
+///   Unread, a section for each project, Personal at the bottom and one row Archived last, which opens the archived
+///   chats on a page of their own, with the message box under the list (ChatList.tree).
 /// You has no tab, because the person did not use one ("Remove You as I don't use it really on coconut at all"). The
 /// face of the person at the top left of Chat opens it, as the face at the top of Slack does: the person, this device
 /// and the settings, with the Mac, notifications, connections, usage, the team and the repositories that Coconut

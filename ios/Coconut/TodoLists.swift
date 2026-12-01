@@ -22,12 +22,12 @@ enum TodoArea: String, CaseIterable, Codable, Hashable, Sendable {
         }
     }
 
-    /// The symbol of the tab of the list. SF Symbols has no rocket, so Ship's is a symbol of the app (Symbols.xcassets),
-    /// which `image` loads by its name.
+    /// The symbol of the tab of the list, filled as in the tab bar, so the rows of the move menu share one weight.
+    /// SF Symbols has no rocket, so Ship's is a symbol of the app (Symbols.xcassets), which `image` loads by its name.
     var symbol: String {
         switch self {
         case .finance: "chart.xyaxis.line"
-        case .support: "lifepreserver"
+        case .support: "lifepreserver.fill"
         case .product: "rocket.fill"
         }
     }
