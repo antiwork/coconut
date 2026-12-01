@@ -234,6 +234,9 @@ struct CoconutHome: View {
         }
         // A long press on a chat shows the deck of all chats (ChatDeck).
         .modifier(ChatDeckPresenter())
+        // A hold anywhere else opens the message box over the screen, with a screenshot that rings the finger
+        // (HoldToAsk). The box starts on the project of the box of this tab.
+        .modifier(HoldToAsk(place: NewChatPlace(selectedTab)))
         // A New agent, from a page or from the deck, shows Chats with the message box. The box takes the project.
         .onChange(of: store.chatStarts) { _, _ in show(.chats) }
         .onChange(of: selectedTab) { _, tab in

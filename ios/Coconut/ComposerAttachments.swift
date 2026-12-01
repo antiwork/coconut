@@ -239,11 +239,14 @@ struct ComposerAttachmentChips: View {
         }
     }
 
-    /// A photo shows as itself, as in Slack and Messages, with a small remove button on it.
+    /// A photo shows as itself, as in Slack and Messages, with a small remove button on it. A hairline keeps its edge
+    /// on a light page, such as a screenshot of the app (HoldToAsk) in the box of a hold.
     private func photo(_ chip: ComposerChip, @ViewBuilder picture: () -> some View) -> some View {
-        picture()
+        let shape = RoundedRectangle(cornerRadius: BoardStyle.Radius.small, style: .continuous)
+        return picture()
             .frame(width: 72, height: 72)
-            .clipShape(RoundedRectangle(cornerRadius: BoardStyle.Radius.small, style: .continuous))
+            .clipShape(shape)
+            .overlay(shape.strokeBorder(BoardStyle.line))
             .overlay(alignment: .topTrailing) {
                 Button { remove(chip.id) } label: {
                     Image(systemName: "xmark.circle.fill").font(.body)
