@@ -7,6 +7,8 @@ workers_dev = true
 
 [vars]
 APP_BUNDLE_ID = "com.gumroad.coconut"
+# The apps that may register a route, each for its own APNs topic: the Swift app and the Exact app.
+APP_BUNDLE_IDS = "com.gumroad.coconut,com.gumroad.coconut.exact"
 APPLE_TEAM_ID = "66LJACJ2U7"
 ALLOW_DEVELOPMENT_ATTESTATION = "true"
 # The Personal budget (src/budget.js). It stays off until the secret ANTHROPIC_API_KEY is set.

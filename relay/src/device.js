@@ -86,15 +86,20 @@ export class PushDevice {
           || typeof data.encryption_key !== 'string' || Buffer.from(data.encryption_key, 'base64').length !== 32) {
         return reply({ error: 'Invalid registration' }, 400);
       }
+      // An app other than the Swift app (the Exact app) names its bundle ID, which is then its APNs topic.
+      if (data.app_id !== undefined && !this.env.APP_BUNDLE_IDS?.split(',').includes(data.app_id)) {
+        return reply({ error: 'Invalid registration' }, 400);
+      }
       const identity = await store.get('identity');
       let verified;
-      try { verified = this.verify(input, payload, identity, this.env); }
+      try { verified = this.verify(input, payload, identity, this.env, data.app_id ?? this.env.APP_BUNDLE_ID); }
       catch { return reply({ error: 'App verification failed' }, 401); }
       if (data.environment === 'production' && verified.environment !== 'production') return reply({ error: 'Environment mismatch' }, 401);
       const sendToken = randomBytes(32).toString('hex');
       const manageToken = randomBytes(32).toString('hex');
       const registration = { token: data.token, environment: data.environment, deviceId: data.device_id,
         keyId: hash(Buffer.from(data.encryption_key, 'base64')), sendHash: hash(sendToken), manageHash: hash(manageToken), enabled: true };
+      if (data.app_id !== undefined) registration.topic = data.app_id;
       const result = { route_id: request.headers.get('x-route-id'), send_token: sendToken, manage_token: manageToken };
       await store.put({ identity: verified, registration,
         'registration-reply': { fingerprint, value: result, expires: now + 300000 } });
