@@ -195,7 +195,7 @@ class Runner:
 
         - ('note', text): what the harness reports in grey. The last note is the detail of a turn that failed.
         - ('session', id): the session of the chat.
-        - ('taken', id): the turn took the live message `id` (steer).
+        - ('taken', id): the turn took the live message `id` (steer). ('left', id): it did not.
         - ('tool', call, tool, args): a tool call, as a tool of Hermes that turn_phase.tool_phase knows.
         - ('send', key, text): a complete message.
         - ('usage', fields): what the turn used, as fields of usage.TOKEN_FIELDS, `cost_usd`, `model`, `provider`,
@@ -392,8 +392,11 @@ class Runner:
         if self.close_input:
             self._close(process)
         from .runtimes import capable
+        # The live messages that went to the process and that it did not leave (_feed). The lock guards it.
+        fed: set[str] = set()
         if prompted and capable(self.name, 'steer'):
-            threading.Thread(target=self._feed, args=(process, turn_id), daemon=True, name=f'{self.name} steer').start()
+            threading.Thread(target=self._feed, args=(process, turn_id, fed), daemon=True,
+                             name=f'{self.name} steer').start()
         calls, said, outcome, paused, stopped, ended = set(), set(), 'failed', False, False, False
         # The usage events of the turn (events), which _run keeps.
         spent = turn.setdefault('_usage', {})
@@ -429,6 +432,11 @@ class Runner:
                             self.service.gateway_steering({'turn_id': turn_id, 'message_ids': [event[1]]})
                         except Exception:
                             LOG.exception('%s could not record the live message %s as taken.', self.name, event[1])
+                    elif kind == 'left':
+                        # The process got the message before its turn started, or as it ended. The feed gives it again
+                        # while the turn runs, and else it waits for the next turn.
+                        with self.lock:
+                            fed.discard(event[1])
                     elif kind == 'session':
                         entry['session'] = event[1]
                         self._save_session(home, key, entry, legacy)
@@ -502,11 +510,11 @@ class Runner:
         changed = record.get('changed_at')
         return started is not None and isinstance(changed, (int, float)) and started < changed
 
-    def _feed(self, process, turn_id: str) -> None:
+    def _feed(self, process, turn_id: str, fed: set) -> None:
         """Give each live message of the person to the running turn once, while the process has its input. The service
         counts a message as taken only when the harness says so ('taken'), so one that the turn did not take, or a
-        harness that does not know the input, leaves it queued for the next turn."""
-        sent = set()
+        harness that does not know the input, leaves it queued for the next turn. A message that the harness left
+        ('left') leaves `fed`, so a turn that had not started yet gets it again."""
         while process.poll() is None and not process.stdin.closed and not self.closing:
             try:
                 messages = self.service.gateway_steering({'turn_id': turn_id}, peek=True)['messages']
@@ -514,8 +522,10 @@ class Runner:
                 LOG.exception('%s could not read the live messages of turn %s.', self.name, turn_id)
                 messages = []
             for message in messages:
-                if message['id'] not in sent and self._send(process, self.steer(message)):
-                    sent.add(message['id'])
+                # The lock holds from the write to the mark, so a `left` of this message comes after the mark.
+                with self.lock:
+                    if message['id'] not in fed and self._write(process, self.steer(message)):
+                        fed.add(message['id'])
             time.sleep(POLL_SECONDS_STEER)
 
     @staticmethod

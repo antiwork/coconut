@@ -44,6 +44,7 @@ from pathlib import Path
 import shutil
 import subprocess
 import tempfile
+import time
 
 from .bedrock_relay import KEY as BEDROCK_KEY
 from .runner import Runner, read_file, turn_images, write_file
@@ -65,8 +66,9 @@ CAPABILITIES = {'steer': lambda: steers(), 'resume': True, 'usage': True, 'stop'
                 'plugin': False}
 # `mote --help` names this input line on a mote that takes a message in a running turn (slavingia/mote#114).
 STEER_LINE = '{"type": "message"'
-# The mote command and its change time that `steers` last asked, and the answer.
-_STEERS: list = [None, False]
+# The mote command and its change time that `steers` last asked, the answer, and when to ask again after a failed check.
+_STEERS: list = [None, False, None]
+STEER_RETRY_SECONDS = 60
 PROMPT_FILES = ('SOUL.md',)
 # The first line of a SOUL.md that Coconut builds (write_soul), and the heading of mote's own BODY.md (mote/BODY.md).
 MARKER = '<!-- Coconut builds this file before each turn. -->'
@@ -100,14 +102,16 @@ def steers() -> bool:
         stamp = None
     if stamp is None:
         return False
-    if _STEERS[0] != stamp:
+    if _STEERS[0] != stamp or (_STEERS[2] is not None and time.monotonic() >= _STEERS[2]):
         with tempfile.TemporaryDirectory() as home:
             try:
-                text = subprocess.run([mote, '--help'], env=dict(base_env(), MOTE_HOME=home), capture_output=True,
-                                      text=True, timeout=10).stdout
+                done = subprocess.run([mote, '--help'], env=dict(base_env(), MOTE_HOME=home), capture_output=True,
+                                      text=True, timeout=10)
+                text, failed = done.stdout, done.returncode != 0
             except (OSError, subprocess.SubprocessError):
-                text = ''
-        _STEERS[:] = [stamp, STEER_LINE in text]
+                text, failed = '', True
+        # A check that failed asks again after STEER_RETRY_SECONDS, not at each call: the state of the apps asks too.
+        _STEERS[:] = [stamp, STEER_LINE in text, time.monotonic() + STEER_RETRY_SECONDS if failed else None]
     return _STEERS[1]
 
 
@@ -258,9 +262,9 @@ class MoteRuntime(Runner):
         if event.get('type') == 'note' and str(event.get('text') or '').strip():
             yield 'note', ' '.join(str(event['text']).split())
             return
-        if event.get('type') == 'taken' and isinstance(event.get('id'), str):
-            # A `left` message needs nothing: it stays queued for the next turn.
-            yield 'taken', event['id']
+        if event.get('type') in ('taken', 'left') and isinstance(event.get('id'), str):
+            # A `left` message stays queued for the next turn, or for this one when it had not started yet.
+            yield event['type'], event['id']
             return
         if event.get('type') == 'session' and isinstance(event.get('id'), str):
             yield 'session', event['id']
