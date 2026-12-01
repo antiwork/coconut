@@ -13,7 +13,7 @@
 // accent of the app (`accent-color` on the root) is the soft black of a control, near white in dark mode. Floating
 // controls are iOS 26's Liquid Glass (`backgroundMaterial="glass"`).
 // Colours, fonts, sizes and the safe area are the platform's unless a row says otherwise.
-use Ack, Arranged, PageWords, Chat, DeliveryState, Draft, Edited, Found, FoundPages, Home, Inbox, Layout, Live, Told, MacFound, Made, Media, ModelOptions, PageAsk, PageFile, PageList, PairCode, PairState, Photo, Saved, Sock, Time, Viewport from "./shapes.contract"
+use Ack, Arranged, PageWords, Chat, DeliveryState, Draft, Edited, Found, FoundPages, Home, Inbox, Layout, Live, Told, MacFound, Made, Media, ModelOptions, PageAsk, PageFile, PageList, PairCode, PairState, Photo, Saved, Sock, Time, Viewport, Named from "./shapes.contract"
 use AboutLine, Breaks, ChoiceRow, Composer, HoldAction, Thumb, UndoRow, PairRow, ArtifactCard, Bubble, HandoffRow, Switch, YouButton, CardView, ChatRowView, ChoiceButton, DayPill, DocumentCard, DraftBox, DraftButton, DraftEdit, Face, NewLine, NoticeCard, PhotoTile, ProcessRow, SearchCardRow, SearchHeader, SearchMessageRow, SearchPageRow, SenderLine, WorkingLine from "./parts.contract"
 use EmptyState from "exact:content"
 use CoconutLoader from "./loader.contract"
@@ -55,6 +55,12 @@ component Coconut
   // The words of a new conversation, before its first Send makes it.
   state newDraft = ""
   state chatDraft = ""
+  // The field of a Team chat: where its caret is, and the name whose mention Backspace took back (it is not made again
+  // by itself until the field is empty).
+  state caret = 0
+  state untagged = ""
+  // The name that the last edit made a mention by itself: the next Backspace takes the mention back.
+  state justTagged = ""
   // The message that a task holds which the sheet of Edit changes, and its words.
   state editingHeld = ""
   state heldDraft = ""
@@ -354,6 +360,12 @@ component Coconut
   derive keepsText = layout.where == "mac" ? "These choices are yours. They are saved in your own folder on your Mac, and they do not change the app of anyone else." : layout.where == "old" ? "Update Coconut on your Mac to keep your arrangement there. Until then this phone keeps it." : "In the demo, this phone keeps your choices."
 
   derive chatHasText = chatDraft.trim() != ""
+  // Mentions in a Team chat, as Messages: the word before the caret, from 2 letters and with or without "@", shows each
+  // agent or person whose name starts with it (two at most) in a row above the field; a tap makes it a mention.
+  derive nameFaces = chat.atoms.map(a => AtomFace(source=a.source, label=a.label, icon="", title="", color="", backgroundColor="", direction="", ariaLabel=""))
+  derive caretWord = match chatDraft.slice(0, caret).replaceAll("\n", " ").split(" ").at(-1) { case some(w) => w, case none => "" }
+  derive caretName = caretWord.startsWith("@") ? caretWord.slice(1) : caretWord
+  derive nameHints = chat.kind == "team" and viewport.keyboardHeight > 0 and caretName.length >= 2 and not caretName.startsWith("\"") and chat.atoms.filter(a => a.source == caretWord).length == 0 ? chat.names.filter(n => n.name.toLowerCase().startsWith(caretName.toLowerCase())).slice(0, 2) : []
   // The field has words, so the list shows what the search finds. A resource whose `when` turns false keeps its
   // answer, so the rows read the search only while the field has words, and they take the messages of the Mac once
   // those answer these words. An empty search says so once each list answered its words.
@@ -774,9 +786,63 @@ component Coconut
   action endTold
     tellLine = ""
     tellTask = ""
-  // The composer of a chat.
-  action editChat(v: string)
+  // The composer of a chat. In a Team chat: Backspace into a mention takes the whole token, and the name comes back as
+  // plain words. A full name as the first word ("Gumclaw, do this", "@gumclaw ...") becomes a mention when its space
+  // is typed, only when one name fits; a name later in the words is never made a mention by itself.
+  action editChat(v: string, e: InputEvent)
+    let field = `chat-input-${top(nav).id}`
+    let removed = chatDraft.length > v.length ? chatDraft.slice(e.selectionStart, e.selectionStart + chatDraft.length - v.length) : ""
+    let gone = chat.atoms.filter(a => removed.trim() != "" and a.source == removed.trim())
+    // iOS takes one letter of a mention at a time: the letter at the mention's end takes the whole mention instead.
+    let cut = chatDraft.slice(0, e.selectionStart + 1)
+    let broken = chat.atoms.filter(a => removed.length == 1 and cut.endsWith(a.source) and (cut.length == a.source.length or cut.slice(0 - a.source.length - 1, 0 - a.source.length).trim() == ""))
+    let typed = match e.data { case some(d) => d, case none => "" }
+    let first = v.slice(0, max(e.selectionStart - 1, 0))
+    let bare = first.startsWith("@") ? first.slice(1) : first
+    let core = bare.length > 1 and ",:;.!?".includes(bare.slice(-1)) ? bare.slice(0, -1) : bare
+    let fits = chat.names.filter(n => n.name.toLowerCase() == core.toLowerCase() and not n.name.includes(" "))
+    let undo = chat.atoms.filter(a => justTagged != "" and a.id == justTagged and v == a.source)
     chatDraft = v
+    caret = e.selectionStart
+    // The words that a mention puts in come as their own edit, after which Backspace still takes the mention back.
+    justTagged = e.inputType == "insertReplacementText" ? justTagged : ""
+    if v.trim() == ""
+      untagged = ""
+    if chat.kind == "team" and e.inputType == "deleteContentBackward" and undo.length > 0
+      match undo.at(0)
+        case some(a)
+          untagged = a.id
+          setRangeText(field, a.label, 0, a.source.length, "end")
+        case none
+          caret = e.selectionStart
+    else if chat.kind == "team" and e.inputType == "deleteContentBackward" and broken.length > 0
+      match broken.at(0)
+        case some(a)
+          untagged = a.id
+          setRangeText(field, a.label, e.selectionStart + 1 - a.source.length, e.selectionStart, "end")
+        case none
+          caret = e.selectionStart
+    else if chat.kind == "team" and e.inputType == "deleteContentBackward" and gone.length > 0
+      match gone.at(0)
+        case some(a)
+          untagged = a.id
+          setRangeText(field, removed.replaceAll(a.source, a.label), e.selectionStart, e.selectionStart, "end")
+        case none
+          caret = e.selectionStart
+    else if chat.kind == "team" and typed == " " and v.indexOf(" ") == e.selectionStart - 1 and not first.includes("\n") and fits.length == 1
+      match fits.at(0)
+        case some(n)
+          if n.id != untagged and not first.startsWith(n.source)
+            setRangeText(field, n.source, 0, (first.startsWith("@") ? 1 : 0) + core.length, "preserve")
+            justTagged = n.id
+        case none
+          caret = e.selectionStart
+  // A suggestion above the field: the word before the caret becomes the mention, and a space after it. The space goes
+  // first, so the caret stays after it and the words typed next do not take the look of the mention.
+  action pickName(n: Named)
+    let field = `chat-input-${top(nav).id}`
+    setRangeText(field, " ", caret, caret, "end")
+    setRangeText(field, n.source, max(caret - caretWord.length, 0), caret, "preserve")
   // A message shows at once (`queued`), and its files and words then go to the Mac (`sent`), which can take seconds for
   // a photo. Words that start with "/" are a message like any other.
   action sendChat
@@ -787,6 +853,8 @@ component Coconut
     else if canSend and not sending
       send queued = queueMessage(chat.id, chatDraft.trim(), attached, photos, performanceNow())
       chatDraft = ""
+      caret = 0
+      untagged = ""
       attached = []
       photos = []
     focus(`chat-input-${top(nav).id}`)
@@ -1429,7 +1497,7 @@ component Coconut
                     text "New conversation" font="-exact-headline" text-align="center"
                     text `${newAgent.name} starts fresh here. It still knows your notes and its own memory.` font="-exact-subheadline" color="-exact-secondary-label" text-align="center" testId="new-hint"
                   column flex-shrink=0 padding=(viewport.keyboardHeight > 0 ? "6px 28px 16px" : "6px 28px 0px") margin-bottom=(viewport.keyboardHeight > 0 ? 0 : -6)
-                    Composer(field=`new-input-${e.id}`, value=newDraft, edit=editNew, placeholder="Message", about=false, canSend=(newDraft.trim() != ""), send=sendNew(e.params.agent), busy=pending(started), running=false, stop=sendNew(e.params.agent), focus=true, boxTest="new-box", inputTest="new-input", sendTest="new-send")
+                    Composer(field=`new-input-${e.id}`, value=newDraft, edit=editNew, placeholder="Message", about=false, canSend=(newDraft.trim() != ""), send=sendNew(e.params.agent), busy=pending(started), running=false, stop=sendNew(e.params.agent), focus=true, boxTest="new-box", inputTest="new-input", sendTest="new-send", names=[], named=false)
               if e.name == "chat"
                 column navigationKey=`${e.id}` navigationScroll="transcript" position="absolute" inset=0 display="flex" flex-direction="column" background-color="-exact-background"
                   // The face of the agent before its name, as Messages shows a contact (the bar is UIKit's, in glass).
@@ -1524,6 +1592,13 @@ component Coconut
                   // words read through the glass behind the placeholder. The fade lies over the end of the transcript, which
                   // keeps 16 points of space there, so the last message still scrolls fully above the field.
                   column flex-shrink=0 margin-top=-16 padding=(viewport.keyboardHeight > 0 ? "22px 28px 16px" : "22px 28px 0px") margin-bottom=(viewport.keyboardHeight > 0 ? 0 : -6) background-image="linear-gradient(light-dark(rgba(255,255,255,0), rgba(0,0,0,0)), light-dark(#ffffff, #000000) 16px)" testId="composer-bar"
+                    // The names that fit the word before the caret, in a Team chat: one glass capsule each, with the face.
+                    row gap=8 padding-bottom=10 flex-wrap="wrap" display=(nameHints.length > 0 ? "flex" : "none") testId="name-hints"
+                      for n in nameHints key=n.id
+                        button press=pickName(n) retainFocus=true appearance="none" display="flex" padding=0 aria-label=`Mention ${n.name}` testId=`name-hint-${n.name}`
+                          row align-items="center" gap=8 padding="6px 14px 6px 6px" min-height=40 box-sizing="border-box" border-radius=20 backgroundMaterial="glass" aria-hidden=true
+                            Face(letter=n.letter, face=n.face, size=28, circle=n.circle)
+                            text n.name font="-exact-subheadline" font-weight=600 color="-exact-label" line-clamp=1
                     // The composer of Messages (iOS 26, measured: exact-look/metrics.md): a glass circle of 40 points with the
                     // plus, 12 points to its left, and a glass field 40 points high, round at 20, its words 16 points in.
                     // Send and Stop sit inside the field at its right edge (sendControls): Stop while the agent works, quiet
@@ -1534,7 +1609,7 @@ component Coconut
                       button appearance="none" popovertarget="plus-menu" retainFocus=true aria-label="More options" width=44 height=44 margin="-2px" display="flex" align-items="center" justify-content="center" flex-shrink=0 testId="composer-plus"
                         column width=40 height=40 border-radius=20 backgroundMaterial="glass" align-items="center" justify-content="center" aria-hidden=true
                           image "symbol:add" width=18 height=18 color="-exact-label"
-                      Composer(field=`chat-input-${e.id}`, value=chatDraft, edit=editChat, placeholder=`Message ${chat.project}`, about=replyOpen, canSend=canSend, send=sendChat, busy=sending, running=chat.turn.running, stop=stopChat, focus=false, boxTest="composer-box", inputTest="chat-input", sendTest="composer-send")
+                      Composer(field=`chat-input-${e.id}`, value=chatDraft, edit=editChat, placeholder=`Message ${chat.project}`, about=replyOpen, canSend=canSend, send=sendChat, busy=sending, running=chat.turn.running, stop=stopChat, focus=false, boxTest="composer-box", inputTest="chat-input", sendTest="composer-send", names=nameFaces, named=(chat.kind == "team"))
                         if replyOpen
                           AboutLine(title=replyTitle, drop=dropReply, test="chat-about")
                         if attached.length > 0
@@ -1704,7 +1779,7 @@ component Coconut
         column flex=1 press=closeTellSheet aria-hidden=true
         column flex-shrink=0 padding=`32px 28px ${viewport.keyboardHeight + 16}px` background-image="linear-gradient(light-dark(rgba(255,255,255,0), rgba(0,0,0,0)), light-dark(#ffffff, #000000) 32px)" resize=tellSized testId="tell-fade"
           row testId="tell-capsule"
-            Composer(field="tell-input", value=tellDraft, edit=editTell, placeholder=askLabel, about=(aboutKind != ""), canSend=(tellDraft.trim() != ""), send=sendTell, busy=false, running=false, stop=sendTell, focus=true, boxTest="tell-box", inputTest="tell-input", sendTest="tell-send")
+            Composer(field="tell-input", value=tellDraft, edit=editTell, placeholder=askLabel, about=(aboutKind != ""), canSend=(tellDraft.trim() != ""), send=sendTell, busy=false, running=false, stop=sendTell, focus=true, boxTest="tell-box", inputTest="tell-input", sendTest="tell-send", names=[], named=false)
               if aboutKind != ""
                 AboutLine(title=aboutTitle, drop=dropAbout, test="tell-about")
       // The tab bar (UITabBarController, iOS 26's glass): Inbox first, with the count of the cards that wait as its

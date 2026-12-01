@@ -199,6 +199,24 @@ shape Chat
   live: bool
   missing: number
   muted: bool
+  // In a Team chat, the agents that answer a teammate and the other people (the Mac's `mentions` take their `id`), and
+  // each written form of a mention in the field (`@Name`, `@"Two Words"`, with a comma or a colon after it).
+  names: Named[]
+  atoms: NameAtom[]
+
+// One that a message of a Team chat can name. `source` is how the field writes it.
+shape Named
+  id: string
+  name: string
+  letter: string
+  face: number
+  circle: bool
+  source: string
+
+shape NameAtom
+  id: string
+  source: string
+  label: string
 
 // A card of Inbox: the card as a chat shows it, the conversation that holds it and the row there (`row`, empty when
 // the phone does not hold it), the agent that asks, and whether the person kept it for later.

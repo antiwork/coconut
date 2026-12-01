@@ -45,6 +45,8 @@ type Chat = Result<'loadChat'>;
 type Project = Home['agents'][number];
 type Row = Home['chats'][number];
 type Message = Chat['messages'][number];
+type Named = Chat['names'][number];
+type NameAtom = Chat['atoms'][number];
 type Card = Message['card'][number];
 type Photo = Message['photos'][number];
 type Draft = Card['drafts'][number];
@@ -191,6 +193,8 @@ interface ChatState {
   // with Delivered under it. `coconut` is the Coconut chat.
   queue: Held[];
   coconut: boolean;
+  // A Team chat: the agents and people that its messages can name (`mentions`).
+  names?: Named[];
 }
 interface Notice { id: string; type: string; text: string; at: number; author: string; seen: boolean; active: boolean }
 // A card that waits for the person, with the chat that holds it, the time it was made, and when the person kept it for
@@ -533,6 +537,8 @@ const build = (): State => {
     id: teamId, kind: 'team', project: '', projectName: team.name, title: team.name, label: team.name, letter: team.name.slice(0, 1).toUpperCase(),
     face: PERSON_TONE, circle: true, run: null, unread: 0, readMark: '', health: '', queue: [],
     coconut: false,
+    names: [...team.members.filter((m) => !m.self).map((m) => namedOf(m.id, m.name, false)),
+      ...(team.members.some((m) => m.name === team.last.name) ? [] : [namedOf(team.last.member, team.last.name, false)])].sort(byName),
     messages: [
       message(`${teamId}-last`, 'text', false, -team.last.minutes_ago * MINUTE, team.last.text, { author: team.last.name }),
       ...notices.map((n) => message(`notice-${n.id}`, 'notice', false, n.at, n.text, { author: n.author, title: kindName(n.type) })),
@@ -755,10 +761,12 @@ interface Page {
 // notices that agents deliver alerts to, does not show here.
 interface LvTeamMessage {
   id: string; first: number; member_name: string; this_mac: boolean; bot: string | null; bot_name: string | null; text: string;
-  chat: string | null; alert: unknown; created_at: string;
+  chat: string | null; alert: unknown; created_at: string; mentions?: string[];
 }
-interface LvRoom { room: string; name: string; state: string; unread?: number }
-interface LiveTeam { room: string; name: string; unread: number; messages: LvTeamMessage[] }
+interface LvMember { member: string; name: string; this_mac: boolean; bot_only: boolean }
+interface LvTeamBot { id: string; name: string; open: boolean }
+interface LvRoom { room: string; name: string; state: string; unread?: number; members?: LvMember[]; bots?: LvTeamBot[] }
+interface LiveTeam { room: string; name: string; unread: number; messages: LvTeamMessage[]; names: Named[] }
 let liveTeams: LiveTeam[] = [];
 const TEAM_PAGE = 50;
 const teamChatId = (room: string): string => `team-${room}`;
@@ -771,9 +779,44 @@ const readTeams = async (mac: Tunnel): Promise<void> => {
   for (const r of rooms) {
     const page = await mac.request('GET', `/v1/team/rooms/${encodeURIComponent(r.room)}/messages?limit=${TEAM_PAGE}`, headers('GET'));
     const messages = page.status === 200 ? (((await jsonOf(page)) as { messages?: LvTeamMessage[] }).messages ?? []) : [];
-    teams.push({ room: r.room, name: r.name, unread: r.unread ?? 0, messages: messages.filter((m) => m.chat == null && !m.alert) });
+    teams.push({ room: r.room, name: r.name, unread: r.unread ?? 0, messages: messages.filter((m) => m.chat == null && !m.alert), names: namesOf(r) });
   }
   liveTeams = teams;
+};
+
+// What a message of a Team chat can name, as TeamMentions.targets: the agents that answer each member (`open`), then
+// the other people, without the Macs for a team only, each group by name. `source` is how the field writes the name: a
+// name with a space goes in quotes, as the field's atoms read it.
+const namedOf = (id: string, name: string, agent: boolean): Named => ({
+  id, name, letter: name.trim().slice(0, 1).toUpperCase() || 'A', face: PERSON_TONE, circle: !agent,
+  source: /\s/.test(name) ? `@"${name}"` : `@${name}`,
+});
+const byName = (a: Named, b: Named): number => a.name.localeCompare(b.name) || (a.id < b.id ? -1 : 1);
+const namesOf = (r: LvRoom): Named[] => {
+  const seen = new Set<string>();
+  const bots = (r.bots ?? []).filter((b) => b.open && !seen.has(b.id) && seen.add(b.id)).map((b) => namedOf(b.id, b.name, true)).sort(byName);
+  const people = (r.members ?? []).filter((m) => !m.this_mac && !m.bot_only).map((m) => namedOf(m.member, m.name, false)).sort(byName);
+  return [...bots, ...people];
+};
+// Each written form of a name in the field: the name, and the name with a comma or a colon after it ("Gumclaw, do this").
+const MENTION_ENDS = ['', ',', ':', ';', '.', '!', '?'];
+const atomsOf = (names: Named[]): NameAtom[] => names.flatMap((n) => MENTION_ENDS.map((end) => ({ id: n.id, source: n.source + end, label: n.name + end })));
+// The mentions of a draft: each name that the draft holds as a mention, as a word of its own (TeamMentions.ids).
+const mentionsIn = (words: string, names: Named[]): string[] => {
+  const tokens = new Set(words.split(/\s+/));
+  const quoted = words.replace(/\s+/g, ' ');
+  return names.filter((n) => MENTION_ENDS.some((end) => (n.source.includes(' ') ? quoted.includes(n.source + end) : tokens.has(n.source + end)))).map((n) => n.id).slice(0, 16);
+};
+// The words that go: a quoted name as `@Two Words`, as the Swift app writes it.
+const plainMentions = (words: string): string => words.replace(/@"([^"\n]+)"/g, '@$1');
+// A bubble shows each name that its message names in bold, with its `@` or without it (TeamMentionEmphasis).
+const boldMentions = (text: string, names: string[]): string => {
+  let out = text;
+  for (const name of [...new Set(names)].filter((n) => n !== '').sort((a, b) => b.length - a.length)) {
+    const safe = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    out = out.replace(new RegExp(`(^|[^\\w*@])(@?${safe})(?![\\w*])`, 'giu'), '$1**$2**');
+  }
+  return out;
 };
 
 // The values of `updates` over those of `values`, by id: a known one in its place, a new one at the end.
@@ -887,7 +930,7 @@ const shows = (snap: Snapshot, chatId: string, send: Outgoing): boolean => snap.
   m.bot_id === chatId && m.role === 'user' && m.kind === 'text' && m.text.trim() === send.text && !send.before.has(m.id));
 // A message that shows and has yet to go, by its chat: what `queueMessage` took for `sendMessage`, and its rows in a
 // chat of the Mac. `at` is from the launch.
-const unsent = new Map<string, { words: string; files: PickedFile[]; photos: string[]; at: number; send: Outgoing | null }>();
+const unsent = new Map<string, { words: string; files: PickedFile[]; photos: string[]; at: number; send: Outgoing | null; mentions: string[] }>();
 
 // The messages of a chat that it shows (TranscriptPresentation.visibleMessages, see GENERIC_PROGRESS).
 const visible = (messages: LvMessage[], artifacts: Map<string, LvArtifact>): LvMessage[] => {
@@ -1080,10 +1123,11 @@ const fromSnapshot = (snap: Snapshot): State => {
     const id = teamChatId(t.room);
     chats.set(id, {
       id, kind: 'team', project: '', projectName: t.name, title: t.name, label: t.name, letter: t.name.slice(0, 1).toUpperCase(),
-      face: PERSON_TONE, circle: true, run: null, unread: t.unread, readMark: '', health: '', queue: [], coconut: false,
-      messages: [...t.messages].sort((a, b) => a.first - b.first).map((m) => message(`${id}-${m.id}`, 'text', m.this_mac && !m.bot, rel(m.created_at), m.text, {
-        author: m.this_mac && !m.bot ? '' : m.bot_name || m.member_name,
-      })),
+      face: PERSON_TONE, circle: true, run: null, unread: t.unread, readMark: '', health: '', queue: [], coconut: false, names: t.names,
+      messages: [...t.messages].sort((a, b) => a.first - b.first).map((m) => message(`${id}-${m.id}`, 'text', m.this_mac && !m.bot, rel(m.created_at),
+        boldMentions(m.text, (m.mentions ?? []).map((who) => t.names.find((n) => n.id === who)?.name ?? '')), {
+          author: m.this_mac && !m.bot ? '' : m.bot_name || m.member_name,
+        })),
     });
   }
   return { zero: server, chats, projects, notices: [], waits, stuck, teamId: liveTeams[0] ? teamChatId(liveTeams[0].room) : '', counter: 0, mainId };
@@ -1596,6 +1640,7 @@ const none: Project = { id: '', name: '', letter: '', face: 0 };
 const idle: Turn = { running: false, startedAt: 0, phase: '', writing: false, detail: '', model: '' };
 const emptyChat: Chat = {
   id: '', kind: 'agent', title: '', project: '', letter: '', face: 0, circle: false, messages: [], turn: idle, toolbar: false, live: false, missing: 0, muted: false,
+  names: [], atoms: [],
 };
 const rowDefaults: Message = {
   id: '', kind: 'text', mine: false, author: '', at: 0, title: '', body: '', detail: '', failed: false, startsDay: false, stamped: false, follows: false, newLine: false, sender: '',
@@ -2854,6 +2899,7 @@ const sources: Sources = {
     return {
       id: chat.id, kind: chat.kind, title: chat.label, project: chat.projectName, letter: chat.letter, face: chat.face, circle: chat.circle,
       messages: lines, turn, toolbar: agent, live, missing, muted: chat.muted === true,
+      names: chat.names ?? [], atoms: atomsOf(chat.names ?? []),
     };
   },
 
@@ -2963,7 +3009,9 @@ const sources: Sources = {
   // A message of a chat shows at once, with the files that were attached, and `sendMessage` then sends it: the words, a
   // row of the photos, which show from the phone's copies, and a row for each other file (in the demo their names close
   // the words as a line of code). A chat of the Mac keeps its rows in `outgoing` until the Mac's state has them.
-  queueMessage: ([chatId, words, files, photos, at]) => {
+  queueMessage: ([chatId, typed, files, photos, at]) => {
+    // In a Team chat the words name people and agents with the mentions of the field, which go as plain `@Name`.
+    const words = plainMentions(typed);
     const s = ensure();
     const chat = s.chats.get(chatId);
     if (!chat || (words === '' && files.length === 0) || unsent.has(chatId)) return { id: '' };
@@ -2975,7 +3023,7 @@ const sources: Sources = {
     })]);
     if (!useLive) {
       s.counter += 1;
-      unsent.set(chatId, { words, files, photos, at, send: null });
+      unsent.set(chatId, { words, files, photos, at, send: null, mentions: [] });
       // A message to an agent that works waits for its next turn, as a bubble with Delivered under it.
       if (chat.run && words !== '') {
         const id = `${chat.id}-q${s.counter}`;
@@ -2986,15 +3034,18 @@ const sources: Sources = {
         return { id: chatId };
       }
       const names = others.map((f) => f.name).join(', ');
-      const body = [words, names === '' ? '' : '`' + names + '`'].filter((part) => part !== '').join('\n\n');
+      const shown = chat.kind === 'team' ? boldMentions(words, (chat.names ?? []).filter((n) => mentionsIn(typed, chat.names ?? []).includes(n.id)).map((n) => n.name)) : words;
+      const body = [shown, names === '' ? '' : '`' + names + '`'].filter((part) => part !== '').join('\n\n');
       chat.messages = [...chat.messages, ...(body === '' ? [] : [message(`${chat.id}-m${s.counter}`, 'text', true, at, body, { reads: true })]), ...photoRow(`${chat.id}-p${s.counter}`, at)];
       return { id: chatId };
     }
     if (chat.kind === 'team') {
       if (words === '' || files.length > 0) return { id: '' };
       sends += 1;
-      chat.messages = [...chat.messages, message(`out-${sends}`, 'text', true, launchAt + at, words)];
-      unsent.set(chatId, { words, files, photos, at, send: null });
+      const mentions = mentionsIn(typed, chat.names ?? []);
+      const shown = boldMentions(words, (chat.names ?? []).filter((n) => mentions.includes(n.id)).map((n) => n.name));
+      chat.messages = [...chat.messages, message(`out-${sends}`, 'text', true, launchAt + at, shown)];
+      unsent.set(chatId, { words, files, photos, at, send: null, mentions });
       return { id: chatId };
     }
     sends += 1;
@@ -3013,7 +3064,7 @@ const sources: Sources = {
       before: new Set((latest?.messages ?? []).filter((m) => m.bot_id === chatId && m.role === 'user' && m.text.trim() === textOf).map((m) => m.id)),
       went: false, states: 0, failed: false,
     };
-    unsent.set(chatId, { words, files, photos, at, send });
+    unsent.set(chatId, { words, files, photos, at, send, mentions: [] });
     // The next send of a chat takes the place of a failure.
     outgoing.set(chatId, [...(outgoing.get(chatId) ?? []).filter((o) => !o.failed), send]);
     showOutgoing(chatId);
@@ -3030,7 +3081,8 @@ const sources: Sources = {
     const team = useLive ? liveTeams.find((t) => teamChatId(t.room) === chatId) : undefined;
     if (team) {
       try {
-        await write('POST', `/v1/team/rooms/${encodeURIComponent(team.room)}/messages`, { text: send.words });
+        // A team agent answers only a message that names it (`mentions`) or answers its message.
+        await write('POST', `/v1/team/rooms/${encodeURIComponent(team.room)}/messages`, send.mentions.length > 0 ? { text: send.words, mentions: send.mentions } : { text: send.words });
         await readTeams(tunnel as Tunnel);
         if (latest) liveState = fromSnapshot(latest);
         version += 1;
