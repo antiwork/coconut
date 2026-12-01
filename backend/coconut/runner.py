@@ -463,6 +463,8 @@ class Runner:
                         entry['session'] = event[1]
                         self._save_session(home, key, entry, legacy)
                     elif kind == 'tool' and event[1] not in calls:
+                        # The first tool call shows that the turn runs and takes a message after its results (_feed).
+                        feed.started.set()
                         calls.add(event[1])
                         if not self._report(turn_id, 'tool', tool=event[2], args=event[3]):
                             stopped = self._stop_process(process, stopped)
@@ -471,8 +473,6 @@ class Runner:
                         if not self._report(turn_id, 'send', message_id=f'{turn_id}:{event[1]}', text=event[2]):
                             stopped = self._stop_process(process, stopped)
                     elif kind == 'step':
-                        # The first step shows that the turn runs, so a live message can reach it (_feed).
-                        feed.started.set()
                         # The runner looks for the pause only at the end of a step, as for mote. A shell command that
                         # still runs after `coconut ask` delays the stop until its step ends. That is rare.
                         if not paused and pause.exists():
@@ -536,7 +536,7 @@ class Runner:
 
     def _feed(self, process, turn_id: str, feed: Feed) -> None:
         """Give each live message of the person to the running turn once, in order, while the process has its input.
-        The feed starts at the first step of the turn, and writes only while the harness has the capability `steer`, so
+        The feed starts at the first tool call of the turn, before which no turn takes a message, and writes only while the harness has the capability `steer`, so
         an older mote gets no such line. The service counts a message as taken only when the harness says so ('taken'),
         so one that the turn did not take leaves it queued for the next turn. A message that the harness left ('left')
         goes again while the turn runs."""
