@@ -24,6 +24,7 @@ Raw HTML in Markdown shows as plain text. Use only these blocks.
 | Diagram | A ```` ```mermaid ```` block: flowchart, sequence, timeline, gantt or pie | A diagram in the colors of the page |
 | Task list | `- [ ] open` and `- [x] done` | Boxes that the reader cannot tick |
 | Photo | `![Caption](coconut-file://...)` or a `data:` address | A web address does not load |
+| Button | A link that starts with `coconut://` (see below) | A button that does one thing in the app |
 
 **A number** is a sign, a currency sign ($ € £ ¥), digits with separators, then a percent sign or one letter such as k or M. A unit of at most 16 characters and no digit can follow after a space. Numbers: `412`, `$8,240`, `1.2%`, `-3`, `12k`, `6 days`. Not numbers: `42¢`, `n/a`, `—`, `~40`, `about 40`.
 
@@ -65,6 +66,22 @@ flowchart LR
 - [ ] Ship the order
 ````
 
+## Buttons
+
+A link that starts with `coconut://` is a button. The app does its action at once, with no question, and shows one line at the bottom with Undo for a few seconds. On a phone a paragraph of buttons takes the full width. In a table a button is small, and a row with one button is tappable as a whole.
+
+| Link | What the app does |
+|---|---|
+| `[Open the refunds](coconut://page/refunds)` | Opens your page with that key, also a team page that the Library hides |
+| `[Talk to Desk](coconut://chat/Desk)` | Opens the conversation with that agent, by name or ID |
+| `[Refund the second order](coconut://ask?text=Refund%20the%20second%20order)` | Sends the words to you, the agent that wrote the page |
+| `[Ask Payouts](coconut://ask/Payouts?text=Pay%20Shop%20A%20today)` | Sends the words to the named agent |
+| `[Approve](coconut://todo/<id>?answer=Approve)` | Answers that to-do with that option, as a tap on the card does |
+
+Encode the words of `text` (a space is `%20`). The words arrive as a normal message in your conversation with the person, with the page as context, so act on them as on any message. A button names the exact action, for example "Refund the second order", not "Go". Write a button only for an action that you will really do. A tile with one button as its number opens like a row.
+
+In an HTML page, a field and a button send what the person typed: `<input id="ask">` and `<a href="coconut://ask?text=" data-input="ask">Send to Desk</a>`. The words end the link.
+
 ## An HTML page
 
 Use HTML only when no block can show the thing, for example a game or a custom drawing. Coconut refuses the save of an HTML page that sets a font, writes a color as a value (hex, name or function), uses a color scheme of d3, loads another file, or uses the network. Write each color as a token: `var(--c1)` to `var(--c6)`, `var(--text)`, `var(--text-2)`, `var(--bg)`, `var(--surface)` or `var(--line)`, or `coconut.palette` (the six chart colors) in a script. The page has d3 and Plot (Observable Plot), and the same stylesheet and blocks as Markdown: a table, a chart in `<figure class="chart" data-spec='...'>`, `<p class="lead">`, `<aside class="callout tip">` and `<pre class="mermaid">`. Light and dark mode come from the tokens.
@@ -94,7 +111,7 @@ Use HTML only when no block can show the thing, for example a game or a custom d
 10. **Plain words.** Use sentence case, no emoji and no exclamation mark. A heading names a thing in a few words: "Open issues", not "Here are the issues that are still open". A heading does not repeat the title and has no count in it. A time window is fine, for example "Closed in 24 hours".
 11. **One subject, one fixed key.** Use the same key at each update, for example `spend`, never `spend-nov-29`. The new version then replaces the old one.
 12. **Private unless the person asks.** On a person's Mac, only the person shares a page, and a save with `audience` fails. On a Mac that runs Coconut for a team only, save with `audience: "team"` only when the person asks. Before you replace a page, read it with `coconut_read_document`. When its `audience` is `team`, ask the person with `coconut_ask` before the save.
-13. **A page is a snapshot.** It cannot read live data or use the network. Nothing on a Markdown page acts, and a script of an HTML page changes only that page. Never write a button, a form or "tap here". Say what the reader can do in words, for example "Ask Desk to raise the cap."
+13. **A page is a snapshot.** It cannot read live data or use the network, and a script of an HTML page changes only that page. Only a `coconut://` link acts (Buttons). Never write a form or "tap here".
 14. **Check before you finish.** Read your page once against rules 1 to 13, then save.
 
 ## The notes of a save
