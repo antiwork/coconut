@@ -827,6 +827,9 @@ class PushDelivery:
                                'task_id': task['id'], 'decision_id': item['decision_id'], 'message_id': message_id, 'kind': item['kind']}}
         if sealed:
             payload['aps']['alert'] = notification_alert(service, item, bot, task, decision)
+        else:
+            # The Exact app reads this one key (docs/reference.md of Exact, "navigate"): a tap opens the conversation.
+            payload['navigate'] = '/chat/' + payload['coconut']['bot_id']
         return payload, item['decision_id'] or item['message_id'] or task['id']
 
     def _group_alert(self, device_id, items, alert):
