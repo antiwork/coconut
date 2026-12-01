@@ -630,8 +630,8 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, NativeKanban, Stat
             obj.pop('phase_detail', None)
             obj.pop('phase_started_at', None)
             obj.pop('turn_started_at', None)
-            # The live activity of the turn stays for some hours (turn_activity.py).
-            self.end_activity(obj['id'])
+            # Each end of a turn settles what it left open (GatewayChat.settle_turn).
+            self.settle_turn(obj)
         if table == 'tasks':
             # The messages that wait for the next turn of the task (message_queue.py).
             self._show_queue(obj)
