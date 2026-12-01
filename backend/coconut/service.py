@@ -2565,7 +2565,7 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, NativeKanban, Stat
             messages.append(delivery)
         return messages
 
-    def gateway_steering(self, data: dict) -> dict:
+    def gateway_steering(self, data: dict, peek: bool = False) -> dict:
         """The live messages of a running turn, for the gateway to give to the turn itself.
 
         The Hermes gateway cannot be pushed into a turn that it runs, so the turn asks here at each safe point
@@ -2575,6 +2575,11 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, NativeKanban, Stat
         gets them: a later call of the turn does not get them again, and the end of the turn does not start them a
         second time as a follow-up. A worker that the service can push into needs none of this: `_deliver_live_messages`
         gives it the messages as soon as the gateway says `steering_ready`.
+
+        A harness of a runner of this service (runner.py) first reads the messages with `peek`, which takes none, and
+        then takes only the `message_ids` that its process says it took. A message that it did not take waits for the
+        next turn. The process took those in its running turn, so they count also when a card of that turn already
+        changed the status of the task: else the follow-up after the card gives them to the agent a second time.
         """
         if not getattr(self.provider, 'steers_live', False):
             return {'messages': []}
@@ -2583,18 +2588,24 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, NativeKanban, Stat
             return {'messages': []}
         bridge = getattr(self, 'gateway_bridge', None)
         task_id = bridge.task_of(turn_id) if bridge is not None else None
+        wanted = data.get('message_ids')
+        wanted = wanted if isinstance(wanted, list) and not peek else None
         # Most calls find nothing, so a read decides before a write starts.
         with self.lock:
             task = self._steering_task(turn_id, task_id)
-            if task is None or task['status'] != 'working' or not task.get('_live_messages'):
+            if task is None or (task['status'] != 'working' and wanted is None) or not task.get('_live_messages'):
                 return {'messages': []}
+            if peek:
+                return {'messages': self._live_deliveries(task)}
         with self.transaction():
             task = self._steering_task(turn_id, task['id'])
-            if task is None or task['status'] != 'working' or not task.get('_live_messages'):
+            if task is None or (task['status'] != 'working' and wanted is None) or not task.get('_live_messages'):
                 return {'messages': []}
             messages = self._live_deliveries(task)
             taken = []
             for message in messages:
+                if wanted is not None and message['id'] not in wanted:
+                    continue
                 text = task['_live_messages'].pop(message['id'], None)
                 if text is None:
                     continue

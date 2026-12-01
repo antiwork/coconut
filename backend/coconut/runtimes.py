@@ -138,8 +138,10 @@ def harness(name: str):
 
 
 def capable(name, capability: str) -> bool:
-    """Whether the harness `name` can do `capability` (HERMES). A name that is no harness is Hermes, as for current."""
-    return (harness(name).CAPABILITIES if name in MODULES else HERMES)[capability]
+    """Whether the harness `name` can do `capability` (HERMES). A name that is no harness is Hermes, as for current. A
+    function in place of a value asks the installed command (mote_runtime.steers)."""
+    value = (harness(name).CAPABILITIES if name in MODULES else HERMES)[capability]
+    return bool(value()) if callable(value) else value
 
 
 def state(service) -> dict:

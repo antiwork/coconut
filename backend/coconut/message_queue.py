@@ -7,7 +7,8 @@ apps show the queue above the message field and leave these messages out of the 
 
 The person can change a queued message, remove it, and move it. They can also send a text message into the running
 turn at once: the Hermes gateway asks the service for such a message in its own model calls (`steers_live`,
-service.gateway_steering), and a worker that the service can push into takes it through `steer_task`. A message that
+service.gateway_steering), a runner gives it to the process of its harness (Runner._feed), and a worker that the
+service can push into takes it through `steer_task`. A message that
 is `steering` stays as it is: the turn may already have it. A turn on a harness without `steer` (runtimes.HERMES)
 takes the message only at its end, and its item says so (`at_turn_end`).
 
@@ -33,8 +34,8 @@ class MessageQueue:
     def _steers_live(self, task: dict) -> bool:
         """Whether a running turn of the task can take a new message of the person now. The Hermes gateway asks the
         service for them in its own model calls (`steers_live`); a worker that the service can push into has
-        `steer_task`. A turn on a harness without the capability `steer` (runtimes.HERMES), such as a chat on mote, gets
-        the message only at its end."""
+        `steer_task`. A turn on a harness without the capability `steer` (runtimes.HERMES), such as a chat on an older
+        mote (mote_runtime.steers), gets the message only at its end."""
         from .runtimes import capable, task_harness
         return bool(getattr(self.provider, 'steers_live', False)
                     or getattr(self.provider, 'steer_task', None) is not None) and capable(task_harness(self, task), 'steer')

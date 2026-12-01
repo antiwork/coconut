@@ -48,6 +48,8 @@ LOG = logging.getLogger(__name__)
 # records (native_conversation.turn_records) that it holds and the revision of the instructions that it saw.
 SESSIONS = 'coconut-sessions.json'
 STOP_SECONDS = 15
+# How often a turn on a harness with `steer` looks for a live message of the person (Runner._feed).
+POLL_SECONDS_STEER = 1
 # A stop of the service waits this long for the running processes to end after SIGTERM, then kills their groups.
 CLOSE_SECONDS = 5
 # The note for a turn with a working folder of its own, for a harness whose process works in its home (Runner.workdir).
@@ -177,6 +179,12 @@ class Runner:
         """Stop the running turn of a process, for example with a line of input (_send)."""
         raise NotImplementedError
 
+    def steer(self, message: dict) -> dict | str | None:
+        """The input that gives a live message of the person ({id, text}) to the running turn, for a harness with the
+        capability `steer`. The harness then reports ('taken', id). By default None: the message waits for the next
+        turn."""
+        return None
+
     def exit_outcome(self, process) -> str | None:
         """The outcome of a process that ended without a last step, for example after a stop. None: the turn failed. The
         runner asks once for each process, also after a last step, and then ignores the answer."""
@@ -187,6 +195,7 @@ class Runner:
 
         - ('note', text): what the harness reports in grey. The last note is the detail of a turn that failed.
         - ('session', id): the session of the chat.
+        - ('taken', id): the turn took the live message `id` (steer).
         - ('tool', call, tool, args): a tool call, as a tool of Hermes that turn_phase.tool_phase knows.
         - ('send', key, text): a complete message.
         - ('usage', fields): what the turn used, as fields of usage.TOKEN_FIELDS, `cost_usd`, `model`, `provider`,
@@ -382,6 +391,9 @@ class Runner:
             entry['instructions'] = instructions.get('revision')
         if self.close_input:
             self._close(process)
+        from .runtimes import capable
+        if prompted and capable(self.name, 'steer'):
+            threading.Thread(target=self._feed, args=(process, turn_id), daemon=True, name=f'{self.name} steer').start()
         calls, said, outcome, paused, stopped, ended = set(), set(), 'failed', False, False, False
         # The usage events of the turn (events), which _run keeps.
         spent = turn.setdefault('_usage', {})
@@ -410,6 +422,13 @@ class Runner:
                         spent.update(event[1])
                     elif ended:
                         break
+                    elif kind == 'taken':
+                        # The message counts as taken, and accepted, only now (service.gateway_steering). A fault here
+                        # costs the record, never the turn.
+                        try:
+                            self.service.gateway_steering({'turn_id': turn_id, 'message_ids': [event[1]]})
+                        except Exception:
+                            LOG.exception('%s could not record the live message %s as taken.', self.name, event[1])
                     elif kind == 'session':
                         entry['session'] = event[1]
                         self._save_session(home, key, entry, legacy)
@@ -482,6 +501,22 @@ class Runner:
             return False
         changed = record.get('changed_at')
         return started is not None and isinstance(changed, (int, float)) and started < changed
+
+    def _feed(self, process, turn_id: str) -> None:
+        """Give each live message of the person to the running turn once, while the process has its input. The service
+        counts a message as taken only when the harness says so ('taken'), so one that the turn did not take, or a
+        harness that does not know the input, leaves it queued for the next turn."""
+        sent = set()
+        while process.poll() is None and not process.stdin.closed and not self.closing:
+            try:
+                messages = self.service.gateway_steering({'turn_id': turn_id}, peek=True)['messages']
+            except Exception:
+                LOG.exception('%s could not read the live messages of turn %s.', self.name, turn_id)
+                messages = []
+            for message in messages:
+                if message['id'] not in sent and self._send(process, self.steer(message)):
+                    sent.add(message['id'])
+            time.sleep(POLL_SECONDS_STEER)
 
     @staticmethod
     def _close(process) -> None:
