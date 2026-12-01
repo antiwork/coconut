@@ -25,8 +25,8 @@ shape Project
 // else it is empty. `face` is the colour of the face: the agent's (0 to 7, the main agent 8), 9 for a person or a team.
 // `status` is needs_you (a notice of the team), working or idle: only what is true now. `lead` is the one fact of the
 // row in bold before the line (the kind of a team notice, Working…), or empty; `line` is what follows
-// it, or the last message of talk: a card and its tap answer count only in Inbox. `step` is the start of the step that a working chat does now, or 0: the row
-// then shows the time since that step started in place of the age of its newest message (ChatRowLayout.step).
+// it, or the last message of talk: a card and its tap answer count only in Inbox. `step` is the start of the turn that a working chat runs now, or 0: the row
+// then shows the time since that turn started in place of the age of its newest message (ChatRowLayout.step).
 shape ChatRow
   id: string
   kind: string
@@ -187,11 +187,12 @@ shape Para
   text: string
   space: number
 
-// What the agent of a chat does now. `startedAt` is the start of the turn.
-// `writing` is true in the phase Writing…, when the working line juggles (BotStatusRow).
+// What the agent of a chat does now. `startedAt` is the start of the turn, `stepAt` the start of its newest step, whose
+// command, file or query is `detail`. `writing` is true in the phase Writing…, when the working line juggles (BotStatusRow).
 shape Turn
   running: bool
   startedAt: number
+  stepAt: number
   phase: string
   writing: bool
   detail: string
