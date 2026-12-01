@@ -13,8 +13,9 @@ The process poller reads these receipts (StoppedProcesses.report_stopped_process
 process that asked for its result, Coconut queues one turn of the chat. Its input names each process, when it stopped,
 its command and its last output (`_stopped_processes`, turn_input), so the agent reruns what its work still needs or
 tells the person. A process of a work session of the agent (the work of a card, a request of another agent) is named in
-the agent's chat too. No person waits on that turn: it may end in silence, and a message of the person runs first
-(work_capacity.bot_input_turn). A line of the chat says what stopped.
+the agent's chat too. No person waits on that turn: it may end in silence. A message of the person never joins it: it is
+its own turn, which runs first, and while the report waits behind a running turn, that turn takes the message, as for a
+routine (Service._send, work_capacity.bot_input_turn). A line of the chat says what stopped.
 
 Each receipt gets one report (REPORTED), only within a day of its stop (RECENT_SECONDS), and only while the gateway of
 the chat's profile is connected, because that gateway runs the turn. A gateway that dies without its shutdown (a kill)
@@ -177,10 +178,10 @@ def turn_text(receipts) -> str:
 
 
 def turn_input(task: dict, messages_text: str, own: bool = False) -> str:
-    """The input of a turn with stopped processes, and a message of the person that came with them, as
-    native_conversation.background_results_prompt gives the results of background processes. Without such a message no
-    person waits, so the turn may end in silence (SILENCE). Hermes saves the turn's own text (`own`) without that rule
-    (gateway_chat.gateway_turn_own)."""
+    """The input of a turn with stopped processes, and a message of the person that the task already holds, for
+    example one that the person steered into it on purpose, as native_conversation.background_results_prompt gives the
+    results of background processes. Without such a message no person waits, so the turn may end in silence (SILENCE).
+    Hermes saves the turn's own text (`own`) without that rule (gateway_chat.gateway_turn_own)."""
     if messages_text.strip():
         return task['_stopped_processes'] + '\n\nNew message from the person:\n' + messages_text
     return task['_stopped_processes'] + ('' if own else ' ' + SILENCE)
