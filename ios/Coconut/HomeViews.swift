@@ -303,10 +303,10 @@ struct HomeLaunchView: View {
             }
             #endif
             // One tap reads every chat, as Read All in Telegram. It shows while a chat of the list has an unread
-            // count.
+            // count, as an icon, so the small title keeps its room in the bar.
             if sections.contains(where: { $0.items.contains { $0.unreadCount > 0 } }) {
                 ToolbarItem(placement: .primaryAction) {
-                    MarkAllReadButton().accessibilityIdentifier("chats-mark-all-read")
+                    MarkAllReadButton(iconOnly: true).accessibilityIdentifier("chats-mark-all-read")
                 }
             }
             ToolbarItem(placement: .primaryAction) { ChatsFilterMenu(working: $workingOnly, unreads: $unreadsOnly) }

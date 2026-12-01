@@ -54,7 +54,7 @@ struct BusinessReportView: View {
         .refreshable { await load() }
         .sheet(isPresented: $details) {
             NavigationStack {
-                if let report = shownReport { BusinessDataExplorer(value: report.data).navigationTitle("Report data") }
+                if let report = shownReport { BusinessDataExplorer(value: report.data).navigationTitle("Report data").inlineNavigationTitle() }
             }.frame(minWidth: 380, minHeight: 420)
         }
     }

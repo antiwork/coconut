@@ -264,7 +264,9 @@ enum Pasteboard {
 }
 
 extension View {
-    /// The small title of a pushed page. A Mac window has no large title, so this does nothing there.
+    /// The small title in the bar. Every page of the iPhone has it, the root of a tab or of a sheet too: the person
+    /// wants no large title anywhere (2026-11-30). A pushed page without a mode of its own takes the mode of the page
+    /// under it. A Mac window has no large title, so this does nothing there.
     func inlineNavigationTitle() -> some View {
         #if os(iOS)
         navigationBarTitleDisplayMode(.inline)

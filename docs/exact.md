@@ -66,8 +66,9 @@ square, of a person or a team a circle. Each agent has one of eight soft colours
 `app.ts`); the main agent is soft black and people and teams gray; every conversation of an agent shows its colour.
 The title is semibold only when the conversation needs the person or is unread. The one line under it starts with its
 one fact in bold ("Can't run." and "Blocked or failed." in red, "Needs you.", the kind of a team notice, "Working."),
-from the four rules of `Attention.swift`. The pencil is UIKit's bar button of the large title "Chats" (UIKit puts it on the bar
-above the large title, as Mail and Messages do). With one agent and nobody else it opens a new, empty conversation
+from the four rules of `Attention.swift`. The title "Chats" is the small one of the bar, a level-2 heading, as on every
+screen of Coconut (the person wants no large title, 2026-11-30), and the pencil is UIKit's bar button beside it. With
+one agent and nobody else it opens a new, empty conversation
 with that agent at once; with more it opens the system menu "New conversation with": the person's agents, the main
 agent first (the bot that the Mac marks `coconut`; the demo adds one, Coconut), then the people of the team under the
 team's name, whose row opens the conversation with them. A new conversation has the field focused and a quiet hint. The first Send makes the conversation on the Mac (`POST /v1/bots/<agent>/chats`, then
@@ -190,7 +191,7 @@ as in Swift, and the Mac refuses it with its own sentence. After a delete an ope
 tab that showed the page goes with one line on Pages. The Swift app has no swipe to delete, so neither has this one.
 The app offers no Star: Pin as a tab is the pin. The demo has the Gumroad team of its team chat, so Share with Gumroad shows there.
 
-Pages. The tab Pages is a list of every page of the Library (`/pages`, as All pages
+Pages. The tab Pages, under the small title of the bar as Chats, is a list of every page of the Library (`/pages`, as All pages
 of the Swift app): the rows of the search, in the order of the Mac (its pinned pages first), then the newest, with a loader, an empty state, Try
 again and pull to refresh. It reads `GET /v1/documents` each time the tab shows, the same read as the search's
 (`loadPages` in `app.ts`), so a Mac that cannot open a page still lists it. A page of the Library opens full screen
@@ -791,8 +792,8 @@ a `push --watch` update.
   every chat in one list, the unread ones first, archived chats among the others, and its title Agents in place of
   Chats. The rows name a further chat of a project after the project and its own title (`Bot.listName`, from the Mac's
   `chat_of` and `chat_title`), which a section of a project names by its title alone; the Mac sends `project_key`
-  (coconut, gumroad, personal) for the order of the sections. Also the two buttons at the top right of the Swift app's
-  Chats: the filter (`ChatsFilterMenu`), whose Unreads shows only Starred and Unread and whose Working lists only the
+  (coconut, gumroad, personal) for the order of the sections. Also the buttons at the top right of the Swift app's
+  Chats: Mark all as read (`MarkAllReadButton`, a read bubble while a chat is unread), the filter (`ChatsFilterMenu`), whose Unreads shows only Starred and Unread and whose Working lists only the
   chats that work or wait for the person, and the grid of the agents that work (`ChatGridView`), which the Exact app
   has no deck for. Also the coconut of rows and buttons
   (`CoconutLoader` `.row` and `.button`): the Exact app has none of the rows and buttons that wait with it in Swift yet

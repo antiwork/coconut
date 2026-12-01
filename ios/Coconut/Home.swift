@@ -104,11 +104,19 @@ enum HomeFeed {
 }
 
 /// Mark all as read (AppStore.markAllRead): one action and one label for Home, the Mac sidebar and the Chats list.
+/// In the bar of the iPhone's Chats it is the read bubble alone (`iconOnly`), the pair of the unread bubble of Unread,
+/// because the words took the room of the small title, which read "C…"; VoiceOver still reads its name.
 struct MarkAllReadButton: View {
     @Environment(AppStore.self) private var store
+    var iconOnly = false
 
     var body: some View {
-        Button("Mark all as read") { Task { await store.markAllRead() } }
+        if iconOnly {
+            Button("Mark all as read", systemImage: "checkmark.message") { Task { await store.markAllRead() } }
+                .labelStyle(.iconOnly)
+        } else {
+            Button("Mark all as read") { Task { await store.markAllRead() } }
+        }
     }
 }
 
