@@ -30,7 +30,8 @@ def reaction_only_turn(request):
     return (bool(messages)
             and all(message.get('reaction_event') for message in messages)
             and not any(request['task'].get(key) for key in
-                        ('_native_job', '_bot_messages', '_background_completion', '_pr_review', '_work_resume')))
+                        ('_native_job', '_bot_messages', '_background_completion', '_stopped_processes', '_pr_review',
+                         '_work_resume')))
 
 
 REACTION_SILENCE = '\nIf this reaction needs no useful reply, return exactly [SILENT]. Do not explain the silence.'
