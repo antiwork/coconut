@@ -127,6 +127,7 @@ def decision_correction(data: dict) -> str:
 from .work_sources import WorkSources, card_answer_steps
 from .work_status import PROPOSAL_EXECUTION, WorkStatus
 from .background_processes import BackgroundProcesses, PENDING_COMPLETIONS
+from .stopped_processes import StoppedProcesses
 from .native_execution import NativeExecution
 from .decision_inbox import DecisionInbox, migrate_notification_importance
 from .pull_request_reviews import PENDING_CARDS, PR_ARTIFACTS, PR_URL_INDEX, PullRequestReviews
@@ -197,7 +198,7 @@ def marked(field):
     return f"json_type(data,'$.{field}') IN ('object','true')"
 
 
-class Service(TaskCache, HistoryCache, NativeFallbackUpdates, NativeKanban, StateSync, DecisionFreshness, WithdrawalCorrections, WorkRecovery, WorkSources, SilentResponses, TrackedWork, WorkStatus, WorkProgress, PullRequestReviews, DecisionInbox, BackgroundProcesses, NativeExecution, NativeRoutines, ApprovalUpdates, ParallelWorkUpdates, PersonalBudget, ServiceRestart, WorkspaceRecovery, WorktreeRetirement, SessionMaintenance, DatabaseMaintenance, TechnicalLane, HermesSetup, BotProfiles, AgentChats, GatewayChat, Documents, Team, Usage, TurnActivity, MessageQueue, NotificationSettings, AgentFuse):
+class Service(TaskCache, HistoryCache, NativeFallbackUpdates, NativeKanban, StateSync, DecisionFreshness, WithdrawalCorrections, WorkRecovery, WorkSources, SilentResponses, TrackedWork, WorkStatus, WorkProgress, PullRequestReviews, DecisionInbox, BackgroundProcesses, StoppedProcesses, NativeExecution, NativeRoutines, ApprovalUpdates, ParallelWorkUpdates, PersonalBudget, ServiceRestart, WorkspaceRecovery, WorktreeRetirement, SessionMaintenance, DatabaseMaintenance, TechnicalLane, HermesSetup, BotProfiles, AgentChats, GatewayChat, Documents, Team, Usage, TurnActivity, MessageQueue, NotificationSettings, AgentFuse):
     ACTIVE = {'queued', 'working', 'scheduled', 'needs_you', 'paused', 'waiting'}
     TABLES = ('bots', 'tasks', 'messages', 'decisions', 'artifacts', 'routines')
     BOT_CHANGE_LIMIT = 8
@@ -2409,8 +2410,10 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, NativeKanban, Stat
                             and (not getattr(self.provider, 'supports_native_outcomes', False) or task.get('_chat_session'))
                             and not task.get('source_bot_id') and not task.get('scheduled_at') and not task.get('_work_status_only')
                             and not task.get('_source_audit_prompt') and not task.get('_native_job')
-                            # A routine run is not the person's: their message is its own turn, which runs first.
-                            and not task.get('routine_id')
+                            # A routine run is not the person's: their message is its own turn, which runs first. So is
+                            # the report of background processes that a restart stopped (stopped_processes.py): it
+                            # may end in silence, and while it waits behind a running turn, that turn takes the message.
+                            and not task.get('routine_id') and not task.get('_stopped_processes')
                             and task['status'] in ('working', 'queued', 'waiting')), None)
             if current:
                 pending_tasks = {task['id'] for task in self._all('tasks') if task['thread_id'] == current['thread_id']}
@@ -2562,7 +2565,7 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, NativeKanban, Stat
             messages.append(delivery)
         return messages
 
-    def gateway_steering(self, data: dict) -> dict:
+    def gateway_steering(self, data: dict, peek: bool = False) -> dict:
         """The live messages of a running turn, for the gateway to give to the turn itself.
 
         The Hermes gateway cannot be pushed into a turn that it runs, so the turn asks here at each safe point
@@ -2572,6 +2575,11 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, NativeKanban, Stat
         gets them: a later call of the turn does not get them again, and the end of the turn does not start them a
         second time as a follow-up. A worker that the service can push into needs none of this: `_deliver_live_messages`
         gives it the messages as soon as the gateway says `steering_ready`.
+
+        A harness of a runner of this service (runner.py) first reads the messages with `peek`, which takes none, and
+        then takes only the `message_ids` that its process says it took. A message that it did not take waits for the
+        next turn. The process took those in its running turn, so they count also when a card of that turn already
+        changed the status of the task: else the follow-up after the card gives them to the agent a second time.
         """
         if not getattr(self.provider, 'steers_live', False):
             return {'messages': []}
@@ -2580,18 +2588,24 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, NativeKanban, Stat
             return {'messages': []}
         bridge = getattr(self, 'gateway_bridge', None)
         task_id = bridge.task_of(turn_id) if bridge is not None else None
+        wanted = data.get('message_ids')
+        wanted = wanted if isinstance(wanted, list) and not peek else None
         # Most calls find nothing, so a read decides before a write starts.
         with self.lock:
             task = self._steering_task(turn_id, task_id)
-            if task is None or task['status'] != 'working' or not task.get('_live_messages'):
+            if task is None or (task['status'] != 'working' and wanted is None) or not task.get('_live_messages'):
                 return {'messages': []}
+            if peek:
+                return {'messages': self._live_deliveries(task)}
         with self.transaction():
             task = self._steering_task(turn_id, task['id'])
-            if task is None or task['status'] != 'working' or not task.get('_live_messages'):
+            if task is None or (task['status'] != 'working' and wanted is None) or not task.get('_live_messages'):
                 return {'messages': []}
             messages = self._live_deliveries(task)
             taken = []
             for message in messages:
+                if wanted is not None and message['id'] not in wanted:
+                    continue
                 text = task['_live_messages'].pop(message['id'], None)
                 if text is None:
                     continue
@@ -3670,6 +3684,7 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, NativeKanban, Stat
         task.pop('_conversation_epoch', None)
         task.pop('_resume_decision', None)
         task.pop('_background_completion', None)
+        task.pop('_stopped_processes', None)
         task.pop('_pr_review', None)
         task.pop('_work_retry', None)
         task.pop('_work_resume', None)
@@ -3807,7 +3822,7 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, NativeKanban, Stat
                                                        '_kanban_claim': task.get('_kanban_claim'),
                                                        '_kanban_external_id': task.get('_kanban_claim', {}).get('external_id'),
                                                        '_kanban_workspace': task.get('_kanban_claim', {}).get('workspace')}
-                for field in ('_work_todos', '_work_resume', '_source_audit_prompt', '_self_recovery', '_chat_session', '_native_intake', '_native_outcome_id', '_work_context_id', '_direct_reply_message_id', '_outside_origin', '_routine_text', '_routine_folder'):
+                for field in ('_work_todos', '_work_resume', '_source_audit_prompt', '_self_recovery', '_chat_session', '_native_intake', '_native_outcome_id', '_work_context_id', '_direct_reply_message_id', '_outside_origin', '_routine_text', '_routine_folder', '_stopped_processes'):
                     if field in task:
                         provider_task[field] = task[field]
                 if closed_cards:

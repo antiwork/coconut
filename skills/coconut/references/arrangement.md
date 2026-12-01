@@ -15,7 +15,7 @@ The fields:
 - `blocks` is a list of one block now. A block has `kind`: `inbox`, `chats`, `pages` or `page`.
 - A `page` block has `page`: the key of a page of the Library, for example `spend`.
 - An `inbox` block has `as` (`stack`: one card at a time, or `list`), `from` (`all`, or a list of agent names) and `later` (`end`).
-- At least one tab stays. Each kind other than `page` shows at most once, and at most two tabs are pages.
+- At least one tab stays. Each kind other than `page` shows at most once.
 
 An example:
 

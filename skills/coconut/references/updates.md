@@ -19,6 +19,8 @@ The second part is safe for running work:
 
 If the installed Hermes worked with the earlier Coconut and fails the check of the new one, the update restores the earlier Coconut.
 
+The stop of the gateway also stops the background processes of the agents' turns, such as a build that a turn started. After the start, each chat with such a process that waited for its result gets a turn that names it, so the agent runs it again or tells the person.
+
 To find why an update failed, read `.runtime/host/logs/install-source.log` in the install folder. It has the output of each step and the traceback of the failure.
 
 Sparkle runs only inside the app. While the app does not run, for example after the person quit it, the service reads the update feed every 30 minutes. When a newer build is out, it opens the app in the background, once for each build and only while automatic updates are on, and the app updates at once.

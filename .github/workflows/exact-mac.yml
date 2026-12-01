@@ -1,0 +1,139 @@
+name: Exact Mac app
+
+# Builds Coconut's Exact app (exact/) as a Mac app: signed with the Developer ID Application certificate, notarized
+# and stapled by Exact's own `release`. The artifact coconut-exact-mac holds Coconut.dmg and Coconut.zip, which go to
+# AppDrop with `npx appdrop Coconut.dmg` (a Mac recipient downloads the app directly).
+#
+# This is the window of the app only. It pairs with the Coconut of a Mac as the iPhone app does, and installs beside
+# the Swift app (its bundle id is com.gumroad.coconut.exact). The service, the login items and the menu bar stay in
+# the Swift app until phase 5 of docs/exact.md moves them.
+#
+# The Mac app has no update store yet (deploy.store.macos is "0" in exact/app.json), so a change reaches a Mac only
+# with a new build from this workflow. It uses the secrets of the environment mac-release, as the Swift release does:
+#
+#   MAC_DEVELOPER_ID_P12, MAC_DEVELOPER_ID_P12_PASSWORD   the Developer ID Application identity, base64 .p12
+#   ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8                  an App Store Connect API key for notarytool
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: exact-mac
+  cancel-in-progress: false
+
+env:
+  # The same Exact as .github/workflows/exact-updates.yml. Change both together.
+  EXACT_COMMIT: 88fa1f1818895e776f6268caa9503b89ddf2e97b
+  BUN_VERSION: 1.4.4
+
+jobs:
+  mac:
+    if: github.ref == 'refs/heads/main'
+    runs-on: xcode-27
+    timeout-minutes: 90
+    environment: mac-release
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Check out Exact at the pinned commit
+        run: |
+          set -euo pipefail
+          git clone --quiet --filter=blob:none https://github.com/expo/exact.git "$RUNNER_TEMP/exact"
+          git -C "$RUNNER_TEMP/exact" checkout --quiet "$EXACT_COMMIT"
+          echo "EXACT=$RUNNER_TEMP/exact" >> "$GITHUB_ENV"
+
+      - name: Install Bun and rustup
+        run: |
+          set -euo pipefail
+          curl -fsSL https://bun.sh/install | bash -s "bun-v$BUN_VERSION"
+          command -v rustup >/dev/null || curl -sSf https://sh.rustup.rs | sh -s -- -y --no-modify-path --default-toolchain none --profile minimal
+          echo "BUN=$HOME/.bun/bin/bun" >> "$GITHUB_ENV"
+          echo "$HOME/.bun/bin" >> "$GITHUB_PATH"
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+          xcodebuild -version
+
+      - name: Set up Exact
+        working-directory: ${{ runner.temp }}/exact
+        run: |
+          set -euo pipefail
+          bun install
+          bun scripts/exact.mjs setup
+
+      - name: Import the Developer ID identity into a temporary keychain
+        env:
+          P12: ${{ secrets.MAC_DEVELOPER_ID_P12 }}
+          P12_PASSWORD: ${{ secrets.MAC_DEVELOPER_ID_P12_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [ -z "$P12" ] || [ -z "$P12_PASSWORD" ]; then
+            echo "::error::The environment mac-release needs MAC_DEVELOPER_ID_P12 and MAC_DEVELOPER_ID_P12_PASSWORD."
+            exit 1
+          fi
+          keychain="$RUNNER_TEMP/coconut-signing.keychain-db"
+          keychain_password="$(uuidgen)"
+          # The cleanup step deletes this keychain, also when a later command here fails.
+          echo "SIGNING_KEYCHAIN=$keychain" >> "$GITHUB_ENV"
+          printf '%s' "$P12" | base64 --decode > "$RUNNER_TEMP/identity.p12"
+          security create-keychain -p "$keychain_password" "$keychain"
+          security set-keychain-settings -lut 5400 "$keychain"
+          security unlock-keychain -p "$keychain_password" "$keychain"
+          # The .p12 uses the old RC2-40 key bag encryption. security import reads it.
+          security import "$RUNNER_TEMP/identity.p12" -k "$keychain" -P "$P12_PASSWORD" -T /usr/bin/codesign -f pkcs12
+          rm -f "$RUNNER_TEMP/identity.p12"
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$keychain_password" "$keychain" > /dev/null
+          # codesign searches the keychains of this list. The login keychain stays in it.
+          security list-keychains -d user -s "$keychain" "$HOME/Library/Keychains/login.keychain-db"
+          identity="$(security find-identity -v -p codesigning "$keychain" \
+            | awk '/"Developer ID Application: Gumroad, Inc. \(66LJACJ2U7\)"/ { print $2; exit }')"
+          if [ -z "$identity" ]; then
+            echo "::error::The .p12 has no Developer ID Application identity of team 66LJACJ2U7."
+            exit 1
+          fi
+          echo "EXACT_DEVELOPER_ID=$identity" >> "$GITHUB_ENV"
+
+      - name: Store the notarytool credentials
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          set -euo pipefail
+          if [ -z "$ASC_KEY_ID" ] || [ -z "$ASC_ISSUER_ID" ] || [ -z "$ASC_KEY_P8" ]; then
+            echo "::error::The environment mac-release needs ASC_KEY_ID, ASC_ISSUER_ID and ASC_KEY_P8."
+            exit 1
+          fi
+          key="$RUNNER_TEMP/AuthKey.p8"
+          (umask 077; printf '%s\n' "$ASC_KEY_P8" > "$key")
+          # Exact's release names a keychain profile (exact-notary) and never takes credentials as arguments.
+          # It reads the profile from the login keychain, so the profile goes there. The runner is thrown away.
+          xcrun notarytool store-credentials exact-notary --key "$key" --key-id "$ASC_KEY_ID" --issuer "$ASC_ISSUER_ID"
+          rm -f "$key"
+
+      - name: Build, sign and notarize Coconut.app
+        run: |
+          set -euo pipefail
+          EXACT_APP_DIR="$GITHUB_WORKSPACE/exact" EXACT_BUILD_NUMBER="$GITHUB_RUN_NUMBER" \
+            bun "$EXACT/scripts/exact.mjs" release "$GITHUB_WORKSPACE/exact"
+          ls -l "$GITHUB_WORKSPACE"/exact/target/dist/*/
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coconut-exact-mac
+          path: |
+            exact/target/dist/*/*.dmg
+            exact/target/dist/*/*.zip
+          retention-days: 90
+          if-no-files-found: error
+
+      - name: Delete the temporary keychain
+        if: always()
+        run: |
+          set -euo pipefail
+          if [ -n "${SIGNING_KEYCHAIN:-}" ]; then
+            security delete-keychain "$SIGNING_KEYCHAIN" || true
+          fi
+          rm -f "$RUNNER_TEMP/AuthKey.p8" "$RUNNER_TEMP/identity.p12"

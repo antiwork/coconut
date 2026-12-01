@@ -195,8 +195,8 @@ interface ChatState {
   unread: number;
   // The newest message that the person read (`last_read_message_id`): the New line goes under it.
   readMark: string;
-  // BotHealth.label of an agent that cannot run, or an empty string.
-  health: string;
+  // The person can rename it: an agent of this Mac or a further chat of one, not Coconut and not Personal.
+  renamable?: boolean;
   // An archived chat of the Mac. It shows in Idle with the others, but gives its project no place in the picker.
   archived?: boolean;
   muted?: boolean;
@@ -215,8 +215,6 @@ interface Notice { id: string; type: string; text: string; at: number; author: s
 // A card that waits for the person, with the chat that holds it, the time it was made, and when the person kept it for
 // later (`inbox_deferred_at`, 0 for never): Inbox shows those last.
 interface Wait { ref: string; chat: string; at: number; later: number }
-// A To-do that got blocked, with the chat of its agent.
-interface Stuck { title: string; chat: string; at: number }
 interface State {
   // The epoch of time 0: null for the fixture, whose 0 is the launch; the server_time of a state of the Mac.
   zero: number | null;
@@ -224,7 +222,6 @@ interface State {
   projects: Project[];
   notices: Notice[];
   waits: Wait[];
-  stuck: Stuck[];
   teamId: string;
   counter: number;
   // The main agent: the bot that the Mac marks `coconut` (coconut_chat.py), or the demo's Coconut.
@@ -477,8 +474,8 @@ const build = (): State => {
     const read = bot.unread_count > 0 ? messages[messages.length - 1 - bot.unread_count] : undefined;
     chats.set(bot.id, {
       id: bot.id, kind: 'agent', project: bot.chat_of ?? bot.id, projectName: bot.name, title: bot.chat_of ? `${bot.name} · ${label}` : bot.name,
-      label, letter, face: toneOf(agent, DEMO_MAIN), circle: false, messages, run: null, unread: bot.unread_count, readMark: read?.id ?? '', health: '',
-      queue: [], coconut: false,
+      label, letter, face: toneOf(agent, DEMO_MAIN), circle: false, messages, run: null, unread: bot.unread_count, readMark: read?.id ?? '',
+      queue: [], coconut: false, renamable: true,
     });
     for (const d of fx.decisions) {
       if (d.bot_id === bot.id && d.status === 'pending') waits.push({ ref: d.id, chat: bot.id, at: rel(d.created_at), later: 0 });
@@ -489,7 +486,7 @@ const build = (): State => {
   projects.unshift({ id: DEMO_MAIN, name: 'Coconut', letter: 'C', face: MAIN_TONE });
   chats.set(DEMO_MAIN, {
     id: DEMO_MAIN, kind: 'agent', project: DEMO_MAIN, projectName: 'Coconut', title: 'Coconut', label: 'Coconut', letter: 'C', face: MAIN_TONE,
-    circle: false, run: null, unread: 0, readMark: '', health: '', queue: [], coconut: true,
+    circle: false, run: null, unread: 0, readMark: '', queue: [], coconut: true,
     messages: [
       message('demo-main-1', 'text', true, -20 * HOUR, 'Water the plants tonight', { reads: true }),
       message('demo-main-2', 'text', false, -20 * HOUR + MINUTE, 'Added to your to-dos for tonight.'),
@@ -539,16 +536,17 @@ const build = (): State => {
     }
   }
 
-  // What AppStore.applyAttentionPreview does for the UI test of Home: a card that waits for 5 hours, an agent with a
-  // provider limit and a blocked To-do, all of the first agent. Without it a clear day shows no alert on a row.
-  const stuck: Stuck[] = [];
+  // The first agent has a card that waits for 5 hours, and a turn before it that stopped on an error of the model's
+  // service: the stop stays where it happened, and the row of the agent shows no state for it.
   const first = fx.bots.find((b) => !b.archived && !b.chat_of);
-  if (first) {
+  const releases = first ? chats.get(first.id) : undefined;
+  if (first && releases) {
     for (const w of waits) if (w.chat === first.id) w.at = -5 * HOUR;
-    const chat = chats.get(first.id);
-    // BotHealth.label in plain words: `rate_limited` is the provider's limit of the model.
-    if (chat) chat.health = 'The model limit is reached.';
-    stuck.push({ title: 'Ship the retry fix', chat: first.id, at: -40 * MINUTE });
+    const at = (releases.messages[0]?.at ?? 0) - 10 * MINUTE;
+    releases.messages.unshift(
+      message('demo-stopped-1', 'text', true, at, 'Ship the retry fix.', { reads: true }),
+      message('demo-stopped-2', 'activity', false, at + MINUTE, stoppedLine('The model provider returned a server error before this reply completed.')),
+    );
   }
 
   // The team: its room, the notices on its board, and a direct chat. The notices are lines of the room here.
@@ -558,12 +556,17 @@ const build = (): State => {
   }));
   chats.set(teamId, {
     id: teamId, kind: 'team', project: '', projectName: team.name, title: team.name, label: team.name, letter: team.name.slice(0, 1).toUpperCase(),
-    face: PERSON_TONE, circle: true, run: null, unread: 0, readMark: '', health: '', queue: [],
+    face: PERSON_TONE, circle: true, run: null, unread: 0, readMark: '', queue: [],
     coconut: false,
     names: [...team.members.filter((m) => !m.self).map((m) => namedOf(m.id, m.name, false)),
       ...(team.members.some((m) => m.name === team.last.name) ? [] : [namedOf(team.last.member, team.last.name, false)])].sort(byName),
     messages: [
-      message(`${teamId}-last`, 'text', false, -team.last.minutes_ago * MINUTE, team.last.text, { author: team.last.name }),
+      // A message with a picture above its words, as `teamRows` makes it from a message with files.
+      message(`${teamId}-table-p`, 'photos', false, -50 * MINUTE, '', {
+        author: team.last.name, from: 'team demo-table',
+        photos: [{ key: 'url:assets/demo/failed-payouts.png', file: '', url: 'assets/demo/failed-payouts.png', caption: '', width: 1260, height: 810 }],
+      }),
+      message(`${teamId}-table`, 'text', false, -50 * MINUTE, 'Failed payouts by reason, this week.', { author: team.last.name, from: 'team demo-table' }),      message(`${teamId}-last`, 'text', false, -team.last.minutes_ago * MINUTE, team.last.text, { author: team.last.name }),
       ...notices.map((n) => message(`notice-${n.id}`, 'notice', false, n.at, n.text, { author: n.author, title: kindName(n.type) })),
     ].sort((a, b) => a.at - b.at),
   });
@@ -571,14 +574,14 @@ const build = (): State => {
     const letter = direct.name.slice(0, 1).toUpperCase();
     chats.set(`direct-${direct.member}`, {
       id: `direct-${direct.member}`, kind: 'direct', project: '', projectName: direct.name, title: direct.name, label: direct.name, letter,
-      face: PERSON_TONE, circle: true, run: null, unread: direct.unread, readMark: '', health: '', queue: [], coconut: false,
+      face: PERSON_TONE, circle: true, run: null, unread: direct.unread, readMark: '', queue: [], coconut: false,
       messages: [message(`direct-${direct.member}-1`, 'text', false, -direct.minutes_ago * MINUTE, direct.text, { author: direct.name })],
     });
   }
   // The team agent of the team's Mac for a team only, in its one-to-one conversation (`openDirect`).
   chats.set(DEMO_TEAM_AGENT, {
     id: DEMO_TEAM_AGENT, kind: 'direct', project: '', projectName: 'Gumclaw', title: 'Gumclaw', label: 'Gumclaw', letter: 'G',
-    face: PERSON_TONE, circle: false, run: null, unread: 1, readMark: '', health: '', queue: [], coconut: false, bot: DEMO_TEAM_AGENT.slice(3), thread: 'main',
+    face: PERSON_TONE, circle: false, run: null, unread: 1, readMark: '', queue: [], coconut: false, bot: DEMO_TEAM_AGENT.slice(3), thread: 'main',
     messages: [
       message(`${DEMO_TEAM_AGENT}-1`, 'text', true, -26 * MINUTE, 'Which sellers got the Friday refund twice?', { reads: true }),
       message(`${DEMO_TEAM_AGENT}-2`, 'text', false, -25 * MINUTE, 'Two: **Lee Studio** and **Paper Goods**. I reversed the second refund of each and wrote to both.', { author: 'Gumclaw' }),
@@ -598,7 +601,7 @@ const build = (): State => {
       message(`${offsite}-5`, 'text', false, -3 * HOUR + 4 * MINUTE, 'Booked **Lakeside** for 14 and 15 May. I will send the agenda tomorrow.', { author: 'Gumclaw' }),
     ],
   });
-  return { zero: null, chats, projects, notices, waits, stuck, teamId, counter: 0, mainId: DEMO_MAIN };
+  return { zero: null, chats, projects, notices, waits, teamId, counter: 0, mainId: DEMO_MAIN };
 };
 
 // What the demo shows besides the fixture, so its chats have the parts that the fixture lacks: a photo, a page of the
@@ -673,7 +676,7 @@ const ensure = (): State => {
   if (!demoState) demoState = build();
   return demoState;
 };
-const emptyState = (): State => ({ zero: null, chats: new Map(), projects: [], notices: [], waits: [], stuck: [], teamId: '', counter: 0, mainId: '' });
+const emptyState = (): State => ({ zero: null, chats: new Map(), projects: [], notices: [], waits: [], teamId: '', counter: 0, mainId: '' });
 // The epoch to add to the times of a state.
 const zeroOf = (s: State, launch: number): number => s.zero ?? launch;
 // The time of a row made here, `at` milliseconds after the launch, in the times of a state.
@@ -708,7 +711,7 @@ const lastLine = (chat: ChatState): string => {
     // Inbox.
     if ((chat.coconut && m.mine) || m.quiet) continue;
     const photo = m.kind === 'photos' ? m.photos[m.photos.length - 1] : undefined;
-    const text = photo ? (photo.caption === '' ? 'Photo' : `Photo: ${photo.caption}`) : m.kind === 'text' ? m.body.trim() : '';
+    const text = photo ? (photo.caption === '' ? 'Photo' : `Photo: ${photo.caption}`) : m.kind === 'text' ? m.body.trim() : m.kind === 'file' ? m.title : '';
     if (text === '') continue;
     const who = m.mine ? 'You: ' : chat.kind === 'team' && m.author !== '' ? `${m.author}: ` : '';
     // The line is plain text: the bold of a name or a word in the Markdown goes.
@@ -718,20 +721,17 @@ const lastLine = (chat: ChatState): string => {
 };
 
 // The line under the name of a chat (BotRowSubtitle): one fact in bold, then the last message, as the second line of
-// Messages. The fact is the most important one of: an agent that cannot run, work of the chat that got blocked or
-// failed in the last day, for the team an active Status or Deadline that the person has not seen, and work that runs.
-// A card that waits is no fact of a row: it counts only in Inbox (the owner, 2026-12-01). The other facts show inside
-// the chat. `status` is alert (cannot run or failed: the fact in red), needs_you (a notice), working or idle. A
-// working row times its newest step (`step`), as BotContactRow does.
+// Messages. The fact is only about now: for the team an active Status or Deadline that the person has not seen, else
+// Working… while a turn runs. A turn that stopped is a row of its chat where it happened, never a fact of the row (the
+// owner, 2026-12-01: a failure of the morning showed "Blocked or failed." all day). A card that waits is no fact of a
+// row: it counts only in Inbox (the owner, 2026-12-01). `status` is needs_you (a notice), working or idle. A working
+// row times its newest step (`step`), as BotContactRow does.
 const rowOf = (s: State, chat: ChatState, zero: number): Row => {
-  const blocked = s.stuck.filter((w) => w.chat === chat.id && -w.at <= DAY).sort((a, b) => b.at - a.at);
   const urgent = chat.id === s.teamId
     ? s.notices.filter((n) => n.active && !n.seen && (n.type === 'status' || n.type === 'deadline')).sort((a, b) => b.at - a.at) : [];
-  const status = chat.health !== '' || blocked.length > 0 ? 'alert' : urgent.length > 0 ? 'needs_you' : chat.run ? 'working' : 'idle';
-  const [lead, line] = chat.health !== '' ? ["Can't run.", chat.health]
-    : blocked.length > 0 ? ['Blocked or failed.', blocked[0].title]
-    : urgent.length > 0 ? [`${kindName(urgent[0].type)}.`, urgent[0].text.trim()]
-    : chat.run ? ['Working.', lastLine(chat)]
+  const status = urgent.length > 0 ? 'needs_you' : chat.run ? 'working' : 'idle';
+  const [lead, line] = urgent.length > 0 ? [`${kindName(urgent[0].type)}.`, urgent[0].text.trim()]
+    : chat.run ? ['Working…', lastLine(chat)]
     : ['', lastLine(chat)];
   const at = newestTalk(chat);
   return {
@@ -822,8 +822,10 @@ interface Page {
 // notices that agents deliver alerts to, does not show here.
 interface LvTeamMessage {
   id: string; first: number; member_name: string; this_mac: boolean; bot: string | null; bot_name: string | null; text: string;
-  chat: string | null; alert: unknown; created_at: string; mentions?: string[];
+  chat: string | null; alert: unknown; created_at: string; mentions?: string[]; files?: LvTeamFile[] | null;
 }
+// A file of a message of a Team chat (docs/team-log.md, "Files"). `complete` is false while pieces of it are on the way.
+interface LvTeamFile { id: string; name: string; type?: string | null; size: number; width?: number | null; height?: number | null; complete?: boolean }
 interface LvMember { member: string; name: string; this_mac: boolean; bot_only: boolean; direct?: boolean }
 interface LvTeamBot { id: string; name: string; open: boolean; this_mac?: boolean; direct?: boolean }
 // A direct chat of the list of the rooms (`directs`, `bot_directs`): one with a message that shows.
@@ -849,6 +851,39 @@ interface LiveDirect {
 }
 let liveTeams: LiveTeam[] = [];
 const TEAM_PAGE = 50;
+// The files of the Team chats by the key that the phone keeps them under (`t<message>-<file>`): the route of the bytes
+// (GET /v1/team/rooms/<room>/messages/<message>/files/<file>) and the name. A picture loads as a photo of an agent chat
+// does; another file loads on a tap, and `fileFailed` holds the ones whose last load failed.
+const teamFiles = new Map<string, { path: string; name: string }>();
+const fileFailed = new Set<string>();
+// A message of a Team chat takes at most 4 files.
+const TEAM_FILES = 4;
+const COULD_NOT_LOAD = 'Could not load. Tap to try again.';
+// The size of a file under its name: bytes, KB or MB, as Files shows it.
+const sizeText = (n: number): string => (n < 1000 ? `${n} bytes` : n < 1000 * 1000 ? `${Math.round(n / 1000)} KB` : `${(n / 1000 / 1000).toFixed(1)} MB`);
+// A message of a Team chat as rows, as Messages shows it: its pictures in one row, a chip for each other file, then the
+// words. Each row names the message (`from`), so only the first one shows the author.
+const teamRows = (chatId: string, room: string, m: LvTeamMessage, at: number, names: Named[]): Msg[] => {
+  const mine = m.this_mac && !m.bot;
+  const base = { author: mine ? '' : m.bot_name || m.member_name, from: `team ${m.id}` };
+  const files = (m.files ?? []).map((f) => {
+    const key = `t${m.id}-${f.id}`.toLowerCase().replace(/[^0-9a-z-]/g, '');
+    teamFiles.set(key, { path: `/v1/team/rooms/${encodeURIComponent(room)}/messages/${encodeURIComponent(m.id)}/files/${encodeURIComponent(f.id)}`, name: f.name });
+    return { f, key, picture: (f.type ?? '').toLowerCase().startsWith('image/') || IMAGE_NAME.test(f.name) };
+  });
+  const pictures = files.filter((x) => x.picture);
+  const rows: Msg[] = [];
+  if (pictures.length > 0) {
+    rows.push(message(`${chatId}-${m.id}-p`, 'photos', mine, at, '', {
+      ...base, photos: pictures.map(({ f, key }) => ({ key: `file:${key}`, file: key, url: '', caption: '', width: f.width ?? 0, height: f.height ?? 0 })),
+    }));
+  }
+  for (const { f, key } of files.filter((x) => !x.picture)) rows.push(message(`${chatId}-${m.id}-${f.id}`, 'file', mine, at, sizeText(f.size), { ...base, title: f.name, detail: key }));
+  if (m.text.trim() !== '' || rows.length === 0) {
+    rows.push(message(`${chatId}-${m.id}`, 'text', mine, at, boldMentions(m.text, (m.mentions ?? []).map((who) => names.find((n) => n.id === who)?.name ?? '')), base));
+  }
+  return rows;
+};
 const teamChatId = (room: string): string => `team-${room}`;
 // The demo's team agent, by the id that `openDirect` opens for the team bot ID `t-gumroad-gumclaw`.
 const DEMO_TEAM_AGENT = 'dm-t-gumroad-gumclaw';
@@ -1117,6 +1152,28 @@ const visible = (messages: LvMessage[], artifacts: Map<string, LvArtifact>): LvM
   });
 };
 
+// The names that the person gave and the Mac does not show yet, and the name before each rename that has yet to go.
+const renames = new Map<string, string>();
+const namedFrom = new Map<string, string>();
+// A new name of a chat in this phone's state: an agent's goes to each of its chats, its row and its place in the menus.
+const relabel = (s: State, chat: ChatState, to: string): void => {
+  if (chat.id === chat.project) {
+    for (const c of s.chats.values()) if (c.project === chat.id && c.id !== chat.id) Object.assign(c, { projectName: to, title: `${to} · ${c.label}` });
+    for (const p of s.projects) if (p.id === chat.id) p.name = to;
+    Object.assign(chat, { projectName: to, title: to, label: to });
+  } else Object.assign(chat, { label: to, title: `${chat.projectName} · ${to}` });
+  version += 1;
+};
+
+// "This turn stopped: <reason>" for the summary of a failed task: its first sentence in plain words. An error of the
+// model's service that the Mac passes on as it came (an "API Error" with its JSON) reads as that.
+const stoppedLine = (summary: string): string => {
+  const said = summary.replace(/^Task failed:\s*/i, '').trim();
+  const raw = said === '' || /^api error|[{}]/i.test(said);
+  const first = raw ? 'The model’s service had an error.' : (said.match(/^.+?[.!?](?=\s|$)/)?.[0] ?? said).slice(0, 160);
+  return `This turn stopped: ${/^[A-Z][a-z]/.test(first) ? first[0].toLowerCase() + first.slice(1) : first}`;
+};
+
 // A message of the Mac as a row of its chat (TranscriptMessageRow): a photo, a card, a file, a page of the Library, a
 // background process that ended, an activity line or a bubble. `names` are the names of the Mac's agents.
 const rowOfMessage = (m: LvMessage, at: number, artifacts: Map<string, LvArtifact>, names: Map<string, string>, handoff?: (m: LvMessage) => { id: string; title: string } | null): Msg => {
@@ -1170,6 +1227,9 @@ const rowOfMessage = (m: LvMessage, at: number, artifacts: Map<string, LvArtifac
     });
   }
   if (m.kind === 'activity') return message(m.id, 'activity', false, at, m.text, base);
+  // The Mac's note of a turn that failed (an agent's `status` message; a Stop's is the system's) is a quiet line where it
+  // happened, not words of the agent.
+  if (m.kind === 'status' && m.role === 'assistant') return message(m.id, 'activity', false, at, stoppedLine(m.text), base);
   // The tap answer of a card is quiet; words that answer it are talk.
   return message(m.id, 'text', mine, at, m.text, { ...base, reads: mine && m.kind === 'text' && !m.decision_id, quiet: mine && !!m.decision_id && card?.status !== 'replied' });
 };
@@ -1179,7 +1239,15 @@ const fromSnapshot = (snap: Snapshot): State => {
   const rel = (iso: string): number => parse(iso) - server;
   // An archived chat shows too: Idle has it among the others, as ChatList.all of the Swift app has it since the person
   // merged Idle and Archived. A message of the person brings it back on the Mac.
-  const bots = snap.bots;
+  // A name that the person gave shows until the Mac has it (`nameChat`).
+  for (const [id, to] of renames) {
+    const b = snap.bots.find((x) => x.id === id);
+    if (!b || (b.chat_of ? b.chat_title : b.name) === to) renames.delete(id);
+  }
+  const bots = snap.bots.map((b) => {
+    const to = renames.get(b.id);
+    return to === undefined ? b : b.chat_of ? { ...b, chat_title: to } : { ...b, name: to };
+  });
   // A chat belongs to the agent that `chat_of` names; a chat of an older Mac without it, to the project of its profile.
   const agentById = new Map(bots.filter((b) => !b.chat_of).map((b) => [b.id, b]));
   const projectOf = new Map(bots.filter((b) => b.project === true && !b.archived).map((b) => [b.profile, b]));
@@ -1261,7 +1329,8 @@ const fromSnapshot = (snap: Snapshot): State => {
     chats.set(bot.id, {
       id: bot.id, kind: 'agent', project: project.id, projectName: agent, title: bot.chat_of ? `${agent} · ${label}` : label, label,
       letter, face: toneOf(project.id, mainId), circle: false, messages, run: null, unread, readMark: bot.last_read_message_id ?? '',
-      health: '', archived: bot.archived, muted: bot.notifications === false, queue, coconut: bot.coconut === true,
+      archived: bot.archived, muted: bot.notifications === false, queue, coconut: bot.coconut === true,
+      renamable: bot.coconut !== true && (!!bot.chat_of || bot.project_key !== 'personal'),
     });
   }
   for (const d of snap.decisions) {
@@ -1270,7 +1339,6 @@ const fromSnapshot = (snap: Snapshot): State => {
     }
   }
   running.clear();
-  const stuck: Stuck[] = [];
   for (const task of snap.tasks) {
     const chat = chats.get(task.bot_id);
     if (!chat) continue;
@@ -1282,18 +1350,13 @@ const fromSnapshot = (snap: Snapshot): State => {
         detail: task.phase_detail ?? '',
       };
     }
-    // The work of an archived chat does not count, as in AttentionRules.stuckWork.
-    if (task.status === 'failed' && !chat.archived && -rel(task.updated_at) <= DAY) stuck.push({ title: task.title || 'A task failed', chat: chat.id, at: rel(task.updated_at) });
   }
   for (const t of liveTeams) {
     const id = teamChatId(t.room);
     chats.set(id, {
       id, kind: 'team', project: '', projectName: t.name, title: t.name, label: t.name, letter: t.name.slice(0, 1).toUpperCase(),
-      face: PERSON_TONE, circle: true, run: null, unread: t.unread, readMark: '', health: '', queue: [], coconut: false, names: t.names,
-      messages: [...t.messages].sort((a, b) => a.first - b.first).map((m) => message(`${id}-${m.id}`, 'text', m.this_mac && !m.bot, rel(m.created_at),
-        boldMentions(m.text, (m.mentions ?? []).map((who) => t.names.find((n) => n.id === who)?.name ?? '')), {
-          author: m.this_mac && !m.bot ? '' : m.bot_name || m.member_name,
-        })),
+      face: PERSON_TONE, circle: true, run: null, unread: t.unread, readMark: '', queue: [], coconut: false, names: t.names,
+      messages: [...t.messages].sort((a, b) => a.first - b.first).flatMap((m) => teamRows(id, t.room, m, rel(m.created_at), t.names)),
     });
   }
   const directs = liveTeams.flatMap((t) => t.directs);
@@ -1302,12 +1365,12 @@ const fromSnapshot = (snap: Snapshot): State => {
     const label = d.title || d.name;
     chats.set(d.id, {
       id: d.id, kind: 'direct', project: '', projectName: d.name, title: label, label, letter: letterOf('', d.name),
-      face: PERSON_TONE, circle: !d.agent, run: null, unread: d.unread, readMark: '', health: '', queue: [], coconut: false,
+      face: PERSON_TONE, circle: !d.agent, run: null, unread: d.unread, readMark: '', queue: [], coconut: false,
       messages: [...d.messages].sort((a, b) => a.first - b.first).map((m) => directRow(d, m, rel(m.created_at))),
       archived: archivedThreads.has(d.id), bot: d.agent ? d.other : undefined, thread: d.thread,
     });
   }
-  return { zero: server, chats, projects, notices: [], waits, stuck, teamId: liveTeams[0] ? teamChatId(liveTeams[0].room) : '', counter: 0, mainId };
+  return { zero: server, chats, projects, notices: [], waits, teamId: liveTeams[0] ? teamChatId(liveTeams[0].room) : '', counter: 0, mainId };
 };
 
 // MARK: The pairing
@@ -1626,10 +1689,12 @@ const fitted = async (storage: Storage, file: PickedFile, photo: boolean, n: num
 };
 
 const BASE64 = Uint8Array.from('ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/', (c) => c.charCodeAt(0));
-// What POST /v1/attachments takes (AttachmentRequest): the agent, the file name and the bytes in base64. The base64 goes
-// straight into the bytes of the body, a part of the file in each turn, so a file of 4 MB makes no string of 5.6 MB.
-const attachmentBody = async (botId: string, filename: string, bytes: Uint8Array): Promise<Uint8Array> => {
-  const head = utf8(`${JSON.stringify({ bot_id: botId, filename }).slice(0, -1)},"content_base64":"`);
+// What POST /v1/attachments takes (AttachmentRequest: the agent, the file name, and the bytes in base64 as
+// `content_base64`), and POST /v1/team/rooms/<room>/files (the name, the type and the size of a picture, and the bytes
+// as `content`): `fields`, then the bytes under `key`. The base64 goes straight into the bytes of the body, a part of
+// the file in each turn, so a file of 4 MB makes no string of 5.6 MB.
+const attachmentBody = async (fields: Record<string, unknown>, key: string, bytes: Uint8Array): Promise<Uint8Array> => {
+  const head = utf8(`${JSON.stringify(fields).slice(0, -1)},"${key}":"`);
   const tail = utf8('"}');
   const out = new Uint8Array(head.length + Math.ceil(bytes.length / 3) * 4 + tail.length);
   out.set(head, 0);
@@ -1660,10 +1725,12 @@ const attachmentBody = async (botId: string, filename: string, bytes: Uint8Array
   return out;
 };
 
-// The files of a message on the Mac, one upload each, in the order of the picks (AppStore.uploadAttachment): the ids of
-// their attachments. Each file is fitted into what the message and the files before it leave of the answer's bytes
-// before any goes, so a message whose files do not fit sends none. A copy that a photo needed goes away after the uploads.
-const upload = async (storage: Storage, botId: string, words: string, files: PickedFile[], photos: string[]): Promise<string[]> => {
+// The files of a message on the Mac, one upload each, in the order of the picks (AppStore.uploadAttachment): the ids
+// that `post` gives back, which the message names. Each file is fitted into what the message and the files before it
+// leave of the answer's bytes before any goes, so a message whose files do not fit sends none. A copy that a photo
+// needed goes away after the uploads.
+type Post = (fit: { path: string; name: string; size: number }, bytes: Uint8Array, file: PickedFile) => Promise<string>;
+const upload = async (storage: Storage, words: string, files: PickedFile[], photos: string[], post: Post): Promise<string[]> => {
   const fits: Array<{ path: string; name: string; size: number }> = [];
   try {
     let room = ANSWER_BYTES - SPARE_BYTES - REQUEST_BYTES - bodyBytes(utf8(words).length * 2 + 512);
@@ -1674,14 +1741,12 @@ const upload = async (storage: Storage, botId: string, words: string, files: Pic
       if (room < 0) throw new Error(TOO_MUCH);
     }
     const ids: string[] = [];
-    for (const fit of fits) {
+    for (const [n, fit] of fits.entries()) {
       const bytes = new Uint8Array(await storage.fs.readFile(fit.path));
       if (bytes.length < 1 || bytes.length > LARGEST) throw new Error(SIZE_TEXT);
-      const made = (await write('POST', '/v1/attachments', await attachmentBody(botId, fit.name, bytes))) as { id?: string };
-      if (!made.id) throw new Error('Your Mac did not keep the file.');
-      ids.push(made.id);
-      // A photo that goes keeps its copies for the Mac's file it becomes, so the chat does not load it back.
-      if (IMAGE_NAME.test(fit.name)) await keepPhoto(storage, made.id.toLowerCase(), fit.path).catch(() => undefined);
+      const id = await post(fit, bytes, files[n]);
+      if (!id) throw new Error('Your Mac did not keep the file.');
+      ids.push(id);
     }
     return ids;
   } finally {
@@ -1820,7 +1885,7 @@ const status = (key = ''): Live => ({ version, pairs, error: lastError, quick: k
 const none: Project = { id: '', name: '', letter: '', face: 0 };
 const idle: Turn = { running: false, startedAt: 0, phase: '', writing: false, detail: '', model: '' };
 const emptyChat: Chat = {
-  id: '', kind: 'agent', title: '', project: '', letter: '', face: 0, circle: false, messages: [], turn: idle, toolbar: false, live: false, missing: 0, muted: false, canDelete: false,
+  id: '', kind: 'agent', title: '', project: '', letter: '', face: 0, circle: false, messages: [], turn: idle, toolbar: false, live: false, missing: 0, muted: false, canDelete: false, canRename: false, waiting: '',
   names: [], atoms: [],
 };
 const rowDefaults: Message = {
@@ -2115,7 +2180,7 @@ const download = async (path: string): Promise<Uint8Array> => {
 const fetchPhoto = async (storage: Storage, file: string): Promise<void> => {
   let bytes: Uint8Array;
   try {
-    bytes = await download(`/v1/artifacts/${file}/content`);
+    bytes = await download(teamFiles.get(file)?.path ?? `/v1/artifacts/${file}/content`);
   } catch {
     if (connected()) unloadable.add(file);
     return;
@@ -2533,8 +2598,7 @@ const arrangementOf = (value: unknown): RawArrangement => {
       from: Array.isArray(first.from) ? first.from.filter((n): n is string => typeof n === 'string') : 'all',
     } : { kind };
     const tab: RawTab = { name: textOf(r.name, 20) || NAMES[kind] || page, symbol: textOf(r.symbol, 60) || SYMBOLS[kind], blocks: [block] };
-    const pages = tabs.filter((t) => t.blocks[0].kind === 'page').length;
-    if (seen.has(tabId(tab)) || tabs.length >= MOST_TABS || (kind === 'page' && pages >= 2)) continue;
+    if (seen.has(tabId(tab)) || tabs.length >= MOST_TABS) continue;
     seen.add(tabId(tab));
     tabs.push(tab);
   }
@@ -2555,10 +2619,10 @@ const parsedOf = (json: string): RawArrangement => {
 const layoutOf = (a: RawArrangement, where: string): Layout => {
   const inbox = a.tabs.find((t) => t.blocks[0].kind === 'inbox')?.blocks[0];
   return {
-    // A page's tab takes the slot page1 or page2 of the routes, in the order of the tabs.
+    // A page's tab takes the slot page1 to page4 of the routes, in the order of the tabs.
     tabs: a.tabs.map((t, i) => ({
       id: tabId(t), kind: t.blocks[0].kind, name: shortName(t.name), symbol: t.symbol, page: t.blocks[0].page ?? '',
-      slot: t.blocks[0].kind !== 'page' ? t.blocks[0].kind : a.tabs.slice(0, i).some((o) => o.blocks[0].kind === 'page') ? 'page2' : 'page1',
+      slot: t.blocks[0].kind !== 'page' ? t.blocks[0].kind : `page${a.tabs.slice(0, i + 1).filter((o) => o.blocks[0].kind === 'page').length}`,
     })),
     opens: a.opens, inboxAs: inbox?.as ?? 'stack', inboxFrom: Array.isArray(inbox?.from) ? inbox.from : [], json: JSON.stringify(a), where,
   };
@@ -2583,7 +2647,7 @@ const arranged = (a: RawArrangement, op: string, x: string, y: string): RawArran
   else if (op === 'add' && tabs.length < MOST_TABS) {
     // `x` is the key of the page and its title, apart by a tab.
     const [key, title] = x.split('\t');
-    if (!key || !title || tabs.some((t) => tabId(t) === `page:${key}`) || tabs.filter((t) => t.blocks[0].kind === 'page').length >= 2) return null;
+    if (!key || !title || tabs.some((t) => tabId(t) === `page:${key}`)) return null;
     tabs.push({ name: shortName(title), symbol: 'doc.text', blocks: [{ kind: 'page', page: key }] });
   }
   else if ((op === 'inboxAs' || op === 'inboxFrom') && at >= 0 && tabs[at].blocks[0].kind === 'inbox') {
@@ -3066,7 +3130,7 @@ const sources: Sources = {
       // A direct chat shows once it holds talk: a card question or its tap answer makes no row.
       chats: Array.from(s.chats.values()).filter((c) => !c.archived && (c.kind !== 'direct' || c.messages.some((m) => !m.quiet))).map((c) => rowOf(s, c, at))
         .sort((a, b) => Number(b.id === s.mainId) - Number(a.id === s.mainId)
-          || Number(b.status === 'alert' || b.status === 'needs_you') - Number(a.status === 'alert' || a.status === 'needs_you')
+          || Number(b.status === 'needs_you') - Number(a.status === 'needs_you')
           || b.at - a.at || (a.id < b.id ? -1 : 1)),
       deleted: Array.from(s.chats.values()).filter((c) => c.archived).map((c) => rowOf(s, c, at)).sort((a, b) => b.at - a.at),
       live,
@@ -3342,11 +3406,15 @@ const sources: Sources = {
         // As Messages: a time in the middle above a row of a new day or after 15 quiet minutes, and rows of one side
         // close together until the other side speaks, a card or a notice comes, or a time shows.
         const stamped = day !== lastDay || !previous || time - (at + previous.at) >= 15 * MINUTE;
-        const plain = (k: string): boolean => k === 'text' || k === 'photos' || k === 'activity';
+        const plain = (k: string): boolean => k === 'text' || k === 'photos' || k === 'activity' || k === 'file';
+        // The rows of one message of a Team chat name its author once, over the first of them.
+        const author = previous && m.from.startsWith('team ') && previous.from === m.from ? '' : m.author;
+        const failedFile = m.kind === 'file' && fileFailed.has(m.detail);
         const follows = !stamped && !!last && last.mine === m.mine && plain(last.kind) && plain(m.kind);
         lines.push({
-          id: m.id, kind: m.kind, mine: m.mine, author: m.author, at: time, title: m.title, body: m.body, detail: m.detail, failed: m.failed,
-          startsDay: day !== lastDay, stamped, follows, newLine: read && !m.mine, sender: m.sender, quote: m.quote, quoteAuthor: m.quoteAuthor, photos, card,
+          id: m.id, kind: m.kind, mine: m.mine, author, at: time, title: m.title, body: failedFile ? COULD_NOT_LOAD : m.body, detail: m.detail,
+          failed: m.failed || failedFile, startsDay: day !== lastDay, stamped, follows, newLine: read && !m.mine,
+          sender: m.from.startsWith('team ') && m.kind !== 'text' ? author : m.sender, quote: m.quote, quoteAuthor: m.quoteAuthor, photos, card,
           receipt: '', held: editable.has(m.id), reactions: reactionsOf(m),
           react: agent && m.kind === 'text' && !m.failed && !editable.has(m.id) && !m.id.startsWith('out-'),
           paras: m.kind === 'text' ? parasOf(m.body) : [],
@@ -3380,6 +3448,9 @@ const sources: Sources = {
       id: chat.id, kind: chat.kind, title: chat.label, project: chat.projectName, letter: chat.letter, face: chat.face, circle: chat.circle,
       messages: lines, turn, toolbar: agent, live, missing, muted: chat.muted === true,
       canDelete: chat.kind === 'agent' && chat.id === chat.project && !chat.coconut,
+      canRename: chat.kind === 'agent' && chat.renamable === true,
+      // The newest card of this chat that waits for the person, which "Waiting for you" brings into view.
+      waiting: [...lines].reverse().find((l) => l.kind === 'decision' && l.card.some((c) => c.pending && !c.waiting && !c.sending))?.id ?? '',
       names: chat.names ?? [], atoms: atomsOf(chat.names ?? []),
     };
   },
@@ -3414,6 +3485,43 @@ const sources: Sources = {
     if (next) await fetchPhoto(storage, next);
     mediaCount += 1;
     return { n: mediaCount, missing: filesOf(chat).filter((file) => !kept.has(file) && !unloadable.has(file)).length };
+  },
+
+  // A tap on a photo that did not load: it counts as missing again, so the open chat asks the Mac for it once more.
+  retryPhoto: ([key]) => {
+    unloadable.delete(key.replace(/^file:/, ''));
+    return { ok: true };
+  },
+
+  // A tap on a file of a Team chat: the phone's copy of it (`app:/tmp/upload/files/<key>/<name>`), from the Mac the
+  // first time, for the share sheet. A failure shows on the file's chip, and the next tap tries again.
+  teamFile: async ([key], _store, storage): Promise<{ path: string; name: string; error: string }> => {
+    const source = teamFiles.get(key);
+    if (!source) {
+      fileFailed.add(key);
+      return { path: '', name: '', error: 'This file is no longer in the chat.' };
+    }
+    const name = source.name.replace(/[/\\:\u0000-\u001f]/g, '_').replace(/^\.+$/, 'File') || 'File';
+    const folder = `${UPLOADS}/files/${key}`;
+    const path = `${folder}/${name}`;
+    fileFailed.delete(key);
+    try {
+      await storage.fs.stat(path);
+      return { path, name, error: '' };
+    } catch {
+      // Not on the phone yet.
+    }
+    try {
+      const bytes = await download(source.path);
+      await makeFolder(storage, UPLOADS);
+      await makeFolder(storage, `${UPLOADS}/files`);
+      await makeFolder(storage, folder);
+      await storage.fs.atomicWriteFile(path, bytes);
+      return { path, name, error: '' };
+    } catch (error) {
+      fileFailed.add(key);
+      return { path: '', name, error: failed(error) };
+    }
   },
 
   // Model and Effort in the + menu of a chat (ModelChoice): the models of the Mac by their names, without the provider,
@@ -3457,6 +3565,35 @@ const sources: Sources = {
     }
     version += 1;
     return { ok: true, error: '' };
+  },
+
+  // Rename of an agent or of a further chat of one ("..." of its conversation): the new name shows at once everywhere
+  // (`nameChat`), then goes to the Mac (`renameChat`: PATCH /v1/bots/<id> with `name`, or `chat_title` for a chat). A
+  // refusal puts the old name back and says the Mac's sentence.
+  nameChat: async ([id, name]): Promise<{ ok: boolean; error: string }> => {
+    const s = ensure();
+    const chat = s.chats.get(id);
+    const to = name.trim().replace(/\s+/g, ' ');
+    if (!chat || chat.kind !== 'agent' || chat.renamable !== true || to === '' || to === chat.label) return { ok: false, error: '' };
+    namedFrom.set(id, chat.label);
+    if (useLive) renames.set(id, to);
+    relabel(s, chat, to);
+    return { ok: true, error: '' };
+  },
+  renameChat: async ([id]): Promise<{ ok: boolean; error: string }> => {
+    const s = ensure();
+    const chat = s.chats.get(id);
+    const before = namedFrom.get(id);
+    namedFrom.delete(id);
+    if (!chat || before === undefined || !useLive) return { ok: true, error: '' };
+    try {
+      await write('PATCH', `/v1/bots/${id}`, chat.id === chat.project ? { name: chat.label } : { chat_title: chat.label });
+      return { ok: true, error: '' };
+    } catch (error) {
+      renames.delete(id);
+      relabel(s, chat, before);
+      return { ok: false, error: `Not renamed. ${failed(error)}` };
+    }
   },
 
   markRead: async ([id, opened]) => {
@@ -3531,7 +3668,7 @@ const sources: Sources = {
     s.chats.set(id, {
       id, kind: 'agent', project: project.id, projectName: project.name, title: `${project.name} · ${title}`, label: title,
       letter: project.letter, face: project.face, circle: false, messages: [message(`${id}-1`, 'text', true, firstAt, words)],
-      run: { startedAt: firstAt, phase: PHASES.thinking, detail: '' }, unread: 0, readMark: '', health: '', queue: [], coconut: false,
+      run: { startedAt: firstAt, phase: PHASES.thinking, detail: '' }, unread: 0, readMark: '', queue: [], coconut: false, renamable: true,
     });
     return { id };
   },
@@ -3570,11 +3707,17 @@ const sources: Sources = {
       return { id: chatId };
     }
     if (chat.kind === 'team' || chat.kind === 'direct') {
-      if (words === '' || files.length > 0) return { id: '' };
+      // A Team chat takes up to 4 files with a message (docs/team-log.md, "Files"); a direct chat takes none yet.
+      if (files.length > (chat.kind === 'team' ? TEAM_FILES : 0) || (words === '' && files.length === 0)) return { id: '' };
       sends += 1;
       const mentions = mentionsIn(typed, chat.names ?? []);
       const shown = boldMentions(words, (chat.names ?? []).filter((n) => mentions.includes(n.id)).map((n) => n.name));
-      chat.messages = [...chat.messages, message(`out-${sends}`, 'text', true, launchAt + at, shown)];
+      const sentAt = launchAt + at;
+      chat.messages = [
+        ...chat.messages, ...photoRow(`out-${sends}-p`, sentAt).map((r) => ({ ...r, from: `team out-${sends}` })),
+        ...others.map((f, i) => message(`out-${sends}-${i}`, 'file', true, sentAt, sizeText(f.size), { title: f.name, from: `team out-${sends}` })),
+        ...(words === '' ? [] : [message(`out-${sends}`, 'text', true, sentAt, shown, { from: `team out-${sends}` })]),
+      ];
       unsent.set(chatId, { words, files, photos, at, send: null, mentions });
       return { id: chatId };
     }
@@ -3625,8 +3768,20 @@ const sources: Sources = {
     const team = useLive ? liveTeams.find((t) => teamChatId(t.room) === chatId) : undefined;
     if (team) {
       try {
+        // The files go first as drafts of the Mac (POST <room>/files), then the message names them. A picture that goes
+        // as it is names its size, so the chat shows its shape.
+        const ids = send.files.length === 0 ? [] : await upload(storage, send.words, send.files, send.photos, async (fit, bytes, file) => {
+          const asIs = fit.path === file.path && file.width != null && file.height != null;
+          const type = fit.name === file.name ? file.type : 'image/jpeg';
+          const made = (await write('POST', `/v1/team/rooms/${encodeURIComponent(team.room)}/files`, await attachmentBody({
+            name: fit.name, ...(type ? { type } : {}), ...(asIs ? { width: file.width, height: file.height } : {}),
+          }, 'content', bytes))) as { file?: { id?: string } };
+          return made.file?.id ?? '';
+        });
         // A team agent answers only a message that names it (`mentions`) or answers its message.
-        await write('POST', `/v1/team/rooms/${encodeURIComponent(team.room)}/messages`, send.mentions.length > 0 ? { text: send.words, mentions: send.mentions } : { text: send.words });
+        await write('POST', `/v1/team/rooms/${encodeURIComponent(team.room)}/messages`, {
+          text: send.words, ...(send.mentions.length > 0 ? { mentions: send.mentions } : {}), ...(ids.length > 0 ? { files: ids } : {}),
+        });
         await readTeams(tunnel as Tunnel);
         if (latest) liveState = fromSnapshot(latest);
         version += 1;
@@ -3640,7 +3795,12 @@ const sources: Sources = {
       const mine = send.send;
       try {
         if (send.files.length > MOST_FILES) throw new Error(`A message takes at most ${MOST_FILES} files.`);
-        const ids = await upload(storage, chatId, send.words, send.files, send.photos);
+        const ids = await upload(storage, send.words, send.files, send.photos, async (fit, bytes) => {
+          const made = (await write('POST', '/v1/attachments', await attachmentBody({ bot_id: chatId, filename: fit.name }, 'content_base64', bytes))) as { id?: string };
+          // A photo that goes keeps its copies for the Mac's file it becomes, so the chat does not load it back.
+          if (made.id && IMAGE_NAME.test(fit.name)) await keepPhoto(storage, made.id.toLowerCase(), fit.path).catch(() => undefined);
+          return made.id ?? '';
+        });
         const task = (await write('POST', `/v1/bots/${chatId}/messages`, { text: send.words || ATTACHMENT_ONLY, mode: 'auto', attachment_ids: ids, recipient_bot_ids: [] })) as { id?: string };
         if (task.id) sentTasks.set(chatId, task.id);
       } catch (error) {
@@ -3995,7 +4155,7 @@ const sources: Sources = {
     // Changes go one after another, so each one builds on the file that the last one wrote.
     const base = lastArranged ?? json;
     const next = arranged(parsedOf(base), op, x, y);
-    if (!next) return { json: base, error: op === 'remove' ? 'The last tab stays.' : op === 'rename' ? `A tab's name has at most ${NAME_MOST} letters.` : op === 'add' ? 'The tab bar holds two pages, four tabs in all, and Search.' : '' };
+    if (!next) return { json: base, error: op === 'remove' ? 'The last tab stays.' : op === 'rename' && y.trim().length > NAME_MOST ? `A tab's name has at most ${NAME_MOST} letters.` : op === 'add' ? 'The tab bar holds four tabs and Search.' : '' };
     const text = JSON.stringify(next);
     if (live) {
       try {

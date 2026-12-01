@@ -23,8 +23,8 @@ shape Project
 // One row of Chats: one conversation. `title` is the agent's name for its main conversation, else the topic of the
 // conversation, or the name of a person or a team; `agent` names the agent under the topic of a further conversation,
 // else it is empty. `face` is the colour of the face: the agent's (0 to 7, the main agent 8), 9 for a person or a team.
-// `status` is alert, needs_you (a notice of the team), working or idle. `lead` is the one fact of the row in
-// bold before the line (Can't run., Blocked., the kind of a team notice, Working.), or empty; `line` is what follows
+// `status` is needs_you (a notice of the team), working or idle: only what is true now. `lead` is the one fact of the
+// row in bold before the line (the kind of a team notice, Working…), or empty; `line` is what follows
 // it, or the last message of talk: a card and its tap answer count only in Inbox. `step` is the start of the step that a working chat does now, or 0: the row
 // then shows the time since that step started in place of the age of its newest message (ChatRowLayout.step).
 shape ChatRow
@@ -216,6 +216,10 @@ shape Chat
   muted: bool
   // An agent's own conversation that the person can delete: its "..." has Delete agent.
   canDelete: bool
+  // An agent or a further chat of one that the person can rename: its "..." has Rename.
+  canRename: bool
+  // The row of the newest card of this chat that waits for the person, or empty: "Waiting for you" brings it into view.
+  waiting: string
   // In a Team chat, the agents that answer a teammate and the other people (the Mac's `mentions` take their `id`), and
   // each written form of a mention in the field (`@Name`, `@"Two Words"`, with a comma or a colon after it).
   names: Named[]
@@ -256,7 +260,7 @@ shape Inbox
 
 // A tab of the person's arrangement (skills/coconut/references/arrangement.md): `id` is its kind, or `page:<key>` for a
 // pinned page; `symbol` an SF Symbol name; `page` the key of a pinned page; `slot` the tab of the routes that shows it
-// (inbox, chats, pages, page1 or page2).
+// (inbox, chats, pages, or page1 to page4).
 shape TabSpec
   id: string
   kind: string
@@ -426,6 +430,12 @@ shape PageShare
   shared: bool
 
 // The words of a page for the system share sheet (GET /v1/documents/<id>), or why they did not load.
+// The phone's copy of a file of a Team chat for the share sheet (`teamFile`), or why it did not load.
+shape FileCopy
+  path: string
+  name: string
+  error: string
+
 shape PageWords
   id: string
   title: string

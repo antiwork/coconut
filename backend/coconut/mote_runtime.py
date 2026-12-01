@@ -43,6 +43,9 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
+import tempfile
+import threading
+import time
 
 from .bedrock_relay import KEY as BEDROCK_KEY
 from .runner import Runner, read_file, turn_images, write_file
@@ -58,8 +61,16 @@ ENV_FILE = 'mote.env'
 # The keys of mote's model providers (mote/secrets.py, PROVIDER), and the Bedrock key of the relay (_model_env).
 KEYS = ('ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'OPENAI_API_KEY', 'MOTE_KEY', BEDROCK_KEY)
 # Coconut writes SOUL.md before each turn, and its hash is the instruction revision of the cards.
-# What it can do (runtimes.HERMES): no message reaches a running turn, and every command runs without approval.
-CAPABILITIES = {'steer': False, 'resume': True, 'usage': True, 'stop': True, 'approvals': False, 'plugin': False}
+# What it can do (runtimes.HERMES): a message reaches a running turn only on a mote that takes one (steers), and every
+# command runs without approval.
+CAPABILITIES = {'steer': lambda: steers(), 'resume': True, 'usage': True, 'stop': True, 'approvals': False,
+                'plugin': False}
+# `mote --help` names this input line on a mote that takes a message in a running turn (slavingia/mote#114).
+STEER_LINE = '{"type": "message"'
+# The mote command and its change time that `steers` last asked, the answer, and when to ask again after a failed check.
+_STEERS: list = [None, False, None]
+_STEERS_LOCK = threading.Lock()
+STEER_RETRY_SECONDS = 60
 PROMPT_FILES = ('SOUL.md',)
 # The first line of a SOUL.md that Coconut builds (write_soul), and the heading of mote's own BODY.md (mote/BODY.md).
 MARKER = '<!-- Coconut builds this file before each turn. -->'
@@ -81,6 +92,33 @@ USAGE = ('in', 'out', 'read', 'write')
 def command() -> str | None:
     """The mote command: COCONUT_MOTE, mote on the PATH, or the one that `uv tool install` puts in ~/.local/bin."""
     return find_command('COCONUT_MOTE', 'mote', Path.home() / '.local' / 'bin' / 'mote')
+
+
+def steers() -> bool:
+    """Whether the installed mote takes a message in a running turn. It asks `mote --help` once for each install, in an
+    empty home, so the check writes nothing in a real one. An older mote gets the message at the next turn, as before."""
+    mote = command()
+    try:
+        stamp = (mote, os.stat(mote).st_mtime) if mote else None
+    except OSError:
+        stamp = None
+    if stamp is None:
+        return False
+    # One check at a time: the state of the apps and each running turn ask.
+    with _STEERS_LOCK:
+        known, answer, retry = _STEERS
+        if known == stamp and (retry is None or time.monotonic() < retry):
+            return answer
+        with tempfile.TemporaryDirectory() as home:
+            try:
+                done = subprocess.run([mote, '--help'], env=dict(base_env(), MOTE_HOME=home), capture_output=True,
+                                      text=True, timeout=10)
+                text, failed = done.stdout, done.returncode != 0
+            except (OSError, subprocess.SubprocessError):
+                text, failed = '', True
+        # A check that failed asks again after STEER_RETRY_SECONDS, not at each call.
+        _STEERS[:] = [stamp, STEER_LINE in text, time.monotonic() + STEER_RETRY_SECONDS if failed else None]
+        return _STEERS[1]
 
 
 def chat_model(service, profile) -> dict | None:
@@ -214,6 +252,10 @@ class MoteRuntime(Runner):
     def stop(self, process) -> None:
         self._send(process, {'type': 'stop'})
 
+    def steer(self, message: dict) -> dict:
+        # mote answers with `taken` or `left` and this id (events).
+        return {'type': 'message', 'id': message['id'], 'text': message['text']}
+
     def events(self, line: str, said: set):
         """The events of one line of `mote --json`: a note, the session, or a patch of the state of the turn with its
         tool calls and its messages. The idle state ends the turn, and its stop reason gives the outcome."""
@@ -225,6 +267,10 @@ class MoteRuntime(Runner):
             return
         if event.get('type') == 'note' and str(event.get('text') or '').strip():
             yield 'note', ' '.join(str(event['text']).split())
+            return
+        if event.get('type') in ('taken', 'left') and isinstance(event.get('id'), str):
+            # A `left` message stays queued for the next turn, or for this one when it had not started yet.
+            yield event['type'], event['id']
             return
         if event.get('type') == 'session' and isinstance(event.get('id'), str):
             yield 'session', event['id']

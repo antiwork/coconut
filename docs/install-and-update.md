@@ -359,6 +359,8 @@ Before it stops Coconut, the updater asks a running service to drain. The servic
 The updater waits up to ten minutes for that, and then it stops the service. A turn that a stop interrupts loses the results of its
 tool calls, and Coconut fails its task at the next start, so that it never repeats an action that may have run. The request ends by
 itself after the wait, so a failed update cannot leave the service paused. A service without this support is stopped at once.
+The stop also ends the background processes of the agents' turns, such as a build. After the start, each chat with such
+a process that waited for its result gets a turn that names it, so the agent runs it again or tells the person.
 It retains agent profiles, decisions, events, receipts, artifacts, and credentials.
 Normal updates do not require another iPhone pairing.
 

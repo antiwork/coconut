@@ -13,8 +13,8 @@
 // accent of the app (`accent-color` on the root) is the soft black of a control, near white in dark mode. Floating
 // controls are iOS 26's Liquid Glass (`backgroundMaterial="glass"`).
 // Colours, fonts, sizes and the safe area are the platform's unless a row says otherwise.
-use Ack, Arranged, PageWords, Chat, DeliveryState, Draft, Edited, Found, FoundPages, Home, Inbox, Layout, Live, Told, MacFound, Made, Media, ModelOptions, PageAsk, PageFile, PageList, PairCode, PairState, Photo, Saved, Sock, Time, Viewport, Named from "./shapes.contract"
-use AboutLine, Breaks, ChoiceRow, Composer, HoldAction, Thumb, UndoRow, PairRow, ArtifactCard, Bubble, HandoffRow, Switch, CardView, ChatRowView, ChoiceButton, DayPill, DocumentCard, DraftBox, DraftButton, DraftEdit, Face, NewLine, NoticeCard, PhotoTile, ProcessRow, SearchCardRow, SearchHeader, SearchMessageRow, SearchPageRow, SenderLine, WorkingLine from "./parts.contract"
+use Ack, Arranged, FileCopy, PageWords, Chat, DeliveryState, Draft, Edited, Found, FoundPages, Home, Inbox, Layout, Live, Told, MacFound, Made, Media, ModelOptions, PageAsk, PageFile, PageList, PairCode, PairState, Photo, Saved, Sock, Time, Viewport, Named from "./shapes.contract"
+use AboutLine, Breaks, ChoiceRow, Composer, HoldAction, Thumb, UndoRow, PairRow, ArtifactCard, Bubble, HandoffRow, Switch, CardView, ChatRowView, ChoiceButton, DayPill, DocumentCard, DraftBox, DraftButton, DraftEdit, Face, NewLine, NoticeCard, PhotoTile, ProcessRow, FileChip, SearchCardRow, SearchHeader, SearchMessageRow, SearchPageRow, SenderLine, WorkingLine from "./parts.contract"
 use EmptyState from "exact:content"
 use CoconutLoader from "./loader.contract"
 use subscribePush, pushSubscription, pushPermissionState, PushSubscription, PushPermissionStatus from "@exact/push"
@@ -32,12 +32,16 @@ routes nav
     you "/you"
   tab chats "/chats"
   tab pages "/pages"
-  // Two slots for pages that the person pins as tabs (the arrangement says which).
+  // Four slots for pages that the person pins as tabs (the arrangement says which): all four tabs may be pages.
   tab page1 "/tab/page1"
   tab page2 "/tab/page2"
+  tab page3 "/tab/page3"
+  tab page4 "/tab/page4"
   tab search "/search"
 
 fn mag(v: number): number = max(v, 0 - v)
+// Whether a tab of the routes is one of the four slots that show a page pinned as a tab.
+fn isPageSlot(name: string): bool = name == "page1" or name == "page2" or name == "page3" or name == "page4"
 
 // One look for a main action of a screen, as iOS 26 draws a large button (the Continue of the Health welcome sheet:
 // 51 points high, a capsule, a semibold body label; exact-look/metrics.md): the native button at its large size, so
@@ -67,6 +71,9 @@ component Coconut
   // The message that a task holds which the sheet of Edit changes, and its words.
   state editingHeld = ""
   state heldDraft = ""
+  // Rename of the open chat: the name in its sheet, and why the Mac kept the old one (a line over the field).
+  state renameDraft = ""
+  state renameLine = ""
   // The words of the search tab's field.
   state query = ""
   // Inbox: the card that Reply in chat answers in its conversation (its ref, question and revision; "" when the
@@ -176,6 +183,8 @@ component Coconut
   state mediaRound = 0
   state viewed: Photo[] = []
   state viewAt = 0
+  // The file of a Team chat that a tap loads for the share sheet.
+  state openingFile = ""
   // Try again of the page that opens (`pageRound`), and each opening of the search or of Pages, which reads the
   // Library's list again (`libraryOpens`).
   state pageRound = 0
@@ -251,6 +260,10 @@ component Coconut
   mutation pageChanged as shape Edited queue refreshes library, pages then afterPageChange
   mutation reaction as shape Edited queue refreshes chat
   mutation pageText as shape PageWords then sharePageText
+  // A photo that did not load, tapped: the open chat or Inbox asks the Mac for it again. A file of a Team chat, tapped:
+  // the phone's copy of it goes to the share sheet.
+  mutation photoRetried as shape Ack refreshes chat, inbox
+  mutation fileCopy as shape FileCopy refreshes chat then shareFile
   mutation told as shape Made queue refreshes chat, home then afterTell
   resource tellResult = tellAnswer(tellTask, tellAgent, live.version) when tellTask != "" and mode != "pair" as shape Told else empty()
   // What the open page asks the app, which app.ts checks: a link opens only after the person sees its host and taps Open.
@@ -271,6 +284,8 @@ component Coconut
   // and an answer let go stops wherever it is on the connection that every answer shares (app.ts, `write`).
   mutation read as shape Ack queue refreshes home, found
   mutation archived as shape Edited queue refreshes home, chat then afterArchive
+  mutation named as shape Edited queue refreshes chat, home, inbox, found then afterNamed
+  mutation renamed as shape Edited queue refreshes chat, home, inbox, found then afterRename
   // A write needs no read of its own after it: the Mac's change ends the read that waits for one (see `following`).
   mutation queued as shape Made refreshes chat, home, found then afterQueued
   mutation sent as shape Ack queue refreshes chat, home, found
@@ -304,7 +319,7 @@ component Coconut
   derive pairWaiting = not pairFailed and code.code != "" and pairing.status != "ready"
   derive pairFailed = code.error != "" or pairing.status == "expired" or pairing.status == "error" or (pairing.status == "ready" and live.error != "")
   // The page that shows: a page opened on the stack, else the page that a page tab pins.
-  derive onPageTab = nav.tab == "page1" or nav.tab == "page2"
+  derive onPageTab = isPageSlot(nav.tab)
   derive slotKey = match layout.tabs.filter(b => b.slot == nav.tab and b.kind == "page").at(0) { case some(b) => b.page, case none => "" }
   derive slotPageId = match library.pages.filter(p => p.key == slotKey and slotKey != "").at(0) { case some(p) => p.id, case none => "" }
   derive pageId = match stack(nav).filter(e => e.name == "page").at(-1) { case some(e) => e.params.id, case none => onPageTab ? slotPageId : "" }
@@ -360,8 +375,8 @@ component Coconut
   // What Ask Coconut is about: the page on the screen (opened from anywhere, or a page tab), or the top card of Inbox;
   // nothing elsewhere.
   // The pages on the stack of the tab, the first of them, and how many: a page that a link pushed names itself in the bar.
-  derive firstPageId = match stack(nav).filter(x => x.name == "page" or x.name == "page1" or x.name == "page2").at(0) { case some(x) => x.name == "page" ? x.params.id : slotPageId, case none => "" }
-  derive pageDepth = stack(nav).filter(x => x.name == "page" or x.name == "page1" or x.name == "page2").length
+  derive firstPageId = match stack(nav).filter(x => x.name == "page" or isPageSlot(x.name)).at(0) { case some(x) => x.name == "page" ? x.params.id : slotPageId, case none => "" }
+  derive pageDepth = stack(nav).filter(x => x.name == "page" or isPageSlot(x.name)).length
   derive shownPage = top(nav).name == "page" ? top(nav).params.id : (onPageTab and stack(nav).length == 1 ? slotPageId : "")
   derive aboutPages = library.pages.filter(p => p.id == shownPage and shownPage != "")
   derive aboutPageTitle = match aboutPages.at(0) { case some(p) => p.title, case none => "" }
@@ -386,9 +401,9 @@ component Coconut
   derive opensSlot = match layout.tabs.filter(b => b.id == layout.opens).at(0) { case some(b) => b.slot, case none => "inbox" }
   derive arrangedJson = match arrangedNow { case some(a) => a.json, case none => "" }
   derive arrangedError = match arrangedNow { case some(a) => a.error, case none => "" }
-  // The pages that are tabs, and whether the tab bar takes one more (four tabs, two of them pages).
+  // The pages that are tabs, and whether the tab bar takes one more (four tabs in all).
   derive tabPages = layout.tabs.map(t => t.page).filter(k => k != "")
-  derive tabRoom = layout.tabs.length < 4 and tabPages.length < 2
+  derive tabRoom = layout.tabs.length < 4
   // The lifted message and what it offers: reactions on a saved message of an agent's chat, Edit and Delete on one
   // that a task holds.
   derive heldMessage = chat.messages.filter(x => x.id == holdId)
@@ -411,15 +426,20 @@ component Coconut
   derive pageChangeOk = match pageChanged { case some(a) => a.ok, case none => false }
   derive archivedOk = match archived { case some(a) => a.ok, case none => false }
   derive archivedError = match archived { case some(a) => a.error, case none => "" }
+  derive namedOk = match named { case some(a) => a.ok, case none => false }
+  derive renamedOk = match renamed { case some(a) => a.ok, case none => false }
+  derive renamedError = match renamed { case some(a) => a.error, case none => "" }
   derive shownChats = home.chats.filter(c => not goneChats.includes(c.id))
   derive pageChangeError = match pageChanged { case some(a) => a.error, case none => "" }
   derive wordsTitle = match pageText { case some(w) => w.title, case none => "" }
   derive wordsText = match pageText { case some(w) => w.text, case none => "" }
   derive wordsError = match pageText { case some(w) => w.error, case none => "" }
+  derive copiedPath = match fileCopy { case some(f) => f.path, case none => "" }
+  derive copiedName = match fileCopy { case some(f) => f.name, case none => "" }
   // The symbols of a tab's sheet: SF Symbols that name the kinds of work of a tab.
   derive symbolChoices = ["tray", "bubble.left", "rectangle.3.group", "doc.text", "house", "star", "heart", "bookmark", "flag", "bell", "calendar", "chart.bar", "book", "folder", "person.2", "envelope", "cart", "bag", "lightbulb", "sparkles", "checklist", "list.bullet", "pin", "gearshape"]
   // The stamp of the content: change it in each commit of exact/, so the footnote of You names the content that runs.
-  derive contentStamp = "2026-12-01 h"
+  derive contentStamp = "2026-12-01 m"
   derive buildLine = `Build ${delivery.version != "" ? delivery.version : "?"} (${delivery.buildNumber != "" ? delivery.buildNumber : "?"}) · update ${delivery.seq} · content ${contentStamp}`
   derive keepsText = layout.where == "mac" ? "These choices are yours. They are saved in your own folder on your Mac, and they do not change the app of anyone else." : layout.where == "old" ? "Update Coconut on your Mac to keep your arrangement there. Until then this phone keeps it." : "In the demo, this phone keeps your choices."
 
@@ -549,6 +569,8 @@ component Coconut
     change(reveal)
   action reveal
     scrollIntoView("transcript", focusRow, block="center")
+  action showWaiting
+    scrollIntoView("transcript", chat.waiting, block="center")
   // A page of the Library full screen (DocumentPage), from its card in a chat or a search.
   action showMore(section: string)
     searchMore = searchMore == section ? "" : section
@@ -748,6 +770,8 @@ component Coconut
       saveDraft()
     else if url == "/do/save-held"
       saveHeld()
+    else if url == "/do/save-name"
+      saveName()
     else
       nav = go(nav, url)
   // You: the person's Mac, tabs, main agent and pages, a screen on the stack of the tab shown, also when another tab
@@ -1131,6 +1155,28 @@ component Coconut
     if heldDraft.trim() != "" and editingHeld != ""
       send queueChanged = editQueued(chat.id, editingHeld, heldDraft)
     close("held-edit")
+  // Rename in the "..." of an agent's conversation or a further chat: one field with the name selected, Cancel and
+  // Save. The new name shows at once; a refusal of the Mac brings the old one back and says why.
+  action openRename
+    renameDraft = chat.title
+    showModal("rename-sheet")
+    selectText("rename-field")
+  action typeName(v: string)
+    renameDraft = v
+  action saveName
+    if renameDraft.trim() != "" and renameDraft.trim() != chat.title
+      send named = nameChat(chat.id, renameDraft)
+    close("rename-sheet")
+  action afterNamed
+    if namedOk
+      send renamed = renameChat(chat.id)
+  action afterRename
+    if not renamedOk
+      renameLine = renamedError != "" ? renamedError : "Not renamed. Your Mac did not take it."
+  task renameLineFading when renameLine != "" key=renameLine
+    after(6000, endRenameLine)
+  action endRenameLine
+    renameLine = ""
   action deleteHeld(id: string)
     send queueChanged = removeQueued(chat.id, id)
   // A card: a choice, its Undo, and the X that dismisses the card without an answer. The choice and the X name the
@@ -1193,6 +1239,14 @@ component Coconut
     nav = push(nav, "/photo")
   action showPhoto(at: number)
     viewAt = at
+  action retryPhoto(key: string)
+    send photoRetried = retryPhoto(key)
+  action openFileOf(key: string)
+    openingFile = key
+    send fileCopy = teamFile(key)
+  action shareFile
+    if copiedPath != ""
+      share(title=copiedName, files=[copiedPath])
   // Model and Effort of the + menu: the model or the effort of every chat.
   action chooseModel(value: string)
     send modelSet = setModel(chat.id, value)
@@ -1267,7 +1321,7 @@ component Coconut
                   scroll width="100%" overflow-x="auto" overflow-y="hidden" scrollbar-width="none"
                     row gap=8
                       for p, i in it.card.previews key=p.key
-                        PhotoTile(photo=p, wide=(it.card.previews.length == 1), still=still, open=sheetPhotos(it.card.previews, i))
+                        PhotoTile(photo=p, wide=(it.card.previews.length == 1), still=still, open=sheetPhotos(it.card.previews, i), retry=retryPhoto(p.key))
                 for d in it.card.drafts key=d.to
                   DraftBox(draft=d)
               if it.card.options.length > 3 and it.card.pending and it.card.chosen == "" and it.card.drafts.length == 0
@@ -1351,11 +1405,16 @@ component Coconut
           button press=deleteChat(aimedChat, aimedName) destructive=true popovertarget="chat-row-menu" popovertargetaction="hide" testId="row-delete"
             image "symbol:delete"
             text "Delete"
-      // The "..." of an agent's own conversation.
+      // The "..." of an agent's conversation or a further chat of one.
       column id="agent-menu" popover="auto" role="menu"
-        button press=deleteChat(chat.id, chat.title) destructive=true popovertarget="agent-menu" popovertargetaction="hide" testId="agent-delete"
-          image "symbol:delete"
-          text "Delete agent"
+        if chat.canRename
+          button press=openRename popovertarget="agent-menu" popovertargetaction="hide" testId="agent-rename"
+            image "symbol:pencil"
+            text "Rename"
+        if chat.canDelete
+          button press=deleteChat(chat.id, chat.title) destructive=true popovertarget="agent-menu" popovertargetaction="hide" testId="agent-delete"
+            image "symbol:delete"
+            text "Delete agent"
       // The pencil's menu: the person's agents, the main agent first, then the people of the team.
       column id="new-menu" popover="auto" role="menu" aria-label="New conversation with"
         for a in home.agents key=a.id
@@ -1471,6 +1530,16 @@ component Coconut
           button href="/do/save-held" disabled=(heldDraft.trim() == "") testId="held-save"
             text "Save"
         textarea value=heldDraft input=typeHeld autofocus=true rows=4 field-sizing="content" min-height=120 aria-label="Message" border="none" background-color="transparent" width="100%" box-sizing="border-box" padding="8px 16px" testId="held-field"
+      // Rename of the open chat: its name in one field, all of it selected, with Cancel and Save.
+      dialog id="rename-sheet" navigationDetent="medium" width="100%" box-sizing="border-box" testId="rename-sheet"
+        header
+          button commandfor="rename-sheet" command="close" testId="rename-cancel"
+            text "Cancel"
+          text "Rename" role="heading" aria-level=2
+          button href="/do/save-name" disabled=(renameDraft.trim() == "") testId="rename-save"
+            text "Save"
+        column padding="8px 16px"
+          input id="rename-field" value=renameDraft input=typeName submit=saveName maxlength=160 enterkeyhint="done" autocapitalize="words" autocorrect="off" spellcheck=false aria-label="Name" font="-exact-body" border="none" background-color="-exact-tertiary-fill" border-radius=10 padding="12px 14px" width="100%" box-sizing="border-box" testId="rename-field"
       input type="file" id="attach-file" multiple=true display="none" change=pickedFiles testId="attach-file"
       input type="file" id="attach-photo" accept="image/*" multiple=true display="none" change=pickedPhotos testId="attach-photo"
       column flex=1 min-height=0 position="relative"
@@ -1733,8 +1802,8 @@ component Coconut
                     row align-items="center" gap=8 flex=1 min-width=0
                       Face(letter=chat.letter, face=chat.face, size=30, circle=chat.circle)
                       text chat.title role="heading" aria-level=2 line-clamp=1 testId="chat-title"
-                    if chat.canDelete
-                      button popovertarget="agent-menu" aria-label="Agent actions" testId="agent-actions"
+                    if chat.canDelete or chat.canRename
+                      button popovertarget="agent-menu" aria-label=(chat.canDelete ? "Agent actions" : "Chat actions") testId="agent-actions"
                         image "symbol:ellipsis"
                   list id="transcript" appearance="none" virtualized=true scroll-start="end" scrollFollowEnd=true keyboardDismissMode="interactive" flex=1 min-height=0 testId="transcript"
                     for m in chat.messages key=m.id
@@ -1761,12 +1830,18 @@ component Coconut
                               SenderLine(sender=m.sender, mine=m.mine)
                             if m.photos.length == 1
                               for p in m.photos key=p.key
-                                PhotoTile(photo=p, wide=true, still=still, open=openPhotos(m.photos, 0))
+                                PhotoTile(photo=p, wide=true, still=still, open=openPhotos(m.photos, 0), retry=retryPhoto(p.key))
                             else
                               scroll width="100%" overflow-x="auto" overflow-y="hidden" scrollbar-width="none" testId=`photos-${m.id}`
                                 row gap=8
                                   for p, i in m.photos key=p.key
-                                    PhotoTile(photo=p, wide=false, still=still, open=openPhotos(m.photos, i))
+                                    PhotoTile(photo=p, wide=false, still=still, open=openPhotos(m.photos, i), retry=retryPhoto(p.key))
+                        else if m.kind == "file"
+                          // A file of a Team chat on its side of the chat, under the name of who sent it.
+                          column gap=2 width="87%" align-self=(m.mine ? "flex-end" : "flex-start") testId=`entry-${m.id}`
+                            if m.sender != ""
+                              SenderLine(sender=m.sender, mine=m.mine)
+                            FileChip(m=m, busy=(pending(fileCopy) and openingFile == m.detail), open=openFileOf(m.detail))
                         else if m.kind == "activity"
                           text m.body font="-exact-footnote" color="-exact-secondary-label" padding="2px 12px" testId=`activity-${m.id}`
                         else if m.kind == "notice"
@@ -1802,12 +1877,12 @@ component Coconut
                               CardView(card=c, dismiss=closeCard(c.ref, c.revision), undo=takeBack(c.ref), inbox=false)
                                 if c.previews.length == 1
                                   for p in c.previews key=p.key
-                                    PhotoTile(photo=p, wide=true, still=still, open=openPhotos(c.previews, 0))
+                                    PhotoTile(photo=p, wide=true, still=still, open=openPhotos(c.previews, 0), retry=retryPhoto(p.key))
                                 else if c.previews.length > 1
                                   scroll width="100%" overflow-x="auto" overflow-y="hidden" scrollbar-width="none" testId=`previews-${c.ref}`
                                     row gap=8
                                       for p, i in c.previews key=p.key
-                                        PhotoTile(photo=p, wide=false, still=still, open=openPhotos(c.previews, i))
+                                        PhotoTile(photo=p, wide=false, still=still, open=openPhotos(c.previews, i), retry=retryPhoto(p.key))
                                 for d in c.drafts key=d.to
                                   DraftBox(draft=d)
                                 if c.pending and c.chosen == ""
@@ -1832,6 +1907,16 @@ component Coconut
                   // words read through the glass behind the placeholder. The fade lies over the end of the transcript, which
                   // keeps 16 points of space there, so the last message still scrolls fully above the field.
                   column flex-shrink=0 margin-top=-16 padding=(viewport.keyboardHeight > 0 ? "22px 28px 16px" : "22px 28px 0px") margin-bottom=(viewport.keyboardHeight > 0 ? 0 : -6) background-image="linear-gradient(light-dark(rgba(255,255,255,0), rgba(0,0,0,0)), light-dark(#ffffff, #000000) 16px)" testId="composer-bar"
+                    // Why the Mac kept the old name of the chat, for 6 seconds. Else the one state of the chat that is not the
+                    // working line: a card of this chat waits for the person. A tap brings the card into view.
+                    if renameLine != ""
+                      row padding="10px 16px" margin-bottom=10 border-radius=14 background-color="light-dark(#1c1c1e, #f2f2f7)" testId="rename-line"
+                        text renameLine font="-exact-subheadline" font-weight=600 color="light-dark(#ffffff, #1c1c1e)" line-clamp=3 flex=1 min-width=0
+                    else if chat.waiting != ""
+                      row justify-content="center" padding-bottom=10
+                        button press=showWaiting appearance="none" display="flex" padding=0 aria-label="Waiting for you. Show the question." testId="waiting-pill"
+                          row align-items="center" padding="8px 16px" min-height=36 box-sizing="border-box" border-radius=18 backgroundMaterial="glass" aria-hidden=true
+                            text "Waiting for you" font="-exact-subheadline" font-weight=600 color="-exact-label"
                     // The names that fit the word before the caret, in a Team chat: one glass capsule each, with the face.
                     row gap=8 padding-bottom=10 flex-wrap="wrap" display=(nameHints.length > 0 ? "flex" : "none") testId="name-hints"
                       for n in nameHints key=n.id
@@ -1861,12 +1946,12 @@ component Coconut
               // A page of the Library (DocumentPage): Back, and the page in a web view, which shows its own title and date and
               // draws no menu or bar of its own. Its scripts run in a sandbox with no network (page_index.py). Under the page
               // the screen takes the ground of the Mac's page.css (#111111 in the dark), so no seam shows above it.
-              if e.name == "page" or ((e.name == "page1" or e.name == "page2") and slotPageId != "")
+              if e.name == "page" or (isPageSlot(e.name) and slotPageId != "")
                 column navigationKey=`${e.id}` position="absolute" inset=0 display="flex" flex-direction="column" background-color="light-dark(#ffffff, #111111)" padding-bottom=tellInset testId="page"
                   // A page pinned as a tab has the bar of every tab: You at the left. The bar has no title, because the
                   // page shows its own.
                   // The "..." at the right opens the actions of the page (its menu above).
-                  if e.name == "page1" or e.name == "page2"
+                  if isPageSlot(e.name)
                     header display="flex" align-items="center" padding="8px 16px"
                       button href="/you" aria-label="You" testId="you"
                         image "symbol:person-fill"
@@ -1908,7 +1993,7 @@ component Coconut
                           text "Undo" font="-exact-subheadline" font-weight=600 color="light-dark(#64d2ff, #0a84ff)"
     
               // A page tab whose page is not in the Library (yet).
-              if (e.name == "page1" or e.name == "page2") and slotPageId == ""
+              if isPageSlot(e.name) and slotPageId == ""
                 column navigationKey=`${e.id}` position="absolute" inset=0 display="flex" flex-direction="column" background-color="-exact-background"
                   header display="flex" align-items="center" padding="8px 16px"
                     button href="/you" aria-label="You" testId="you"
