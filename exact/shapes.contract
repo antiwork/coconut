@@ -159,6 +159,18 @@ shape Message
   // agent, as the Swift app's.
   reactions: string[]
   react: bool
+  // The body of a text message in blocks, for the compact Markdown of a bubble (Para).
+  paras: Para[]
+
+// One block of the Markdown of a bubble: a paragraph, a heading, a quote or a whole code block (`text`), or one list
+// item (`item`) with its level (0 for the first), its bullet or number (`mark`), and the space above it in points.
+shape Para
+  key: string
+  kind: string
+  level: number
+  mark: string
+  text: string
+  space: number
 
 // What the agent of a chat does now. `startedAt` is the start of the turn.
 // `writing` is true in the phase Writing…, when the working line juggles (BotStatusRow).

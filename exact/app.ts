@@ -1599,7 +1599,89 @@ const emptyChat: Chat = {
 };
 const rowDefaults: Message = {
   id: '', kind: 'text', mine: false, author: '', at: 0, title: '', body: '', detail: '', failed: false, startsDay: false, stamped: false, follows: false, newLine: false, sender: '',
-  quote: '', quoteAuthor: '', photos: [], card: [], receipt: '', held: false, reactions: [], react: false,
+  quote: '', quoteAuthor: '', photos: [], card: [], receipt: '', held: false, reactions: [], react: false, paras: [],
+};
+
+// MARK: Markdown in a bubble
+
+// A bubble lays out its Markdown as Messages and Notes do on a phone: a list item's bullet hangs at the edge of its level
+// and its words start 18 points in, each level 18 points further, with no margin before the first level; blocks sit 7
+// points apart and the items of one list 3. The reader of Exact indents a list 40 points a level (the browser's
+// padding of a list), which left a nested list a column under half the width of the screen. Each block is still
+// Markdown, so bold, links and code inside it read as before; a code block, a quote and a table stay whole.
+type Para = Message['paras'][number];
+const LIST_ITEM = /^( *)([-*+]|\d{1,3}[.)])\s+(.*)$/;
+const FENCE = /^\s*(```|~~~)/;
+const BULLETS = ['•', '◦', '–'];
+const parasKept = new Map<string, Para[]>();
+const parasOf = (body: string): Para[] => {
+  const known = parasKept.get(body);
+  if (known) return known;
+  const out: Para[] = [];
+  let lines: string[] = [];
+  let code: string[] | null = null;
+  let levels: number[] = [];
+  let blank = false;
+  const add = (kind: string, level: number, mark: string, text: string): void => {
+    const last = out[out.length - 1];
+    const space = !last ? 0 : kind === 'item' && last.kind === 'item' && !blank ? 3 : 7;
+    out.push({ key: `${out.length}`, kind, level, mark, text, space });
+    blank = false;
+  };
+  const flush = (): void => {
+    if (lines.length > 0) add('text', 0, '', lines.join('\n'));
+    lines = [];
+  };
+  for (const line of body.replace(/\r\n?/g, '\n').split('\n')) {
+    if (code) {
+      code.push(line);
+      if (FENCE.test(line)) {
+        add('text', 0, '', code.join('\n'));
+        code = null;
+      }
+      continue;
+    }
+    if (FENCE.test(line)) {
+      flush();
+      code = [line];
+      continue;
+    }
+    if (line.trim() === '') {
+      flush();
+      blank = out.length > 0;
+      continue;
+    }
+    const item = LIST_ITEM.exec(line);
+    const last = out[out.length - 1];
+    if (item) {
+      flush();
+      const indent = item[1].length;
+      while (levels.length > 0 && levels[levels.length - 1] > indent) levels.pop();
+      if (levels.length === 0 || levels[levels.length - 1] < indent) levels.push(indent);
+      const level = levels.length - 1;
+      const mark = /\d/.test(item[2]) ? `${parseInt(item[2], 10)}.` : BULLETS[Math.min(level, BULLETS.length - 1)];
+      // A word that would start a list or a heading again stays a word.
+      add('item', level, mark, item[3].replace(/^(\d{1,3}[.)]|[-*+#>])(\s)/, '\\$1$2'));
+    } else if (last && last.kind === 'item' && lines.length === 0 && (!blank || /^ {2,}/.test(line))) {
+      // The next line of an item, or a lazy one under it.
+      last.text = `${last.text} ${line.trim()}`;
+      blank = false;
+    } else {
+      if (blank) flush();
+      levels = [];
+      if (/^#{1,6}\s/.test(line)) {
+        flush();
+        add('text', 0, '', line);
+      } else {
+        lines.push(line);
+      }
+    }
+  }
+  if (code) add('text', 0, '', code.join('\n'));
+  flush();
+  if (parasKept.size > 500) parasKept.clear();
+  parasKept.set(body, out);
+  return out;
 };
 
 const reactionsOf = (m: Msg): string[] => {
@@ -2743,6 +2825,7 @@ const sources: Sources = {
           startsDay: day !== lastDay, stamped, follows, newLine: read && !m.mine, sender: m.sender, quote: m.quote, quoteAuthor: m.quoteAuthor, photos, card,
           receipt: '', held: editable.has(m.id), reactions: reactionsOf(m),
           react: agent && m.kind === 'text' && !m.failed && !editable.has(m.id) && !m.id.startsWith('out-'),
+          paras: m.kind === 'text' ? parasOf(m.body) : [],
         });
         // The person's own rows never take the line, and the person's words read the chat: no later row takes it.
         if (!m.mine || m.reads) read = false;

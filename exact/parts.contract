@@ -188,7 +188,14 @@ component Quote
       column flex=1 min-width=0 gap=2
         if author != ""
           text author font="-exact-footnote" font-weight=600
-        text words font="-exact-subheadline" color="-exact-secondary-label" line-clamp=2
+        text words font="-exact-subheadline" color="-exact-secondary-label" line-clamp=2 class=Breaks
+
+// Every text of a bubble and a card breaks a long unbroken string (a commit hash, a URL, an ID) where it must, so it
+// never runs out of its box; Exact keeps CSS's `overflow-wrap: normal` otherwise. No hyphen is drawn at such a break:
+// in a hash or a URL it would read as part of it.
+style Breaks
+  overflow-wrap="anywhere"
+  hyphens="none"
 
 // A message: on the right in the soft black bubble of the person (near white in dark mode), on the left in the gray
 // bubble of an agent (ChatBubbleBackground). A link in the bubble of the person takes the ink of its words. A team's message names who wrote it, a message between agents its sender, and
@@ -197,8 +204,13 @@ component Bubble
   props
     m: Message
     hold: action
+    still: bool
   // The reactions on the bubble, which the screen draws with their taps.
   slot
+  // A tap on a bubble does nothing, as in Messages; the press only gives the bubble its pressed look.
+  state touched = 0
+  action touch
+    touched = touched + 1
   view
     // A long press lifts the message with its reactions and its actions (`hold`, the screen's overlay); under the last
     // one that a task held, Delivered or Read, as Messages.
@@ -207,10 +219,23 @@ component Bubble
         text m.author font="-exact-footnote" color="-exact-secondary-label" padding-left=12
       if m.sender != ""
         SenderLine(sender=m.sender, mine=m.mine)
-      column gap=4 padding="9px 14px" border-radius=20 max-width="75%" box-sizing="border-box" background-color=(m.mine ? ink() : "light-dark(#e9e9eb, #2c2c2e)") color=(m.mine ? onInk() : "-exact-label") accent-color=(m.mine ? onInk() : ink()) contextmenu=hold position="relative" id=`bubble-${m.id}` testId=`message-${m.id}`
+      // At most 280 points of the 370 between the margins, as Messages' longest bubble (exact-look/metrics.md).
+      column gap=4 padding="9px 14px" border-radius=20 max-width="75.7%" box-sizing="border-box" background-color=(m.mine ? ink() : "light-dark(#e9e9eb, #2c2c2e)") color=(m.mine ? onInk() : "-exact-label") accent-color=(m.mine ? onInk() : ink()) contextmenu=hold press=touch position="relative" id=`bubble-${m.id}` testId=`message-${m.id}`
+        // Messages (iOS 26, measured frame by frame: exact-look/metrics.md) grows a held bubble about 5 percent while
+        // the finger holds it; the host eases it there on its press curve. Reduce Motion keeps it still.
+        :active
+          -exact-press-scale = (still ? 1 : 1.048)
         if m.quote != ""
           Quote(author=m.quoteAuthor, words=m.quote)
-        text m.body markup="markdown" overflow-wrap="break-word"
+        // The Markdown in blocks (Para): a list item's bullet hangs 18 points before its words, each level 18 points in.
+        column
+          for b in m.paras key=b.key
+            if b.kind == "item"
+              row margin-top=b.space padding-left=(b.level * 18)
+                text b.mark width=(b.mark.length > 1 ? 24 : 18) flex-shrink=0 aria-hidden=true
+                text b.text markup="markdown" flex=1 min-width=0 class=Breaks
+            else
+              text b.text markup="markdown" margin-top=b.space class=Breaks
         children
       if m.mine and m.kind == "text" and m.detail != ""
         text m.detail font="-exact-caption1" color="-exact-secondary-label" padding-right=4 line-clamp=1 testId=`about-${m.id}`
@@ -240,7 +265,7 @@ component PhotoTile
         else
           CoconutLoader(coconut=9.65, still=still, label="Loading the photo")
       if photo.caption != ""
-        text photo.caption font="-exact-footnote" color="-exact-secondary-label" line-clamp=2 width=w
+        text photo.caption font="-exact-footnote" color="-exact-secondary-label" line-clamp=2 width=w class=Breaks
 
 // Every switch of the app: on, a soft black track in light mode and a mid gray (#8e8e93, 3.3:1 against the white
 // knob) in dark mode, never the near white accent of the app; off, the system's gray track. The knob is white. iOS
@@ -376,8 +401,8 @@ component HandoffRow
     button press=open appearance="none" display="flex" flex-direction="row" align-items="center" gap=12 padding="10px 12px" text-align="start" border-radius=16 border-width=1 border-style="solid" border-color=line() max-width="85%" box-sizing="border-box" aria-label=`${m.title}, ${m.body}` testId=`handoff-${m.id}`
       image "symbol:reply" width=18 height=18 color="-exact-secondary-label" aria-hidden=true
       column flex=1 min-width=0 gap=2
-        text m.title font="-exact-subheadline" font-weight=600 line-clamp=2
-        text m.body font="-exact-footnote" color="-exact-secondary-label" line-clamp=1
+        text m.title font="-exact-subheadline" font-weight=600 line-clamp=2 class=Breaks
+        text m.body font="-exact-footnote" color="-exact-secondary-label" line-clamp=1 class=Breaks
       image "symbol:forward-chevron" width=12 height=12 color="-exact-tertiary-label" aria-hidden=true
 
 // A file an agent made: its name and the first lines of it.
@@ -389,7 +414,7 @@ component ArtifactCard
       row gap=8 align-items="center"
         image "symbol:document" aria-hidden=true
         text m.title font-weight=600 flex=1 min-width=0 line-clamp=1
-      text m.body font="-exact-subheadline" color="-exact-secondary-label"
+      text m.body font="-exact-subheadline" color="-exact-secondary-label" class=Breaks
 
 // A page of the Library that an agent made (DocumentCard): its symbol, its title and the words Library page. A tap
 // opens the page.
@@ -437,7 +462,7 @@ component NoticeCard
   view
     column gap=2 padding=12 border-radius=16 background-color=surface() testId=`notice-${m.id}`
       text m.title font="-exact-footnote" font-weight=600
-      text m.body markup="markdown"
+      text m.body markup="markdown" class=Breaks
       text m.author font="-exact-caption2" color="-exact-secondary-label"
 
 // A card of an agent (DecisionCard): the earlier choice of a follow-up, the title with its sources and the size of a
@@ -460,33 +485,33 @@ component CardView
       if card.earlier != ""
         row gap=6 align-items="center" testId=`earlier-${card.ref}`
           image "symbol:reply" width=14 height=14 color="-exact-secondary-label" aria-hidden=true
-          text card.earlier font="-exact-footnote" color="-exact-secondary-label"
+          text card.earlier font="-exact-footnote" color="-exact-secondary-label" class=Breaks
       row align-items="flex-start" gap=8
         // DecisionIntroduction: the title, its sources and the size of a pull request, then while it waits the context
         // and the risk, all beside the X.
         column flex=1 min-width=0 gap=16
           column gap=8
-            text card.title font="-exact-body" font-weight=600 role="heading" aria-level=3 testId=`card-title-${card.ref}`
+            text card.title font="-exact-body" font-weight=600 role="heading" aria-level=3 class=Breaks testId=`card-title-${card.ref}`
             if card.sources.length > 0
               column gap=4
                 for s in card.sources key=s
-                  text s font="-exact-footnote" color="-exact-secondary-label"
+                  text s font="-exact-footnote" color="-exact-secondary-label" class=Breaks
             if card.diff != ""
               text card.diff font="-exact-footnote" font-variant-numeric="tabular-nums" color="-exact-secondary-label" testId=`card-diff-${card.ref}`
           if card.pending and card.context.length > 0
             column gap=8
               if inbox
                 for p in card.context key=p
-                  text p font="-exact-body" color="light-dark(#48484a, #c7c7cc)"
+                  text p font="-exact-body" color="light-dark(#48484a, #c7c7cc)" class=Breaks
               else
                 for p in card.context key=p
-                  text p font="-exact-subheadline" color="-exact-secondary-label"
+                  text p font="-exact-subheadline" color="-exact-secondary-label" class=Breaks
           if card.pending and card.stale
             text "Assessment needs updating" font="-exact-subheadline" color="-exact-secondary-label"
           else if card.pending and card.reason != ""
             column gap=4 testId=`card-risk-${card.ref}`
-              text card.risk font="-exact-subheadline" font-weight=500
-              text card.reason font="-exact-subheadline" color="-exact-secondary-label"
+              text card.risk font="-exact-subheadline" font-weight=500 class=Breaks
+              text card.reason font="-exact-subheadline" color="-exact-secondary-label" class=Breaks
         if card.dismissible and not inbox
           button press=dismiss appearance="none" aria-label="Dismiss card" width=44 height=44 margin="-10px -10px 0px 0px" display="flex" align-items="center" justify-content="center" flex-shrink=0 testId=`dismiss-${card.ref}`
             image "symbol:close" width=16 height=16 color="-exact-secondary-label"
@@ -494,16 +519,16 @@ component CardView
         UndoRow(label=card.chosenLabel, undo=undo)
       children
       if card.error != ""
-        text card.error font="-exact-footnote" color=attention() testId=`card-error-${card.ref}`
+        text card.error font="-exact-footnote" color=attention() class=Breaks testId=`card-error-${card.ref}`
       if card.refreshing
         text "Updating this card…" font="-exact-subheadline" color="-exact-secondary-label"
       else if card.sending or closed
         row gap=12 align-items="center" padding=12 min-height=44 box-sizing="border-box" border-radius=12 border-width=1 border-style="solid" border-color=line() background-color=page() testId=`receipt-${card.ref}`
-          text card.receipt font="-exact-subheadline" color=(card.dim ? "-exact-secondary-label" : "-exact-label") flex=1 min-width=0
+          text card.receipt font="-exact-subheadline" color=(card.dim ? "-exact-secondary-label" : "-exact-label") flex=1 min-width=0 class=Breaks
           if card.mark != ""
             image card.mark width=16 height=16 color=markTint aria-label=markLabel
         if closed and card.outcome != ""
-          text card.outcome font="-exact-footnote" color=attention()
+          text card.outcome font="-exact-footnote" color=attention() class=Breaks
         if closed and card.revised
           text "A newer card replaced this one." font="-exact-footnote" color="-exact-secondary-label"
 
@@ -517,15 +542,15 @@ component ChoiceButton
   view
     button press=pick disabled=disabled appearance="none" display="flex" flex-direction="column" align-items="stretch" gap=2 padding="12px 14px" min-height=44 width="100%" box-sizing="border-box" text-align="start" border-radius=14 background-color=page() opacity=(disabled ? 0.5 : 1) aria-label=(option.recommended ? `${option.label}, Recommended` : option.label) testId=`option-${option.id}`
       row align-items="baseline" gap=8
-        text option.label font="-exact-body" flex=1 min-width=0
+        text option.label font="-exact-body" flex=1 min-width=0 class=Breaks
         if option.recommended
           text "Recommended" font="-exact-footnote" font-weight=600 flex-shrink=0
       if option.explanation != ""
-        text option.explanation font="-exact-subheadline" color="-exact-secondary-label"
+        text option.explanation font="-exact-subheadline" color="-exact-secondary-label" class=Breaks
       if option.reason != ""
         column gap=4 padding-top=4
-          text option.risk font="-exact-subheadline" font-weight=500
-          text option.reason font="-exact-subheadline" color="-exact-secondary-label"
+          text option.risk font="-exact-subheadline" font-weight=500 class=Breaks
+          text option.reason font="-exact-subheadline" color="-exact-secondary-label" class=Breaks
 
 // One option on the summary card of Inbox: the ChoiceButton row, compact. The label on one line at the headline weight,
 // what it does on one line under it, both cut with an ellipsis; the whole option is in the full card.
@@ -537,11 +562,11 @@ component ChoiceRow
   view
     button press=pick disabled=disabled appearance="none" display="flex" flex-direction="column" align-items="stretch" gap=1 padding="9px 14px" min-height=44 width="100%" box-sizing="border-box" text-align="start" border-radius=14 background-color=page() opacity=(disabled ? 0.5 : 1) aria-label=(option.recommended ? `${option.label}, Recommended` : option.label) testId=`option-${option.id}`
       row align-items="baseline" gap=8
-        text option.label font="-exact-headline" line-clamp=1 flex=1 min-width=0
+        text option.label font="-exact-headline" line-clamp=1 flex=1 min-width=0 class=Breaks
         if option.recommended
           text "Recommended" font="-exact-footnote" font-weight=600 flex-shrink=0
       if option.explanation != ""
-        text option.explanation font="-exact-subheadline" color="-exact-secondary-label" line-clamp=1
+        text option.explanation font="-exact-subheadline" color="-exact-secondary-label" line-clamp=1 class=Breaks
 
 // A picture on the summary card of Inbox: a 56-point square that opens the viewer at it. The last one of the row says
 // how many more the card has ("+2").
@@ -576,7 +601,7 @@ component DraftBox
         if draft.subject != ""
           DraftField(label="Subject", value=draft.subject)
       view height=1 background-color=line() aria-hidden=true
-      text draft.body font="-exact-body" white-space="pre-wrap" overflow-wrap="break-word" testId="draft-body"
+      text draft.body font="-exact-body" white-space="pre-wrap" class=Breaks testId="draft-body"
 
 component DraftField
   props
@@ -614,7 +639,7 @@ component UndoRow
     row gap=12 align-items="center" testId="undo-row"
       row gap=6 align-items="center" flex=1 min-width=0
         image "symbol:select-fill" width=18 height=18 color=ink() aria-hidden=true
-        text label font="-exact-subheadline" font-weight=600 line-clamp=2
+        text label font="-exact-subheadline" font-weight=600 line-clamp=2 class=Breaks
       button press=undo buttonStyle="bordered" testId="undo-answer"
         text "Undo"
 

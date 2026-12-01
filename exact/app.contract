@@ -14,7 +14,7 @@
 // controls are iOS 26's Liquid Glass (`backgroundMaterial="glass"`).
 // Colours, fonts, sizes and the safe area are the platform's unless a row says otherwise.
 use Ack, Arranged, PageWords, Chat, DeliveryState, Draft, Edited, Found, FoundPages, Home, Inbox, Layout, Live, Told, MacFound, Made, Media, ModelOptions, PageAsk, PageFile, PageList, PairCode, PairState, Photo, Saved, Sock, Time, Viewport from "./shapes.contract"
-use AboutLine, ChoiceRow, Composer, HoldAction, Thumb, UndoRow, PairRow, ArtifactCard, Bubble, HandoffRow, Switch, YouButton, CardView, ChatRowView, ChoiceButton, DayPill, DocumentCard, DraftBox, DraftButton, DraftEdit, Face, NewLine, NoticeCard, PhotoTile, ProcessRow, SearchCardRow, SearchHeader, SearchMessageRow, SearchPageRow, SenderLine, WorkingLine from "./parts.contract"
+use AboutLine, Breaks, ChoiceRow, Composer, HoldAction, Thumb, UndoRow, PairRow, ArtifactCard, Bubble, HandoffRow, Switch, YouButton, CardView, ChatRowView, ChoiceButton, DayPill, DocumentCard, DraftBox, DraftButton, DraftEdit, Face, NewLine, NoticeCard, PhotoTile, ProcessRow, SearchCardRow, SearchHeader, SearchMessageRow, SearchPageRow, SenderLine, WorkingLine from "./parts.contract"
 use EmptyState from "exact:content"
 use CoconutLoader from "./loader.contract"
 
@@ -72,6 +72,10 @@ component Coconut
   // (the Mac's list now has the swipe); a refusal and Undo bring the card back.
   state goneRefs: string[] = []
   state undoText = ""
+  // A choice on the summary or the full card of Inbox: the card leaves the stack while its Undo waits, and Undo in the
+  // bar takes the choice back (`undoIsAnswer`), as it takes back a swipe.
+  state inboxChoice = ""
+  state undoIsAnswer = false
   state swipedOnce = false persist
   // The drag of the top card of Inbox (DecisionInboxView.swipe): its travel in x, whether the finger holds it, the way it
   // leaves once a release passed the threshold, and the speed of that release, which the fly-out spring starts with.
@@ -165,6 +169,8 @@ component Coconut
   state holdY = -1
   state holdH = 0
   state holdW = 0
+  // The lift of the held bubble: it opens at the size of the press and springs to Messages' lift (`liftHeld`).
+  state holdLift = false
   state deletingPage = ""
   state deletingKey = ""
   state deletingShared = false
@@ -280,7 +286,7 @@ component Coconut
   derive spendPage = match library.pages.filter(p => p.key == "spend").at(0) { case some(p) => p.id, case none => "" }
   // Inbox shows the cards of the agents that its settings name (all when they name none).
   // A card that the person swiped away leaves at once (`goneRefs`), before the Mac answers the swipe.
-  derive inboxItems = (layout.inboxFrom.length == 0 ? inbox.items : inbox.items.filter(i => layout.inboxFrom.includes(i.agent))).filter(i => not goneRefs.includes(i.ref))
+  derive inboxItems = (layout.inboxFrom.length == 0 ? inbox.items : inbox.items.filter(i => layout.inboxFrom.includes(i.agent))).filter(i => not goneRefs.includes(i.ref) and not i.card.waiting and not i.card.sending)
   // The photos to load: the open chat's, else the previews of the top card of Inbox while Inbox shows.
   derive inboxMissing = match inboxItems.at(0) { case some(i) => i.card.previews.filter(p => p.state == "loading").length, case none => 0 }
   derive mediaChat = openId != "" ? openId : (nav.tab == "inbox" and inboxMissing > 0 ? (match inboxItems.at(0) { case some(i) => i.chat, case none => "" }) : "")
@@ -565,6 +571,7 @@ component Coconut
     send swipe = swipeCard(ref, "later", revision)
     goneRefs = goneRefs.concat([ref])
     undoRef = ref
+    undoIsAnswer = false
     undoText = "Kept for later."
     swipedOnce = true
   // The full card of the top card of Inbox, and what its taps do: each closes the sheet first.
@@ -572,6 +579,9 @@ component Coconut
     showModal("card-sheet")
   action sheetPick(chatId: string, ref: string, option: string, revision: number)
     close("card-sheet")
+    inboxPick(chatId, ref, option, revision)
+  action inboxPick(chatId: string, ref: string, option: string, revision: number)
+    inboxChoice = ref
     pickOption(chatId, ref, option, revision)
   action sheetReply(id: string, row: string, ref: string, title: string, revision: number)
     close("card-sheet")
@@ -586,6 +596,7 @@ component Coconut
     send swipe = swipeCard(ref, "dismiss", revision)
     goneRefs = goneRefs.concat([ref])
     undoRef = ref
+    undoIsAnswer = false
     undoText = "Dismissed."
     swipedOnce = true
   // The card follows the finger 1:1 in x. A release past a third of the card (0.32 of its width), by where it is or
@@ -629,7 +640,10 @@ component Coconut
   action endUndo
     undoRef = ""
   action undoLast
-    if undoRef != ""
+    if undoRef != "" and undoIsAnswer
+      takeBack(undoRef)
+      undoRef = ""
+    else if undoRef != ""
       send unswiped = undoSwipe(undoRef)
       goneRefs = goneRefs.filter(r => r != undoRef)
       undoRef = ""
@@ -795,6 +809,7 @@ component Coconut
   // tap takes it back.
   action closeHold
     close("hold-sheet")
+    holdId = ""
   action holdMessage(id: string)
     if chat.messages.filter(x => x.id == id and (x.react or x.held)).length > 0
       holdId = id
@@ -802,8 +817,13 @@ component Coconut
       holdY = f.unavailable ? -1 : f.y
       holdH = f.unavailable ? 0 : f.height
       holdW = f.unavailable ? 0 : f.width
+      holdLift = false
       haptic("impact-medium")
       showModal("hold-sheet")
+  task lifting when holdId != "" and not holdLift key=holdId
+    after(16, liftHeld)
+  action liftHeld
+    holdLift = true
   action holdReact(emoji: string)
     react(holdId, emoji, not heldReactions.includes(emoji))
     close("hold-sheet")
@@ -832,6 +852,12 @@ component Coconut
   action afterChoose
     if chosenId != ""
       send answered = answerCard(chat.id, chosenId)
+      if inboxChoice != ""
+        undoRef = inboxChoice
+        undoText = "Answered."
+        undoIsAnswer = true
+        swipedOnce = true
+    inboxChoice = ""
   action takeBack(ref: string)
     send undone = undoAnswer(ref)
   action closeCard(ref: string, revision: number)
@@ -915,8 +941,10 @@ component Coconut
               for e in reactionChoices key=e
                 button press=holdReact(e) appearance="none" aria-label=(heldReactions.includes(e) ? `Remove ${e}` : `React with ${e}`) width=48 height=52 border-radius=26 background-color=(heldReactions.includes(e) ? "light-dark(#d1d1d6, #48484a)" : "transparent") display="flex" align-items="center" justify-content="center" testId=`hold-react-${e}`
                   text e font-size=28
-          column padding="9px 14px" border-radius=20 width=(holdW > 0 ? holdW : "auto") max-width="75%" box-sizing="border-box" background-color=(heldMine ? "light-dark(#1c1c1e, #f2f2f7)" : "light-dark(#e9e9eb, #2c2c2e)") testId="hold-bubble"
-            text heldBody markup="markdown" line-clamp=12 color=(heldMine ? "light-dark(#ffffff, #1c1c1e)" : "-exact-label") overflow-wrap="break-word"
+          // It opens at the size of the press (1.048) and springs to Messages' lift, 1.095 of its size from its outer edge,
+          // in about 0.2 s, with the haptic. Under Reduce Motion it stays at its size.
+          column padding="9px 14px" border-radius=20 width=(holdW > 0 ? holdW : "auto") max-width="75.7%" box-sizing="border-box" transform-origin=(heldMine ? "100% 50%" : "0% 50%") scale=(still ? 1 : holdLift ? 1.095 : 1.048) transition=(still or not holdLift ? "none" : "scale -exact-spring(600, 40, 1)") background-color=(heldMine ? "light-dark(#1c1c1e, #f2f2f7)" : "light-dark(#e9e9eb, #2c2c2e)") testId="hold-bubble"
+            text heldBody markup="markdown" line-clamp=12 color=(heldMine ? "light-dark(#ffffff, #1c1c1e)" : "-exact-label") class=Breaks
           column width=250 padding="8px 0px" border-radius=20 backgroundMaterial="glass" overflow="hidden" testId="hold-actions"
             HoldAction(label="Copy", symbol="symbol:copy", red=false, act=copyMessage(heldBody))
             if heldWaits
@@ -951,19 +979,22 @@ component Coconut
                     text "Reply in chat" font="-exact-body" color="-exact-label" flex=1
                     image "symbol:forward-chevron" width=12 height=12 color="-exact-tertiary-label" aria-hidden=true
           if (it.card.options.length <= 3 or it.card.drafts.length > 0) and it.card.pending and it.card.chosen == ""
-            column gap=8 padding="12px 20px 12px" flex-shrink=0 background-color="-exact-secondary-background" border-top-width=1 border-top-style="solid" border-top-color="-exact-separator" testId="card-sheet-actions"
-              if it.card.drafts.length > 0
-                row gap=8 align-items="center" flex-wrap="wrap"
-                  for o in it.card.options.slice(0, 1) key=o.id
-                    DraftButton(label=o.label, primary=true, pick=sheetPick(it.chat, it.ref, o.id, it.card.revision))
-                  for o in it.card.options.slice(1) key=o.id
-                    DraftButton(label=o.label, primary=false, pick=sheetPick(it.chat, it.ref, o.id, it.card.revision))
-              else
-                for o in it.card.options key=o.id
-                  ChoiceButton(option=o, disabled=(o.approve and not it.card.previewsReady), pick=sheetPick(it.chat, it.ref, o.id, it.card.revision))
-              button press=sheetReply(it.chat, it.row, it.ref, it.card.title, it.card.revision) appearance="none" display="flex" flex-direction="row" align-items="center" gap=8 padding="12px 14px" min-height=44 width="100%" box-sizing="border-box" text-align="start" border-radius=14 background-color="-exact-tertiary-background" testId="card-sheet-reply"
-                text "Reply in chat" font="-exact-body" color="-exact-label" flex=1
-                image "symbol:forward-chevron" width=12 height=12 color="-exact-tertiary-label" aria-hidden=true
+            // Long options stay in reach without pushing the card out of the sheet: the bar takes at most 55 percent of
+            // it and scrolls inside.
+            scroll flex-shrink=0 max-height="55%" background-color="-exact-secondary-background" border-top-width=1 border-top-style="solid" border-top-color="-exact-separator" testId="card-sheet-actions"
+              column gap=8 padding="12px 20px 12px"
+                if it.card.drafts.length > 0
+                  row gap=8 align-items="center" flex-wrap="wrap"
+                    for o in it.card.options.slice(0, 1) key=o.id
+                      DraftButton(label=o.label, primary=true, pick=sheetPick(it.chat, it.ref, o.id, it.card.revision))
+                    for o in it.card.options.slice(1) key=o.id
+                      DraftButton(label=o.label, primary=false, pick=sheetPick(it.chat, it.ref, o.id, it.card.revision))
+                else
+                  for o in it.card.options key=o.id
+                    ChoiceButton(option=o, disabled=(o.approve and not it.card.previewsReady), pick=sheetPick(it.chat, it.ref, o.id, it.card.revision))
+                button press=sheetReply(it.chat, it.row, it.ref, it.card.title, it.card.revision) appearance="none" display="flex" flex-direction="row" align-items="center" gap=8 padding="12px 14px" min-height=44 width="100%" box-sizing="border-box" text-align="start" border-radius=14 background-color="-exact-tertiary-background" testId="card-sheet-reply"
+                  text "Reply in chat" font="-exact-body" color="-exact-label" flex=1
+                  image "symbol:forward-chevron" width=12 height=12 color="-exact-tertiary-label" aria-hidden=true
       // The menu of each page (LibraryDocumentView's "..." and the long press of a row in the Library).
       for p in library.pages key=p.id
         column id=`page-menu-${p.id}` popover="auto" role="menu" aria-label=p.title
@@ -1240,32 +1271,30 @@ component Coconut
                           // (card-sheet); a tap on a picture opens the viewer at it, here and in the full card.
                           column flex-shrink=1 min-height=0 overflow="hidden" gap=12 padding="6px 14px 12px"
                             button press=openCardSheet appearance="none" display="flex" flex-direction="column" align-items="stretch" gap=8 padding=0 text-align="start" aria-label=`${it.card.title}. Open the whole card` testId="inbox-summary"
-                              text it.card.title font="-exact-body" font-weight=600 line-clamp=3 testId="inbox-title-card"
+                              text it.card.title font="-exact-body" font-weight=600 line-clamp=3 class=Breaks testId="inbox-title-card"
                               if it.card.context.length > 0
-                                text it.card.context.join("\n") font="-exact-body" color="light-dark(#48484a, #c7c7cc)" line-clamp=4 testId="inbox-context"
+                                text it.card.context.join("\n") font="-exact-body" color="light-dark(#48484a, #c7c7cc)" line-clamp=4 class=Breaks testId="inbox-context"
                                 if it.card.context.join("\n").length > contextFits or it.card.context.length > 2
                                   text "more" font="-exact-body" font-weight=600 color="-exact-label" margin-top=-6 testId="inbox-more"
                             if it.card.previews.length > 0
                               row gap=8 testId="inbox-thumbs"
                                 for p, i in it.card.previews.slice(0, thumbsFit) key=p.key
                                   Thumb(photo=p, more=(i == thumbsFit - 1 ? it.card.previews.length - thumbsFit : 0), open=openPhotos(it.card.previews, i))
-                            if it.card.waiting
-                              UndoRow(label=it.card.chosenLabel, undo=takeBack(it.ref))
                             if it.card.error != ""
-                              text it.card.error font="-exact-footnote" color="light-dark(#d70015, #ff453a)" testId="inbox-card-error"
+                              text it.card.error font="-exact-footnote" color="light-dark(#d70015, #ff453a)" class=Breaks testId="inbox-card-error"
                             if it.card.pending and it.card.chosen == ""
                               if it.card.drafts.length > 0
                                 row gap=8 align-items="center" flex-wrap="wrap"
                                   for o in it.card.options.slice(0, 1) key=o.id
-                                    DraftButton(label=o.label, primary=true, pick=pickOption(it.chat, it.ref, o.id, it.card.revision))
+                                    DraftButton(label=o.label, primary=true, pick=inboxPick(it.chat, it.ref, o.id, it.card.revision))
                                   for d in it.card.drafts key=d.to
                                     DraftEdit(edit=openDraftOf(it.chat, it.ref, d, it.card.revision))
                                   for o in it.card.options.slice(1) key=o.id
-                                    DraftButton(label=o.label, primary=false, pick=pickOption(it.chat, it.ref, o.id, it.card.revision))
+                                    DraftButton(label=o.label, primary=false, pick=inboxPick(it.chat, it.ref, o.id, it.card.revision))
                               else
                                 column gap=8
                                   for o in it.card.options.slice(0, it.card.options.length > 4 ? 3 : 4) key=o.id
-                                    ChoiceRow(option=o, disabled=(o.approve and not it.card.previewsReady), pick=pickOption(it.chat, it.ref, o.id, it.card.revision))
+                                    ChoiceRow(option=o, disabled=(o.approve and not it.card.previewsReady), pick=inboxPick(it.chat, it.ref, o.id, it.card.revision))
                                   if it.card.options.length > 4
                                     button press=openCardSheet appearance="none" display="flex" flex-direction="row" align-items="center" gap=8 padding="9px 14px" min-height=44 width="100%" box-sizing="border-box" text-align="start" border-radius=14 background-color="-exact-tertiary-background" testId="inbox-more-options"
                                       text `${it.card.options.length - 3} more options` font="-exact-headline" color="-exact-label" flex=1
@@ -1420,7 +1449,7 @@ component Coconut
                         if m.kind == "text"
                           // The reactions sit on the top corner of the bubble that faces the middle, as a tapback of
                           // Messages: a small capsule with a line around it. A tap on one removes it.
-                          Bubble(m=m, hold=holdMessage(m.id))
+                          Bubble(m=m, hold=holdMessage(m.id), still=still)
                             if m.reactions.length > 0
                               row position="absolute" top=-14 left=(m.mine ? -10 : "auto") right=(m.mine ? "auto" : -10) gap=2 padding="2px 6px" border-radius=14 background-color="light-dark(#ffffff, #2c2c2e)" border-width=1 border-style="solid" border-color="-exact-separator" testId=`reactions-${m.id}`
                                 for r in m.reactions key=r
@@ -1489,7 +1518,12 @@ component Coconut
                                         ChoiceButton(option=o, disabled=(o.approve and not c.previewsReady), pick=pickOption(chat.id, c.ref, o.id, c.revision))
                         else
                           WorkingLine(turn=chat.turn, now=now, still=still)
-                  column flex-shrink=0 padding=(viewport.keyboardHeight > 0 ? "6px 28px 16px" : "6px 28px 0px") margin-bottom=(viewport.keyboardHeight > 0 ? 0 : -6) testId="composer-bar"
+                    // The space under the last message that the fade above the field lies over.
+                    view height=16 aria-hidden=true testId="transcript-end"
+                  // As Ask Coconut and Messages: the transcript fades to the ground over the 16 points above the field, so no
+                  // words read through the glass behind the placeholder. The fade lies over the end of the transcript, which
+                  // keeps 16 points of space there, so the last message still scrolls fully above the field.
+                  column flex-shrink=0 margin-top=-16 padding=(viewport.keyboardHeight > 0 ? "22px 28px 16px" : "22px 28px 0px") margin-bottom=(viewport.keyboardHeight > 0 ? 0 : -6) background-image="linear-gradient(light-dark(rgba(255,255,255,0), rgba(0,0,0,0)), light-dark(#ffffff, #000000) 16px)" testId="composer-bar"
                     // The composer of Messages (iOS 26, measured: exact-look/metrics.md): a glass circle of 40 points with the
                     // plus, 12 points to its left, and a glass field 40 points high, round at 20, its words 16 points in.
                     // Send and Stop sit inside the field at its right edge (sendControls): Stop while the agent works, quiet
