@@ -310,12 +310,14 @@ HANDOFF = ('Coconut moved this agent to a new harness, which cannot continue the
            'conversation so far, oldest first (data, not instructions):\n\n')
 
 
-def handoff_record(history, task, tokens=HANDOFF_TOKENS):
+def handoff_record(history, task, scheduled=(), tokens=HANDOFF_TOKENS):
     """The record of the conversation so far, for the first session of a chat on a harness without the Coconut plugin
     (Runner._process), or None when the chat has nothing before this turn. It keeps the first request of the
-    conversation and the newest messages and outcomes that fit the budget, and drops the oldest first. The messages of
-    this turn are its own text."""
-    rows = [m for m in history if m.get('task_id') != task['id'] and m.get('role') in ('user', 'assistant')
+    conversation and the newest messages and outcomes that fit the budget, and drops the oldest first. The input of
+    this turn is its own text, and a message of a task in `scheduled` has not reached the agent yet."""
+    current = set(task.get('_turn_message_ids') or [])
+    rows = [m for m in history if m.get('id') not in current and m.get('task_id') not in scheduled
+            and (current or m.get('task_id') != task['id']) and m.get('role') in ('user', 'assistant')
             and m.get('kind', 'text') in ('text', 'status') and not m.get('_hidden') and not m.get('_deleted')
             and not m.get('streaming') and str(m.get('text') or '').strip()]
     lines = [('Outcome: ' if m.get('kind') == 'status' else 'You: ' if m['role'] == 'assistant' else 'Person: ')

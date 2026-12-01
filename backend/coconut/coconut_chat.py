@@ -174,9 +174,9 @@ def _access_applies(service) -> str:
     from . import runtimes
     name = runtimes.current(service)
     if runtimes.capable(name, 'approvals'):
-        return 'Every turn of every agent.'
-    return (f'Only the work that stays on Hermes. {runtimes.harness(name).LABEL} runs the chats, and it runs every '
-            'command without asking, whatever the access mode says.')
+        return 'Every turn of each agent whose Hermes profile has no access mode of its own (approval_override).'
+    return (f'Only the work that stays on Hermes, for each agent without an access mode of its own. '
+            f'{runtimes.harness(name).LABEL} runs the chats, and it runs every command without asking.')
 
 
 def _fallback(service):

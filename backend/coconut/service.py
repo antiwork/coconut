@@ -2651,8 +2651,8 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, NativeKanban, Stat
                 logging.getLogger(__name__).exception('Live input delivery failed; input remains queued.')
 
     def _accept_input(self, message_ids) -> None:
-        """A turn took these messages: mid-turn at a safe point (gateway_steering, `steering_consumed`) or as the input
-        of its start. A message that waited (`delivery` pending) becomes accepted, so an app shows Read only for a message
+        """A turn took these messages: mid-turn at a safe point (gateway_steering, `steering_consumed`), or as the input
+        of a turn whose harness showed its first phase (_record_phase) or completed. A message that waited (`delivery` pending) becomes accepted, so an app shows Read only for a message
         that the agent has. The caller holds the transaction."""
         for identity in message_ids:
             row = self.db.execute("SELECT data FROM messages WHERE id=? AND json_extract(data,'$.delivery')='pending'",
@@ -3761,7 +3761,6 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, NativeKanban, Stat
                             messages = messages[boundary + 1:]
                         task.update(_turn_message_ids=[m['id'] for m in messages], _turn_started_at=now(),
                                     _steering=[], _live_messages={}, _turn_preference_source_ids=list(task.get('_preference_source_ids', [])))
-                        self._accept_input(task['_turn_message_ids'])
                     # Text after the card of an earlier turn never shows with a later card.
                     task.pop('_after_card', None)
                     task.pop('_after_card_sealed', None)
@@ -4042,6 +4041,9 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, NativeKanban, Stat
             task = self._get('tasks', task_id)
             if task['status'] != 'working' or (task.get('phase'), task.get('phase_detail') or '') == (phase, detail):
                 return
+            if 'turn_started_at' not in task:
+                # The first sign of the harness in this turn: it has the input of the turn (_accept_input).
+                self._accept_input(task.get('_turn_message_ids') or [])
             task.setdefault('turn_started_at', now())
             task['phase'] = phase
             # The command, file or query of the phase, and its start, for the line under the newest message.
@@ -4193,6 +4195,9 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, NativeKanban, Stat
                 self._record_direct_reply(task)
                 self._put('tasks', task)
             elif kind in ('completed', 'failed'):
+                if kind == 'completed':
+                    # A turn that completed without a phase had its input too.
+                    self._accept_input(task.get('_turn_message_ids') or [])
                 if kind == 'failed':
                     self._withdraw_stream(task_id)
                 candidate = task.pop('_silence_candidate', '')
