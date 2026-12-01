@@ -33,29 +33,32 @@ NATIVE_ERROR_CODES = frozenset({'native_' + reason for reason in _FAILURES} | {
 # A failure of the model provider that the provider ends on its own: a rate limit, a billing limit, an overload, a timeout.
 # Hermes must retry the task later without counting a failure, so its respawn guard does not park the task for good.
 TRANSIENT_ERROR_CODES = frozenset('native_' + reason for reason in (
-    'rate_limit', 'billing', 'billing_unverified', 'overloaded', 'timeout', 'server_error'))
+    'rate_limit', 'usage_limit', 'billing', 'billing_unverified', 'overloaded', 'timeout', 'server_error'))
 # The text that Hermes stores for such a failure. It must not contain a word that the respawn guard reads as an
 # authorization blocker (quota, rate limit, auth, billing, and so on).
 TRANSIENT_NATIVE_ERROR = 'The model provider stopped this turn. Coconut retries it later.'
 
 
-# The words of a harness or a provider for a rate limit or a usage limit of the plan (usage_limit).
-LIMIT_WORDS = re.compile(r'usage limit|rate.limit|hit your limit|limit reached|limit will reset|quota|too many requests'
-                         r'|\b429\b', re.I)
+# The words of a harness or a provider for a usage limit of the plan (usage_limit) and for a rate limit (rate_limit).
+# Only whole phrases: "quota" or "429" alone also appear in an error that is no limit.
+PLAN_WORDS = re.compile(r'usage limit|hit your limit|limit reached|limit will reset', re.I)
+RATE_WORDS = re.compile(r'rate.limit|too many requests', re.I)
 # A reset time in the error: Unix seconds after a bar (Claude Code), seconds, a duration, or a clock time.
 RESET_EPOCH = re.compile(r'\|(\d{10})\b')
 RESET_SECONDS = re.compile(r'(?:resets?_in_seconds|retry[_ -]after|(?:try again|resets?|retry) in)[\s"\':=~]*(?:about )?'
                            r'((?:\d+\s*[a-z]*[\s,]*(?:and\s+)?)+)', re.I)
 UNITS = {'d': 86400, 'h': 3600, 'm': 60, 's': 1}
-RESET_AT = re.compile(r'(?:resets?|reset at|try again at)\s+(?:at\s+)?(\d{1,2})(?::(\d{2}))?\s*([ap]\.?m\.?)?', re.I)
+# A clock time of this Mac's zone. With a zone after it ("15:30 UTC") the error names no reset that this reads.
+RESET_AT = re.compile(r'(?:resets?|reset at|try again at)\s+(?:at\s+)?(\d{1,2})(?::(\d{2}))?\s*([ap]\.?m\.?)?(?![:\d]|\s*[a-z])', re.I)
 
 
 def usage_limit(text, now=None):
     """The failure of a turn whose harness or provider answered with a rate limit or a usage limit: its plain line for
-    the chat and the seconds until the reset (None when the error names no reset). None for another error. The line
-    never repeats the error text."""
+    the chat, the seconds until the reset (None when the error names no reset), and its error code. None for another
+    error. The line never repeats the error text."""
     text = str(text or '')
-    if not LIMIT_WORDS.search(text):
+    reason = 'usage_limit' if PLAN_WORDS.search(text) else 'rate_limit' if RATE_WORDS.search(text) else None
+    if not reason:
         return None
     now = now or datetime.now().astimezone()
     seconds = None
@@ -63,8 +66,8 @@ def usage_limit(text, now=None):
         seconds = int(match[1]) - int(now.timestamp())
     elif match := RESET_SECONDS.search(text):
         # A number without a unit is seconds ("retry-after: 30"); "2 days 3 hours" and "5 minutes" keep their units.
-        seconds = sum(int(number) * UNITS.get(unit[:1].lower(), 1)
-                      for number, unit in re.findall(r'(\d+)\s*([a-z]*)', match[1], re.I))
+        seconds = int(sum(int(number) * (0.001 if unit.lower().startswith(('ms', 'milli')) else UNITS.get(unit[:1].lower(), 1))
+                          for number, unit in re.findall(r'(\d+)\s*([a-z]*)', match[1], re.I)))
     elif match := RESET_AT.search(text):
         hour, minute = int(match[1]) % 12 if match[3] else int(match[1]), int(match[2] or 0)
         if match[3] and match[3][0].lower() == 'p':
@@ -73,7 +76,7 @@ def usage_limit(text, now=None):
             at = now.replace(hour=hour, minute=minute, second=0, microsecond=0)
             seconds = int(((at if at > now else at + timedelta(days=1)) - now).total_seconds())
     if not seconds or seconds <= 0:
-        return _FAILURES['usage_limit'], None
+        return _FAILURES[reason], None, 'native_' + reason
     at = (now + timedelta(seconds=seconds + 30)).replace(second=0, microsecond=0)
     day = '' if at.date() == now.date() else at.strftime(' on %-d %b')
-    return f"{_FAILURES['usage_limit']} It resets{day} at {at:%H:%M}.", seconds
+    return f"{_FAILURES[reason]} It resets{day} at {at:%H:%M}.", seconds, 'native_' + reason
