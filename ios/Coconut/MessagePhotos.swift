@@ -139,6 +139,9 @@ struct PhotoTileRow<Actions: View, Below: View>: View {
                 RemotePhoto(url: photo.url, ready: photo.ready)
                     .frame(width: width, height: height)
                     .clipShape(RoundedRectangle(cornerRadius: BoardStyle.Radius.small))
+                    // A hairline keeps the edge of a light photo on the page, such as a screenshot of the app that a
+                    // hold sent (HoldToAsk), which read as a part of the chat without it.
+                    .overlay(RoundedRectangle(cornerRadius: BoardStyle.Radius.small).strokeBorder(BoardStyle.line))
                     .matchedTransitionSource(id: index, in: zoom)
                     .scaleEffect(pressing == index ? 0.96 : 1)
                     .animation(.spring(duration: 0.25), value: pressing)
