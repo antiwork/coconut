@@ -17,7 +17,7 @@ use Ack, Arranged, PageWords, Chat, DeliveryState, Draft, Edited, Found, FoundPa
 use AboutLine, Breaks, ChoiceRow, Composer, HoldAction, Thumb, UndoRow, PairRow, ArtifactCard, Bubble, HandoffRow, Switch, CardView, ChatRowView, ChoiceButton, DayPill, DocumentCard, DraftBox, DraftButton, DraftEdit, Face, NewLine, NoticeCard, PhotoTile, ProcessRow, SearchCardRow, SearchHeader, SearchMessageRow, SearchPageRow, SenderLine, WorkingLine from "./parts.contract"
 use EmptyState from "exact:content"
 use CoconutLoader from "./loader.contract"
-use pushSubscription, PushSubscription from "@exact/push"
+use subscribePush, pushSubscription, pushPermissionState, PushSubscription, PushPermissionStatus from "@exact/push"
 use attestationStatus, AttestationStatus from "@exact/attestation"
 
 // The tabs. A route under Inbox opens on the stack of whatever tab is shown: `push` puts a route on the selected tab's
@@ -231,6 +231,8 @@ component Coconut
   // to the Mac with a route of the relay, again after a rotation and on each connection.
   resource pushToken = pushSubscription() as shape option<PushSubscription>
   resource attestState = attestationStatus() as shape AttestationStatus
+  resource notifyState = pushPermissionState() as shape PushPermissionStatus
+  mutation subscribed as shape PushSubscription
   resource phonePush = registerPhonePush(pushToken, attestState, sock.status == "open" and sock.key == connectKey) when mode == "live" as shape Ack else empty()
   resource home = loadHome(mode == "live", live.version, mainPick) with time.epochAtZero when mode != "pair" as shape Home else empty()
   // Inbox: the cards that wait, in the order of the stack. Its count is the badge of the tab.
@@ -475,6 +477,10 @@ component Coconut
     if performanceNow() - reconnectedAt >= 10000
       reconnectedAt = performanceNow()
       round = round + 1
+
+  // "Turn on notifications": iOS's own prompt, the one time it can ask; the token then comes as `pushToken`.
+  action turnOnNotifications
+    send subscribed = subscribePush()
 
   // The box answers a long poll within 25 seconds; a poll that found nothing asks again.
   task polling when mode == "pair" and pairing.status == "waiting" and not pending(pairing)
@@ -1490,6 +1496,12 @@ component Coconut
                           text "Undo"
                   if home.banner != ""
                     text home.banner font="-exact-footnote" color="-exact-secondary-label" text-align="center" padding="0px 16px 6px" testId="inbox-banner"
+                  // Notifications, as the Swift app's "Enable notifications": while iOS has not asked yet, one button
+                  // above the cards that the notifications tell of.
+                  if not tellOpen and mode == "live" and notifyState.available and notifyState.state == "prompt"
+                    row justify-content="center" padding="0px 16px 8px"
+                      button press=turnOnNotifications class=PrimaryButton testId="inbox-notifications"
+                        text "Turn on notifications" font-weight=600 color="light-dark(#ffffff, #1c1c1e)"
                   // Before the first swipe one line explains the swipes; after it the card takes the whole height.
                   if not tellOpen and not swipedOnce and layout.inboxAs != "list" and inboxItems.length > 0
                     text "Swipe right to dismiss. Swipe left to keep it for later." font="-exact-footnote" color="-exact-secondary-label" text-align="center" padding="0px 16px 8px" testId="inbox-hint"
