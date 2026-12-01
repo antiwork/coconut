@@ -44,8 +44,9 @@ LIMIT_WORDS = re.compile(r'usage limit|rate.limit|hit your limit|limit reached|l
                          r'|\b429\b', re.I)
 # A reset time in the error: Unix seconds after a bar (Claude Code), seconds, a duration, or a clock time.
 RESET_EPOCH = re.compile(r'\|(\d{10})\b')
-RESET_SECONDS = re.compile(r'(?:resets?_in_seconds|retry[_ -]after)["\s:=]*(\d+)', re.I)
-RESET_IN = re.compile(r'(?:try again|resets?) in (?:about |~)?(?:(\d+) days?)?[ ,]*(?:(\d+) hours?)?[ ,]*(?:(\d+) min)?', re.I)
+RESET_SECONDS = re.compile(r'(?:resets?_in_seconds|retry[_ -]after|(?:try again|resets?|retry) in)[\s"\':=~]*(?:about )?'
+                           r'((?:\d+\s*[a-z]*[\s,]*(?:and\s+)?)+)', re.I)
+UNITS = {'d': 86400, 'h': 3600, 'm': 60, 's': 1}
 RESET_AT = re.compile(r'(?:resets?|reset at|try again at)\s+(?:at\s+)?(\d{1,2})(?::(\d{2}))?\s*([ap]\.?m\.?)?', re.I)
 
 
@@ -61,10 +62,9 @@ def usage_limit(text, now=None):
     if match := RESET_EPOCH.search(text):
         seconds = int(match[1]) - int(now.timestamp())
     elif match := RESET_SECONDS.search(text):
-        seconds = int(match[1])
-    elif (match := RESET_IN.search(text)) and any(match.groups()):
-        days, hours, minutes = (int(value or 0) for value in match.groups())
-        seconds = ((days * 24 + hours) * 60 + minutes) * 60
+        # A number without a unit is seconds ("retry-after: 30"); "2 days 3 hours" and "5 minutes" keep their units.
+        seconds = sum(int(number) * UNITS.get(unit[:1].lower(), 1)
+                      for number, unit in re.findall(r'(\d+)\s*([a-z]*)', match[1], re.I))
     elif match := RESET_AT.search(text):
         hour, minute = int(match[1]) % 12 if match[3] else int(match[1]), int(match[2] or 0)
         if match[3] and match[3][0].lower() == 'p':

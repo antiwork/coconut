@@ -23,7 +23,7 @@ def main(name: str, path: str) -> None:
             for event in runner.events(line, said):
                 if event[0] == 'send':
                     said.add(event[1])
-                print(json.dumps(event, default=str)[:400])
+                print(json.dumps(event, default=str))
 
 
 if __name__ == '__main__':

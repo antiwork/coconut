@@ -496,7 +496,7 @@ class GatewayChat:
         self._run_in_gateway(task, bot, text, emit, silent=reaction or unattended, commentary=not reaction,
                              own=own, command=gateway_command(request),
                              folder=folder if folder and os.path.isdir(folder) else None,
-                             handoff=lambda: handoff_record(history, task))
+                             handoff=lambda: handoff_record(history, task, self._scheduled_task_ids()))
         self._requeue_if_preempted(task['id'], emit)
         return True
 
@@ -857,6 +857,12 @@ class GatewayChat:
         runtime = 'hermes' if Path(home) == Path(profile) else home_runtime(self, home) or 'hermes'
         # A harness with the Coconut plugin keeps the records and the instructions of a session itself.
         plugin = capable(runtime, 'plugin')
+        with self.transaction():
+            # The harness of the running turn, which a later change of the setting does not change (task_harness).
+            current = self._get('tasks', task['id'])
+            if current['status'] == 'working' and current.get('_harness') != runtime:
+                current['_harness'] = runtime
+                self._put('tasks', current)
         if not plugin:
             # The note of an answered card names the files that the session on that harness reads.
             from .native_conversation import harness_instructions
@@ -1820,6 +1826,12 @@ class GatewayChat:
                             self.push.record('message.completed', message, message['bot_id'], task_id)
                     self._refresh_bot(task['bot_id'])
 
+    def _scheduled_task_ids(self) -> set:
+        """The tasks that wait for their scheduled time: their messages are not part of a conversation yet."""
+        with self.lock:
+            return {row[0] for row in self.db.execute(
+                "SELECT id FROM tasks WHERE json_extract(data,'$.status')='scheduled'")}
+
     def settle_turn(self, task: dict) -> None:
         """Settle what the turn of a task left open, at each end of a turn: it finished, stopped, failed or crashed, or
         a start of the service found it dead. Service._put calls this in its transaction for each write of a task that
@@ -1831,7 +1843,8 @@ class GatewayChat:
           starts the next turn."""
         self.end_activity(task['id'])
         row = self.db.execute("SELECT json_extract(data,'$.status') FROM tasks WHERE id=?", (task['id'],)).fetchone()
-        if row is None or row[0] != 'working':
+        if row is None or row[0] != 'working' or task.get('status') == 'cancelled':
+            # A cancellation rejects every pending card of the task itself, with its reason (_cancel_one).
             return
         for decision in self._all('decisions'):
             if (decision['task_id'] == task['id'] and decision.get('_gateway_question')

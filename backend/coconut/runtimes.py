@@ -149,9 +149,12 @@ def state(service) -> dict:
 
 
 def task_harness(service, task: dict) -> str:
-    """The harness that runs the turns of a task: the setting for a chat turn and its mail from other agents, while this
-    Mac has the command of that harness (turn_home), else hermes (the work that stays on Hermes)."""
+    """The harness that runs the turns of a task: the harness of its running turn (gateway_chat._run_in_gateway), else
+    the setting for a chat turn and its mail from other agents, while this Mac has the command of that harness
+    (turn_home), else hermes (the work that stays on Hermes)."""
     from .gateway_bridge import harness_work_turn, plain_chat_turn
+    if task.get('status') == 'working' and task.get('_harness') in RUNTIMES:
+        return task['_harness']
     name = current(service)
     if capable(name, 'plugin') or not (plain_chat_turn(task) or harness_work_turn(task)):
         return 'hermes'

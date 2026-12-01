@@ -27,6 +27,7 @@ model of a turn that its output does not name, and what to remove at the end of 
 from __future__ import annotations
 
 import collections
+import contextlib
 import json
 import logging
 import os
@@ -388,12 +389,19 @@ class Runner:
         notes = collections.deque(maxlen=4)
         # A hand check of an adapter: with COCONUT_RECORD_TURNS (a folder) in the environment of the service, the raw
         # output of each turn goes to a file there, which backend/replay_turn.py replays through `events`.
-        record = os.environ.get('COCONUT_RECORD_TURNS')
-        recording = open(Path(record) / f'{self.name}-{turn_id}.jsonl', 'a') if record else None
+        record, recording = os.environ.get('COCONUT_RECORD_TURNS'), None
+        if record:
+            # Only the person reads it, and a folder that fails costs the recording, never the turn.
+            try:
+                recording = os.fdopen(os.open(Path(record) / f'{self.name}-{turn_id}.jsonl',
+                                              os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600), 'a')
+            except OSError:
+                LOG.warning('%s could not record turn %s in %s.', self.name, turn_id, record)
         try:
             for line in process.stdout:
                 if recording:
-                    recording.write(line)
+                    with contextlib.suppress(OSError):
+                        recording.write(line)
                 for event in self.events(line, said):
                     kind = event[0]
                     if kind == 'note':
@@ -429,7 +437,8 @@ class Runner:
                             timer.start()
         finally:
             if recording:
-                recording.close()
+                with contextlib.suppress(OSError):
+                    recording.close()
             self._close(process)
             try:
                 process.wait(timeout=STOP_SECONDS)
