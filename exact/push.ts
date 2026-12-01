@@ -1,8 +1,7 @@
 // Notifications of the Exact app: the registration of its APNs token with the Mac (PUT /v1/device/push), in the body
-// of the Swift app (PushRegistration, ios/Coconut/PushNotifications.swift). The token comes from @exact/push
-// (`subscribePush()`), which this binary does not link: the grant `device.push` and the package need a new binary, so
-// nothing calls this yet. A `relay` route needs App Attest (@exact/attestation, a grant too); without it the Mac sends
-// with its own APNs key and the topic com.gumroad.coconut.exact (scripts/push.py configure --topic).
+// of the Swift app (PushRegistration, ios/Coconut/PushNotifications.swift), with a route of the relay (relayRoute) when
+// the Mac has the relay. The token comes from @exact/push (`subscribePush()`), App Attest from @exact/attestation;
+// app.ts passes them in (registerPhonePush), so this file imports neither.
 
 export type PushSubscription = { apple?: { deviceToken: string; appId: string } | null };
 // GET /v1/push/config: whether the Mac seals notifications for the relay (backend/coconut/push_relay.py).
@@ -23,3 +22,96 @@ export const registerPush = async (write: Write, subscription: PushSubscription,
 
 // Notifications turned off: the Mac forgets the token.
 export const unregisterPush = (write: Write): Promise<unknown> => write('DELETE', '/v1/device/push', {});
+
+// MARK: The relay route (PushRelayClient.swift)
+
+// What the phone keeps in its secret store (secret.keep coconut-push), for good: the routing key, which picks the
+// relay's Durable Object, the X25519 key the Mac seals to, and the route of the last registration with what it was for.
+type Kept = { keyId: string; privateKey: string; publicKey: string; signature?: string; route?: RelayRoute & { manage_token: string } };
+type Proof = { format: string; token: string; keyId?: string | null };
+export type RelayDeps = {
+  relay: string;
+  appId: string;
+  fetch: (url: string, init: { method: string; headers: Record<string, string>; body: string }) => Promise<{ ok: boolean; status: number; json(): Promise<unknown> }>;
+  // @exact/attestation: one attestation of a key, then assertions; `account` names the key.
+  attest: (options: { clientData: string; account: string }) => Promise<Proof>;
+  resetAttestation: (options: { account: string }) => Promise<unknown>;
+  get: () => string | null | undefined;
+  set: (value: string) => void;
+  keys: () => Promise<{ privateKey: Uint8Array; publicKey: Uint8Array }>;
+  random: (length: number) => Uint8Array;
+};
+
+const b64 = (bytes: Uint8Array): string => {
+  let binary = '';
+  for (const b of bytes) binary += String.fromCharCode(b);
+  return btoa(binary);
+};
+const std = (url: string): string => url.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - (url.length % 4)) % 4);
+const read = (deps: RelayDeps): Kept | null => {
+  try { return JSON.parse(deps.get() ?? '') as Kept; } catch { return null; }
+};
+const fresh = async (deps: RelayDeps): Promise<Kept> => {
+  const keys = await deps.keys();
+  return { keyId: b64(deps.random(32)), privateKey: b64(keys.privateKey), publicKey: b64(keys.publicKey) };
+};
+const post = async (deps: RelayDeps, path: string, body: unknown): Promise<Record<string, unknown>> => {
+  const reply = await deps.fetch(`${deps.relay}/v1/${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const value = (await reply.json().catch(() => ({}))) as Record<string, unknown>;
+  if (!reply.ok) throw Object.assign(new Error(String(value.error ?? `The relay answered ${reply.status}.`)), { status: reply.status });
+  return value;
+};
+
+// The relay's route for this phone: challenge, App Attest over the payload, register. The payload is the Swift app's
+// with `app_id`, so the relay sends with this app's topic; `attest_key_id` names Exact's App Attest key, which is not
+// the routing key. A route the relay gave for the same device, token, environment and Mac is used again.
+export const relayRoute = async (deps: RelayDeps, deviceId: string, token: string, environment: 'development' | 'production',
+  config: PushConfig): Promise<RelayRoute | undefined> => {
+  if (!config.configured || config.relay_url !== deps.relay || !config.sender_public_key) return undefined;
+  let kept = read(deps) ?? (await fresh(deps));
+  deps.set(JSON.stringify(kept));
+  const signature = [deviceId, token.toLowerCase(), environment, kept.keyId, config.sender_public_key].join(':');
+  if (kept.signature === signature && kept.route) return { route_id: kept.route.route_id, send_token: kept.route.send_token, public_key: kept.publicKey };
+  for (let attempt = 0; ; attempt++) {
+    const account = kept.keyId;
+    const { challenge, registered } = await post(deps, 'challenge', { key_id: kept.keyId });
+    // Sorted keys, as JSONSerialization's .sortedKeys; the relay reads the payload from these bytes.
+    const payload = JSON.stringify({ app_id: deps.appId, challenge, device_id: deviceId, encryption_key: kept.publicKey,
+      environment, token: token.toLowerCase() });
+    const proof = await deps.attest({ clientData: payload, account });
+    const asserted = proof.format === 'apple-appattest-assertion';
+    // A key that Exact attested before but the relay does not know (or the reverse) cannot register: Exact forgets the
+    // key, the phone takes a new routing key, and it tries once more.
+    if (asserted !== Boolean(registered) || !proof.token) {
+      if (attempt > 0) throw new Error('App Attest and the relay disagree about this phone.');
+      await deps.resetAttestation({ account });
+      kept = await fresh(deps);
+      deps.set(JSON.stringify(kept));
+      continue;
+    }
+    const body: Record<string, string> = { key_id: kept.keyId, payload: b64(new TextEncoder().encode(payload)) };
+    if (asserted) body.assertion = std(proof.token);
+    else {
+      body.attestation = std(proof.token);
+      if (proof.keyId) body.attest_key_id = proof.keyId;
+    }
+    let route: Record<string, unknown>;
+    try {
+      route = await post(deps, 'register', body);
+    } catch (error) {
+      // The relay refuses the proof (an App Attest key it never saw): the same way out, once.
+      if ((error as Error).message !== 'App verification failed' || attempt > 0) throw error;
+      await deps.resetAttestation({ account });
+      kept = await fresh(deps);
+      deps.set(JSON.stringify(kept));
+      continue;
+    }
+    const hex = (v: unknown): string => (typeof v === 'string' && /^[0-9a-f]{64}$/.test(v) ? v : '');
+    const [route_id, send_token, manage_token] = [hex(route.route_id), hex(route.send_token), hex(route.manage_token)];
+    if (!route_id || !send_token || !manage_token) throw new Error('The relay gave no route.');
+    const signed = [deviceId, token.toLowerCase(), environment, kept.keyId, config.sender_public_key].join(':');
+    kept = { ...kept, signature: signed, route: { route_id, send_token, manage_token, public_key: kept.publicKey } };
+    deps.set(JSON.stringify(kept));
+    return { route_id, send_token, public_key: kept.publicKey };
+  }
+};

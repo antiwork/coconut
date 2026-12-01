@@ -17,6 +17,8 @@ use Ack, Arranged, FileCopy, PageWords, Chat, DeliveryState, Draft, Edited, Foun
 use AboutLine, Breaks, ChoiceRow, Composer, HoldAction, Thumb, UndoRow, PairRow, ArtifactCard, Bubble, HandoffRow, Switch, CardView, ChatRowView, ChoiceButton, DayPill, DocumentCard, DraftBox, DraftButton, DraftEdit, Face, NewLine, NoticeCard, PhotoTile, ProcessRow, FileChip, SearchCardRow, SearchHeader, SearchMessageRow, SearchPageRow, SenderLine, WorkingLine from "./parts.contract"
 use EmptyState from "exact:content"
 use CoconutLoader from "./loader.contract"
+use pushSubscription, PushSubscription from "@exact/push"
+use attestationStatus, AttestationStatus from "@exact/attestation"
 
 // The tabs. A route under Inbox opens on the stack of whatever tab is shown: `push` puts a route on the selected tab's
 // stack, whatever tab declares it.
@@ -234,6 +236,11 @@ component Coconut
   resource sock = socket(ticket) when ticket != "" and ticket == connectKey as shape Sock else empty()
   resource pump = deliver(sock.n) when sock.n > 0 as shape number else empty()
   resource live = sync(connectKey, sock.status == "open" and sock.key == connectKey, refresh) when connectKey != "" as shape Live else empty()
+  // Notifications (push.ts): the APNs token once the person allowed them, App Attest's environment, and the token sent
+  // to the Mac with a route of the relay, again after a rotation and on each connection.
+  resource pushToken = pushSubscription() as shape option<PushSubscription>
+  resource attestState = attestationStatus() as shape AttestationStatus
+  resource phonePush = registerPhonePush(pushToken, attestState, sock.status == "open" and sock.key == connectKey) when mode == "live" as shape Ack else empty()
   resource home = loadHome(mode == "live", live.version, mainPick) with time.epochAtZero when mode != "pair" as shape Home else empty()
   // Inbox: the cards that wait, in the order of the stack. Its count is the badge of the tab.
   resource inbox = loadInbox(mode == "live", live.version, inboxPhotos) with time.epochAtZero when mode != "pair" as shape Inbox else empty()
