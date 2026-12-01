@@ -170,6 +170,15 @@ component Coconut
   // Where the person scrolled the open page (`pageYOf`): a newer file of the same page opens there.
   state pageY = 0
   state pageYOf = ""
+  // The files of the pages that showed, so a page under another page on the stack keeps its own file.
+  state pagesKept: PageFile[] = []
+  // What a link of a page asks (appLink): the line at the bottom of the page, the link that waits for its Undo, the
+  // page that asked, and the chat that a tap on the line opens.
+  state actLine = ""
+  state actUrl = ""
+  state actPage = ""
+  state actChat = ""
+  state actRound = 0
   // "Copied" shows under the pairing command for two seconds after a copy.
   state copiedCode = false
   state copiedRound = 0
@@ -220,6 +229,7 @@ component Coconut
   resource tellResult = tellAnswer(tellTask, tellAgent, live.version) when tellTask != "" and mode != "pair" as shape Told else empty()
   // What the open page asks the app, which app.ts checks: a link opens only after the person sees its host and taps Open.
   mutation pageAsk as shape PageAsk then askPage
+  mutation pageActed as shape Edited queue then afterPageAct
   // The open page as one HTML file of the Mac (GET /v1/documents/<id>/page), or of the demo. It reads again when the
   // Mac says that a page changed, and the old file shows until the new one is ready.
   resource pageFile = openPage(pageId, mode == "live", pageRound, live.pages) when pageId != "" and mode != "pair" as shape PageFile else empty()
@@ -277,6 +287,11 @@ component Coconut
   derive askedUrl = match pageAsk { case some(a) => a.url, case none => "" }
   derive askedType = match pageAsk { case some(a) => a.type, case none => "" }
   derive askedY = match pageAsk { case some(a) => a.y, case none => 0 }
+  derive askedLine = match pageAsk { case some(a) => a.line, case none => "" }
+  derive askedChat = match pageAsk { case some(a) => a.chat, case none => "" }
+  derive askedPage = match pageAsk { case some(a) => a.page, case none => "" }
+  derive actedOk = match pageActed { case some(a) => a.ok, case none => false }
+  derive actedError = match pageActed { case some(a) => a.error, case none => "" }
   derive openId = match stack(nav).filter(e => e.name == "chat").at(-1) { case some(e) => e.params.id, case none => "" }
   // The agent of the new conversation that shows.
   derive newAgentId = match stack(nav).filter(e => e.name == "newChat").at(-1) { case some(e) => e.params.agent, case none => "" }
@@ -544,8 +559,10 @@ component Coconut
   action endPageNote
     pageNote = ""
   action pageAsked(data: string)
-    send pageAsk = readPageAsk(data)
+    send pageAsk = readPageAsk(data, pageId)
   // A link that passed the checks of readPageAsk opens at once in the browser: a button acts, and its label says what.
+  // A link of the app acts at once too, with no question: a page or a chat opens; words for an agent and the answer of
+  // a to-do wait 4 seconds with Undo in one line at the bottom, then go.
   action askPage
     if askedType == "scroll"
       pageY = askedY
@@ -557,8 +574,50 @@ component Coconut
       else
         pageY = 0
         pageYOf = pageId
-    else if askedUrl != ""
+      if pageFile.id == pageId and pageFile.path != ""
+        pagesKept = [pageFile].concat(pagesKept.filter(f => f.id != pageId)).slice(0, 10)
+    else if askedType == "page" and askedPage != ""
+      if askedPage != pageId
+        openPage(askedPage)
+    else if askedType == "chat"
+      openChat(askedChat)
+    else if askedType == "ask" or askedType == "todo"
+      if actUrl != ""
+        send pageActed = actOnPage(actUrl, actPage)
+      actUrl = askedUrl
+      actPage = pageId
+      actLine = askedLine
+      actChat = askedChat
+      actRound = actRound + 1
+    else if askedType == "link" and askedUrl != ""
       openURL(askedUrl)
+    else if askedType == "unknown" or askedType == "page"
+      actUrl = ""
+      actLine = "This page asked for something the app does not know."
+      actChat = ""
+  task pageActing when actUrl != "" key=actRound
+    after(4000, doPageAct)
+  action doPageAct
+    if actUrl != ""
+      send pageActed = actOnPage(actUrl, actPage)
+      actUrl = ""
+  action undoPageAct
+    actUrl = ""
+    actLine = ""
+  action afterPageAct
+    if not actedOk
+      actLine = actedError != "" ? actedError : "Your Mac did not take it."
+      actChat = ""
+  // A tap on the line opens the conversation that it names; the words still go after their Undo.
+  action tapPageAct
+    if actChat != ""
+      openChat(actChat)
+    if actUrl == ""
+      actLine = ""
+  task pageActFading when actLine != "" and actUrl == "" key=actLine
+    after(5000, endPageAct)
+  action endPageAct
+    actLine = ""
   // The search tab's field.
   action search(v: string)
     query = v
@@ -1673,18 +1732,29 @@ component Coconut
                         image "symbol:ellipsis"
                   if pageNote != ""
                     text pageNote font="-exact-footnote" color="-exact-secondary-label" padding="0px 16px 6px" testId="page-note"
-                  if not pageReady
+                  // A page under another page on the stack keeps the file that it showed (pagesKept).
+                  if (not pageReady or not (pageFile.id == (e.name == "page" ? e.params.id : slotPageId))) and (match pagesKept.filter(f => f.id == (e.name == "page" ? e.params.id : slotPageId)).at(0) { case some(f) => f.path, case none => "" }) == ""
                     column flex=1 align-items="center" justify-content="center" testId="page-loading"
                       CoconutLoader(coconut=12, still=still, label="Loading the page")
-                  else if pageFile.old
+                  else if pageFile.id == (e.name == "page" ? e.params.id : slotPageId) and pageFile.old
                     EmptyState(symbol="symbol:document", title="Update Coconut on your Mac to open pages here", message="The Coconut on your Mac is older than this app.")
-                  else if pageFile.error != ""
+                  else if pageFile.id == (e.name == "page" ? e.params.id : slotPageId) and pageFile.error != ""
                     column flex=1 align-items="center" justify-content="center" gap=12 padding=24 testId="page-error"
                       text pageFile.error font="-exact-body" color="-exact-secondary-label" text-align="center"
                       button press=retryPage class=PrimaryButton testId="page-retry"
                         text "Try again" font-weight=600 color="light-dark(#ffffff, #1c1c1e)"
                   else
-                    iframe pageFile.path id="page-frame" sandbox="allow-scripts" message=pageAsked title=pageFile.title flex=1 min-height=0 width="100%" border="none" testId="page-frame"
+                    iframe (pageFile.id == (e.name == "page" ? e.params.id : slotPageId) and pageFile.path != "" ? pageFile.path : (match pagesKept.filter(f => f.id == (e.name == "page" ? e.params.id : slotPageId)).at(0) { case some(f) => f.path, case none => "" })) id=(pageFile.id == (e.name == "page" ? e.params.id : slotPageId) ? "page-frame" : `page-frame-${e.id}`) sandbox="allow-scripts" message=pageAsked title=pageFile.title flex=1 min-height=0 width="100%" border="none" testId="page-frame"
+                  // The one line of a link of the app: what it did, Undo while it waits, and a tap opens the chat.
+                  if actLine != "" and (e.name == "page" ? e.params.id : slotPageId) == pageId
+                    row position="absolute" left=16 right=16 bottom="calc(var(--exact-safe-area-inset-bottom) + 12px)" gap=12 align-items="center" padding="10px 16px" border-radius=14 background-color="light-dark(#1c1c1e, #f2f2f7)" testId="page-act"
+                      button press=tapPageAct appearance="none" display="flex" align-items="center" gap=6 flex=1 min-width=0 text-align="start" testId="page-act-line"
+                        text actLine font="-exact-subheadline" font-weight=600 color="light-dark(#ffffff, #1c1c1e)" line-clamp=2 flex=1 min-width=0
+                        if actChat != ""
+                          image "symbol:forward-chevron" width=12 height=12 color="light-dark(#ffffff, #1c1c1e)" aria-hidden=true
+                      if actUrl != ""
+                        button press=undoPageAct appearance="none" testId="page-act-undo"
+                          text "Undo" font="-exact-subheadline" font-weight=600 color="light-dark(#64d2ff, #0a84ff)"
     
               // A page tab whose page is not in the Library (yet).
               if (e.name == "page1" or e.name == "page2") and slotPageId == ""

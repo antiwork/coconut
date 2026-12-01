@@ -444,6 +444,10 @@ shape PageAsk
   host: string
   // Where the person scrolled the page (`scroll`).
   y: number
+  // For a link of the app: the line that the app shows, the chat that it opens, the page that it opens.
+  line: string
+  chat: string
+  page: string
 
 // The messages of a search with those that the Mac finds (GET /v1/search), newest first.
 shape MacFound

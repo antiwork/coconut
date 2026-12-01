@@ -2272,7 +2272,7 @@ let searchSeq = 0;
 // sends none, and then the page has no share items).
 interface LvDocument {
   id: string; key?: string; bot_id: string; title: string; summary?: string | null; version: number; updated_at: string; pinned?: boolean | null;
-  team?: { name?: string } | null; teams?: { room: string; name: string }[] | null;
+  team?: { room?: string; name?: string } | null; teams?: { room: string; name: string }[] | null;
 }
 // The pages of the demo (BotDocument.previews), which page_index.py wrote into assets/demo/pages from Library.swift.
 // Delete and a share change the demo's list for the launch, as the Swift app's demo does.
@@ -2289,6 +2289,11 @@ const PAGE_FILES = 20;
 // Each key of a search and Pages wait for the read of their opening, which they do not start again. The read answers
 // why it failed, or nothing.
 let pageList: LvDocument[] = [];
+// The team agents of the list (`team_bots`): the agent of each team page, by its team bot ID.
+let pageBots: { id: string; name: string; team?: { room: string; name: string } | null }[] = [];
+// The pages that a link opened by their keys, which the Library does not list (a team page of support-* or todos-*).
+const keyedPages = new Map<string, LvDocument>();
+const pageOf = (id: string): LvDocument | undefined => (useLive ? pageList : demoPages).find((d) => d.id === id) ?? keyedPages.get(id);
 let pageListOpens = -1;
 // The teams of this Mac (GET /v1/team/rooms), read with the list, for the share items of a page. A Mac without teams,
 // or without the route, has none.
@@ -2298,7 +2303,9 @@ let pageListRead: Promise<string> = Promise.resolve('');
 const readPageList = async (): Promise<LvDocument[]> => {
   const reply = await (tunnel as Tunnel).request('GET', '/v1/documents', headers('GET', { 'Accept-Encoding': 'gzip' }));
   if (reply.status !== 200) throw new Error(failureOf(reply));
-  pageList = ((await jsonOf(reply)) as { documents?: LvDocument[] }).documents ?? [];
+  const listed = (await jsonOf(reply)) as { documents?: LvDocument[]; team_bots?: typeof pageBots };
+  pageList = listed.documents ?? [];
+  pageBots = listed.team_bots ?? [];
   const rooms = await (tunnel as Tunnel).request('GET', '/v1/team/rooms', headers('GET')).catch(() => null);
   teamRooms = rooms && rooms.status === 200 ? ((await jsonOf(rooms)) as { rooms?: typeof teamRooms }).rooms ?? [] : [];
   return pageList;
@@ -2473,20 +2480,85 @@ let lastArranged: string | null = null;
 const LINK = /^https?:\/\/([a-z0-9.-]+)(:\d{1,5})?(?:[/?#][^\s\u0000-\u001f\u007f]*)?$/i;
 const NAME = /(^|\.)[a-z][a-z0-9-]*\.?$/i;
 const IPV4 = /^((25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)$/;
-const pageAskOf = (data: string): PageAsk => {
-  const none = { type: '', url: '', host: '', y: 0 };
+const pageAskOf = (data: string, pageId = ''): PageAsk => {
+  const none = { type: '', url: '', host: '', y: 0, line: '', chat: '', page: '' };
   try {
     const ask = JSON.parse(data) as { type?: unknown; url?: unknown; y?: unknown };
     // The outer file of the page (page_index.py) says where the person scrolled, and that a new file has its height.
     if (ask.type === 'scroll' && typeof ask.y === 'number' && Number.isFinite(ask.y)) return { ...none, type: 'scroll', y: Math.max(0, Math.round(ask.y)) };
     if (ask.type === 'ready') return { ...none, type: 'ready' };
+    if (ask.type === 'ask') return typeof ask.url === 'string' ? appLink(ask.url, pageId) : none;
     const found = ask.type === 'link' && typeof ask.url === 'string' && ask.url.length <= 2048 ? LINK.exec(ask.url) : null;
     const name = found ? found[1].toLowerCase() : '';
     if (!found || !(NAME.test(name) || IPV4.test(name))) return none;
-    return { type: 'link', url: ask.url as string, host: name + (found[2] ?? ''), y: 0 };
+    return { ...none, type: 'link', url: ask.url as string, host: name + (found[2] ?? '') };
   } catch {
     return none;
   }
+};
+
+// A link of the app on a page (skills/coconut/references/pages.md): `coconut://page/<key>`, `coconut://chat/<agent>`,
+// `coconut://ask[/<agent>]?text=<words>` and `coconut://todo/<id>?answer=<option>`. The agent is a name or an ID. It
+// answers what the app does: open a page or a chat at once, or send after the Undo of the line (`line`, and `chat`,
+// which a tap on the line opens). Any other link is `unknown`, and the app says so.
+const APP_LINK = /^coconut:\/\/(page|chat|ask|todo)(?:\/([^/?#]+))?\/?(?:\?([^#]*))?$/i;
+const NOT_KNOWN = 'This page asked for something the app does not know.';
+// The agent of a name or an ID: an agent of this Mac (`id`, its conversation), or a team agent (`team`, its team bot
+// ID and room). None for a name that no agent has.
+const agentOf = (s: State, named: string): { id: string; name: string; team: string } | null => {
+  const want = named.trim().toLowerCase();
+  const own = s.projects.find((p) => p.id === named || p.name.toLowerCase() === want);
+  if (own) return { id: own.id, name: own.name, team: '' };
+  const bot = pageBots.find((b) => b.id === named || b.name.toLowerCase() === want);
+  return bot ? { id: bot.id, name: bot.name, team: bot.team?.room ?? '' } : null;
+};
+// The agent that wrote a page: for a team page its team agent, else the agent of its conversation.
+const writerOf = (s: State, d: LvDocument): { id: string; name: string; team: string } | null => {
+  if (d.team) {
+    const bot = pageBots.find((b) => b.id === d.bot_id);
+    return bot ? { id: bot.id, name: bot.name, team: d.team.room ?? bot.team?.room ?? '' } : null;
+  }
+  const chat = s.chats.get(d.bot_id);
+  return chat ? { id: chat.id, name: chat.projectName || chat.label, team: '' } : null;
+};
+const appLink = (url: string, pageId: string): PageAsk => {
+  const none = { type: 'unknown', url: '', host: '', y: 0, line: NOT_KNOWN, chat: '', page: '' };
+  const found = url.length <= 4096 ? APP_LINK.exec(url) : null;
+  if (!found) return none;
+  let target = '';
+  let query: URLSearchParams;
+  try {
+    target = decodeURIComponent(found[2] ?? '');
+    query = new URLSearchParams(found[3] ?? '');
+  } catch {
+    return none;
+  }
+  const kind = found[1].toLowerCase();
+  const s = ensure();
+  if (kind === 'page') {
+    if (!/^[a-z0-9][a-z0-9-]{0,63}$/.test(target)) return none;
+    // A key that the Library lists opens that page; another key asks the Mac, which also finds a hidden team page.
+    const listed = (useLive ? pageList : demoPages).find((d) => d.key === target);
+    return { ...none, type: 'page', url, line: '', page: listed ? listed.id : useLive ? target : '' };
+  }
+  if (kind === 'chat') {
+    const agent = agentOf(s, target);
+    // A team agent has no conversation of its own in this app yet: its team's chat opens.
+    const chat = !agent ? '' : agent.team ? teamChatId(agent.team) : agent.id;
+    return chat && s.chats.has(chat) ? { ...none, type: 'chat', url, line: '', chat } : none;
+  }
+  if (kind === 'ask') {
+    const words = (query.get('text') ?? '').trim();
+    const page = pageOf(pageId);
+    const agent = target ? agentOf(s, target) : page ? writerOf(s, page) : null;
+    if (!agent || words === '' || words.length > 4000) return none;
+    return { ...none, type: 'ask', url, line: `Sent to ${agent.name}`, chat: agent.team ? '' : agent.id };
+  }
+  const card = cardIn(s, target);
+  const choice = (query.get('answer') ?? '').trim().toLowerCase();
+  const option = card?.card.status === 'pending' ? card.card.options.find((o) => o.id.toLowerCase() === choice || o.label.toLowerCase() === choice) : undefined;
+  if (!card || !option) return none;
+  return { ...none, type: 'todo', url, line: `Answered: ${option.label}`, chat: card.chat.id };
 };
 
 // A page that did not open, and why. `old` is a Mac whose service has no route for pages.
@@ -2834,7 +2906,47 @@ const sources: Sources = {
   },
 
   // A message of the open page's web view (`message=` of its iframe): what it asks, or nothing.
-  readPageAsk: ([data]): PageAsk => pageAskOf(data),
+  readPageAsk: ([data, pageId]): PageAsk => pageAskOf(data, pageId),
+
+  // What a link of the app on a page asks, once the Undo of its line passed (`appLink`): words for an agent, with the
+  // page as context, or the answer of a card as a tap gives it. An agent of this Mac gets the words in its
+  // conversation through Ask Coconut's path, with the line that names the page. A team agent gets them in its direct
+  // chat with the person, with the page (`about_document_id`) when it wrote that page.
+  actOnPage: async ([url, pageId], store, storage, native): Promise<{ ok: boolean; error: string }> => {
+    const ask = appLink(url, pageId);
+    const s = ensure();
+    const found = APP_LINK.exec(url) as RegExpExecArray;
+    const query = new URLSearchParams(found[3] ?? '');
+    try {
+      if (ask.type === 'ask') {
+        const page = pageOf(pageId);
+        const target = decodeURIComponent(found[2] ?? '');
+        const agent = (target ? agentOf(s, target) : page ? writerOf(s, page) : null) as { id: string; name: string; team: string };
+        const words = (query.get('text') ?? '').trim();
+        if (agent.team) {
+          const about = page && page.bot_id === agent.id ? { about_document_id: page.id } : {};
+          await write('POST', `/v1/team/rooms/${encodeURIComponent(agent.team)}/directs/${encodeURIComponent(agent.id)}/messages`, { text: words, ...about });
+          return { ok: true, error: '' };
+        }
+        const writer = page ? writerOf(s, page) : null;
+        const told = await sources.tellMain([agent.id, words, page ? 'page' : '', page?.title ?? '', page?.key ?? '', writer?.name ?? ''], store, storage, native);
+        return told.id === '' && useLive ? { ok: false, error: `Not sent to ${agent.name}. Open the conversation to try again.` } : { ok: true, error: '' };
+      }
+      if (ask.type === 'todo') {
+        const ref = decodeURIComponent(found[2] ?? '');
+        const card = cardIn(s, ref);
+        const choice = (query.get('answer') ?? '').trim().toLowerCase();
+        const option = card?.card.options.find((o) => o.id.toLowerCase() === choice || o.label.toLowerCase() === choice);
+        const pick = card && option ? await sources.chooseOption([card.chat.id, ref, option.id, card.card.revision], store, storage, native) : { id: '' };
+        if (pick.id === '') return { ok: useLive ? false : true, error: useLive ? 'This to-do no longer takes that answer.' : '' };
+        const sent = await sources.answerCard([card?.chat.id ?? '', pick.id], store, storage, native);
+        return { ok: sent.ok, error: sent.ok ? '' : failures.get(ref) ?? 'The answer did not go. Open the to-do to try again.' };
+      }
+      return { ok: false, error: NOT_KNOWN };
+    } catch (error) {
+      return { ok: false, error: (error as Error).message || 'Your Mac did not take it.' };
+    }
+  },
 
   // A page as one HTML file (DocumentPage): the demo's from the app's assets, the Mac's from GET /v1/documents/<id>/page
   // into the phone's scratch folder, once for each version. A Mac without that route is older than this app.
@@ -2849,7 +2961,12 @@ const sources: Sources = {
     pageGate = { id, open: new Promise<void>((resolve) => setTimeout(resolve, PAGE_EVERY)) };
     let title = '';
     try {
-      const page = (await readPageList()).find((d) => d.id === id);
+      let page = (await readPageList()).find((d) => d.id === id);
+      // A key that a link names and the Library does not list: the Mac finds the page (GET /v1/documents/<key>).
+      if (!page && /^[a-z0-9][a-z0-9-]{0,63}$/.test(id)) {
+        const found = await (tunnel as Tunnel).request('GET', `/v1/documents/${id}`, headers('GET', { 'Accept-Encoding': 'gzip' }));
+        if (found.status === 200) keyedPages.set(id, page = (await jsonOf(found)) as LvDocument);
+      }
       if (!page) return pageFailed(id, '', 'This page is no longer in the Library.');
       title = page.title;
       const path = `${PAGES}/${id}-${page.version}-a2.html`;
