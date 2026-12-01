@@ -219,23 +219,26 @@ component Bubble
         text m.author font="-exact-footnote" color="-exact-secondary-label" padding-left=12
       if m.sender != ""
         SenderLine(sender=m.sender, mine=m.mine)
-      // At most 280 points of the 370 between the margins, as Messages' longest bubble (exact-look/metrics.md).
-      column gap=4 padding="9px 14px" border-radius=20 max-width="75.7%" box-sizing="border-box" background-color=(m.mine ? ink() : "light-dark(#e9e9eb, #2c2c2e)") color=(m.mine ? onInk() : "-exact-label") accent-color=(m.mine ? onInk() : ink()) contextmenu=hold press=touch position="relative" id=`bubble-${m.id}` testId=`message-${m.id}`
+      // As Grok Bot: a bubble is at most 87% of the 370 points between the margins (322 points, 80% of the screen), round
+      // at 18, and a reply is a stack of bubbles 6 points apart (`bubbles`), held and pressed as one.
+      column gap=6 align-items=(m.mine ? "flex-end" : "flex-start") max-width="87%" contextmenu=hold press=touch position="relative" id=`bubble-${m.id}` testId=`message-${m.id}`
         // Messages (iOS 26, measured frame by frame: exact-look/metrics.md) grows a held bubble about 5 percent while
         // the finger holds it; the host eases it there on its press curve. Reduce Motion keeps it still.
         :active
           -exact-press-scale = (still ? 1 : 1.048)
-        if m.quote != ""
-          Quote(author=m.quoteAuthor, words=m.quote)
-        // The Markdown in blocks (Para): a list item's bullet hangs 18 points before its words, each level 18 points in.
-        column
-          for b in m.paras key=b.key
-            if b.kind == "item"
-              row margin-top=b.space padding-left=(b.level * 18)
-                text b.mark width=(b.mark.length > 1 ? 24 : 18) flex-shrink=0 aria-hidden=true
-                text b.text markup="markdown" flex=1 min-width=0 class=Breaks
-            else
-              text b.text markup="markdown" margin-top=b.space class=Breaks
+        for g, i in m.bubbles key=g.key
+          column gap=4 padding="9px 14px" border-radius=18 box-sizing="border-box" background-color=(m.mine ? ink() : "light-dark(#e9e9eb, #2c2c2e)") color=(m.mine ? onInk() : "-exact-label") accent-color=(m.mine ? onInk() : ink()) testId=`message-${m.id}-${g.key}`
+            if i == 0 and m.quote != ""
+              Quote(author=m.quoteAuthor, words=m.quote)
+            // The Markdown in blocks (Para): a list item's bullet hangs 18 points before its words, each level 18 points in.
+            column
+              for b in g.paras key=b.key
+                if b.kind == "item"
+                  row margin-top=b.space padding-left=(b.level * 18)
+                    text b.mark width=(b.mark.length > 1 ? 24 : 18) flex-shrink=0 aria-hidden=true
+                    text b.text markup="markdown" flex=1 min-width=0 class=Breaks
+                else
+                  text b.text markup="markdown" margin-top=b.space class=Breaks
         children
       if m.mine and m.kind == "text" and m.detail != ""
         text m.detail font="-exact-caption1" color="-exact-secondary-label" padding-right=4 line-clamp=1 testId=`about-${m.id}`
@@ -490,7 +493,8 @@ component CardView
   derive markTint = card.sending or card.mark == "symbol:close" ? "-exact-secondary-label" : card.mark == "symbol:alert" ? "-exact-system-red" : ink()
   derive markLabel = card.sending ? "Sending choice" : card.mark == "symbol:close" ? "Dismissed" : card.mark == "symbol:alert" ? "Action failed" : "Choice recorded"
   view
-    column gap=16 padding=(inbox ? 0 : 16) border-radius=24 background-color=(inbox ? "transparent" : surface()) width="100%" box-sizing="border-box" testId=`card-${card.ref}`
+    // In a chat the card is a bubble of the agent's reply (Grok Bot): the bubble's gray, round at 18.
+    column gap=16 padding=(inbox ? 0 : 16) border-radius=(inbox ? 24 : 18) background-color=(inbox ? "transparent" : "light-dark(#e9e9eb, #2c2c2e)") width="100%" box-sizing="border-box" testId=`card-${card.ref}`
       if card.earlier != ""
         row gap=6 align-items="center" testId=`earlier-${card.ref}`
           image "symbol:reply" width=14 height=14 color="-exact-secondary-label" aria-hidden=true
@@ -549,7 +553,7 @@ component ChoiceButton
     disabled: bool
     pick: action
   view
-    button press=pick disabled=disabled appearance="none" display="flex" flex-direction="column" align-items="stretch" gap=2 padding="12px 14px" min-height=44 width="100%" box-sizing="border-box" text-align="start" border-radius=14 background-color=page() opacity=(disabled ? 0.5 : 1) aria-label=(option.recommended ? `${option.label}, Recommended` : option.label) testId=`option-${option.id}`
+    button press=pick disabled=disabled appearance="none" display="flex" flex-direction="column" align-items="stretch" gap=2 padding="12px 14px" min-height=44 width="100%" box-sizing="border-box" text-align="start" border-radius=14 background-color="light-dark(#ffffff, #3a3a3c)" opacity=(disabled ? 0.5 : 1) aria-label=(option.recommended ? `${option.label}, Recommended` : option.label) testId=`option-${option.id}`
       row align-items="baseline" gap=8
         text option.label font="-exact-body" flex=1 min-width=0 class=Breaks
         if option.recommended

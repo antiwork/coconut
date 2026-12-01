@@ -603,6 +603,10 @@ const demoExtras = (chats: Map<string, ChatState>, rel: (iso: string) => number,
     }),
   }));
   const sidekiq = '00000000-0000-4000-8000-000000000004';
+  // A long reply of Releases, in several bubbles: a line, a list with its lead-in, a code block and a closing question.
+  add('00000000-0000-4000-8000-000000000001', message('demo-long-releases', 'text', false, rel('2026-09-08T11:40:00Z'),
+    'Here is the retry fix.\n\nWhat changed:\n- The job keeps its idempotency key after a timeout.\n- A second try reuses the key, so Stripe pays once.\n\n'
+    + '```ruby\nkey = payout.idempotency_key ||= SecureRandom.uuid\n```\n\nAll 212 payout specs pass.\n\nShall I open the pull request?'));
   add(sidekiq, message('demo-process-queues', 'process', false, rel('2026-09-08T09:00:00Z'), 'Finished in gumroad · 4s', {
     title: 'bin/rails runner Sidekiq::Queue.all', detail: 'cd ~/gumroad && bin/rails runner \'Sidekiq::Queue.all.each { |q| puts "#{q.name} #{q.size}" }\'',
     from: `assistant:${sidekiq}`,
@@ -1703,7 +1707,7 @@ const emptyChat: Chat = {
 };
 const rowDefaults: Message = {
   id: '', kind: 'text', mine: false, author: '', at: 0, title: '', body: '', detail: '', failed: false, startsDay: false, stamped: false, follows: false, newLine: false, sender: '',
-  quote: '', quoteAuthor: '', photos: [], card: [], receipt: '', held: false, reactions: [], react: false, paras: [],
+  quote: '', quoteAuthor: '', photos: [], card: [], receipt: '', held: false, reactions: [], react: false, paras: [], bubbles: [],
 };
 
 // MARK: Markdown in a bubble
@@ -1714,10 +1718,39 @@ const rowDefaults: Message = {
 // padding of a list), which left a nested list a column under half the width of the screen. Each block is still
 // Markdown, so bold, links and code inside it read as before; a code block, a quote and a table stay whole.
 type Para = Message['paras'][number];
+type Group = Message['bubbles'][number];
 const LIST_ITEM = /^( *)([-*+]|\d{1,3}[.)])\s+(.*)$/;
 const FENCE = /^\s*(```|~~~)/;
 const BULLETS = ['•', '◦', '–'];
 const parasKept = new Map<string, Para[]>();
+// The bubbles of an agent's reply (Grok Bot): paragraphs that follow each other stay together; a list takes the line
+// before it when that line ends with ":"; a code block stands alone; the last paragraph of a group, when it is one short
+// sentence, stands alone; more than six bubbles go into the sixth.
+const MOST_BUBBLES = 6;
+const bubblesOf = (paras: Para[]): Group[] => {
+  const groups: { kind: string; paras: Para[] }[] = [];
+  for (const p of paras) {
+    const kind = p.kind === 'item' ? 'list' : FENCE.test(p.text) ? 'code' : 'text';
+    const last = groups[groups.length - 1];
+    const lead = last?.kind === 'text' ? last.paras[last.paras.length - 1] : undefined;
+    if (last && last.kind === kind && kind !== 'code') last.paras.push(p);
+    else if (kind === 'list' && last && lead && lead.text.trim().endsWith(':') && !lead.text.includes('\n')) {
+      last.paras.pop();
+      if (last.paras.length === 0) groups.pop();
+      groups.push({ kind, paras: [lead, p] });
+    } else groups.push({ kind, paras: [p] });
+  }
+  const end = groups[groups.length - 1];
+  const closing = end?.kind === 'text' && end.paras.length > 1 ? end.paras[end.paras.length - 1] : undefined;
+  if (end && closing && closing.text.length <= 120 && !closing.text.includes('\n')) {
+    end.paras.pop();
+    groups.push({ kind: 'text', paras: [closing] });
+  }
+  const kept = groups.slice(0, MOST_BUBBLES - 1);
+  const rest = groups.slice(MOST_BUBBLES - 1).flatMap((g) => g.paras);
+  if (rest.length > 0) kept.push({ kind: 'text', paras: rest });
+  return kept.map((g, i) => ({ key: `${i}`, paras: g.paras.map((p, j) => (j === 0 ? { ...p, space: 0 } : p)) }));
+};
 const parasOf = (body: string): Para[] => {
   const known = parasKept.get(body);
   if (known) return known;
@@ -2933,6 +2966,7 @@ const sources: Sources = {
           receipt: '', held: editable.has(m.id), reactions: reactionsOf(m),
           react: agent && m.kind === 'text' && !m.failed && !editable.has(m.id) && !m.id.startsWith('out-'),
           paras: m.kind === 'text' ? parasOf(m.body) : [],
+          bubbles: m.kind !== 'text' ? [] : m.mine ? [{ key: '0', paras: parasOf(m.body) }] : bubblesOf(parasOf(m.body)),
         });
         // The person's own rows never take the line, and the person's words read the chat: no later row takes it.
         if (!m.mine || m.reads) read = false;

@@ -1558,7 +1558,7 @@ component Coconut
                         else if m.kind == "notice"
                           NoticeCard(m=m)
                         else if m.kind == "artifact" or m.kind == "document" or m.kind == "process"
-                          column gap=2 testId=`entry-${m.id}`
+                          column gap=2 max-width="87%" testId=`entry-${m.id}`
                             if m.sender != ""
                               SenderLine(sender=m.sender, mine=m.mine)
                             if m.kind == "artifact"
@@ -1572,7 +1572,7 @@ component Coconut
                         else if m.kind == "decision"
                           // A card: its previews, its draft, then Send and Discard of a draft or the options of the rest.
                           // The options show while the card waits and no choice is held for it.
-                          column gap=2 testId=`entry-${m.id}`
+                          column gap=2 max-width="87%" testId=`entry-${m.id}`
                             if m.sender != ""
                               SenderLine(sender=m.sender, mine=m.mine)
                             for c in m.card key=c.ref

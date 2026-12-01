@@ -161,6 +161,14 @@ shape Message
   react: bool
   // The body of a text message in blocks, for the compact Markdown of a bubble (Para).
   paras: Para[]
+  // The bubbles of a text message, as Grok Bot shows a reply: one for a group of paragraphs, a list with its lead-in
+  // line, a code block, and a short closing sentence; at most six. The person's words are one bubble.
+  bubbles: Group[]
+
+// One bubble of a message: its blocks of Markdown.
+shape Group
+  key: string
+  paras: Para[]
 
 // One block of the Markdown of a bubble: a paragraph, a heading, a quote or a whole code block (`text`), or one list
 // item (`item`) with its level (0 for the first), its bullet or number (`mark`), and the space above it in points.
