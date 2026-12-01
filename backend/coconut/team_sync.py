@@ -547,7 +547,8 @@ class TeamSync:
         if room_id in self.team_store.touched:
             self.team_store.touched.discard(room_id)
             self._event('document.updated', {'team': room_id})
-        if room_id in self.team_store.changed:
+        changed = room_id in self.team_store.changed
+        if changed:
             self.team_store.changed.discard(room_id)
             self._event(TEAM_EVENT, {'team': room_id})
         chatted = room_id in self.team_store.chatted
@@ -556,7 +557,8 @@ class TeamSync:
             self._event(MESSAGES_EVENT, {'team': room_id})
         asked = self.team_store.asked.pop(room_id, [])
         # A question and its answer are in the Team chat (builds before 2026-12-01) or in a direct chat with an agent.
-        chatted = chatted or any(room == room_id for room, _ in self.team_store.bot_directed)
+        # A change of the members can end a direct question: its agent left.
+        chatted = chatted or changed or any(room == room_id for room, _ in self.team_store.bot_directed)
         if (asked or chatted) and not self.team_store.answers:
             # A question for this Mac's person makes a card, and an answer or a removal closes it (team_asks.py).
             self._team_asks(room_id, asked)

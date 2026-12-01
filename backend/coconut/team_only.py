@@ -483,6 +483,13 @@ class TeamOnlyService(TeamTurns, Documents, Team):
             options = ask.get('options') if isinstance(ask.get('options'), list) else []
             if not 1 <= len(options) <= 8 or not all(isinstance(option, str) for option in options):
                 raise ServiceError(400, 'Give the question 1 to 8 options as texts.')
+            with self.lock:
+                first = self.db.execute('SELECT member FROM team_directs WHERE room=? AND entry=? AND ask IS NOT NULL',
+                                        (room, reply_entry(room, message_id, bot_id, 0))).fetchone()
+                # A repeat of a send that wrote its question answers as the first write, also after a new name.
+                if first:
+                    return {'recorded': True, 'card': True,
+                            'person': self.team_store.last_name(room, first[0]) or 'A member'}
             question_text, ask, member, name, reason = question(
                 self, room, direct, ask.get('title'), readable_text(text), [{'label': option} for option in options],
                 data.get('person'))

@@ -150,7 +150,10 @@ class TeamAsks:
             ask = decision['_team_ask']
             direct = 'bot' in ask
             message = store.direct(room_id, ask['entry']) if direct else store.message(room_id, ask['entry'])
-            answer = self._team_ask_answer(room_id, message, ask['members'], direct) if message else None
+            if direct and store.member(room_id, ask['peer']) is None:
+                # The chat keeps its history after the Mac of the agent left, but nobody can answer there.
+                message = None
+            answer =self._team_ask_answer(room_id, message, ask['members'], direct) if message else None
             if message is None or answer is not None:
                 if direct:
                     outcome = GONE_DIRECT if message is None else ANSWERED_DIRECT
@@ -265,6 +268,8 @@ class TeamAsks:
                     decision = self._get('decisions', decision_id)
                     room = self.team_store.room(ask['room'])
                     question = (self.team_store.direct if direct else self.team_store.message)(ask['room'], ask['entry'])
+                    if direct and self.team_store.member(ask['room'], ask['peer']) is None:
+                        question = None
                     if decision['status'] == 'pending' and (room is None or room['state'] != 'active' or question is None):
                         self._team_ask_close(decision, GONE_DIRECT if direct else GONE)
                 raise
@@ -273,7 +278,9 @@ class TeamAsks:
                 row = self.team_store.entry(ask['room'], posted)
                 row_direct = self.team_store.direct(ask['room'], posted) if row and direct else None
             # A reply that went again in the meantime (an unsend, a leave) keeps the answer of this request.
-            if row and row['kind'] == 'message' or row_direct:
+            # A new direct reply keeps the option of this request: its box is not stored, and a typed text can look
+            # like "Chose: <option>".
+            if row and row['kind'] == 'message' or row_direct and sent:
                 text, label = self._team_ask_reply(decision, row, row_direct)
             option = next((item for item in decision['options'] if item['label'] == label), None)
             with self.transaction():
