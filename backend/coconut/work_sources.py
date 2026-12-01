@@ -561,7 +561,7 @@ class WorkSources:
 
     def record_provider_failure(self, bot_id, error_code, retry_after=None):
         """Save the provider failure of a turn for the bot health. A rate limit also holds automatic work."""
-        if error_code == 'native_rate_limit' or (error_code in PROVIDER_ERRORS and retry_after):
+        if error_code in ('native_rate_limit', 'native_usage_limit') or (error_code in PROVIDER_ERRORS and retry_after):
             seconds = retry_after if type(retry_after) is int and retry_after > 0 else PROVIDER_LIMIT_DEFAULT
             value = dict(error_code=error_code, resets_at=time.time() + min(seconds, PROVIDER_LIMIT_MAX))
         elif error_code in PROVIDER_ERRORS:

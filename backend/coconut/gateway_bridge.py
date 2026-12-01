@@ -39,6 +39,7 @@ import time
 import uuid
 
 from .hermes_notices import readable_text, sign_in_failure
+from .native_failure import usage_limit
 from .silent_responses import is_silence_reply
 
 TAKE_SECONDS = 30
@@ -623,6 +624,10 @@ class TurnEvents:
             elif event.get('outcome') == 'cancelled':
                 # A harness other than Hermes names itself in `detail` (runner.py). The plugin sends none.
                 self.emit('failed', {'summary': event.get('detail') or 'Hermes stopped this turn.'})
+            elif limit := usage_limit(event.get('detail') or ('' if self.worked else self.text)):
+                # A rate limit or a usage limit of the plan, on any harness: one plain line, and the bot holds its
+                # automatic work until the reset (work_sources.record_provider_failure), so no retry follows at once.
+                self.emit('failed', {'summary': limit[0], 'error_code': 'native_usage_limit', 'retry_after': limit[1]})
             else:
                 self.emit('failed', {'summary': event.get('detail') or 'The Hermes gateway could not finish this turn.'})
             return True
