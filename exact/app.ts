@@ -65,6 +65,10 @@ type PageFile = Result<'openPage'>;
 type PageAsk = Result<'readPageAsk'>;
 type Inbox = Result<'loadInbox'>;
 type Layout = Result<'loadArrangement'>;
+type Business = Result<'loadBusiness'>;
+type Todo = Business['todos'][number];
+type Tile = Business['finance'][number];
+type BizRow = Business['waiting'][number];
 type Told = Result<'tellAnswer'>;
 type InboxItem = Inbox['items'][number];
 
@@ -174,6 +178,8 @@ interface Run { startedAt: number; phase: string; detail: string }
 interface Held { id: string; task: string; text: string; files: string[]; state: 'queued' | 'steering' }
 interface ChatState {
   id: string;
+  // The person pinned the chat (Bot.pinned).
+  pinned?: boolean;
   kind: 'agent' | 'team' | 'direct';
   project: string;
   projectName: string;
@@ -716,6 +722,8 @@ const lastLine = (chat: ChatState): string => {
 // A card that waits is no fact of a row: it counts only in Inbox (the owner, 2026-12-01). The other facts show inside
 // the chat. `status` is alert (cannot run or failed: the fact in red), needs_you (a notice), working or idle. A
 // working row times its newest step (`step`), as BotContactRow does.
+// The sections of the list of chats, in order (ChatList.sections).
+const SECTIONS = ['Working', 'Pinned', 'Unread', 'Chats'];
 const rowOf = (s: State, chat: ChatState, zero: number): Row => {
   const blocked = s.stuck.filter((w) => w.chat === chat.id && -w.at <= DAY).sort((a, b) => b.at - a.at);
   const urgent = chat.id === s.teamId
@@ -736,6 +744,8 @@ const rowOf = (s: State, chat: ChatState, zero: number): Row => {
     // A muted chat counts no unread, as in the Swift app (BotChatMute.unread): no badge, and it does not move up.
     active: chat.run !== null, unread: chat.muted === true ? 0 : chat.unread, at: Number.isFinite(at) ? zero + at : zero,
     step: status === 'working' && chat.run ? zero + chat.run.startedAt : 0,
+    section: chat.run !== null ? 'Working' : chat.pinned === true ? 'Pinned' : (chat.muted === true ? 0 : chat.unread) > 0 ? 'Unread' : 'Chats',
+    pinned: chat.pinned === true,
     canDelete: (chat.kind === 'agent' && !chat.coconut) || hasThreads(chat),
   };
 };
@@ -1254,7 +1264,7 @@ const fromSnapshot = (snap: Snapshot): State => {
     chats.set(bot.id, {
       id: bot.id, kind: 'agent', project: project.id, projectName: agent, title: bot.chat_of ? `${agent} · ${label}` : label, label,
       letter, face: toneOf(project.id, mainId), circle: false, messages, run: null, unread, readMark: bot.last_read_message_id ?? '',
-      health: '', archived: bot.archived, muted: bot.notifications === false, queue, coconut: bot.coconut === true,
+      health: '', archived: bot.archived, muted: bot.notifications === false, queue, coconut: bot.coconut === true, pinned: bot.pinned === true,
     });
   }
   for (const d of snap.decisions) {
@@ -2466,6 +2476,119 @@ const sharesOf = (d: LvDocument): FoundPage['shares'] => {
   return items.sort((a, b) => a.name.localeCompare(b.name) || a.room.localeCompare(b.room));
 };
 
+// MARK: Grow, Support and Ship
+
+// The three pages of the business read the Mac's routes that the Swift app reads (BusinessHome, TodoLists): the to-dos
+// (`/v1/todos`), the overview, support and engineering reports (`/v1/business/reports/<key>`) and the CSAT. A snapshot
+// older than an hour is stale, and a figure that the Mac does not have shows a dash.
+const money = (n: unknown): string => {
+  if (typeof n !== 'number' || !Number.isFinite(n)) return '–';
+  const a = Math.abs(n);
+  const sign = n < 0 ? '-' : '';
+  return a >= 1e9 ? `${sign}$${(a / 1e9).toFixed(1)}B` : a >= 1e6 ? `${sign}$${(a / 1e6).toFixed(1)}M` : a >= 1e3 ? `${sign}$${Math.round(a / 1e3)}K` : `${sign}$${Math.round(a)}`;
+};
+const count = (n: unknown): string => (typeof n === 'number' && Number.isFinite(n) ? String(Math.round(n)) : '–');
+const num = (n: unknown): number => (typeof n === 'number' && Number.isFinite(n) ? n : 0);
+const rec = (v: unknown): Record<string, unknown> => (typeof v === 'object' && v !== null ? (v as Record<string, unknown>) : {});
+const list = (v: unknown): Record<string, unknown>[] => (Array.isArray(v) ? v.map(rec) : []);
+
+// The line under a to-do: Urgent (priority/high), Working, and Awaiting <who> for each awaiting-* label.
+const todoOf = (raw: Record<string, unknown>): Todo => {
+  const names = list(raw.labels).map((l) => String(l.name ?? ''));
+  const areas = Array.isArray(raw.areas) ? (raw.areas as unknown[]).map(String) : [];
+  const urgent = names.includes('priority/high') || names.includes('priority');
+  const working = names.includes('working');
+  const awaiting = names.filter((n) => n.startsWith('awaiting-')).map((n) => `Awaiting ${n.slice(9)}`);
+  const area = ['finance', 'support', 'product'].find((a) => areas.includes(a)) ?? 'product';
+  return {
+    number: num(raw.number), title: String(raw.title ?? ''), list: area, urgent, working, mine: raw.mine === true, url: String(raw.url ?? ''),
+    tags: [urgent ? 'Urgent' : '', working ? 'Working' : '', ...awaiting].filter((t) => t !== '').join(' · '),
+  };
+};
+
+// The tiles of Grow: GMV of 30 days with its change, and the last twelve months' revenue, EBITDA and net income.
+const financeTiles = (data: Record<string, unknown>): Tile[] => {
+  const gmv = rec(data.gmv);
+  const m = rec(data.money);
+  const change = typeof gmv.change_pct === 'number' ? `${gmv.change_pct >= 0 ? '+' : ''}${gmv.change_pct.toFixed(1)}% ${String(gmv.change_label ?? '')}`.trim() : '';
+  return [
+    { id: 'gmv', label: 'GMV · 30 days', value: money(gmv.gmv_30d), note: change },
+    { id: 'revenue', label: 'Revenue · LTM', value: money(m.ltm_revenue), note: '' },
+    { id: 'ebitda', label: 'EBITDA · LTM', value: money(m.ltm_ebitda), note: typeof m.ebitda_margin_pct === 'number' ? `${m.ebitda_margin_pct.toFixed(1)}% margin` : '' },
+    { id: 'net', label: 'Net income · LTM', value: money(m.ltm_net_income), note: '' },
+  ];
+};
+
+// The open conversations of the support report, the longest wait first, each with how long it waited from the last
+// message of the customer.
+const waitingOf = (data: Record<string, unknown>, zero: number): BizRow[] => list(rec(data.support).open).map((c) => {
+  const at = Date.parse(String(c.lastUserEmailCreatedAt ?? c.createdAt ?? ''));
+  const from = Number.isFinite(at) ? at : zero;
+  return { id: String(c.slug ?? ''), title: String(c.subject ?? '(no subject)'), detail: String(c.emailFrom ?? ''), at: from, limited: true };
+}).sort((a, b) => a.at - b.at);
+
+// Support's tiles: the volume of the last seven days, open, unassigned and closed, and the CSAT of today.
+const supportTiles = (data: Record<string, unknown>, csat: Record<string, unknown>): Tile[] => {
+  const s = rec(data.support);
+  const counts = rec(s.counts);
+  const volume = list(s.dailyVolume).slice(-7).reduce((n, d) => n + num(d.count), 0);
+  const score = rec(csat.today).score;
+  return [
+    { id: 'volume', label: 'Volume · 7 days', value: count(volume), note: '' },
+    { id: 'open', label: 'Open', value: count(counts.all), note: '' },
+    { id: 'unassigned', label: 'Unassigned', value: count(counts.unassigned), note: '' },
+    { id: 'closed', label: 'Closed', value: count(rec(s.closedCount).total), note: '' },
+    { id: 'csat', label: 'CSAT · today', value: typeof score === 'number' ? `${score.toFixed(1)}` : '–', note: '' },
+  ];
+};
+
+// The open pull requests of the engineering report, the newest change first.
+const pullsOf = (data: Record<string, unknown>): BizRow[] => {
+  const rows: BizRow[] = [];
+  for (const repo of Object.values(rec(rec(data).data))) {
+    for (const pr of list(rec(rec(repo).pullRequests).nodes)) {
+      const at = Date.parse(String(pr.updatedAt ?? ''));
+      rows.push({ id: `pr-${String(pr.number)}`, title: String(pr.title ?? ''), detail: `#${String(pr.number)} · ${String(rec(pr.author).login ?? '')}`, at: Number.isFinite(at) ? at : 0, limited: false });
+    }
+  }
+  return rows.sort((a, b) => b.at - a.at);
+};
+
+// The demo's pages: figures and lines made up for the demo.
+const demoBusiness = (zero: number): Business => ({
+  todos: [
+    { number: 412, title: 'Reconcile the November payout fees', list: 'finance', tags: 'Urgent', urgent: true, working: false, mine: true, url: '' },
+    { number: 409, title: 'Send the Q4 tax summary to the accountant', list: 'finance', tags: 'Awaiting human', urgent: false, working: false, mine: false, url: '' },
+    { number: 418, title: 'Reply to sellers about the refund delay', list: 'support', tags: 'Working', urgent: false, working: true, mine: false, url: '' },
+    { number: 401, title: 'Write the help article for failed payouts', list: 'support', tags: '', urgent: false, working: false, mine: true, url: '' },
+    { number: 395, title: 'Fix the slow library page on Android', list: 'product', tags: 'Urgent', urgent: true, working: false, mine: false, url: '' },
+    { number: 390, title: 'Decide the next Discover experiment', list: 'product', tags: '', urgent: false, working: false, mine: true, url: '' },
+  ],
+  finance: [
+    { id: 'gmv', label: 'GMV · 30 days', value: '$38.2M', note: '+4.1% vs the month before' },
+    { id: 'revenue', label: 'Revenue · LTM', value: '$24.6M', note: '' },
+    { id: 'ebitda', label: 'EBITDA · LTM', value: '$6.3M', note: '25.6% margin' },
+    { id: 'net', label: 'Net income · LTM', value: '$5.1M', note: '' },
+  ],
+  support: [
+    { id: 'volume', label: 'Volume · 7 days', value: '412', note: '' },
+    { id: 'open', label: 'Open', value: '9', note: '' },
+    { id: 'unassigned', label: 'Unassigned', value: '2', note: '' },
+    { id: 'closed', label: 'Closed', value: '388', note: '' },
+    { id: 'csat', label: 'CSAT · today', value: '4.7', note: '' },
+  ],
+  waiting: [
+    { id: 'c1', title: 'Payout still pending after 9 days', detail: 'lee@studio.example', at: zero - 11 * HOUR, limited: true },
+    { id: 'c2', title: 'Refund for a duplicate order', detail: 'sam@example.com', at: zero - 5 * HOUR, limited: false },
+    { id: 'c3', title: 'Cannot upload a 2 GB file', detail: 'ana@example.com', at: zero - HOUR, limited: false },
+  ],
+  prs: [
+    { id: 'pr-1021', title: 'Retry failed payout webhooks', detail: '#1021 · maria', at: zero - 2 * HOUR, limited: false },
+    { id: 'pr-1018', title: 'Discover: cache the category tiles', detail: '#1018 · joe', at: zero - 26 * HOUR, limited: false },
+  ],
+  financeLate: 1, supportLate: 1, error: '', loaded: true,
+});
+
 // MARK: The arrangement
 
 // The person's tabs and their settings (skills/coconut/references/arrangement.md): one file on the Mac,
@@ -2475,7 +2598,7 @@ const sharesOf = (d: LvDocument): FoundPage['shares'] => {
 interface Block { kind: string; page?: string; as?: string; from?: string | string[]; later?: string }
 interface RawTab { name: string; symbol: string; blocks: Block[] }
 interface RawArrangement { version: number; opens: string; tabs: RawTab[] }
-const KINDS = ['inbox', 'chats', 'pages', 'page'];
+const KINDS = ['finance', 'support', 'product', 'chats', 'inbox', 'pages', 'page'];
 const MOST_TABS = 4;
 // A tab's name is one or two short words, at most 10 characters, as Apple's own tab labels: longer names crowd the tab
 // bar. A longer name shows as its first words that fit, never cut inside a word (a first word over 10 ends with "…").
@@ -2495,13 +2618,14 @@ const shortName = (name: string): string => {
   out = kept.join(' ');
   return out !== '' ? out : words.length > 0 ? `${words[0].slice(0, NAME_MOST - 1)}…` : '';
 };
-const NAMES: Record<string, string> = { inbox: 'Inbox', chats: 'Chat', pages: 'Pages' };
-const SYMBOLS: Record<string, string> = { inbox: 'tray', chats: 'bubble.left', pages: 'rectangle.3.group', page: 'doc.text' };
+const NAMES: Record<string, string> = { finance: 'Grow', support: 'Support', product: 'Ship', chats: 'Chat', inbox: 'Inbox', pages: 'Pages' };
+const SYMBOLS: Record<string, string> = { finance: 'dollarsign.circle', support: 'lifepreserver', product: 'hammer', inbox: 'tray', chats: 'bubble.left', pages: 'rectangle.3.group', page: 'doc.text' };
 const defaultArrangement = (): RawArrangement => ({
-  version: 1, opens: 'inbox', tabs: [
-    { name: 'Inbox', symbol: 'tray', blocks: [{ kind: 'inbox', as: 'stack', from: 'all', later: 'end' }] },
+  version: 1, opens: 'finance', tabs: [
+    { name: 'Grow', symbol: 'dollarsign.circle', blocks: [{ kind: 'finance' }] },
+    { name: 'Support', symbol: 'lifepreserver', blocks: [{ kind: 'support' }] },
+    { name: 'Ship', symbol: 'hammer', blocks: [{ kind: 'product' }] },
     { name: 'Chat', symbol: 'bubble.left', blocks: [{ kind: 'chats' }] },
-    { name: 'Pages', symbol: 'rectangle.3.group', blocks: [{ kind: 'pages' }] },
   ],
 });
 const tabId = (t: RawTab): string => (t.blocks[0].kind === 'page' ? `page:${t.blocks[0].page}` : t.blocks[0].kind);
@@ -3030,11 +3154,11 @@ const sources: Sources = {
       team: s.teamId === '' ? '' : s.chats.get(s.teamId)?.label ?? '',
       mac: live ? pairing?.macName ?? 'your Mac' : '',
       connected: live && liveState !== undefined && lastError === '',
-      // The conversations that need the person first, then the newest (the owner, 2026-11-30: Chats).
-      // The Coconut conversation is always the first row; then those that need the person, then the newest.
+      // One level of sections, as the Swift app's Chat tab (#632): Working first, then Pinned, Unread and the rest. In each the
+      // Coconut conversation is the first row; then those that need the person, then the newest.
       // A direct chat shows once it holds talk: a card question or its tap answer makes no row.
       chats: Array.from(s.chats.values()).filter((c) => !c.archived && (c.kind !== 'direct' || c.messages.some((m) => !m.quiet))).map((c) => rowOf(s, c, at))
-        .sort((a, b) => Number(b.id === s.mainId) - Number(a.id === s.mainId)
+        .sort((a, b) => SECTIONS.indexOf(a.section) - SECTIONS.indexOf(b.section) || Number(b.id === s.mainId) - Number(a.id === s.mainId)
           || Number(b.status === 'alert' || b.status === 'needs_you') - Number(a.status === 'alert' || a.status === 'needs_you')
           || b.at - a.at || (a.id < b.id ? -1 : 1)),
       deleted: Array.from(s.chats.values()).filter((c) => c.archived).map((c) => rowOf(s, c, at)).sort((a, b) => b.at - a.at),
@@ -3087,6 +3211,44 @@ const sources: Sources = {
     const shift = live ? 0 : zero - parse(fx.server_time);
     const pages = list.filter((d) => rankOf(d.title, words) !== null).slice(0, 8).map((d) => foundPage(s, d, parse(d.updated_at) + shift));
     return { q: query, pages };
+  },
+
+  // The three pages of the business (Grow, Support, Ship): the to-dos with their lists, the figures and the lines of
+  // the reports. Before the Mac's connection is ready it waits for it as a write does; a route that fails leaves its
+  // figures as dashes and says why. The demo shows made-up figures.
+  loadBusiness: async ([live, _version, zero]): Promise<Business> => {
+    useLive = live;
+    if (!live) return demoBusiness(zero);
+    for (let waited = 0; !connected(); waited += CONNECT_LOOK) {
+      if (waited >= CONNECT_WAIT) return { todos: [], finance: [], support: [], waiting: [], prs: [], financeLate: 0, supportLate: 0, error: lastError || 'Your Mac is not connected.', loaded: true };
+      await new Promise<void>((resolve) => setTimeout(resolve, CONNECT_LOOK));
+    }
+    const get = async (path: string): Promise<Record<string, unknown> | null> => {
+      try {
+        const reply = await (tunnel as Tunnel).request('GET', path, headers('GET'));
+        if (reply.status !== 200) return null;
+        return rec(await jsonOf(reply));
+      } catch {
+        return null;
+      }
+    };
+    const [todos, overview, support, engineering, csat] = await Promise.all([
+      get('/v1/todos'), get('/v1/business/reports/overview'), get('/v1/business/reports/support'),
+      get('/v1/business/reports/engineering'), get('/v1/support/csat'),
+    ]);
+    const o = rec(overview?.data);
+    const missing = [todos ? '' : 'to-dos', overview ? '' : 'finance', support ? '' : 'support'].filter((m) => m !== '');
+    return {
+      todos: list(todos?.items).map(todoOf),
+      finance: financeTiles(o),
+      support: supportTiles(rec(support?.data), csat ?? {}),
+      waiting: waitingOf(rec(support?.data), zero),
+      prs: pullsOf(rec(engineering?.data)),
+      financeLate: num(rec(o.risk).past_sla),
+      supportLate: num(rec(o.support).gumroad_past_sla),
+      error: missing.length > 0 ? `Your Mac did not answer for ${missing.join(', ')}.` : '',
+      loaded: true,
+    };
   },
 
   // Every page of the Library for Pages (LibraryView), in the order of the Library: pinned first, then the newest.

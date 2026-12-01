@@ -25,13 +25,15 @@ TestFlight and Sparkle. The Python service in `backend/` is unchanged.
 | `app.forma` | Black and white, not the Swift app's `Theme.swift`: the colours without a platform role (the soft black of a control, near white in dark mode, and the ink on it; the gray bubble; the red of a failure; the three grays of the faces); the contracts name the roles |
 | `app.json`, `assets/` | Manifest (iOS and web hosts, the update channel and its signing key), the icon of the Swift app, and the two charts of the demo (`assets/demo`) |
 
-The app has four tabs in the system tab bar (`UITabBarController`, iOS 26's glass): Inbox, Chat, Pages and the
-system search tab (`rel="search"`). The owner approved this shape on 2026-11-30 (the sketches Inbox, People, NewMenu,
-NewChat, Tell, Sent, Coconut, You, TabMenu and InboxSet). Sahil chose on 2026-12-01 to keep the four tabs of the Swift
-app instead, so this tab bar changes before the switch (December 2026, below).
+The app has four tabs in the system tab bar (`UITabBarController`, iOS 26's glass): Grow, Support, Ship and Chat,
+the four of the Swift app (`HomeTab`), in the order of the default arrangement. The owner approved the first shape on
+2026-11-30 (the sketches Inbox, People, NewMenu, NewChat, Tell, Sent, Coconut, You, TabMenu and InboxSet). Sahil chose on
+2026-12-01 to keep the four tabs of the Swift app instead (December 2026, below). Inbox and a pinned page stay as
+optional tab kinds of the arrangement; Pages is no longer a tab, and the Library opens from You and from the menu of an
+agent's chat.
 A chat, a page, the photos and the editor of a draft open on
 the stack of the tab they were opened from: `push` puts a route on the selected tab's stack, whatever tab declares
-it, so the routes are declared once, under Inbox. The tab bar hides under a chat, a new conversation, a page and the
+it, so the routes are declared once, under the first tab. The tab bar hides under a chat, a new conversation, a page and the
 photos. The badge of Inbox counts the cards that wait; UIKit draws it red, and no Contract word changes its colour.
 Symbols: `tray` (an icon token of `app.forma`, with `assets/icons/tray.svg` for the web), `bubble.left` (the role
 `reply`), `rectangle.3.group` (`assets/icons/pages.svg`) and the search tab's own magnifying glass. UIKit draws each
@@ -61,14 +63,14 @@ Undo (or the first hint) above the stack keeps its height, so the stack never mo
 above the stack for 10 seconds, sends `restore` with the swipe's id. A line under the stack explains the swipes until
 the person swipes once (`swipedOnce`, kept on the phone). Empty: "Nothing needs you."
 
-Chats: one row for each conversation, never one for each agent, those that need the person first, then the newest. An
+Chat: one row for each conversation, never one for each agent, in one level of sections as the Swift app (#632): Working first (a chat that works), then Pinned (#631), Unread until it is read, and Chats for the rest; a chat shows once, and in each section the Coconut conversation comes first, then those that need the person, then the newest. An
 agent's main conversation has the agent's name as its title; a further conversation has its topic, with the agent's
 name in small type under the last message. A person or a team has their name. The face of an agent is a rounded
 square, of a person or a team a circle. Each agent has one of eight soft colours, stable for its id (`toneOf` in
 `app.ts`); the main agent is soft black and people and teams gray; every conversation of an agent shows its colour.
 The title is semibold only when the conversation needs the person or is unread. The one line under it starts with its
 one fact in bold ("Can't run." and "Blocked or failed." in red, "Needs you.", the kind of a team notice, "Working."),
-from the four rules of `Attention.swift`. The title "Chats" is the small one of the bar, a level-2 heading, as on every
+from the four rules of `Attention.swift`. The title "Chat" is the small one of the bar, a level-2 heading, as on every
 screen of Coconut (the person wants no large title, 2026-11-30), and the pencil is UIKit's bar button beside it. With
 one agent and nobody else it opens a new, empty conversation
 with that agent at once; with more it opens the system menu "New conversation with": the person's agents, the main
@@ -838,13 +840,36 @@ on iOS and Android but not on the Mac, so React Native alone would leave the Mac
 | Dec 21–31 | Phase 6: both apps under their final ids, tried on two phones and a Mac, then the Swift apps stop shipping |
 
 The tabs (Sahil, 2026-12-01, on a card after he asked why the iPhone app had not moved to Exact and AppDrop): the
-Exact app keeps the four tabs of the Swift app, Grow, Support, Ship and Chat, in that order (`HomeTab`), over the
-Inbox, Chats, Pages and Search of 2026-11-30, and it replaces the Swift app only once it has them, ported from the
-Swift app. The card named the tabs Finance, Support, Product and Chats; the same morning Sahil renamed Finance Grow
-("Turn Finance into Grow"), Product Ship and Chats Chat ("Rename Product to Ship and make a rocket", "And chats to
-Chat"), and the labels stay `finance` and `product`. So the cards that wait show on Ship, the search sits under the
-title of Chat, and the pages of the Library open from an agent's page and from You, as in the Swift app. Gianfranco
-has the decision in issue #628.
+Exact app keeps the four tabs of the Swift app, Grow, Support, Ship and Chat, in that order (`HomeTab`), over
+the Inbox, Chats, Pages and Search of 2026-11-30, and it replaces the Swift app only once it has them, ported from the
+Swift app. The card named the tabs Finance, Support, Product and Chats; the same morning Sahil renamed Finance Grow ("Turn Finance
+into Grow"), Product Ship ("Rename Product to Ship and make a rocket") and Chats Chat ("And chats to Chat"), and the
+labels and code names stay `finance`, `product` and `chats`. Ship's rocket is not an SF Symbol and the Exact SDK shows
+none, so the tab keeps the hammer here until a drawing of it can ship as a picture. So the cards that wait show on Ship,
+the search sits under the title of Chat, and
+the pages of the Library open from an agent's page and from You, as in the Swift app. Gianfranco has the decision in
+issue #628.
+
+Done in the first port of the four tabs (issue #628, part of it):
+
+- Grow, Support and Ship are pages of `exact/app.contract`, each with a small title in the bar (#625), the You
+  button, and one inner scroll for the to-dos (the page itself does not scroll). The data comes from the same routes of
+  the Mac as the Swift app: `/v1/todos`, `/v1/business/reports/overview`, `/support`, `/engineering` and
+  `/v1/support/csat`, read by the source `loadBusiness` in `app.ts`. The demo answers with synthetic figures.
+- Grow: GMV 30 days, revenue, EBITDA and net income LTM, the risk reviews past SLA, and the to-dos of the list.
+  Support: volume, open, unassigned, closed and CSAT, the open conversations (longest wait first, red past 8 hours), and
+  the to-dos. Ship: the cards that wait as rows, the to-dos, and the open pull requests.
+- The badges: the to-dos of the list plus the items past SLA on the first three tabs, and the chats with unread
+  messages on Chat. A to-do is an issue of antiwork/gumroad-private; its label (`finance`, `support`, `product`)
+  decides the page, and an issue with none is Ship.
+- The composer opens with Gumclaw on the first three tabs (#627) and with the agent of the chat elsewhere. The demo
+  has no Gumclaw among its people, so it shows "Ask Coconut".
+- Chat has the search field under its title; its results replace the list, and its list has one level of sections: Working, Pinned, Unread and Chats (no section for each project yet). The Library opens from a "Library" row of
+  You and from the menu of an agent's chat. There is no Brainstorm (#626).
+
+Not ported yet (so #628 stays open): a section for each project in Chat, the detail pages of the tiles, the support deck, the decisions of risk reviews,
+the stack of cards on Ship (the rows open the card; the stack stays in the optional Inbox tab), the median
+resolution time of Support, and the tiles that come before the letters of the Search.
 
 From December 14 a new feature of either app is built in `exact/` first, and in Swift only when a release before the
 switch needs it. The Exact Build sign-in of the shared Mac expires on December 17: renew it the week before.

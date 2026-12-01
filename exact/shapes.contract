@@ -42,6 +42,10 @@ shape ChatRow
   unread: number
   at: number
   step: number
+  // The section of the list that shows it, one level as in the Swift app (#632): Working while it works, else Pinned (#631),
+  // else Unread until it is read, else Chats. `pinned` is the choice of the person.
+  section: string
+  pinned: bool
   // The person can delete it (archive it on the Mac): a chat or an agent of this Mac, not the Coconut conversation.
   canDelete: bool
 
@@ -254,9 +258,51 @@ shape Inbox
   items: InboxItem[]
   loaded: bool
 
+// A to-do of the Mac: an issue of the to-do repository (GET /v1/todos), in its list (`finance`, `support`, `product`).
+// `tags` is the line under its title (Urgent, Working, Awaiting x), and `mine` says it is the person's.
+shape Todo
+  number: number
+  title: string
+  list: string
+  tags: string
+  urgent: bool
+  working: bool
+  mine: bool
+  url: string
+
+// One figure of a page of the business (a Finance or a Support tile): what it counts, its value, and a short note.
+shape Tile
+  id: string
+  label: string
+  value: string
+  note: string
+
+// A line of a page of the business: a conversation that waits (Support) or a pull request that is open (Product).
+// `at` is the time that it waited from, in milliseconds, and `limited` says a limit of 8 hours counts for it (a conversation
+// of Support), so the row shows red once it waited longer.
+shape Row
+  id: string
+  title: string
+  detail: string
+  at: number
+  limited: bool
+
+// What the three pages of the business show. `breaches` counts the lines past their limit for each list, which the badge
+// of the tab adds to its to-dos; `error` says why the Mac did not answer; `loaded` is false until it did.
+shape Business
+  todos: Todo[]
+  finance: Tile[]
+  support: Tile[]
+  waiting: Row[]
+  prs: Row[]
+  financeLate: number
+  supportLate: number
+  error: string
+  loaded: bool
+
 // A tab of the person's arrangement (skills/coconut/references/arrangement.md): `id` is its kind, or `page:<key>` for a
 // pinned page; `symbol` an SF Symbol name; `page` the key of a pinned page; `slot` the tab of the routes that shows it
-// (inbox, chats, pages, page1 or page2).
+// (finance, support, product, chats, inbox, pages, page1 or page2).
 shape TabSpec
   id: string
   kind: string
