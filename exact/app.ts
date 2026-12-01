@@ -830,7 +830,9 @@ interface LiveTeam { room: string; name: string; unread: number; messages: LvTea
 // team only (`other` is its team bot ID), or with a person of the team (`other` is the member ID). Its route is
 // /v1/team/rooms/<room>/directs/<other>.
 // `card` is `ask` for the question of a card and `answer` for the option that the person tapped (only with `thread`).
-interface LvDirectMessage { id: string; first: number; this_mac: boolean; text: string; created_at: string; card?: string | null }
+interface LvDirectMessage {
+  id: string; first: number; this_mac: boolean; text: string; created_at: string; card?: string | null; reply?: { this_mac: boolean; text: string } | null;
+}
 // A conversation with a team agent of `GET <chat>/threads`, newest first.
 interface LvThread { id: string; title: string | null; unread: number }
 // One conversation of a direct chat: with a person, or with a team agent. A Mac with conversations names each of them
@@ -958,7 +960,9 @@ const directRow = (d: LiveDirect, m: LvDirectMessage, at: number): Msg => {
     return message(id, 'asked', false, at, rest.join('\n').trim(), { title: title.trim(), author: d.name, quiet: true, entry: m.id });
   }
   if (m.card === 'answer') return message(id, 'chose', true, at, m.text.startsWith(CHOSE) ? m.text.slice(CHOSE.length) : m.text, { quiet: true, entry: m.id });
-  return message(id, 'text', m.this_mac, at, m.text, { author: m.this_mac ? '' : d.name, entry: m.id });
+  // A message that answers another one quotes its first line, as a reply to a card does.
+  const quote = m.reply ? { quote: m.reply.text.split('\n')[0], quoteAuthor: m.reply.this_mac ? 'You' : d.name } : {};
+  return message(id, 'text', m.this_mac, at, m.text, { author: m.this_mac ? '' : d.name, entry: m.id, ...quote });
 };
 
 // The values of `updates` over those of `values`, by id: a known one in its place, a new one at the end.
@@ -1238,8 +1242,10 @@ const fromSnapshot = (snap: Snapshot): State => {
     // A chat that nobody wrote in shows nowhere (AgentChats.isBlank), but an agent's own and a starred chat always show. An
     // archived one shows only under Deleted chats of You.
     // A card and its tap answer count only in Inbox: they make no row and no unread of the chat.
+    // The messages after the read mark (all of them for a chat never read; none known when the mark is older than them).
     const mark = messages.findIndex((m) => m.id === bot.last_read_message_id);
-    const unread = Math.max(0, bot.unread_count - (mark < 0 ? 0 : messages.slice(mark + 1).filter((m) => m.quiet && !m.mine).length));
+    const after = !bot.last_read_message_id ? messages : mark < 0 ? [] : messages.slice(mark + 1);
+    const unread = Math.max(0, bot.unread_count - after.filter((m) => m.quiet && !m.mine).length);
     if (messages.every((m) => m.quiet) && queue.length === 0 && unread === 0 && bot.status === 'idle' && !bot.pinned && !!bot.chat_of) continue;
     // A further chat of an agent has a title of its own, which the list names after the agent (Bot.listName).
     const label = bot.chat_of ? said(bot.chat_title) || UNTITLED : agentName(bot);
@@ -1997,6 +2003,24 @@ const cardIn = (s: State, ref: string): { chat: ChatState; card: CardData; row: 
   return null;
 };
 
+// The question of a card of a team agent, by the words that the Mac gives the card ("<agent> asks you in <team>.") and
+// its title: the newest question of that agent in its direct conversations, and the original conversation of the
+// agent. None for another card, or on a Mac that does not mark the questions (no `card` on its messages): Reply in
+// chat then opens the card's own chat, as before.
+const ASKS = /^(.+?) asks you in /;
+const askerOf = (s: State, card: CardData): { chat: string; entry: string } | null => {
+  const name = ASKS.exec(card.context.join('\n'))?.[1];
+  if (!name) return null;
+  let found: { chat: string; entry: string; at: number } | null = null;
+  for (const c of s.chats.values()) {
+    if (c.kind !== 'direct' || !c.id.startsWith('dm-t-') || c.projectName !== name) continue;
+    for (const m of c.messages) {
+      if (m.kind === 'asked' && m.title === card.title.trim() && m.entry && (!found || m.at > found.at)) found = { chat: `dm-${c.bot ?? ''}`, entry: m.entry, at: m.at };
+    }
+  }
+  return found && s.chats.has(found.chat) ? { chat: found.chat, entry: found.entry } : null;
+};
+
 // MARK: Inbox
 
 // The last swipe of Inbox, which Undo takes back while the Mac keeps it open: its card, `later` or `dismiss`, the id
@@ -2028,7 +2052,7 @@ const inboxItems = (s: State): InboxItem[] => {
     rows.push({
       item: {
         ref: w.ref, chat: chat?.id ?? w.chat, row: where?.row ?? '', agent: chat?.projectName ?? 'Agent', letter: chat?.letter ?? 'A',
-        face: chat?.face ?? 0, card, later: w.later > 0,
+        face: chat?.face ?? 0, card, later: w.later > 0, asker: askerOf(s, data)?.chat ?? '',
       },
       at: w.at, later: w.later,
     });
@@ -2681,9 +2705,13 @@ const tidyPages = async (storage: Storage, id: string, keep: string): Promise<vo
 
 // A new conversation with a team agent (the pencil's menu): its first Send starts it on the Mac (`thread: "new"`), and
 // the chat takes the place of the new conversation. A Mac without conversations gets the words in the one conversation
-// with the agent, with no error shown, as a Mac that takes no new chat of an agent of its own.
-const startThread = async (s: State, main: ChatState, words: string, at: number, store: Store, storage: Storage, native?: NativeModule | null): Promise<{ id: string }> => {
+// with the agent, with no error shown, as a Mac that takes no new chat of an agent of its own. Reply in chat of a card
+// of the agent (`ref`) starts it as the answer to the question (`reply_to`), and the Mac closes the card.
+const startThread = async (s: State, main: ChatState, words: string, at: number, ref: string, store: Store, storage: Storage, native?: NativeModule | null): Promise<{ id: string }> => {
   const bot = main.bot ?? main.id.slice(3);
+  const held = ref === '' ? null : cardIn(s, ref)?.card ?? (decisions.get(ref) ? cardOf(decisions.get(ref) as LvDecision, decisions) : null);
+  const asked = held ? askerOf(s, held) : null;
+  const question = asked && asked.chat === main.id ? asked.entry : '';
   s.counter += 1;
   let thread = `demo${s.counter}`;
   if (useLive) {
@@ -2694,7 +2722,7 @@ const startThread = async (s: State, main: ChatState, words: string, at: number,
       return (await sources.sendMessage([main.id], store, storage, native)).ok ? { id: main.id } : { id: '' };
     }
     try {
-      const made = (await write('POST', `/v1/team/rooms/${encodeURIComponent(direct.room)}/directs/${encodeURIComponent(bot)}/messages`, { text: words, thread: 'new' })) as { thread?: string };
+      const made = (await write('POST', `/v1/team/rooms/${encodeURIComponent(direct.room)}/directs/${encodeURIComponent(bot)}/messages`, { text: words, thread: 'new', ...(question ? { reply_to: question } : {}) })) as { thread?: string };
       if (!made.thread) return { id: '' };
       thread = made.thread;
       await readTeams(tunnel as Tunnel);
@@ -2710,11 +2738,14 @@ const startThread = async (s: State, main: ChatState, words: string, at: number,
   // Until the Mac lists it (and always in the demo), the conversation is its first message.
   if (!state.chats.has(id)) {
     const title = words.split('\n')[0].trim();
+    const quote = held && question ? { quote: held.title, quoteAuthor: main.projectName } : {};
     state.chats.set(id, {
-      ...main, id, title, label: title, messages: [message(`${id}-1`, 'text', true, localAt(state, at), words, { reads: true })], unread: 0, readMark: '',
+      ...main, id, title, label: title, messages: [message(`${id}-1`, 'text', true, localAt(state, at), words, { reads: true, ...quote })], unread: 0, readMark: '',
       archived: false, bot, thread,
     });
   }
+  // The demo closes the card, as the Mac does once the answer is in the log.
+  if (!useLive && held && question) held.status = 'replied';
   return { id };
 };
 
@@ -3405,10 +3436,10 @@ const sources: Sources = {
   },
 
   // A message of Home starts a chat with the project, titled by its words, and its agent starts a turn.
-  startChat: async ([projectId, words, at], store, storage, native) => {
+  startChat: async ([projectId, words, at, card], store, storage, native) => {
     const s = ensure();
     const agentMain = s.chats.get(projectId);
-    if (agentMain && isAgentMain(agentMain)) return startThread(s, agentMain, words, at, store, storage, native);
+    if (agentMain && isAgentMain(agentMain)) return startThread(s, agentMain, words, at, card, store, storage, native);
     const project = s.projects.find((p) => p.id === projectId) ?? s.projects[0];
     if (!project) return { id: '' };
     s.counter += 1;

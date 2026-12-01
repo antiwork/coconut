@@ -188,7 +188,9 @@ component Quote
       column flex=1 min-width=0 gap=2
         if author != ""
           text author font="-exact-footnote" font-weight=600
-        text words font="-exact-subheadline" color="-exact-secondary-label" line-clamp=2 class=Breaks
+        // The ink of the bubble, a little quieter: the gray of a secondary label almost did not show on the person's
+        // dark bubble.
+        text words font="-exact-subheadline" opacity=0.72 line-clamp=2 class=Breaks
 
 // Every text of a bubble and a card breaks a long unbroken string (a commit hash, a URL, an ID) where it must, so it
 // never runs out of its box; Exact keeps CSS's `overflow-wrap: normal` otherwise. No hyphen is drawn at such a break:

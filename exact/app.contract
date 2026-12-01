@@ -72,6 +72,8 @@ component Coconut
   state replyRef = ""
   state replyTitle = ""
   state replyRev = 0
+  // The team agent whose new conversation answers the card of `replyRef` (Reply in chat of its card), or "".
+  state replyAgent = ""
   state undoRef = ""
   // The cards that a swipe took off the stack while the Mac has not answered the swipe yet, oldest first: the stack
   // leaves them out at once, so the card does not show again at rest after its flight. An answer takes the oldest out
@@ -407,7 +409,7 @@ component Coconut
   // The symbols of a tab's sheet: SF Symbols that name the kinds of work of a tab.
   derive symbolChoices = ["tray", "bubble.left", "rectangle.3.group", "doc.text", "house", "star", "heart", "bookmark", "flag", "bell", "calendar", "chart.bar", "book", "folder", "person.2", "envelope", "cart", "bag", "lightbulb", "sparkles", "checklist", "list.bullet", "pin", "gearshape"]
   // The stamp of the content: change it in each commit of exact/, so the footnote of You names the content that runs.
-  derive contentStamp = "2026-12-01 d"
+  derive contentStamp = "2026-12-01 e"
   derive buildLine = `Build ${delivery.version != "" ? delivery.version : "?"} (${delivery.buildNumber != "" ? delivery.buildNumber : "?"}) · update ${delivery.seq} · content ${contentStamp}`
   derive keepsText = layout.where == "mac" ? "These choices are yours. They are saved in your own folder on your Mac, and they do not change the app of anyone else." : layout.where == "old" ? "Update Coconut on your Mac to keep your arrangement there. Until then this phone keeps it." : "In the demo, this phone keeps your choices."
 
@@ -427,6 +429,9 @@ component Coconut
   derive searchEmpty = searched and found.chats.length == 0 and found.cards.length == 0 and hits.length == 0 and pages.q == query and pages.pages.length == 0
   derive canSend = chatHasText or attached.length > 0
   // The card of Reply in chat still waits in the open conversation: only then the About line shows and Send answers it.
+  // Reply in chat of a card of a team agent: the new conversation with that agent shows the About line while the card
+  // waits in Inbox, and its first Send answers the card.
+  derive replyNewOpen = replyRef != "" and replyAgent != "" and replyAgent == newAgentId and inbox.items.filter(i => i.ref == replyRef).length > 0
   derive replyOpen = replyRef != "" and chat.messages.filter(m => m.kind == "decision" and m.card.filter(c => c.ref == replyRef and c.pending and c.chosen == "").length > 0).length > 0
   derive sending = pending(queued) or pending(sent)
 
@@ -703,6 +708,7 @@ component Coconut
   // person does; a person opens the one conversation with that person.
   action startWith(id: string)
     if id.startsWith("dm-t-")
+      replyAgent = ""
       newWith(id)
     else
       openChat(id)
@@ -729,10 +735,11 @@ component Coconut
     newDraft = v
   action sendNew(agent: string)
     if newDraft.trim() != "" and not pending(started)
-      send started = startChat(agent, newDraft.trim(), performanceNow())
+      send started = startChat(agent, newDraft.trim(), performanceNow(), replyNewOpen ? replyRef : "")
   action afterStart
     if startedId != "" and top(nav).name == "newChat"
       newDraft = ""
+      replyAgent = ""
       nav = replace(nav, path("chat", startedId))
       opened = opened + 1
       focusRow = ""
@@ -755,9 +762,9 @@ component Coconut
   action inboxPick(chatId: string, ref: string, option: string, revision: number)
     inboxChoice = ref
     pickOption(chatId, ref, option, revision)
-  action sheetReply(id: string, row: string, ref: string, title: string, revision: number)
+  action sheetReply(id: string, row: string, ref: string, title: string, revision: number, asker: string)
     close("card-sheet")
-    replyInChat(id, row, ref, title, revision)
+    replyInChat(id, row, ref, title, revision, asker)
   action sheetDismiss(ref: string, revision: number)
     close("card-sheet")
     dismissTop(ref, revision)
@@ -822,8 +829,15 @@ component Coconut
   // Reply in chat: the card's conversation opens at the card with the composer focused and an About line above it.
   // A Send with the About line answers the card in words (`reply`), as the field on the card did; its x makes the
   // next Send a plain message, and the card waits.
-  action replyInChat(id: string, row: string, ref: string, title: string, revision: number)
-    openAt(id, row)
+  // A card of a team agent (`asker`, its original conversation) opens a new conversation with that agent, with the
+  // About line: the first Send starts it as the answer to the question, and the Mac closes the card.
+  action replyInChat(id: string, row: string, ref: string, title: string, revision: number, asker: string)
+    if asker != ""
+      newWith(asker)
+      replyAgent = asker
+    else
+      openAt(id, row)
+      replyAgent = ""
     replyRef = ref
     replyTitle = title
     replyRev = revision
@@ -1232,7 +1246,7 @@ component Coconut
                 column gap=8
                   for o in it.card.options key=o.id
                     ChoiceButton(option=o, letter="", disabled=(o.approve and not it.card.previewsReady), pick=sheetPick(it.chat, it.ref, o.id, it.card.revision))
-                  button press=sheetReply(it.chat, it.row, it.ref, it.card.title, it.card.revision) appearance="none" display="flex" flex-direction="row" align-items="center" gap=8 padding="12px 14px" min-height=44 width="100%" box-sizing="border-box" text-align="start" border-radius=14 background-color="-exact-tertiary-background" testId="card-sheet-reply"
+                  button press=sheetReply(it.chat, it.row, it.ref, it.card.title, it.card.revision, it.asker) appearance="none" display="flex" flex-direction="row" align-items="center" gap=8 padding="12px 14px" min-height=44 width="100%" box-sizing="border-box" text-align="start" border-radius=14 background-color="-exact-tertiary-background" testId="card-sheet-reply"
                     text "Reply in chat" font="-exact-body" color="-exact-label" flex=1
                     image "symbol:forward-chevron" width=12 height=12 color="-exact-tertiary-label" aria-hidden=true
           if (it.card.options.length <= 3 or it.card.drafts.length > 0) and it.card.pending and it.card.chosen == ""
@@ -1249,7 +1263,7 @@ component Coconut
                 else
                   for o in it.card.options key=o.id
                     ChoiceButton(option=o, letter="", disabled=(o.approve and not it.card.previewsReady), pick=sheetPick(it.chat, it.ref, o.id, it.card.revision))
-                button press=sheetReply(it.chat, it.row, it.ref, it.card.title, it.card.revision) appearance="none" display="flex" flex-direction="row" align-items="center" gap=8 padding="12px 14px" min-height=44 width="100%" box-sizing="border-box" text-align="start" border-radius=14 background-color="-exact-tertiary-background" testId="card-sheet-reply"
+                button press=sheetReply(it.chat, it.row, it.ref, it.card.title, it.card.revision, it.asker) appearance="none" display="flex" flex-direction="row" align-items="center" gap=8 padding="12px 14px" min-height=44 width="100%" box-sizing="border-box" text-align="start" border-radius=14 background-color="-exact-tertiary-background" testId="card-sheet-reply"
                   text "Reply in chat" font="-exact-body" color="-exact-label" flex=1
                   image "symbol:forward-chevron" width=12 height=12 color="-exact-tertiary-label" aria-hidden=true
       // The menu of each page (LibraryDocumentView's "..." and the long press of a row in the Library).
@@ -1600,7 +1614,7 @@ component Coconut
                           // one field to write in (DecisionReplyComposer).
                           if it.card.pending and it.card.chosen == ""
                             column padding="0px 14px 14px" flex-shrink=0
-                              button press=replyInChat(it.chat, it.row, it.ref, it.card.title, it.card.revision) appearance="none" display="flex" flex-direction="row" align-items="center" gap=8 padding="12px 14px" min-height=44 width="100%" box-sizing="border-box" text-align="start" border-radius=14 background-color="-exact-tertiary-background" testId="inbox-reply"
+                              button press=replyInChat(it.chat, it.row, it.ref, it.card.title, it.card.revision, it.asker) appearance="none" display="flex" flex-direction="row" align-items="center" gap=8 padding="12px 14px" min-height=44 width="100%" box-sizing="border-box" text-align="start" border-radius=14 background-color="-exact-tertiary-background" testId="inbox-reply"
                                 text "Reply in chat" font="-exact-body" color="-exact-label" flex=1
                                 image "symbol:forward-chevron" width=12 height=12 color="-exact-tertiary-label" aria-hidden=true
                           // The hint of the drag (swipeLabel): the colour of the way the card goes, then its symbol and word at
@@ -1739,7 +1753,9 @@ component Coconut
                     text "New conversation" font="-exact-headline" text-align="center"
                     text (newIsTeam ? `${newAgent.name} starts fresh here. It still knows its own memory.` : `${newAgent.name} starts fresh here. It still knows your notes and its own memory.`) font="-exact-subheadline" color="-exact-secondary-label" text-align="center" testId="new-hint"
                   column flex-shrink=0 padding=(viewport.keyboardHeight > 0 ? "6px 28px 16px" : "6px 28px 0px") margin-bottom=(viewport.keyboardHeight > 0 ? 0 : -6)
-                    Composer(field=`new-input-${e.id}`, value=newDraft, edit=editNew, placeholder="Message", about=false, canSend=(newDraft.trim() != ""), send=sendNew(e.params.agent), busy=pending(started), running=false, stop=sendNew(e.params.agent), focus=true, boxTest="new-box", inputTest="new-input", sendTest="new-send", names=[], named=false)
+                    Composer(field=`new-input-${e.id}`, value=newDraft, edit=editNew, placeholder="Message", about=replyNewOpen, canSend=(newDraft.trim() != ""), send=sendNew(e.params.agent), busy=pending(started), running=false, stop=sendNew(e.params.agent), focus=true, boxTest="new-box", inputTest="new-input", sendTest="new-send", names=[], named=false)
+                      if replyNewOpen
+                        AboutLine(title=replyTitle, drop=dropReply, test="new-about")
               if e.name == "chat"
                 column navigationKey=`${e.id}` navigationScroll="transcript" position="absolute" inset=0 display="flex" flex-direction="column" background-color="-exact-background"
                   // The face of the agent before its name, as Messages shows a contact (the bar is UIKit's, in glass).

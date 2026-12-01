@@ -236,7 +236,8 @@ shape NameAtom
   label: string
 
 // A card of Inbox: the card as a chat shows it, the conversation that holds it and the row there (`row`, empty when
-// the phone does not hold it), the agent that asks, and whether the person kept it for later.
+// the phone does not hold it), the agent that asks, and whether the person kept it for later. `asker` is the original
+// conversation with the team agent that asked the question of the card, where Reply in chat starts a new one, or "".
 shape InboxItem
   ref: string
   chat: string
@@ -246,6 +247,7 @@ shape InboxItem
   face: number
   card: Card
   later: bool
+  asker: string
 
 // The cards that wait for the person, in the order of Inbox. `loaded` is false until the first state of the Mac.
 shape Inbox
