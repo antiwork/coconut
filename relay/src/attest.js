@@ -18,7 +18,9 @@ export function verifyRegistration(input, payload, previous, env, appId) {
       throw new Error('Expired attestation');
     }
   }
-  const result = verifyAttestation({ ...common, attestation, challenge: payload, keyId: input.key_id,
+  // The Exact app learns the id of its App Attest key only from the attestation, after it asked for a challenge with
+  // another key_id (its route): it names the attested key apart, as `attest_key_id`.
+  const result = verifyAttestation({ ...common, attestation, challenge: payload, keyId: input.attest_key_id ?? input.key_id,
     allowDevelopmentEnvironment: env.ALLOW_DEVELOPMENT_ATTESTATION === 'true' });
   return { publicKey: result.publicKey, environment: result.environment, signCount: 0 };
 }
