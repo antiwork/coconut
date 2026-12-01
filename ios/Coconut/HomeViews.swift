@@ -58,7 +58,7 @@ struct HomeLaunchView: View {
         return ScrollViewReader { proxy in
             List {
                 attention
-                // The to-dos of Product, which its badge counts (TodoCounts). They have no title, as on Finance and
+                // The to-dos of Product, which its badge counts (TodoCounts). They have no title, as on Grow and
                 // Support: the rows say what they are (TodoTile). The cards and the alerts of the agents above
                 // them are no to-dos of gumroad-private, so they add nothing to the count.
                 TodoIssueRows(area: .product)
@@ -94,7 +94,7 @@ struct HomeLaunchView: View {
         }
         .navigationTitle("Product")
         .task(id: "\(store.connection)/\(store.businessChanges)") { await loadProductWork() }
-        // No + in the bar, as on Finance and Support: agents add the to-dos of the three lists.
+        // No + in the bar, as on Grow and Support: agents add the to-dos of the three lists.
         // The root of the app loads the to-dos and the overview for the counts of the tabs (CoconutHome), so a pull only
         // loads them again.
         .refreshable {

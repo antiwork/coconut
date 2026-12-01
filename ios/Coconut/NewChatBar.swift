@@ -3,14 +3,14 @@ import SwiftUI
 /// The project of the message box. The box sends to one project and always names it.
 enum ChatProject {
     static let projectKey = "chatProject"
-    /// The key of the project of the business (bot_profiles.PROJECTS). Finance, Support and Product start their box
+    /// The key of the project of the business (bot_profiles.PROJECTS). Grow, Support and Product start their box
     /// with it while the person cannot write to the agent of the business (businessAgent).
     static let business = "gumroad"
     /// The key of the agent of the business that the phone keeps (TeamAgentChoice.memory).
     static let businessAgentKey = "businessAgent"
 
     /// The agent of the business: the agent of the teams that this person can write to, Gumclaw for Gumroad, which runs
-    /// on a Mac of its own with the admin access, the support mailbox and the risk tools. Finance, Support and Product
+    /// on a Mac of its own with the admin access, the support mailbox and the risk tools. Grow, Support and Product
     /// send to it (the person, 2026-11-25: "those 3 tabs should go to gumclaw"). Nil when the person can write to no
     /// agent of a team.
     static func businessAgent(in agents: [TeamAgentChoice]) -> TeamAgentChoice? { agents.first }
@@ -86,7 +86,7 @@ enum NewChatTarget: Equatable {
 
 /// The page that the message box sits under: a tab of the iPhone (the person: "new chat should show up every tab
 /// you're on"), or Home of the Mac, which is the place of Chats. Each place keeps its own project and its own draft,
-/// and the project follows where the person is: Finance, Support and Product send to Gumclaw, the agent of the
+/// and the project follows where the person is: Grow, Support and Product send to Gumclaw, the agent of the
 /// business (ChatProject.businessAgent; the person: "those 3 tabs should go to gumclaw"), and to the project of the
 /// business while the person cannot write to it. Chats keeps the project that each New agent chooses
 /// (AppStore.startChat), and only its box takes those starts.
@@ -103,7 +103,7 @@ enum NewChatPlace: String {
     /// The list of to-dos that the empty box suggests from (NewChatSuggestion).
     var area: TodoArea? { TodoArea(rawValue: rawValue) }
 
-    /// Finance, Support and Product send to the agent of the business until the person chooses another there.
+    /// Grow, Support and Product send to the agent of the business until the person chooses another there.
     var startsWithBusinessAgent: Bool {
         switch self {
         case .finance, .support, .product: true
@@ -120,7 +120,7 @@ enum NewChatPlace: String {
         }
     }
 
-    /// What the box sends to: the choice of the person while it is in the list, else on Finance, Support and Product
+    /// What the box sends to: the choice of the person while it is in the list, else on Grow, Support and Product
     /// the agent of the business (`business`), else the project that the place starts with, else the newest project.
     /// Nil before the Mac sends its projects.
     func target(chosen: String, projects: [Bot], agents: [TeamAgentChoice],
@@ -137,7 +137,7 @@ enum NewChatPlace: String {
 /// conversations or the risk reviews past SLA, then each to-do of its list that nobody works on or waits for, high
 /// priority first. The box shows the first one that it did not send yet in place of its placeholder, and Send on the
 /// empty box sends it, so one tap hands the top thing of the tab to the agent of the box. The count and the to-dos are
-/// those that the list of the tab shows (TodoCounts): while Finance lists each risk review, the reviews that nobody
+/// those that the list of the tab shows (TodoCounts): while Grow lists each risk review, the reviews that nobody
 /// decided or gave to Gumclaw count, and the issue of a review is no to-do.
 enum NewChatSuggestion {
     /// The sent suggestions that a box keeps, newest last, one on each line. A suggestion that the person sent does not

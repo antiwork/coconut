@@ -58,7 +58,7 @@ struct GlanceProvider: TimelineProvider {
 
 /// Coconut on the Home Screen and the Lock Screen: what needs the person and what works, the most important first. A
 /// small widget shows the one most important thing; a medium widget the first three rows and New agent; a large widget
-/// six rows and the to-dos of Finance, Support and Product. Each row opens its chat, at its card.
+/// six rows and the to-dos of Grow, Support and Product. Each row opens its chat, at its card.
 ///
 /// iOS 26 has NowPushWidget instead, the same widget that the Mac can ask to reload. A bundle cannot leave a widget out
 /// on a newer iOS, so this one keeps a kind of its own and shows no size there.

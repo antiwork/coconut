@@ -29,7 +29,7 @@ PROJECT_TOPIC = 'coconut-project'
 PROJECT_LABEL = 'coconut-project:'
 KEY = re.compile(r'[a-z0-9._-]{1,100}')
 # The to-do list of each function, the label of its work in the work repository. Accounting and Marketing open from
-# Finance, so their work is the work of Finance.
+# Grow, so their work is the work of Grow, whose label is `finance`.
 WORK_AREAS = {'accounting': 'finance', 'marketing': 'finance', 'support': 'support'}
 
 

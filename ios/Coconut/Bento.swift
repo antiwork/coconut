@@ -122,7 +122,7 @@ struct BentoBoard<Content: View>: View {
 }
 
 /// A dashboard on one page (the person: "Simplify dashboards to one page with no scrolling and tapping a box/card /
-/// row shows more detail"). Every tile of Finance and of Support shows at once: the rows of the grid share the height
+/// row shows more detail"). Every tile of Grow and of Support shows at once: the rows of the grid share the height
 /// of the screen between the title and the message box, and a tap on a tile or on a row opens its detail on a page of
 /// its own (BusinessRoute). A list on such a page is a tile that shows the rows that fit it, and its last line opens
 /// the whole list (TodoTile). The page scrolls only when the text is too large for the screen, because a row of the

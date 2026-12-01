@@ -81,10 +81,12 @@ struct CoconutApp: App {
     }
 }
 
-/// The four tabs of the iPhone in their order: Finance, Support, Product and Chats, as the person listed them.
-/// For a day the tabs began with Product and Finance was called Business; the person then put Finance first again.
+/// The four tabs of the iPhone in their order: Grow, Support, Product and Chats, as the person listed them.
+/// For a day the tabs began with Product and the first tab was called Business; the person then put it first again
+/// as Finance, and renamed Finance to Grow on 2026-12-01 ("Turn Finance into Grow"). Its case and its label stay
+/// `finance`.
 /// Each tab holds only its own things:
-/// - Finance: its to-dos, the issues labelled `finance`, then the overview of the business with the risk reviews,
+/// - Grow: its to-dos, the issues labelled `finance`, then the overview of the business with the risk reviews,
 ///   which opens Accounting, Marketing and History.
 /// - Support: its to-dos, with the conversations past their service level first, then the queue of the customers.
 /// - Product: the rules that breach for the agents and the cards that wait, then its to-dos and the open pull requests.
@@ -95,7 +97,7 @@ struct CoconutApp: App {
 /// face of the person at the top left of Chats opens it, as the face at the top of Slack does: the person, this device
 /// and the settings, with the Mac, notifications, connections, usage, the team and the repositories that Coconut
 /// follows.
-/// Finance, Support and Product each start with their own list of to-dos, the issues of gumroad-private with their
+/// Grow, Support and Product each start with their own list of to-dos, the issues of gumroad-private with their
 /// label, and each badge counts its own list (TodoLists.swift, TodoCounts): the person asked for three lists and three
 /// counts in place of one. An issue is a to-do of one list, so no other tab lists it again. The page of a project opens
 /// from the name of its agent, and the list of all projects from the project chip of the box. The app opens on Chats,
@@ -178,7 +180,7 @@ struct CoconutHome: View {
             Tab(value: HomeTab.finance) {
                 root(tab: .finance, path: $financePath)
             } label: {
-                Label { Text("Finance") } icon: { Image(systemName: "chart.xyaxis.line") }
+                Label { Text("Grow") } icon: { Image(systemName: "chart.xyaxis.line") }
             }.badge(store.todoCount(.finance))
                 .accessibilityIdentifier("home-finance")
             Tab(value: HomeTab.support) {
@@ -201,7 +203,7 @@ struct CoconutHome: View {
             }.badge(HomeFeed.chatsBadge(bots: store.bots, rooms: store.shownTeamRooms, local: store.newestLocalMessages))
                 .accessibilityIdentifier("home-chats")
         }
-        // The count of Support has the breach of Finance's overview (TodoCounts), so the overview loads here for every
+        // The count of Support has the breach of Grow's overview (TodoCounts), so the overview loads here for every
         // tab, not only while Support shows: at each connection, then every 5 minutes. The publisher writes it every 15
         // minutes, and a report older than an hour proves no breach, so an overview that loaded once dropped from the count.
         .task(id: "\(store.connection)/\(store.businessChanges)") {
@@ -614,7 +616,7 @@ extension CoconutHome {
         case "projects": open(.finance, [BusinessRoute.projects])
         case "accounting": open(.finance, [BusinessRoute.function("accounting")])
         case "support-work": open(.support)
-        // The details that the tiles of Finance and Support open (DashboardPage): every to-do of a tab, the open
+        // The details that the tiles of Grow and Support open (DashboardPage): every to-do of a tab, the open
         // conversations of the customers, and the times to resolution with who closed them.
         case "todos-finance": open(.finance, [BusinessRoute.todos(.finance)])
         case "todos-support": open(.support, [BusinessRoute.todos(.support)])
@@ -627,7 +629,7 @@ extension CoconutHome {
             open(.support, [SupportThreadRoute(id: "sample-0", subject: "Payout timing question")])
         // The open conversations of Support as a deck of cards (SupportDeckView), from the one that waits longest.
         case "support-cards": open(.support, [SupportDeckRoute(start: "sample-0")])
-        // A risk review past SLA of Finance (RiskReviews.swift): one that Gumclaw has, and one that waits for a choice.
+        // A risk review past SLA of Grow (RiskReviews.swift): one that Gumclaw has, and one that waits for a choice.
         case "risk-review": open(.finance, [RiskReviewRoute(user: "4321043910336")])
         case "risk-review-new": open(.finance, [RiskReviewRoute(user: "8155930716101")])
         // An issue and a pull request of Product, as a tap on their rows opens them.

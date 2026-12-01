@@ -318,7 +318,7 @@ struct MacMainWindow: View {
         case .people:
             placeStack { PeopleView(openTeamChat: { selection = .team($0) }).navigationTitle("People") }
         case .business:
-            placeStack { BusinessHomeView().navigationTitle("Finance") }
+            placeStack { BusinessHomeView().navigationTitle("Grow") }
         case .support:
             placeStack { BusinessWorkspaceView(function: "support") }
         case .profile:
@@ -492,7 +492,7 @@ struct DetailColumnBottomInset: NSViewRepresentable {
     }
 }
 
-/// The sidebar: the Coconut chat, then the places (Home, Live, Spend, Finance, Support, Projects and You), then the
+/// The sidebar: the Coconut chat, then the places (Home, Live, Spend, Grow, Support, Projects and You), then the
 /// chats in the sections of Chats on the iPhone (ChatSections): Starred, Unread, a section for each project, Coconut
 /// first, then Team chats, Other agents, Personal at the bottom, and Archived. The person chose on a card to split the
 /// sidebar by project as Chats is (2026-11-25), after asking for Chats "more like slack" with "almost everything ...
@@ -580,7 +580,7 @@ struct MacSidebar: View {
             MacSidebarLabel(title: "Spend", symbol: "dollarsign.circle")
                 .tag(MacSelection.spend)
                 .accessibilityIdentifier("sidebar-spend")
-            MacSidebarLabel(title: "Finance", symbol: "chart.xyaxis.line")
+            MacSidebarLabel(title: "Grow", symbol: "chart.xyaxis.line")
                 .tag(MacSelection.business)
                 .accessibilityIdentifier("sidebar-business")
             MacSidebarLabel(title: "Support", symbol: "lifepreserver")

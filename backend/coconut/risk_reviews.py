@@ -1,10 +1,10 @@
-"""The risk reviews past SLA of Finance, decided in Coconut.
+"""The risk reviews past SLA of Grow, decided in Coconut.
 
 An account that nobody reviewed waits with its unpaid balance until a risk review: Gumroad pays a seller only after a
 review marks the account compliant. The review is past SLA when the oldest unpaid balance of an account that holds over
 $100 is older than 7 calendar days (Sahil, 2026-07-12). The dashboards publisher reads the accounts from the audited prod
 console of the ops machine: it lists the reviews past SLA in risk.json (`pastSla`, antiwork/dashboards risk-dashboard.sh)
-and counts them in home.json (`risk.past_sla`), the count of the badge of Finance.
+and counts them in home.json (`risk.past_sla`), the count of the badge of Grow.
 
 The person decides each review here. A decision goes to Gumclaw, the agent of the Gumroad project, which holds the audited
 admin access and reports what it did. Coconut files the review as an issue of the work repository with the label
@@ -38,7 +38,7 @@ SLA_DAYS = 7
 # Each device reads the list every few minutes; a decision drops it.
 LIST_SECONDS = 60
 MAX_REVIEWS = 200
-# The issue of a review is work of Finance that changed in this time.
+# The issue of a review is work of Grow that changed in this time.
 ISSUE_DAYS = 30
 ISSUE_PAGES = 3
 PAGE = 100
@@ -227,7 +227,7 @@ class RiskReviews:
             raise ServiceError(400, 'Only Ask Gumclaw takes a note.')
         entry = self._account(user)
         if entry is None:
-            raise ServiceError(404, 'This account no longer waits for a risk review. Refresh Finance.')
+            raise ServiceError(404, 'This account no longer waits for a risk review. Refresh Grow.')
         line = '@gumclaw, ' + (note if decision == 'ask' else DECISIONS[decision].format(account=self._named(entry)) + CLOSE)
         signature = hashlib.sha256(encoded([user, decision, note]).encode()).hexdigest()
         prefix = f'<!-- coconut-risk:{request_key}:'

@@ -57,10 +57,10 @@ final class AppStore {
     var businessCatalog: BusinessCatalog?
     var businessChanges = 0
     var demoBusinessWork = BusinessWork.previews
-    /// The open to-dos of the three lists, Product, Support and Finance (TodoLists.swift), from the Mac or from the last
+    /// The open to-dos of the three lists, Product, Support and Grow (TodoLists.swift), from the Mac or from the last
     /// start. Nil until the first.
     var todoIssues: TodoIssues?
-    /// The risk reviews past SLA that Finance lists, each one decided in the app (RiskReviews.swift).
+    /// The risk reviews past SLA that Grow lists, each one decided in the app (RiskReviews.swift).
     var riskReviews: RiskReviewList?
     /// The issues of the customer conversations that went to Gumclaw from Support (SupportHandoffs.swift).
     var supportHandoffs: SupportHandoffList?
@@ -489,13 +489,13 @@ final class AppStore {
             apply(cache.snapshotForRestore, persist: false)
             lastSync = cache.syncedAt
         }
-        // The overview of Finance from the last start, so the count of Support has its breach at once. The rules
+        // The overview of Grow from the last start, so the count of Support has its breach at once. The rules
         // count a breach only while the overview is under an hour old (BusinessHomePresentation).
         if businessReports["overview"] == nil,
            let overview: BusinessReport = ProtectedCache.read(BusinessReport.overviewCache) {
             businessReports["overview"] = overview
         }
-        // The to-dos from the last start, so the counts of Product, Support and Finance show before the Mac answers.
+        // The to-dos from the last start, so the counts of Product, Support and Grow show before the Mac answers.
         if todoIssues == nil, let todos: TodoIssues = ProtectedCache.read(TodoIssues.cache) {
             todoIssues = todos
         }
@@ -1926,7 +1926,7 @@ final class AppStore {
 
     /// The updates carry no issue, report or mail. They name what changed on GitHub or in Gmail, which the Mac watches
     /// while an app reads the updates (backend business_watch.py), and every page of the business that shows reads again
-    /// at once (`businessChanges`): the to-dos and their counts, the reports of Finance, Support and Product, an open
+    /// at once (`businessChanges`): the to-dos and their counts, the reports of Grow, Support and Product, an open
     /// issue, pull request or support conversation (LiveReload), and the GitHub cards of a chat. So a change shows without
     /// a pull to refresh (the person: "things update instantly ... so one does not need to refresh"). A reset skips the
     /// events between the cursors, also these, so it reads again too.

@@ -1,7 +1,7 @@
 import SwiftUI
 import Charts
 
-/// The place of one function: its report and its work. Support is a place of its own. Finance opens the others.
+/// The place of one function: its report and its work. Support is a place of its own. Grow opens the others.
 struct BusinessWorkspaceView: View {
     let function: String
     private var hasReport: Bool { function == "accounting" || function == "support" }
@@ -13,13 +13,13 @@ struct BusinessWorkspaceView: View {
             if function == "support" { SupportHomeView() }
             // One view, with no control between the report and the work: the person found that nobody taps such
             // tabs (2026-11-24). The work of Accounting is the issues labelled finance, which are the to-dos of the
-            // Finance tab, so its page is its report. A function without a report has its work only.
+            // Grow tab, so its page is its report. A function without a report has its work only.
             else if hasReport { BusinessReportView(key: function) }
             else { BusinessWorkListView(function: function) }
         }
         .background(BoardStyle.paper)
         .navigationTitle(BusinessFunction.name(function))
-        // No + on Support: the person removed it on a card (2026-11-24), as on Finance. An agent files a to-do only
+        // No + on Support: the person removed it on a card (2026-11-24), as on Grow. An agent files a to-do only
         // when it gets blocked (github_todos.py), and the message box of the tab writes to the agent of the business.
     }
 }
@@ -444,7 +444,7 @@ private struct SupportDashboard: View {
         let resolution = model.resolution
         VStack(alignment: .leading, spacing: BoardStyle.Space.l) {
             // The queue "issues" of the report is every open issue of gumroad-private, so its rows are the to-dos of
-            // Product, Support and Finance, each on its own tab. The whole report on the Mac shows both queues, one
+            // Product, Support and Grow, each on its own tab. The whole report on the Mac shows both queues, one
             // under the other with its name, and no control between them: the person found that nobody taps such tabs
             // (2026-11-24).
             #if os(macOS)

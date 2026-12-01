@@ -1,15 +1,15 @@
 import SwiftUI
 
-/// The risk reviews past SLA of Finance (backend/coconut/risk_reviews.py). Gumroad pays a seller only after a risk review
+/// The risk reviews past SLA of Grow (backend/coconut/risk_reviews.py). Gumroad pays a seller only after a risk review
 /// of the account, and a review is past SLA when the oldest unpaid balance of an unreviewed account that holds over $100
-/// is older than 7 days. The dashboards publisher lists those accounts, and Finance shows each one as a row of its list,
+/// is older than 7 days. The dashboards publisher lists those accounts, and Grow shows each one as a row of its list,
 /// in place of the one row that only counted them, so the person decides each review in the app.
 ///
 /// A decision goes to Gumclaw, the agent of the Gumroad project, which holds the audited admin access: the Mac files the
 /// review as an issue of gumroad-private with the label `finance` and an `@gumclaw` line, and Gumclaw acts, reports in
 /// the issue and closes it. The page of a review shows that thread under the choices.
 struct RiskReviewList: Codable, Equatable, Sendable {
-    /// The publisher lists the accounts. An older publisher has only the count of the overview, which Finance then
+    /// The publisher lists the accounts. An older publisher has only the count of the overview, which Grow then
     /// shows as one row.
     var available: Bool
     /// owner/name of the issues: antiwork/gumroad-private.
@@ -19,12 +19,12 @@ struct RiskReviewList: Codable, Equatable, Sendable {
     /// Oldest unpaid balance first.
     var reviews: [RiskReview]
 
-    /// The file of the last list, so the rows and the count of Finance show at the next start before the Mac answers.
+    /// The file of the last list, so the rows and the count of Grow show at the next start before the Mac answers.
     static let cache = "risk-reviews.json"
     /// A list older than this proves nothing about now, as an old overview proves no breach (AttentionRules).
     static let freshness: TimeInterval = 3 * 3600
 
-    /// The reviews that Finance lists now: nil when it shows the count of the overview instead.
+    /// The reviews that Grow lists now: nil when it shows the count of the overview instead.
     func current(now: Date = .now) -> [RiskReview]? {
         guard available, !reviews.isEmpty, let date = generatedAt?.apiDate,
               now.timeIntervalSince(date) < Self.freshness else { return nil }
@@ -78,7 +78,7 @@ struct RiskReview: Codable, Identifiable, Hashable, Sendable {
     var admin: URL? { URL(string: "https://app.gumroad.com/admin/users/" + user) }
 }
 
-/// The page of a review, which a row of Finance opens.
+/// The page of a review, which a row of Grow opens.
 struct RiskReviewRoute: Hashable {
     let user: String
 }
@@ -119,7 +119,7 @@ private struct RiskDecisionRequest: Encodable {
 }
 
 extension AppStore {
-    /// The reviews that Finance lists now (RiskReviewList.current).
+    /// The reviews that Grow lists now (RiskReviewList.current).
     var shownRiskReviews: [RiskReview]? { riskReviews?.current() }
 
     /// Reads the reviews again. A failure keeps the list that shows.
@@ -156,7 +156,7 @@ extension AppStore {
             list.reviews[index].issue = decided.issue
             receiveRiskReviews(list)
         }
-        // The issue is a to-do of Finance until Gumclaw closes it.
+        // The issue is a to-do of Grow until Gumclaw closes it.
         if !isDemo { businessChanges += 1 }
         return decided
     }

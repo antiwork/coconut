@@ -116,7 +116,7 @@ enum OmniSearch {
     /// A card waits for the person, as the "Needs you" of a chat says (StatusLabel).
     static let cardSymbol = "circle.inset.filled"
 
-    /// The list of a to-do and its line: "Finance · #4770 · Awaiting human · Nov 21".
+    /// The list of a to-do and its line: "Grow · #4770 · Awaiting human · Nov 21".
     static func detail(of todo: TodoIssue) -> String {
         let area = todo.areas.lazy.compactMap(TodoArea.init(rawValue:)).first
         return [area?.title, todo.detail()].compactMap { $0 }.joined(separator: " · ")

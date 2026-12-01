@@ -2,9 +2,9 @@
 
 The person keeps every to-do of the business as an issue of antiwork/gumroad-private, which the team and the agents
 work in, and nothing else: no other repository and no store of Coconut holds a to-do. Its label names its list:
-`finance`, `support` or `product`, the three tabs of the iPhone, each with its own count. An issue with two of the labels
-is in both lists, and an issue with none of them is a to-do of Product, the list of the repository's issues before the
-split. COCONUT_TODO_REPOSITORY names another repository of the owner.
+`finance`, `support` or `product`, the lists of the tabs Grow, Support and Product of the iPhone, each with its own
+count. An issue with two of the labels is in both lists, and an issue with none of them is a to-do of Product, the list
+of the repository's issues before the split. COCONUT_TODO_REPOSITORY names another repository of the owner.
 
 The Mac reads and writes with its GitHub login (github_access.py), so a move in Coconut is a label on GitHub, and a
 change on GitHub shows at the next read. A Mac whose login cannot read the repository, or that has none, reads Gumclaw's
@@ -42,7 +42,7 @@ AREAS = ('finance', 'support', 'product')
 DEFAULT_AREA = 'product'
 # The labels that a move, a decision of a review (risk_reviews) or a handoff of Support (support_handoffs) adds when the
 # repository lacks them.
-LABELS = {'finance': ('1A7F37', 'Coconut to-do list Finance: money, payouts, risk, tax, accounting, marketing'),
+LABELS = {'finance': ('1A7F37', 'Coconut to-do list Grow: money, payouts, risk, tax, accounting, marketing'),
           'support': ('0969DA', 'Coconut to-do list Support: customers, sellers, privacy requests, content gaps'),
           'product': ('8250DF', 'Coconut to-do list Product: bugs, features and the app (the default)')}
 # Each device reads the list on its own, every few minutes and at each start, and a write drops it.
@@ -90,7 +90,7 @@ def summary(issue: dict, login: str | None) -> dict:
 def _area(data) -> str:
     area = data.get('area')
     if area not in AREAS:
-        raise ServiceError(400, 'Choose Finance, Support or Product.')
+        raise ServiceError(400, 'Choose Grow, Support or Product.')
     return area
 
 

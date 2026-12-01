@@ -90,7 +90,7 @@ extension AppStore {
     }
 
     /// The open issues of the listed conversations. Their rows stand for them, so the list leaves them out of its to-dos,
-    /// as Finance does with the issues of its risk reviews.
+    /// as Grow does with the issues of its risk reviews.
     func supportTicketIssues(_ tickets: [SupportTicket]?) -> Set<Int> {
         Set((tickets ?? []).compactMap { supportIssue($0) }.filter { $0.state == "open" }.map(\.number))
     }

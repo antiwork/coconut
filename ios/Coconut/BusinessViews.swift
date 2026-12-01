@@ -10,7 +10,7 @@ struct BusinessHomeView: View {
     init(initial: BusinessReport? = nil) { _report = State(initialValue: initial) }
 
     var body: some View {
-        // One page with no scrolling (DashboardPage): the to-dos of Finance first, which the badge of the tab counts
+        // One page with no scrolling (DashboardPage): the to-dos of Grow first, which the badge of the tab counts
         // (TodoLists.swift), then the tiles of the business. Each tile opens its detail.
         TimelineView(.periodic(from: .now, by: 60)) { context in
             DashboardPage {
@@ -18,8 +18,8 @@ struct BusinessHomeView: View {
                              error: error) { Task { await load() } }
             }
         }
-        .navigationTitle("Finance")
-        // No + here: the person found that a + made no sense on Finance (2026-11-24). An agent files a to-do only when
+        .navigationTitle("Grow")
+        // No + here: the person found that a + made no sense on this tab (2026-11-24). An agent files a to-do only when
         // it gets blocked (github_todos.py), and the message box of the tab writes to the agent of the business.
         .task(id: "\(store.connection)/\(store.businessChanges)") { await load() }
         .onChange(of: store.businessGeneration) { _, _ in report = nil; error = nil }

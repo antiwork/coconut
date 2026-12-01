@@ -1,6 +1,7 @@
 import SwiftUI
 
-/// The three to-do lists of Coconut: Product, Support and Finance, one on each tab of that name with its own count.
+/// The three to-do lists of Coconut: Product, Support and Grow (the label `finance`), each on its own tab with its own
+/// count.
 /// A to-do is an open issue of antiwork/gumroad-private, where the team and the agents work, and nothing else holds a
 /// to-do: no other repository, no chat and no card of Coconut. The label of the issue names its list (`product`,
 /// `support`, `finance`), so GitHub shows the same split as the tabs. An issue with none of the labels is a to-do of
@@ -12,8 +13,9 @@ enum TodoArea: String, CaseIterable, Codable, Hashable, Sendable {
 
     var title: String {
         switch self {
-        // Money, payouts, risk, tax, accounting and marketing.
-        case .finance: "Finance"
+        // Money, payouts, risk, tax, accounting and marketing. The tab of the label `finance` is Grow (the person,
+        // 2026-12-01: "Turn Finance into Grow"), and the label stays, because the agents of every Mac file with it.
+        case .finance: "Grow"
         case .support: "Support"
         case .product: "Product"
         }
@@ -112,13 +114,13 @@ struct TodoIssues: Codable, Equatable, Sendable {
 }
 
 /// The number on the tab of a list: its to-dos and the breaches of the business that are its own and no to-do of the
-/// list, which the overview of Finance proves while it is current (AttentionRules).
-/// Support past SLA counts on Support (conversations of the customers), and the risk reviews past SLA count on Finance
+/// list, which the overview of Grow proves while it is current (AttentionRules).
+/// Support past SLA counts on Support (conversations of the customers), and the risk reviews past SLA count on Grow
 /// (reviews of sellers): the person asked for the needs attention of the business to show as to-dos. The breaches
 /// about the issues themselves, product issues past SLA and high priority, count once, as their to-dos. The cards, the
 /// work that agents track and the alerts of the agents are no to-dos of these lists, so they add to no tab.
 enum TodoCounts {
-    /// `reviews`: the risk reviews that Finance lists (RiskReviewList.current). They take the place of the breach of
+    /// `reviews`: the risk reviews that Grow lists (RiskReviewList.current). They take the place of the breach of
     /// the risk reviews, and the open issue of a review is the same work, so it counts once, as its review. A review
     /// whose issue Gumclaw closed is decided: it shows until the next publish drops it, and counts no more.
     static func count(_ area: TodoArea, todos: TodoIssues?, attention: [AttentionItem] = [],
@@ -218,7 +220,7 @@ extension AppStore {
 /// The rows of one list: the to-dos, high priority first. A row opens its issue in
 /// Coconut (GitHubItemView). Hold it to move it to another list, which changes its label on GitHub; the copy that
 /// Gumclaw shares has no move (TodoIssues.source). On Product the rows
-/// are rows of its List; on Finance and Support they are rows of a section (TodoListSection). Finance lists its risk
+/// are rows of its List; on Grow and Support they are rows of a section (TodoListSection). Grow lists its risk
 /// reviews past SLA first, and Support its open conversations, the longest wait first (SupportTicket); a conversation
 /// opens the support deck (SupportDeckView).
 struct TodoIssueRows: View {
@@ -230,7 +232,7 @@ struct TodoIssueRows: View {
     var inList = true
 
     var body: some View {
-        // Finance lists each risk review past SLA, when the Mac has the list, in place of the row that counts them.
+        // Grow lists each risk review past SLA, when the Mac has the list, in place of the row that counts them.
         let reviews = area == .finance ? store.shownRiskReviews : nil
         // Support lists each open conversation, once the report has loaded, in place of the row that counts the ones
         // past SLA: the person asked to see the conversations themselves, not a count.
@@ -316,7 +318,7 @@ struct TodoIssueRows: View {
 }
 
 /// A breach of the business that counts on a list (TodoCounts): the conversations of Support or the risk reviews of
-/// Finance past their service level. A tap opens what breaches: the open conversations of Support, or the report of
+/// Grow past their service level. A tap opens what breaches: the open conversations of Support, or the report of
 /// Risk, because the dashboard of the tab shows a tile of the queue and no longer its rows (DashboardPage).
 private struct TodoBreachRow: View {
     let item: AttentionItem
@@ -366,10 +368,10 @@ private struct TodoRowInset: ViewModifier {
     }
 }
 
-/// The list of one tab on a page of tiles: Finance and Support, with the risk reviews of Finance or the open
+/// The list of one tab on a page of tiles: Grow and Support, with the risk reviews of Grow or the open
 /// conversations of Support first, else the breach of the tab (TodoIssueRows). It has no title and no count: its rows say what they are, and the badge of the tab counts them (TodoCounts). The person: "Don't
 /// have to say todos in the ui the table itself is self descriptive". Product is a List and shows TodoIssueRows itself.
-/// The dashboards of Finance and Support show it as a tile of the rows that fit (TodoTile), and its last line opens
+/// The dashboards of Grow and Support show it as a tile of the rows that fit (TodoTile), and its last line opens
 /// this list on a page of its own (TodoListPage).
 struct TodoListSection: View {
     @Environment(AppStore.self) private var store
@@ -381,7 +383,7 @@ struct TodoListSection: View {
         }
         .accessibilityIdentifier("todos-\(area.rawValue)")
         // The root of the iPhone loads the list for the counts of the tabs (CoconutHome). The Mac has no counts, so its
-        // pages load it here, and Finance its risk reviews.
+        // pages load it here, and Grow its risk reviews.
         .task(id: "\(store.connection)/\(store.businessChanges)") {
             await store.loadTodoIssues()
             if area == .finance { await store.loadRiskReviews() }
@@ -413,7 +415,7 @@ struct TodoListPage: View {
     }
 }
 
-/// One row of a tile of to-dos (TodoTile): a risk review of Finance, an open conversation of Support, the breach of a
+/// One row of a tile of to-dos (TodoTile): a risk review of Grow, an open conversation of Support, the breach of a
 /// tab, or a to-do.
 struct TodoTileRow: Identifiable {
     let id: String
@@ -431,7 +433,7 @@ struct TodoTileRow: Identifiable {
 }
 
 extension AppStore {
-    /// The rows of a list in the order of its page (TodoIssueRows): the risk reviews of Finance, the open conversations
+    /// The rows of a list in the order of its page (TodoIssueRows): the risk reviews of Grow, the open conversations
     /// of Support, or the breach of the tab, then the to-dos. A conversation opens the support deck (SupportDeckView); a
     /// breach opens what breaches: the conversations of Support, or the report of Risk.
     func todoTileRows(_ area: TodoArea) -> [TodoTileRow] {
@@ -506,7 +508,7 @@ struct TodoTile: View {
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("todos-\(area.rawValue)")
         // The root of the iPhone loads the list for the counts of the tabs (CoconutHome). The Mac has no counts, so its
-        // dashboards load it here, and Finance its risk reviews. Support reads its report and handoffs on its page
+        // dashboards load it here, and Grow its risk reviews. Support reads its report and handoffs on its page
         // (SupportHomeView).
         .task(id: "\(store.connection)/\(store.businessChanges)") {
             await store.loadTodoIssues()

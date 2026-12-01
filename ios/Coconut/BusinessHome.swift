@@ -41,7 +41,7 @@ struct BusinessHomePresentation {
         var count = 0
     }
     /// The breaches of the overview that AttentionRules reads. Support past SLA counts on Support and the risk reviews
-    /// past SLA on Finance, each as the first row of the to-dos of its tab (TodoCounts), as the person asked for the
+    /// past SLA on Grow, each as the first row of the to-dos of its tab (TodoCounts), as the person asked for the
     /// needs attention of the business to show as to-dos. The issues past SLA and of high priority are open issues of
     /// gumroad-private, so they are to-dos of their own lists already: only the Mac's Home shows them as breaches. Each
     /// row opens the detail of what breaches: the open conversations of its queue, or the report of Risk.
@@ -84,8 +84,8 @@ struct BusinessHomePresentation {
         return AttentionRow(id: id, title: breach, detail: detail, symbol: symbol, route: route, unavailable: false,
                             count: Int(count.rounded(.up)))
     }
-    /// The queues that Finance shows as tiles: the risk reviews. The open pull requests are the state of the product,
-    /// so Product lists them (ProductWork) and Finance does not.
+    /// The queues that Grow shows as tiles: the risk reviews. The open pull requests are the state of the product,
+    /// so Product lists them (ProductWork) and Grow does not.
     var informational: [AttentionRow] {
         [("risk", "Risk review", "shield.lefthalf.filled", BusinessRoute.report("risk"))].map { key, title, symbol, route in
             let notice = sourceNotice(key) ?? (currentStatusUnknown ? "Current status unknown" : nil)
@@ -159,11 +159,11 @@ struct BusinessHomePresentation {
     static func writeOff(_ value: Double) -> String { BusinessFormat.writeOff(value) }
 }
 
-/// The tiles of Finance on its one page (DashboardPage), which the person reads at once without scrolling: the to-dos,
+/// The tiles of Grow on its one page (DashboardPage), which the person reads at once without scrolling: the to-dos,
 /// GMV, the money of the ledger and the risk reviews. A tap on a tile opens its detail: GMV its history by day, month and
 /// year (History), the money Accounting, which opens the ledger, and the risk reviews the report of Risk. A row of the
 /// to-dos opens its issue or its review, and the last line of the tile the whole list. The work of Marketing is the
-/// to-dos of Finance (business.WORK_AREAS), so it has no tile of its own.
+/// to-dos of Grow (business.WORK_AREAS), so it has no tile of its own.
 struct FinanceTiles: View {
     /// Nil while the overview loads, or when it could not load.
     let model: BusinessHomePresentation?
