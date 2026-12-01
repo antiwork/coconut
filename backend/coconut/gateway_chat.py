@@ -469,9 +469,9 @@ class GatewayChat:
         mail = None
         if harness_work_turn(task):
             # A mail turn on another harness gets the whole message (harness_mail). The service notes come around it.
-            from .runtimes import current, harness
+            from .runtimes import capable, current, harness
             name = current(self)
-            if name != 'hermes' and harness(name).command() is not None:
+            if not capable(name, 'plugin') and harness(name).command() is not None:
                 mail = harness_mail(task)
         request = dict(operation='start', task=task, history=history, bot=self._public(bot), mail=mail)
         text = gateway_turn_text(request)
@@ -748,10 +748,10 @@ class GatewayChat:
         answer continues the session that asked. Another turn takes the setting ({})."""
         if not harness_work_turn(task):
             return {}
-        from .runtimes import card_runtime
+        from .runtimes import capable, card_runtime
         with self.lock:
             name = card_runtime(self, decision)
-        return {'hermes': True} if name == 'hermes' else {'check_runtime': name}
+        return {'hermes': True} if capable(name, 'plugin') else {'check_runtime': name}
 
     def run_gateway_context(self, task: dict, request_task: dict, bot: dict, history: list, context: dict,
                             emit) -> bool:
@@ -804,13 +804,13 @@ class GatewayChat:
         # bot's chat has its check in the session of that chat on that harness, while that harness is the setting.
         # Another card keeps its check on Hermes.
         # A follow-up of a person on a card of mail between agents goes to the harness that made the card (card_route).
-        from .runtimes import card_runtime
+        from .runtimes import capable, card_runtime
         with self.lock:
             decision = self._get('decisions', context['decision_id'])
             check_runtime = card_runtime(self, decision) if check else 'hermes'
         if not check:
             route = self.card_route(task, decision)
-        elif check_runtime == 'hermes':
+        elif capable(check_runtime, 'plugin'):
             route = {}
         else:
             route = {'check_runtime': check_runtime}
@@ -839,7 +839,7 @@ class GatewayChat:
         (hooks.join_conversation finds a session by its ID when no conversation has that root). `mail` is the input of
         a mail turn on another harness (harness_mail)."""
         from .native_conversation import session_root
-        from .runtimes import home_runtime
+        from .runtimes import capable, home_runtime
         home = profile = self.profiles.home(bot)
         if (mode is None or check_runtime) and not hermes and (not gateway_claim_turn(task) or harness_work_turn(task)):
             # On another harness, such as mote, an agent takes the turns of its chats and its mail from other agents in
@@ -850,7 +850,9 @@ class GatewayChat:
             from .runtimes import turn_home
             home = turn_home(self, bot, home, check_runtime)
         runtime = 'hermes' if Path(home) == Path(profile) else home_runtime(self, home) or 'hermes'
-        if runtime != 'hermes':
+        # A harness with the Coconut plugin keeps the records and the instructions of a session itself.
+        plugin = capable(runtime, 'plugin')
+        if not plugin:
             # The note of an answered card names the files that the session on that harness reads.
             from .native_conversation import harness_instructions
             from .runtimes import instruction_files
@@ -869,12 +871,12 @@ class GatewayChat:
         if own is not None:
             records += self._instructions_record(bot, own, runtime)
             records += self._notices_record()
-        elif runtime != 'hermes':
+        elif not plugin:
             # A check of a card and a follow-up on one have no own text. A session on another harness gets the note
             # when it is due (Runner._note_due, runner.py): mote keeps the SOUL.md of its start, and Claude Code and
             # Codex read a changed file again. On Hermes they get no record.
             records = self._instructions_record(bot, '', runtime)
-        if mail and runtime != 'hermes' and own == mail['text']:
+        if mail and not plugin and own == mail['text']:
             # The text of the turn has the whole message (harness_mail), so its record does not repeat it.
             for record in records:
                 if record.get('id') == mail['record']:
@@ -962,8 +964,8 @@ class GatewayChat:
             return []
         text = SESSION_INSTRUCTIONS_CHANGED.strip()
         changed = INSTRUCTIONS_CHANGED.strip()
-        if runtime != 'hermes':
-            from .runtimes import instruction_files
+        from .runtimes import capable, instruction_files
+        if not capable(runtime, 'plugin'):
             files = instruction_files(self.profiles.home(bot))
             text = HARNESS_SESSION_INSTRUCTIONS_CHANGED.format(soul=files[0])
             changed = harness_instructions(changed, files)
