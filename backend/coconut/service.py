@@ -2410,8 +2410,10 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, NativeKanban, Stat
                             and (not getattr(self.provider, 'supports_native_outcomes', False) or task.get('_chat_session'))
                             and not task.get('source_bot_id') and not task.get('scheduled_at') and not task.get('_work_status_only')
                             and not task.get('_source_audit_prompt') and not task.get('_native_job')
-                            # A routine run is not the person's: their message is its own turn, which runs first.
-                            and not task.get('routine_id')
+                            # A routine run is not the person's: their message is its own turn, which runs first. So is
+                            # the report of background processes that a restart stopped (stopped_processes.py): it
+                            # may end in silence, and while it waits behind a running turn, that turn takes the message.
+                            and not task.get('routine_id') and not task.get('_stopped_processes')
                             and task['status'] in ('working', 'queued', 'waiting')), None)
             if current:
                 pending_tasks = {task['id'] for task in self._all('tasks') if task['thread_id'] == current['thread_id']}
