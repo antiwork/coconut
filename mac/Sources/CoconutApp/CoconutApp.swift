@@ -146,7 +146,7 @@ struct MarkAllReadCommand: View {
     }
 }
 
-/// View > Show unreads only, with the shortcut of Unreads in Slack (Shift-Command-A): the sidebar shows only Starred
+/// View > Show unreads only, with the shortcut of Unreads in Slack (Shift-Command-A): the sidebar shows only Pinned
 /// and Unread, and a check marks it while it is on (MacSidebar.unreadsOnlyKey). A Mac for a team only has no chats.
 struct UnreadsOnlyCommand: View {
     @ObservedObject var model: AppModel

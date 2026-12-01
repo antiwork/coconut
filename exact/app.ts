@@ -1241,7 +1241,7 @@ const fromSnapshot = (snap: Snapshot): State => {
     if (sends.length > 0) outgoing.set(bot.id, sends);
     else outgoing.delete(bot.id);
     for (const send of sends) for (const row of send.rows) messages.push({ ...row, at: row.at - server });
-    // A chat that nobody wrote in shows nowhere (AgentChats.isBlank), but an agent's own and a starred chat always show. An
+    // A chat that nobody wrote in shows nowhere (AgentChats.isBlank), but an agent's own and a pinned chat always show. An
     // archived one shows only under Deleted chats of You.
     // A card and its tap answer count only in Inbox: they make no row and no unread of the chat.
     // The messages after the read mark (all of them for a chat never read; none known when the mark is older than them).

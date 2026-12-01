@@ -383,8 +383,8 @@ struct ChatDeckCard: View {
     private var menu: some View {
         Menu {
             NewChatButton(bot: bot, done: close)
-            if ChatList.canStar(bot) {
-                item(bot.pinned ? "Unstar" : "Star", bot.pinned ? "star.slash" : "star") {
+            if ChatList.canPin(bot) {
+                item(bot.pinned ? "Unpin" : "Pin", bot.pinned ? "pin.slash" : "pin") {
                     Task { await store.pinBot(bot, pinned: !bot.pinned) }
                 }
             }

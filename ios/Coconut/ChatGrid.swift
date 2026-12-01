@@ -704,7 +704,7 @@ struct ChatGridButton: View {
 /// only from chats top right"): Chats lists only the chats that work or whose card waits for the person
 /// (AppStore.botWorks), in one list without the rows of the sections, and its title says Working. Unreads is the
 /// person's request of 2026-11-27 ("Starred and only show unread option. Mirror slack almost exactly"), the "Unreads
-/// only" of Slack along with everything the person starred: Chats shows Starred with all its chats and Unread, and
+/// only" of Slack along with everything the person pinned: Chats shows Pinned with all its chats and Unread, and
 /// no other row, and its title says Unreads. The icon fills while a filter is on. The phone keeps the choice, each
 /// filter in its key, and Working wins while both are on, because the Working link of a widget sets its key alone.
 struct ChatsFilterMenu: View {

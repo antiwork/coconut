@@ -3,12 +3,12 @@ import SwiftUI
 /// Two tabs of the iPhone, and the page that the row Archived of Chats opens. Product has the rules that breach for the
 /// agents and the cards that wait, then its to-dos, the issues of gumroad-private with the label product
 /// (TodoLists.swift), and the open pull requests (ProductWork). Chats is a tree (the person, 2026-11-25: "Everything
-/// should be nested", then "Nested don't look nested"): Starred with its chats, Unread with the chats that the person
+/// should be nested", then "Nested don't look nested"): Pinned with its chats, Unread with the chats that the person
 /// has not read, then one row for each project, the chats with people, the agents of an earlier release and Personal at
 /// the bottom, which each open in place with their active chats set in under them and Load more for the others, and
 /// Archived, which opens its chats on a page of their own (ChatSectionRow, ChatList.sections), with the message box
 /// under the list (NewChatBar). Its top
-/// right has the filter (ChatsFilterMenu): Unreads, which shows only Starred and Unread, and Working, which lists only
+/// right has the filter (ChatsFilterMenu): Unreads, which shows only Pinned and Unread, and Working, which lists only
 /// the chats that work. Beside it is the grid of the agents that work (ChatGrid).
 struct HomeLaunchView: View {
     /// What the view shows: Product, Chats, or the chats of one section on a page, Archived, which its row opens.
@@ -184,11 +184,11 @@ struct HomeLaunchView: View {
     /// only active by default when expanded with load more"). A section with no active chat opens to all its chats.
     /// A folded row shows what works or waits inside, so a live
     /// chat in a folded section still says so. No row counts its chats (the person, 2026-11-26: "Don't need counts of
-    /// chats stressful"). Starred comes first and stays open, because the person chose its chats: a swipe to the
-    /// right on any chat stars it, as Pin in Messages and Telegram (the person: "Don't see a way to pin a chat to the
+    /// chats stressful"). Pinned comes first and stays open, because the person chose its chats: a swipe to the
+    /// right on any chat pins it, as in Messages and Telegram (the person: "Don't see a way to pin a chat to the
     /// top of list"). Unread follows and stays open too (the person, 2026-11-25: "Put unread chats at top"): every chat
-    /// with an unread message that is not starred, newest activity first. Such a chat leaves its section until the
-    /// person reads it, as in the Mac sidebar, so each chat shows once (ChatList.tree). Starred and Unread show all
+    /// with an unread message that is not pinned, newest activity first. Such a chat leaves its section until the
+    /// person reads it, as in the Mac sidebar, so each chat shows once (ChatList.tree). Pinned and Unread show all
     /// their chats. They have the rows of the sections, so their chats are set in as the chats of a project are, and
     /// the rows under them read as rows of their own. Archived is the last row and opens its chats on a page of their
     /// own (the person: "Archived should be behind a tap just one row with number at bottom of chats"). Its number
@@ -197,16 +197,16 @@ struct HomeLaunchView: View {
     /// person picks another). The top right has the filter (ChatsFilterMenu) and the grid of the agents that work
     /// (ChatGridButton), which the person asked for that evening. The filter has Working, which lists every chat that
     /// works in one list without the rows of the sections, and Unreads (the person, 2026-11-27: "Starred and only show
-    /// unread option. Mirror slack almost exactly"), which shows Starred and Unread alone, as Slack shows "Unreads
-    /// only" along with everything the person starred, and says so when no chat is unread.
+    /// unread option. Mirror slack almost exactly"), which shows Pinned and Unread alone, as Slack shows "Unreads
+    /// only" along with everything the person pinned, and says so when no chat is unread.
     private func chatList(_ sections: [ChatListSection]) -> some View {
         let now = Date.now
         // The chats that work, in the order of the sections, for the Working filter.
         let working = workingOnly ? sections.flatMap(\.items).filter { works($0, at: now) } : []
         let opened = ChatListSection.open(openSections)
-        // Unreads keeps Starred, with all its chats, and Unread.
+        // Unreads keeps Pinned, with all its chats, and Unread.
         let tree = ChatList.tree(sections, latest: store.chatSummaries.newestActivity)
-            .filter { !unreadsOnly || $0.kind == .starred || $0.kind == .unread }
+            .filter { !unreadsOnly || $0.kind == .pinned || $0.kind == .unread }
         let words = OmniSearch.words(query)
         // A list, not a stack, so that a row of a chat has the swipe of the system: swipe left to archive.
         return List {
@@ -245,7 +245,7 @@ struct HomeLaunchView: View {
                     .id(section.id)
                     .homeRow()
                     if open {
-                        // Starred and Unread show every chat: the person chose them, or has not read them. A section
+                        // Pinned and Unread show every chat: the person chose them, or has not read them. A section
                         // with no active chat shows them all, because Load more alone read as an empty section
                         // (Tastelint on #598).
                         let isActive = { (item: ChatListItem) in active(item, at: now) }
@@ -261,7 +261,7 @@ struct HomeLaunchView: View {
                         }
                     }
                 }
-                // Under Starred while every chat is read, so the filter does not read as a list that lost its chats.
+                // Under Pinned while every chat is read, so the filter does not read as a list that lost its chats.
                 if unreadsOnly && !sections.isEmpty && !tree.contains(where: { $0.kind == .unread }) {
                     Text("All caught up.")
                         .font(.subheadline).foregroundStyle(.secondary)
@@ -358,17 +358,17 @@ struct HomeLaunchView: View {
     }
 
     /// One chat of a list. The row of a project names the project, so a further chat of the project shows its own
-    /// title (ChatListSection.title). Starred and the Working list name the agent too (Bot.listName). A chat inside a
-    /// section of Chats is `nested`: it sits set in under the row of its section (ChatListRow). A starred chat shows
-    /// its star only outside Starred, whose row already says it, as a starred page of the Library does (Tastelint on
+    /// title (ChatListSection.title). Pinned and the Working list name the agent too (Bot.listName). A chat inside a
+    /// section of Chats is `nested`: it sits set in under the row of its section (ChatListRow). A pinned chat shows
+    /// its pin only outside Pinned, whose row already says it, as a pinned page of the Library does (Tastelint on
     /// #592).
     @ViewBuilder
     private func chatRow(_ item: ChatListItem, in section: ChatListSection?, nested: Bool = false) -> some View {
-        let inStarred = section?.kind == .starred
+        let inPinned = section?.kind == .pinned
         switch item {
         case .bot(let bot):
             BotContactRow(bot: bot, title: section?.title(of: bot) ?? bot.listName,
-                          pinned: ChatList.isStarred(bot) && !inStarred)
+                          pinned: ChatList.isPinned(bot) && !inPinned)
                 .padding(.vertical, BoardStyle.Space.m)
                 .background(BoardStyle.paper)
                 .modifier(ChatDeckRow(botId: bot.id) {
@@ -377,24 +377,24 @@ struct HomeLaunchView: View {
                 .accessibilityIdentifier(ChatList.isCoconut(bot) ? "coconut-chat" : "bot-conversation-\(bot.id)")
                 .swipeActions(edge: .trailing, allowsFullSwipe: true) {
                     // A project stays, and so does the Coconut chat (Bot.canRemove). An archived chat offers
-                    // Unarchive in the same place. Star or Unstar is here too, because the person looks for it in
+                    // Unarchive in the same place. Pin or Unpin is here too, because the person looks for it in
                     // this menu, and a swipe to the right still gives it alone.
                     if bot.canRemove { archiveButton(bot) }
                     muteButton(bot)
-                    if ChatList.canStar(bot) { starButton(bot) }
+                    if ChatList.canPin(bot) { pinButton(bot) }
                 }
                 .swipeActions(edge: .leading, allowsFullSwipe: true) {
-                    if ChatList.canStar(bot) { starButton(bot) }
+                    if ChatList.canPin(bot) { pinButton(bot) }
                 }
                 .modifier(ChatListRow(nested: nested))
         case .team, .direct, .botDirect:
-            // A team chat has Star and Mute in its menu, and on its swipes as an agent chat has them: Star alone to the
-            // right, and to the left Mute for a named chat, then Star. The Team screen has the leave action.
+            // A team chat has Pin and Mute in its menu, and on its swipes as an agent chat has them: Pin alone to the
+            // right, and to the left Mute for a named chat, then Pin. The Team screen has the leave action.
             if let chat = item.chat {
                 Button {
                     pushRoute?(TeamChatRoute(chat: chat))
                 } label: {
-                    PeopleRow(item: item, pinMark: item.isPinnedChat && !inStarred)
+                    PeopleRow(item: item, pinMark: item.isPinnedChat && !inPinned)
                         .padding(.vertical, BoardStyle.Space.m)
                         .background(BoardStyle.paper)
                         .contentShape(Rectangle())
@@ -404,10 +404,10 @@ struct HomeLaunchView: View {
                     .accessibilityIdentifier(Self.identifier(chat))
                     .swipeActions(edge: .trailing, allowsFullSwipe: true) {
                         if let mute = TeamChatMute.listAction(item) { teamMuteButton(mute) }
-                        if let pin = TeamChatPin.listAction(item) { teamStarButton(pin) }
+                        if let pin = TeamChatPin.listAction(item) { teamPinButton(pin) }
                     }
                     .swipeActions(edge: .leading, allowsFullSwipe: true) {
-                        if let pin = TeamChatPin.listAction(item) { teamStarButton(pin) }
+                        if let pin = TeamChatPin.listAction(item) { teamPinButton(pin) }
                     }
                     .modifier(ChatListRow(nested: nested))
             }
@@ -637,19 +637,19 @@ struct HomeLaunchView: View {
         .accessibilityIdentifier("mute-bot-\(bot.id)")
     }
 
-    /// Star or Unstar, beside Mute on a swipe to the left and alone on a swipe to the right, as Pin in Messages and
-    /// Telegram. A starred chat moves to Starred at the top of the list and stays there while it is idle: the Mac does
+    /// Pin or Unpin, beside Mute on a swipe to the left and alone on a swipe to the right, as in Messages and
+    /// Telegram. A pinned chat moves to Pinned at the top of the list and stays there while it is idle: the Mac does
     /// not archive it (AgentChats._may_archive).
-    private func starButton(_ bot: Bot) -> some View {
+    private func pinButton(_ bot: Bot) -> some View {
         Button { Task { await store.pinBot(bot, pinned: !bot.pinned) } } label: {
-            Label(bot.pinned ? TeamChatPin.unpin : TeamChatPin.pin, systemImage: bot.pinned ? "star.slash" : "star")
+            Label(bot.pinned ? TeamChatPin.unpin : TeamChatPin.pin, systemImage: bot.pinned ? "pin.slash" : "pin")
         }
         .tint(BoardStyle.husk)
-        .accessibilityIdentifier((bot.pinned ? "unstar-bot-" : "star-bot-") + bot.id)
+        .accessibilityIdentifier((bot.pinned ? "unpin-bot-" : "pin-bot-") + bot.id)
     }
 
-    /// Star or Unstar for a chat of a team: the same choice as its menu (TeamChatMuteMenu).
-    private func teamStarButton(_ pin: TeamChatPin.ListAction) -> some View {
+    /// Pin or Unpin for a chat of a team: the same choice as its menu (TeamChatMuteMenu).
+    private func teamPinButton(_ pin: TeamChatPin.ListAction) -> some View {
         Button {
             store.error = nil
             Task { await store.setTeamChatPinned(pin.room, chat: pin.chat, direct: pin.direct, pinned: pin.pinned) }
@@ -684,17 +684,18 @@ struct HomeLaunchView: View {
 
 }
 
-/// A section of Chats, as a section of the sidebar of Slack: the chats that the person starred, the chats of one
+/// A section of Chats, as a section of the sidebar of Slack: the chats that the person pinned, the chats of one
 /// project, the chats with people, the agents of an earlier release, or Archived (ChatList.sections). Chats on the
-/// iPhone shows them as a tree: each section is one row that opens in place with its chats set in under it, Starred
+/// iPhone shows them as a tree: each section is one row that opens in place with its chats set in under it, Pinned
 /// and Unread stay open, and Archived opens a page (ChatSectionRow). The Mac sidebar folds them as Slack does
 /// (MacSidebar, ChatSections). Both keep the sections that the person opened: one section on each line (open, toggle).
 struct ChatListSection: Identifiable, Equatable {
     enum Kind: Equatable {
-        /// The chats that the person starred, as the Starred section of Slack: the starred agent chats and the pinned
+        /// The chats that the person pinned, as the Starred section of Slack: the pinned agent chats and the pinned
         /// chats of the teams. It comes first, and it stays open: the person chose these chats to have them at hand.
-        case starred
-        /// The chats with an unread message that the person did not star, under Starred in Chats on the iPhone
+        /// Its name is Pinned, not Starred as in Slack (the person, 2026-12-01: "Change starred to pinned").
+        case pinned
+        /// The chats with an unread message that the person did not pin, under Pinned in Chats on the iPhone
         /// (ChatList.unreadSection). It stays open too: the person asked for the unread chats at the top.
         case unread
         /// The chats of a project, its own chat first: the ID of the project.
@@ -713,13 +714,13 @@ struct ChatListSection: Identifiable, Equatable {
     let title: String
     let items: [ChatListItem]
 
-    /// The section holds the chats that the person chose or has not read, so it shows them without a tap, as Starred
+    /// The section holds the chats that the person chose or has not read, so it shows them without a tap, as Pinned
     /// and Unreads of Slack.
-    var alwaysOpen: Bool { kind == .starred || kind == .unread }
+    var alwaysOpen: Bool { kind == .pinned || kind == .unread }
 
     var id: String {
         switch kind {
-        case .starred: "starred"
+        case .pinned: "pinned"
         case .unread: "unread"
         case .project(let id): "project-" + id
         case .people: "people"
@@ -776,7 +777,7 @@ struct ChatSectionSummary: Equatable {
 /// Another tap folds it. While it is folded, a line
 /// under the title says what waits for the person and what works inside, in the words and colors of the row of a chat,
 /// so a live chat in a folded section still shows from the list; Working at the top right lists every chat that works.
-/// Starred and Unread have the row without the chevron, because they stay open. Archived is the last row, under
+/// Pinned and Unread have the row without the chevron, because they stay open. Archived is the last row, under
 /// Personal, and its chevron opens the archived chats on a page of their own (the person: "Archived should be behind a
 /// tap just one row with number at bottom of chats"). That chevron is gray and the chevron of a section has the color
 /// of its symbol, because a folded section and Archived looked the same while only one leaves the list (Tastelint on
@@ -885,13 +886,13 @@ struct ChatSectionRow: View {
     }
 
     /// The symbol of a section: a folder for a project and for the agents of an earlier release, two people for the
-    /// chats with people, a star for Starred, a message with a dot for Unread, and the box of Archive in Mail for
+    /// chats with people, a pin for Pinned, a message with a dot for Unread, and the box of Archive in Mail for
     /// Archived.
     static func symbol(_ kind: ChatListSection.Kind) -> String {
         switch kind {
         case .people: "person.2"
         case .archived: "archivebox"
-        case .starred: "star"
+        case .pinned: "pin"
         case .unread: "message.badge"
         case .project, .others: "folder"
         }
@@ -941,7 +942,7 @@ private struct NewChatReveal: ViewModifier {
                                                       rooms: store.shownTeamRooms, local: store.newestLocalMessages)
                     let tree = ChatList.tree(sections, latest: store.chatSummaries.newestActivity)
                     guard let section = tree.first(where: { $0.items.contains { $0.id == item } }) else { return }
-                    // A chat shows under the row of its section while the section is open, and Starred and Unread
+                    // A chat shows under the row of its section while the section is open, and Pinned and Unread
                     // stay open.
                     let shown = section.alwaysOpen || opened.contains(section.id)
                     withAnimation { proxy.scrollTo(shown ? item : section.id) }
@@ -1085,7 +1086,7 @@ struct BotContactRow: View {
     let bot: Bot
     /// The name of the row. A further chat of a project shows its title next to the name of the project.
     var title: String? = nil
-    /// The star mark of a starred chat where no Starred row names it: in Working and in search.
+    /// The pin mark of a pinned chat where no Pinned row names it: in Working and in search.
     var pinned = false
     /// The row reads the summary of its bot, not the messages, so a streamed word does not redraw it.
     private var summary: BotChatSummary { store.chatSummaries[bot.id] }
@@ -1252,7 +1253,7 @@ struct ChatRowLayout<Face: View, Subtitle: View>: View {
     private var badges: some View {
         HStack(spacing: BoardStyle.Space.xs) {
             if muted { MutedMark() }
-            if pinned { MutedMark(symbol: "star") }
+            if pinned { MutedMark(symbol: "pin") }
             if mentioned { MentionBadge() }
             if unread > 0 { UnreadBadge(count: unread) }
         }

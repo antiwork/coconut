@@ -77,7 +77,7 @@ struct AgentProject: Identifiable, Equatable {
     let status: Status
     /// The open work of the agent in the order of AgentTodos: working, blocked, waiting, ready.
     let todos: [Artifact]
-    /// The pages of the agent: the starred pages first, then the newest update first.
+    /// The pages of the agent: the pinned pages first, then the newest update first.
     let pages: [BotDocument]
     /// The routines that repeat, and the one-time checks that still run (RoutineGroups).
     let routines: [Routine]
@@ -383,7 +383,7 @@ struct AgentProjectView: View {
             BoardSection(AgentSection.pages.title, count: project.count(.pages)) {
                 if project.pages.isEmpty { BoardEmptyRow(text: "No pages.") }
                 ForEach(project.pages) { page in
-                    BoardRow(symbol: page.isPinned ? "star.fill" : page.symbol, title: page.title, detail: page.detail,
+                    BoardRow(symbol: page.isPinned ? "pin.fill" : page.symbol, title: page.title, detail: page.detail,
                              value: page.endText)
                         .boardButton("agent-page-" + page.key) { pushRoute?(DocumentRoute(id: page.id)) }
                         .contextMenu { PinDocumentButton(document: page) }

@@ -56,7 +56,7 @@ enum HomeProgress: Identifiable, Equatable {
 /// The lists of Home. They read only their arguments.
 enum HomeFeed {
     /// "Unread": each chat with unread messages (an agent, the Coconut chat, a team, a named chat, a direct chat) and
-    /// each pending card, newest first. A starred chat counts too: Home is the one place that has them all. An
+    /// each pending card, newest first. A pinned chat counts too: Home is the one place that has them all. An
     /// archived agent and a muted chat do not count.
     static func unread(bots: [Bot], latest: [String: Date], rooms: [TeamRoom],
                        local: [TeamChatKey: TeamLastMessage] = [:], decisions: [Decision],

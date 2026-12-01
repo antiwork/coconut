@@ -191,7 +191,7 @@ Swift app's `ShareLink`); and Delete… in red, which asks "Delete this page?" w
 `DELETE /v1/documents/<id>` and takes the page's kept files off the phone. A team page of another Mac has no Delete,
 as in Swift, and the Mac refuses it with its own sentence. After a delete an open page goes back, the row goes, and a
 tab that showed the page goes with one line on Pages. The Swift app has no swipe to delete, so neither has this one.
-The app offers no Star: Pin as a tab is the pin. The demo has the Gumroad team of its team chat, so Share with Gumroad shows there.
+The app offers no Pin of the Swift app, which puts a page under Pinned: Pin as a tab is its pin. The demo has the Gumroad team of its team chat, so Share with Gumroad shows there.
 
 Pages. The tab Pages, under the small title of the bar as Chats, is a list of every page of the Library (`/pages`, as All pages
 of the Swift app): the rows of the search, in the order of the Mac (its pinned pages first), then the newest, with a loader, an empty state, Try
@@ -782,9 +782,9 @@ a `push --watch` update.
   share of the photo viewer, and the hold of a message or a photo (copy, reply, reactions). Of the queue (`MessageQueue`):
   Up Arrow in an empty box, which edits the last queued message, the buttons that show on hover on the Mac, drag to
   reorder, the notice when the Mac refuses a change, and a blank chat taken again by Send to a new agent. Also the nested Chats tab of
-  the Swift app (`ChatList.sections`, `ChatListSection`, `ChatSectionRow`): Starred first with its chats, which holds
-  every chat that the person starred with a swipe to the right on its row, Unread under it with every unread chat that
-  is not starred (`ChatList.unreadSection`), then one row for each project, Coconut first, then Team chats, Other
+  the Swift app (`ChatList.sections`, `ChatListSection`, `ChatSectionRow`): Pinned first with its chats, which holds
+  every chat that the person pinned with a swipe to the right on its row, Unread under it with every unread chat that
+  is not pinned (`ChatList.unreadSection`), then one row for each project, Coconut first, then Team chats, Other
   agents, Personal at the bottom and Archived last. An unread chat shows only in Unread until the person reads it, as in
   the Mac sidebar (`ChatList.tree`). Each row says what waits for the person and what works inside, with no number of
   chats, and opens its active chats in place under it, set in as the branches of a tree (`ChatListRow`), with Load more
@@ -794,7 +794,7 @@ a `push --watch` update.
   Chats. The rows name a further chat of a project after the project and its own title (`Bot.listName`, from the Mac's
   `chat_of` and `chat_title`), which a section of a project names by its title alone; the Mac sends `project_key`
   (coconut, gumroad, personal) for the order of the sections. Also the buttons at the top right of the Swift app's
-  Chats: Mark all as read (`MarkAllReadButton`, a read bubble while a chat is unread), the filter (`ChatsFilterMenu`), whose Unreads shows only Starred and Unread and whose Working lists only the
+  Chats: Mark all as read (`MarkAllReadButton`, a read bubble while a chat is unread), the filter (`ChatsFilterMenu`), whose Unreads shows only Pinned and Unread and whose Working lists only the
   chats that work or wait for the person, and the grid of the agents that work (`ChatGridView`), which the Exact app
   has no deck for. Also the coconut of rows and buttons
   (`CoconutLoader` `.row` and `.button`): the Exact app has none of the rows and buttons that wait with it in Swift yet

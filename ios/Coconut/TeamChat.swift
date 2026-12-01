@@ -223,12 +223,12 @@ enum BotChatMute {
 }
 
 /// The choice of this person to pin a chat of a team: the Team chat, a named chat, or a direct chat
-/// (docs/team-log.md, "Starred chats"). The words and the symbols are those of a pinned agent.
+/// (docs/team-log.md, "Pinned chats"). The words and the symbols are those of a pinned agent.
 enum TeamChatPin {
-    static let pin = "Star"
-    static let unpin = "Unstar"
+    static let pin = "Pin"
+    static let unpin = "Unpin"
 
-    /// The item "Star" or "Unstar" of the menu of a row in the Chats list and the Mac sidebar.
+    /// The item "Pin" or "Unpin" of the menu of a row in the Chats list and the Mac sidebar.
     struct ListAction: Equatable {
         let room: String
         /// The named chat, or nil for the Team chat.
@@ -241,15 +241,15 @@ enum TeamChatPin {
         let pinned: Bool
     }
 
-    /// The item of the menu of the row of a chat of a team, or nil. "Unstar" shows in each state of the team, so a
+    /// The item of the menu of the row of a chat of a team, or nil. "Unpin" shows in each state of the team, so a
     /// pinned chat of a team that this Mac left can leave the top of the list without a removal of its history.
-    /// "Star" shows only for an active team. A chat of a service that knows no pin of a direct chat has none.
+    /// "Pin" shows only for an active team. A chat of a service that knows no pin of a direct chat has none.
     static func listAction(_ item: ChatListItem) -> ListAction? {
         switch item {
         case .team(let room):
             guard let choice = room.chatPinChoice, choice || room.status == .active else { return nil }
             return ListAction(room: room.room, chat: room.shownChat?.id, label: choice ? unpin : pin,
-                              symbol: choice ? "star.slash" : "star", pinned: !choice)
+                              symbol: choice ? "pin.slash" : "pin", pinned: !choice)
         case .direct(let room, let direct):
             return directAction(room: room, chat: direct.member, pinned: direct.pinned)
         case .botDirect(let room, let direct):
@@ -264,7 +264,7 @@ enum TeamChatPin {
     private static func directAction(room: TeamRoom, chat: String, pinned: Bool?) -> ListAction? {
         guard let pinned, pinned || room.status == .active else { return nil }
         return ListAction(room: room.room, chat: nil, direct: chat, label: pinned ? unpin : pin,
-                          symbol: pinned ? "star.slash" : "star", pinned: !pinned)
+                          symbol: pinned ? "pin.slash" : "pin", pinned: !pinned)
     }
 
     /// The key of a chat in the choices that wait: the ID of the named chat, else the ID of the room, or for a
@@ -275,7 +275,7 @@ enum TeamChatPin {
     static func waits(_ key: String, _ choices: [String: Bool]) -> Bool { choices[key] != nil }
 
     /// What VoiceOver says for a pinned chat.
-    static let spoken = "Starred"
+    static let spoken = "Pinned"
 }
 
 /// The choices of the person that wait for the Mac, applied to the list of the teams: each chat shows its new mute
@@ -314,8 +314,8 @@ enum TeamChatChoices {
     }
 }
 
-/// The items of the menu of the row of a chat of a team in the Chats list and the Mac sidebar, in their order: "Star"
-/// or "Unstar" first, as on the row of an agent, then "Mute" or "Unmute" for a named chat.
+/// The items of the menu of the row of a chat of a team in the Chats list and the Mac sidebar, in their order: "Pin"
+/// or "Unpin" first, as on the row of an agent, then "Mute" or "Unmute" for a named chat.
 enum TeamChatMenuItem: Equatable {
     case pin(TeamChatPin.ListAction)
     case mute(TeamChatMute.ListAction)
@@ -357,7 +357,7 @@ struct TeamDirect: Decodable, Identifiable, Equatable, Sendable {
     var memberName: String? = nil
     var unread: Int? = nil
     var lastMessage: TeamLastMessage? = nil
-    /// The person pinned the chat, so it shows with the starred chats at the top of the list (TeamChatPin). Nil from
+    /// The person pinned the chat, so it shows with the pinned chats at the top of the list (TeamChatPin). Nil from
     /// a service that knows no pin of a direct chat.
     var pinned: Bool? = nil
 
@@ -378,7 +378,7 @@ struct TeamBotDirect: Decodable, Identifiable, Equatable, Sendable {
     /// The bot types in the chat (docs/team-log.md, "The Mac for a team only", rule 12): the seconds that were left
     /// when the Mac sent the list, as one subject of the form of the Team chat. Nil while the bot does not type.
     var typing: TeamTypingList? = nil
-    /// The person pinned the chat, so it shows with the starred chats at the top of the list (TeamChatPin). Nil from
+    /// The person pinned the chat, so it shows with the pinned chats at the top of the list (TeamChatPin). Nil from
     /// a service that knows no pin of a direct chat.
     var pinned: Bool? = nil
 
@@ -1678,13 +1678,13 @@ enum ChatList {
     /// project and personal agents at bottom"): a section for each project, Coconut first and then Gumroad, then the
     /// chats with people, the agents of an earlier release with the chats whose project is gone, then Personal at the
     /// bottom, then Archived. Chats shows them as a tree (the person: "Everything should be nested", then "Nested don't
-    /// look nested"): Starred shows its chats, every other section is one row that opens its chats in place under it,
-    /// and Archived opens a page (ChatSectionRow). The chats that the person starred, an agent chat (a project or one
-    /// of its further chats) and a pinned chat of a team, come first in Starred, as in the sidebar of Slack, and they
+    /// look nested"): Pinned shows its chats, every other section is one row that opens its chats in place under it,
+    /// and Archived opens a page (ChatSectionRow). The chats that the person pinned, an agent chat (a project or one
+    /// of its further chats) and a pinned chat of a team, come first in Pinned, as in the sidebar of Slack, and they
     /// show nowhere else. A project's own chat comes first in its section, as a channel of Slack, and its further chats
     /// follow newest activity first. The chats with people come newest activity first. Above that order a chat with an
     /// unread message comes first in its section (the person, 2026-11-25: "Put unread chats at top"), and Chats moves
-    /// the unread chats to Unread under Starred (tree). An archived chat shows only in
+    /// the unread chats to Unread under Pinned (tree). An archived chat shows only in
     /// Archived, newest first (the person: "almost everything should be archived / hidden to focus on real work"). A
     /// chat of an archived project that is not archived itself, and a chat that nobody wrote in (AgentChats.isBlank),
     /// show nowhere. A section without rows does not show. `latest` is the date of the newest message of each bot.
@@ -1703,24 +1703,24 @@ enum ChatList {
         let projects = bots.filter { !$0.isChat && !$0.archived && ($0.isProject || $0.coconut) }
             .sorted { (rank($0), $0.createdAt, $0.id) < (rank($1), $1.createdAt, $1.id) }
         func section(of project: Bot) -> ChatListSection? {
-            // A chat that the person starred, the project's own chat or a further one, is in Starred and nowhere
+            // A chat that the person pinned, the project's own chat or a further one, is in Pinned and nowhere
             // else, as a starred channel of Slack.
-            let own = shown.filter { $0.agentId == project.id && !isStarred($0) }
+            let own = shown.filter { $0.agentId == project.id && !isPinned($0) }
             let items = unreadFirst((own.filter { $0.id == project.id }
                 + newestFirst(own.filter { $0.id != project.id })).map(ChatListItem.bot))
             return items.isEmpty ? nil : ChatListSection(kind: .project(project.id), title: project.name, items: items)
         }
         let projectIds = Set(projects.map(\.id))
-        // The chats that the person starred, as the Starred section of Slack: the starred agent chats, newest activity
+        // The chats that the person pinned, as the Starred section of Slack: the pinned agent chats, newest activity
         // first, then the pinned chats of the teams in their fixed order.
-        let starred = newestFirst(shown.filter(isStarred)).map(ChatListItem.bot) + pinnedChats(rooms)
+        let pinned = newestFirst(shown.filter(isPinned)).map(ChatListItem.bot) + pinnedChats(rooms)
         let people = unreadFirst(sorted(peopleItems(rooms, local: local) + botDirectItems(rooms, local: local)))
-        let others = unreadFirst(newestFirst(shown.filter { !projectIds.contains($0.agentId) && !isStarred($0) })
+        let others = unreadFirst(newestFirst(shown.filter { !projectIds.contains($0.agentId) && !isPinned($0) })
             .map(ChatListItem.bot))
         let archived = AgentChats.archived(in: bots, latest: latest)
             .filter { !$0.coconut && !AgentChats.isBlank($0, latest: latest) }.map(ChatListItem.bot)
         var sections: [ChatListSection] = []
-        if !starred.isEmpty { sections.append(ChatListSection(kind: .starred, title: "Starred", items: starred)) }
+        if !pinned.isEmpty { sections.append(ChatListSection(kind: .pinned, title: "Pinned", items: pinned)) }
         sections += projects.filter { !isPersonal($0) }.compactMap(section)
         if !people.isEmpty { sections.append(ChatListSection(kind: .people, title: "Team chats", items: people)) }
         if !others.isEmpty { sections.append(ChatListSection(kind: .others, title: "Other agents", items: others)) }
@@ -1745,14 +1745,14 @@ enum ChatList {
     /// The Coconut chat itself, not one of its further chats.
     static func isCoconut(_ bot: Bot) -> Bool { bot.coconut && !bot.isChat }
 
-    /// A chat that the person starred, at the top of the Chats list in Starred with the star mark: a project, one of
+    /// A chat that the person pinned, at the top of the Chats list in Pinned with the pin mark: a project, one of
     /// its further chats, or an agent of an earlier release (the person: "Don't see a way to pin a chat to the top of
-    /// list"). The Coconut chat always shows first in its section and at the top of the Mac sidebar, so it has no star.
-    static func isStarred(_ bot: Bot) -> Bool { bot.pinned && !isCoconut(bot) }
+    /// list"). The Coconut chat always shows first in its section and at the top of the Mac sidebar, so it has no pin.
+    static func isPinned(_ bot: Bot) -> Bool { bot.pinned && !isCoconut(bot) }
 
-    /// The chat offers Star or Unstar: both swipes on its row in Chats, its card in the deck, and its menu in the Mac
-    /// sidebar. An archived chat shows only in Archived, and Unarchive takes a starred one back to Starred.
-    static func canStar(_ bot: Bot) -> Bool { !bot.archived && !isCoconut(bot) }
+    /// The chat offers Pin or Unpin: both swipes on its row in Chats, its card in the deck, and its menu in the Mac
+    /// sidebar. An archived chat shows only in Archived, and Unarchive takes a pinned one back to Pinned.
+    static func canPin(_ bot: Bot) -> Bool { !bot.archived && !isCoconut(bot) }
 
     private static func peopleItems(_ rooms: [TeamRoom], local: [TeamChatKey: TeamLastMessage]) -> [ChatListItem] {
         rooms.flatMap { room in
@@ -1772,7 +1772,7 @@ enum ChatList {
         items.sorted { ($0.teamActivity, $1.id) > ($1.teamActivity, $0.id) }
     }
 
-    /// The chats of `items` with an unread message, newest activity first, as "Unreads" of Slack: Unread under Starred
+    /// The chats of `items` with an unread message, newest activity first, as "Unreads" of Slack: Unread under Pinned
     /// in Chats on the iPhone (unreadSection) and in the Mac sidebar (ChatSections). A muted chat counts no unread
     /// (ChatListItem.unreadCount), so it never shows there. The chat `keeping` (a ChatListItem ID) counts as unread:
     /// the Mac keeps the row of the chat that the person opened from Unread. A stable sort keeps the order of `items`
@@ -1786,17 +1786,17 @@ enum ChatList {
             .map(\.element)
     }
 
-    /// Unread at the top of Chats on the iPhone, under Starred (the person, 2026-11-25: "Put unread chats at top"): the
-    /// chats with an unread message of every section of `sections` but Starred and Archived, newest activity first. A
-    /// starred chat stays in Starred, as in Slack. Chats takes an unread chat out of its own section (tree). Nil while
+    /// Unread at the top of Chats on the iPhone, under Pinned (the person, 2026-11-25: "Put unread chats at top"): the
+    /// chats with an unread message of every section of `sections` but Pinned and Archived, newest activity first. A
+    /// pinned chat stays in Pinned, as in Slack. Chats takes an unread chat out of its own section (tree). Nil while
     /// every chat is read.
     static func unreadSection(_ sections: [ChatListSection], latest: [String: Date]) -> ChatListSection? {
-        let listed = sections.filter { $0.kind != .starred && $0.kind != .archived }
+        let listed = sections.filter { $0.kind != .pinned && $0.kind != .archived }
         let items = unread(listed.flatMap(\.items), latest: latest)
         return items.isEmpty ? nil : ChatListSection(kind: .unread, title: "Unread", items: items)
     }
 
-    /// The rows of Chats on the iPhone, as the Mac sidebar has them (ChatSections.make): Starred, then Unread
+    /// The rows of Chats on the iPhone, as the Mac sidebar has them (ChatSections.make): Pinned, then Unread
     /// (unreadSection), then the other sections without the chats of Unread. So each chat shows once, and the row of a
     /// section counts only the chats under it. Reading a chat takes it back to its section, and a section whose chats
     /// are all in Unread does not show until then.
@@ -1804,11 +1804,11 @@ enum ChatList {
         guard let unread = unreadSection(sections, latest: latest) else { return sections }
         let moved = Set(unread.items.map(\.id))
         var tree = sections.compactMap { section -> ChatListSection? in
-            guard section.kind != .starred && section.kind != .archived else { return section }
+            guard section.kind != .pinned && section.kind != .archived else { return section }
             let items = section.items.filter { !moved.contains($0.id) }
             return items.isEmpty ? nil : ChatListSection(kind: section.kind, title: section.title, items: items)
         }
-        tree.insert(unread, at: tree.first?.kind == .starred ? 1 : 0)
+        tree.insert(unread, at: tree.first?.kind == .pinned ? 1 : 0)
         return tree
     }
 
@@ -1819,18 +1819,18 @@ enum ChatList {
     }
 }
 
-/// The sections of the Mac sidebar: the sections of Chats on the iPhone (ChatList.sections), with Unread after Starred.
-/// The person chose on a card to split the sidebar by project as Chats is (2026-11-25): Starred, Unread, a section for
+/// The sections of the Mac sidebar: the sections of Chats on the iPhone (ChatList.sections), with Unread after Pinned.
+/// The person chose on a card to split the sidebar by project as Chats is (2026-11-25): Pinned, Unread, a section for
 /// each project, Coconut first, then Team chats, Other agents, Personal at the bottom, and Archived. The Coconut chat has
 /// its own row at the top of the sidebar, and Archived has the archived chats of Chats (archived).
 struct ChatSections: Equatable {
-    /// The chats with an unread message, as "Unreads" of Slack: every chat that is not starred, the further chats of
+    /// The chats with an unread message, as "Unreads" of Slack: every chat that is not pinned, the further chats of
     /// the projects too, newest activity first (ChatList.unread). A chat shows here and not in its own section, so it
     /// moves back when the person reads it.
     var unread: [ChatListItem] = []
-    /// The starred agent chats, newest activity first (ChatList.isStarred): a project, or one of its further chats.
+    /// The pinned agent chats, newest activity first (ChatList.isPinned): a project, or one of its further chats.
     var pinned: [Bot]
-    /// The pinned chats of the teams (ChatList.pinnedChats). The section "Starred" has them after the pinned bots.
+    /// The pinned chats of the teams (ChatList.pinnedChats). The section "Pinned" has them after the pinned bots.
     var pinnedChats: [ChatListItem] = []
     /// The sections of the projects, Team chats and Other agents, in the order of Chats on the iPhone, without the
     /// unread chats and the Coconut chat. A section without rows does not show.
@@ -1839,16 +1839,16 @@ struct ChatSections: Equatable {
     /// the row Archived of Chats count the same chats (ChatSectionRow).
     var archived: [Bot] = []
 
-    /// A starred chat stays in "Starred", also with an unread message, as in Slack. `bots` are all the bots of the
+    /// A pinned chat stays in "Pinned", also with an unread message, as in Slack. `bots` are all the bots of the
     /// store, and `latest` is the date of the newest message of each bot (ChatSummaries). The chat `keeping` (a
     /// ChatListItem ID) stays in "Unread" without unread messages: the chat that the person opened from there keeps
     /// its row while it is open, as in Slack, so the read does not move the row away from under the pointer.
     static func make(bots: [Bot], latest: [String: Date], rooms: [TeamRoom],
                      local: [TeamChatKey: TeamLastMessage] = [:], keeping: String? = nil) -> ChatSections {
         let sections = ChatList.sections(bots: bots, latest: latest, rooms: rooms, local: local)
-        let starred = sections.first { $0.kind == .starred }?.items ?? []
+        let pinnedItems = sections.first { $0.kind == .pinned }?.items ?? []
         // The sidebar shows the Coconut chat at its top, and the archived chats in its own Archived.
-        let listed = sections.filter { $0.kind != .starred && $0.kind != .archived }.map { section in
+        let listed = sections.filter { $0.kind != .pinned && $0.kind != .archived }.map { section in
             ChatListSection(kind: section.kind, title: section.title, items: section.items.filter { item in
                 if case .bot(let bot) = item { return !ChatList.isCoconut(bot) }
                 return true
@@ -1859,11 +1859,11 @@ struct ChatSections: Equatable {
         let groups = listed.map { section in
             ChatListSection(kind: section.kind, title: section.title, items: section.items.filter { !isUnread($0) })
         }
-        let pinned = starred.compactMap { item -> Bot? in if case .bot(let bot) = item { bot } else { nil } }
+        let pinned = pinnedItems.compactMap { item -> Bot? in if case .bot(let bot) = item { bot } else { nil } }
         let archived = (sections.first { $0.kind == .archived }?.items ?? [])
             .compactMap { item -> Bot? in if case .bot(let bot) = item { bot } else { nil } }
         return ChatSections(unread: unread, pinned: pinned,
-                            pinnedChats: starred.filter { if case .bot = $0 { false } else { true } },
+                            pinnedChats: pinnedItems.filter { if case .bot = $0 { false } else { true } },
                             groups: groups.filter { !$0.items.isEmpty }, archived: archived)
     }
 }
@@ -2227,7 +2227,7 @@ enum TeamRowSpeech {
     static let named = "You are named"
 
     /// The name (for a named chat: the name of the chat and of the team), the newest message, the unread count,
-    /// "You are named" while the row shows the mark, "Muted" for a muted chat and "Starred" for a pinned chat.
+    /// "You are named" while the row shows the mark, "Muted" for a muted chat and "Pinned" for a pinned chat.
     static func label(_ room: TeamRoom, preview: String?) -> String {
         let unread = room.unread ?? 0
         return [room.shownChat.map { $0.name + ", " + room.name } ?? room.name, preview,

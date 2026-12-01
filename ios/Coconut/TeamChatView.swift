@@ -1672,7 +1672,7 @@ struct DirectContactRow: View {
     let unread: Int
     let lastMessage: TeamLastMessage?
     var avatarSize: CGFloat = BoardStyle.rowFace
-    /// The row shows the star of a pinned chat: a chat that this person pinned shows at the top of the list
+    /// The row shows the pin of a pinned chat: a chat that this person pinned shows at the top of the list
     /// (TeamChatPin).
     var pinMark = false
 
@@ -1703,8 +1703,8 @@ struct DirectPeerFace: View {
     }
 }
 
-/// The menu of the row of a chat of a team in the Chats list and the Mac sidebar, as WhatsApp has it: "Star" or
-/// "Unstar" for the Team chat and each named chat, then "Mute" or "Unmute" for a named chat (TeamChatMenuItem). A row
+/// The menu of the row of a chat of a team in the Chats list and the Mac sidebar, as WhatsApp has it: "Pin" or
+/// "Unpin" for the Team chat and each named chat, then "Mute" or "Unmute" for a named chat (TeamChatMenuItem). A row
 /// without an item keeps its plain form. Each item waits while a request of its chat runs. A failure shows in the
 /// banner of the screen.
 struct TeamChatMuteMenu: ViewModifier {
