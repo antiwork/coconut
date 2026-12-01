@@ -666,6 +666,8 @@ const waitingCard = (chat: ChatState): boolean => chat.messages.some((m) => m.ca
 const lastLine = (chat: ChatState): string => {
   for (let i = chat.messages.length - 1; i >= 0; i--) {
     const m = chat.messages[i];
+    // The Coconut conversation shows its last answer, not the person's words.
+    if (chat.coconut && m.mine) continue;
     const photo = m.kind === 'photos' ? m.photos[m.photos.length - 1] : undefined;
     const text = photo ? (photo.caption === '' ? 'Photo' : `Photo: ${photo.caption}`) : m.kind === 'text' ? m.body.trim() : '';
     if (text === '') continue;
@@ -1145,9 +1147,10 @@ const fromSnapshot = (snap: Snapshot): State => {
     // A chat that nobody wrote in shows nowhere (AgentChats.isBlank), but a project and a starred chat always show.
     if (messages.length === 0 && queue.length === 0 && bot.unread_count === 0 && bot.status === 'idle' && !bot.pinned && bot.project !== true) continue;
     // A further chat of a project has a title of its own, which the list names after the project (Bot.listName).
-    const label = bot.chat_of ? said(bot.chat_title) || UNTITLED : bot.name;
+    // The flagged bot is named Coconut, whatever name the Mac reports for it.
+    const label = bot.coconut === true ? 'Coconut' : bot.chat_of ? said(bot.chat_title) || UNTITLED : bot.name;
     chats.set(bot.id, {
-      id: bot.id, kind: 'agent', project: project.id, projectName: project.name, title: bot.chat_of ? `${bot.name} · ${label}` : bot.name, label,
+      id: bot.id, kind: 'agent', project: project.id, projectName: project.name, title: bot.chat_of ? `${bot.name} · ${label}` : label, label,
       letter, face: toneOf(project.id, mainId), circle: false, messages, run: null, unread: bot.unread_count, readMark: bot.last_read_message_id ?? '',
       health: '', archived: bot.archived, muted: bot.notifications === false, queue, coconut: bot.coconut === true,
     });
@@ -2741,14 +2744,17 @@ const sources: Sources = {
       .map((c): Project => ({ id: c.id, name: c.label, letter: c.letter, face: c.face }));
     return {
       agents,
-      main: agents.find((p) => p.id === mainId) ?? agents[0] ?? none,
+      // Ask Coconut never falls back to another agent: without the Coconut agent and a pick, `main` is empty.
+      main: agents.find((p) => p.id === mainId) ?? none,
       people,
       team: s.teamId === '' ? '' : s.chats.get(s.teamId)?.label ?? '',
       mac: live ? pairing?.macName ?? 'your Mac' : '',
       connected: live && liveState !== undefined && lastError === '',
       // The conversations that need the person first, then the newest (the owner, 2026-11-30: Chats).
+      // The Coconut conversation is always the first row; then those that need the person, then the newest.
       chats: Array.from(s.chats.values()).filter((c) => c.kind !== 'direct' || c.messages.length > 0).map((c) => rowOf(s, c, at))
-        .sort((a, b) => Number(b.status === 'alert' || b.status === 'needs_you') - Number(a.status === 'alert' || a.status === 'needs_you')
+        .sort((a, b) => Number(b.id === s.mainId) - Number(a.id === s.mainId)
+          || Number(b.status === 'alert' || b.status === 'needs_you') - Number(a.status === 'alert' || a.status === 'needs_you')
           || b.at - a.at || (a.id < b.id ? -1 : 1)),
       live,
       banner,

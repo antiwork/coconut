@@ -552,7 +552,7 @@ component Coconut
   // The pencil of Chats: a new, empty conversation with the main agent. Its first Send makes the conversation on the
   // Mac, which takes its title from those words, and the chat takes the place of the new conversation.
   action newConversation
-    newWith(home.main.id)
+    newWith(home.main.id != "" ? home.main.id : (match home.agents.at(0) { case some(a) => a.id, case none => "" }))
   // The menu of the pencil: a new conversation with one of the person's agents.
   action newWith(agent: string)
     if agent != ""
@@ -748,7 +748,7 @@ component Coconut
       openChat(tellChat)
       tellLine = ""
       tellTask = ""
-    else
+    else if home.main.id != ""
       tellAboutOff = false
       tellOpen = true
       showModal("tell-sheet")
@@ -1779,7 +1779,10 @@ component Coconut
           else
             // The accessory keeps its height (about 48 points), so at the accessibility text sizes its words stay at the
             // largest size that fits, as the tab bar's labels do.
-            if viewport.accessibilityTextSize
+            // A Mac without the Coconut agent (an older Coconut) and no main agent picked: nobody takes the words.
+            if home.main.id == "" and mode == "live"
+              text "Update Coconut on your Mac to ask here." font="-exact-subheadline" color="light-dark(#737373, #cbcbcd)" line-clamp=2 flex=1 text-align="start" testId="tell-old-mac"
+            else if viewport.accessibilityTextSize
               text askLabel font-size=17 color="light-dark(#737373, #cbcbcd)" line-clamp=1 flex=1 text-align="start"
             else
               text askLabel font="-exact-body" color="light-dark(#737373, #cbcbcd)" line-clamp=1 flex=1 text-align="start"
