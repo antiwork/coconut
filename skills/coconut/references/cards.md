@@ -1,12 +1,12 @@
 # Cards
 
-A card is a question from an agent that waits for the person in the Inbox. Make it with `coconut_ask` (`coconut ask` on the other harnesses). The person sees a bold title, the context as plain text, a strip of pictures, one full-width button for each choice, a reply field and "Open agent". The person must decide from the card alone.
+A card is a question from an agent that waits for the person in the Inbox. Make it with `coconut_ask` (`coconut ask` on the other harnesses). The person sees a bold title, the context as plain text, a strip of pictures, the choices as a list of full-width rows, then "Reply in chat". The person must decide from the card alone.
 
 ## The limits
 
 - Title: one short question.
 - Context: plain text, at most 400 characters. Aim for 300.
-- Choices: one to eight. Each label has at most 300 characters. Put the recommended choice first.
+- Choices: one to eight. Give 2 or 3, 4 at most (rule 9). Each label has at most 300 characters. Put the recommended choice first.
 - Pictures (`previews`): at most 6, each with a caption of at most 160 characters. Use local absolute PNG, JPEG or WebP paths, at most 4 MB each and 12 MB in total. Download the photos of a web page to files first.
 - `explanation` goes to the chat, not to the card.
 
@@ -28,3 +28,5 @@ A card is a question from an agent that waits for the person in the Inbox. Make 
    Example: "Sign in to Stripe again: expired 28 November, 3 refunds wait."
 8. After the answer, continue the work at once. Do not send a second card for the same decision.
    Example: the person picks "Use B"; you publish B and say so in the chat.
+9. Give 2 or 3 options, 4 at most. With more choices, ask the first question that cuts them down, or put the choices on a page and ask about the page. The person can always answer in the chat, so do not add an option for "something else".
+   Example: not seven fixes in one card, but "Fix the payout job now, or first stop the payouts?"
