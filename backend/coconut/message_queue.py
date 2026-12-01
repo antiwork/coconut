@@ -8,7 +8,11 @@ apps show the queue above the message field and leave these messages out of the 
 The person can change a queued message, remove it, and move it. They can also send a text message into the running
 turn at once: the Hermes gateway asks the service for such a message in its own model calls (`steers_live`,
 service.gateway_steering), and a worker that the service can push into takes it through `steer_task`. A message that
-is `steering` stays as it is: the turn may already have it.
+is `steering` stays as it is: the turn may already have it. A turn on a harness without `steer` (runtimes.HERMES)
+takes the message only at its end, and its item says so (`at_turn_end`).
+
+The message itself carries `delivery`, for an honest Read: `pending` while no turn has it, `accepted` once a turn took
+it, mid-turn or as the input of the next turn (Service._accept_input), and `cancelled` when the person removed it first.
 
 Routes, each with the task in its answer:
     PATCH  /v1/tasks/<task>/queue/<message>        {text}
@@ -73,7 +77,9 @@ class MessageQueue:
                      attachment_ids=[m['artifact_id'] for m in block['files'] if m.get('artifact_id')],
                      state='steering' if steers and block['message']['id'] in live else 'queued',
                      can_steer=steers and task['status'] == 'working' and not block['files']
-                     and block['message']['id'] not in live)
+                     and block['message']['id'] not in live,
+                     # A harness without `steer` gives the message to the agent only at the end of the running turn.
+                     at_turn_end=not steers)
                 for block in self._queue_blocks(task)]
 
     def _show_queue(self, task: dict) -> None:
@@ -113,6 +119,8 @@ class MessageQueue:
                 task['_preference_source_ids'].remove(identity)
             removed = {m['artifact_id'] for m in block['files']}
             task['_attachment_ids'] = [a for a in task.get('_attachment_ids', []) if a not in removed]
+            # The person removed the message before a turn took it (Service._accept_input).
+            block['message']['delivery'] = 'cancelled'
             for message in [block['message']] + block['files']:
                 message['_deleted'] = True
                 self._put('messages', message)
