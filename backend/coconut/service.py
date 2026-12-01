@@ -801,7 +801,13 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, NativeKanban, Stat
                                             if record['source_message_id'] in source_ids],
                 '_deletable_bots': [{'id': bot['id'], 'name': bot['name'], 'role': bot['role'], 'archived': bot['archived']}
                                     for bot in self._all('bots') if not bot.get('_deleted') and not self._is_project(bot['id'])
-                                    and bot['id'] not in (task['bot_id'], task['conversation_bot_id'])]}
+                                    and bot['id'] not in self._own_agents(task)]}
+
+    def _own_agents(self, task: dict) -> set:
+        """The bots of a turn and their agents. A chat of any agent can start a turn (agent_chats._new_chat), so the
+        agent of its chat is not the bot of the turn, and the turn must not delete it either."""
+        bots = {task['bot_id'], task['conversation_bot_id']}
+        return bots | {bot.get('chat_of') for bot in self._all('bots') if bot['id'] in bots} - {None}
 
     def _delete_bot_from_chat(self, task_id: str, payload: dict) -> dict:
         if not isinstance(payload, dict) or set(payload) != {'source_message_id', 'target_bot_id', 'expected_name'}:
@@ -818,7 +824,7 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, NativeKanban, Stat
             if self._get('exchanges', task['exchange_id']).get('cancelled'):
                 raise ServiceError(409, 'This exchange was cancelled.')
             source = self._human_source(task, source_id, task, 'delete agents')
-            if target_id in (task['bot_id'], task['conversation_bot_id']):
+            if target_id in self._own_agents(task):
                 raise ServiceError(409, 'Use another conversation to delete this agent. An agent cannot delete itself.')
             bot = self._get('bots', target_id)
             if bot['name'] != name:
