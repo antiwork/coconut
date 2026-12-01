@@ -287,15 +287,6 @@ component Switch
   view
     input type="checkbox" switch accent-color="light-dark(#1c1c1e, #8e8e93)" checked=on change=change aria-label=label testId=id
 
-// The button that opens You, the leading item of the bar of every tab: you are at the left, the action of the screen
-// at the right.
-component YouButton
-  props
-    open: action
-  view
-    button press=open aria-label="You" testId="you"
-      image "symbol:person-fill"
-
 // The About line at the top of a field, inside it, as Messages shows a reply: what the words are about (a page, a
 // card) in the secondary colour on one line, and an x with a 44-point tap area that sends them without it. Ask
 // Coconut and the composer of a conversation opened by Reply in chat show it. It is part of the field, not a shape of

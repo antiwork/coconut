@@ -14,7 +14,7 @@
 // controls are iOS 26's Liquid Glass (`backgroundMaterial="glass"`).
 // Colours, fonts, sizes and the safe area are the platform's unless a row says otherwise.
 use Ack, Arranged, PageWords, Chat, DeliveryState, Draft, Edited, Found, FoundPages, Home, Inbox, Layout, Live, Told, MacFound, Made, Media, ModelOptions, PageAsk, PageFile, PageList, PairCode, PairState, Photo, Saved, Sock, Time, Viewport, Named from "./shapes.contract"
-use AboutLine, Breaks, ChoiceRow, Composer, HoldAction, Thumb, UndoRow, PairRow, ArtifactCard, Bubble, HandoffRow, Switch, YouButton, CardView, ChatRowView, ChoiceButton, DayPill, DocumentCard, DraftBox, DraftButton, DraftEdit, Face, NewLine, NoticeCard, PhotoTile, ProcessRow, SearchCardRow, SearchHeader, SearchMessageRow, SearchPageRow, SenderLine, WorkingLine from "./parts.contract"
+use AboutLine, Breaks, ChoiceRow, Composer, HoldAction, Thumb, UndoRow, PairRow, ArtifactCard, Bubble, HandoffRow, Switch, CardView, ChatRowView, ChoiceButton, DayPill, DocumentCard, DraftBox, DraftButton, DraftEdit, Face, NewLine, NoticeCard, PhotoTile, ProcessRow, SearchCardRow, SearchHeader, SearchMessageRow, SearchPageRow, SenderLine, WorkingLine from "./parts.contract"
 use EmptyState from "exact:content"
 use CoconutLoader from "./loader.contract"
 
@@ -27,6 +27,7 @@ routes nav
     draft "/draft"
     photo "/photo"
     page "/page/:id"
+    you "/you"
   tab chats "/chats"
   tab pages "/pages"
   // Two slots for pages that the person pins as tabs (the arrangement says which).
@@ -125,9 +126,9 @@ component Coconut
   state tellH = 40
   // The height of the Inbox stack before the field opened: the card keeps it while the field is open.
   state stackH = 0
-  // You: whether its sheet shows, which reads the Library's list for its pages, and the main agent that the person
-  // chose on this phone (empty: the one that the Mac marks).
-  state youShown = false
+  // You: whether its screen is on the stack, which reads the Library's list for its pages, and the main agent that the
+  // person chose on this phone (empty: the one that the Mac marks).
+  derive youShown = stack(nav).filter(e => e.name == "you").length > 0
   state mainPick = "" persist
   // The person's arrangement as the phone keeps it (JSON of arrangement.json), the tab that its sheet changes, the words
   // of its name, why the last change did not happen, and whether the tab that opens first was selected at launch.
@@ -409,7 +410,7 @@ component Coconut
   // The symbols of a tab's sheet: SF Symbols that name the kinds of work of a tab.
   derive symbolChoices = ["tray", "bubble.left", "rectangle.3.group", "doc.text", "house", "star", "heart", "bookmark", "flag", "bell", "calendar", "chart.bar", "book", "folder", "person.2", "envelope", "cart", "bag", "lightbulb", "sparkles", "checklist", "list.bullet", "pin", "gearshape"]
   // The stamp of the content: change it in each commit of exact/, so the footnote of You names the content that runs.
-  derive contentStamp = "2026-12-01 f"
+  derive contentStamp = "2026-12-01 g"
   derive buildLine = `Build ${delivery.version != "" ? delivery.version : "?"} (${delivery.buildNumber != "" ? delivery.buildNumber : "?"}) · update ${delivery.seq} · content ${contentStamp}`
   derive keepsText = layout.where == "mac" ? "These choices are yours. They are saved in your own folder on your Mac, and they do not change the app of anyone else." : layout.where == "old" ? "Update Coconut on your Mac to keep your arrangement there. Until then this phone keeps it." : "In the demo, this phone keeps your choices."
 
@@ -718,18 +719,17 @@ component Coconut
       newDraft = ""
       nav = push(nav, path("newChat", agent))
 
-  // You: the person's Mac, tabs, main agent and pages, in a sheet from the button at the top left of every tab.
+  // You: the person's Mac, tabs, main agent and pages, a screen on the stack of the tab. The button at the top left of
+  // every tab links to "/you": a bar button of the release binary drops its `press` (Exact's BarPress sends it through
+  // the element hatches, and a binary with no native module has none), but it follows a link. The pencil's menu opens
+  // it too.
   action openYou
-    youShown = true
     libraryOpens = libraryOpens + 1
-    showModal("you")
-  action closeYou
-    youShown = false
+    if top(nav).name != "you"
+      nav = push(nav, "/you")
   action pickMain(id: string)
     mainPick = id
   action openYouPage(id: string)
-    close("you")
-    youShown = false
     openPage(id)
   action editNew(v: string)
     newDraft = v
@@ -879,8 +879,6 @@ component Coconut
     editTab = id
     nameDraft = name
     arrangeError = ""
-    close("you")
-    youShown = false
     showModal("tab-sheet")
   action closeTabSheet
     renameTab()
@@ -1338,75 +1336,9 @@ component Coconut
             for p in home.people key=p.id
               button press=startWith(p.id) popovertarget="new-menu" popovertargetaction="hide" testId=`new-with-${p.id}`
                 text p.name
-      // You (You.dc.html): a sheet of what is the person's own. Notifications and another Mac are not in this app yet.
-      dialog id="you" navigationDetent="large" height="100%" display="flex" flex-direction="column" close=closeYou width="100%" box-sizing="border-box" testId="you-sheet"
-        header
-          text "You" role="heading" aria-level=2
-          button commandfor="you" command="close" testId="you-done"
-            text "Done"
-        list appearance="auto" listStyle="inset-grouped" width="100%" flex=1 min-height=0
-          section
-            row align-items="center" gap=12 padding-top=6 padding-bottom=6
-              image "symbol:person-fill" width=44 height=44 color="-exact-secondary-label" aria-hidden=true
-              column flex=1 min-width=0 gap=2
-                text (home.mac != "" ? home.mac : "Demo data") font="-exact-headline" line-clamp=1 testId="you-mac"
-                text (mode == "demo" ? "Not paired with a Mac" : home.connected ? "Connected" : "Not connected") font="-exact-subheadline" color="-exact-secondary-label"
-          // The person's tabs: a row opens the sheet of that tab, and the last row pins a page as a tab.
-          section
-            header
-              text "Your tabs"
-            for b in layout.tabs key=b.id
-              button press=openTabSheet(b.id, b.name) testId=`you-tab-${b.slot}`
-                image `symbol:sf/${b.symbol}` width=22 height=22 color="-exact-label" aria-hidden=true
-                text b.name flex=1
-                if b.id == layout.opens
-                  text "Opens first" color="-exact-secondary-label"
-                image "symbol:forward-chevron" width=12 height=12 color="-exact-tertiary-label" aria-hidden=true
-            row
-              text "Add a page as a tab" flex=1
-              select value="" change=addPageTab disabled=(layout.tabs.length >= 4) aria-label="Add a page as a tab" field-sizing="content" testId="you-add-page"
-                option "Choose" value=""
-                for p in library.pages.filter(x => x.key != "") key=p.id
-                  option p.title value=`${p.key}\t${p.title}`
-            footer
-              text (arrangeError != "" ? arrangeError : keepsText)
-          section
-            header
-              text "Your agents"
-            row
-              text "Main agent" flex=1
-              select value=home.main.id change=pickMain aria-label="Main agent" field-sizing="content" testId="you-main"
-                for a in home.agents key=a.id
-                  option a.name value=a.id
-            button press=openYouPage(peoplePage) disabled=(peoplePage == "") testId="you-people"
-              text "People and agents" flex=1
-              if peoplePage != ""
-                image "symbol:forward-chevron" width=12 height=12 color="-exact-tertiary-label" aria-hidden=true
-            button press=openYouPage(spendPage) disabled=(spendPage == "") testId="you-spend"
-              text "Spend" flex=1
-              if spendPage != ""
-                image "symbol:forward-chevron" width=12 height=12 color="-exact-tertiary-label" aria-hidden=true
-            footer
-              text (peoplePage == "" and spendPage == "" ? "Ask Coconut to write the People and agents page and the Spend page." : peoplePage == "" ? "Ask Coconut to write the People and agents page." : spendPage == "" ? "Ask Coconut to write the Spend page." : "")
-          // The chats and agents that the person deleted: Restore brings one back, with its routines.
-          section
-            header
-              text "Deleted chats"
-            if home.deleted.length == 0
-              row
-                text "Nothing deleted" color="-exact-secondary-label"
-            for d in home.deleted key=d.id
-              row align-items="center" gap=12 testId=`you-deleted-${d.id}`
-                column flex=1 min-width=0 gap=2
-                  text d.title line-clamp=1
-                  if d.agent != ""
-                    text d.agent font="-exact-footnote" color="-exact-secondary-label" line-clamp=1
-                button press=restoreChat(d.id) testId=`you-restore-${d.id}`
-                  text "Restore"
-          // Which binary and which content this phone runs, so the person can say it when something is wrong.
-          section
-            footer
-              text buildLine testId="you-build"
+        column role="group" aria-label="You"
+          button press=openYou popovertarget="new-menu" popovertargetaction="hide" testId="new-you"
+            text "You and settings"
       // The sheet of one tab (TabMenu.dc.html and InboxSet.dc.html): its name, its symbol, whether it opens first, its place
       // in the tab bar, and for Inbox its own settings. Each change goes to the arrangement at once.
       // The sheet's accent is the one of its switch (see Switch): a host takes the accent of the sheet, not of the input.
@@ -1524,7 +1456,8 @@ component Coconut
                   // bar goes, as the bar of the search does, and the card rises under the status bar.
                   if not tellOpen
                     header display="flex" align-items="center" padding="8px 16px"
-                      YouButton(open=openYou)
+                      button href="/you" aria-label="You" testId="you"
+                        image "symbol:person-fill"
                       text inboxTitle role="heading" aria-level=2 testId="inbox-title"
                       // The last swipe can be taken back for 10 seconds, also when it emptied the stack: Undo at the right
                       // of the bar, so the card keeps the whole height under the bar.
@@ -1630,7 +1563,8 @@ component Coconut
               if e.name == "chats"
                 column navigationKey=`${e.id}` navigationScroll="chats-scroll" position="absolute" inset=0 display="flex" flex-direction="column" background-color="-exact-background" padding-bottom=tellInset testId="chats"
                   header display="flex" align-items="center" padding="8px 16px"
-                    YouButton(open=openYou)
+                    button href="/you" aria-label="You" testId="you"
+                      image "symbol:person-fill"
                     text "Chats" role="heading" aria-level=2 flex=1 testId="chats-title"
                     // With one agent and nobody else the pencil opens the conversation at once; with more, the
                     // system menu names them, the person's agents first.
@@ -1898,7 +1832,8 @@ component Coconut
                   // The "..." at the right opens the actions of the page (its menu above).
                   if e.name == "page1" or e.name == "page2"
                     header display="flex" align-items="center" padding="8px 16px"
-                      YouButton(open=openYou)
+                      button href="/you" aria-label="You" testId="you"
+                        image "symbol:person-fill"
                       text "" role="heading" aria-level=2 flex=1
                       if library.pages.filter(p => p.id == pageId).length > 0
                         button popovertarget=`page-menu-${pageId}` aria-label="Page actions" testId="page-actions"
@@ -1940,18 +1875,89 @@ component Coconut
               if (e.name == "page1" or e.name == "page2") and slotPageId == ""
                 column navigationKey=`${e.id}` position="absolute" inset=0 display="flex" flex-direction="column" background-color="-exact-background"
                   header display="flex" align-items="center" padding="8px 16px"
-                    YouButton(open=openYou)
+                    button href="/you" aria-label="You" testId="you"
+                      image "symbol:person-fill"
                     text "" role="heading" aria-level=2
                   if library.loaded or library.error != ""
                     EmptyState(symbol="symbol:document", title="This page is not in the Library", message="Ask the agent that keeps it to write it again.")
                   else
                     column flex=1 align-items="center" justify-content="center"
                       CoconutLoader(coconut=12, still=still, label="Loading the page")
+              // You (You.dc.html): what is the person's own, on the stack of the tab. Notifications and another Mac are not in
+              // this app yet.
+              if e.name == "you"
+                column navigationKey=`${e.id}` navigationScroll="you-list" position="absolute" inset=0 display="flex" flex-direction="column" background-color="-exact-background" padding-bottom=tellInset testId="you-sheet"
+                  header display="flex" align-items="center" padding="8px 16px"
+                    text "You" role="heading" aria-level=2 flex=1 testId="you-title"
+                  list id="you-list" appearance="auto" listStyle="inset-grouped" width="100%" flex=1 min-height=0
+                    section
+                      row align-items="center" gap=12 padding-top=6 padding-bottom=6
+                        image "symbol:person-fill" width=44 height=44 color="-exact-secondary-label" aria-hidden=true
+                        column flex=1 min-width=0 gap=2
+                          text (home.mac != "" ? home.mac : "Demo data") font="-exact-headline" line-clamp=1 testId="you-mac"
+                          text (mode == "demo" ? "Not paired with a Mac" : home.connected ? "Connected" : "Not connected") font="-exact-subheadline" color="-exact-secondary-label"
+                    // The person's tabs: a row opens the sheet of that tab, and the last row pins a page as a tab.
+                    section
+                      header
+                        text "Your tabs"
+                      for b in layout.tabs key=b.id
+                        button press=openTabSheet(b.id, b.name) testId=`you-tab-${b.slot}`
+                          image `symbol:sf/${b.symbol}` width=22 height=22 color="-exact-label" aria-hidden=true
+                          text b.name flex=1
+                          if b.id == layout.opens
+                            text "Opens first" color="-exact-secondary-label"
+                          image "symbol:forward-chevron" width=12 height=12 color="-exact-tertiary-label" aria-hidden=true
+                      row
+                        text "Add a page as a tab" flex=1
+                        select value="" change=addPageTab disabled=(layout.tabs.length >= 4) aria-label="Add a page as a tab" field-sizing="content" testId="you-add-page"
+                          option "Choose" value=""
+                          for p in library.pages.filter(x => x.key != "") key=p.id
+                            option p.title value=`${p.key}\t${p.title}`
+                      footer
+                        text (arrangeError != "" ? arrangeError : keepsText)
+                    section
+                      header
+                        text "Your agents"
+                      row
+                        text "Main agent" flex=1
+                        select value=home.main.id change=pickMain aria-label="Main agent" field-sizing="content" testId="you-main"
+                          for a in home.agents key=a.id
+                            option a.name value=a.id
+                      button press=openYouPage(peoplePage) disabled=(peoplePage == "") testId="you-people"
+                        text "People and agents" flex=1
+                        if peoplePage != ""
+                          image "symbol:forward-chevron" width=12 height=12 color="-exact-tertiary-label" aria-hidden=true
+                      button press=openYouPage(spendPage) disabled=(spendPage == "") testId="you-spend"
+                        text "Spend" flex=1
+                        if spendPage != ""
+                          image "symbol:forward-chevron" width=12 height=12 color="-exact-tertiary-label" aria-hidden=true
+                      footer
+                        text (peoplePage == "" and spendPage == "" ? "Ask Coconut to write the People and agents page and the Spend page." : peoplePage == "" ? "Ask Coconut to write the People and agents page." : spendPage == "" ? "Ask Coconut to write the Spend page." : "")
+                    // The chats and agents that the person deleted: Restore brings one back, with its routines.
+                    section
+                      header
+                        text "Deleted chats"
+                      if home.deleted.length == 0
+                        row
+                          text "Nothing deleted" color="-exact-secondary-label"
+                      for d in home.deleted key=d.id
+                        row align-items="center" gap=12 testId=`you-deleted-${d.id}`
+                          column flex=1 min-width=0 gap=2
+                            text d.title line-clamp=1
+                            if d.agent != ""
+                              text d.agent font="-exact-footnote" color="-exact-secondary-label" line-clamp=1
+                          button press=restoreChat(d.id) testId=`you-restore-${d.id}`
+                            text "Restore"
+                    // Which binary and which content this phone runs, so the person can say it when something is wrong.
+                    section
+                      footer
+                        text buildLine testId="you-build"
               // Pages (LibraryView): every page of the Library, the pinned ones first, then the newest. A row opens its page.
               if e.name == "pages"
                 column navigationKey=`${e.id}` navigationScroll="pages-list" position="absolute" inset=0 display="flex" flex-direction="column" background-color="-exact-background" padding-bottom=tellInset testId="pages"
                   header display="flex" align-items="center" padding="8px 16px"
-                    YouButton(open=openYou)
+                    button href="/you" aria-label="You" testId="you"
+                      image "symbol:person-fill"
                     text "Pages" role="heading" aria-level=2 flex=1 testId="pages-title"
                   if pageNote != ""
                     text pageNote font="-exact-footnote" color="-exact-secondary-label" padding="0px 16px 6px" testId="pages-note"
