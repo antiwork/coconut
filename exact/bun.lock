@@ -1,0 +1,18 @@
+{
+  "lockfileVersion": 2,
+  "configVersion": 1,
+  "workspaces": {
+    "": {
+      "name": "coconut",
+      "dependencies": {
+        "@exact/attestation": "file:.exact/checkout/packages/attestation",
+        "@exact/push": "file:.exact/checkout/packages/push",
+      },
+    },
+  },
+  "packages": {
+    "@exact/attestation": ["@exact/attestation@file:.exact/checkout/packages/attestation", {}],
+
+    "@exact/push": ["@exact/push@file:.exact/checkout/packages/push", {}],
+  }
+}
