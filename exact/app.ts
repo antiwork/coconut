@@ -65,11 +65,6 @@ type PageFile = Result<'openPage'>;
 type PageAsk = Result<'readPageAsk'>;
 type Inbox = Result<'loadInbox'>;
 type Layout = Result<'loadArrangement'>;
-type Business = Result<'loadBusiness'>;
-type Todo = Business['todos'][number];
-type Tile = Business['finance'][number];
-type Bar = Business['volume'][number];
-type BizRow = Business['waiting'][number];
 type Told = Result<'tellAnswer'>;
 type InboxItem = Inbox['items'][number];
 
@@ -179,8 +174,6 @@ interface Run { startedAt: number; phase: string; detail: string }
 interface Held { id: string; task: string; text: string; files: string[]; state: 'queued' | 'steering' }
 interface ChatState {
   id: string;
-  // The person pinned the chat (Bot.pinned).
-  pinned?: boolean;
   kind: 'agent' | 'team' | 'direct';
   project: string;
   projectName: string;
@@ -723,8 +716,6 @@ const lastLine = (chat: ChatState): string => {
 // A card that waits is no fact of a row: it counts only in Inbox (the owner, 2026-12-01). The other facts show inside
 // the chat. `status` is alert (cannot run or failed: the fact in red), needs_you (a notice), working or idle. A
 // working row times its newest step (`step`), as BotContactRow does.
-// The sections of the list of chats, in order (ChatList.sections).
-const SECTIONS = ['Working', 'Pinned', 'Unread', 'Chats'];
 const rowOf = (s: State, chat: ChatState, zero: number): Row => {
   const blocked = s.stuck.filter((w) => w.chat === chat.id && -w.at <= DAY).sort((a, b) => b.at - a.at);
   const urgent = chat.id === s.teamId
@@ -745,8 +736,6 @@ const rowOf = (s: State, chat: ChatState, zero: number): Row => {
     // A muted chat counts no unread, as in the Swift app (BotChatMute.unread): no badge, and it does not move up.
     active: chat.run !== null, unread: chat.muted === true ? 0 : chat.unread, at: Number.isFinite(at) ? zero + at : zero,
     step: status === 'working' && chat.run ? zero + chat.run.startedAt : 0,
-    section: chat.run !== null ? 'Working' : chat.pinned === true ? 'Pinned' : (chat.muted === true ? 0 : chat.unread) > 0 ? 'Unread' : 'Chats',
-    pinned: chat.pinned === true,
     canDelete: (chat.kind === 'agent' && !chat.coconut) || hasThreads(chat),
   };
 };
@@ -1252,7 +1241,7 @@ const fromSnapshot = (snap: Snapshot): State => {
     if (sends.length > 0) outgoing.set(bot.id, sends);
     else outgoing.delete(bot.id);
     for (const send of sends) for (const row of send.rows) messages.push({ ...row, at: row.at - server });
-    // A chat that nobody wrote in shows nowhere (AgentChats.isBlank), but an agent's own and a pinned chat always show. An
+    // A chat that nobody wrote in shows nowhere (AgentChats.isBlank), but an agent's own and a starred chat always show. An
     // archived one shows only under Deleted chats of You.
     // A card and its tap answer count only in Inbox: they make no row and no unread of the chat.
     // The messages after the read mark (all of them for a chat never read; none known when the mark is older than them).
@@ -1265,7 +1254,7 @@ const fromSnapshot = (snap: Snapshot): State => {
     chats.set(bot.id, {
       id: bot.id, kind: 'agent', project: project.id, projectName: agent, title: bot.chat_of ? `${agent} · ${label}` : label, label,
       letter, face: toneOf(project.id, mainId), circle: false, messages, run: null, unread, readMark: bot.last_read_message_id ?? '',
-      health: '', archived: bot.archived, muted: bot.notifications === false, queue, coconut: bot.coconut === true, pinned: bot.pinned === true,
+      health: '', archived: bot.archived, muted: bot.notifications === false, queue, coconut: bot.coconut === true,
     });
   }
   for (const d of snap.decisions) {
@@ -2477,206 +2466,6 @@ const sharesOf = (d: LvDocument): FoundPage['shares'] => {
   return items.sort((a, b) => a.name.localeCompare(b.name) || a.room.localeCompare(b.room));
 };
 
-// MARK: Grow, Support and Ship
-
-// The three pages of the business read the Mac's routes that the Swift app reads (BusinessHome, TodoLists): the to-dos
-// (`/v1/todos`), the overview, support and engineering reports (`/v1/business/reports/<key>`) and the CSAT. A snapshot
-// older than an hour is stale, and a figure that the Mac does not have shows a dash.
-const money = (n: unknown): string => {
-  if (typeof n !== 'number' || !Number.isFinite(n)) return '–';
-  const a = Math.abs(n);
-  const sign = n < 0 ? '-' : '';
-  return a >= 1e9 ? `${sign}$${(a / 1e9).toFixed(1)}B` : a >= 1e6 ? `${sign}$${(a / 1e6).toFixed(1)}M` : a >= 1e3 ? `${sign}$${Math.round(a / 1e3)}K` : `${sign}$${Math.round(a)}`;
-};
-const count = (n: unknown): string => (typeof n === 'number' && Number.isFinite(n) ? String(Math.round(n)) : '–');
-const num = (n: unknown): number => (typeof n === 'number' && Number.isFinite(n) ? n : 0);
-const rec = (v: unknown): Record<string, unknown> => (typeof v === 'object' && v !== null ? (v as Record<string, unknown>) : {});
-const list = (v: unknown): Record<string, unknown>[] => (Array.isArray(v) ? v.map(rec) : []);
-
-// The line under a to-do: Urgent (priority/high), Working, and Awaiting <who> for each awaiting-* label.
-const todoOf = (raw: Record<string, unknown>): Todo => {
-  const names = list(raw.labels).map((l) => String(l.name ?? ''));
-  const areas = Array.isArray(raw.areas) ? (raw.areas as unknown[]).map(String) : [];
-  const urgent = names.includes('priority/high') || names.includes('priority');
-  const working = names.includes('working');
-  const awaiting = names.filter((n) => n.startsWith('awaiting-')).map((n) => `Awaiting ${n.slice(9)}`);
-  const area = ['finance', 'support', 'product'].find((a) => areas.includes(a)) ?? 'product';
-  return {
-    number: num(raw.number), title: String(raw.title ?? ''), list: area, urgent, working, mine: raw.mine === true, url: String(raw.url ?? ''),
-    tags: [urgent ? 'Urgent' : '', working ? 'Working' : '', ...awaiting].filter((t) => t !== '').join(' · '),
-  };
-};
-
-// The tiles of Grow: GMV of 30 days with its change, and the last twelve months' revenue, EBITDA and net income.
-type TileIn = Omit<Tile, 'to'>;
-// A tile opens the detail that `to` names (Support: conversations, resolution), or none.
-const withTo = (tiles: TileIn[], to: Record<string, string> = {}): Tile[] => tiles.map((t) => ({ ...t, to: to[t.id] ?? '' }));
-const SUPPORT_TO = { volume: 'conversations', open: 'conversations', unassigned: 'conversations', closed: 'resolution', resolution: 'resolution' };
-const financeTiles = (data: Record<string, unknown>): Tile[] => {
-  const gmv = rec(data.gmv);
-  const m = rec(data.money);
-  const change = typeof gmv.change_pct === 'number' ? `${gmv.change_pct >= 0 ? '+' : ''}${gmv.change_pct.toFixed(1)}% ${String(gmv.change_label ?? '')}`.trim() : '';
-  return withTo([
-    { id: 'gmv', label: 'GMV · 30 days', value: money(gmv.gmv_30d), note: change },
-    { id: 'revenue', label: 'Revenue · LTM', value: money(m.ltm_revenue), note: '' },
-    { id: 'ebitda', label: 'EBITDA · LTM', value: money(m.ltm_ebitda), note: typeof m.ebitda_margin_pct === 'number' ? `${m.ebitda_margin_pct.toFixed(1)}% margin` : '' },
-    { id: 'net', label: 'Net income · LTM', value: money(m.ltm_net_income), note: '' },
-  ]);
-};
-
-// The open conversations of the support report, the longest wait first, each with how long it waited from the last
-// message of the customer.
-const waitingOf = (data: Record<string, unknown>, zero: number): BizRow[] => list(rec(data.support).open).map((c) => {
-  const at = Date.parse(String(c.lastUserEmailCreatedAt ?? c.createdAt ?? ''));
-  const from = Number.isFinite(at) ? at : zero;
-  return { id: String(c.slug ?? ''), title: String(c.subject ?? '(no subject)'), detail: String(c.emailFrom ?? ''), at: from, limited: true };
-}).sort((a, b) => a.at - b.at);
-
-// Support's tiles: the volume of the last seven days, open, unassigned and closed, and the CSAT of today.
-// How long the conversations closed in the last 24 hours took, in minutes and sorted (SupportResolution): from the last
-// email of the customer, else the creation, to the close, as of the time the report was made.
-const resolutionOf = (data: Record<string, unknown>): number[] => {
-  const reference = Date.parse(String(data.generatedAt ?? ''));
-  if (!Number.isFinite(reference)) return [];
-  const minutes: number[] = [];
-  for (const t of list(rec(data.support).closed)) {
-    const end = Date.parse(String(t.closedAt ?? ''));
-    if (!Number.isFinite(end) || end > reference || reference - end > 86400000) continue;
-    const from = Date.parse(String(t.lastUserEmailCreatedAt ?? ''));
-    const start = Number.isFinite(from) ? from : Date.parse(String(t.createdAt ?? ''));
-    if (Number.isFinite(start)) minutes.push(Math.max(0, (end - start) / 60000));
-  }
-  return minutes.sort((a, b) => a - b);
-};
-
-// A duration as SupportFormat.duration: minutes under an hour, else hours with one decimal; a dash for none.
-const durationOf = (minutes: number | undefined): string => (minutes === undefined ? '—' : minutes >= 60 ? `${(minutes / 60).toFixed(1)}h` : `${Math.trunc(minutes)}m`);
-
-// The closer who closed the most in the last 24 hours (SupportQueue.agents): "<name> closed <n>".
-const topCloser = (closed: Record<string, unknown>): string => {
-  const by = closed.byAgent;
-  const rows = Array.isArray(by) ? list(by) : Object.entries(rec(by)).sort(([a], [b]) => (a < b ? -1 : 1)).map(([, v]) => rec(v));
-  const best = rows.filter((r) => typeof r.count === 'number').map((r) => ({ name: String(r.displayName ?? '') || 'Unknown closer', n: num(r.count) }))
-    .sort((a, b) => b.n - a.n)[0];
-  return best ? `${best.name} closed ${best.n}` : '';
-};
-
-const supportTiles = (data: Record<string, unknown>, csat: Record<string, unknown>): Tile[] => {
-  const s = rec(data.support);
-  const minutes = resolutionOf(data);
-  const median = minutes[Math.trunc(minutes.length / 2)];
-  const p90 = minutes[Math.min(minutes.length - 1, Math.trunc(minutes.length * 0.9))];
-  const counts = rec(s.counts);
-  const volume = list(s.dailyVolume).slice(-7).reduce((n, d) => n + num(d.count), 0);
-  const score = rec(csat.today).score;
-  return withTo([
-    { id: 'volume', label: 'Volume · 7 days', value: count(volume), note: '' },
-    { id: 'open', label: 'Open', value: count(counts.all), note: '' },
-    { id: 'unassigned', label: 'Unassigned', value: count(counts.unassigned), note: '' },
-    { id: 'closed', label: 'Closed · 24 hours', value: count(rec(s.closedCount).total), note: topCloser(rec(s.closedCount)) },
-    { id: 'resolution', label: 'Median resolution', value: durationOf(median), note: p90 === undefined ? '' : `90th percentile ${durationOf(p90)}` },
-    { id: 'csat', label: 'CSAT · today', value: typeof score === 'number' ? `${score.toFixed(1)}` : '–', note: '' },
-  ], SUPPORT_TO);
-};
-
-// The details that the tiles of Support open (SupportDetailView): the open conversations under the volume of each day,
-// and the times to resolution with who closed them.
-const BUCKETS = ['<15m', '15–30m', '30–60m', '1–2h', '2–4h', '4–8h', '8–24h', '>24h'];
-const BUCKET_SHORT = ['<15m', '15m', '30m', '1h', '2h', '4h', '8h', '>24h'];
-const bars = (rows: { id: string; label: string; short: string; count: number; late?: boolean }[]): Bar[] => {
-  const most = Math.max(1, ...rows.map((r) => r.count));
-  return rows.map((r) => ({ id: r.id, label: r.label, short: r.short, count: r.count, share: Math.round((r.count / most) * 100), late: r.late === true }));
-};
-// "2026-11-24" as "Nov 24".
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-const dayOf = (raw: string): string => {
-  const [y, m, d] = raw.slice(0, 10).split('-').map(Number);
-  return y && m && d ? `${MONTHS[m - 1] ?? ''} ${d}` : raw;
-};
-const supportDetail = (data: Record<string, unknown>): Pick<Business, 'queue' | 'volume' | 'buckets' | 'closers' | 'resolved' | 'median' | 'p90'> => {
-  const s = rec(data.support);
-  const minutes = resolutionOf(data);
-  const counts = [0, 0, 0, 0, 0, 0, 0, 0];
-  for (const m of minutes) {
-    const at = [15, 30, 60, 120, 240, 480, 1440].findIndex((limit) => m < limit);
-    counts[at === -1 ? 7 : at] += 1;
-  }
-  const by = rec(s.closedCount).byAgent;
-  const rows = Array.isArray(by) ? list(by) : Object.entries(rec(by)).sort(([a], [b]) => (a < b ? -1 : 1)).map(([, v]) => rec(v));
-  const closers = rows.filter((r) => typeof r.count === 'number').map((r, i) => ({ id: `closer-${i}`, label: String(r.displayName ?? '') || 'Unknown closer', short: '', count: num(r.count) })).sort((a, b) => b.count - a.count);
-  const volume = list(s.dailyVolume).filter((r) => typeof r.count === 'number').map((r) => ({ id: `day-${String(r.date ?? '')}`, label: dayOf(String(r.date ?? '')), short: dayOf(String(r.date ?? '')), count: num(r.count) }));
-  const queue = list(s.open).map((c) => {
-    const at = Date.parse(String(c.createdAt ?? ''));
-    const when = Number.isFinite(at) ? dayOf(new Date(at).toISOString()) : '';
-    const queueName = String(c.queue ?? '');
-    return { id: String(c.slug ?? ''), title: String(c.subject ?? '(no subject)'), detail: [queueName === '' ? '' : queueName[0].toUpperCase() + queueName.slice(1), when].filter((t) => t !== '').join(' · '), at: Number.isFinite(at) ? at : 0, limited: false };
-  });
-  return {
-    queue, volume: bars(volume), buckets: bars(counts.map((count, i) => ({ id: `bucket-${i}`, label: BUCKETS[i], short: BUCKET_SHORT[i], count, late: i >= 6 }))),
-    closers: bars(closers), resolved: minutes.length,
-    median: durationOf(minutes[Math.trunc(minutes.length / 2)]), p90: durationOf(minutes[Math.min(minutes.length - 1, Math.trunc(minutes.length * 0.9))]),
-  };
-};
-
-// The open pull requests of the engineering report, the newest change first.
-const pullsOf = (data: Record<string, unknown>): BizRow[] => {
-  const rows: BizRow[] = [];
-  for (const repo of Object.values(rec(rec(data).data))) {
-    for (const pr of list(rec(rec(repo).pullRequests).nodes)) {
-      const at = Date.parse(String(pr.updatedAt ?? ''));
-      rows.push({ id: `pr-${String(pr.number)}`, title: String(pr.title ?? ''), detail: `#${String(pr.number)} · ${String(rec(pr.author).login ?? '')}`, at: Number.isFinite(at) ? at : 0, limited: false });
-    }
-  }
-  return rows.sort((a, b) => b.at - a.at);
-};
-
-// The demo's pages: figures and lines made up for the demo.
-const demoBusiness = (zero: number): Business => ({
-  todos: [
-    { number: 412, title: 'Reconcile the November payout fees', list: 'finance', tags: 'Urgent', urgent: true, working: false, mine: true, url: '' },
-    { number: 409, title: 'Send the Q4 tax summary to the accountant', list: 'finance', tags: 'Awaiting human', urgent: false, working: false, mine: false, url: '' },
-    { number: 418, title: 'Reply to sellers about the refund delay', list: 'support', tags: 'Working', urgent: false, working: true, mine: false, url: '' },
-    { number: 401, title: 'Write the help article for failed payouts', list: 'support', tags: '', urgent: false, working: false, mine: true, url: '' },
-    { number: 395, title: 'Fix the slow library page on Android', list: 'product', tags: 'Urgent', urgent: true, working: false, mine: false, url: '' },
-    { number: 390, title: 'Decide the next Discover experiment', list: 'product', tags: '', urgent: false, working: false, mine: true, url: '' },
-  ],
-  finance: withTo([
-    { id: 'gmv', label: 'GMV · 30 days', value: '$38.2M', note: '+4.1% vs the month before' },
-    { id: 'revenue', label: 'Revenue · LTM', value: '$24.6M', note: '' },
-    { id: 'ebitda', label: 'EBITDA · LTM', value: '$6.3M', note: '25.6% margin' },
-    { id: 'net', label: 'Net income · LTM', value: '$5.1M', note: '' },
-  ]),
-
-  support: withTo([
-    { id: 'volume', label: 'Volume · 7 days', value: '412', note: '' },
-    { id: 'open', label: 'Open', value: '9', note: '' },
-    { id: 'unassigned', label: 'Unassigned', value: '2', note: '' },
-    { id: 'closed', label: 'Closed · 24 hours', value: '388', note: 'Mira closed 141' },
-    { id: 'resolution', label: 'Median resolution', value: '42m', note: '90th percentile 3.4h' },
-    { id: 'csat', label: 'CSAT · today', value: '4.7', note: '' },
-  ], SUPPORT_TO),
-
-  queue: [
-    { id: 'c1', title: 'Payout still pending after 9 days', detail: 'Support · Nov 21', at: zero - 11 * HOUR, limited: false },
-    { id: 'c2', title: 'Refund for a duplicate order', detail: 'Support · Nov 29', at: zero - 5 * HOUR, limited: false },
-    { id: 'c3', title: 'Cannot upload a 2 GB file', detail: 'Support · Nov 30', at: zero - HOUR, limited: false },
-  ],
-  volume: bars([['Nov 25', 52], ['Nov 26', 61], ['Nov 27', 38], ['Nov 28', 44], ['Nov 29', 71], ['Nov 30', 80], ['Dec 1', 66]].map(([label, count]) => ({ id: `day-${label}`, label: String(label), short: String(label), count: Number(count) }))),
-  buckets: bars([41, 96, 88, 72, 49, 27, 11, 4].map((count, i) => ({ id: `bucket-${i}`, label: BUCKETS[i], short: BUCKET_SHORT[i], count, late: i >= 6 }))),
-  closers: bars([['Mira', 141], ['Jon', 118], ['Sam', 87], ['Ana', 42]].map(([label, count], i) => ({ id: `closer-${i}`, label: String(label), short: '', count: Number(count) }))),
-  resolved: 388, median: '42m', p90: '3.4h',
-  waiting: [
-    { id: 'c1', title: 'Payout still pending after 9 days', detail: 'lee@studio.example', at: zero - 11 * HOUR, limited: true },
-    { id: 'c2', title: 'Refund for a duplicate order', detail: 'sam@example.com', at: zero - 5 * HOUR, limited: false },
-    { id: 'c3', title: 'Cannot upload a 2 GB file', detail: 'ana@example.com', at: zero - HOUR, limited: false },
-  ],
-  prs: [
-    { id: 'pr-1021', title: 'Retry failed payout webhooks', detail: '#1021 · maria', at: zero - 2 * HOUR, limited: false },
-    { id: 'pr-1018', title: 'Discover: cache the category tiles', detail: '#1018 · joe', at: zero - 26 * HOUR, limited: false },
-  ],
-  financeLate: 1, supportLate: 1, error: '', loaded: true,
-});
-
 // MARK: The arrangement
 
 // The person's tabs and their settings (skills/coconut/references/arrangement.md): one file on the Mac,
@@ -2686,7 +2475,7 @@ const demoBusiness = (zero: number): Business => ({
 interface Block { kind: string; page?: string; as?: string; from?: string | string[]; later?: string }
 interface RawTab { name: string; symbol: string; blocks: Block[] }
 interface RawArrangement { version: number; opens: string; tabs: RawTab[] }
-const KINDS = ['finance', 'support', 'product', 'chats', 'inbox', 'pages', 'page'];
+const KINDS = ['inbox', 'chats', 'pages', 'page'];
 const MOST_TABS = 4;
 // A tab's name is one or two short words, at most 10 characters, as Apple's own tab labels: longer names crowd the tab
 // bar. A longer name shows as its first words that fit, never cut inside a word (a first word over 10 ends with "…").
@@ -2706,14 +2495,13 @@ const shortName = (name: string): string => {
   out = kept.join(' ');
   return out !== '' ? out : words.length > 0 ? `${words[0].slice(0, NAME_MOST - 1)}…` : '';
 };
-const NAMES: Record<string, string> = { finance: 'Grow', support: 'Support', product: 'Ship', chats: 'Chat', inbox: 'Inbox', pages: 'Pages' };
-const SYMBOLS: Record<string, string> = { finance: 'dollarsign.circle', support: 'lifepreserver', product: 'hammer', inbox: 'tray', chats: 'bubble.left', pages: 'rectangle.3.group', page: 'doc.text' };
+const NAMES: Record<string, string> = { inbox: 'Inbox', chats: 'Chats', pages: 'Pages' };
+const SYMBOLS: Record<string, string> = { inbox: 'tray', chats: 'bubble.left', pages: 'rectangle.3.group', page: 'doc.text' };
 const defaultArrangement = (): RawArrangement => ({
-  version: 1, opens: 'finance', tabs: [
-    { name: 'Grow', symbol: 'dollarsign.circle', blocks: [{ kind: 'finance' }] },
-    { name: 'Support', symbol: 'lifepreserver', blocks: [{ kind: 'support' }] },
-    { name: 'Ship', symbol: 'hammer', blocks: [{ kind: 'product' }] },
-    { name: 'Chat', symbol: 'bubble.left', blocks: [{ kind: 'chats' }] },
+  version: 1, opens: 'inbox', tabs: [
+    { name: 'Inbox', symbol: 'tray', blocks: [{ kind: 'inbox', as: 'stack', from: 'all', later: 'end' }] },
+    { name: 'Chats', symbol: 'bubble.left', blocks: [{ kind: 'chats' }] },
+    { name: 'Pages', symbol: 'rectangle.3.group', blocks: [{ kind: 'pages' }] },
   ],
 });
 const tabId = (t: RawTab): string => (t.blocks[0].kind === 'page' ? `page:${t.blocks[0].page}` : t.blocks[0].kind);
@@ -3242,11 +3030,11 @@ const sources: Sources = {
       team: s.teamId === '' ? '' : s.chats.get(s.teamId)?.label ?? '',
       mac: live ? pairing?.macName ?? 'your Mac' : '',
       connected: live && liveState !== undefined && lastError === '',
-      // One level of sections, as the Swift app's Chat tab (#632): Working first, then Pinned, Unread and the rest. In each the
-      // Coconut conversation is the first row; then those that need the person, then the newest.
+      // The conversations that need the person first, then the newest (the owner, 2026-11-30: Chats).
+      // The Coconut conversation is always the first row; then those that need the person, then the newest.
       // A direct chat shows once it holds talk: a card question or its tap answer makes no row.
       chats: Array.from(s.chats.values()).filter((c) => !c.archived && (c.kind !== 'direct' || c.messages.some((m) => !m.quiet))).map((c) => rowOf(s, c, at))
-        .sort((a, b) => SECTIONS.indexOf(a.section) - SECTIONS.indexOf(b.section) || Number(b.id === s.mainId) - Number(a.id === s.mainId)
+        .sort((a, b) => Number(b.id === s.mainId) - Number(a.id === s.mainId)
           || Number(b.status === 'alert' || b.status === 'needs_you') - Number(a.status === 'alert' || a.status === 'needs_you')
           || b.at - a.at || (a.id < b.id ? -1 : 1)),
       deleted: Array.from(s.chats.values()).filter((c) => c.archived).map((c) => rowOf(s, c, at)).sort((a, b) => b.at - a.at),
@@ -3299,45 +3087,6 @@ const sources: Sources = {
     const shift = live ? 0 : zero - parse(fx.server_time);
     const pages = list.filter((d) => rankOf(d.title, words) !== null).slice(0, 8).map((d) => foundPage(s, d, parse(d.updated_at) + shift));
     return { q: query, pages };
-  },
-
-  // The three pages of the business (Grow, Support, Ship): the to-dos with their lists, the figures and the lines of
-  // the reports. Before the Mac's connection is ready it waits for it as a write does; a route that fails leaves its
-  // figures as dashes and says why. The demo shows made-up figures.
-  loadBusiness: async ([live, _version, zero]): Promise<Business> => {
-    useLive = live;
-    if (!live) return demoBusiness(zero);
-    for (let waited = 0; !connected(); waited += CONNECT_LOOK) {
-      if (waited >= CONNECT_WAIT) return { todos: [], finance: [], support: [], waiting: [], queue: [], volume: [], buckets: [], closers: [], resolved: 0, median: '—', p90: '—', prs: [], financeLate: 0, supportLate: 0, error: lastError || 'Your Mac is not connected.', loaded: true };
-      await new Promise<void>((resolve) => setTimeout(resolve, CONNECT_LOOK));
-    }
-    const get = async (path: string): Promise<Record<string, unknown> | null> => {
-      try {
-        const reply = await (tunnel as Tunnel).request('GET', path, headers('GET'));
-        if (reply.status !== 200) return null;
-        return rec(await jsonOf(reply));
-      } catch {
-        return null;
-      }
-    };
-    const [todos, overview, support, engineering, csat] = await Promise.all([
-      get('/v1/todos'), get('/v1/business/reports/overview'), get('/v1/business/reports/support'),
-      get('/v1/business/reports/engineering'), get('/v1/support/csat'),
-    ]);
-    const o = rec(overview?.data);
-    const missing = [todos ? '' : 'to-dos', overview ? '' : 'finance', support ? '' : 'support'].filter((m) => m !== '');
-    return {
-      todos: list(todos?.items).map(todoOf),
-      finance: financeTiles(o),
-      support: supportTiles(rec(support?.data), csat ?? {}),
-      waiting: waitingOf(rec(support?.data), zero),
-      ...supportDetail(rec(support?.data)),
-      prs: pullsOf(rec(engineering?.data)),
-      financeLate: num(rec(o.risk).past_sla),
-      supportLate: num(rec(o.support).gumroad_past_sla),
-      error: missing.length > 0 ? `Your Mac did not answer for ${missing.join(', ')}.` : '',
-      loaded: true,
-    };
   },
 
   // Every page of the Library for Pages (LibraryView), in the order of the Library: pinned first, then the newest.

@@ -1,7 +1,6 @@
-// Coconut on Exact. Four tabs in the system tab bar, the four of the Swift app: Grow, Support and Ship, each one
-// page of the Mac's figures, to-dos and what waits (Ship also lists the cards that wait); and Chat, one list of one
-// level (Working first, then Pinned, Unread and Chats, each under its title), with the search under its title and the
-// pencil that starts a new one. The Library opens from You and from the menu of an agent's chat. A chat, a page, a
+// Coconut on Exact. Four tabs in the system tab bar: Inbox, the cards that wait, one at a time in a stack; Chats, one
+// flat list of conversations (those that need the person first, then the newest), with the pencil that starts a new
+// one; Pages, every page of the Library; and Search, which finds chats, cards, pages and messages. A chat, a page, a
 // photo and the editor of a draft open on the stack of the tab they were opened from. A chat: its
 // messages with Markdown under the day they came, the New line, photos and their viewer, cards with their previews,
 // drafts and options, the working line, and the composer. Paired with a Mac, app.ts answers it from the Mac's Coconut
@@ -14,31 +13,26 @@
 // accent of the app (`accent-color` on the root) is the soft black of a control, near white in dark mode. Floating
 // controls are iOS 26's Liquid Glass (`backgroundMaterial="glass"`).
 // Colours, fonts, sizes and the safe area are the platform's unless a row says otherwise.
-use Ack, Arranged, Business, PageWords, Chat, DeliveryState, Draft, Edited, Found, FoundPages, Home, Inbox, Layout, Live, Told, MacFound, Made, Media, ModelOptions, PageAsk, PageFile, PageList, PairCode, PairState, Photo, Saved, Sock, Time, Viewport, Named from "./shapes.contract"
-use AboutLine, BarChart, BreachRow, Breaks, CloserRow, TileView, TodoRowView, WaitRow, ChoiceRow, Composer, HoldAction, Thumb, UndoRow, PairRow, ArtifactCard, Bubble, HandoffRow, Switch, YouButton, CardView, ChatRowView, ChoiceButton, DayPill, DocumentCard, DraftBox, DraftButton, DraftEdit, Face, NewLine, NoticeCard, PhotoTile, ProcessRow, SearchCardRow, SearchHeader, SearchMessageRow, SearchPageRow, SenderLine, WorkingLine, ChatSectionHeader, surface from "./parts.contract"
+use Ack, Arranged, PageWords, Chat, DeliveryState, Draft, Edited, Found, FoundPages, Home, Inbox, Layout, Live, Told, MacFound, Made, Media, ModelOptions, PageAsk, PageFile, PageList, PairCode, PairState, Photo, Saved, Sock, Time, Viewport, Named from "./shapes.contract"
+use AboutLine, Breaks, ChoiceRow, Composer, HoldAction, Thumb, UndoRow, PairRow, ArtifactCard, Bubble, HandoffRow, Switch, YouButton, CardView, ChatRowView, ChoiceButton, DayPill, DocumentCard, DraftBox, DraftButton, DraftEdit, Face, NewLine, NoticeCard, PhotoTile, ProcessRow, SearchCardRow, SearchHeader, SearchMessageRow, SearchPageRow, SenderLine, WorkingLine from "./parts.contract"
 use EmptyState from "exact:content"
 use CoconutLoader from "./loader.contract"
 
-// The tabs. A route under the first tab opens on the stack of whatever tab is shown: `push` puts a route on the selected
-// tab's stack, whatever tab declares it. Grow, Support, Ship and Chat are the default tabs (their code names stay finance, support, product and chats); `inbox` (the cards
-// one at a time) stays as a tab for a person whose arrangement names it. `pages` (the Library) is no tab: it opens on
-// the stack from the page of an agent and from You.
+// The tabs. A route under Inbox opens on the stack of whatever tab is shown: `push` puts a route on the selected tab's
+// stack, whatever tab declares it.
 routes nav
-  tab finance "/"
+  tab inbox "/"
     chat "/chat/:id"
     newChat "/new/:agent"
     draft "/draft"
     photo "/photo"
     page "/page/:id"
-    pages "/pages"
-    detail "/detail/:kind"
-  tab support "/support"
-  tab product "/product"
   tab chats "/chats"
-  tab inbox "/inbox"
+  tab pages "/pages"
   // Two slots for pages that the person pins as tabs (the arrangement says which).
   tab page1 "/tab/page1"
   tab page2 "/tab/page2"
+  tab search "/search"
 
 fn mag(v: number): number = max(v, 0 - v)
 
@@ -103,9 +97,6 @@ component Coconut
   // leaves once a release passed the threshold, and the speed of that release, which the fly-out spring starts with.
   // Search before the first letter: the section that See All opened ("pages" or "todos"), else none.
   state searchMore = ""
-  // The words in the field of the conversations of Support, and how many rows it shows.
-  state detailQuery = ""
-  state detailShown = 25
   state swipeX = 0
   state swiping = false
   state leaving = ""
@@ -243,10 +234,8 @@ component Coconut
   resource pages = searchPages(query, mode == "live", libraryOpens) with time.epochAtZero when searching and mode != "pair" as shape FoundPages else empty()
   // Pages: every page of the Library, from the same read of the list as the search. It waits for the Mac's connection,
   // and its rows show only for the pairing that read them (`pairs`).
-  resource library = loadPages(mode == "live", libraryOpens, pairsRead) with time.epochAtZero when (onPages or youShown or onPageTab or pageId != "") and mode != "pair" as shape PageList else empty()
+  resource library = loadPages(mode == "live", libraryOpens, pairsRead) with time.epochAtZero when (onPages or youShown or onPageTab or nav.tab == "search" or pageId != "") and mode != "pair" as shape PageList else empty()
   // The arrangement: the Mac's arrangement.json, read again for each round of the connection, or the phone's copy.
-  // The three pages of the business: the to-dos, the figures and the lines of the reports. The badges of the tabs read it too.
-  resource business = loadBusiness(mode == "live", live.version) with time.epochAtZero when mode != "pair" as shape Business else empty()
   resource layout = loadArrangement(mode == "live", round, arrangementJson) when mode != "pair" as shape Layout else empty()
   mutation arrangedNow as shape Arranged queue then afterArrange
   mutation pageChanged as shape Edited queue refreshes library, pages then afterPageChange
@@ -309,19 +298,7 @@ component Coconut
   derive slotKey = match layout.tabs.filter(b => b.slot == nav.tab and b.kind == "page").at(0) { case some(b) => b.page, case none => "" }
   derive slotPageId = match library.pages.filter(p => p.key == slotKey and slotKey != "").at(0) { case some(p) => p.id, case none => "" }
   derive pageId = match stack(nav).filter(e => e.name == "page").at(-1) { case some(e) => e.params.id, case none => onPageTab ? slotPageId : "" }
-  derive financeTodos = business.todos.filter(t => t.list == "finance")
-  derive detailRows = business.queue.filter(r => detailQuery.trim() == "" or r.title.toLowerCase().includes(detailQuery.trim().toLowerCase()))
-  derive supportTodos = business.todos.filter(t => t.list == "support")
-  derive productTodos = business.todos.filter(t => t.list == "product")
-  // The badge of a tab: its to-dos and its breaches (support past SLA, risk reviews past SLA); Chats counts what is unread.
-  derive financeBadge = financeTodos.length + business.financeLate
-  derive supportBadge = supportTodos.length + business.supportLate
-  derive productBadge = productTodos.length
-  derive unreadBadge = home.chats.filter(c => c.unread > 0).length
-  derive onBusiness = nav.tab == "finance" or nav.tab == "support" or nav.tab == "product"
-  // Gumclaw, the agent of the team that the first three tabs write to: the one-to-one chat is `dm-<agent>`.
-  derive gumclawId = match home.people.filter(p => p.name.toLowerCase() == "gumclaw").at(0) { case some(p) => p.id.slice(3), case none => "" }
-  derive onPages = top(nav).name == "pages"
+  derive onPages = nav.tab == "pages"
   derive libraryFailed = failed(library) or library.error != ""
   derive pageReady = pageFile.id == pageId and (not pending(pageFile) or pageFile.path != "")
   derive askedUrl = match pageAsk { case some(a) => a.url, case none => "" }
@@ -396,7 +373,7 @@ component Coconut
   derive editedKind = match layout.tabs.filter(b => b.id == editTab).at(0) { case some(b) => b.kind, case none => "" }
   derive editedSymbol = match layout.tabs.filter(b => b.id == editTab).at(0) { case some(b) => b.symbol, case none => "" }
   derive editedAt = layout.tabs.map(b => b.id).indexOf(editTab)
-  derive opensSlot = match layout.tabs.filter(b => b.id == layout.opens).at(0) { case some(b) => b.slot, case none => "finance" }
+  derive opensSlot = match layout.tabs.filter(b => b.id == layout.opens).at(0) { case some(b) => b.slot, case none => "inbox" }
   derive arrangedJson = match arrangedNow { case some(a) => a.json, case none => "" }
   derive arrangedError = match arrangedNow { case some(a) => a.error, case none => "" }
   // The pages that are tabs, and whether the tab bar takes one more (four tabs, two of them pages).
@@ -425,8 +402,6 @@ component Coconut
   derive archivedOk = match archived { case some(a) => a.ok, case none => false }
   derive archivedError = match archived { case some(a) => a.error, case none => "" }
   derive shownChats = home.chats.filter(c => not goneChats.includes(c.id))
-  derive sectionFirsts = ["Working", "Pinned", "Unread", "Chats"].map(t => match shownChats.filter(c => c.section == t).at(0) { case some(c) => c.id, case none => "" })
-  derive topChat = match shownChats.at(0) { case some(c) => c.id, case none => "" }
   derive pageChangeError = match pageChanged { case some(a) => a.error, case none => "" }
   derive wordsTitle = match pageText { case some(w) => w.title, case none => "" }
   derive wordsText = match pageText { case some(w) => w.text, case none => "" }
@@ -534,19 +509,8 @@ component Coconut
   // A tab. Pages reads the Library's list again each time it shows.
   action pick(name: string)
     nav = select(nav, name)
-  // The Library: every page, pushed on the stack of the tab that is shown.
-  action openLibrary
-    nav = push(nav, path("pages"))
-    libraryOpens = libraryOpens + 1
-  // The detail that a tile opens (Support: its conversations or its times to resolution).
-  action openDetail(kind: string)
-    if kind != ""
-      nav = push(nav, path("detail", kind))
-  action typeDetail(v: string)
-    detailQuery = v
-    detailShown = 25
-  action moreDetail
-    detailShown = detailShown + 100
+    if name == "pages"
+      libraryOpens = libraryOpens + 1
   action back
     nav = back(nav)
   action openChat(id: string)
@@ -615,8 +579,8 @@ component Coconut
         nav = back(nav)
       if deletingKey != "" and tabPages.includes(deletingKey)
         // From the page's own tab the person lands on Pages, where the line shows.
-        if onPageTab
-          nav = select(nav, opensSlot)
+        if onPageTab and layout.tabs.filter(t => t.slot == "pages").length > 0
+          nav = select(nav, "pages")
         unpinPageTab(deletingKey)
         pageNote = "The tab of that page went with it."
       deletingPage = ""
@@ -763,10 +727,6 @@ component Coconut
     youShown = false
   action pickMain(id: string)
     mainPick = id
-  action openYouLibrary
-    close("you")
-    youShown = false
-    openLibrary()
   action openYouPage(id: string)
     close("you")
     youShown = false
@@ -910,7 +870,7 @@ component Coconut
     openedFirst = true
     if opensSlot != nav.tab
       nav = select(nav, opensSlot)
-  task tabGone when layout.tabs.length > 0 and layout.tabs.filter(b => b.slot == nav.tab).length == 0 key=layout.json
+  task tabGone when layout.tabs.length > 0 and nav.tab != "search" and layout.tabs.filter(b => b.slot == nav.tab).length == 0 key=layout.json
     after(1, toFirstTab)
   action toFirstTab
     nav = select(nav, opensSlot)
@@ -955,14 +915,8 @@ component Coconut
       openChat(tellChat)
       tellLine = ""
       tellTask = ""
-    else if home.main.id != "" or gumclawId != ""
+    else if home.main.id != ""
       tellAboutOff = false
-      // On Grow, Support and Ship the open composer writes to Gumclaw, which holds the business.
-      if onBusiness and gumclawId != "" and askTo == ""
-        askTo = gumclawId
-        askToName = "Gumclaw"
-        askToChat = `dm-${gumclawId}`
-        askToPage = ""
       tellOpen = true
       showModal("tell-sheet")
   action tellClosed
@@ -1371,13 +1325,9 @@ component Coconut
             text "Delete"
       // The "..." of an agent's own conversation.
       column id="agent-menu" popover="auto" role="menu"
-        button press=openLibrary popovertarget="agent-menu" popovertargetaction="hide" testId="agent-library"
-          image "symbol:document"
-          text "Library"
-        if chat.canDelete
-          button press=deleteChat(chat.id, chat.title) destructive=true popovertarget="agent-menu" popovertargetaction="hide" testId="agent-delete"
-            image "symbol:delete"
-            text "Delete agent"
+        button press=deleteChat(chat.id, chat.title) destructive=true popovertarget="agent-menu" popovertargetaction="hide" testId="agent-delete"
+          image "symbol:delete"
+          text "Delete agent"
       // The pencil's menu: the person's agents, the main agent first, then the people of the team.
       column id="new-menu" popover="auto" role="menu" aria-label="New conversation with"
         for a in home.agents key=a.id
@@ -1401,12 +1351,6 @@ component Coconut
               column flex=1 min-width=0 gap=2
                 text (home.mac != "" ? home.mac : "Demo data") font="-exact-headline" line-clamp=1 testId="you-mac"
                 text (mode == "demo" ? "Not paired with a Mac" : home.connected ? "Connected" : "Not connected") font="-exact-subheadline" color="-exact-secondary-label"
-          // The Library: every page that the agents wrote.
-          section
-            button press=openYouLibrary testId="you-library"
-              image "symbol:document" width=22 height=22 color="-exact-label" aria-hidden=true
-              text "Library" flex=1
-              image "symbol:forward-chevron" width=12 height=12 color="-exact-tertiary-label" aria-hidden=true
           // The person's tabs: a row opens the sheet of that tab, and the last row pins a page as a tab.
           section
             header
@@ -1569,90 +1513,8 @@ component Coconut
       input type="file" id="attach-photo" accept="image/*" multiple=true display="none" change=pickedPhotos testId="attach-photo"
       column flex=1 min-height=0 position="relative"
         for t in nav.tabs key=t.name
-          column role="tabpanel" id=`panel-${t.name}` position="absolute" inset=0 display=(nav.tab == t.name ? "flex" : "none")
+          column role="tabpanel" id=`panel-${t.name}` position="absolute" inset=0
             for e in t.stack key=e.id
-              if e.name == "finance"
-                column navigationKey=`${e.id}` position="absolute" inset=0 display="flex" flex-direction="column" background-color="-exact-background" padding-bottom=tellInset testId="finance"
-                  header display="flex" align-items="center" padding="8px 16px"
-                    YouButton(open=openYou)
-                    text "Grow" role="heading" aria-level=2 flex=1 testId="finance-title"
-                  if home.banner != ""
-                    text home.banner font="-exact-footnote" color="-exact-secondary-label" padding="0px 16px 6px" testId="finance-banner"
-                  if not business.loaded
-                    column flex=1 align-items="center" justify-content="center" testId="finance-loading"
-                      CoconutLoader(coconut=12, still=still, label="Loading Grow")
-                  else
-                    if business.error != ""
-                      text business.error font="-exact-footnote" color="-exact-secondary-label" padding="0px 16px 6px" testId="finance-error"
-                    row flex-wrap="wrap" gap=10 padding="4px 16px 8px" testId="finance-tiles"
-                      for t in business.finance key=t.id
-                        TileView(tile=t, open=openDetail(t.to))
-                    scroll id="finance-scroll" flex=1 min-height=0 testId="finance-todos"
-                      column padding-bottom=24
-                        if business.financeLate > 0
-                          BreachRow(id="risk", title="Risk reviews past SLA", count=business.financeLate)
-                        for t in financeTodos key=t.number
-                          TodoRowView(todo=t)
-                        if financeTodos.length == 0 and business.financeLate == 0
-                          EmptyState(symbol="symbol:select", title="No finance to-dos.", message="Gumclaw files one when the work cannot go on.")
-              if e.name == "support"
-                column navigationKey=`${e.id}` position="absolute" inset=0 display="flex" flex-direction="column" background-color="-exact-background" padding-bottom=tellInset testId="support"
-                  header display="flex" align-items="center" padding="8px 16px"
-                    YouButton(open=openYou)
-                    text "Support" role="heading" aria-level=2 flex=1 testId="support-title"
-                  if home.banner != ""
-                    text home.banner font="-exact-footnote" color="-exact-secondary-label" padding="0px 16px 6px" testId="support-banner"
-                  if not business.loaded
-                    column flex=1 align-items="center" justify-content="center" testId="support-loading"
-                      CoconutLoader(coconut=12, still=still, label="Loading Support")
-                  else
-                    if business.error != ""
-                      text business.error font="-exact-footnote" color="-exact-secondary-label" padding="0px 16px 6px" testId="support-error"
-                    row flex-wrap="wrap" gap=10 padding="4px 16px 8px" testId="support-tiles"
-                      for t in business.support key=t.id
-                        TileView(tile=t, open=openDetail(t.to))
-                    scroll id="support-scroll" flex=1 min-height=0 testId="support-todos"
-                      column padding-bottom=24
-                        // The open conversations, the longest wait first, then the to-dos of the list.
-                        if business.supportLate > 0
-                          BreachRow(id="support", title="Conversations past SLA", count=business.supportLate)
-                        for c in business.waiting key=c.id
-                          WaitRow(row=c, now=now)
-                        for t in supportTodos key=t.number
-                          TodoRowView(todo=t)
-                        if business.waiting.length == 0 and supportTodos.length == 0
-                          EmptyState(symbol="symbol:select", title="Nothing waits.", message="Open conversations and to-dos show here.")
-              if e.name == "product"
-                column navigationKey=`${e.id}` position="absolute" inset=0 display="flex" flex-direction="column" background-color="-exact-background" padding-bottom=tellInset testId="product"
-                  header display="flex" align-items="center" padding="8px 16px"
-                    YouButton(open=openYou)
-                    text "Ship" role="heading" aria-level=2 flex=1 testId="product-title"
-                  if home.banner != ""
-                    text home.banner font="-exact-footnote" color="-exact-secondary-label" padding="0px 16px 6px" testId="product-banner"
-                  if not business.loaded
-                    column flex=1 align-items="center" justify-content="center" testId="product-loading"
-                      CoconutLoader(coconut=12, still=still, label="Loading Ship")
-                  else
-                    if business.error != ""
-                      text business.error font="-exact-footnote" color="-exact-secondary-label" padding="0px 16px 6px" testId="product-error"
-                    scroll id="product-scroll" flex=1 min-height=0 testId="product-todos"
-                      column padding-bottom=24
-                        // The cards that wait for a choice: a row opens its conversation at the card.
-                        for it in inboxItems key=it.ref
-                          button press=openAt(it.chat, it.row) appearance="none" display="flex" flex-direction="row" align-items="center" gap=12 text-align="start" box-sizing="border-box" padding="10px 16px" min-height=68 width="100%" testId=`product-card-${it.ref}`
-                            Face(letter=it.letter, face=it.face, size=36, circle=false)
-                            column flex=1 min-width=0 gap=2
-                              text it.card.title font="-exact-body" line-clamp=2
-                              text it.agent font="-exact-subheadline" color="-exact-secondary-label" line-clamp=1
-                            image "symbol:forward-chevron" width=12 height=12 color="-exact-tertiary-label" aria-hidden=true
-                        for t in productTodos key=t.number
-                          TodoRowView(todo=t)
-                        if business.prs.length > 0
-                          text "Open pull requests" font="-exact-footnote" color="-exact-secondary-label" padding="16px 16px 4px" testId="product-prs-title"
-                          for r in business.prs.slice(0, 8) key=r.id
-                            WaitRow(row=r, now=now)
-                        if inboxItems.length == 0 and productTodos.length == 0 and business.prs.length == 0
-                          EmptyState(symbol="symbol:select", title="Nothing needs you.", message="Your agents ask here when they need a choice.")
               // Inbox (DecisionInboxView): the cards that wait, one at a time. The top card has a thin line around
               // it and so do the two layers behind it; inside, only fills part one surface from another. The title
               // says how many are left.
@@ -1762,14 +1624,14 @@ component Coconut
                             column position="absolute" top=24 left=(swipeX > 0 ? 24 : "auto") right=(swipeX > 0 ? "auto" : 24) gap=8 align-items=(swipeX > 0 ? "flex-start" : "flex-end") max-width="9rem" opacity=min(mag(swipeX) / 60, 1) pointer-events="none" aria-hidden=true testId="inbox-swipe-hint"
                               image (swipeX > 0 ? "symbol:close" : "symbol:history") width=34 height=34 color=(swipeX > 0 ? "light-dark(#ffffff, #ffffff)" : "light-dark(#ffffff, #1c1c1e)")
                               text (swipeX > 0 ? "Dismiss" : "Later") font="-exact-title3" font-weight=600 color=(swipeX > 0 ? "light-dark(#ffffff, #ffffff)" : "light-dark(#ffffff, #1c1c1e)")
-              // Chat: one level of sections, Working first, then Pinned, Unread and Chats (#632), one row for each conversation. The title is
+              // Chats: one row for each conversation, those that need the person first, then the newest. The title is
               // the small one of the bar (a level-2 heading), as on every screen: the person wants no large title. The
               // pencil is UIKit's bar button beside it.
               if e.name == "chats"
                 column navigationKey=`${e.id}` navigationScroll="chats-scroll" position="absolute" inset=0 display="flex" flex-direction="column" background-color="-exact-background" padding-bottom=tellInset testId="chats"
                   header display="flex" align-items="center" padding="8px 16px"
                     YouButton(open=openYou)
-                    text "Chat" role="heading" aria-level=2 flex=1 testId="chats-title"
+                    text "Chats" role="heading" aria-level=2 flex=1 testId="chats-title"
                     // With one agent and nobody else the pencil opens the conversation at once; with more, the
                     // system menu names them, the person's agents first.
                     if home.agents.length + home.people.length > 1
@@ -1780,48 +1642,20 @@ component Coconut
                         image "symbol:compose"
                   if home.banner != ""
                     text home.banner font="-exact-footnote" color="-exact-secondary-label" padding="0px 16px 6px" testId="home-banner"
-                  // The search field under the title: it finds chats, cards that wait, pages and messages, each group under its title,
-                  // and a group without hits does not show. A row opens its chat, a card and a message at their row.
-                  row padding="0px 16px 8px"
-                    input type="search" value=query input=search focus=focusSearch placeholder="Search" aria-label="Search" width="100%" testId="search"
-                  if searching and searchEmpty
-                    EmptyState(symbol="symbol:search", title=`No Results for “${query.trim()}”`, message="Check the spelling or try a new search.")
-                  else if searching
-                    scroll id="search-scroll" flex=1 min-height=0 keyboardDismissMode="on-drag" testId="search-scroll"
-                      column padding="8px 0px 24px" testId="search-results"
-                        if found.chats.length > 0
-                          SearchHeader(title="Chats", first=true, more=(found.chats.length > 3), open=(searchMore == "chats"), toggle=showMore("chats"))
-                          for c in (searchMore == "chats" ? found.chats : found.chats.slice(0, 3)) key=c.id
-                            ChatRowView(chat=c, now=now, offset=time.utcOffset, choose=openChat(c.id))
-                        if hits.length > 0
-                          SearchHeader(title="Messages", first=(found.chats.length == 0), more=(hits.length > 3), open=(searchMore == "messages"), toggle=showMore("messages"))
-                          for h in (searchMore == "messages" ? hits : hits.slice(0, 3)) key=h.id
-                            SearchMessageRow(hit=h, now=now, offset=time.utcOffset, choose=openAt(h.chat, h.id))
-                        if pages.q == query and pages.pages.length > 0
-                          SearchHeader(title="Pages", first=(found.chats.length == 0 and hits.length == 0), more=(pages.pages.length > 3), open=(searchMore == "pages"), toggle=showMore("pages"))
-                          for p in (searchMore == "pages" ? pages.pages : pages.pages.slice(0, 3)) key=p.id
-                            SearchPageRow(page=p, now=now, offset=time.utcOffset, choose=openPage(p.id))
-                        if found.cards.length > 0
-                          SearchHeader(title="To-dos", first=(found.chats.length == 0 and hits.length == 0 and (pages.q != query or pages.pages.length == 0)), more=(found.cards.length > 3), open=(searchMore == "todos"), toggle=showMore("todos"))
-                          for k in (searchMore == "todos" ? found.cards : found.cards.slice(0, 3)) key=k.id
-                            SearchCardRow(card=k, choose=openAt(k.chat, k.row))
-                  else
-                    scroll id="chats-scroll" flex=1 min-height=0 testId="chats-scroll"
-                      if shownChats.length == 0
-                        EmptyState(symbol="symbol:reply", title="No conversations yet", message="Write to an agent with the pencil.")
-                      else
-                        column padding-bottom=24
-                          for c in shownChats key=c.id
-                            if sectionFirsts.includes(c.id)
-                              ChatSectionHeader(title=c.section, first=(c.id == topChat))
-                            scroll swipeContent=`row-${c.id}` swipeTrailing=(c.canDelete ? `delete-${c.id} read-${c.id}` : `read-${c.id}`) display="flex" width="100%" overflow-x="scroll" overflow-y="hidden" scrollbar-width="none" scroll-snap-type="x mandatory" testId=`swipe-${c.id}`
-                              row id=`row-${c.id}` width="100%" flex-shrink=0 scroll-snap-align="start" contextmenu=aimChat(c.id, c.title, c.canDelete) contextPopover="chat-row-menu" testId=`hold-${c.id}`
-                                ChatRowView(chat=c, now=now, offset=time.utcOffset, choose=openChat(c.id))
-                              button id=`read-${c.id}` press=readChat(c.id) aria-label="Mark as read" flex-shrink=0 scroll-snap-align="start" testId=`read-${c.id}`
-                                image "symbol:sf/envelope.open.fill"
-                              if c.canDelete
-                                button id=`delete-${c.id}` press=deleteChat(c.id, c.title) destructive=true aria-label="Delete" flex-shrink=0 scroll-snap-align="start" testId=`delete-${c.id}`
-                                  image "symbol:delete"
+                  scroll id="chats-scroll" flex=1 min-height=0 testId="chats-scroll"
+                    if shownChats.length == 0
+                      EmptyState(symbol="symbol:reply", title="No conversations yet", message="Write to an agent with the pencil.")
+                    else
+                      column padding-bottom=24
+                        for c in shownChats key=c.id
+                          scroll swipeContent=`row-${c.id}` swipeTrailing=(c.canDelete ? `delete-${c.id} read-${c.id}` : `read-${c.id}`) display="flex" width="100%" overflow-x="scroll" overflow-y="hidden" scrollbar-width="none" scroll-snap-type="x mandatory" testId=`swipe-${c.id}`
+                            row id=`row-${c.id}` width="100%" flex-shrink=0 scroll-snap-align="start" contextmenu=aimChat(c.id, c.title, c.canDelete) contextPopover="chat-row-menu" testId=`hold-${c.id}`
+                              ChatRowView(chat=c, now=now, offset=time.utcOffset, choose=openChat(c.id))
+                            button id=`read-${c.id}` press=readChat(c.id) aria-label="Mark as read" flex-shrink=0 scroll-snap-align="start" testId=`read-${c.id}`
+                              image "symbol:sf/envelope.open.fill"
+                            if c.canDelete
+                              button id=`delete-${c.id}` press=deleteChat(c.id, c.title) destructive=true aria-label="Delete" flex-shrink=0 scroll-snap-align="start" testId=`delete-${c.id}`
+                                image "symbol:delete"
                   // "Deleted <name>" with Undo, or why the Mac kept it: one line at the bottom, as a page's link says what it did.
                   if chatsLine != ""
                     row position="absolute" left=16 right=16 bottom="calc(var(--exact-safe-area-inset-bottom) + 12px)" gap=12 align-items="center" padding="10px 16px" border-radius=14 background-color="light-dark(#1c1c1e, #f2f2f7)" testId="chats-line"
@@ -1829,6 +1663,85 @@ component Coconut
                       if deletedId != ""
                         button press=undoDelete appearance="none" testId="chats-undo"
                           text "Undo" font="-exact-subheadline" font-weight=600 color="light-dark(#64d2ff, #0a84ff)"
+              // Search (OmniSearch): the system search tab. Its field finds chats, cards that wait, pages and
+              // messages, each group under its title; a group without hits does not show. A row opens its chat, a
+              // card and a message at their row.
+              if e.name == "search"
+                column navigationKey=`${e.id}` navigationScroll="search-scroll" position="absolute" inset=0 display="flex" flex-direction="column" background-color="-exact-background" testId="search-tab"
+                  header display="flex" flex-wrap="wrap" align-items="center" gap=8 padding="8px 16px"
+                    text "" role="heading" aria-level=1 flex=1
+                    input type="search" autofocus value=query input=search focus=focusSearch placeholder="Search" aria-label="Search" width="100%" testId="search"
+                  if searching and searchEmpty
+                    EmptyState(symbol="symbol:search", title=`No Results for “${query.trim()}”`, message="Check the spelling or try a new search.")
+                  else
+                    scroll id="search-scroll" flex=1 min-height=0 keyboardDismissMode="on-drag" testId="search-scroll"
+                      // Before the first letter, as the search of Messages: the people and agents of the newest
+                      // conversations as large faces, then Pages and To-dos as tiles, two to a row, each with See All.
+                      if not searching
+                        column padding="8px 16px 24px" gap=24 testId="search-home"
+                          if home.chats.filter(c => c.agent == "").length > 0
+                            scroll overflow-x="auto" overflow-y="hidden" scrollbar-width="none" margin="0px -16px"
+                              row gap=12 padding="0px 16px" testId="search-faces"
+                                for c in home.chats.filter(x => x.agent == "").slice(0, 8) key=c.id
+                                  button press=openChat(c.id) appearance="none" display="flex" flex-direction="column" align-items="center" gap=6 width="5.25rem" aria-label=c.title testId=`search-face-${c.id}`
+                                    Face(letter=c.letter, face=c.face, size=72, circle=c.circle)
+                                    text c.title font="-exact-footnote" color="-exact-label" line-clamp=1 text-align="center" width="100%"
+                          if library.pages.length > 0
+                            column gap=10 testId="search-pages"
+                              row align-items="center"
+                                text "Pages" font="-exact-title3" font-weight=700 flex=1 role="heading" aria-level=2
+                                if library.pages.length > 4
+                                  button press=showMore("pages") appearance="none" testId="search-pages-all"
+                                    text (searchMore == "pages" ? "Show Less" : "See All") font="-exact-body" color="light-dark(#1c1c1e, #f2f2f7)" font-weight=500
+                              row flex-wrap="wrap" gap=12
+                                for p in (searchMore == "pages" ? library.pages : library.pages.slice(0, 4)) key=p.id
+                                  button press=openPage(p.id) appearance="none" display="flex" flex-direction="column" gap=4 width="calc(50% - 6px)" min-height=140 box-sizing="border-box" padding=12 border-radius=18 background-color="-exact-secondary-background" text-align="start" position="relative" aria-label=p.title contextPopover=`page-menu-${p.id}` testId=`search-page-${p.id}`
+                                    column flex=1 justify-content="center"
+                                      image "symbol:document" width=34 height=34 color="-exact-secondary-label" aria-hidden=true
+                                    match home.agents.filter(x => x.name == p.owner).at(0)
+                                      case some(a)
+                                        column position="absolute" top=10 right=10
+                                          Face(letter=a.letter, face=a.face, size=22, circle=false)
+                                      case none
+                                        view display="none"
+                                    text p.title font="-exact-subheadline" font-weight=600 color="-exact-label" line-clamp=2
+                                    text (p.owner != "" ? p.owner : "Page") font="-exact-footnote" color="-exact-secondary-label" line-clamp=1
+                          if inboxItems.length > 0
+                            column gap=10 testId="search-todos"
+                              row align-items="center"
+                                text "To-dos" font="-exact-title3" font-weight=700 flex=1 role="heading" aria-level=2
+                                if inboxItems.length > 4
+                                  button press=showMore("todos") appearance="none" testId="search-todos-all"
+                                    text (searchMore == "todos" ? "Show Less" : "See All") font="-exact-body" color="light-dark(#1c1c1e, #f2f2f7)" font-weight=500
+                              row flex-wrap="wrap" gap=12
+                                for it in (searchMore == "todos" ? inboxItems : inboxItems.slice(0, 4)) key=it.ref
+                                  button press=openAt(it.chat, it.row) appearance="none" display="flex" flex-direction="column" gap=4 width="calc(50% - 6px)" min-height=140 box-sizing="border-box" padding=12 border-radius=18 background-color="-exact-secondary-background" text-align="start" position="relative" aria-label=it.card.title testId=`search-todo-${it.ref}`
+                                    column flex=1 justify-content="center"
+                                      image "symbol:checkmark" width=30 height=30 color="-exact-secondary-label" aria-hidden=true
+                                    column position="absolute" top=10 right=10
+                                      Face(letter=it.letter, face=it.face, size=22, circle=false)
+                                    text it.card.title font="-exact-subheadline" font-weight=600 color="-exact-label" line-clamp=2
+                                    text it.agent font="-exact-footnote" color="-exact-secondary-label" line-clamp=1
+                      if searching
+                        // As Messages: the best conversations first, then the messages, then Pages and To-dos; each
+                        // section shows three rows and See All shows the rest.
+                        column padding="8px 0px 24px" testId="search-results"
+                          if found.chats.length > 0
+                            SearchHeader(title="Chats", first=true, more=(found.chats.length > 3), open=(searchMore == "chats"), toggle=showMore("chats"))
+                            for c in (searchMore == "chats" ? found.chats : found.chats.slice(0, 3)) key=c.id
+                              ChatRowView(chat=c, now=now, offset=time.utcOffset, choose=openChat(c.id))
+                          if hits.length > 0
+                            SearchHeader(title="Messages", first=(found.chats.length == 0), more=(hits.length > 3), open=(searchMore == "messages"), toggle=showMore("messages"))
+                            for h in (searchMore == "messages" ? hits : hits.slice(0, 3)) key=h.id
+                              SearchMessageRow(hit=h, now=now, offset=time.utcOffset, choose=openAt(h.chat, h.id))
+                          if pages.q == query and pages.pages.length > 0
+                            SearchHeader(title="Pages", first=(found.chats.length == 0 and hits.length == 0), more=(pages.pages.length > 3), open=(searchMore == "pages"), toggle=showMore("pages"))
+                            for p in (searchMore == "pages" ? pages.pages : pages.pages.slice(0, 3)) key=p.id
+                              SearchPageRow(page=p, now=now, offset=time.utcOffset, choose=openPage(p.id))
+                          if found.cards.length > 0
+                            SearchHeader(title="To-dos", first=(found.chats.length == 0 and hits.length == 0 and (pages.q != query or pages.pages.length == 0)), more=(found.cards.length > 3), open=(searchMore == "todos"), toggle=showMore("todos"))
+                            for k in (searchMore == "todos" ? found.cards : found.cards.slice(0, 3)) key=k.id
+                              SearchCardRow(card=k, choose=openAt(k.chat, k.row))
               // A new conversation (NewChat.dc.html): empty, with the field focused. The first Send makes it.
               if e.name == "newChat"
                 column navigationKey=`${e.id}` position="absolute" inset=0 display="flex" flex-direction="column" background-color="-exact-background" testId="new-conversation"
@@ -1850,8 +1763,9 @@ component Coconut
                     row align-items="center" gap=8 flex=1 min-width=0
                       Face(letter=chat.letter, face=chat.face, size=30, circle=chat.circle)
                       text chat.title role="heading" aria-level=2 line-clamp=1 testId="chat-title"
-                    button popovertarget="agent-menu" aria-label="Agent actions" testId="agent-actions"
-                      image "symbol:ellipsis"
+                    if chat.canDelete
+                      button popovertarget="agent-menu" aria-label="Agent actions" testId="agent-actions"
+                        image "symbol:ellipsis"
                   list id="transcript" appearance="none" virtualized=true scroll-start="end" scrollFollowEnd=true keyboardDismissMode="interactive" flex=1 min-height=0 testId="transcript"
                     for m in chat.messages key=m.id
                       // Rows of one side sit 2 points apart; a new side, a card or a time opens 8 points (Message.follows),
@@ -2037,7 +1951,8 @@ component Coconut
               if e.name == "pages"
                 column navigationKey=`${e.id}` navigationScroll="pages-list" position="absolute" inset=0 display="flex" flex-direction="column" background-color="-exact-background" padding-bottom=tellInset testId="pages"
                   header display="flex" align-items="center" padding="8px 16px"
-                    text "Library" role="heading" aria-level=2 flex=1 testId="pages-title"
+                    YouButton(open=openYou)
+                    text "Pages" role="heading" aria-level=2 flex=1 testId="pages-title"
                   if pageNote != ""
                     text pageNote font="-exact-footnote" color="-exact-secondary-label" padding="0px 16px 6px" testId="pages-note"
                   if (pending(library) and libraryFailed) or (not libraryFailed and (not library.loaded or library.pairs != pairsRead))
@@ -2058,55 +1973,6 @@ component Coconut
                           for p in library.pages key=p.id
                             column contextPopover=`page-menu-${p.id}`
                               SearchPageRow(page=p, now=now, offset=time.utcOffset, choose=openPage(p.id))
-              // The detail of a tile of Support (SupportDetailView): the open conversations under the volume of each day, or the
-              // conversations closed in 24 hours, how fast and by whom. The page scrolls.
-              if e.name == "detail"
-                column navigationKey=`${e.id}` navigationScroll="detail-scroll" position="absolute" inset=0 display="flex" flex-direction="column" background-color="-exact-background" padding-bottom=tellInset testId=`detail-${e.params.kind}`
-                  header display="flex" align-items="center" padding="8px 16px"
-                    text (e.params.kind == "resolution" ? "Resolution" : "Conversations") role="heading" aria-level=2 flex=1 testId="detail-title"
-                  if not business.loaded
-                    column flex=1 align-items="center" justify-content="center" testId="detail-loading"
-                      CoconutLoader(coconut=12, still=still, label="Loading the report")
-                  else
-                    scroll id="detail-scroll" flex=1 min-height=0 testId="detail-scroll"
-                      column gap=10 padding="4px 16px 24px"
-                        if business.error != ""
-                          text business.error font="-exact-footnote" color="-exact-secondary-label" testId="detail-error"
-                        if e.params.kind == "resolution"
-                          row flex-wrap="wrap" gap=10
-                            for t in business.support.filter(t => t.id == "closed" or t.id == "resolution") key=t.id
-                              TileView(tile=t, open=openDetail(""))
-                            column flex="1 1 9rem" min-width=0 gap=2 padding="12px 14px" border-radius=14 background-color=surface() testId="tile-p90"
-                              text "90th percentile" font="-exact-footnote" color="-exact-secondary-label" line-clamp=1
-                              text business.p90 font="-exact-title2" font-weight=700 font-variant-numeric="tabular-nums" line-clamp=1
-                              text `${business.resolved} resolved in 24 hours` font="-exact-footnote" color="-exact-secondary-label" line-clamp=1
-                          BarChart(id="resolution", title="Time to resolution", bars=business.buckets)
-                          column gap=4 padding="12px 14px" border-radius=14 background-color=surface() testId="closers"
-                            text "Closed by · 24 hours" font="-exact-footnote" color="-exact-secondary-label"
-                            if business.closers.length == 0
-                              text "No closures published." font="-exact-subheadline" color="-exact-secondary-label"
-                            for b in business.closers key=b.id
-                              CloserRow(bar=b)
-                        else
-                          if business.volume.length > 0
-                            BarChart(id="volume", title="Incoming volume", bars=business.volume)
-                          row flex-wrap="wrap" gap=10
-                            for t in business.support.filter(t => t.id == "open" or t.id == "unassigned") key=t.id
-                              TileView(tile=t, open=openDetail(""))
-                          column gap=4 padding="12px 0px" border-radius=14 background-color=surface() testId="conversations"
-                            row align-items="center" gap=8 padding="0px 14px"
-                              text `Conversations · ${detailRows.length}` font="-exact-footnote" color="-exact-secondary-label" flex=1
-                            row padding="4px 14px 8px"
-                              input type="search" value=detailQuery input=typeDetail placeholder="Search conversations" aria-label="Search conversations" width="100%" testId="detail-search"
-                            if detailRows.length == 0
-                              text "No conversations in this snapshot." font="-exact-subheadline" color="-exact-secondary-label" padding="4px 14px"
-                            for c in detailRows.slice(0, detailShown) key=c.id
-                              row align-items="center" gap=8 padding="10px 14px" testId=`conversation-${c.id}`
-                                text c.title font="-exact-subheadline" line-clamp=2 flex=1 min-width=0
-                                text c.detail font="-exact-caption2" color="-exact-secondary-label" line-clamp=1 flex-shrink=0
-                            if detailRows.length > detailShown
-                              button press=moreDetail appearance="none" padding="10px 14px" testId="detail-more"
-                                text `Show more · ${detailRows.length - detailShown} left` font="-exact-subheadline" font-weight=500
               // Edit draft (MessageDraftEditor): Via as it is, From and Reply to where the draft has them, To, Subject and the
               // message. Cancel and Save wait while a Save goes.
               if e.name == "draft"
@@ -2209,28 +2075,31 @@ component Coconut
       // badge; Chats; Pages; and the system search tab. It hides under a chat, a new conversation, a page and the
       // photos.
       row role="tablist" navigationTabAccessory=(mode != "pair" and not barHidden ? "tell" : "") display=(barHidden or mode == "pair" ? "none" : "flex") testId="tabs"
-        // Before the arrangement is read: the four default tabs.
         if layout.tabs.length == 0
-          button role="tab" aria-controls="panel-finance" aria-selected=(nav.tab == "finance") press=pick("finance") testId="tab-finance" flex=1
-            image "symbol:sf/dollarsign.circle"
-            text "Grow"
-          button role="tab" aria-controls="panel-support" aria-selected=(nav.tab == "support") press=pick("support") testId="tab-support" flex=1
-            image "symbol:sf/lifepreserver"
-            text "Support"
-          button role="tab" aria-controls="panel-product" aria-selected=(nav.tab == "product") press=pick("product") testId="tab-product" flex=1
-            image "symbol:sf/hammer"
-            text "Ship"
+          button role="tab" aria-controls="panel-inbox" aria-selected=(nav.tab == "inbox") press=pick("inbox") testId="tab-inbox" flex=1
+            image "symbol:icon.tray"
+            text "Inbox"
+            if inboxItems.length > 0
+              row background-color="light-dark(#1c1c1e, #f2f2f7)" border-radius=12
+                text `${inboxItems.length}` font-variant-numeric="tabular-nums" color="light-dark(#ffffff, #1c1c1e)"
           button role="tab" aria-controls="panel-chats" aria-selected=(nav.tab == "chats") press=pick("chats") testId="tab-chats" flex=1
             image "symbol:reply"
-            text "Chat"
+            text "Chats"
+          button role="tab" aria-controls="panel-pages" aria-selected=(nav.tab == "pages") press=pick("pages") testId="tab-pages" flex=1
+            image "symbol:icon.pages"
+            text "Pages"
+        // The person's tabs, in their order, with their names and symbols (the arrangement).
         else
           for b in layout.tabs key=b.id
             button role="tab" aria-controls=`panel-${b.slot}` aria-selected=(nav.tab == b.slot) press=pick(b.slot) testId=`tab-${b.slot}` flex=1
               image `symbol:sf/${b.symbol}`
               text b.name
-              if (b.kind == "finance" and financeBadge > 0) or (b.kind == "support" and supportBadge > 0) or (b.kind == "product" and productBadge > 0) or (b.kind == "chats" and unreadBadge > 0) or (b.kind == "inbox" and inboxItems.length > 0)
-                row background-color="light-dark(#1c1c1e, #f2f2f7)" border-radius=12 testId=`badge-${b.slot}`
-                  text `${b.kind == "finance" ? financeBadge : b.kind == "support" ? supportBadge : b.kind == "product" ? productBadge : b.kind == "chats" ? unreadBadge : inboxItems.length}` font-variant-numeric="tabular-nums" color="light-dark(#ffffff, #1c1c1e)"
+              if b.kind == "inbox" and inboxItems.length > 0
+                row background-color="light-dark(#1c1c1e, #f2f2f7)" border-radius=12
+                  text `${inboxItems.length}` font-variant-numeric="tabular-nums" color="light-dark(#ffffff, #1c1c1e)"
+        button role="tab" rel="search" aria-controls="panel-search" aria-selected=(nav.tab == "search") press=pick("search") testId="tab-search" flex=1
+          image "symbol:search"
+          text "Search"
       // Pairing, as the welcome screen of Fitness (measured, exact-look/metrics.md): a heading in the Title 1 style on the
       // left about 145 points down, then three rows of a 34-point symbol and a bold title with its text, 22 points
       // apart; the empty space; one primary button and one plain button at the bottom, 38 points from the sides. Row 2

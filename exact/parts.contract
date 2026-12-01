@@ -3,7 +3,7 @@
 // its options, a file, a page of the Library, a background process, a notice, the day and the New line), the
 // and the working line. A part draws what it is given. An action is the caller's: a part takes one as a prop, already bound to
 // its item (`choose=openChat(c.id)`), as ItemSections does in the list-detail pattern.
-use Card, ChatRow, Choice, Draft, FoundCard, FoundMessage, FoundPage, Message, Photo, Row, Tile, Todo, Turn, Bar from "./shapes.contract"
+use Card, ChatRow, Choice, Draft, FoundCard, FoundMessage, FoundPage, Message, Photo, Turn from "./shapes.contract"
 use CoconutLoader from "./loader.contract"
 
 // The time of a turn to the second, without leading zeros: 9s, 4m 5s, 1h 2m 5s (ConversationActivity.elapsed).
@@ -70,15 +70,6 @@ component ChatRowView
           text chat.line
         if chat.agent != ""
           text chat.agent font="-exact-footnote" color="-exact-secondary-label" line-clamp=1 testId=`agent-${chat.id}`
-
-// The title of a section of Chat, over all its chats (ChatSectionHeader): one level, nothing folds.
-component ChatSectionHeader
-  props
-    title: string
-    first: bool
-  view
-    row align-items="center" padding=(first ? "8px 16px" : "16px 16px 8px")
-      text title role="heading" aria-level=2 font="-exact-title3" font-weight=700 color="-exact-label" line-clamp=1 flex=1 testId=`chats-section-${title.toLowerCase()}`
 
 // The title of a group of a search, in the quiet colour of a title; the first group starts close under the field
 // (HomeView.searchHeader).
@@ -695,83 +686,3 @@ component WorkingLine
           CoconutLoader(coconut=5, still=false, label="")
         text turn.phase font="-exact-subheadline" color="-exact-secondary-label" testId="working-phase"
         text `· ${elapsed(now - turn.startedAt)}` font="-exact-subheadline" font-variant-numeric="tabular-nums" color="-exact-secondary-label" testId="working-meta"
-
-// How long a line has waited, in the largest unit that fits: 12 min, 5 hr, 3 days.
-fn waited(at: number, now: number): string = now - at < 3600000 ? `${max(floor((now - at) / 60000), 0)} min` : now - at < 86400000 ? `${floor((now - at) / 3600000)} hr` : `${floor((now - at) / 86400000)} ${floor((now - at) / 86400000) == 1 ? "day" : "days"}`
-
-// One figure of a page of the business (a tile of Finance or Support): what it counts, the value large, and a note.
-component TileView
-  props
-    tile: Tile
-    open: action
-  view
-    button press=open disabled=(tile.to == "") appearance="none" display="flex" flex-direction="column" align-items="flex-start" text-align="start" flex="1 1 9rem" min-width=0 gap=2 padding="12px 14px" border-radius=14 background-color=surface() testId=`tile-${tile.id}`
-      text tile.label font="-exact-footnote" color="-exact-secondary-label" line-clamp=1
-      text tile.value font="-exact-title2" font-weight=700 font-variant-numeric="tabular-nums" line-clamp=1
-      if tile.note != ""
-        text tile.note font="-exact-footnote" color="-exact-secondary-label" line-clamp=1
-
-// A chart of bars (the incoming volume, the time to resolution): a row for each, its label and count over a bar. A bar
-// past its limit is red.
-component BarChart
-  props
-    title: string
-    bars: Bar[]
-    id: string
-  view
-    column gap=2 padding="12px 14px" border-radius=14 background-color=surface() testId=`chart-${id}`
-      text title font="-exact-footnote" color="-exact-secondary-label"
-      for b in bars key=b.id
-        column gap=4 padding="6px 0px" testId=`bar-${b.id}`
-          row gap=8
-            text b.label font="-exact-subheadline" line-clamp=1 flex=1 min-width=0 color=(b.late ? attention() : "-exact-label")
-            text `${b.count}` font="-exact-subheadline" font-weight=600 font-variant-numeric="tabular-nums"
-          row height=6 border-radius=3 background-color="-exact-tertiary-fill"
-            column width=`${b.share}%` height=6 border-radius=3 background-color=(b.late ? attention() : "light-dark(#34c759, #30d158)") aria-hidden=true
-
-// A person who closed conversations, with a bar for how many next to the most.
-component CloserRow
-  props
-    bar: Bar
-  view
-    column gap=4 padding="6px 0px" testId=`closer-${bar.id}`
-      row gap=8
-        text bar.label font="-exact-subheadline" line-clamp=1 flex=1 min-width=0
-        text `${bar.count}` font="-exact-subheadline" font-weight=600 font-variant-numeric="tabular-nums"
-      row height=6 border-radius=3 background-color="-exact-tertiary-fill"
-        column width=`${bar.share}%` height=6 border-radius=3 background-color="light-dark(#34c759, #30d158)" aria-hidden=true
-
-// A to-do of a list: its title, and under it Urgent, Working and Awaiting words. Urgent is the one red line.
-component TodoRowView
-  props
-    todo: Todo
-  view
-    row align-items="center" gap=12 padding="10px 16px" min-height=56 testId=`todo-${todo.number}`
-      image "symbol:circle" font="-exact-title3" color=(todo.urgent ? attention() : "-exact-secondary-label") width="1.5rem" flex-shrink=0 aria-hidden=true
-      column flex=1 min-width=0 gap=2
-        text todo.title font="-exact-body" line-clamp=2
-        if todo.tags != ""
-          text todo.tags font="-exact-footnote" color=(todo.urgent ? attention() : "-exact-secondary-label") line-clamp=1
-
-// A line past its limit that the person has not seen as a to-do: the breach of a queue, in red, counted in the badge.
-component BreachRow
-  props
-    title: string
-    count: number
-    id: string
-  view
-    row align-items="center" gap=12 padding="10px 16px" min-height=56 testId=`breach-${id}`
-      image "symbol:alert-fill" font="-exact-title3" color=attention() width="1.5rem" flex-shrink=0 aria-hidden=true
-      text `${title}: ${count}` font="-exact-body" font-weight=600 color=attention() flex=1 min-width=0 line-clamp=2
-
-// A conversation that waits or a pull request that is open: its title, who, and how long it waited (red past the limit).
-component WaitRow
-  props
-    row: Row
-    now: number
-  view
-    row align-items="center" gap=12 padding="10px 16px" min-height=56 testId=`wait-${row.id}`
-      column flex=1 min-width=0 gap=2
-        text row.title font="-exact-body" line-clamp=1
-        text row.detail font="-exact-footnote" color="-exact-secondary-label" line-clamp=1
-      text waited(row.at, now) font="-exact-subheadline" font-variant-numeric="tabular-nums" color=(row.limited and now - row.at > 28800000 ? attention() : "-exact-secondary-label") flex-shrink=0
