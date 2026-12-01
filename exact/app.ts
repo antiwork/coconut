@@ -188,8 +188,6 @@ interface ChatState {
   unread: number;
   // The newest message that the person read (`last_read_message_id`): the New line goes under it.
   readMark: string;
-  // BotHealth.label of an agent that cannot run, or an empty string.
-  health: string;
   // An archived chat of the Mac. It shows in Idle with the others, but gives its project no place in the picker.
   archived?: boolean;
   muted?: boolean;
@@ -208,8 +206,6 @@ interface Notice { id: string; type: string; text: string; at: number; author: s
 // A card that waits for the person, with the chat that holds it, the time it was made, and when the person kept it for
 // later (`inbox_deferred_at`, 0 for never): Inbox shows those last.
 interface Wait { ref: string; chat: string; at: number; later: number }
-// A To-do that got blocked, with the chat of its agent.
-interface Stuck { title: string; chat: string; at: number }
 interface State {
   // The epoch of time 0: null for the fixture, whose 0 is the launch; the server_time of a state of the Mac.
   zero: number | null;
@@ -217,7 +213,6 @@ interface State {
   projects: Project[];
   notices: Notice[];
   waits: Wait[];
-  stuck: Stuck[];
   teamId: string;
   counter: number;
   // The main agent: the bot that the Mac marks `coconut` (coconut_chat.py), or the demo's Coconut.
@@ -470,7 +465,7 @@ const build = (): State => {
     const read = bot.unread_count > 0 ? messages[messages.length - 1 - bot.unread_count] : undefined;
     chats.set(bot.id, {
       id: bot.id, kind: 'agent', project: bot.chat_of ?? bot.id, projectName: bot.name, title: bot.chat_of ? `${bot.name} · ${label}` : bot.name,
-      label, letter, face: toneOf(agent, DEMO_MAIN), circle: false, messages, run: null, unread: bot.unread_count, readMark: read?.id ?? '', health: '',
+      label, letter, face: toneOf(agent, DEMO_MAIN), circle: false, messages, run: null, unread: bot.unread_count, readMark: read?.id ?? '',
       queue: [], coconut: false,
     });
     for (const d of fx.decisions) {
@@ -482,7 +477,7 @@ const build = (): State => {
   projects.unshift({ id: DEMO_MAIN, name: 'Coconut', letter: 'C', face: MAIN_TONE });
   chats.set(DEMO_MAIN, {
     id: DEMO_MAIN, kind: 'agent', project: DEMO_MAIN, projectName: 'Coconut', title: 'Coconut', label: 'Coconut', letter: 'C', face: MAIN_TONE,
-    circle: false, run: null, unread: 0, readMark: '', health: '', queue: [], coconut: true,
+    circle: false, run: null, unread: 0, readMark: '', queue: [], coconut: true,
     messages: [
       message('demo-main-1', 'text', true, -20 * HOUR, 'Water the plants tonight', { reads: true }),
       message('demo-main-2', 'text', false, -20 * HOUR + MINUTE, 'Added to your to-dos for tonight.'),
@@ -532,16 +527,17 @@ const build = (): State => {
     }
   }
 
-  // What AppStore.applyAttentionPreview does for the UI test of Home: a card that waits for 5 hours, an agent with a
-  // provider limit and a blocked To-do, all of the first agent. Without it a clear day shows no alert on a row.
-  const stuck: Stuck[] = [];
+  // The first agent has a card that waits for 5 hours, and a turn before it that stopped on an error of the model's
+  // service: the stop stays where it happened, and the row of the agent shows no state for it.
   const first = fx.bots.find((b) => !b.archived && !b.chat_of);
-  if (first) {
+  const releases = first ? chats.get(first.id) : undefined;
+  if (first && releases) {
     for (const w of waits) if (w.chat === first.id) w.at = -5 * HOUR;
-    const chat = chats.get(first.id);
-    // BotHealth.label in plain words: `rate_limited` is the provider's limit of the model.
-    if (chat) chat.health = 'The model limit is reached.';
-    stuck.push({ title: 'Ship the retry fix', chat: first.id, at: -40 * MINUTE });
+    const at = (releases.messages[0]?.at ?? 0) - 10 * MINUTE;
+    releases.messages.unshift(
+      message('demo-stopped-1', 'text', true, at, 'Ship the retry fix.', { reads: true }),
+      message('demo-stopped-2', 'activity', false, at + MINUTE, stoppedLine('The model provider returned a server error before this reply completed.')),
+    );
   }
 
   // The team: its room, the notices on its board, and a direct chat. The notices are lines of the room here.
@@ -551,7 +547,7 @@ const build = (): State => {
   }));
   chats.set(teamId, {
     id: teamId, kind: 'team', project: '', projectName: team.name, title: team.name, label: team.name, letter: team.name.slice(0, 1).toUpperCase(),
-    face: PERSON_TONE, circle: true, run: null, unread: 0, readMark: '', health: '', queue: [],
+    face: PERSON_TONE, circle: true, run: null, unread: 0, readMark: '', queue: [],
     coconut: false,
     names: [...team.members.filter((m) => !m.self).map((m) => namedOf(m.id, m.name, false)),
       ...(team.members.some((m) => m.name === team.last.name) ? [] : [namedOf(team.last.member, team.last.name, false)])].sort(byName),
@@ -569,14 +565,14 @@ const build = (): State => {
     const letter = direct.name.slice(0, 1).toUpperCase();
     chats.set(`direct-${direct.member}`, {
       id: `direct-${direct.member}`, kind: 'direct', project: '', projectName: direct.name, title: direct.name, label: direct.name, letter,
-      face: PERSON_TONE, circle: true, run: null, unread: direct.unread, readMark: '', health: '', queue: [], coconut: false,
+      face: PERSON_TONE, circle: true, run: null, unread: direct.unread, readMark: '', queue: [], coconut: false,
       messages: [message(`direct-${direct.member}-1`, 'text', false, -direct.minutes_ago * MINUTE, direct.text, { author: direct.name })],
     });
   }
   // The team agent of the team's Mac for a team only, in its one-to-one conversation (`openDirect`).
   chats.set(DEMO_TEAM_AGENT, {
     id: DEMO_TEAM_AGENT, kind: 'direct', project: '', projectName: 'Gumclaw', title: 'Gumclaw', label: 'Gumclaw', letter: 'G',
-    face: PERSON_TONE, circle: false, run: null, unread: 1, readMark: '', health: '', queue: [], coconut: false, bot: DEMO_TEAM_AGENT.slice(3), thread: 'main',
+    face: PERSON_TONE, circle: false, run: null, unread: 1, readMark: '', queue: [], coconut: false, bot: DEMO_TEAM_AGENT.slice(3), thread: 'main',
     messages: [
       message(`${DEMO_TEAM_AGENT}-1`, 'text', true, -26 * MINUTE, 'Which sellers got the Friday refund twice?', { reads: true }),
       message(`${DEMO_TEAM_AGENT}-2`, 'text', false, -25 * MINUTE, 'Two: **Lee Studio** and **Paper Goods**. I reversed the second refund of each and wrote to both.', { author: 'Gumclaw' }),
@@ -596,7 +592,7 @@ const build = (): State => {
       message(`${offsite}-5`, 'text', false, -3 * HOUR + 4 * MINUTE, 'Booked **Lakeside** for 14 and 15 May. I will send the agenda tomorrow.', { author: 'Gumclaw' }),
     ],
   });
-  return { zero: null, chats, projects, notices, waits, stuck, teamId, counter: 0, mainId: DEMO_MAIN };
+  return { zero: null, chats, projects, notices, waits, teamId, counter: 0, mainId: DEMO_MAIN };
 };
 
 // What the demo shows besides the fixture, so its chats have the parts that the fixture lacks: a photo, a page of the
@@ -671,7 +667,7 @@ const ensure = (): State => {
   if (!demoState) demoState = build();
   return demoState;
 };
-const emptyState = (): State => ({ zero: null, chats: new Map(), projects: [], notices: [], waits: [], stuck: [], teamId: '', counter: 0, mainId: '' });
+const emptyState = (): State => ({ zero: null, chats: new Map(), projects: [], notices: [], waits: [], teamId: '', counter: 0, mainId: '' });
 // The epoch to add to the times of a state.
 const zeroOf = (s: State, launch: number): number => s.zero ?? launch;
 // The time of a row made here, `at` milliseconds after the launch, in the times of a state.
@@ -716,20 +712,17 @@ const lastLine = (chat: ChatState): string => {
 };
 
 // The line under the name of a chat (BotRowSubtitle): one fact in bold, then the last message, as the second line of
-// Messages. The fact is the most important one of: an agent that cannot run, work of the chat that got blocked or
-// failed in the last day, for the team an active Status or Deadline that the person has not seen, and work that runs.
-// A card that waits is no fact of a row: it counts only in Inbox (the owner, 2026-12-01). The other facts show inside
-// the chat. `status` is alert (cannot run or failed: the fact in red), needs_you (a notice), working or idle. A
-// working row times its newest step (`step`), as BotContactRow does.
+// Messages. The fact is only about now: for the team an active Status or Deadline that the person has not seen, else
+// Working… while a turn runs. A turn that stopped is a row of its chat where it happened, never a fact of the row (the
+// owner, 2026-12-01: a failure of the morning showed "Blocked or failed." all day). A card that waits is no fact of a
+// row: it counts only in Inbox (the owner, 2026-12-01). `status` is needs_you (a notice), working or idle. A working
+// row times its newest step (`step`), as BotContactRow does.
 const rowOf = (s: State, chat: ChatState, zero: number): Row => {
-  const blocked = s.stuck.filter((w) => w.chat === chat.id && -w.at <= DAY).sort((a, b) => b.at - a.at);
   const urgent = chat.id === s.teamId
     ? s.notices.filter((n) => n.active && !n.seen && (n.type === 'status' || n.type === 'deadline')).sort((a, b) => b.at - a.at) : [];
-  const status = chat.health !== '' || blocked.length > 0 ? 'alert' : urgent.length > 0 ? 'needs_you' : chat.run ? 'working' : 'idle';
-  const [lead, line] = chat.health !== '' ? ["Can't run.", chat.health]
-    : blocked.length > 0 ? ['Blocked or failed.', blocked[0].title]
-    : urgent.length > 0 ? [`${kindName(urgent[0].type)}.`, urgent[0].text.trim()]
-    : chat.run ? ['Working.', lastLine(chat)]
+  const status = urgent.length > 0 ? 'needs_you' : chat.run ? 'working' : 'idle';
+  const [lead, line] = urgent.length > 0 ? [`${kindName(urgent[0].type)}.`, urgent[0].text.trim()]
+    : chat.run ? ['Working…', lastLine(chat)]
     : ['', lastLine(chat)];
   const at = newestTalk(chat);
   return {
@@ -1150,6 +1143,15 @@ const visible = (messages: LvMessage[], artifacts: Map<string, LvArtifact>): LvM
   });
 };
 
+// "This turn stopped: <reason>" for the summary of a failed task: its first sentence in plain words. An error of the
+// model's service that the Mac passes on as it came (an "API Error" with its JSON) reads as that.
+const stoppedLine = (summary: string): string => {
+  const said = summary.replace(/^Task failed:\s*/i, '').trim();
+  const raw = said === '' || /^api error|[{}]/i.test(said);
+  const first = raw ? 'The model’s service had an error.' : (said.match(/^.+?[.!?](?=\s|$)/)?.[0] ?? said).slice(0, 160);
+  return `This turn stopped: ${/^[A-Z][a-z]/.test(first) ? first[0].toLowerCase() + first.slice(1) : first}`;
+};
+
 // A message of the Mac as a row of its chat (TranscriptMessageRow): a photo, a card, a file, a page of the Library, a
 // background process that ended, an activity line or a bubble. `names` are the names of the Mac's agents.
 const rowOfMessage = (m: LvMessage, at: number, artifacts: Map<string, LvArtifact>, names: Map<string, string>, handoff?: (m: LvMessage) => { id: string; title: string } | null): Msg => {
@@ -1203,6 +1205,9 @@ const rowOfMessage = (m: LvMessage, at: number, artifacts: Map<string, LvArtifac
     });
   }
   if (m.kind === 'activity') return message(m.id, 'activity', false, at, m.text, base);
+  // The Mac's note of a turn that failed (an agent's `status` message; a Stop's is the system's) is a quiet line where it
+  // happened, not words of the agent.
+  if (m.kind === 'status' && m.role === 'assistant') return message(m.id, 'activity', false, at, stoppedLine(m.text), base);
   // The tap answer of a card is quiet; words that answer it are talk.
   return message(m.id, 'text', mine, at, m.text, { ...base, reads: mine && m.kind === 'text' && !m.decision_id, quiet: mine && !!m.decision_id && card?.status !== 'replied' });
 };
@@ -1294,7 +1299,7 @@ const fromSnapshot = (snap: Snapshot): State => {
     chats.set(bot.id, {
       id: bot.id, kind: 'agent', project: project.id, projectName: agent, title: bot.chat_of ? `${agent} · ${label}` : label, label,
       letter, face: toneOf(project.id, mainId), circle: false, messages, run: null, unread, readMark: bot.last_read_message_id ?? '',
-      health: '', archived: bot.archived, muted: bot.notifications === false, queue, coconut: bot.coconut === true,
+      archived: bot.archived, muted: bot.notifications === false, queue, coconut: bot.coconut === true,
     });
   }
   for (const d of snap.decisions) {
@@ -1303,7 +1308,6 @@ const fromSnapshot = (snap: Snapshot): State => {
     }
   }
   running.clear();
-  const stuck: Stuck[] = [];
   for (const task of snap.tasks) {
     const chat = chats.get(task.bot_id);
     if (!chat) continue;
@@ -1315,14 +1319,12 @@ const fromSnapshot = (snap: Snapshot): State => {
         detail: task.phase_detail ?? '',
       };
     }
-    // The work of an archived chat does not count, as in AttentionRules.stuckWork.
-    if (task.status === 'failed' && !chat.archived && -rel(task.updated_at) <= DAY) stuck.push({ title: task.title || 'A task failed', chat: chat.id, at: rel(task.updated_at) });
   }
   for (const t of liveTeams) {
     const id = teamChatId(t.room);
     chats.set(id, {
       id, kind: 'team', project: '', projectName: t.name, title: t.name, label: t.name, letter: t.name.slice(0, 1).toUpperCase(),
-      face: PERSON_TONE, circle: true, run: null, unread: t.unread, readMark: '', health: '', queue: [], coconut: false, names: t.names,
+      face: PERSON_TONE, circle: true, run: null, unread: t.unread, readMark: '', queue: [], coconut: false, names: t.names,
       messages: [...t.messages].sort((a, b) => a.first - b.first).flatMap((m) => teamRows(id, t.room, m, rel(m.created_at), t.names)),
     });
   }
@@ -1332,12 +1334,12 @@ const fromSnapshot = (snap: Snapshot): State => {
     const label = d.title || d.name;
     chats.set(d.id, {
       id: d.id, kind: 'direct', project: '', projectName: d.name, title: label, label, letter: letterOf('', d.name),
-      face: PERSON_TONE, circle: !d.agent, run: null, unread: d.unread, readMark: '', health: '', queue: [], coconut: false,
+      face: PERSON_TONE, circle: !d.agent, run: null, unread: d.unread, readMark: '', queue: [], coconut: false,
       messages: [...d.messages].sort((a, b) => a.first - b.first).map((m) => directRow(d, m, rel(m.created_at))),
       archived: archivedThreads.has(d.id), bot: d.agent ? d.other : undefined, thread: d.thread,
     });
   }
-  return { zero: server, chats, projects, notices: [], waits, stuck, teamId: liveTeams[0] ? teamChatId(liveTeams[0].room) : '', counter: 0, mainId };
+  return { zero: server, chats, projects, notices: [], waits, teamId: liveTeams[0] ? teamChatId(liveTeams[0].room) : '', counter: 0, mainId };
 };
 
 // MARK: The pairing
@@ -1850,7 +1852,7 @@ const status = (key = ''): Live => ({ version, pairs, error: lastError, quick: k
 const none: Project = { id: '', name: '', letter: '', face: 0 };
 const idle: Turn = { running: false, startedAt: 0, phase: '', writing: false, detail: '', model: '' };
 const emptyChat: Chat = {
-  id: '', kind: 'agent', title: '', project: '', letter: '', face: 0, circle: false, messages: [], turn: idle, toolbar: false, live: false, missing: 0, muted: false, canDelete: false,
+  id: '', kind: 'agent', title: '', project: '', letter: '', face: 0, circle: false, messages: [], turn: idle, toolbar: false, live: false, missing: 0, muted: false, canDelete: false, waiting: '',
   names: [], atoms: [],
 };
 const rowDefaults: Message = {
@@ -3073,7 +3075,7 @@ const sources: Sources = {
       // A direct chat shows once it holds talk: a card question or its tap answer makes no row.
       chats: Array.from(s.chats.values()).filter((c) => !c.archived && (c.kind !== 'direct' || c.messages.some((m) => !m.quiet))).map((c) => rowOf(s, c, at))
         .sort((a, b) => Number(b.id === s.mainId) - Number(a.id === s.mainId)
-          || Number(b.status === 'alert' || b.status === 'needs_you') - Number(a.status === 'alert' || a.status === 'needs_you')
+          || Number(b.status === 'needs_you') - Number(a.status === 'needs_you')
           || b.at - a.at || (a.id < b.id ? -1 : 1)),
       deleted: Array.from(s.chats.values()).filter((c) => c.archived).map((c) => rowOf(s, c, at)).sort((a, b) => b.at - a.at),
       live,
@@ -3391,6 +3393,8 @@ const sources: Sources = {
       id: chat.id, kind: chat.kind, title: chat.label, project: chat.projectName, letter: chat.letter, face: chat.face, circle: chat.circle,
       messages: lines, turn, toolbar: agent, live, missing, muted: chat.muted === true,
       canDelete: chat.kind === 'agent' && chat.id === chat.project && !chat.coconut,
+      // The newest card of this chat that waits for the person, which "Waiting for you" brings into view.
+      waiting: [...lines].reverse().find((l) => l.kind === 'decision' && l.card.some((c) => c.pending && !c.waiting && !c.sending))?.id ?? '',
       names: chat.names ?? [], atoms: atomsOf(chat.names ?? []),
     };
   },
@@ -3579,7 +3583,7 @@ const sources: Sources = {
     s.chats.set(id, {
       id, kind: 'agent', project: project.id, projectName: project.name, title: `${project.name} · ${title}`, label: title,
       letter: project.letter, face: project.face, circle: false, messages: [message(`${id}-1`, 'text', true, firstAt, words)],
-      run: { startedAt: firstAt, phase: PHASES.thinking, detail: '' }, unread: 0, readMark: '', health: '', queue: [], coconut: false,
+      run: { startedAt: firstAt, phase: PHASES.thinking, detail: '' }, unread: 0, readMark: '', queue: [], coconut: false,
     });
     return { id };
   },

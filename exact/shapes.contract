@@ -23,8 +23,8 @@ shape Project
 // One row of Chats: one conversation. `title` is the agent's name for its main conversation, else the topic of the
 // conversation, or the name of a person or a team; `agent` names the agent under the topic of a further conversation,
 // else it is empty. `face` is the colour of the face: the agent's (0 to 7, the main agent 8), 9 for a person or a team.
-// `status` is alert, needs_you (a notice of the team), working or idle. `lead` is the one fact of the row in
-// bold before the line (Can't run., Blocked., the kind of a team notice, Working.), or empty; `line` is what follows
+// `status` is needs_you (a notice of the team), working or idle: only what is true now. `lead` is the one fact of the
+// row in bold before the line (the kind of a team notice, Working…), or empty; `line` is what follows
 // it, or the last message of talk: a card and its tap answer count only in Inbox. `step` is the start of the step that a working chat does now, or 0: the row
 // then shows the time since that step started in place of the age of its newest message (ChatRowLayout.step).
 shape ChatRow
@@ -216,6 +216,8 @@ shape Chat
   muted: bool
   // An agent's own conversation that the person can delete: its "..." has Delete agent.
   canDelete: bool
+  // The row of the newest card of this chat that waits for the person, or empty: "Waiting for you" brings it into view.
+  waiting: string
   // In a Team chat, the agents that answer a teammate and the other people (the Mac's `mentions` take their `id`), and
   // each written form of a mention in the field (`@Name`, `@"Two Words"`, with a comma or a colon after it).
   names: Named[]

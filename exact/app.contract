@@ -422,7 +422,7 @@ component Coconut
   // The symbols of a tab's sheet: SF Symbols that name the kinds of work of a tab.
   derive symbolChoices = ["tray", "bubble.left", "rectangle.3.group", "doc.text", "house", "star", "heart", "bookmark", "flag", "bell", "calendar", "chart.bar", "book", "folder", "person.2", "envelope", "cart", "bag", "lightbulb", "sparkles", "checklist", "list.bullet", "pin", "gearshape"]
   // The stamp of the content: change it in each commit of exact/, so the footnote of You names the content that runs.
-  derive contentStamp = "2026-12-01 j"
+  derive contentStamp = "2026-12-01 k"
   derive buildLine = `Build ${delivery.version != "" ? delivery.version : "?"} (${delivery.buildNumber != "" ? delivery.buildNumber : "?"}) · update ${delivery.seq} · content ${contentStamp}`
   derive keepsText = layout.where == "mac" ? "These choices are yours. They are saved in your own folder on your Mac, and they do not change the app of anyone else." : layout.where == "old" ? "Update Coconut on your Mac to keep your arrangement there. Until then this phone keeps it." : "In the demo, this phone keeps your choices."
 
@@ -548,6 +548,8 @@ component Coconut
     change(reveal)
   action reveal
     scrollIntoView("transcript", focusRow, block="center")
+  action showWaiting
+    scrollIntoView("transcript", chat.waiting, block="center")
   // A page of the Library full screen (DocumentPage), from its card in a chat or a search.
   action showMore(section: string)
     searchMore = searchMore == section ? "" : section
@@ -1839,6 +1841,13 @@ component Coconut
                   // words read through the glass behind the placeholder. The fade lies over the end of the transcript, which
                   // keeps 16 points of space there, so the last message still scrolls fully above the field.
                   column flex-shrink=0 margin-top=-16 padding=(viewport.keyboardHeight > 0 ? "22px 28px 16px" : "22px 28px 0px") margin-bottom=(viewport.keyboardHeight > 0 ? 0 : -6) background-image="linear-gradient(light-dark(rgba(255,255,255,0), rgba(0,0,0,0)), light-dark(#ffffff, #000000) 16px)" testId="composer-bar"
+                    // The one state of the chat that is not the working line: a card of this chat waits for the person. A tap
+                    // brings the card into view.
+                    if chat.waiting != ""
+                      row justify-content="center" padding-bottom=10
+                        button press=showWaiting appearance="none" display="flex" padding=0 aria-label="Waiting for you. Show the question." testId="waiting-pill"
+                          row align-items="center" padding="8px 16px" min-height=36 box-sizing="border-box" border-radius=18 backgroundMaterial="glass" aria-hidden=true
+                            text "Waiting for you" font="-exact-subheadline" font-weight=600 color="-exact-label"
                     // The names that fit the word before the caret, in a Team chat: one glass capsule each, with the face.
                     row gap=8 padding-bottom=10 flex-wrap="wrap" display=(nameHints.length > 0 ? "flex" : "none") testId="name-hints"
                       for n in nameHints key=n.id

@@ -45,8 +45,8 @@ component Face
 
 // One row of Chats: one conversation, as a row of Messages (iOS 26, measured: exact-look/metrics.md): its face of 45
 // points (a rounded square for an agent, a circle for a person or a team) in the colour of its agent, the title with the
-// age of the newest message, one line that starts with the one fact of the row in bold (red for Can't run. and Blocked
-// or failed.), and the agent's name in small type under the topic of a further conversation. The title is semibold only
+// age of the newest message, one line that starts with the one fact of the row in bold, and the agent's name in small
+// type under the topic of a further conversation. The title is semibold only
 // when the conversation needs the person or is unread. A working chat shows the time of its newest step in place of the
 // age, to the second. The separator runs from the text to the right edge.
 component ChatRowView
@@ -56,7 +56,7 @@ component ChatRowView
     offset: number
     choose: action
   derive age = chat.step > 0 ? elapsed(now - chat.step) : compactAge(chat.at, now, offset)
-  derive marked = chat.unread > 0 or chat.status == "alert" or chat.status == "needs_you"
+  derive marked = chat.unread > 0 or chat.status == "needs_you"
   view
     button press=choose appearance="none" display="flex" flex-direction="row" align-items="center" text-align="start" box-sizing="border-box" padding="0px 0px 0px 16px" min-height=76 width="100%" aria-label=(chat.unread > 0 ? `${chat.title}, unread` : chat.title) testId=`chat-${chat.id}`
       Face(letter=chat.letter, face=chat.face, size=45, circle=chat.circle)
@@ -66,7 +66,7 @@ component ChatRowView
           text age font="-exact-subheadline" font-variant-numeric="tabular-nums" color="-exact-secondary-label" flex-shrink=0 testId=`age-${chat.id}`
         text font="-exact-subheadline" color="-exact-secondary-label" line-clamp=1 testId=`line-${chat.id}`
           if chat.lead != ""
-            text `${chat.lead} ` font-weight=600 color=(chat.status == "alert" ? attention() : "-exact-label")
+            text `${chat.lead} ` font-weight=600 color="-exact-label"
           text chat.line
         if chat.agent != ""
           text chat.agent font="-exact-footnote" color="-exact-secondary-label" line-clamp=1 testId=`agent-${chat.id}`
