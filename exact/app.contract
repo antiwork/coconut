@@ -467,6 +467,10 @@ component Coconut
     replyRef = ""
   // A message or a card of a search, or a card of Inbox, opens its chat at its row (ConversationRoute with a
   // messageId, decisionChatRoute).
+  // The one-to-one conversation with a team agent, by its team bot ID (`t-<room>-<entry>`, as GET /v1/team/rooms
+  // names it), for "ask the owner of this page". It opens empty before the first message.
+  action openDirect(agent: string)
+    openChat(`dm-${agent}`)
   action openAt(id: string, row: string)
     openChat(id)
     focusRow = row

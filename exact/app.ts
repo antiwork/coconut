@@ -552,6 +552,15 @@ const build = (): State => {
       messages: [message(`direct-${direct.member}-1`, 'text', false, -direct.minutes_ago * MINUTE, direct.text, { author: direct.name })],
     });
   }
+  // The team agent of the team's Mac for a team only, in its one-to-one conversation (`openDirect`).
+  chats.set(DEMO_TEAM_AGENT, {
+    id: DEMO_TEAM_AGENT, kind: 'direct', project: '', projectName: 'Gumclaw', title: 'Gumclaw', label: 'Gumclaw', letter: 'G',
+    face: PERSON_TONE, circle: false, run: null, unread: 1, readMark: '', health: '', queue: [], coconut: false,
+    messages: [
+      message(`${DEMO_TEAM_AGENT}-1`, 'text', true, -26 * MINUTE, 'Which sellers got the Friday refund twice?', { reads: true }),
+      message(`${DEMO_TEAM_AGENT}-2`, 'text', false, -25 * MINUTE, 'Two: **Lee Studio** and **Paper Goods**. I reversed the second refund of each and wrote to both.', { author: 'Gumclaw' }),
+    ],
+  });
   return { zero: null, chats, projects, notices, waits, stuck, teamId, counter: 0, mainId: DEMO_MAIN };
 };
 
@@ -657,7 +666,8 @@ const lastLine = (chat: ChatState): string => {
     const text = photo ? (photo.caption === '' ? 'Photo' : `Photo: ${photo.caption}`) : m.kind === 'text' ? m.body.trim() : '';
     if (text === '') continue;
     const who = m.mine ? 'You: ' : chat.kind === 'team' && m.author !== '' ? `${m.author}: ` : '';
-    return who + text.replace(/\s+/g, ' ');
+    // The line is plain text: the bold of a name or a word in the Markdown goes.
+    return who + text.replace(/\*\*([^*]+)\*\*/g, '$1').replace(/\s+/g, ' ');
   }
   return 'No messages yet';
 };
@@ -752,6 +762,8 @@ interface Page {
   settings_changed?: boolean;
   team_changed?: boolean;
   team_messages_changed?: string[];
+  team_directs_changed?: unknown[];
+  team_bot_directs_changed?: unknown[];
 }
 
 // MARK: Teams
@@ -763,23 +775,38 @@ interface LvTeamMessage {
   id: string; first: number; member_name: string; this_mac: boolean; bot: string | null; bot_name: string | null; text: string;
   chat: string | null; alert: unknown; created_at: string; mentions?: string[];
 }
-interface LvMember { member: string; name: string; this_mac: boolean; bot_only: boolean }
-interface LvTeamBot { id: string; name: string; open: boolean }
-interface LvRoom { room: string; name: string; state: string; unread?: number; members?: LvMember[]; bots?: LvTeamBot[] }
-interface LiveTeam { room: string; name: string; unread: number; messages: LvTeamMessage[]; names: Named[] }
+interface LvMember { member: string; name: string; this_mac: boolean; bot_only: boolean; direct?: boolean }
+interface LvTeamBot { id: string; name: string; open: boolean; this_mac?: boolean; direct?: boolean }
+// A direct chat of the list of the rooms (`directs`, `bot_directs`): one with a message that shows.
+interface LvDirectSummary { member: string; member_name: string; bot?: string; bot_name?: string; unread: number }
+interface LvRoom {
+  room: string; name: string; state: string; unread?: number; members?: LvMember[]; bots?: LvTeamBot[];
+  directs?: LvDirectSummary[]; bot_directs?: LvDirectSummary[];
+}
+interface LiveTeam { room: string; name: string; unread: number; messages: LvTeamMessage[]; names: Named[]; directs: LiveDirect[] }
+// A direct chat of this Mac's person (docs/team-log.md, "Direct chat with an agent"): with a team agent of a Mac for a
+// team only (`other` is its team bot ID), or with a person of the team (`other` is the member ID). Its route is
+// /v1/team/rooms/<room>/directs/<other>.
+interface LvDirectMessage { id: string; first: number; this_mac: boolean; text: string; created_at: string }
+interface LiveDirect { id: string; room: string; other: string; name: string; agent: boolean; unread: number; messages: LvDirectMessage[] }
 let liveTeams: LiveTeam[] = [];
 const TEAM_PAGE = 50;
 const teamChatId = (room: string): string => `team-${room}`;
+// The demo's team agent, by the id that `openDirect` opens for the team bot ID `t-gumroad-gumclaw`.
+const DEMO_TEAM_AGENT = 'dm-t-gumroad-gumclaw';
+// The conversation with a team agent (by its team bot ID, `t-<room>-<entry>`) or with a person of a team.
+const directChatId = (room: string, other: string): string => (other.startsWith('t-') ? `dm-${other}` : `dm-${room}-${other}`);
 
 const readTeams = async (mac: Tunnel): Promise<void> => {
-  const reply = await mac.request('GET', '/v1/team/rooms', headers('GET'));
+  // `X-Coconut-Team: direct` asks for the direct chats (APIClient), as the Swift app does.
+  const reply = await mac.request('GET', '/v1/team/rooms', headers('GET', { 'X-Coconut-Team': 'direct' }));
   if (reply.status !== 200) return;
   const rooms = (((await jsonOf(reply)) as { rooms?: LvRoom[] }).rooms ?? []).filter((r) => r.state === 'active');
   const teams: LiveTeam[] = [];
   for (const r of rooms) {
     const page = await mac.request('GET', `/v1/team/rooms/${encodeURIComponent(r.room)}/messages?limit=${TEAM_PAGE}`, headers('GET'));
     const messages = page.status === 200 ? (((await jsonOf(page)) as { messages?: LvTeamMessage[] }).messages ?? []) : [];
-    teams.push({ room: r.room, name: r.name, unread: r.unread ?? 0, messages: messages.filter((m) => m.chat == null && !m.alert), names: namesOf(r) });
+    teams.push({ room: r.room, name: r.name, unread: r.unread ?? 0, messages: messages.filter((m) => m.chat == null && !m.alert), names: namesOf(r), directs: await directsOf(mac, r) });
   }
   liveTeams = teams;
 };
@@ -818,6 +845,29 @@ const boldMentions = (text: string, names: string[]): string => {
   }
   return out;
 };
+
+// The direct chats of a room: each team agent that answers direct messages, then each person this Mac can write to,
+// and each chat that has messages, with the newest page of those messages.
+const directsOf = async (mac: Tunnel, r: LvRoom): Promise<LiveDirect[]> => {
+  const found = new Map<string, LiveDirect>();
+  const add = (other: string, name: string, agent: boolean, unread: number): void => {
+    const known = found.get(other);
+    if (known) known.unread = unread;
+    else found.set(other, { id: directChatId(r.room, other), room: r.room, other, name, agent, unread, messages: [] });
+  };
+  for (const b of (r.bots ?? []).filter((b) => b.direct === true && !b.this_mac).sort((a, b) => a.name.localeCompare(b.name))) add(b.id, b.name, true, 0);
+  for (const m of (r.members ?? []).filter((m) => m.direct === true && !m.this_mac && !m.bot_only).sort((a, b) => a.name.localeCompare(b.name))) add(m.member, m.name, false, 0);
+  for (const d of r.bot_directs ?? []) if (d.bot) add(d.bot, d.bot_name ?? d.member_name, true, d.unread ?? 0);
+  for (const d of r.directs ?? []) add(d.member, d.member_name, false, d.unread ?? 0);
+  const talked = new Set([...(r.bot_directs ?? []).map((d) => d.bot ?? ''), ...(r.directs ?? []).map((d) => d.member)]);
+  for (const d of found.values()) {
+    if (!talked.has(d.other)) continue;
+    const page = await mac.request('GET', `/v1/team/rooms/${encodeURIComponent(r.room)}/directs/${encodeURIComponent(d.other)}/messages?limit=${TEAM_PAGE}`, headers('GET'));
+    d.messages = page.status === 200 ? (((await jsonOf(page)) as { messages?: LvDirectMessage[] }).messages ?? []) : [];
+  }
+  return [...found.values()];
+};
+const directOf = (chatId: string): LiveDirect | undefined => liveTeams.flatMap((t) => t.directs).find((d) => d.id === chatId);
 
 // The values of `updates` over those of `values`, by id: a known one in its place, a new one at the end.
 const merge = <T extends { id: string }>(updates: T[], values: T[]): T[] => {
@@ -1128,6 +1178,15 @@ const fromSnapshot = (snap: Snapshot): State => {
         boldMentions(m.text, (m.mentions ?? []).map((who) => t.names.find((n) => n.id === who)?.name ?? '')), {
           author: m.this_mac && !m.bot ? '' : m.bot_name || m.member_name,
         })),
+    });
+  }
+  for (const d of liveTeams.flatMap((t) => t.directs)) {
+    chats.set(d.id, {
+      id: d.id, kind: 'direct', project: '', projectName: d.name, title: d.name, label: d.name, letter: letterOf('', d.name),
+      face: PERSON_TONE, circle: !d.agent, run: null, unread: d.unread, readMark: '', health: '', queue: [], coconut: false,
+      messages: [...d.messages].sort((a, b) => a.first - b.first).map((m) => message(`${d.id}-${m.id}`, 'text', m.this_mac, rel(m.created_at), m.text, {
+        author: m.this_mac ? '' : d.name,
+      })),
     });
   }
   return { zero: server, chats, projects, notices: [], waits, stuck, teamId: liveTeams[0] ? teamChatId(liveTeams[0].room) : '', counter: 0, mainId };
@@ -2599,7 +2658,8 @@ const sources: Sources = {
       }
       latest = next;
       polled = key;
-      const teamsChanged = !page || !!page.reset || !!page.team_changed || (page.team_messages_changed ?? []).length > 0;
+      const teamsChanged = !page || !!page.reset || !!page.team_changed || (page.team_messages_changed ?? []).length > 0
+        || (page.team_directs_changed ?? []).length > 0 || (page.team_bot_directs_changed ?? []).length > 0;
       if (next && teamsChanged) await readTeams(mac).catch(() => undefined);
       if (next && (!page || page.reset || page.cursor !== page.after || teamsChanged)) {
         liveState = fromSnapshot(next);
@@ -2642,7 +2702,9 @@ const sources: Sources = {
     const mainId = s.projects.some((p) => p.id === chosenMain) ? chosenMain : s.mainId;
     const agents = ordered(s).sort((a, b) => Number(b.id === mainId) - Number(a.id === mainId));
     // The people of the team, each with the conversation that the person has with them.
-    const people = Array.from(s.chats.values()).filter((c) => c.kind === 'direct')
+    // The pencil's menu takes the team agents first, then the people (each one's conversation, also before its first
+    // message).
+    const people = Array.from(s.chats.values()).filter((c) => c.kind === 'direct').sort((a, b) => Number(a.circle) - Number(b.circle))
       .map((c): Project => ({ id: c.id, name: c.label, letter: c.letter, face: c.face }));
     return {
       agents,
@@ -2652,7 +2714,7 @@ const sources: Sources = {
       mac: live ? pairing?.macName ?? 'your Mac' : '',
       connected: live && liveState !== undefined && lastError === '',
       // The conversations that need the person first, then the newest (the owner, 2026-11-30: Chats).
-      chats: Array.from(s.chats.values()).map((c) => rowOf(s, c, at))
+      chats: Array.from(s.chats.values()).filter((c) => c.kind !== 'direct' || c.messages.length > 0).map((c) => rowOf(s, c, at))
         .sort((a, b) => Number(b.status === 'alert' || b.status === 'needs_you') - Number(a.status === 'alert' || a.status === 'needs_you')
           || b.at - a.at || (a.id < b.id ? -1 : 1)),
       live,
@@ -2971,6 +3033,13 @@ const sources: Sources = {
         team.unread = 0;
         return { ok: true };
       }
+      const direct = directOf(id);
+      if (direct) {
+        const newest = direct.messages.reduce((most, m) => Math.max(most, m.first), 0);
+        if (newest > 0) await write('POST', `/v1/team/rooms/${encodeURIComponent(direct.room)}/directs/${encodeURIComponent(direct.other)}/read`, { first: newest });
+        direct.unread = 0;
+        return { ok: true };
+      }
       await write('POST', `/v1/bots/${id}/read`, {});
       return { ok: true };
     } catch {
@@ -3039,7 +3108,7 @@ const sources: Sources = {
       chat.messages = [...chat.messages, ...(body === '' ? [] : [message(`${chat.id}-m${s.counter}`, 'text', true, at, body, { reads: true })]), ...photoRow(`${chat.id}-p${s.counter}`, at)];
       return { id: chatId };
     }
-    if (chat.kind === 'team') {
+    if (chat.kind === 'team' || chat.kind === 'direct') {
       if (words === '' || files.length > 0) return { id: '' };
       sends += 1;
       const mentions = mentionsIn(typed, chat.names ?? []);
@@ -3078,6 +3147,20 @@ const sources: Sources = {
     const send = unsent.get(chatId);
     unsent.delete(chatId);
     if (!send) return { ok: false };
+    const direct = useLive ? directOf(chatId) : undefined;
+    if (direct) {
+      // A message to a team agent starts its turn on its Mac; a direct chat takes no file yet.
+      try {
+        await write('POST', `/v1/team/rooms/${encodeURIComponent(direct.room)}/directs/${encodeURIComponent(direct.other)}/messages`, { text: send.words });
+        await readTeams(tunnel as Tunnel);
+        if (latest) liveState = fromSnapshot(latest);
+        version += 1;
+        return { ok: true };
+      } catch (error) {
+        lastError = failed(error);
+        return { ok: false };
+      }
+    }
     const team = useLive ? liveTeams.find((t) => teamChatId(t.room) === chatId) : undefined;
     if (team) {
       try {
