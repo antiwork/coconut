@@ -62,7 +62,7 @@ from .service_restart import ServiceRestart
 from .team import SCHEMA as TEAM_SCHEMA, Team, member_profile
 from .team_alerts import alert_request, split_target
 from .team_store import ACTIVE, MAX_TEXT, unicode_text
-from .team_turns import SAID, SAY_FAILED, TeamTurns, parse_chat, parts, question
+from .team_turns import SAID, SAY_FAILED, TeamTurns, parse_chat, parts, question, reply_entry
 
 MODE = TEAM_MODE
 REFUSAL = 'This Mac runs Coconut for a team only, so it does not serve this request.'
@@ -463,7 +463,8 @@ class TeamOnlyService(TeamTurns, Documents, Team):
             if direct is not None:
                 return {'recorded': False, 'reason': 'Coconut sends files in team chats only.'}
             deadline = time.monotonic() + budget
-        if data.get('kind') != 'send' or not isinstance(text, str) or not text.strip():
+        # A question can have no context: its title and options are the text.
+        if data.get('kind') != 'send' or not isinstance(text, str) or not (text.strip() or data.get('ask')):
             return {'recorded': False, 'reason': 'A message of the team chat is complete. It takes no edit.'}
         with self.lock:
             room_row = self.team_store.room(room)
@@ -500,6 +501,15 @@ class TeamOnlyService(TeamTurns, Documents, Team):
             shown += 1
         # The answer is true only when the log has each part. A repeat with the same message ID writes only the parts
         # that the log does not have, so after a failure of the relay or the helper the answer has `retry: true`.
+        if shown == len(pieces) and card is not None:
+            # A repeat of a send finds its first write: the answer says what that write made.
+            with self.lock:
+                row = self.team_store.entry(room, reply_entry(room, message_id, bot_id, 0))
+                mentions = json.loads(row['payload']).get('mentions') or [] if row else []
+                person = next((member['name'] for member in self.team_store.members(room)
+                               if member['entry'] in mentions), None)
+            card = {'card': True, 'person': person} if person else {
+                'card': False, 'reason': card.get('reason') or 'An earlier send of this message ID made no card.'}
         if shown == len(pieces):
             return {'recorded': True, **(card or {})}
         answer = {'recorded': False}
