@@ -1300,8 +1300,21 @@ The agent calls `coconut_ask` in a turn of a team chat, with `person`: the name 
 - `text` is the title, the context and one line `- <option>` for each option, with `: <explanation>` when the option has one. So a Mac that does not know `ask` shows the question with its options, and the card shows the explanations in its text.
 - `ask` fits when it is an object, `title` is a text of 1 to 300 characters of valid Unicode, and `options` has 1 to 8 different texts of 1 to 300 characters. A reader ignores each other key. A question that does not fit, and a question of a person, is a plain message.
 - `person` is compared with the names of the people of the team after Unicode normalization to NFC and without case. A Mac for a team only is no person. A name that no person or two people have, a question without `person`, and a question in a direct chat write the message without `mentions` (in a direct chat also without `ask`). The result of the tool tells the agent that nobody got a card, and why: for a wrong name it lists the names of the people.
-- The service checks `ask` with the rules of a reader below before it writes, so a card that the tool reports exists.
+- The service checks `ask` with the rules of a reader below before it writes. Choices that a reader would refuse, for example two with the same text, give a plain message too, and the result says why. So a card that the tool reports exists.
 - The result tells the agent to end its turn and write nothing more. The answer starts the next turn.
+
+A job of the agent, for example a scheduled job of Hermes, runs outside a turn. It asks with the send route of [Alerts](#alerts), `POST /v1/gateway/messages` with the token of the bridge file, and the same code writes the question (`team_turns.question`):
+
+```json
+{"kind": "send", "message_id": "outside:<an ID that the job makes>", "home": "<the Hermes home of the agent>",
+ "chat_id": "<agent ID>:team:<room ID>[:<chat ID>]", "text": "<the context>",
+ "ask": {"title": "<the question>", "options": ["<option>", "<option>"]}, "person": "<the name of the member>"}
+```
+
+- The answer is `{"recorded": true, "card": true, "person": "<name>"}`, or `{"recorded": true, "card": false, "reason": "..."}` with the reason of a plain message, as for the tool. `ask` without 1 to 8 texts as options, or without a title, answers 400 and writes nothing.
+- The question answers no message, so it has no `reply_to`. A repeat with the same `message_id` writes no second message.
+- The reply of the member names the question in `reply_to`, so it starts a new turn of the agent in that chat by rule 4 of a trigger, with the question quoted as the message that the reply answers.
+- A cron target (`deliver: coconut:<chat ID>`) cannot carry the options, so it stays as it is: a job that asks calls the route.
 
 Rules for a person's Mac that reads such a message:
 

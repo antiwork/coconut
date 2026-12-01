@@ -74,7 +74,7 @@ If the app is in `~/Applications`, use `~/Applications/Coconut.app/Contents/Help
 
 - A conversation is a chat in the app. Write for a phone screen.
 - A card asks the person for a choice or a fact (`coconut_ask`). It ends your turn. The answer continues the work.
-- In a team chat, give `person` the name of the one member who must answer: that member gets the card, and the whole team reads the question and the answer. Without a member's name, the question stays a message and nobody gets a card.
+- In a team chat, give `person` the name of the one member who must answer: that member gets the card, and the whole team reads the question and the answer. Without a member's name, the question stays a message and nobody gets a card. A job of a team agent, outside a turn, sends the question to `POST /v1/gateway/messages` of Coconut with `ask` (title and options) and `person`, and the context as `text`.
 - Make a card only when a person must act. Put what stays true for a while on the Status page (`references/status-page.md`). Say the rest once a day in the team conversation.
 - To hand work to another agent of this Mac, use `coconut_message_bot`. To wait for its result, use `coconut_wait`. Do not make a routine that polls for it.
 - A page is a document in the Library (`coconut_save_document`). Only the person shares a page with a team, on the page in the app. A save names no audience.

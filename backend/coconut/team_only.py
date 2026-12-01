@@ -62,7 +62,7 @@ from .service_restart import ServiceRestart
 from .team import SCHEMA as TEAM_SCHEMA, Team, member_profile
 from .team_alerts import alert_request, split_target
 from .team_store import ACTIVE, MAX_TEXT, unicode_text
-from .team_turns import SAID, SAY_FAILED, TeamTurns, parse_chat, parts
+from .team_turns import SAID, SAY_FAILED, TeamTurns, parse_chat, parts, question
 
 MODE = TEAM_MODE
 REFUSAL = 'This Mac runs Coconut for a team only, so it does not serve this request.'
@@ -436,7 +436,11 @@ class TeamOnlyService(TeamTurns, Documents, Team):
         both. An alert that does not fit answers 400 and writes nothing. Each part of a long text carries the alert.
         An alert with a `key` continues the notice of the newest alert of its key, and `resolved: true` says that its
         condition is over (TeamStore.alert_thread). A direct chat takes no alert: the text goes as a plain direct
-        message."""
+        message.
+
+        A send can be a question for one member (docs/team-log.md, "A question for a person"): `ask` with a title and
+        its options as texts, and `person`, the name of the member. `text` is then the context. It goes through the code
+        of coconut_ask in a turn (team_turns.question), and the answer has `card` and, without a card, `reason`."""
         target, named_alert = split_target(data.get('chat_id'))
         home, chat, message_id = data.get('home'), parse_chat(target), data.get('message_id')
         if not isinstance(home, str) or chat is None or not isinstance(message_id, str):
@@ -470,14 +474,23 @@ class TeamOnlyService(TeamTurns, Documents, Team):
                                                                or self.team_store.member(room, direct) is None)
         if not answers or room_row['state'] != ACTIVE or gone:
             return {'recorded': False, 'reason': 'The agent does not answer in this team chat.'}
-        pieces = parts(readable_text(text))
+        pieces, fields, card = parts(readable_text(text)), {}, None
+        if data.get('ask') is not None:
+            ask = data['ask'] if isinstance(data['ask'], dict) else {}
+            options = ask.get('options') if isinstance(ask.get('options'), list) else []
+            if not 1 <= len(options) <= 8 or not all(isinstance(option, str) for option in options):
+                raise ServiceError(400, 'Give the question 1 to 8 options as texts.')
+            question_text, fields, name, reason = question(self, room, direct, ask.get('title'), readable_text(text),
+                                                          [{'label': option} for option in options], data.get('person'))
+            pieces = [question_text]
+            card = {'card': True, 'person': name} if name else {'card': False, 'reason': reason}
         shown, result = 0, SAID
         for number, piece in enumerate(pieces):
             # A send outside a turn answers no message, so no request must still stand: only the bot must answer.
             # A part that the log did not take stops the send, so the chat shows no later part before it.
             try:
                 result = self._team_say(room, bot_id, message_id, number, piece, request=False, chat=named, direct=direct,
-                                        alert=alert, deadline=deadline)
+                                        alert=alert, deadline=deadline, **fields)
             except ServiceError as error:
                 if deadline is None or error.status != 503:
                     raise
@@ -488,7 +501,7 @@ class TeamOnlyService(TeamTurns, Documents, Team):
         # The answer is true only when the log has each part. A repeat with the same message ID writes only the parts
         # that the log does not have, so after a failure of the relay or the helper the answer has `retry: true`.
         if shown == len(pieces):
-            return {'recorded': True}
+            return {'recorded': True, **(card or {})}
         answer = {'recorded': False}
         if shown:
             # `shown`: the chat shows the first parts, so a send under a new message ID would show them two times.
