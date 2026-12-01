@@ -36,6 +36,8 @@ HTTP_SECONDS = 20
 HEADERS = {'accept': 'application/json', 'user-agent': 'Coconut'}
 NOT_AVAILABLE = 'The Personal budget needs Hermes on this Mac.'
 NO_PERSONAL = 'This Coconut has no Personal project yet.'
+SHARED_HOME = ('On this Mac, Personal and the Coconut agent share one Hermes home, so the Antiwork budget would pay for '
+               'Coconut too. The budget stays off.')
 HOLDS_MODEL = ('Personal uses the Antiwork budget, which sets its model. Turn off the Antiwork budget in Personal to '
                'choose another model.')
 
@@ -190,6 +192,12 @@ class PersonalBudget:
         # A budget that is on stays on: a second tap or a retry opens no second account.
         if self._budget_token() and state.get('signed_in') and not state.get('needs_sign_in'):
             return state
+        # The Coconut agent can run on the Hermes home too (bot_profiles._ensure_projects). The budget pays only for
+        # Personal, so it needs a profile that serves Personal alone.
+        home = (self.profiles.rows.get(bot['id']) or {}).get('home')
+        if any(key != 'personal' and (self.profiles.rows.get(other) or {}).get('home') == home
+               for other, key in self._project_ids().items()):
+            raise BudgetError(409, SHARED_HOME)
         account = self.budget_relay.sign_in()
         token = account['token']
         # The Mac keeps the token before it changes the profile, so turning it off can always revoke it.

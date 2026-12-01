@@ -117,10 +117,10 @@ def _agent(service, value):
     text = str(value or '').strip()
     # A setting belongs to the agent, not to one of its chats.
     bots = [bot for bot in service._all('bots') if not bot.get('_deleted') and not bot.get('chat_of')]
+    # The name Coconut always means the Coconut agent, whatever name another agent or its record has.
     match = next((bot for bot in bots if bot['id'] == text), None) or next(
+        (bot for bot in bots if text.casefold() == NAME.casefold() and is_coconut(service, bot['id'])), None) or next(
         (bot for bot in bots if bot['name'].casefold() == text.casefold()), None)
-    if match is None and text.casefold() == NAME.casefold():
-        match = next((bot for bot in bots if is_coconut(service, bot['id'])), None)
     if match is None:
         names = ', '.join(sorted(view(service, bot, dict(bot))['name'] for bot in bots if not bot.get('archived')))
         raise ServiceError(404, f'No agent is called {text!r}. The agents are: {names}.')

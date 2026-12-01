@@ -122,13 +122,15 @@ class BotProfiles:
         chat. The caller holds the transaction."""
         from .service_base import now, uid
         projects = {key: bot_id for bot_id, key in self._project_ids().items()}
-        for key, title, names in PROJECTS:
+        # The Coconut agent is on every Mac with a person: without its profile it runs on the Hermes home, as Personal
+        # can. Its mark keeps it the Coconut agent after that (_project_ids). It comes after Personal, so the oldest
+        # row of the home stays Personal's, which answers a request that names only the home (_gateway_profile).
+        for key, title, names in PROJECTS + (('coconut', 'Coconut', (profile_registry.DEFAULT,)),):
             if key in projects:
                 continue
-            # The Coconut agent is on every Mac with a person: without its profile it runs on the Hermes home, as
-            # Personal does. Its mark keeps it the Coconut agent after that (_project_ids).
-            found = self._project_home(names) or (self._project_home((profile_registry.DEFAULT,)) if key == 'coconut'
-                                                  else None)
+            found = self._project_home(names)
+            if found is None and key == 'coconut' and names != (profile_registry.DEFAULT,):
+                continue
             if found is None:
                 LOG.warning('No Hermes profile serves the project %s.', title)
                 continue

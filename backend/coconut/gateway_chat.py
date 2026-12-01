@@ -1147,8 +1147,10 @@ class GatewayChat:
                 source = self._get('tasks', task_id)
                 bots = [named(self, bot, dict(bot)) for bot in self._all('bots') if not bot['archived']
                         and not bot.get('_deleted') and bot['id'] != source['bot_id']]
+            # A name means the agent before its chats, which copy its name.
+            named_bots = [bot for bot in bots if bot['name'].casefold() == target.casefold()]
             match = [bot for bot in bots if bot['id'] == target] or [
-                bot for bot in bots if bot['name'].casefold() == target.casefold()]
+                bot for bot in named_bots if not bot.get('chat_of')] or named_bots
             if len(match) != 1:
                 names = ', '.join(sorted(bot['name'] for bot in bots)) or 'none'
                 raise ServiceError(400, f'Name one other agent exactly. The other agents: {names}.')

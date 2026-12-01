@@ -24,6 +24,9 @@ budget to one Apple ID. The person found that too much for a light feature and c
 6. Every five minutes the Mac reads `GET /v1/budget/usage` and puts it in the state as `personal_budget`. The chats
    of Personal show "$41 of $200 this month".
 
+On a Mac without the profile `coconut`, the Coconut agent runs on the Hermes home. When Personal runs there too, the
+budget does not turn on (409), because it would pay for Coconut.
+
 Turning it off (`DELETE /v1/settings/personal-budget`, Stop using the Antiwork budget in the line's menu) puts the saved
 `model` section back, removes the provider and the `.env` key, and revokes the token at the relay.
 
