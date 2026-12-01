@@ -17,7 +17,9 @@
 // launch (`zero`, the contract's `time.epochAtZero`). A state of the Mac is in milliseconds from its server_time, which
 // is its `zero`. So the screens hold times since 1970.
 import type { Answer, Database, NativeModule, Result, Sources, Storage, StreamEvent, StreamSocket, Store } from './app.contract.d.ts';
-import { noPause, type Pause } from './crypto.ts';
+import { attest, resetAttestation } from '@exact/attestation';
+import { noPause, random, type Pause } from './crypto.ts';
+import { registerPush, relayRoute, type PushConfig, type PushSubscription } from './push.ts';
 import {
   MAX_PAYLOAD, clientToken, connect, fromBase64Url, newBox, newKeys, openBox, pairingPsk, relayTicket, text, toBase64Url, utf8,
   type Box, type Keys, type Link, type Reply, type Setup, type Tunnel,
@@ -28,12 +30,14 @@ import team from './team-preview.json';
 // The relay of Coconut. A pairing setup that names another relay is refused, because the grants name this one.
 const RELAY = 'https://coconut-push.gumroad.workers.dev';
 const SAVED = 'coconut-pairing';
+// The phone's routing key and X25519 key for notifications through the relay, and its last route (push.ts).
+const PUSH = 'coconut-push';
 // The picked files of a message (app:/tmp/picked), the smaller copies of photos that go to the Mac (UPLOADS), and the
 // last state of the Mac (CACHE).
 const UPLOADS = 'app:/tmp/upload';
 const CACHE = 'app:/data/coconut.db';
 export const grants = [
-  `net.fetch ${RELAY}`, 'net.websocket wss://coconut-push.gumroad.workers.dev', `secret.keep ${SAVED}`,
+  `net.fetch ${RELAY}`, 'net.websocket wss://coconut-push.gumroad.workers.dev', `secret.keep ${SAVED}`, `secret.keep ${PUSH}`,
   'fs.read app:/tmp/picked', `fs.read ${UPLOADS}`, `fs.write ${UPLOADS}`, `sqlite.open ${CACHE}`,
   // Notifications through the relay (push.ts): the system prompt, the APNs token and App Attest. A binary built
   // before these grants cannot take an update that has them.
@@ -1322,6 +1326,8 @@ interface Pairing {
 }
 
 let pairing: Pairing | null | undefined;
+// What this run of the app last sent to PUT /v1/device/push (registerPhonePush).
+let pushedAs = '';
 const loadPairing = (store: Store): Pairing | null => {
   if (pairing === undefined) {
     try {
@@ -2780,6 +2786,27 @@ const sources: Sources = {
   loadSaved: (_args, store) => {
     const saved = loadPairing(store);
     return { paired: saved !== null, macName: saved?.macName ?? '' };
+  },
+
+  // The APNs token of @exact/push to the Mac, with a route of the relay when the Mac has the relay
+  // (PushRegistration.sync of the Swift app). It runs again when the token changes and when the connection opens; a
+  // token the Mac has already got from this run of the app is not sent again. The environment is App Attest's, which
+  // comes from the same provisioning profile as aps-environment.
+  registerPhonePush: async ([subscription, status, open], store) => {
+    const token = (subscription as PushSubscription | null)?.apple?.deviceToken ?? '';
+    const saved = loadPairing(store);
+    if (!token || !open || !saved) return { ok: false };
+    const environment = (status as { apple?: { environment?: string } | null })?.apple?.environment === 'development' ? 'development' : 'production';
+    const config = (await write('GET', '/v1/push/config', new Uint8Array())) as PushConfig;
+    const route = await relayRoute({
+      relay: RELAY, appId: 'com.gumroad.coconut.exact', fetch, attest, resetAttestation, keys: () => newKeys(), random,
+      get: () => store.get(PUSH), set: (value) => store.set(PUSH, value),
+    }, saved.deviceId, token, environment, config);
+    const signed = [saved.deviceId, token, environment, route?.route_id ?? '', route?.send_token ?? ''].join(':');
+    if (signed === pushedAs) return { ok: true };
+    await registerPush(write, subscription as PushSubscription, config, environment, route);
+    pushedAs = signed;
+    return { ok: true };
   },
 
   // A new pairing code and its box on the relay, which keeps it for 10 minutes.
