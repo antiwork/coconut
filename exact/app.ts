@@ -2511,8 +2511,13 @@ const agentOf = (s: State, named: string): { id: string; name: string; team: str
   const own = s.projects.find((p) => p.id === named || p.name.toLowerCase() === want);
   if (own) return { id: own.id, name: own.name, team: '' };
   const bot = pageBots.find((b) => b.id === named || b.name.toLowerCase() === want);
-  return bot ? { id: bot.id, name: bot.name, team: bot.team?.room ?? '' } : null;
+  if (bot) return { id: bot.id, name: bot.name, team: bot.team?.room ?? '' };
+  // A team agent that takes direct messages has its one-to-one chat (`dm-t-<room>-<entry>`), also in the demo.
+  const direct = [...s.chats.values()].find((c) => c.kind === 'direct' && c.id.startsWith('dm-t-') && (c.id === `dm-${named}` || c.label.toLowerCase() === want));
+  return direct ? { id: direct.id.slice(3), name: direct.label, team: direct.id.split('-')[2] ?? '' } : null;
 };
+// The one-to-one chat with a team agent, when it takes direct messages.
+const directWith = (s: State, agent: { id: string; team: string }): string => (agent.team && s.chats.has(`dm-${agent.id}`) ? `dm-${agent.id}` : '');
 // The agent that wrote a page: for a team page its team agent, else the agent of its conversation.
 const writerOf = (s: State, d: LvDocument): { id: string; name: string; team: string } | null => {
   if (d.team) {
@@ -2544,8 +2549,8 @@ const appLink = (url: string, pageId: string): PageAsk => {
   }
   if (kind === 'chat') {
     const agent = agentOf(s, target);
-    // A team agent has no conversation of its own in this app yet: its team's chat opens.
-    const chat = !agent ? '' : agent.team ? teamChatId(agent.team) : agent.id;
+    // A team agent opens in its one-to-one chat, or, when it takes no direct messages, in its team's chat.
+    const chat = !agent ? '' : agent.team ? directWith(s, agent) || teamChatId(agent.team) : agent.id;
     return chat && s.chats.has(chat) ? { ...none, type: 'chat', url, line: '', chat } : none;
   }
   if (kind === 'ask') {
@@ -2553,7 +2558,7 @@ const appLink = (url: string, pageId: string): PageAsk => {
     const page = pageOf(pageId);
     const agent = target ? agentOf(s, target) : page ? writerOf(s, page) : null;
     if (!agent || words === '' || words.length > 4000) return none;
-    return { ...none, type: 'ask', url, line: `Sent to ${agent.name}`, chat: agent.team ? '' : agent.id };
+    return { ...none, type: 'ask', url, line: `Sent to ${agent.name}`, chat: agent.team ? directWith(s, agent) : agent.id };
   }
   const card = cardIn(s, target);
   const choice = (query.get('answer') ?? '').trim().toLowerCase();
@@ -2929,8 +2934,22 @@ const sources: Sources = {
         const agent = (target ? agentOf(s, target) : page ? writerOf(s, page) : null) as { id: string; name: string; team: string };
         const words = (query.get('text') ?? '').trim();
         if (agent.team) {
+          const direct = directWith(s, agent);
+          if (!useLive) {
+            // The demo's team agent gets the words in its one-to-one chat, as a send there.
+            const chat = s.chats.get(direct);
+            if (chat) {
+              const at = newest(chat) + SECOND - (s.zero === null ? 0 : launchAt - s.zero);
+              if ((await sources.queueMessage([direct, words, [], [], at], store, storage, native)).id !== '') await sources.sendMessage([direct], store, storage, native);
+            }
+            return { ok: true, error: '' };
+          }
           const about = page && page.bot_id === agent.id ? { about_document_id: page.id } : {};
           await write('POST', `/v1/team/rooms/${encodeURIComponent(agent.team)}/directs/${encodeURIComponent(agent.id)}/messages`, { text: words, ...about });
+          // The one-to-one chat shows the words at once.
+          await readTeams(tunnel as Tunnel).catch(() => undefined);
+          if (latest) liveState = fromSnapshot(latest);
+          version += 1;
           return { ok: true, error: '' };
         }
         const writer = page ? writerOf(s, page) : null;

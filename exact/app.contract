@@ -335,6 +335,9 @@ component Coconut
   derive contextFits = floor((cardW - 28) / 8.6) * 4 - 6
   // What Ask Coconut is about: the page on the screen (opened from anywhere, or a page tab), or the top card of Inbox;
   // nothing elsewhere.
+  // The pages on the stack of the tab, the first of them, and how many: a page that a link pushed names itself in the bar.
+  derive firstPageId = match stack(nav).filter(x => x.name == "page" or x.name == "page1" or x.name == "page2").at(0) { case some(x) => x.name == "page" ? x.params.id : slotPageId, case none => "" }
+  derive pageDepth = stack(nav).filter(x => x.name == "page" or x.name == "page1" or x.name == "page2").length
   derive shownPage = top(nav).name == "page" ? top(nav).params.id : (onPageTab and stack(nav).length == 1 ? slotPageId : "")
   derive aboutPages = library.pages.filter(p => p.id == shownPage and shownPage != "")
   derive aboutPageTitle = match aboutPages.at(0) { case some(p) => p.title, case none => "" }
@@ -609,7 +612,7 @@ component Coconut
   action askWriterOf(id: string, name: string, team: bool, page: string)
     askTo = id
     askToName = name
-    askToChat = team ? "" : id
+    askToChat = team ? `dm-${id}` : id
     askToPage = page
     tellAboutOff = false
     tellOpen = true
@@ -1751,11 +1754,13 @@ component Coconut
                       if library.pages.filter(p => p.id == pageId).length > 0
                         button popovertarget=`page-menu-${pageId}` aria-label="Page actions" testId="page-actions"
                           image "symbol:ellipsis"
-                  else if library.pages.filter(p => p.id == pageId).length > 0
+                  // A page that a link of another page pushed names itself in the bar, so Back reads as a way back.
+                  else if library.pages.filter(p => p.id == pageId).length > 0 or (e.name == "page" and pageDepth > 1 and firstPageId != e.params.id)
                     header display="flex" align-items="center" padding="8px 16px"
-                      text "" role="heading" aria-level=2 flex=1
-                      button popovertarget=`page-menu-${pageId}` aria-label="Page actions" testId="page-actions"
-                        image "symbol:ellipsis"
+                      text (e.name == "page" and pageDepth > 1 and firstPageId != e.params.id ? (match library.pages.filter(p => p.id == e.params.id).at(0) { case some(p) => p.title, case none => (pageFile.id == e.params.id ? pageFile.title : "") }) : "") role="heading" aria-level=2 flex=1 testId="page-title"
+                      if library.pages.filter(p => p.id == pageId).length > 0
+                        button popovertarget=`page-menu-${pageId}` aria-label="Page actions" testId="page-actions"
+                          image "symbol:ellipsis"
                   if pageNote != ""
                     text pageNote font="-exact-footnote" color="-exact-secondary-label" padding="0px 16px 6px" testId="page-note"
                   // A page under another page on the stack keeps the file that it showed (pagesKept).
