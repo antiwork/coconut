@@ -3,7 +3,7 @@
 // its options, a file, a page of the Library, a background process, a notice, the day and the New line), the
 // and the working line. A part draws what it is given. An action is the caller's: a part takes one as a prop, already bound to
 // its item (`choose=openChat(c.id)`), as ItemSections does in the list-detail pattern.
-use Card, ChatRow, Choice, Draft, FoundCard, FoundMessage, FoundPage, Message, Photo, Row, Tile, Todo, Turn from "./shapes.contract"
+use Card, ChatRow, Choice, Draft, FoundCard, FoundMessage, FoundPage, Message, Photo, Row, Tile, Todo, Turn, Bar from "./shapes.contract"
 use CoconutLoader from "./loader.contract"
 
 // The time of a turn to the second, without leading zeros: 9s, 4m 5s, 1h 2m 5s (ConversationActivity.elapsed).
@@ -703,12 +703,43 @@ fn waited(at: number, now: number): string = now - at < 3600000 ? `${max(floor((
 component TileView
   props
     tile: Tile
+    open: action
   view
-    column flex="1 1 9rem" min-width=0 gap=2 padding="12px 14px" border-radius=14 background-color=surface() testId=`tile-${tile.id}`
+    button press=open disabled=(tile.to == "") appearance="none" display="flex" flex-direction="column" align-items="flex-start" text-align="start" flex="1 1 9rem" min-width=0 gap=2 padding="12px 14px" border-radius=14 background-color=surface() testId=`tile-${tile.id}`
       text tile.label font="-exact-footnote" color="-exact-secondary-label" line-clamp=1
       text tile.value font="-exact-title2" font-weight=700 font-variant-numeric="tabular-nums" line-clamp=1
       if tile.note != ""
         text tile.note font="-exact-footnote" color="-exact-secondary-label" line-clamp=1
+
+// A chart of bars (the incoming volume, the time to resolution): a row for each, its label and count over a bar. A bar
+// past its limit is red.
+component BarChart
+  props
+    title: string
+    bars: Bar[]
+    id: string
+  view
+    column gap=2 padding="12px 14px" border-radius=14 background-color=surface() testId=`chart-${id}`
+      text title font="-exact-footnote" color="-exact-secondary-label"
+      for b in bars key=b.id
+        column gap=4 padding="6px 0px" testId=`bar-${b.id}`
+          row gap=8
+            text b.label font="-exact-subheadline" line-clamp=1 flex=1 min-width=0 color=(b.late ? attention() : "-exact-label")
+            text `${b.count}` font="-exact-subheadline" font-weight=600 font-variant-numeric="tabular-nums"
+          row height=6 border-radius=3 background-color="-exact-tertiary-fill"
+            column width=`${b.share}%` height=6 border-radius=3 background-color=(b.late ? attention() : "light-dark(#34c759, #30d158)") aria-hidden=true
+
+// A person who closed conversations, with a bar for how many next to the most.
+component CloserRow
+  props
+    bar: Bar
+  view
+    column gap=4 padding="6px 0px" testId=`closer-${bar.id}`
+      row gap=8
+        text bar.label font="-exact-subheadline" line-clamp=1 flex=1 min-width=0
+        text `${bar.count}` font="-exact-subheadline" font-weight=600 font-variant-numeric="tabular-nums"
+      row height=6 border-radius=3 background-color="-exact-tertiary-fill"
+        column width=`${bar.share}%` height=6 border-radius=3 background-color="light-dark(#34c759, #30d158)" aria-hidden=true
 
 // A to-do of a list: its title, and under it Urgent, Working and Awaiting words. Urgent is the one red line.
 component TodoRowView
