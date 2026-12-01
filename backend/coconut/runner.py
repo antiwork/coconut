@@ -109,6 +109,29 @@ def turn_images(turn: dict) -> list[dict]:
             and image.get('content_base64') and '/' in str(image.get('type'))]
 
 
+class Feed:
+    """The live messages of one turn that went to its process (Runner._feed), and whether the turn started. Its own lock
+    guards the set, so the reader of the output never waits for a write to the input."""
+
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.sent: set[str] = set()
+        self.started = threading.Event()
+
+    def mark(self, identity: str) -> bool:
+        """Mark a message as sent. False when it already went."""
+        with self.lock:
+            if identity in self.sent:
+                return False
+            self.sent.add(identity)
+            return True
+
+    def left(self, identity: str) -> None:
+        """The process did not take the message, so it may go again."""
+        with self.lock:
+            self.sent.discard(identity)
+
+
 class Runner:
     """The threads that take the turns of some homes from the bridge and run them in the processes of one harness."""
 
@@ -391,11 +414,11 @@ class Runner:
             entry['instructions'] = instructions.get('revision')
         if self.close_input:
             self._close(process)
-        from .runtimes import capable
-        # The live messages that went to the process and that it did not leave (_feed). The lock guards it.
-        fed: set[str] = set()
-        if prompted and capable(self.name, 'steer'):
-            threading.Thread(target=self._feed, args=(process, turn_id, fed), daemon=True,
+        feed = Feed()
+        if prompted and type(self).steer is not Runner.steer:
+            # A harness that can take a live message (steer) gets the feed of the turn. It writes only while the command
+            # of the harness has the capability `steer` (_feed).
+            threading.Thread(target=self._feed, args=(process, turn_id, feed), daemon=True,
                              name=f'{self.name} steer').start()
         calls, said, outcome, paused, stopped, ended = set(), set(), 'failed', False, False, False
         # The usage events of the turn (events), which _run keeps.
@@ -433,10 +456,9 @@ class Runner:
                         except Exception:
                             LOG.exception('%s could not record the live message %s as taken.', self.name, event[1])
                     elif kind == 'left':
-                        # The process got the message before its turn started, or as it ended. The feed gives it again
-                        # while the turn runs, and else it waits for the next turn.
-                        with self.lock:
-                            fed.discard(event[1])
+                        # The process did not take the message: its turn had not started, or it ended. The feed gives
+                        # it again while the turn runs, and else it waits for the next turn.
+                        feed.left(event[1])
                     elif kind == 'session':
                         entry['session'] = event[1]
                         self._save_session(home, key, entry, legacy)
@@ -449,6 +471,8 @@ class Runner:
                         if not self._report(turn_id, 'send', message_id=f'{turn_id}:{event[1]}', text=event[2]):
                             stopped = self._stop_process(process, stopped)
                     elif kind == 'step':
+                        # The first step shows that the turn runs, so a live message can reach it (_feed).
+                        feed.started.set()
                         # The runner looks for the pause only at the end of a step, as for mote. A shell command that
                         # still runs after `coconut ask` delays the stop until its step ends. That is rare.
                         if not paused and pause.exists():
@@ -510,23 +534,26 @@ class Runner:
         changed = record.get('changed_at')
         return started is not None and isinstance(changed, (int, float)) and started < changed
 
-    def _feed(self, process, turn_id: str, fed: set) -> None:
-        """Give each live message of the person to the running turn once, while the process has its input. The service
-        counts a message as taken only when the harness says so ('taken'), so one that the turn did not take, or a
-        harness that does not know the input, leaves it queued for the next turn. A message that the harness left
-        ('left') leaves `fed`, so a turn that had not started yet gets it again."""
+    def _feed(self, process, turn_id: str, feed: Feed) -> None:
+        """Give each live message of the person to the running turn once, in order, while the process has its input.
+        The feed starts at the first step of the turn, and writes only while the harness has the capability `steer`, so
+        an older mote gets no such line. The service counts a message as taken only when the harness says so ('taken'),
+        so one that the turn did not take leaves it queued for the next turn. A message that the harness left ('left')
+        goes again while the turn runs."""
+        from .runtimes import capable
         while process.poll() is None and not process.stdin.closed and not self.closing:
+            time.sleep(POLL_SECONDS_STEER)
+            if not feed.started.is_set() or not capable(self.name, 'steer'):
+                continue
             try:
                 messages = self.service.gateway_steering({'turn_id': turn_id}, peek=True)['messages']
             except Exception:
                 LOG.exception('%s could not read the live messages of turn %s.', self.name, turn_id)
-                messages = []
+                continue
             for message in messages:
-                # The lock holds from the write to the mark, so a `left` of this message comes after the mark.
-                with self.lock:
-                    if message['id'] not in fed and self._write(process, self.steer(message)):
-                        fed.add(message['id'])
-            time.sleep(POLL_SECONDS_STEER)
+                # The mark comes before the write, so a `left` of this message always comes after it.
+                if feed.mark(message['id']) and not self._send(process, self.steer(message)):
+                    feed.left(message['id'])
 
     @staticmethod
     def _close(process) -> None:

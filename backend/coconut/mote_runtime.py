@@ -44,6 +44,7 @@ from pathlib import Path
 import shutil
 import subprocess
 import tempfile
+import threading
 import time
 
 from .bedrock_relay import KEY as BEDROCK_KEY
@@ -68,6 +69,7 @@ CAPABILITIES = {'steer': lambda: steers(), 'resume': True, 'usage': True, 'stop'
 STEER_LINE = '{"type": "message"'
 # The mote command and its change time that `steers` last asked, the answer, and when to ask again after a failed check.
 _STEERS: list = [None, False, None]
+_STEERS_LOCK = threading.Lock()
 STEER_RETRY_SECONDS = 60
 PROMPT_FILES = ('SOUL.md',)
 # The first line of a SOUL.md that Coconut builds (write_soul), and the heading of mote's own BODY.md (mote/BODY.md).
@@ -102,7 +104,11 @@ def steers() -> bool:
         stamp = None
     if stamp is None:
         return False
-    if _STEERS[0] != stamp or (_STEERS[2] is not None and time.monotonic() >= _STEERS[2]):
+    # One check at a time: the state of the apps and each running turn ask.
+    with _STEERS_LOCK:
+        known, answer, retry = _STEERS
+        if known == stamp and (retry is None or time.monotonic() < retry):
+            return answer
         with tempfile.TemporaryDirectory() as home:
             try:
                 done = subprocess.run([mote, '--help'], env=dict(base_env(), MOTE_HOME=home), capture_output=True,
@@ -110,9 +116,9 @@ def steers() -> bool:
                 text, failed = done.stdout, done.returncode != 0
             except (OSError, subprocess.SubprocessError):
                 text, failed = '', True
-        # A check that failed asks again after STEER_RETRY_SECONDS, not at each call: the state of the apps asks too.
+        # A check that failed asks again after STEER_RETRY_SECONDS, not at each call.
         _STEERS[:] = [stamp, STEER_LINE in text, time.monotonic() + STEER_RETRY_SECONDS if failed else None]
-    return _STEERS[1]
+        return _STEERS[1]
 
 
 def chat_model(service, profile) -> dict | None:
