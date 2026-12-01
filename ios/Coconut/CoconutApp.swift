@@ -339,8 +339,10 @@ struct CoconutHome: View {
                 // Chats searches the whole app from a field under its title: chats, to-dos, pages, cards and messages.
                 .modifier(ChatSearchField(on: tab == .chats, text: $chatSearch))
                 .navigationTitle("")
-                // A tab root has its name as a large title, so a root and a pushed page look different.
-                .navigationBarTitleDisplayMode(.large)
+                // A tab root has the small title in the bar, as every page has, so its page keeps the space that a large
+                // title took (the person, 2026-11-30: "Switch to this title look for coconut always not just when
+                // scrolling. Will make more space. Bye bye big bold text."). Never a large title.
+                .inlineNavigationTitle()
                 .topBanners { area in
                     RootBanners(area: area) {
                         onboardingFirstRun = false

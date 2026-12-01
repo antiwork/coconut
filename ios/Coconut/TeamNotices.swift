@@ -175,7 +175,7 @@ struct NoticeComposer: View {
                 }
             }
             .formStyle(.grouped)
-            .navigationTitle("New notice")
+            .navigationTitle("New notice").inlineNavigationTitle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {

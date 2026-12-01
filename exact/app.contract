@@ -1594,13 +1594,14 @@ component Coconut
                             column position="absolute" top=24 left=(swipeX > 0 ? 24 : "auto") right=(swipeX > 0 ? "auto" : 24) gap=8 align-items=(swipeX > 0 ? "flex-start" : "flex-end") max-width="9rem" opacity=min(mag(swipeX) / 60, 1) pointer-events="none" aria-hidden=true testId="inbox-swipe-hint"
                               image (swipeX > 0 ? "symbol:close" : "symbol:history") width=34 height=34 color=(swipeX > 0 ? "light-dark(#ffffff, #ffffff)" : "light-dark(#ffffff, #1c1c1e)")
                               text (swipeX > 0 ? "Dismiss" : "Later") font="-exact-title3" font-weight=600 color=(swipeX > 0 ? "light-dark(#ffffff, #ffffff)" : "light-dark(#ffffff, #1c1c1e)")
-              // Chats: one row for each conversation, those that need the person first, then the newest. The pencil
-              // is UIKit's bar button on the line of the large title.
+              // Chats: one row for each conversation, those that need the person first, then the newest. The title is
+              // the small one of the bar (a level-2 heading), as on every screen: the person wants no large title. The
+              // pencil is UIKit's bar button beside it.
               if e.name == "chats"
                 column navigationKey=`${e.id}` navigationScroll="chats-scroll" position="absolute" inset=0 display="flex" flex-direction="column" background-color="-exact-background" padding-bottom=tellInset testId="chats"
                   header display="flex" align-items="center" padding="8px 16px"
                     YouButton(open=openYou)
-                    text "Chats" role="heading" aria-level=1 flex=1 testId="chats-title"
+                    text "Chats" role="heading" aria-level=2 flex=1 testId="chats-title"
                     // With one agent and nobody else the pencil opens the conversation at once; with more, the
                     // system menu names them, the person's agents first.
                     if home.agents.length + home.people.length > 1
@@ -1910,7 +1911,7 @@ component Coconut
                 column navigationKey=`${e.id}` navigationScroll="pages-list" position="absolute" inset=0 display="flex" flex-direction="column" background-color="-exact-background" padding-bottom=tellInset testId="pages"
                   header display="flex" align-items="center" padding="8px 16px"
                     YouButton(open=openYou)
-                    text "Pages" role="heading" aria-level=1 flex=1 testId="pages-title"
+                    text "Pages" role="heading" aria-level=2 flex=1 testId="pages-title"
                   if pageNote != ""
                     text pageNote font="-exact-footnote" color="-exact-secondary-label" padding="0px 16px 6px" testId="pages-note"
                   if (pending(library) and libraryFailed) or (not libraryFailed and (not library.loaded or library.pairs != pairsRead))
