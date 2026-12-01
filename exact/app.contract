@@ -1,4 +1,4 @@
-// Coconut on Exact. Four tabs in the system tab bar: Inbox, the cards that wait, one at a time in a stack; Chats, one
+// Coconut on Exact. Four tabs in the system tab bar: Inbox, the cards that wait, one at a time in a stack; Chat, one
 // flat list of conversations (those that need the person first, then the newest), with the pencil that starts a new
 // one; Pages, every page of the Library; and Search, which finds chats, cards, pages and messages. A chat, a page, a
 // photo and the editor of a draft open on the stack of the tab they were opened from. A chat: its
@@ -1631,7 +1631,7 @@ component Coconut
                 column navigationKey=`${e.id}` navigationScroll="chats-scroll" position="absolute" inset=0 display="flex" flex-direction="column" background-color="-exact-background" padding-bottom=tellInset testId="chats"
                   header display="flex" align-items="center" padding="8px 16px"
                     YouButton(open=openYou)
-                    text "Chats" role="heading" aria-level=2 flex=1 testId="chats-title"
+                    text "Chat" role="heading" aria-level=2 flex=1 testId="chats-title"
                     // With one agent and nobody else the pencil opens the conversation at once; with more, the
                     // system menu names them, the person's agents first.
                     if home.agents.length + home.people.length > 1
@@ -2072,7 +2072,7 @@ component Coconut
               if aboutKind != ""
                 AboutLine(title=aboutTitle, drop=dropAbout, test="tell-about")
       // The tab bar (UITabBarController, iOS 26's glass): Inbox first, with the count of the cards that wait as its
-      // badge; Chats; Pages; and the system search tab. It hides under a chat, a new conversation, a page and the
+      // badge; Chat; Pages; and the system search tab. It hides under a chat, a new conversation, a page and the
       // photos.
       row role="tablist" navigationTabAccessory=(mode != "pair" and not barHidden ? "tell" : "") display=(barHidden or mode == "pair" ? "none" : "flex") testId="tabs"
         if layout.tabs.length == 0
@@ -2084,7 +2084,7 @@ component Coconut
                 text `${inboxItems.length}` font-variant-numeric="tabular-nums" color="light-dark(#ffffff, #1c1c1e)"
           button role="tab" aria-controls="panel-chats" aria-selected=(nav.tab == "chats") press=pick("chats") testId="tab-chats" flex=1
             image "symbol:reply"
-            text "Chats"
+            text "Chat"
           button role="tab" aria-controls="panel-pages" aria-selected=(nav.tab == "pages") press=pick("pages") testId="tab-pages" flex=1
             image "symbol:icon.pages"
             text "Pages"

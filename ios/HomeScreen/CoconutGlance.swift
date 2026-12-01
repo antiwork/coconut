@@ -269,7 +269,7 @@ extension CoconutGlance {
             unreadCount: 1,
             todos: [Todos(id: "finance", title: "Grow", count: 3, late: 2),
                     Todos(id: "support", title: "Support", count: 5, late: 3),
-                    Todos(id: "product", title: "Product", count: 12)],
+                    Todos(id: "product", title: "Ship", count: 12)],
             updatedAt: now)
     }
 }

@@ -53,8 +53,8 @@ the `coconut-project` topic. The native project picker preserves the repository'
 
 `GET /v1/business` lists the functions and projects. Every to-do and all work of the business are issues of one
 repository, `antiwork/gumroad-private` (`COCONUT_TODO_REPOSITORY` selects another), and nothing else holds them. The label
-of an issue names its list, `finance`, `support` or `product`; an issue without one is a to-do of Product. The iPhone
-shows each list on its tab with its own count. `GET /v1/todos` lists the open to-dos with their lists, and
+of an issue names its list, `finance`, `support` or `product`; an issue without one is a to-do of `product`. The iPhone
+shows each list on its tab with its own count, `product` on Ship. `GET /v1/todos` lists the open to-dos with their lists, and
 `PATCH /v1/todos` moves one to another list. `/v1/business/work` filters the same issues by function (Accounting and
 Marketing read the list `finance` of Grow, Support its own), project and state. Coconut creates no to-do and no work:
 an agent files an issue only when it gets blocked (the hint of the platform), so `POST /v1/todos`,

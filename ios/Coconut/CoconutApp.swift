@@ -81,32 +81,35 @@ struct CoconutApp: App {
     }
 }
 
-/// The four tabs of the iPhone in their order: Grow, Support, Product and Chats, as the person listed them.
+/// The four tabs of the iPhone in their order: Grow, Support, Ship and Chat, as the person listed them.
 /// For a day the tabs began with Product and the first tab was called Business; the person then put it first again
 /// as Finance, and renamed Finance to Grow on 2026-12-01 ("Turn Finance into Grow"). Its case and its label stay
-/// `finance`.
+/// `finance`. The same day the person renamed Product to Ship and Chats to Chat ("Rename Product to Ship and make a
+/// rocket", "And chats to Chat"). Their code names stay too (`HomeTab.product`, `HomeTab.chats`, `home-product`, the
+/// label `product` of the issues), and older comments say Product and Chats.
 /// Each tab holds only its own things:
 /// - Grow: its to-dos, the issues labelled `finance`, then the overview of the business with the risk reviews,
 ///   which opens Accounting, Marketing and History.
 /// - Support: its to-dos, with the conversations past their service level first, then the queue of the customers.
-/// - Product: the rules that breach for the agents and the cards that wait, then its to-dos and the open pull requests.
-/// - Chats: every agent and every chat with people in the sections of Slack, one for each project, Personal at the
+/// - Ship: the rules that breach for the agents and the cards that wait, then its to-dos and the open pull requests.
+///   Its symbol is a rocket of the app (Symbols.xcassets, drawn by scripts/rocket-symbol.py): SF Symbols has none.
+/// - Chat: every agent and every chat with people in the sections of Slack, one for each project, Personal at the
 ///   bottom and one row Archived last, which opens the archived chats on a page of their own, with the message box
 ///   under the list. Each section is a row that opens its chats in place under it, as a tree (ChatList.sections).
 /// You has no tab, because the person did not use one ("Remove You as I don't use it really on coconut at all"). The
-/// face of the person at the top left of Chats opens it, as the face at the top of Slack does: the person, this device
+/// face of the person at the top left of Chat opens it, as the face at the top of Slack does: the person, this device
 /// and the settings, with the Mac, notifications, connections, usage, the team and the repositories that Coconut
 /// follows.
-/// Grow, Support and Product each start with their own list of to-dos, the issues of gumroad-private with their
+/// Grow, Support and Ship each start with their own list of to-dos, the issues of gumroad-private with their
 /// label, and each badge counts its own list (TodoLists.swift, TodoCounts): the person asked for three lists and three
 /// counts in place of one. An issue is a to-do of one list, so no other tab lists it again. The page of a project opens
-/// from the name of its agent, and the list of all projects from the project chip of the box. The app opens on Chats,
+/// from the name of its agent, and the list of all projects from the project chip of the box. The app opens on Chat,
 /// because the person does not want to land in a list of work. The Mac sidebar has the same sections of the chats, with
 /// Unread after Pinned (ChatSections).
 ///
 /// A conversation with the agent of a project is an agent in every label (New agent, Archive agent, the section Other
-/// agents of Chats and of the Mac sidebar), because the person sees a group chat as people with an agent or without
-/// one. The tab is Chats, because it holds the agents and the chats with people. Code names such as
+/// agents of Chat and of the Mac sidebar), because the person sees a group chat as people with an agent or without
+/// one. The tab is Chat, because it holds the agents and the chats with people. Code names such as
 /// `chats`, `ChatList` and `NewChatBar` stay.
 ///
 /// The tab bar never has more than five tabs. With a sixth, iOS puts the last tabs behind a More tab, and the person
@@ -192,14 +195,14 @@ struct CoconutHome: View {
             Tab(value: HomeTab.product) {
                 root(tab: .product, path: $productPath)
             } label: {
-                Label { Text("Product") } icon: { Image(systemName: "hammer.fill") }
+                Label { Text("Ship") } icon: { Image("rocket.fill") }
             }.badge(store.todoCount(.product))
                 .accessibilityIdentifier("home-product")
             Tab(value: HomeTab.chats) {
                 root(tab: .chats, path: $chatsPath)
             } label: {
-                Label { Text("Chats") } icon: { Image(systemName: "bubble.left.and.bubble.right.fill") }
-            // The cards and the notices that wait show on Product, so this badge has the unread chats only.
+                Label { Text("Chat") } icon: { Image(systemName: "bubble.left.and.bubble.right.fill") }
+            // The cards and the notices that wait show on Ship, so this badge has the unread chats only.
             }.badge(HomeFeed.chatsBadge(bots: store.bots, rooms: store.shownTeamRooms, local: store.newestLocalMessages))
                 .accessibilityIdentifier("home-chats")
         }

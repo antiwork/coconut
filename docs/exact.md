@@ -25,7 +25,7 @@ TestFlight and Sparkle. The Python service in `backend/` is unchanged.
 | `app.forma` | Black and white, not the Swift app's `Theme.swift`: the colours without a platform role (the soft black of a control, near white in dark mode, and the ink on it; the gray bubble; the red of a failure; the three grays of the faces); the contracts name the roles |
 | `app.json`, `assets/` | Manifest (iOS and web hosts, the update channel and its signing key), the icon of the Swift app, and the two charts of the demo (`assets/demo`) |
 
-The app has four tabs in the system tab bar (`UITabBarController`, iOS 26's glass): Inbox, Chats, Pages and the
+The app has four tabs in the system tab bar (`UITabBarController`, iOS 26's glass): Inbox, Chat, Pages and the
 system search tab (`rel="search"`). The owner approved this shape on 2026-11-30 (the sketches Inbox, People, NewMenu,
 NewChat, Tell, Sent, Coconut, You, TabMenu and InboxSet). Sahil chose on 2026-12-01 to keep the four tabs of the Swift
 app instead, so this tab bar changes before the switch (December 2026, below).
@@ -87,7 +87,8 @@ a page), so that a screen of several blocks needs no new format. The Coconut age
 "Show my to-dos as a list" said to Coconut works. The app reads the file each round of the connection and keeps a copy
 (`arrangementJson`, kept with `persist`). A Mac without the route answers 404: the phone keeps the arrangement and the
 sheets say "Update Coconut on your Mac to keep your arrangement there." The demo keeps it on the phone. The default is
-Inbox, Chats and Pages, with Inbox first. Exact's tab bar takes its tabs from data: the routes have fixed slots (`inbox`,
+Inbox, Chat and Pages, with Inbox first (Chat was Chats until the person renamed the tab of the Swift app on
+2026-12-01; an arrangement that the person saved keeps its own names). Exact's tab bar takes its tabs from data: the routes have fixed slots (`inbox`,
 `chats`, `pages`, `page1`, `page2` and `search`), the tab bar shows the person's tabs in their order with their names
 and symbols, a pinned page shows in `page1` or `page2`, and UIKit builds its tab container again when they change. At
 most four tabs and Search. A tab's name has at most 10 characters (one or two short words, as Apple's own labels): the
@@ -774,6 +775,9 @@ a `push --watch` update.
   (`@ScaledMetric`). It stands 6 points from the phase, as the phase does from the rest of the line; Swift's row spaces
   its parts by 8. While the agent writes, the line is about 2.8 points taller, as in Swift: the coconut is 22.8 points
   tall.
+- Not ported: the tabs of the Swift app (`HomeTab`, phase 4 of December 2026). Ship's rocket is not an SF Symbol
+  but the Swift app's own (`rocket.fill` in `ios/Coconut/Symbols.xcassets`, drawn by `scripts/rocket-symbol.py`), so
+  its port needs the drawing as a picture of `exact/assets`. Until then this app keeps Inbox, Chat and Pages.
 - Not ported: the slash commands (new, compact, stop, mute, archive, help; model and effort are the Model and Effort of the + menu), mentions, the access menu, link and GitHub previews,
   the schedule of a message, a pasted image in the message box or a composer (`AttachmentPaste`: Paste in the menu of
   the field on an iPhone, Command-V on a Mac), the fifth rule of `Attention.swift` (stale data, which a preview has none of). Of the chat:
@@ -834,12 +838,13 @@ on iOS and Android but not on the Mac, so React Native alone would leave the Mac
 | Dec 21–31 | Phase 6: both apps under their final ids, tried on two phones and a Mac, then the Swift apps stop shipping |
 
 The tabs (Sahil, 2026-12-01, on a card after he asked why the iPhone app had not moved to Exact and AppDrop): the
-Exact app keeps the four tabs of the Swift app, Grow, Support, Product and Chats, in that order (`HomeTab`), over
-the Inbox, Chats, Pages and Search of 2026-11-30, and it replaces the Swift app only once it has them, ported from the
-Swift app. The card named the first tab Finance; the same morning Sahil renamed it Grow ("Turn Finance into Grow"),
-and its label stays `finance`. So the cards that wait show on Product, the search sits under the title of Chats, and
-the pages of the Library open from an agent's page and from You, as in the Swift app. Gianfranco has the decision in
-issue #628.
+Exact app keeps the four tabs of the Swift app, Grow, Support, Ship and Chat, in that order (`HomeTab`), over the
+Inbox, Chats, Pages and Search of 2026-11-30, and it replaces the Swift app only once it has them, ported from the
+Swift app. The card named the tabs Finance, Support, Product and Chats; the same morning Sahil renamed Finance Grow
+("Turn Finance into Grow"), Product Ship and Chats Chat ("Rename Product to Ship and make a rocket", "And chats to
+Chat"), and the labels stay `finance` and `product`. So the cards that wait show on Ship, the search sits under the
+title of Chat, and the pages of the Library open from an agent's page and from You, as in the Swift app. Gianfranco
+has the decision in issue #628.
 
 From December 14 a new feature of either app is built in `exact/` first, and in Swift only when a release before the
 switch needs it. The Exact Build sign-in of the shared Mac expires on December 17: renew it the week before.
@@ -849,7 +854,7 @@ switch needs it. The Exact Build sign-in of the shared Mac expires on December 1
 | 1 Live data | `APIClient`, `AppStore` (4,102), `Models`, `TunnelConnection`, `Onboarding`, pairing | Done: the pairing, the tunnel, the state and its updates, the model and effort (Model and Effort of the + menu), attachments and the SQLite cache for a launch without the Mac are in `app.ts`, `tunnel.ts` and `crypto.ts` (see Live data). Attachments and the cache need the binary of their grants |
 | 2 Conversation | `ConversationView` (1,642), `Cards`, `MessagePhotos`, `MessageQueue`, `BotMentions`, `ModelSettingsView`, `LiveView`, `OmniSearch`, previews | Rows and cards done: days, the New line, senders and quotes, photos with their viewer, cards with sources, risk, previews, drafts, Undo and receipts, background processes and Library pages (see Photos and cards), the coconut that waits in photos and the working line, the editor of a draft card, the search of chats, cards and messages (see Search), and the queue (see Queue). Left: the editing, the holding and the rest of the search and the queue in Not ported, `BotMentions`, `LiveView` |
 | 3 Team | `TeamChat` (2,093), `TeamChatView` (1,710), `TeamViews`, `Team`, `PeopleView` | A second family of chats and a notice board, over the same list |
-| 4 Business and library | The tabs Grow, Support and Product (`BusinessHomeView`, `BusinessWorkspaceView`, `HomeLaunchView(part: .product)`), `BusinessDashboard` and the other Business files, `Library`, `DocumentPage`, `UsageViews`, `DecisionInboxView`, `AgentProject`, `Bento`, `ChatDeckView`, `SupportDeck` (the rows of Support's open conversations and their deck) | Routes and tabs (`select(nav, name)`); Markdown for documents; charts as `svg`. Since 2026-11-30 a page of the Library already renders through the page kit in a web view (see Pages), so Markdown for documents may not be needed |
+| 4 Business and library | The tabs Grow, Support and Ship (`BusinessHomeView`, `BusinessWorkspaceView`, `HomeLaunchView(part: .product)`), `BusinessDashboard` and the other Business files, `Library`, `DocumentPage`, `UsageViews`, `DecisionInboxView`, `AgentProject`, `Bento`, `ChatDeckView`, `SupportDeck` (the rows of Support's open conversations and their deck) | Routes and tabs (`select(nav, name)`); Markdown for documents; charts as `svg`. Since 2026-11-30 a page of the Library already renders through the page kit in a web view (see Pages), so Markdown for documents may not be needed |
 | 5 Mac | `CoconutMac` (1,599: the window, the sidebar, ⌘K, the inbox), `CoconutApp` (992: the menu bar, Sparkle), `CoconutKit` (2,166: login items, the install, pairing, the service), `CoconutTool` (428), and `ios/Coconut` as the Mac compiles it | `host.macos` in `app.json`; a layout for a wide window with the sidebar of the Swift app; the native parts below. Exact Build builds iOS only, so the Mac app builds on CI |
 | 6 Release | Bundle ids, signing, TestFlight, Sparkle | Name the app `com.gumroad.coconut` so it replaces the Swift app; sign the IPA on CI as `testflight.yml` does (Exact has an EAS and a CI recipe); keys and a channel for updates. The Mac app keeps `com.gumroad.coconut.mac` and ships as `mac-release.yml` ships the Swift one |
 

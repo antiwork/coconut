@@ -1,11 +1,12 @@
 import SwiftUI
 
-/// The three to-do lists of Coconut: Product, Support and Grow (the label `finance`), each on its own tab with its own
-/// count.
+/// The three to-do lists of Coconut: Ship, Support and Grow, each on its own tab with its own count. Ship was
+/// Product and Grow was Finance until the person renamed their tabs (2026-12-01), and their keys and labels stay
+/// `product` and `finance`.
 /// A to-do is an open issue of antiwork/gumroad-private, where the team and the agents work, and nothing else holds a
 /// to-do: no other repository, no chat and no card of Coconut. The label of the issue names its list (`product`,
 /// `support`, `finance`), so GitHub shows the same split as the tabs. An issue with none of the labels is a to-do of
-/// Product, the list of the repository's issues before the split, and an issue with two is in both lists (backend
+/// Ship, the list of the repository's issues before the split, and an issue with two is in both lists (backend
 /// github_todos.py). The person asked for three lists in place of one ("more context full"), so a new place that shows
 /// to-dos shows one list, never a mix.
 enum TodoArea: String, CaseIterable, Codable, Hashable, Sendable {
@@ -17,18 +18,22 @@ enum TodoArea: String, CaseIterable, Codable, Hashable, Sendable {
         // 2026-12-01: "Turn Finance into Grow"), and the label stays, because the agents of every Mac file with it.
         case .finance: "Grow"
         case .support: "Support"
-        case .product: "Product"
+        case .product: "Ship"
         }
     }
 
-    /// The symbol of the tab of the list.
+    /// The symbol of the tab of the list. SF Symbols has no rocket, so Ship's is a symbol of the app (Symbols.xcassets),
+    /// which `image` loads by its name.
     var symbol: String {
         switch self {
         case .finance: "chart.xyaxis.line"
         case .support: "lifepreserver"
-        case .product: "hammer"
+        case .product: "rocket.fill"
         }
     }
+
+    /// The symbol as an image: Ship's from the app, the others from SF Symbols.
+    var image: Image { self == .product ? Image(symbol) : Image(systemName: symbol) }
 }
 
 /// One to-do: an open issue with the fields of its row.
@@ -269,7 +274,9 @@ struct TodoIssueRows: View {
                 .contextMenu {
                     if store.todoIssues?.movable != false {
                         ForEach(TodoArea.allCases.filter { todo.areas != [$0.rawValue] }, id: \.self) { other in
-                            Button("Move to \(other.title)", systemImage: other.symbol) { Task { await store.moveTodoIssue(todo, to: other) } }
+                            Button { Task { await store.moveTodoIssue(todo, to: other) } } label: {
+                                Label { Text("Move to \(other.title)") } icon: { other.image }
+                            }
                         }
                     }
                 }
@@ -547,7 +554,9 @@ struct TodoTile: View {
         .contextMenu {
             if let todo = row.todo, store.todoIssues?.movable != false {
                 ForEach(TodoArea.allCases.filter { todo.areas != [$0.rawValue] }, id: \.self) { other in
-                    Button("Move to \(other.title)", systemImage: other.symbol) { Task { await store.moveTodoIssue(todo, to: other) } }
+                    Button { Task { await store.moveTodoIssue(todo, to: other) } } label: {
+                        Label { Text("Move to \(other.title)") } icon: { other.image }
+                    }
                 }
             }
         }

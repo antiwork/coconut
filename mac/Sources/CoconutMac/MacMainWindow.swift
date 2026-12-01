@@ -506,9 +506,9 @@ struct DetailColumnBottomInset: NSViewRepresentable {
 /// and Unread alone, as "Unreads only" of the sidebar of Slack along with everything the person pinned (the person,
 /// 2026-11-27: "Starred and only show unread option. Mirror slack almost exactly"); Unread then says when no chat is
 /// unread, and the last row, Show all chats, turns it off. It is Unreads of the filter of Chats on the iPhone
-/// (ChatsFilterMenu), and each device keeps its own. The iPhone's Product tab has no row here: the person chose on a
-/// card to leave the sidebar as it is (2026-11-24), so Home keeps the cards and Support keeps the queue of the product
-/// issues. Do not add the row or offer it again.
+/// (ChatsFilterMenu), and each device keeps its own. The iPhone's Ship tab (Product until 2026-12-01) has no row here:
+/// the person chose on a card to leave the sidebar as it is (2026-11-24), so Home keeps the cards and Support keeps the
+/// queue of the product issues. Do not add the row or offer it again.
 struct MacSidebar: View {
     @Environment(AppStore.self) private var store
     @Environment(\.showChatDeck) private var showChatDeck

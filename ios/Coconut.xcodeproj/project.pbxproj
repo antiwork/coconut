@@ -98,6 +98,7 @@
 		382851A3FDE3B53F73CEB4CA /* ShareItems.swift in Sources */ = {isa = PBXBuildFile; fileRef = 49E4849F245C2982D84A3988 /* ShareItems.swift */; };
 		38367AB3AD663E17234E46E8 /* BotSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BCBA7E17655BED561202EC41 /* BotSettingsView.swift */; };
 		38B4B0E1990EC4B15DD7C879 /* mermaid.min.js in Resources */ = {isa = PBXBuildFile; fileRef = A1E9016F6861BCC1AAFCD8EB /* mermaid.min.js */; };
+		38DFE84CE13309A9D1411FCC /* Symbols.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = F07892201FF358D4F3DC0913 /* Symbols.xcassets */; };
 		38F18BA2AF21E2488E3F4047 /* ShareItemLoader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 59A0A969FABDB4B7707B081B /* ShareItemLoader.swift */; };
 		39180A5EE1095F44EC1FD238 /* WorkActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 191044A221F1EF2F77CD37D8 /* WorkActivity.swift */; };
 		3944FE0EFFCDC228352F9B0B /* Bento.swift in Sources */ = {isa = PBXBuildFile; fileRef = 23128A0920B9862B6A642790 /* Bento.swift */; };
@@ -324,6 +325,7 @@
 		DE3FE5D5FFE0987773996832 /* d3.min.js in Resources */ = {isa = PBXBuildFile; fileRef = C44EF49A1FC16B4DA5221169 /* d3.min.js */; };
 		DEF6B2D2EBFB97012A8C03D4 /* PairingCode.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4DA4590DED32EBD6745877E1 /* PairingCode.swift */; };
 		DFEBABEA6463487DEAFD1A92 /* NotificationService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 50F92806249627421617701A /* NotificationService.swift */; };
+		E032410CCB95C9EBBEE73E02 /* Symbols.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = F07892201FF358D4F3DC0913 /* Symbols.xcassets */; };
 		E093F3F32C71BC4FFF276E7F /* Cards.swift in Sources */ = {isa = PBXBuildFile; fileRef = FC5588CE8E93B2033A90C4CE /* Cards.swift */; };
 		E2DBE925BF2E145FB0B40454 /* ShareDirectory.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1BCCBD2348AD6BFA9CD627F6 /* ShareDirectory.swift */; };
 		E42641486746B9515E864490 /* ConversationRowHold.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7C93C22E1E2019B2F523CCF8 /* ConversationRowHold.swift */; };
@@ -601,6 +603,7 @@
 		E965675846C512EBE08ADB77 /* AgentProject.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentProject.swift; sourceTree = "<group>"; };
 		EC0BF5B02794FB407103AA4C /* AppStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppStore.swift; sourceTree = "<group>"; };
 		F039837ACEDD5BAAC10F0A23 /* BusinessPeriods.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BusinessPeriods.swift; sourceTree = "<group>"; };
+		F07892201FF358D4F3DC0913 /* Symbols.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Symbols.xcassets; sourceTree = "<group>"; };
 		F0ED360AAB295243BD6CC462 /* Dictation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Dictation.swift; sourceTree = "<group>"; };
 		F10A7B1CED0436FAEEF28D16 /* Coconut.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Coconut.entitlements; sourceTree = "<group>"; };
 		F148539DFD85BF3879FA031A /* PairingSetup.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PairingSetup.swift; sourceTree = "<group>"; };
@@ -846,6 +849,7 @@
 				111CD863924388E575FC1691 /* SupportCsat.swift */,
 				3E495C6F820CDDAB038DCCE8 /* SupportDeck.swift */,
 				1B695E283CBD8364A0FAB6ED /* SupportHandoffs.swift */,
+				F07892201FF358D4F3DC0913 /* Symbols.xcassets */,
 				89E9F80C1D8CD858F6D8D921 /* Team.swift */,
 				E015BADEE4C67B15CE17C0ED /* TeamAlerts.swift */,
 				F57307766B130CB4F400B4A9 /* TeamAlertViews.swift */,
@@ -1163,6 +1167,7 @@
 				F4438077768DD6AFFC540DBC /* CardSourcesPreview.json in Resources */,
 				AC79D2714151DDDF6CA5E9F4 /* Library-LICENSE.txt in Resources */,
 				312E4CE64E3C0963A0812615 /* PreviewState.json in Resources */,
+				38DFE84CE13309A9D1411FCC /* Symbols.xcassets in Resources */,
 				C66E7C7F5C072C2FC63D766B /* d3.min.js in Resources */,
 				5189900E05C6EB73F4FAC061 /* hermes-pairing-message.txt in Resources */,
 				5BD20F988081A56A57D69790 /* marked.min.js in Resources */,
@@ -1182,6 +1187,7 @@
 				455D98A73BDBCE15E0076A7C /* CardSourcesPreview.json in Resources */,
 				0853A2FE1B46BADA64B93DD9 /* Library-LICENSE.txt in Resources */,
 				187856AB98335639528B1073 /* PreviewState.json in Resources */,
+				E032410CCB95C9EBBEE73E02 /* Symbols.xcassets in Resources */,
 				DE3FE5D5FFE0987773996832 /* d3.min.js in Resources */,
 				72D1DDA3CDF3634298717101 /* hermes-pairing-message.txt in Resources */,
 				72B9632ECD84E69F42B8799E /* marked.min.js in Resources */,

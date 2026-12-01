@@ -2,7 +2,7 @@
 
 The person's tabs and their settings are one file: `arrangement.json` in the folder of the Coconut agent. The person owns it. The app reads it and writes it whole. When the person asks to change the tabs or Inbox ("show my to-dos as a list"), the Coconut agent edits this file. In another chat, hand the request to Coconut with `coconut_message_bot`.
 
-1. Read the file. When it is missing, the app shows its default: Inbox, Chats and Pages, and Inbox opens first.
+1. Read the file. When it is missing, the app shows its default: Inbox, Chat and Pages, and Inbox opens first.
 2. Change only the fields that the person named. Keep every other field as it is.
 3. Write one JSON object of at most 16 KB. The app reads the file again when it connects next.
 
@@ -20,5 +20,5 @@ The fields:
 An example:
 
 ```json
-{"version": 1, "opens": "inbox", "tabs": [{"name": "Inbox", "symbol": "tray", "blocks": [{"kind": "inbox", "as": "list", "from": "all", "later": "end"}]}, {"name": "Chats", "symbol": "bubble.left", "blocks": [{"kind": "chats"}]}]}
+{"version": 1, "opens": "inbox", "tabs": [{"name": "Inbox", "symbol": "tray", "blocks": [{"kind": "inbox", "as": "list", "from": "all", "later": "end"}]}, {"name": "Chat", "symbol": "bubble.left", "blocks": [{"kind": "chats"}]}]}
 ```

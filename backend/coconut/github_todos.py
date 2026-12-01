@@ -90,7 +90,7 @@ def summary(issue: dict, login: str | None) -> dict:
 def _area(data) -> str:
     area = data.get('area')
     if area not in AREAS:
-        raise ServiceError(400, 'Choose Grow, Support or Product.')
+        raise ServiceError(400, 'Choose Grow, Support or Ship.')
     return area
 
 
