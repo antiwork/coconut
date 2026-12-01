@@ -41,6 +41,7 @@ from . import hermes_runtime
 from .gateway_bridge import (OTHER_PATHS, WORK_MESSAGE_FIELDS, WORK_SESSION_INPUTS, GatewayBridge, GatewayBusy,
                              GatewayUnavailable, gateway_claim_turn, gateway_work_turn, harness_work_turn,
                              plain_chat_turn)
+from .coconut_chat import view as named
 from .hermes_notices import readable_text
 from .native_conversation import current_messages, reaction_only_turn
 from .work_capacity import bot_input_turn
@@ -892,7 +893,8 @@ class GatewayChat:
                     try:
                         # The conversation of a bot's chat resumes from this root (hooks.join_conversation).
                         self.gateway_bridge.run_turn(
-                            task['id'], home, chat or bot['id'], text, emit, chat_name=bot.get('name') or 'Coconut',
+                            task['id'], home, chat or bot['id'], text, emit,
+                            chat_name=named(self, bot, dict(bot)).get('name') or 'Coconut',
                             session_root=session or session_root(bot, epoch=task.get('_conversation_epoch')),
                             silent=silent, commentary=commentary, context_id=context_id, mode=mode, own=own, folder=folder,
                             command=command, records=records, images=images)
@@ -1143,8 +1145,8 @@ class GatewayChat:
             target = require_text(arguments, 'bot', 200).strip()
             with self.lock:
                 source = self._get('tasks', task_id)
-                bots = [bot for bot in self._all('bots') if not bot['archived'] and not bot.get('_deleted')
-                        and bot['id'] != source['bot_id']]
+                bots = [named(self, bot, dict(bot)) for bot in self._all('bots') if not bot['archived']
+                        and not bot.get('_deleted') and bot['id'] != source['bot_id']]
             match = [bot for bot in bots if bot['id'] == target] or [
                 bot for bot in bots if bot['name'].casefold() == target.casefold()]
             if len(match) != 1:

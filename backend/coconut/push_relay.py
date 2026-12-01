@@ -226,7 +226,8 @@ def turn_replies(service, task, bot):
 
 
 def notification_alert(service, job, bot, task, decision):
-    title = notification_text(bot['name'], limit=80, byte_limit=256)
+    from .coconut_chat import view
+    title = notification_text(view(service, bot, dict(bot))['name'], limit=80, byte_limit=256)
     if decision:
         return {'title': title, 'subtitle': 'Needs your decision', 'body': body_text(decision_text(decision))}
     if job['kind'] == 'failed':

@@ -2,9 +2,9 @@
 
 A project is a bot without `chat_of`. Its chats are bots with `chat_of` (agent_chats.py), each a Hermes session of its
 own on the project's profile. Nobody creates a project: the service makes the bot of a project once, when one of its profile
-folders exists and no bot runs on it (`_ensure_projects`). Personal is free for everyone: without a profile of its own it
-runs on the Hermes home, the `default` profile, which every Coconut has. Coconut creates no profile, scans no profile folder, and
-deletes no profile.
+folders exists and no bot runs on it (`_ensure_projects`). Personal and Coconut are on every Mac with a person: without a
+profile of their own they run on the Hermes home, the `default` profile, which every Coconut has. Coconut creates no
+profile, scans no profile folder, and deletes no profile.
 
 The `profiles` table (profile_registry) maps each bot to the Hermes home that runs it. A bot of an earlier release that
 is no project keeps its row and its chats, but takes no new chat (agent_chats._new_chat), and the apps list it under
@@ -84,16 +84,20 @@ class BotProfiles:
             raise ServiceError(409, SHARED_SETTINGS)
 
     def _project_ids(self) -> dict[str, str]:
-        """The bot of each project: {bot ID: project key}. It is the oldest bot without `chat_of` that runs on one of
-        the project's profiles, the first profile in PROJECTS first. A bot serves one project at most."""
-        bots = sorted((bot for bot in self._all('bots') if not bot.get('chat_of') and not bot.get('_deleted')),
+        """The bot of each project: {bot ID: project key}. The Coconut project is the bot with the mark `coconut_chat`.
+        Else a project is the oldest bot without `chat_of` that runs on one of the project's profiles, the first
+        profile in PROJECTS first. A bot serves one project at most."""
+        bots = sorted((bot for bot in self._all('bots') if not bot.get('chat_of') and not bot.get('_deleted')
+                       and (row := self.profiles.rows.get(bot['id'])) and row['state'] == 'active'),
                       key=lambda bot: bot.get('created_at') or '')
-        found: dict[str, str] = {}
+        # The Coconut agent can run on the Hermes home (_ensure_projects), so its mark finds it, not its profile.
+        found = next(({bot['id']: 'coconut'} for bot in bots if bot.get('coconut_chat')), {})
         for key, _, names in PROJECTS:
+            if key in found.values():
+                continue
             for name in names:
                 match = next((bot for bot in bots if bot['id'] not in found
-                              and (row := self.profiles.rows.get(bot['id'])) and row['state'] == 'active'
-                              and row['name'] == name), None)
+                              and self.profiles.rows[bot['id']]['name'] == name), None)
                 if match:
                     found[match['id']] = key
                     break
@@ -121,7 +125,10 @@ class BotProfiles:
         for key, title, names in PROJECTS:
             if key in projects:
                 continue
-            found = self._project_home(names)
+            # The Coconut agent is on every Mac with a person: without its profile it runs on the Hermes home, as
+            # Personal does. Its mark keeps it the Coconut agent after that (_project_ids).
+            found = self._project_home(names) or (self._project_home((profile_registry.DEFAULT,)) if key == 'coconut'
+                                                  else None)
             if found is None:
                 LOG.warning('No Hermes profile serves the project %s.', title)
                 continue

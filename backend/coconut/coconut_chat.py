@@ -2,7 +2,8 @@
 
 Coconut has no settings screens. The Coconut project (bot_profiles.PROJECTS) carries the mark `coconut_chat`
 (bot_profiles._ensure_projects): it is the Coconut chat. It shows as "Coconut",
-it stays at the top of the sidebar and of the Agents list, and nobody archives or deletes it. It has one tool,
+it stays at the top of the sidebar and of the Agents list, and nobody archives, deletes or renames it. Every Mac with a
+person has it, also without a Hermes profile `coconut`. It has one tool,
 `coconut_settings`, that reads every setting and changes one, through the same routes that the app used before
 (Service.mutate), so each rule and each check of a change stays the same.
 
@@ -15,8 +16,6 @@ from datetime import datetime, timedelta, timezone
 from uuid import uuid4
 
 NAME = 'Coconut'
-# The name that a default profile got before the Coconut chat. The chat shows NAME in its place.
-OLD_NAMES = ('Hermes', '')
 MODES = ('local', 'cloud')
 CLOUD_SOON = ('Cloud, the hosted upstream Coconut, is coming soon. This Coconut runs locally on this Mac, and its '
               'agents, pages and history stay here.')
@@ -89,17 +88,18 @@ def is_coconut(service, bot_id) -> bool:
 
 
 def view(service, bot: dict, result: dict) -> dict:
-    """The fields of the Coconut chat in a bot view: `coconut` true, and the name Coconut in place of the old name."""
-    if is_coconut(service, bot['id']) and not bot.get('chat_of'):
-        result['coconut'] = True
-        if result.get('name') in OLD_NAMES:
-            result['name'] = NAME
-        result['mode'] = 'local'
+    """The fields of the Coconut chat in a bot view: `coconut` true, and always the name Coconut. A stored name of an
+    earlier release ("Hermes", "New chat") stays in the record, and a further chat copies it (agent_chats.SHARED)."""
+    if is_coconut(service, bot['id']):
+        result['name'] = NAME
+        if not bot.get('chat_of'):
+            result['coconut'] = True
+            result['mode'] = 'local'
     return result
 
 
 def refuse_removal(service, bot_id, data: dict | None = None) -> None:
-    """The Coconut chat stays: no archive and no delete."""
+    """The Coconut chat stays: no archive, no delete and no other name."""
     from .service_base import ServiceError
     if not is_coconut(service, bot_id):
         return
@@ -108,6 +108,8 @@ def refuse_removal(service, bot_id, data: dict | None = None) -> None:
         extra = bool(service._get('bots', bot_id).get('chat_of'))
     if not extra and (data is None or data.get('archived') is True):
         raise ServiceError(409, 'The Coconut chat stays: it is where you change Coconut.')
+    if not extra and 'name' in data and data['name'] != NAME:
+        raise ServiceError(409, 'The Coconut agent is always called Coconut. It cannot take another name.')
 
 
 def _agent(service, value):

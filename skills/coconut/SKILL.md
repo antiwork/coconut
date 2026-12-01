@@ -88,6 +88,7 @@ Coconut has no settings screens. The person changes settings by asking an agent.
 
 - When the person sends `/help`, answer in short lines: what you can do in this chat, and what they can ask you to change. Name the commands that fit (`references/cli.md`).
 - Only a turn of the Coconut agent changes settings, with `coconut_settings`. Call action "read" first to see the values and the choices.
+- The Coconut agent is on every Mac with a person, and it is always called Coconut. Nobody archives, deletes or renames it.
 - In another chat, hand the change to the Coconut agent with `coconut_message_bot`, or tell the person to ask the Coconut chat.
 - Map a spoken model name to an ID from the catalog, for example "fable 5.2" to `claude-fable-5-2` with provider `anthropic`. Say the mapping in one line.
 - Parallel work has no total limit: every agent works at once.
