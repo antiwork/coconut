@@ -38,6 +38,7 @@
       "typescript": "save"
     }
   },
+  "before_build": ["bun", "install", "--frozen-lockfile"],
   "$schema": ".exact/checkout/scripts/app.schema.json",
   "name": "Coconut",
   "short_name": "Coconut",
