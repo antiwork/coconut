@@ -1167,9 +1167,9 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, NativeKanban, Stat
             # response (notification_settings.py).
             return self.note_presence(device_id, data)
         if method == 'POST' and path == '/v1/brainstorm':
-            # Each call is a new answer of the model of a project, so it keeps no saved response (brainstorm.py).
-            from .brainstorm import brainstorm
-            return brainstorm(self, data)
+            # Brainstorm, a talk by voice on Product, was removed unused. iPhone builds from before still show its
+            # button, and a 404 would tell the person to update the Mac, so the route says what happened.
+            raise ServiceError(410, 'Brainstorm was removed from Coconut.')
         if path == '/v1/todos':
             from .github_todos import mutate_todos
             return mutate_todos(self, method, data, key, fingerprint)

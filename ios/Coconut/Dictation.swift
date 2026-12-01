@@ -352,7 +352,6 @@ struct ComposerDictationButton: View {
 }
 
 /// The request of the recognition that the microphone feeds. The audio thread reads it, and the main actor swaps it.
-/// The dictation of a message box and the brainstorm listen through one.
 final class SpeechFeed: @unchecked Sendable {
     private let lock = NSLock()
     private var current: SFSpeechAudioBufferRecognitionRequest?

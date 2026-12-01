@@ -762,8 +762,7 @@ a `push --watch` update.
 - The picker of the Swift message box (`NewChatBar`) lists the projects, then the agents of the teams that the person
   can write to (Gumclaw), and ends with All projects, and the iPhone has a box on every tab, which New agent of the tab
   bar brings up, with a project and a suggestion of its own (`NewChatPlace`, `NewChatSuggestion`). This one lists the
-  projects and ends with New project, as asked; the app has no tabs or team chats yet, so it has no Brainstorm of
-  Product either (`Brainstorm.swift`, a talk by voice that fills the box of Product). A message from Home always starts
+  projects and ends with New project, as asked; the app has no tabs or team chats yet. A message from Home always starts
   a new chat with the project.
 - The search of the Swift app also finds to-dos, which this app does not have yet, and it
   loads the older messages of a chat until it holds the message of a hit (`loadOlderMessages`), where this app opens
@@ -797,7 +796,7 @@ a `push --watch` update.
   chats that work or wait for the person, and the grid of the agents that work (`ChatGridView`), which the Exact app
   has no deck for. Also the coconut of rows and buttons
   (`CoconutLoader` `.row` and `.button`): the Exact app has none of the rows and buttons that wait with it in Swift yet
-  (earlier messages, an invite, Brainstorm). Nor the white coconut of Swift's viewer: the Exact viewer opens only a
+  (earlier messages, an invite). Nor the white coconut of Swift's viewer: the Exact viewer opens only a
   photo that has loaded. Nor the microphone of a message box (`Dictation`, `ComposerDictationButton`), which writes
   what the person says into the draft: it needs `@exact/speech-recognition`, its grants `device.microphone` and
   `device.speech-recognition`, and a new binary, as the grants of attachments do. It would be the app's first device

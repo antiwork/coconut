@@ -116,7 +116,8 @@ extension Array where Element == Bot {
 
 /// What a way to start a chat asks of the message box: the project that it sends to, and the text that waits in it.
 /// A request without a project keeps the project that the box shows. It goes to the box of Chats, where every New
-/// agent leads, unless it names another place: the next steps of a brainstorm go to the box of Product (Brainstorm.swift).
+/// agent leads, unless it names another place: New agent of the tab bar names its tab, and the page of customer
+/// satisfaction puts its request into the box of Support (SupportCsat).
 struct NewChatRequest: Equatable {
     var project: String?
     var text = ""
