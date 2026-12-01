@@ -67,6 +67,10 @@ component Coconut
   state replyTitle = ""
   state replyRev = 0
   state undoRef = ""
+  // The cards that a swipe took off the stack while the Mac has not answered the swipe yet, oldest first: the stack
+  // leaves them out at once, so the card does not show again at rest after its flight. An answer takes the oldest out
+  // (the Mac's list now has the swipe); a refusal and Undo bring the card back.
+  state goneRefs: string[] = []
   state undoText = ""
   state swipedOnce = false persist
   // The drag of the top card of Inbox (DecisionInboxView.swipe): its travel in x, whether the finger holds it, the way it
@@ -275,7 +279,8 @@ component Coconut
   derive peoplePage = match library.pages.filter(p => p.key == "people").at(0) { case some(p) => p.id, case none => "" }
   derive spendPage = match library.pages.filter(p => p.key == "spend").at(0) { case some(p) => p.id, case none => "" }
   // Inbox shows the cards of the agents that its settings name (all when they name none).
-  derive inboxItems = layout.inboxFrom.length == 0 ? inbox.items : inbox.items.filter(i => layout.inboxFrom.includes(i.agent))
+  // A card that the person swiped away leaves at once (`goneRefs`), before the Mac answers the swipe.
+  derive inboxItems = (layout.inboxFrom.length == 0 ? inbox.items : inbox.items.filter(i => layout.inboxFrom.includes(i.agent))).filter(i => not goneRefs.includes(i.ref))
   // The photos to load: the open chat's, else the previews of the top card of Inbox while Inbox shows.
   derive inboxMissing = match inboxItems.at(0) { case some(i) => i.card.previews.filter(p => p.state == "loading").length, case none => 0 }
   derive mediaChat = openId != "" ? openId : (nav.tab == "inbox" and inboxMissing > 0 ? (match inboxItems.at(0) { case some(i) => i.chat, case none => "" }) : "")
@@ -558,6 +563,7 @@ component Coconut
   // (InboxSwipeAction); the menu of the card does the same. Either one can be taken back for 10 seconds.
   action keepForLater(ref: string, revision: number)
     send swipe = swipeCard(ref, "later", revision)
+    goneRefs = goneRefs.concat([ref])
     undoRef = ref
     undoText = "Kept for later."
     swipedOnce = true
@@ -578,6 +584,7 @@ component Coconut
     openPhotos(list, at)
   action dismissTop(ref: string, revision: number)
     send swipe = swipeCard(ref, "dismiss", revision)
+    goneRefs = goneRefs.concat([ref])
     undoRef = ref
     undoText = "Dismissed."
     swipedOnce = true
@@ -614,6 +621,9 @@ component Coconut
   action afterSwipe
     if not swipeOk
       undoRef = ""
+      goneRefs = []
+    else
+      goneRefs = goneRefs.slice(1)
   task undoing when undoRef != "" key=undoRef
     after(10000, endUndo)
   action endUndo
@@ -621,6 +631,7 @@ component Coconut
   action undoLast
     if undoRef != ""
       send unswiped = undoSwipe(undoRef)
+      goneRefs = goneRefs.filter(r => r != undoRef)
       undoRef = ""
   // Reply in chat: the card's conversation opens at the card with the composer focused and an About line above it.
   // A Send with the About line answers the card in words (`reply`), as the field on the card did; its x makes the
