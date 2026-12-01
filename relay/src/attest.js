@@ -2,8 +2,8 @@ import { verifyAttestation, verifyAssertion } from 'node-app-attest';
 import { X509Certificate } from 'node:crypto';
 import cbor from 'cbor';
 
-export function verifyRegistration(input, payload, previous, env) {
-  const common = { bundleIdentifier: env.APP_BUNDLE_ID, teamIdentifier: env.APPLE_TEAM_ID };
+export function verifyRegistration(input, payload, previous, env, appId) {
+  const common = { bundleIdentifier: appId, teamIdentifier: env.APPLE_TEAM_ID };
   if (previous) {
     const result = verifyAssertion({ ...common, assertion: Buffer.from(input.assertion, 'base64'),
       payload, publicKey: previous.publicKey, signCount: previous.signCount });

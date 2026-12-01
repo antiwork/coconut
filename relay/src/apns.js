@@ -43,7 +43,7 @@ export async function sendAPNs(env, registration, envelope, collapse, notificati
   const payload = { aps: { alert: { title: 'Coconut', body: 'Open Coconut to read this update.' },
     'mutable-content': 1, sound: 'default', 'thread-id': collapse }, coconut_encrypted: envelope };
   return post(env, registration.environment, registration.token, {
-    'apns-topic': env.APP_BUNDLE_ID, 'apns-push-type': 'alert', 'apns-priority': '10', 'apns-id': notificationID,
+    'apns-topic': registration.topic ?? env.APP_BUNDLE_ID, 'apns-push-type': 'alert', 'apns-priority': '10', 'apns-id': notificationID,
     'apns-collapse-id': collapse, 'apns-expiration': String(expires) }, payload);
 }
 
@@ -56,7 +56,7 @@ export async function sendLiveActivity(env, registration, activityToken, envelop
   if (event === 'end') aps['dismissal-date'] = now;
   else aps['stale-date'] = now + LIVE_STALE_SECONDS;
   return post(env, registration.environment, activityToken, {
-    'apns-topic': `${env.APP_BUNDLE_ID}.push-type.liveactivity`, 'apns-push-type': 'liveactivity',
+    'apns-topic': `${registration.topic ?? env.APP_BUNDLE_ID}.push-type.liveactivity`, 'apns-push-type': 'liveactivity',
     'apns-priority': urgent ? '10' : '5', 'apns-expiration': String(expires) }, { aps });
 }
 
@@ -64,6 +64,6 @@ export async function sendLiveActivity(env, registration, activityToken, envelop
 // this relay (GET /v1/routes/<route>/glance).
 export async function sendWidgets(env, registration, widgetToken, expires) {
   return post(env, registration.environment, widgetToken, {
-    'apns-topic': `${env.APP_BUNDLE_ID}.push-type.widgets`, 'apns-push-type': 'widgets',
+    'apns-topic': `${registration.topic ?? env.APP_BUNDLE_ID}.push-type.widgets`, 'apns-push-type': 'widgets',
     'apns-expiration': String(expires) }, { aps: { 'content-changed': true } });
 }
