@@ -556,7 +556,12 @@ const build = (): State => {
     names: [...team.members.filter((m) => !m.self).map((m) => namedOf(m.id, m.name, false)),
       ...(team.members.some((m) => m.name === team.last.name) ? [] : [namedOf(team.last.member, team.last.name, false)])].sort(byName),
     messages: [
-      message(`${teamId}-last`, 'text', false, -team.last.minutes_ago * MINUTE, team.last.text, { author: team.last.name }),
+      // A message with a picture above its words, as `teamRows` makes it from a message with files.
+      message(`${teamId}-table-p`, 'photos', false, -50 * MINUTE, '', {
+        author: team.last.name, from: 'team demo-table',
+        photos: [{ key: 'url:assets/demo/failed-payouts.png', file: '', url: 'assets/demo/failed-payouts.png', caption: '', width: 1260, height: 810 }],
+      }),
+      message(`${teamId}-table`, 'text', false, -50 * MINUTE, 'Failed payouts by reason, this week.', { author: team.last.name, from: 'team demo-table' }),      message(`${teamId}-last`, 'text', false, -team.last.minutes_ago * MINUTE, team.last.text, { author: team.last.name }),
       ...notices.map((n) => message(`notice-${n.id}`, 'notice', false, n.at, n.text, { author: n.author, title: kindName(n.type) })),
     ].sort((a, b) => a.at - b.at),
   });
@@ -701,7 +706,7 @@ const lastLine = (chat: ChatState): string => {
     // Inbox.
     if ((chat.coconut && m.mine) || m.quiet) continue;
     const photo = m.kind === 'photos' ? m.photos[m.photos.length - 1] : undefined;
-    const text = photo ? (photo.caption === '' ? 'Photo' : `Photo: ${photo.caption}`) : m.kind === 'text' ? m.body.trim() : '';
+    const text = photo ? (photo.caption === '' ? 'Photo' : `Photo: ${photo.caption}`) : m.kind === 'text' ? m.body.trim() : m.kind === 'file' ? m.title : '';
     if (text === '') continue;
     const who = m.mine ? 'You: ' : chat.kind === 'team' && m.author !== '' ? `${m.author}: ` : '';
     // The line is plain text: the bold of a name or a word in the Markdown goes.
@@ -815,8 +820,10 @@ interface Page {
 // notices that agents deliver alerts to, does not show here.
 interface LvTeamMessage {
   id: string; first: number; member_name: string; this_mac: boolean; bot: string | null; bot_name: string | null; text: string;
-  chat: string | null; alert: unknown; created_at: string; mentions?: string[];
+  chat: string | null; alert: unknown; created_at: string; mentions?: string[]; files?: LvTeamFile[] | null;
 }
+// A file of a message of a Team chat (docs/team-log.md, "Files"). `complete` is false while pieces of it are on the way.
+interface LvTeamFile { id: string; name: string; type?: string | null; size: number; width?: number | null; height?: number | null; complete?: boolean }
 interface LvMember { member: string; name: string; this_mac: boolean; bot_only: boolean; direct?: boolean }
 interface LvTeamBot { id: string; name: string; open: boolean; this_mac?: boolean; direct?: boolean }
 // A direct chat of the list of the rooms (`directs`, `bot_directs`): one with a message that shows.
@@ -842,6 +849,39 @@ interface LiveDirect {
 }
 let liveTeams: LiveTeam[] = [];
 const TEAM_PAGE = 50;
+// The files of the Team chats by the key that the phone keeps them under (`t<message>-<file>`): the route of the bytes
+// (GET /v1/team/rooms/<room>/messages/<message>/files/<file>) and the name. A picture loads as a photo of an agent chat
+// does; another file loads on a tap, and `fileFailed` holds the ones whose last load failed.
+const teamFiles = new Map<string, { path: string; name: string }>();
+const fileFailed = new Set<string>();
+// A message of a Team chat takes at most 4 files.
+const TEAM_FILES = 4;
+const COULD_NOT_LOAD = 'Could not load. Tap to try again.';
+// The size of a file under its name: bytes, KB or MB, as Files shows it.
+const sizeText = (n: number): string => (n < 1000 ? `${n} bytes` : n < 1000 * 1000 ? `${Math.round(n / 1000)} KB` : `${(n / 1000 / 1000).toFixed(1)} MB`);
+// A message of a Team chat as rows, as Messages shows it: its pictures in one row, a chip for each other file, then the
+// words. Each row names the message (`from`), so only the first one shows the author.
+const teamRows = (chatId: string, room: string, m: LvTeamMessage, at: number, names: Named[]): Msg[] => {
+  const mine = m.this_mac && !m.bot;
+  const base = { author: mine ? '' : m.bot_name || m.member_name, from: `team ${m.id}` };
+  const files = (m.files ?? []).map((f) => {
+    const key = `t${m.id}-${f.id}`.toLowerCase().replace(/[^0-9a-z-]/g, '');
+    teamFiles.set(key, { path: `/v1/team/rooms/${encodeURIComponent(room)}/messages/${encodeURIComponent(m.id)}/files/${encodeURIComponent(f.id)}`, name: f.name });
+    return { f, key, picture: (f.type ?? '').toLowerCase().startsWith('image/') || IMAGE_NAME.test(f.name) };
+  });
+  const pictures = files.filter((x) => x.picture);
+  const rows: Msg[] = [];
+  if (pictures.length > 0) {
+    rows.push(message(`${chatId}-${m.id}-p`, 'photos', mine, at, '', {
+      ...base, photos: pictures.map(({ f, key }) => ({ key: `file:${key}`, file: key, url: '', caption: '', width: f.width ?? 0, height: f.height ?? 0 })),
+    }));
+  }
+  for (const { f, key } of files.filter((x) => !x.picture)) rows.push(message(`${chatId}-${m.id}-${f.id}`, 'file', mine, at, sizeText(f.size), { ...base, title: f.name, detail: key }));
+  if (m.text.trim() !== '' || rows.length === 0) {
+    rows.push(message(`${chatId}-${m.id}`, 'text', mine, at, boldMentions(m.text, (m.mentions ?? []).map((who) => names.find((n) => n.id === who)?.name ?? '')), base));
+  }
+  return rows;
+};
 const teamChatId = (room: string): string => `team-${room}`;
 // The demo's team agent, by the id that `openDirect` opens for the team bot ID `t-gumroad-gumclaw`.
 const DEMO_TEAM_AGENT = 'dm-t-gumroad-gumclaw';
@@ -1283,10 +1323,7 @@ const fromSnapshot = (snap: Snapshot): State => {
     chats.set(id, {
       id, kind: 'team', project: '', projectName: t.name, title: t.name, label: t.name, letter: t.name.slice(0, 1).toUpperCase(),
       face: PERSON_TONE, circle: true, run: null, unread: t.unread, readMark: '', health: '', queue: [], coconut: false, names: t.names,
-      messages: [...t.messages].sort((a, b) => a.first - b.first).map((m) => message(`${id}-${m.id}`, 'text', m.this_mac && !m.bot, rel(m.created_at),
-        boldMentions(m.text, (m.mentions ?? []).map((who) => t.names.find((n) => n.id === who)?.name ?? '')), {
-          author: m.this_mac && !m.bot ? '' : m.bot_name || m.member_name,
-        })),
+      messages: [...t.messages].sort((a, b) => a.first - b.first).flatMap((m) => teamRows(id, t.room, m, rel(m.created_at), t.names)),
     });
   }
   const directs = liveTeams.flatMap((t) => t.directs);
@@ -1617,10 +1654,12 @@ const fitted = async (storage: Storage, file: PickedFile, photo: boolean, n: num
 };
 
 const BASE64 = Uint8Array.from('ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/', (c) => c.charCodeAt(0));
-// What POST /v1/attachments takes (AttachmentRequest): the agent, the file name and the bytes in base64. The base64 goes
-// straight into the bytes of the body, a part of the file in each turn, so a file of 4 MB makes no string of 5.6 MB.
-const attachmentBody = async (botId: string, filename: string, bytes: Uint8Array): Promise<Uint8Array> => {
-  const head = utf8(`${JSON.stringify({ bot_id: botId, filename }).slice(0, -1)},"content_base64":"`);
+// What POST /v1/attachments takes (AttachmentRequest: the agent, the file name, and the bytes in base64 as
+// `content_base64`), and POST /v1/team/rooms/<room>/files (the name, the type and the size of a picture, and the bytes
+// as `content`): `fields`, then the bytes under `key`. The base64 goes straight into the bytes of the body, a part of
+// the file in each turn, so a file of 4 MB makes no string of 5.6 MB.
+const attachmentBody = async (fields: Record<string, unknown>, key: string, bytes: Uint8Array): Promise<Uint8Array> => {
+  const head = utf8(`${JSON.stringify(fields).slice(0, -1)},"${key}":"`);
   const tail = utf8('"}');
   const out = new Uint8Array(head.length + Math.ceil(bytes.length / 3) * 4 + tail.length);
   out.set(head, 0);
@@ -1651,10 +1690,12 @@ const attachmentBody = async (botId: string, filename: string, bytes: Uint8Array
   return out;
 };
 
-// The files of a message on the Mac, one upload each, in the order of the picks (AppStore.uploadAttachment): the ids of
-// their attachments. Each file is fitted into what the message and the files before it leave of the answer's bytes
-// before any goes, so a message whose files do not fit sends none. A copy that a photo needed goes away after the uploads.
-const upload = async (storage: Storage, botId: string, words: string, files: PickedFile[], photos: string[]): Promise<string[]> => {
+// The files of a message on the Mac, one upload each, in the order of the picks (AppStore.uploadAttachment): the ids
+// that `post` gives back, which the message names. Each file is fitted into what the message and the files before it
+// leave of the answer's bytes before any goes, so a message whose files do not fit sends none. A copy that a photo
+// needed goes away after the uploads.
+type Post = (fit: { path: string; name: string; size: number }, bytes: Uint8Array, file: PickedFile) => Promise<string>;
+const upload = async (storage: Storage, words: string, files: PickedFile[], photos: string[], post: Post): Promise<string[]> => {
   const fits: Array<{ path: string; name: string; size: number }> = [];
   try {
     let room = ANSWER_BYTES - SPARE_BYTES - REQUEST_BYTES - bodyBytes(utf8(words).length * 2 + 512);
@@ -1665,14 +1706,12 @@ const upload = async (storage: Storage, botId: string, words: string, files: Pic
       if (room < 0) throw new Error(TOO_MUCH);
     }
     const ids: string[] = [];
-    for (const fit of fits) {
+    for (const [n, fit] of fits.entries()) {
       const bytes = new Uint8Array(await storage.fs.readFile(fit.path));
       if (bytes.length < 1 || bytes.length > LARGEST) throw new Error(SIZE_TEXT);
-      const made = (await write('POST', '/v1/attachments', await attachmentBody(botId, fit.name, bytes))) as { id?: string };
-      if (!made.id) throw new Error('Your Mac did not keep the file.');
-      ids.push(made.id);
-      // A photo that goes keeps its copies for the Mac's file it becomes, so the chat does not load it back.
-      if (IMAGE_NAME.test(fit.name)) await keepPhoto(storage, made.id.toLowerCase(), fit.path).catch(() => undefined);
+      const id = await post(fit, bytes, files[n]);
+      if (!id) throw new Error('Your Mac did not keep the file.');
+      ids.push(id);
     }
     return ids;
   } finally {
@@ -2106,7 +2145,7 @@ const download = async (path: string): Promise<Uint8Array> => {
 const fetchPhoto = async (storage: Storage, file: string): Promise<void> => {
   let bytes: Uint8Array;
   try {
-    bytes = await download(`/v1/artifacts/${file}/content`);
+    bytes = await download(teamFiles.get(file)?.path ?? `/v1/artifacts/${file}/content`);
   } catch {
     if (connected()) unloadable.add(file);
     return;
@@ -3310,11 +3349,15 @@ const sources: Sources = {
         // As Messages: a time in the middle above a row of a new day or after 15 quiet minutes, and rows of one side
         // close together until the other side speaks, a card or a notice comes, or a time shows.
         const stamped = day !== lastDay || !previous || time - (at + previous.at) >= 15 * MINUTE;
-        const plain = (k: string): boolean => k === 'text' || k === 'photos' || k === 'activity';
+        const plain = (k: string): boolean => k === 'text' || k === 'photos' || k === 'activity' || k === 'file';
+        // The rows of one message of a Team chat name its author once, over the first of them.
+        const author = previous && m.from.startsWith('team ') && previous.from === m.from ? '' : m.author;
+        const failedFile = m.kind === 'file' && fileFailed.has(m.detail);
         const follows = !stamped && !!last && last.mine === m.mine && plain(last.kind) && plain(m.kind);
         lines.push({
-          id: m.id, kind: m.kind, mine: m.mine, author: m.author, at: time, title: m.title, body: m.body, detail: m.detail, failed: m.failed,
-          startsDay: day !== lastDay, stamped, follows, newLine: read && !m.mine, sender: m.sender, quote: m.quote, quoteAuthor: m.quoteAuthor, photos, card,
+          id: m.id, kind: m.kind, mine: m.mine, author, at: time, title: m.title, body: failedFile ? COULD_NOT_LOAD : m.body, detail: m.detail,
+          failed: m.failed || failedFile, startsDay: day !== lastDay, stamped, follows, newLine: read && !m.mine,
+          sender: m.from.startsWith('team ') && m.kind !== 'text' ? author : m.sender, quote: m.quote, quoteAuthor: m.quoteAuthor, photos, card,
           receipt: '', held: editable.has(m.id), reactions: reactionsOf(m),
           react: agent && m.kind === 'text' && !m.failed && !editable.has(m.id) && !m.id.startsWith('out-'),
           paras: m.kind === 'text' ? parasOf(m.body) : [],
@@ -3382,6 +3425,43 @@ const sources: Sources = {
     if (next) await fetchPhoto(storage, next);
     mediaCount += 1;
     return { n: mediaCount, missing: filesOf(chat).filter((file) => !kept.has(file) && !unloadable.has(file)).length };
+  },
+
+  // A tap on a photo that did not load: it counts as missing again, so the open chat asks the Mac for it once more.
+  retryPhoto: ([key]) => {
+    unloadable.delete(key.replace(/^file:/, ''));
+    return { ok: true };
+  },
+
+  // A tap on a file of a Team chat: the phone's copy of it (`app:/tmp/upload/files/<key>/<name>`), from the Mac the
+  // first time, for the share sheet. A failure shows on the file's chip, and the next tap tries again.
+  teamFile: async ([key], _store, storage): Promise<{ path: string; name: string; error: string }> => {
+    const source = teamFiles.get(key);
+    if (!source) {
+      fileFailed.add(key);
+      return { path: '', name: '', error: 'This file is no longer in the chat.' };
+    }
+    const name = source.name.replace(/[/\\:\u0000-\u001f]/g, '_').replace(/^\.+$/, 'File') || 'File';
+    const folder = `${UPLOADS}/files/${key}`;
+    const path = `${folder}/${name}`;
+    fileFailed.delete(key);
+    try {
+      await storage.fs.stat(path);
+      return { path, name, error: '' };
+    } catch {
+      // Not on the phone yet.
+    }
+    try {
+      const bytes = await download(source.path);
+      await makeFolder(storage, UPLOADS);
+      await makeFolder(storage, `${UPLOADS}/files`);
+      await makeFolder(storage, folder);
+      await storage.fs.atomicWriteFile(path, bytes);
+      return { path, name, error: '' };
+    } catch (error) {
+      fileFailed.add(key);
+      return { path: '', name, error: failed(error) };
+    }
   },
 
   // Model and Effort in the + menu of a chat (ModelChoice): the models of the Mac by their names, without the provider,
@@ -3538,11 +3618,17 @@ const sources: Sources = {
       return { id: chatId };
     }
     if (chat.kind === 'team' || chat.kind === 'direct') {
-      if (words === '' || files.length > 0) return { id: '' };
+      // A Team chat takes up to 4 files with a message (docs/team-log.md, "Files"); a direct chat takes none yet.
+      if (files.length > (chat.kind === 'team' ? TEAM_FILES : 0) || (words === '' && files.length === 0)) return { id: '' };
       sends += 1;
       const mentions = mentionsIn(typed, chat.names ?? []);
       const shown = boldMentions(words, (chat.names ?? []).filter((n) => mentions.includes(n.id)).map((n) => n.name));
-      chat.messages = [...chat.messages, message(`out-${sends}`, 'text', true, launchAt + at, shown)];
+      const sentAt = launchAt + at;
+      chat.messages = [
+        ...chat.messages, ...photoRow(`out-${sends}-p`, sentAt).map((r) => ({ ...r, from: `team out-${sends}` })),
+        ...others.map((f, i) => message(`out-${sends}-${i}`, 'file', true, sentAt, sizeText(f.size), { title: f.name, from: `team out-${sends}` })),
+        ...(words === '' ? [] : [message(`out-${sends}`, 'text', true, sentAt, shown, { from: `team out-${sends}` })]),
+      ];
       unsent.set(chatId, { words, files, photos, at, send: null, mentions });
       return { id: chatId };
     }
@@ -3593,8 +3679,20 @@ const sources: Sources = {
     const team = useLive ? liveTeams.find((t) => teamChatId(t.room) === chatId) : undefined;
     if (team) {
       try {
+        // The files go first as drafts of the Mac (POST <room>/files), then the message names them. A picture that goes
+        // as it is names its size, so the chat shows its shape.
+        const ids = send.files.length === 0 ? [] : await upload(storage, send.words, send.files, send.photos, async (fit, bytes, file) => {
+          const asIs = fit.path === file.path && file.width != null && file.height != null;
+          const type = fit.name === file.name ? file.type : 'image/jpeg';
+          const made = (await write('POST', `/v1/team/rooms/${encodeURIComponent(team.room)}/files`, await attachmentBody({
+            name: fit.name, ...(type ? { type } : {}), ...(asIs ? { width: file.width, height: file.height } : {}),
+          }, 'content', bytes))) as { file?: { id?: string } };
+          return made.file?.id ?? '';
+        });
         // A team agent answers only a message that names it (`mentions`) or answers its message.
-        await write('POST', `/v1/team/rooms/${encodeURIComponent(team.room)}/messages`, send.mentions.length > 0 ? { text: send.words, mentions: send.mentions } : { text: send.words });
+        await write('POST', `/v1/team/rooms/${encodeURIComponent(team.room)}/messages`, {
+          text: send.words, ...(send.mentions.length > 0 ? { mentions: send.mentions } : {}), ...(ids.length > 0 ? { files: ids } : {}),
+        });
         await readTeams(tunnel as Tunnel);
         if (latest) liveState = fromSnapshot(latest);
         version += 1;
@@ -3608,7 +3706,12 @@ const sources: Sources = {
       const mine = send.send;
       try {
         if (send.files.length > MOST_FILES) throw new Error(`A message takes at most ${MOST_FILES} files.`);
-        const ids = await upload(storage, chatId, send.words, send.files, send.photos);
+        const ids = await upload(storage, send.words, send.files, send.photos, async (fit, bytes) => {
+          const made = (await write('POST', '/v1/attachments', await attachmentBody({ bot_id: chatId, filename: fit.name }, 'content_base64', bytes))) as { id?: string };
+          // A photo that goes keeps its copies for the Mac's file it becomes, so the chat does not load it back.
+          if (made.id && IMAGE_NAME.test(fit.name)) await keepPhoto(storage, made.id.toLowerCase(), fit.path).catch(() => undefined);
+          return made.id ?? '';
+        });
         const task = (await write('POST', `/v1/bots/${chatId}/messages`, { text: send.words || ATTACHMENT_ONLY, mode: 'auto', attachment_ids: ids, recipient_bot_ids: [] })) as { id?: string };
         if (task.id) sentTasks.set(chatId, task.id);
       } catch (error) {

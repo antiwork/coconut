@@ -13,8 +13,8 @@
 // accent of the app (`accent-color` on the root) is the soft black of a control, near white in dark mode. Floating
 // controls are iOS 26's Liquid Glass (`backgroundMaterial="glass"`).
 // Colours, fonts, sizes and the safe area are the platform's unless a row says otherwise.
-use Ack, Arranged, PageWords, Chat, DeliveryState, Draft, Edited, Found, FoundPages, Home, Inbox, Layout, Live, Told, MacFound, Made, Media, ModelOptions, PageAsk, PageFile, PageList, PairCode, PairState, Photo, Saved, Sock, Time, Viewport, Named from "./shapes.contract"
-use AboutLine, Breaks, ChoiceRow, Composer, HoldAction, Thumb, UndoRow, PairRow, ArtifactCard, Bubble, HandoffRow, Switch, CardView, ChatRowView, ChoiceButton, DayPill, DocumentCard, DraftBox, DraftButton, DraftEdit, Face, NewLine, NoticeCard, PhotoTile, ProcessRow, SearchCardRow, SearchHeader, SearchMessageRow, SearchPageRow, SenderLine, WorkingLine from "./parts.contract"
+use Ack, Arranged, FileCopy, PageWords, Chat, DeliveryState, Draft, Edited, Found, FoundPages, Home, Inbox, Layout, Live, Told, MacFound, Made, Media, ModelOptions, PageAsk, PageFile, PageList, PairCode, PairState, Photo, Saved, Sock, Time, Viewport, Named from "./shapes.contract"
+use AboutLine, Breaks, ChoiceRow, Composer, HoldAction, Thumb, UndoRow, PairRow, ArtifactCard, Bubble, HandoffRow, Switch, CardView, ChatRowView, ChoiceButton, DayPill, DocumentCard, DraftBox, DraftButton, DraftEdit, Face, NewLine, NoticeCard, PhotoTile, ProcessRow, FileChip, SearchCardRow, SearchHeader, SearchMessageRow, SearchPageRow, SenderLine, WorkingLine from "./parts.contract"
 use EmptyState from "exact:content"
 use CoconutLoader from "./loader.contract"
 
@@ -178,6 +178,8 @@ component Coconut
   state mediaRound = 0
   state viewed: Photo[] = []
   state viewAt = 0
+  // The file of a Team chat that a tap loads for the share sheet.
+  state openingFile = ""
   // Try again of the page that opens (`pageRound`), and each opening of the search or of Pages, which reads the
   // Library's list again (`libraryOpens`).
   state pageRound = 0
@@ -246,6 +248,10 @@ component Coconut
   mutation pageChanged as shape Edited queue refreshes library, pages then afterPageChange
   mutation reaction as shape Edited queue refreshes chat
   mutation pageText as shape PageWords then sharePageText
+  // A photo that did not load, tapped: the open chat or Inbox asks the Mac for it again. A file of a Team chat, tapped:
+  // the phone's copy of it goes to the share sheet.
+  mutation photoRetried as shape Ack refreshes chat, inbox
+  mutation fileCopy as shape FileCopy refreshes chat then shareFile
   mutation told as shape Made queue refreshes chat, home then afterTell
   resource tellResult = tellAnswer(tellTask, tellAgent, live.version) when tellTask != "" and mode != "pair" as shape Told else empty()
   // What the open page asks the app, which app.ts checks: a link opens only after the person sees its host and taps Open.
@@ -411,10 +417,12 @@ component Coconut
   derive wordsTitle = match pageText { case some(w) => w.title, case none => "" }
   derive wordsText = match pageText { case some(w) => w.text, case none => "" }
   derive wordsError = match pageText { case some(w) => w.error, case none => "" }
+  derive copiedPath = match fileCopy { case some(f) => f.path, case none => "" }
+  derive copiedName = match fileCopy { case some(f) => f.name, case none => "" }
   // The symbols of a tab's sheet: SF Symbols that name the kinds of work of a tab.
   derive symbolChoices = ["tray", "bubble.left", "rectangle.3.group", "doc.text", "house", "star", "heart", "bookmark", "flag", "bell", "calendar", "chart.bar", "book", "folder", "person.2", "envelope", "cart", "bag", "lightbulb", "sparkles", "checklist", "list.bullet", "pin", "gearshape"]
   // The stamp of the content: change it in each commit of exact/, so the footnote of You names the content that runs.
-  derive contentStamp = "2026-12-01 i"
+  derive contentStamp = "2026-12-01 j"
   derive buildLine = `Build ${delivery.version != "" ? delivery.version : "?"} (${delivery.buildNumber != "" ? delivery.buildNumber : "?"}) · update ${delivery.seq} · content ${contentStamp}`
   derive keepsText = layout.where == "mac" ? "These choices are yours. They are saved in your own folder on your Mac, and they do not change the app of anyone else." : layout.where == "old" ? "Update Coconut on your Mac to keep your arrangement there. Until then this phone keeps it." : "In the demo, this phone keeps your choices."
 
@@ -1184,6 +1192,14 @@ component Coconut
     nav = push(nav, "/photo")
   action showPhoto(at: number)
     viewAt = at
+  action retryPhoto(key: string)
+    send photoRetried = retryPhoto(key)
+  action openFileOf(key: string)
+    openingFile = key
+    send fileCopy = teamFile(key)
+  action shareFile
+    if copiedPath != ""
+      share(title=copiedName, files=[copiedPath])
   // Model and Effort of the + menu: the model or the effort of every chat.
   action chooseModel(value: string)
     send modelSet = setModel(chat.id, value)
@@ -1258,7 +1274,7 @@ component Coconut
                   scroll width="100%" overflow-x="auto" overflow-y="hidden" scrollbar-width="none"
                     row gap=8
                       for p, i in it.card.previews key=p.key
-                        PhotoTile(photo=p, wide=(it.card.previews.length == 1), still=still, open=sheetPhotos(it.card.previews, i))
+                        PhotoTile(photo=p, wide=(it.card.previews.length == 1), still=still, open=sheetPhotos(it.card.previews, i), retry=retryPhoto(p.key))
                 for d in it.card.drafts key=d.to
                   DraftBox(draft=d)
               if it.card.options.length > 3 and it.card.pending and it.card.chosen == "" and it.card.drafts.length == 0
@@ -1746,12 +1762,18 @@ component Coconut
                               SenderLine(sender=m.sender, mine=m.mine)
                             if m.photos.length == 1
                               for p in m.photos key=p.key
-                                PhotoTile(photo=p, wide=true, still=still, open=openPhotos(m.photos, 0))
+                                PhotoTile(photo=p, wide=true, still=still, open=openPhotos(m.photos, 0), retry=retryPhoto(p.key))
                             else
                               scroll width="100%" overflow-x="auto" overflow-y="hidden" scrollbar-width="none" testId=`photos-${m.id}`
                                 row gap=8
                                   for p, i in m.photos key=p.key
-                                    PhotoTile(photo=p, wide=false, still=still, open=openPhotos(m.photos, i))
+                                    PhotoTile(photo=p, wide=false, still=still, open=openPhotos(m.photos, i), retry=retryPhoto(p.key))
+                        else if m.kind == "file"
+                          // A file of a Team chat on its side of the chat, under the name of who sent it.
+                          column gap=2 width="87%" align-self=(m.mine ? "flex-end" : "flex-start") testId=`entry-${m.id}`
+                            if m.sender != ""
+                              SenderLine(sender=m.sender, mine=m.mine)
+                            FileChip(m=m, busy=(pending(fileCopy) and openingFile == m.detail), open=openFileOf(m.detail))
                         else if m.kind == "activity"
                           text m.body font="-exact-footnote" color="-exact-secondary-label" padding="2px 12px" testId=`activity-${m.id}`
                         else if m.kind == "notice"
@@ -1787,12 +1809,12 @@ component Coconut
                               CardView(card=c, dismiss=closeCard(c.ref, c.revision), undo=takeBack(c.ref), inbox=false)
                                 if c.previews.length == 1
                                   for p in c.previews key=p.key
-                                    PhotoTile(photo=p, wide=true, still=still, open=openPhotos(c.previews, 0))
+                                    PhotoTile(photo=p, wide=true, still=still, open=openPhotos(c.previews, 0), retry=retryPhoto(p.key))
                                 else if c.previews.length > 1
                                   scroll width="100%" overflow-x="auto" overflow-y="hidden" scrollbar-width="none" testId=`previews-${c.ref}`
                                     row gap=8
                                       for p, i in c.previews key=p.key
-                                        PhotoTile(photo=p, wide=false, still=still, open=openPhotos(c.previews, i))
+                                        PhotoTile(photo=p, wide=false, still=still, open=openPhotos(c.previews, i), retry=retryPhoto(p.key))
                                 for d in c.drafts key=d.to
                                   DraftBox(draft=d)
                                 if c.pending and c.chosen == ""

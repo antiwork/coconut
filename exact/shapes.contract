@@ -426,6 +426,12 @@ shape PageShare
   shared: bool
 
 // The words of a page for the system share sheet (GET /v1/documents/<id>), or why they did not load.
+// The phone's copy of a file of a Team chat for the share sheet (`teamFile`), or why it did not load.
+shape FileCopy
+  path: string
+  name: string
+  error: string
+
 shape PageWords
   id: string
   title: string
