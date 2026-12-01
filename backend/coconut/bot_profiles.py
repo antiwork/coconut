@@ -7,8 +7,8 @@ profile of their own they run on the Hermes home, the `default` profile, which e
 profile, scans no profile folder, and deletes no profile.
 
 The `profiles` table (profile_registry) maps each bot to the Hermes home that runs it. A bot of an earlier release that
-is no project keeps its row and its chats, but takes no new chat (agent_chats._new_chat), and the apps list it under
-no project.
+is no project keeps its row and its chats, and the Swift apps list it under no project. It takes new chats as a project
+does (agent_chats._new_chat), but only the Exact app offers them.
 """
 from __future__ import annotations
 

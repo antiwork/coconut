@@ -1,9 +1,9 @@
-"""A project can have more than one chat. Each chat is a fresh conversation on the same Hermes profile.
+"""An agent can have more than one chat. Each chat is a fresh conversation on the same Hermes profile.
 
-A chat is a bot of its own with `chat_of`, the ID of its project. It has a new ID and a new session, so Hermes starts a
-new conversation, and it has a row in the `profiles` table with the name and the folder of the project's profile
-(profile_registry). Coconut creates no profile for it and copies no file. The Library is that of the project too
-(`_agent_id`).
+A chat is a bot of its own with `chat_of`, the ID of its agent: a project, or any other agent of this Mac. It has a new
+ID and a new session, so Hermes starts a new conversation, and it has a row in the `profiles` table with the name and
+the folder of the agent's profile (profile_registry). Coconut creates no profile for it and copies no file. The Library
+is that of the agent too (`_agent_id`).
 
 The first message of the person gives the chat its title (`chat_title`). The apps list the chats under their agent,
 newest first. A chat can be archived or removed by itself. The settings belong to the agent: a chat takes only
@@ -140,9 +140,8 @@ class AgentChats:
             raise ServiceError(404, 'This agent was deleted.')
         if agent['archived']:
             raise ServiceError(409, 'Restore this agent before starting a new chat.')
-        if not self._is_project(agent['id']):
-            from .bot_profiles import ONLY_PROJECTS
-            raise ServiceError(409, ONLY_PROJECTS)
+        # Any agent of this Mac takes new chats, not only a project: the Exact app lists every agent (`chats` in the
+        # bot view, Service._bot_view). The Swift apps offer New chat only in a project (Bot.takesNewChat).
         row = self.profiles.rows.get(agent['id'])
         if row is None or row['state'] != 'active':
             raise ServiceError(409, 'This agent has no Hermes profile to chat with.')

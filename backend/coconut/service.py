@@ -938,6 +938,10 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, NativeKanban, Stat
             result['project'] = key is not None
             if key:
                 result['project_key'] = key
+            # `chats`: POST /v1/bots/<id>/chats makes a new chat of this agent now (agent_chats._new_chat). A Mac
+            # without it takes new chats only in a project.
+            row = self.profiles.rows.get(bot['id'])
+            result['chats'] = not bot.get('archived') and row is not None and row['state'] == 'active'
         if catalog is not None:
             try:
                 route = self.provider.resolve_model(bot, catalog)
