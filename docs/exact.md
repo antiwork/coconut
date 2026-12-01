@@ -857,7 +857,8 @@ Done in the first port of the four tabs (issue #628, part of it):
   the Mac as the Swift app: `/v1/todos`, `/v1/business/reports/overview`, `/support`, `/engineering` and
   `/v1/support/csat`, read by the source `loadBusiness` in `app.ts`. The demo answers with synthetic figures.
 - Grow: GMV 30 days, revenue, EBITDA and net income LTM, the risk reviews past SLA, and the to-dos of the list.
-  Support: volume, open, unassigned, closed and CSAT, the open conversations (longest wait first, red past 8 hours), and
+  Support: volume, open, unassigned, closed in 24 hours (with the closer of most), the median resolution time (with its
+  90th percentile, from the conversations closed in 24 hours, as `SupportResolution`) and CSAT, the open conversations (longest wait first, red past 8 hours), and
   the to-dos. Ship: the cards that wait as rows, the to-dos, and the open pull requests.
 - The badges: the to-dos of the list plus the items past SLA on the first three tabs, and the chats with unread
   messages on Chat. A to-do is an issue of antiwork/gumroad-private; its label (`finance`, `support`, `product`)
@@ -868,8 +869,8 @@ Done in the first port of the four tabs (issue #628, part of it):
   You and from the menu of an agent's chat. There is no Brainstorm (#626).
 
 Not ported yet (so #628 stays open): a section for each project in Chat, the detail pages of the tiles, the support deck, the decisions of risk reviews,
-the stack of cards on Ship (the rows open the card; the stack stays in the optional Inbox tab), the median
-resolution time of Support, and the tiles that come before the letters of the Search.
+the stack of cards on Ship (the rows open the card; the stack stays in the optional Inbox tab), and the tiles that come
+before the letters of the Search.
 
 From December 14 a new feature of either app is built in `exact/` first, and in Swift only when a release before the
 switch needs it. The Exact Build sign-in of the shared Mac expires on December 17: renew it the week before.

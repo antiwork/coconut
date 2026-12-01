@@ -2528,8 +2528,39 @@ const waitingOf = (data: Record<string, unknown>, zero: number): BizRow[] => lis
 }).sort((a, b) => a.at - b.at);
 
 // Support's tiles: the volume of the last seven days, open, unassigned and closed, and the CSAT of today.
+// How long the conversations closed in the last 24 hours took, in minutes and sorted (SupportResolution): from the last
+// email of the customer, else the creation, to the close, as of the time the report was made.
+const resolutionOf = (data: Record<string, unknown>): number[] => {
+  const reference = Date.parse(String(data.generatedAt ?? ''));
+  if (!Number.isFinite(reference)) return [];
+  const minutes: number[] = [];
+  for (const t of list(rec(data.support).closed)) {
+    const end = Date.parse(String(t.closedAt ?? ''));
+    if (!Number.isFinite(end) || end > reference || reference - end > 86400000) continue;
+    const from = Date.parse(String(t.lastUserEmailCreatedAt ?? ''));
+    const start = Number.isFinite(from) ? from : Date.parse(String(t.createdAt ?? ''));
+    if (Number.isFinite(start)) minutes.push(Math.max(0, (end - start) / 60000));
+  }
+  return minutes.sort((a, b) => a - b);
+};
+
+// A duration as SupportFormat.duration: minutes under an hour, else hours with one decimal; a dash for none.
+const durationOf = (minutes: number | undefined): string => (minutes === undefined ? '—' : minutes >= 60 ? `${(minutes / 60).toFixed(1)}h` : `${Math.trunc(minutes)}m`);
+
+// The closer who closed the most in the last 24 hours (SupportQueue.agents): "<name> closed <n>".
+const topCloser = (closed: Record<string, unknown>): string => {
+  const by = closed.byAgent;
+  const rows = Array.isArray(by) ? list(by) : Object.entries(rec(by)).sort(([a], [b]) => (a < b ? -1 : 1)).map(([, v]) => rec(v));
+  const best = rows.filter((r) => typeof r.count === 'number').map((r) => ({ name: String(r.displayName ?? '') || 'Unknown closer', n: num(r.count) }))
+    .sort((a, b) => b.n - a.n)[0];
+  return best ? `${best.name} closed ${best.n}` : '';
+};
+
 const supportTiles = (data: Record<string, unknown>, csat: Record<string, unknown>): Tile[] => {
   const s = rec(data.support);
+  const minutes = resolutionOf(data);
+  const median = minutes[Math.trunc(minutes.length / 2)];
+  const p90 = minutes[Math.min(minutes.length - 1, Math.trunc(minutes.length * 0.9))];
   const counts = rec(s.counts);
   const volume = list(s.dailyVolume).slice(-7).reduce((n, d) => n + num(d.count), 0);
   const score = rec(csat.today).score;
@@ -2537,7 +2568,8 @@ const supportTiles = (data: Record<string, unknown>, csat: Record<string, unknow
     { id: 'volume', label: 'Volume · 7 days', value: count(volume), note: '' },
     { id: 'open', label: 'Open', value: count(counts.all), note: '' },
     { id: 'unassigned', label: 'Unassigned', value: count(counts.unassigned), note: '' },
-    { id: 'closed', label: 'Closed', value: count(rec(s.closedCount).total), note: '' },
+    { id: 'closed', label: 'Closed · 24 hours', value: count(rec(s.closedCount).total), note: topCloser(rec(s.closedCount)) },
+    { id: 'resolution', label: 'Median resolution', value: durationOf(median), note: p90 === undefined ? '' : `90th percentile ${durationOf(p90)}` },
     { id: 'csat', label: 'CSAT · today', value: typeof score === 'number' ? `${score.toFixed(1)}` : '–', note: '' },
   ];
 };
@@ -2574,7 +2606,8 @@ const demoBusiness = (zero: number): Business => ({
     { id: 'volume', label: 'Volume · 7 days', value: '412', note: '' },
     { id: 'open', label: 'Open', value: '9', note: '' },
     { id: 'unassigned', label: 'Unassigned', value: '2', note: '' },
-    { id: 'closed', label: 'Closed', value: '388', note: '' },
+    { id: 'closed', label: 'Closed · 24 hours', value: '388', note: 'Mira closed 141' },
+    { id: 'resolution', label: 'Median resolution', value: '42m', note: '90th percentile 3.4h' },
     { id: 'csat', label: 'CSAT · today', value: '4.7', note: '' },
   ],
   waiting: [

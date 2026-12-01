@@ -50,6 +50,14 @@ test "the composer opens on Support and takes text"
   type "tell-input" "How many tickets are open?"
   expect tree has "tell-input"
 
+test "Support shows the median resolution time with its 90th percentile"
+  tap "pair-demo"
+  clock data
+  tap "tab-support"
+  clock settle
+  expect tree has "tile-resolution"
+  expect tree has "tile-closed"
+
 test "Chat keeps its search field under the title"
   tap "pair-demo"
   clock data
