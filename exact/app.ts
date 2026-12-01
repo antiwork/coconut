@@ -84,7 +84,7 @@ interface FxDecision {
 }
 interface FxArtifact { id: string; task_id: string; title: string; preview: string }
 interface FxMessage { id: string; bot_id: string; task_id: string | null; kind: string; role: string; text: string; created_at: string }
-interface FxTask { id: string; bot_id: string; status: string; updated_at: string; phase?: string; phase_detail?: string; phase_started_at?: string }
+interface FxTask { id: string; bot_id: string; status: string; updated_at: string; phase?: string; phase_detail?: string; phase_started_at?: string; turn_started_at?: string }
 interface FxBot { id: string; name: string; avatar: string; archived: boolean; unread_count: number; chat_of: string | null; chat_title: string | null }
 // What a chat runs with: a model of a provider and its reasoning effort (null: the model's own default).
 interface Selection { model: string; provider: string; reasoning_effort: string | null }
@@ -172,9 +172,10 @@ interface Msg {
   quiet?: boolean;
   entry?: string;
 }
-// A turn that runs: `startedAt` is the start of its newest step (the Mac's `phase_started_at`), which the working line
-// and the row of the chat time.
-interface Run { startedAt: number; phase: string; detail: string }
+// A turn that runs: `startedAt` is the start of its newest step (the Mac's `phase_started_at`). `turnAt` is the start of
+// the turn (the Mac's `turn_started_at`), which the working line and the row of the chat time; absent, the turn started
+// with its step.
+interface Run { startedAt: number; turnAt?: number; phase: string; detail: string }
 // A message that waits for the next turn of a chat: the task that holds it, its words as the Mac keeps them
 // (ATTACHMENT_ONLY for files alone), the ids of its files on the Mac, and whether it went to the running turn already
 // (`steering`), after which it no longer changes.
@@ -517,8 +518,8 @@ const build = (): State => {
     const chat = chats.get(task.bot_id);
     if (!chat || task.status !== 'working') continue;
     chat.run = {
-      startedAt: rel(task.phase_started_at ?? task.updated_at), phase: (task.phase && PHASES[task.phase]) || PHASES.thinking,
-      detail: task.phase_detail ?? '',
+      startedAt: rel(task.phase_started_at ?? task.updated_at), turnAt: rel(task.turn_started_at ?? task.phase_started_at ?? task.updated_at),
+      phase: (task.phase && PHASES[task.phase]) || PHASES.thinking, detail: task.phase_detail ?? '',
     };
   }
   // Support works, and two messages wait for its next turn (MessageQueue): one that the running turn can take now, and
@@ -725,7 +726,7 @@ const lastLine = (chat: ChatState): string => {
 // Working… while a turn runs. A turn that stopped is a row of its chat where it happened, never a fact of the row (the
 // owner, 2026-12-01: a failure of the morning showed "Blocked or failed." all day). A card that waits is no fact of a
 // row: it counts only in Inbox (the owner, 2026-12-01). `status` is needs_you (a notice), working or idle. A working
-// row times its newest step (`step`), as BotContactRow does.
+// row times its turn (`step`), as BotContactRow does.
 const rowOf = (s: State, chat: ChatState, zero: number): Row => {
   const urgent = chat.id === s.teamId
     ? s.notices.filter((n) => n.active && !n.seen && (n.type === 'status' || n.type === 'deadline')).sort((a, b) => b.at - a.at) : [];
@@ -742,7 +743,7 @@ const rowOf = (s: State, chat: ChatState, zero: number): Row => {
     letter: chat.letter, face: chat.face, circle: chat.circle, lead, line, status,
     // A muted chat counts no unread, as in the Swift app (BotChatMute.unread): no badge, and it does not move up.
     active: chat.run !== null, unread: chat.muted === true ? 0 : chat.unread, at: Number.isFinite(at) ? zero + at : zero,
-    step: status === 'working' && chat.run ? zero + chat.run.startedAt : 0,
+    step: status === 'working' && chat.run ? zero + (chat.run.turnAt ?? chat.run.startedAt) : 0,
     canDelete: (chat.kind === 'agent' && !chat.coconut) || hasThreads(chat),
   };
 };
@@ -782,7 +783,7 @@ interface LvQueued { id: string; text: string; created_at: string; attachment_id
 // (AgentTask.chatBotId).
 interface LvTask {
   id: string; bot_id: string; status: string; title: string | null; created_at: string; updated_at: string; phase?: string | null; phase_detail?: string | null;
-  phase_started_at?: string | null; queued_messages?: LvQueued[] | null; conversation_bot_id?: string | null; source_bot_id?: string | null; scheduled_at?: string | null;
+  phase_started_at?: string | null; turn_started_at?: string | null; queued_messages?: LvQueued[] | null; conversation_bot_id?: string | null; source_bot_id?: string | null; scheduled_at?: string | null;
   source_task_id?: string | null; parent_task_id?: string | null;
 }
 interface LvDecision extends RawDecision {
@@ -1346,8 +1347,8 @@ const fromSnapshot = (snap: Snapshot): State => {
       running.set(chat.id, task.id);
       // The newest step that the Mac reported: what the agent does now, and since when (AppStore.runningPhase).
       chat.run = {
-        startedAt: rel(task.phase_started_at ?? task.created_at), phase: (task.phase && PHASES[task.phase]) || PHASES.working,
-        detail: task.phase_detail ?? '',
+        startedAt: rel(task.phase_started_at ?? task.created_at), turnAt: rel(task.turn_started_at ?? task.phase_started_at ?? task.created_at),
+        phase: (task.phase && PHASES[task.phase]) || PHASES.working, detail: task.phase_detail ?? '',
       };
     }
   }
@@ -1883,7 +1884,7 @@ const saveCache = async (storage: Storage, route: string, snap: Snapshot): Promi
 const status = (key = ''): Live => ({ version, pairs, error: lastError, quick: key !== '' && polled === key, pages: pagesChanged });
 
 const none: Project = { id: '', name: '', letter: '', face: 0 };
-const idle: Turn = { running: false, startedAt: 0, phase: '', writing: false, detail: '', model: '' };
+const idle: Turn = { running: false, startedAt: 0, stepAt: 0, phase: '', writing: false, detail: '', model: '' };
 const emptyChat: Chat = {
   id: '', kind: 'agent', title: '', project: '', letter: '', face: 0, circle: false, messages: [], turn: idle, toolbar: false, live: false, missing: 0, muted: false, canDelete: false, canRename: false, waiting: '',
   names: [], atoms: [],
@@ -3442,7 +3443,10 @@ const sources: Sources = {
     // The working line is the last row of a chat whose agent works.
     if (chat.run) lines.push({ ...rowDefaults, id: 'working', kind: 'status' });
     const turn: Turn = chat.run
-      ? { running: true, startedAt: at + chat.run.startedAt, phase: chat.run.phase, writing: chat.run.phase === PHASES.writing, detail: chat.run.detail, model: modelOfChat(chat.id) }
+      ? {
+        running: true, startedAt: at + (chat.run.turnAt ?? chat.run.startedAt), stepAt: at + chat.run.startedAt, phase: chat.run.phase,
+        writing: chat.run.phase === PHASES.writing, detail: chat.run.detail, model: modelOfChat(chat.id),
+      }
       : idle;
     return {
       id: chat.id, kind: chat.kind, title: chat.label, project: chat.projectName, letter: chat.letter, face: chat.face, circle: chat.circle,
