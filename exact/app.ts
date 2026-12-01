@@ -2476,7 +2476,7 @@ const sharesOf = (d: LvDocument): FoundPage['shares'] => {
   return items.sort((a, b) => a.name.localeCompare(b.name) || a.room.localeCompare(b.room));
 };
 
-// MARK: Finance, Support and Product
+// MARK: Grow, Support and Ship
 
 // The three pages of the business read the Mac's routes that the Swift app reads (BusinessHome, TodoLists): the to-dos
 // (`/v1/todos`), the overview, support and engineering reports (`/v1/business/reports/<key>`) and the CSAT. A snapshot
@@ -2506,7 +2506,7 @@ const todoOf = (raw: Record<string, unknown>): Todo => {
   };
 };
 
-// The tiles of Finance: GMV of 30 days with its change, and the last twelve months' revenue, EBITDA and net income.
+// The tiles of Grow: GMV of 30 days with its change, and the last twelve months' revenue, EBITDA and net income.
 const financeTiles = (data: Record<string, unknown>): Tile[] => {
   const gmv = rec(data.gmv);
   const m = rec(data.money);
@@ -3213,7 +3213,7 @@ const sources: Sources = {
     return { q: query, pages };
   },
 
-  // The three pages of the business (Finance, Support, Product): the to-dos with their lists, the figures and the lines of
+  // The three pages of the business (Grow, Support, Ship): the to-dos with their lists, the figures and the lines of
   // the reports. Before the Mac's connection is ready it waits for it as a write does; a route that fails leaves its
   // figures as dashes and says why. The demo shows made-up figures.
   loadBusiness: async ([live, _version, zero]): Promise<Business> => {

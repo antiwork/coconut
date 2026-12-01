@@ -943,7 +943,7 @@ component Coconut
       tellTask = ""
     else if home.main.id != "" or gumclawId != ""
       tellAboutOff = false
-      // On Finance, Support and Product the open composer writes to Gumclaw, which holds the business.
+      // On Grow, Support and Ship the open composer writes to Gumclaw, which holds the business.
       if onBusiness and gumclawId != "" and askTo == ""
         askTo = gumclawId
         askToName = "Gumclaw"
