@@ -40,6 +40,8 @@ shape ChatRow
   unread: number
   at: number
   step: number
+  // The person can delete it (archive it on the Mac): a chat or an agent of this Mac, not the Coconut conversation.
+  canDelete: bool
 
 // `live` is true when the chats come from the Mac, and `banner` says why they may be old (a connection that failed).
 // `agents` are the person's agents, the main agent first, and `main` is the main agent. `people` are the people of
@@ -53,6 +55,8 @@ shape Home
   mac: string
   connected: bool
   chats: ChatRow[]
+  // The chats and agents that the person deleted (archived on the Mac), the newest first: You restores them.
+  deleted: ChatRow[]
   live: bool
   banner: string
 
@@ -207,6 +211,8 @@ shape Chat
   live: bool
   missing: number
   muted: bool
+  // An agent's own conversation that the person can delete: its "..." has Delete agent.
+  canDelete: bool
   // In a Team chat, the agents that answer a teammate and the other people (the Mac's `mentions` take their `id`), and
   // each written form of a mention in the field (`@Name`, `@"Two Words"`, with a comma or a colon after it).
   names: Named[]

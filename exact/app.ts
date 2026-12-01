@@ -707,6 +707,7 @@ const rowOf = (s: State, chat: ChatState, zero: number): Row => {
     // A muted chat counts no unread, as in the Swift app (BotChatMute.unread): no badge, and it does not move up.
     active: chat.run !== null, unread: chat.muted === true ? 0 : chat.unread, at: Number.isFinite(at) ? zero + at : zero,
     step: status === 'working' && chat.run ? zero + chat.run.startedAt : 0,
+    canDelete: chat.kind === 'agent' && !chat.coconut,
   };
 };
 
@@ -1154,8 +1155,9 @@ const fromSnapshot = (snap: Snapshot): State => {
     if (sends.length > 0) outgoing.set(bot.id, sends);
     else outgoing.delete(bot.id);
     for (const send of sends) for (const row of send.rows) messages.push({ ...row, at: row.at - server });
-    // A chat that nobody wrote in shows nowhere (AgentChats.isBlank), but an agent's own and a starred chat always show.
-    if (messages.length === 0 && queue.length === 0 && bot.unread_count === 0 && bot.status === 'idle' && !bot.pinned && (!!bot.chat_of || bot.archived)) continue;
+    // A chat that nobody wrote in shows nowhere (AgentChats.isBlank), but an agent's own and a starred chat always show. An
+    // archived one shows only under Deleted chats of You.
+    if (messages.length === 0 && queue.length === 0 && bot.unread_count === 0 && bot.status === 'idle' && !bot.pinned && !!bot.chat_of) continue;
     // A further chat of an agent has a title of its own, which the list names after the agent (Bot.listName).
     const label = bot.chat_of ? said(bot.chat_title) || UNTITLED : agentName(bot);
     chats.set(bot.id, {
@@ -1716,7 +1718,7 @@ const status = (key = ''): Live => ({ version, pairs, error: lastError, quick: k
 const none: Project = { id: '', name: '', letter: '', face: 0 };
 const idle: Turn = { running: false, startedAt: 0, phase: '', writing: false, detail: '', model: '' };
 const emptyChat: Chat = {
-  id: '', kind: 'agent', title: '', project: '', letter: '', face: 0, circle: false, messages: [], turn: idle, toolbar: false, live: false, missing: 0, muted: false,
+  id: '', kind: 'agent', title: '', project: '', letter: '', face: 0, circle: false, messages: [], turn: idle, toolbar: false, live: false, missing: 0, muted: false, canDelete: false,
   names: [], atoms: [],
 };
 const rowDefaults: Message = {
@@ -2850,10 +2852,11 @@ const sources: Sources = {
       connected: live && liveState !== undefined && lastError === '',
       // The conversations that need the person first, then the newest (the owner, 2026-11-30: Chats).
       // The Coconut conversation is always the first row; then those that need the person, then the newest.
-      chats: Array.from(s.chats.values()).filter((c) => c.kind !== 'direct' || c.messages.length > 0).map((c) => rowOf(s, c, at))
+      chats: Array.from(s.chats.values()).filter((c) => !c.archived && (c.kind !== 'direct' || c.messages.length > 0)).map((c) => rowOf(s, c, at))
         .sort((a, b) => Number(b.id === s.mainId) - Number(a.id === s.mainId)
           || Number(b.status === 'alert' || b.status === 'needs_you') - Number(a.status === 'alert' || a.status === 'needs_you')
           || b.at - a.at || (a.id < b.id ? -1 : 1)),
+      deleted: Array.from(s.chats.values()).filter((c) => c.archived).map((c) => rowOf(s, c, at)).sort((a, b) => b.at - a.at),
       live,
       banner,
     };
@@ -3164,6 +3167,7 @@ const sources: Sources = {
     return {
       id: chat.id, kind: chat.kind, title: chat.label, project: chat.projectName, letter: chat.letter, face: chat.face, circle: chat.circle,
       messages: lines, turn, toolbar: agent, live, missing, muted: chat.muted === true,
+      canDelete: chat.kind === 'agent' && chat.id === chat.project && !chat.coconut,
       names: chat.names ?? [], atoms: atomsOf(chat.names ?? []),
     };
   },
@@ -3217,6 +3221,30 @@ const sources: Sources = {
 
   // Opening a chat reads it: its unread count goes, and the notices of a team are seen. The New line keeps the read mark
   // that the chat opened with.
+  // Delete of a chat or an agent, and its Undo or Restore: the archive of the Mac (PATCH /v1/bots/<id>), which keeps
+  // everything and stops its routines. The Mac keeps a project ("Your Mac keeps Personal.") and the Coconut agent.
+  archiveChat: async ([id, on]): Promise<{ ok: boolean; error: string }> => {
+    const s = ensure();
+    const chat = s.chats.get(id);
+    if (!chat || chat.kind !== 'agent' || chat.coconut) return { ok: false, error: '' };
+    if (useLive) {
+      try {
+        await write('PATCH', `/v1/bots/${id}`, { archived: on });
+      } catch (error) {
+        const status = (error as { status?: number }).status ?? 0;
+        return { ok: false, error: status >= 400 && status < 500 ? `Your Mac keeps ${chat.label}.` : failed(error) };
+      }
+    }
+    chat.archived = on;
+    // An agent that goes leaves the pencil's menu until the next state of the Mac; one that comes back returns to it.
+    if (chat.id === chat.project) {
+      s.projects = s.projects.filter((p) => p.id !== id);
+      if (!on) s.projects.push({ id, name: chat.label, letter: chat.letter, face: chat.face });
+    }
+    version += 1;
+    return { ok: true, error: '' };
+  },
+
   markRead: async ([id, opened]) => {
     const s = ensure();
     const chat = s.chats.get(id);
