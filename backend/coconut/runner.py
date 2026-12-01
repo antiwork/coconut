@@ -386,8 +386,14 @@ class Runner:
         spent = turn.setdefault('_usage', {})
         # What the harness reports in grey. The error that ends a turn comes after the end of the turn.
         notes = collections.deque(maxlen=4)
+        # A hand check of an adapter: with COCONUT_RECORD_TURNS (a folder) in the environment of the service, the raw
+        # output of each turn goes to a file there, which backend/replay_turn.py replays through `events`.
+        record = os.environ.get('COCONUT_RECORD_TURNS')
+        recording = open(Path(record) / f'{self.name}-{turn_id}.jsonl', 'a') if record else None
         try:
             for line in process.stdout:
+                if recording:
+                    recording.write(line)
                 for event in self.events(line, said):
                     kind = event[0]
                     if kind == 'note':
@@ -422,6 +428,8 @@ class Runner:
                             timer.daemon = True
                             timer.start()
         finally:
+            if recording:
+                recording.close()
             self._close(process)
             try:
                 process.wait(timeout=STOP_SECONDS)
