@@ -17,7 +17,7 @@ export const registerPush = async (write: Write, subscription: PushSubscription,
   // A Mac without the relay refuses a route (push.py registration), so the route goes only to a Mac that has it.
   const route = relay && config.configured ? { relay } : {};
   // The preferences of the Swift app's first launch: each card notifies, a finished turn and a reply do not. A phone that
-  // sends none is an app from before them for the Mac (push.py allows), and gets "An agent finished its task." each turn.
+  // sends none is an app from before them for the Mac (push.py allows), and gets a notification for each finished turn.
   return (await write('PUT', '/v1/device/push', { token: token.toLowerCase(), environment, enabled: true,
     preferences: { level: 'every', messages: false }, ...route })) as
     { registered: boolean; configured: boolean };
