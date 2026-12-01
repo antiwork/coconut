@@ -492,9 +492,11 @@ class GatewayChat:
         reaction = reaction_only_turn(request)
         # A routine on Coconut's clock works in the folder of its file (calendar_routines.turn_text).
         folder = task.get('_routine_folder')
+        from .native_conversation import handoff_record
         self._run_in_gateway(task, bot, text, emit, silent=reaction or unattended, commentary=not reaction,
                              own=own, command=gateway_command(request),
-                             folder=folder if folder and os.path.isdir(folder) else None)
+                             folder=folder if folder and os.path.isdir(folder) else None,
+                             handoff=lambda: handoff_record(history, task))
         self._requeue_if_preempted(task['id'], emit)
         return True
 
@@ -832,12 +834,15 @@ class GatewayChat:
                         commentary: bool = True, context_id: str | None = None, wanted=None, session: str | None = None,
                         chat: str | None = None, mode: str | None = None, own: str | None = None,
                         folder: str | None = None, command: str | None = None, images: list | None = None,
-                        check_runtime: str | None = None, hermes: bool = False, mail: dict | None = None) -> bool:
+                        check_runtime: str | None = None, hermes: bool = False, mail: dict | None = None,
+                        handoff=None) -> bool:
         """Give a turn to the adapter of the bot's profile. Wait for one, at most GATEWAY_WAIT_SECONDS.
 
         The turn joins the bot's conversation, or the Hermes session `session`, for example of a cron run
         (hooks.join_conversation finds a session by its ID when no conversation has that root). `mail` is the input of
-        a mail turn on another harness (harness_mail)."""
+        a mail turn on another harness (harness_mail). `handoff` makes the record of the conversation so far
+        (native_conversation.handoff_record), which a harness without the Coconut plugin reads in the first session of
+        the chat (Runner._process)."""
         from .native_conversation import session_root
         from .runtimes import capable, home_runtime
         home = profile = self.profiles.home(bot)
@@ -871,6 +876,8 @@ class GatewayChat:
         if own is not None:
             records += self._instructions_record(bot, own, runtime)
             records += self._notices_record()
+            if handoff is not None and not plugin:
+                records += [record for record in [handoff()] if record]
         elif not plugin:
             # A check of a card and a follow-up on one have no own text. A session on another harness gets the note
             # when it is due (Runner._note_due, runner.py): mote keeps the SOUL.md of its start, and Claude Code and

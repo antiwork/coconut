@@ -315,7 +315,7 @@ class Runner:
         sent = set(entry.get('records') or [])
         records = [record for record in turn.get('records') or [] if isinstance(record, dict)
                    and isinstance(record.get('id'), str) and isinstance(record.get('text'), str)
-                   and record.get('kind') != 'instructions' and record['id'] not in sent]
+                   and record.get('kind') not in ('instructions', 'handoff') and record['id'] not in sent]
         # A harness may have no hook that holds the tools of a turn with a mode, as the Hermes plugin does
         # (hooks.guard_tool). The service refuses the Coconut tools that such a turn may not call, and the note says
         # what the turn may do.
@@ -335,6 +335,12 @@ class Runner:
             # without a second copy.
             from .native_conversation import records_text
             text += records_text([record for record in records if not record.get('in_text')])
+        handoff = next((record for record in turn.get('records') or [] if isinstance(record, dict)
+                        and record.get('kind') == 'handoff' and isinstance(record.get('text'), str)), None)
+        if handoff and not session and not any(name == chat or name.startswith(chat + ' ') for name in sessions):
+            # The first session of this chat on this harness: the conversation so far, in a budget
+            # (native_conversation.handoff_record). A chat with an earlier session here resumes that one.
+            text = handoff['text'] + '\n\n' + text
         # The first line is ready before the process starts, so a bad turn starts no process.
         first = self.prompt(text, turn)
         pause = self.folder / 'turns' / f'{turn_id}.paused'
