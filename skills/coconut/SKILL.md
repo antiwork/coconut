@@ -150,7 +150,7 @@ Hermes still runs these, whatever the harness: the work on the board (native out
 On Hermes only:
 
 - `coconut_settings` `default_model` sets the model of Hermes. `hermes config set model.default <id>` does the same.
-- Access (`coconut_settings` `default_access`) controls the approval prompts of Hermes. Only the Coconut chat changes it. A native approval prompt is not a card, and a rule such as "continue if I don't respond" cannot answer it.
+- Access (`coconut_settings` `default_access`) controls the approval prompts of Hermes. Only the Coconut chat changes it. When you show or change it, say where it applies (`access_applies`): on mote, Claude Code or Codex the chats run every command without asking. A native approval prompt is not a card, and a rule such as "continue if I don't respond" cannot answer it.
 - Do each change as its own small tool call. A long terminal command raises an approval prompt, and a prompt with no answer blocks the step.
 - Set the config of a profile with `hermes -p <name> config set <key> <value>`. Without `-p`, the write goes to the profile of the current `HERMES_HOME`, else to `~/.hermes/config.yaml`. `hermes -p <name> config path` prints the file. Read the value back. If a write lands in the wrong file, remove it at once and tell the person. The `patch` and `write_file` tools refuse `config.yaml`.
 - Do not turn off approval prompts with `hermes config set` after `coconut_settings` refused.

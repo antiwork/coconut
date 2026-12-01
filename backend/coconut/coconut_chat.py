@@ -149,8 +149,9 @@ def read(service) -> dict:
     from . import runtimes
     return {'mode': 'local', 'modes': {'local': 'available', 'cloud': 'coming soon'},
             'default_model': {key: default.get(key) for key in ('model', 'provider', 'reasoning_effort')},
-            'fallback_models': _fallback(service), 'models': models, 'default_access': approvals.get('defaults'),
-            'access_modes': {mode: ACCESS_TEXT[mode] for mode in ACCESS}, 'agents': agents,
+            'fallback_models': _fallback(service), 'models': models, 'default_access': approvals.get('default'),
+            'access_modes': {mode: ACCESS_TEXT[mode] for mode in ACCESS}, 'access_applies': _access_applies(service),
+            'agents': agents,
             'harness': runtimes.current(service), 'harnesses': runtimes.choices(service),
             'harness_way_back': runtimes.WAY_BACK,
             'parallel_work': {**_limits(service), 'total': 'No limit: every agent works at once.'},
@@ -165,6 +166,17 @@ def read(service) -> dict:
                                  'you cannot change it.'),
             'not_here': ('Pairing a device, turning on notifications on a phone and its work hours, and signing in to '
                          'GitHub or Google need the device itself: the header of this chat has them.')}
+
+
+def _access_applies(service) -> str:
+    """Where the access mode applies: everywhere on a harness that holds a flagged command for approval
+    (runtimes.HERMES, `approvals`), else only on the work that stays on Hermes."""
+    from . import runtimes
+    name = runtimes.current(service)
+    if runtimes.capable(name, 'approvals'):
+        return 'Every turn of every agent.'
+    return (f'Only the work that stays on Hermes. {runtimes.harness(name).LABEL} runs the chats, and it runs every '
+            'command without asking, whatever the access mode says.')
 
 
 def _fallback(service):
@@ -216,7 +228,8 @@ def change(service, arguments: dict) -> dict:
             raise ServiceError(400, 'Choose off, smart or manual.')
         before = read(service)['default_access']
         service.mutate('PUT', '/v1/settings/approvals', {'mode': arguments['value']}, key, device)
-        return {'setting': setting, 'before': before, 'after': arguments['value'], 'changed': True}
+        return {'setting': setting, 'before': before, 'after': arguments['value'], 'changed': True,
+                'applies': _access_applies(service)}
     if setting == 'notifications':
         value = arguments.get('value')
         if not isinstance(value, dict):
