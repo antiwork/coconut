@@ -99,12 +99,15 @@ class TeamDirects:
         older = rows[limit - 1]['first'] if len(rows) > limit else None
         return {'room': room_id, **self._team_direct_key(room_id, member, bot), 'messages': messages, 'before': older}
 
-    def team_direct_send(self, room_id: str, chat: str, data: dict, repeat: str = '') -> dict:
+    def team_direct_send(self, room_id: str, chat: str, data: dict, repeat: str = '', answer: str | None = None,
+                         check=None) -> dict:
         """Write a direct message of this Mac's person in a chat, and return it as the chat shows it.
 
         With an `Idempotency-Key`, the entry ID comes from the room, the device and the key, as for a message of the
         Team chat (TeamMessages.team_send). So a repeat after a write without an answer finds that write and sends no
         second message. In a chat with a bot, `about_document_id` names the page that the message is about.
+        `answer` is the option of a question of the agent that the message answers, from its card (team_asks.py), and
+        goes into the box. `check` runs under the room lock before a new write, and can refuse it.
         """
         from .service_base import ServiceError
         from .team import team_errors
@@ -126,12 +129,14 @@ class TeamDirects:
                     member = self.team_store.bot_member(room_id, bot)
                 if self.team_store.entry(room_id, entry) is not None:
                     return self._team_direct_answer(room_id, member, bot, entry)
+                if check is not None:
+                    check()
                 agreement = self._team_direct_reachable(room, member, bot)
                 if reply_to is not None and not self.team_store.directs_of(room_id, member, [reply_to], bot):
                     raise ServiceError(409, 'The message that you answer is no longer in the chat.')
                 page = self._team_direct_page(room, bot, data) if bot is not None else None
             self._team_write_direct(room, entry, member, agreement, {'kind': 'direct'}, text, reply_to, bot, page,
-                                    preview=preview)
+                                    preview=preview, extra={'answer': answer} if answer is not None else None)
         return self._team_direct_answer(room_id, member, bot, entry)
 
     def team_direct_edit(self, room_id: str, chat: str, entry: str, data: dict) -> dict:
@@ -292,12 +297,14 @@ class TeamDirects:
 
     def _team_write_direct(self, room: dict, entry: str, member: str, agreement: str, fields: dict, text: str,
                            reply_to: str | None, bot: str | None = None, page: str | None = None,
-                           tries: int = 2, preview: dict | None = None) -> None:
+                           tries: int = 2, preview: dict | None = None, extra: dict | None = None) -> None:
         """Seal the box of a direct message to `member` and write its entry. `fields` are the other fields of the
         payload. A message to a bot names its `bot` entry, and the page that it is about. `preview` is the checked link
-        preview of a message of the person. The caller holds the lock of the room, and no lock of the service."""
+        preview of a message of the person. `extra` has the fields of a question (`ask`) or of its answer (`answer`)
+        for the box (team_asks.py). The caller holds the lock of the room, and no lock of the service."""
         plaintext = {'to': member, 'text': text}
-        for name, value in (('bot', bot), ('reply_to', reply_to), ('page', page), ('preview', preview)):
+        for name, value in (('bot', bot), ('reply_to', reply_to), ('page', page), ('preview', preview),
+                            *(extra or {}).items()):
             if value is not None:
                 plaintext[name] = value
         secrets = team_keys.read(self.root, room['room'])
@@ -306,7 +313,7 @@ class TeamDirects:
                                                                  separators=(',', ':')).encode())
         self._team_write(room, entry, False, dict(fields, box=box), tries=tries,
                          direct={'member': member, 'text': text, 'reply_to': reply_to, 'bot': bot, 'page': page,
-                                 'preview': preview})
+                                 'preview': preview, 'ask': (extra or {}).get('ask')})
 
     def _team_own_direct(self, room_id: str, member: str | None, bot: str | None, entry: str,
                          deleted: bool = False) -> tuple[dict, dict, dict | None]:

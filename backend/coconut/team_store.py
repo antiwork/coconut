@@ -824,7 +824,8 @@ def direct_fields(plaintext, to: str, page: bool = False) -> dict | None:
     `bot` is the entry ID of the `bot` entry of a chat with a bot, or absent for a chat of two people. With `page`, the
     reader also takes the field `page`: the entry ID of the page that a message of the person is about. A reader
     ignores `page` in a box without `bot` and in a message of the Mac of the bot, so a person's Mac reads it only in
-    an own message. `preview` is the link preview of preview_fields, or None.
+    an own message. `preview` is the link preview of preview_fields, or None. `ask` is the question of an agent for
+    the person of the chat (team_asks.py), only in a box with `bot`, or None.
     """
     fields = box_fields(plaintext, to)
     if fields is None:
@@ -836,7 +837,8 @@ def direct_fields(plaintext, to: str, page: bool = False) -> dict | None:
     about = fields.get('page') if page and bot is not None else None
     if any(value is not None and not entry_id(value) for value in (reply_to, bot, about)):
         return None
-    return dict(text=text, reply_to=reply_to, bot=bot, page=about, preview=preview_fields(fields.get('preview'), text))
+    return dict(text=text, reply_to=reply_to, bot=bot, page=about, preview=preview_fields(fields.get('preview'), text),
+                ask=ask_fields(fields.get('ask')) if bot is not None else None)
 
 
 def direct_typing_fields(plaintext, to: str) -> dict | None:
@@ -1095,7 +1097,8 @@ class TeamStore:
             self.db.execute('ALTER TABLE team_bots ADD COLUMN direct INTEGER NOT NULL DEFAULT 0')
         # Each direct message of an older version is a message of a chat of two people.
         columns = {row[1] for row in self.db.execute('PRAGMA table_info(team_directs)')}
-        for column in ('bot', 'page'):
+        # `ask` is the question of an agent as JSON (team_asks.py). No older version wrote one in a box.
+        for column in ('bot', 'page', 'ask'):
             if column not in columns:
                 self.db.execute(f'ALTER TABLE team_directs ADD COLUMN {column} TEXT')
         # One index on the room, the member, the bot and `first` gives a page, the unread count and the newest message
@@ -1642,7 +1645,8 @@ class TeamStore:
         if existing is None and fields['kind'] == 'message' and fields['rev'] == 1 and shown and not (
                 other and not self.answers and self._note_ask(room, entry, shown)):
             self._note_fresh(room, entry, shown)
-        if existing is None and fields['kind'] == 'direct' and fields['rev'] == 1 and other and opened.get('direct'):
+        if existing is None and fields['kind'] == 'direct' and fields['rev'] == 1 and other and opened.get('direct') \
+                and not (not self.answers and self._note_ask(room, entry, opened['direct'], direct=True)):
             self._note_direct_fresh(room, entry)
         if existing is None and fields['kind'] == 'notice' and other and shown:
             self._note_notice_fresh(room, entry)
@@ -2327,14 +2331,15 @@ class TeamStore:
         if direct is None or at is None:
             self.db.execute('DELETE FROM team_directs WHERE room=? AND entry=?', (room, entry['id']))
             return changed
-        bot, page = direct.get('bot'), direct.get('page')
+        bot, page, ask = direct.get('bot'), direct.get('page'), direct.get('ask')
         self.db.execute('''INSERT INTO team_directs (room, entry, first, writer, member, text, reply_to, created_at,
-            updated_at, edited, bot, page, preview) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            updated_at, edited, bot, page, preview, ask) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT (room, entry) DO UPDATE SET first=excluded.first, writer=excluded.writer, member=excluded.member, text=excluded.text,
             reply_to=excluded.reply_to, updated_at=excluded.updated_at, edited=excluded.edited, bot=excluded.bot,
-            page=excluded.page, preview=excluded.preview''',
+            page=excluded.page, preview=excluded.preview, ask=excluded.ask''',
                         (room, entry['id'], entry['first'], entry['member'], direct['member'], direct['text'],
-                         direct['reply_to'], at, at, int(rev > 1), bot, page, stored_preview(direct.get('preview'))))
+                         direct['reply_to'], at, at, int(rev > 1), bot, page, stored_preview(direct.get('preview')),
+                         json.dumps(ask) if ask else None))
         return changed | {(direct['member'], bot)}
 
     def _direct_changed(self, room: str, chats) -> None:
@@ -2608,11 +2613,14 @@ class TeamStore:
                                    (room_id, bot, entry['id'])).rowcount:
                     self.mailed.add(room_id)
 
-    def _note_ask(self, room: dict, entry: dict, message: dict) -> bool:
-        """Keep a question of a team agent for a card when `mentions` names this Mac's person, the question is under
-        ASK_SECONDS old and its member is in the list. True when it does (team_asks.py)."""
+    def _note_ask(self, room: dict, entry: dict, message: dict, direct: bool = False) -> bool:
+        """Keep a question of a team agent for a card when it is for this Mac's person, is under ASK_SECONDS old and
+        its member is in the list. True when it does (team_asks.py). A message of the team chat is for the person when
+        `mentions` names it (the form of builds before 2026-12-01), and a `direct` message of an agent always is: its
+        box opened for this Mac."""
         own = self.member(room['room'], room['member'])
-        if (message['ask'] is None or own is None or own['entry'] not in message['mentions']
+        if (message.get('ask') is None or own is None
+                or not direct and own['entry'] not in message['mentions'] or direct and message['bot'] is None
                 or self.clock() * 1000 - entry['at'] >= ASK_SECONDS * 1000
                 or self.member(room['room'], entry['member']) is None):
             return False
@@ -3084,6 +3092,10 @@ class TeamStore:
             self._show_reaction(room, entry, direct['reaction'])
         else:
             self._direct_changed(room, self._show_direct(room, entry, entry['rev'], direct))
+            # A question of an agent still makes its card (team_asks.py).
+            row = self.room(room)
+            if direct and not self.answers and entry['rev'] == 1 and row and entry['member'] != row['member']:
+                self._note_ask(row, entry, direct, direct=True)
 
     def direct(self, room: str, entry: str) -> dict | None:
         """One direct message that this Mac shows, or None."""

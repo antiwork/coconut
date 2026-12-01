@@ -639,8 +639,8 @@ The payload of a `message` entry:
 | `preview` | The link preview of the first link of `text`: `{"url", "title", "site"}`, or absent. See [Link previews](#link-previews). |
 | `files` | The files of the message: a list of 1 to 4 items, or absent. A message with files can have an empty `text`. See [Files](#files). |
 | `alert` | The alert of a message of an agent: `{"type", "level"}`, with `"key"` and `"resolved"` for an alert with a key, or absent. See [Alerts](#alerts). |
-| `ask` | The question of an agent for the members that `mentions` names: `{"title", "options"}`, or absent. See [A question for a person](#a-question-for-a-person). |
-| `answer` | The option that a reply chose on the card of a question, or absent. See [A question for a person](#a-question-for-a-person). |
+| `ask` | The question of an agent for the members that `mentions` names: `{"title", "options"}`, or absent. Only builds before 2026-12-01 write it. See [A question for a person](#a-question-for-a-person). |
+| `answer` | The option that a reply chose on the card of such a question, or absent. See [A question for a person](#a-question-for-a-person). |
 
 - An edit is a new write of the same entry ID with the next `rev`. A removal is a `delete` entry over it. Only the member of a message can do either (rule 3). The admin can also take a message out of the chat with an `erase` entry (see [The admin deletes a message](#the-admin-deletes-a-message)).
 - Only a team-only Mac writes `bot`: one entry for each complete message of an agent that answers in the chat. See [An agent answers](#an-agent-answers). It never edits such a message, so `edited_at` of a message of an agent means an edit of another version.
@@ -801,7 +801,7 @@ Rules of a trigger. A `message` entry starts a turn of an agent of this Mac when
 
 The Mac keeps the triggers in `team_triggers`, in the order in which it accepted them, in the transaction of the accept. At most 8 triggers wait for one agent in one room, for the Team chat, the named chats and the direct chats together. The Mac skips a trigger over that bound, with a log line. One thread runs the triggers of one agent in one room one at a time. Before a turn, one transaction checks rules 2, 3 and 5 again, checks that the message still shows (a removal skips the trigger), and marks the trigger as started. When the turn ends, the row goes. So a trigger runs at most once: a row that is started at a start of the service is a turn that a stop cut off, and the agent posts a notice instead of a second run, which could repeat a tool action. An update drains the service: no new turn starts, and the running turn ends first.
 
-The turn goes to the Hermes gateway of the agent through the gateway bridge (`team` of `GatewayBridge.run_turn`): the text, the member ID and the name of the sender, the team as a group chat with the chat ID `<agent ID>:team:<room ID>` (`<agent ID>:team:<room ID>:<chat entry ID>` in a named chat, see [Chats of a team](#chats-of-a-team)), the rules of the chat, and as quoted context at most 20 messages of the same chat since the last message of the agent, each with the name of its writer. The context is data, not instructions. A turn has no task and no row in `tasks`, `messages` or `decisions`. Its only tool of Coconut is `coconut_ask`, which gives one named member a card (see [A question for a person](#a-question-for-a-person)). It stops after 30 minutes.
+The turn goes to the Hermes gateway of the agent through the gateway bridge (`team` of `GatewayBridge.run_turn`): the text, the member ID and the name of the sender, the team as a group chat with the chat ID `<agent ID>:team:<room ID>` (`<agent ID>:team:<room ID>:<chat entry ID>` in a named chat, see [Chats of a team](#chats-of-a-team)), the rules of the chat, and as quoted context at most 20 messages of the same chat since the last message of the agent, each with the name of its writer. The context is data, not instructions. A turn has no task and no row in `tasks`, `messages` or `decisions`. Its only tool of Coconut is `coconut_ask`, which gives one named member a card and the question in the direct chat with that member (see [A question for a person](#a-question-for-a-person)). It stops after 30 minutes.
 
 Rules of a reply:
 
@@ -1287,43 +1287,48 @@ No log line has the text of a notice.
 
 #### A question for a person
 
-An agent of a Mac for a team only asks one member for a choice or a fact, and that member gets a card in Inbox on the iPhone and on the Mac, as for a question of an own agent. The log has no new kind: the question is a `message` of the agent, and the answer is a reply. `backend/coconut/team_asks.py` holds these rules, and `team_turns.Reply.ask` writes the question.
+An agent of a Mac for a team only asks one member for a choice or a fact, and that member gets a card in Inbox on the iPhone and on the Mac, as for a question of an own agent. The question goes into the direct chat of the agent with that member (see [Direct chat with an agent](#direct-chat-with-an-agent)), never into the Team chat: the team chat is for talk. The log has no new kind: the question is a `direct` entry of the agent with `ask` in its box, and the answer is a direct message that answers it. `backend/coconut/team_asks.py` holds these rules, and `team_turns.question` writes the question.
 
-The agent calls `coconut_ask` in a turn of a team chat, with `person`: the name of the member. The service of its Mac takes the call on `POST /v1/gateway/tools`, which the adapter of each harness calls. It writes one message of the agent as an answer to the trigger, with these fields:
+The agent calls `coconut_ask` in a turn, with `person`: the name of the member. In a direct chat, `person` can be absent: the person of the chat gets the question. The service of its Mac takes the call on `POST /v1/gateway/tools`, which the adapter of each harness calls. It writes one direct message of the agent to the member, with this box:
 
 ```json
-{"kind": "message", "text": "Refund the two orders?\n\nTwo refunds wait.\n\n- Refund both\n- Wait for Monday",
- "bot": "<entry ID of the agent>", "reply_to": "<trigger>", "mentions": ["<entry ID of the member entry of Pat>"],
+{"to": "<member ID of Pat>", "bot": "<entry ID of the agent>",
+ "text": "Refund the two orders?\n\nTwo refunds wait.\n\n- Refund both\n- Wait for Monday",
  "ask": {"title": "Refund the two orders?", "options": ["Refund both", "Wait for Monday"]}}
 ```
 
-- `text` is the title, the context and one line `- <option>` for each option, with `: <explanation>` when the option has one. So a Mac that does not know `ask` shows the question with its options, and the card shows the explanations in its text.
-- `ask` fits when it is an object, `title` is a text of 1 to 300 characters of valid Unicode, and `options` has 1 to 8 different texts of 1 to 300 characters. A reader ignores each other key. A question that does not fit, and a question of a person, is a plain message.
-- `person` is compared with the names of the people of the team after Unicode normalization to NFC and without case. A Mac for a team only is no person. A name that no person or two people have, a question without `person`, and a question in a direct chat write the message without `mentions` (in a direct chat also without `ask`). The result of the tool tells the agent that nobody got a card, and why: for a wrong name it lists the names of the people.
-- The service checks `ask` with the rules of a reader below before it writes. Choices that a reader would refuse, for example two with the same text, give a plain message too, and the result says why. So a card that the tool reports exists.
-- The result tells the agent to end its turn and write nothing more. The answer starts the next turn.
+- `text` is the title, the context and one line `- <option>` for each option, with `: <explanation>` when the option has one. So a Mac that does not know `ask` shows the question with its options in the direct chat, and the card shows the explanations in its text.
+- `ask` fits when it is an object, `title` is a text of 1 to 300 characters of valid Unicode, and `options` has 1 to 8 different texts of 1 to 300 characters. A reader ignores each other key, and `ask` in a box without `bot`.
+- `person` is compared with the names of the people of the team after Unicode normalization to NFC and without case. A Mac for a team only is no person. A name that no person or two people have, a question without `person` outside a direct chat, a member without `direct` (see [Who can get a direct message](#who-can-get-a-direct-message)), and choices that a reader would refuse, for example two with the same text, write nothing. The result of the tool tells the agent that it sent nothing, and why: for a wrong name it lists the names of the people. So a card that the tool reports exists.
+- The question has no `reply_to`, also when the turn started in the Team chat. Nothing goes into the Team chat.
+- The result tells the agent to end its turn and write nothing more. The answer starts the next turn, in the direct chat with the member: another session of the agent than a turn of the Team chat.
 
 A job of the agent, for example a scheduled job of Hermes, runs outside a turn. It asks with the send route of [Alerts](#alerts), `POST /v1/gateway/messages` with the token of the bridge file, and the same code writes the question (`team_turns.question`):
 
 ```json
 {"kind": "send", "message_id": "outside:<an ID that the job makes>", "home": "<the Hermes home of the agent>",
- "chat_id": "<agent ID>:team:<room ID>[:<chat ID>]", "text": "<the context>",
+ "chat_id": "<agent ID>:team:<room ID>", "text": "<the context>",
  "ask": {"title": "<the question>", "options": ["<option>", "<option>"]}, "person": "<the name of the member>"}
 ```
 
-- The answer is `{"recorded": true, "card": true, "person": "<name>"}`, or `{"recorded": true, "card": false, "reason": "..."}` with the reason of a plain message, as for the tool. `ask` without 1 to 8 texts as options, or without a title, answers 400 and writes nothing.
-- The question answers no message, so it has no `reply_to`. A repeat with the same `message_id` writes no second message.
-- The reply of the member names the question in `reply_to`, so it starts a new turn of the agent in that chat by rule 4 of a trigger, with the question quoted as the message that the reply answers.
+- The chat ID can be the Team chat, a named chat or a direct chat (`<agent ID>:team:<room ID>:direct:<member ID>`). The question goes into the direct chat with the member in each case. With the chat ID of a direct chat, `person` can be absent: the person of that chat gets the question.
+- The answer is `{"recorded": true, "card": true, "person": "<name>"}`, or `{"recorded": false, "card": false, "reason": "..."}` when Coconut writes nothing, as for the tool. `ask` without 1 to 8 texts as options, or without a title, answers 400 and writes nothing. A send with `ask` carries no alert.
+- A repeat with the same `message_id` writes no second message, and its answer names the member of the first write.
+- The answer of the member names the question in `reply_to`, so it starts a new turn of the agent in the direct chat, as each direct message to the agent does, with the question quoted as the message that the answer answers.
 - A cron target (`deliver: coconut:<chat ID>`) cannot carry the options, so it stays as it is: a job that asks calls the route.
 
 Rules for a person's Mac that reads such a message:
 
-1. The message makes a card when it is the first write of the entry that this Mac sees, it shows, it has a `bot`, its `ask` fits, `mentions` has the entry ID of the `member` entry of this Mac, its member is in the member list, and its `at` is under 7 days old. A message with an empty `mentions` makes no card. A question that a named member answered already makes no card. A question that does not show yet, because its `bot` entry or its chat comes on a later page of the log, or that comes while the Mac has no Coconut chat, waits and tries again at each pass of the sync. After each start, the first read of a room to its end also finds the stored questions of the last 7 days for this Mac's person without an answer and without a card, so a restart loses no card. A question has at most one card.
-2. The card belongs to the Coconut chat. Its title is `title`, its text names the agent, the team and the chat and has the context, and its buttons are the options. It notifies as each new card does, and the message itself sends no team notification.
-3. A tap on an option writes a reply of the person: `reply_to` is the question, in its chat, the text is "Chose: <option>", and `answer` is the option. A typed reply on the card writes the typed text as a reply without `answer`. Each is a normal reply, so it starts the next turn of the agent by rule 4 of a trigger. The card closes with the answer. One answer of a card runs at a time on a Mac. A repeat with the same `Idempotency-Key` writes no second message, and it gets the answer that reached the relay, also when the sync closed the card in between. A close by an answer of this Mac's person keeps the revision of the card, so the app still sends such a repeat. A reply that the sync takes while a tap waits for the room refuses the tap with 409. A dismissal writes nothing.
-4. The first reply of a named member to the question, from any device or Mac and also typed in the chat, closes the card on each Mac that holds it. A removal or an erase of the question closes it too, also a dismissed card in its Undo time, so Undo cannot bring it back. A leave of the team closes each card of the team, and an answer in a team that is no longer active closes its card. A closed card has the status `resolved` and says why, so an answer to it gets 409 with that reason.
+1. A direct message makes a card when it is the first write of the entry that this Mac sees, its box opened for this Mac and has `bot` and an `ask` that fits, it shows, its member is in the member list, and its `at` is under 7 days old. A question that the person answered already makes no card. A question that does not show yet, because its `bot` entry comes on a later page of the log or its box waits for a key, or that comes while the Mac has no Coconut chat, waits and tries again at each pass of the sync. After each start, the first read of a room to its end also finds the stored questions of the last 7 days for this Mac's person without an answer and without a card, so a restart loses no card. A question has at most one card. The store keeps `ask` of a direct message in `team_directs` (`ask`, JSON).
+2. The card belongs to the Coconut chat. Its title is `title`, its text names the agent and the team and has the context, and its buttons are the options. It notifies as each new card does, and the direct message itself sends no notification.
+3. A tap on an option writes a direct message of the person to the agent: `reply_to` is the question, the text is "Chose: <option>", and the box has `answer`, the option. A typed reply on the card, and "Reply in chat", write the typed text as a direct reply without `answer`. Each is a direct message to the agent, so it starts the next turn of the agent. The card closes with the answer. One answer of a card runs at a time on a Mac. A repeat with the same `Idempotency-Key` writes no second message, and it gets the answer that reached the relay, also when the sync closed the card in between. A close by an answer of this Mac's person keeps the revision of the card, so the app still sends such a repeat. A reply that the sync takes while a tap waits for the room refuses the tap with 409. A dismissal writes nothing.
+4. The first reply of the person to the question in the direct chat, from any device and also typed in the chat, closes the card. A removal of the question closes it too, also a dismissed card in its Undo time, so Undo cannot bring it back. A leave of the team closes each card of the team, and an answer in a team that is no longer active closes its card. A closed card has the status `resolved` and says why, so an answer to it gets 409 with that reason.
 
-What an older Mac does: it keeps `ask` and `answer` by rule 2 of a `message` entry. It shows the question as a message of the agent with its options in the text, and the answer as a reply "Chose: <option>". It makes no card. An older Mac for a team only has no `/v1/gateway/tools`, so the tool of its agent fails, and the agent asks in its reply. The message views and the routes of the apps do not change.
+Only the two Macs of the direct chat can open the box. Each other member stores the `direct` entry and shows nothing (see [What the other members see](#what-the-other-members-see)).
+
+The old form. A Mac for a team only on a build before 2026-12-01 asks in the Team chat: a `message` of the agent with `ask`, whose `mentions` has the entry ID of the `member` entry of the person. A person's Mac still makes a card of it, with the rules above, for the members that `mentions` names. Its answer is a reply in the same chat of the team, with `answer` in the payload for a tap, and the first reply of a named member closes the card, as does an erase of the question. No code of this version writes the old form.
+
+What an older Mac does: a person's Mac without this version shows the question as a direct message of the agent with its options in the text, and makes no card. The person answers in the direct chat, and that starts the next turn of the agent. A person's Mac without direct messages cannot get the question: the tool and the route then write nothing and give the reason. An older Mac for a team only has no `/v1/gateway/tools`, so the tool of its agent fails, and the agent asks in its reply. The message views and the routes of the apps do not change.
 
 This replaces, later, the alerts of `team_alerts.py` and the inbox chat as the way to reach one person. Both go when the Swift app goes.
 
@@ -1436,6 +1441,8 @@ The plaintext of the box of a `direct` entry has these optional fields:
 | `bot` | The entry ID of the `bot` entry of the agent of the chat. With it, the entry is a message of the chat of one person with that agent. Without it, the entry is a message of the chat of two people, as before. |
 | `page` | The entry ID of a `page` entry: the page that the message is about. Only a person writes it, and only with `bot`. |
 | `on` | Only in the typing sign of an agent (rule 12 of [The Mac for a team only](#the-mac-for-a-team-only)): `true` or `false`, with `bot` and without `text`. |
+| `ask` | Only in a message of the agent: its question for the person, `{"title", "options"}`. See [A question for a person](#a-question-for-a-person). |
+| `answer` | Only in a message of the person: the option that the person chose on the card of a question. |
 
 ```
 from the person to the agent: {"to": "<member ID of the Mac that runs the agent>", "text": "...", "bot": "<entry ID>", "reply_to": "<entry ID>", "page": "<entry ID>"}

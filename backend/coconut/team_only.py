@@ -439,8 +439,10 @@ class TeamOnlyService(TeamTurns, Documents, Team):
         message.
 
         A send can be a question for one member (docs/team-log.md, "A question for a person"): `ask` with a title and
-        its options as texts, and `person`, the name of the member. `text` is then the context. It goes through the code
-        of coconut_ask in a turn (team_turns.question), and the answer has `card` and, without a card, `reason`."""
+        its options as texts, and `person`, the name of the member. In a direct chat, `person` can be absent: the
+        person of the chat gets the question. `text` is then the context. It goes through the code of coconut_ask in a
+        turn (team_turns.question), as a direct message to the member, never into a team chat. The answer has `card`
+        and `person`, or `recorded: false`, `card: false` and `reason` when Coconut sends no question."""
         target, named_alert = split_target(data.get('chat_id'))
         home, chat, message_id = data.get('home'), parse_chat(target), data.get('message_id')
         if not isinstance(home, str) or chat is None or not isinstance(message_id, str):
@@ -481,10 +483,14 @@ class TeamOnlyService(TeamTurns, Documents, Team):
             options = ask.get('options') if isinstance(ask.get('options'), list) else []
             if not 1 <= len(options) <= 8 or not all(isinstance(option, str) for option in options):
                 raise ServiceError(400, 'Give the question 1 to 8 options as texts.')
-            question_text, fields, name, reason = question(self, room, direct, ask.get('title'), readable_text(text),
-                                                          [{'label': option} for option in options], data.get('person'))
-            pieces = [question_text]
-            card = {'card': True, 'person': name} if name else {'card': False, 'reason': reason}
+            question_text, ask, member, name, reason = question(
+                self, room, direct, ask.get('title'), readable_text(text), [{'label': option} for option in options],
+                data.get('person'))
+            if reason:
+                return {'recorded': False, 'card': False, 'reason': reason}
+            # The question goes into the direct chat with the member, not into the chat of the chat ID.
+            pieces, named, direct, alert, fields = [question_text], None, member, None, {'ask': ask}
+            card = {'card': True, 'person': name}
         shown, result = 0, SAID
         for number, piece in enumerate(pieces):
             # A send outside a turn answers no message, so no request must still stand: only the bot must answer.
@@ -504,13 +510,12 @@ class TeamOnlyService(TeamTurns, Documents, Team):
         if shown == len(pieces) and card is not None:
             # A repeat of a send finds its first write: the answer says what that write made.
             with self.lock:
-                row = self.team_store.entry(room, reply_entry(room, message_id, bot_id, 0))
-                mentions = json.loads(row['payload']).get('mentions') or [] if row else []
-                # team_names keeps the name that the first write named, also after a leave.
-                person = next((self.team_store.last_name(room, member) or 'A member' for kind, member
-                               in self.team_store.names(room, mentions).values() if kind == 'member'), None)
+                row = self.db.execute('SELECT member FROM team_directs WHERE room=? AND entry=? AND ask IS NOT NULL',
+                                      (room, reply_entry(room, message_id, bot_id, 0))).fetchone()
+                # team_names keeps the name of the member, also after a leave.
+                person = (self.team_store.last_name(room, row[0]) or 'A member') if row else None
             card = {'card': True, 'person': person} if person else {
-                'card': False, 'reason': card.get('reason') or 'An earlier send of this message ID made no card.'}
+                'card': False, 'reason': 'An earlier send of this message ID made no card.'}
         if shown == len(pieces):
             return {'recorded': True, **(card or {})}
         answer = {'recorded': False}
