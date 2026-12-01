@@ -627,7 +627,7 @@ class TurnEvents:
             elif limit := usage_limit(event.get('detail') or ('' if self.worked else self.text)):
                 # A rate limit or a usage limit of the plan, on any harness: one plain line, and the bot holds its
                 # automatic work until the reset (work_sources.record_provider_failure), so no retry follows at once.
-                self.emit('failed', {'summary': limit[0], 'error_code': 'native_usage_limit', 'retry_after': limit[1]})
+                self.emit('failed', {'summary': limit[0], 'error_code': limit[2], 'retry_after': limit[1]})
             else:
                 self.emit('failed', {'summary': event.get('detail') or 'The Hermes gateway could not finish this turn.'})
             return True

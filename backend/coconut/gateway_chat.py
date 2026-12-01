@@ -1838,10 +1838,18 @@ class GatewayChat:
         does not work, so no end path needs a call of its own.
 
         - The live activity of the turn ends: a tool call without a result stops running (end_activity).
+        - When the task failed or was cancelled, each message that waited for its turn becomes `undelivered`.
         - When the task stops working, each question of its turn that waits (record_gateway_question) closes, because no
           turn waits for its answer now. A card of coconut_ask stays: it ended its turn on purpose, and its answer
           starts the next turn."""
         self.end_activity(task['id'])
+        if task.get('status') in ('failed', 'cancelled'):
+            # No turn of this task takes a message that still waits (`delivery` pending), so it must not wait for ever.
+            for (data,) in self.db.execute("SELECT data FROM messages WHERE json_extract(data,'$.task_id')=? AND "
+                                           "json_extract(data,'$.delivery')='pending'", (task['id'],)).fetchall():
+                message = dict(json.loads(data), delivery='undelivered')
+                self._put('messages', message)
+                self._event('message.updated', self._public(message), message['bot_id'], task['id'])
         row = self.db.execute("SELECT json_extract(data,'$.status') FROM tasks WHERE id=?", (task['id'],)).fetchone()
         if row is None or row[0] != 'working' or task.get('status') == 'cancelled':
             # A cancellation rejects every pending card of the task itself, with its reason (_cancel_one).
