@@ -34,7 +34,7 @@
   "$schema": ".exact/checkout/scripts/app.schema.json",
   "name": "Coconut",
   "short_name": "Coconut",
-  "id": "com.gumroad.coconut.exact",
+  "id": "com.gianfrancopiana.coconut",
   "start_url": "/",
   "display": "standalone",
   "icons": [
@@ -46,7 +46,7 @@
     }
   ],
   "app": {
-    "id": "com.gumroad.coconut.exact",
+    "id": "com.gianfrancopiana.coconut",
     "name": "Coconut"
   }
 }
