@@ -506,8 +506,9 @@ class TeamOnlyService(TeamTurns, Documents, Team):
             with self.lock:
                 row = self.team_store.entry(room, reply_entry(room, message_id, bot_id, 0))
                 mentions = json.loads(row['payload']).get('mentions') or [] if row else []
-                person = next((member['name'] for member in self.team_store.members(room)
-                               if member['entry'] in mentions), None)
+                # team_names keeps the name that the first write named, also after a leave.
+                person = next((self.team_store.last_name(room, member) or 'A member' for kind, member
+                               in self.team_store.names(room, mentions).values() if kind == 'member'), None)
             card = {'card': True, 'person': person} if person else {
                 'card': False, 'reason': card.get('reason') or 'An earlier send of this message ID made no card.'}
         if shown == len(pieces):

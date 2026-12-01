@@ -730,9 +730,11 @@ class Reply:
         makes a card (question). The result says whether a card exists, and else why not."""
         from .service_base import ServiceError
         options = arguments.get('options')
-        if not isinstance(options, list) or not all(isinstance(o, dict) and isinstance(o.get('label'), str)
-                                                    for o in options):
-            raise ServiceError(400, 'Give the choices as a list, each with a label.')
+        if not isinstance(options, list) or not all(
+                isinstance(o, dict) and isinstance(o.get('label'), str) and isinstance(o.get('explanation', ''), str)
+                and len(o.get('explanation', '')) <= 200 for o in options):
+            raise ServiceError(400, 'Give the choices as a list, each with a label and an explanation of at most 200 '
+                                    'characters.')
         # question decides whether the choices fit a card, as for a send of a job.
         text, fields, name, reason = question(self.service, self.turn['room'], self.turn.get('direct'),
                                               arguments.get('title'), arguments.get('context'), options,
