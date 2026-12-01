@@ -96,11 +96,11 @@ class TeamDirects:
                   ('PUT', 'pin'): lambda: self.team_direct_pin(room, chat, data),
                   ('PUT', 'message reaction'): lambda: self.team_direct_react(room, chat, rest[1], data),
                   ('GET', 'threads'): lambda: self.team_direct_threads(room, chat),
-                  ('PUT', 'thread'): lambda: self.team_direct_archive(room, chat, rest[1], data)}
+                  ('PUT', 'threads item'): lambda: self.team_direct_archive(room, chat, rest[1], data)}
         if len(rest) == 3 and rest[0] == 'messages' and rest[2] == 'reaction':
             shape = 'message reaction'
         else:
-            shape = {'messages': 'message', 'threads': 'thread'}.get(rest[0], '') if len(rest) == 2 else (
+            shape = {'messages': 'message', 'threads': 'threads item'}.get(rest[0], '') if len(rest) == 2 else (
                 rest[0] if len(rest) == 1 else '')
         route = routes.get((method, shape))
         if route is None:

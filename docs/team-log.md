@@ -1538,7 +1538,7 @@ no `thread`:                                 the original conversation, as each 
 
 Rules:
 
-1. Only the person starts a conversation. A conversation exists when the store has a message of the person whose `thread` is its own entry ID: on a person's Mac an own message, on a Mac for a team only a message of the other member. The store keeps it in `team_direct_threads`, also after a removal of that message.
+1. Only the person starts a conversation. A conversation exists when the store has a message of the person with that `thread`: on a person's Mac an own message, on a Mac for a team only a message of the other member. The person's Mac writes a new ID only as the entry ID of the first message. The store keeps the conversation in `team_direct_threads`, also after a removal of the message. So a removal of the first message, or a log that gives a later message first, loses no conversation.
 2. A message whose `thread` names no such conversation of the same chat is a message of the original conversation. So a message of the agent with a conversation that the person did not start, and a message of a third member with the ID of a conversation of another person, show in the original conversation. The check runs at read time, so the order of the entries in the log does not count.
 3. A reader ignores `thread` in a box without `bot`, and a `thread` that is not an entry ID. A chat of two people has no conversations.
 4. On the Mac for a team only, a turn of a message of a conversation goes to the agent with the chat ID `<bot ID>:team:<room ID>:direct:<member ID>:<thread>` (`team_turns.chat_id`, the same path for each harness), so it is a session of its own. Its context is only the messages of that conversation since the last message of the agent there, and the page of the message as before. Each message of the reply, a notice of a failed turn, and a question (`ask`) of the turn carry the same `thread`. The guard of the plugin counts the chat ID as a direct chat (`privacy.is_direct`).
@@ -1566,6 +1566,7 @@ The routes take an optional `thread`. Without it, each route answers as before a
 Older Macs:
 
 - A Mac for a team only without this version ignores `thread`. It answers each message in its one session of the person, with the context of the whole chat, and its replies have no `thread`. The person's Mac shows these replies in the original conversation: the person sees the message in the new conversation, and the answer of the agent in the original one. Nothing is lost, and a route without `thread` shows both in time order.
+- A Mac for a team only that updates to this version keeps no `thread` of the messages that it read before. Such messages stay in the original session and context. The next message of the person in a conversation names it again, so the turns of that conversation run in its own session from then on.
 - A person's Mac without this version shows each message of each conversation as one plain chat, in time order, and writes no `thread`. Its replies go into the original conversation.
 - An older app sends no `thread`, so it gets the answers of today.
 

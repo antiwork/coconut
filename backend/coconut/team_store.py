@@ -2365,11 +2365,12 @@ class TeamStore:
                         (room, entry['id'], entry['first'], entry['member'], direct['member'], direct['text'],
                          direct['reply_to'], at, at, int(rev > 1), bot, page, stored_preview(direct.get('preview')),
                          json.dumps(ask) if ask else None, thread, direct.get('answer')))
-        # Only the person starts a conversation: the first message of the person names its own entry ID as `thread`.
-        # The person is this Mac on a person's Mac, and the other member on a Mac for a team only. A message of the
-        # agent only joins a conversation that the person started (THREAD_OF).
+        # Only the person starts a conversation: its ID is the entry ID of its first message, and each message of the
+        # person in it names it. Each message of the person counts, so a removal or a late read of the first message
+        # loses nothing. The person is this Mac on a person's Mac, and the other member on a Mac for a team only. A
+        # message of the agent only joins a conversation of the person (THREAD_OF).
         own = entry['member'] == self.db.execute('SELECT member FROM team_rooms WHERE room=?', (room,)).fetchone()[0]
-        if bot is not None and thread == entry['id'] and own != self.answers:
+        if bot is not None and thread is not None and own != self.answers:
             self.db.execute('INSERT OR IGNORE INTO team_direct_threads (room, member, bot, thread) VALUES (?, ?, ?, ?)',
                             (room, direct['member'], bot, thread))
         return changed | {(direct['member'], bot)}
