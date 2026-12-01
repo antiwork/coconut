@@ -1100,6 +1100,9 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, NativeKanban, Stat
                 state.update(cursor=self._cursor(), server_time=now(), provider=getattr(self.provider, 'name', 'unknown'), push_configured=self.push.configured,
                              auto_archive_hours=self.auto_archive_hours(), notifications=self.notification_settings())
                 state['personal_budget'] = self.personal_budget_state()
+                # The harness of every agent and what it can do (runtimes.HERMES), so an app offers only what it does.
+                from .runtimes import state as harness_state
+                state['harness'] = harness_state(self)
                 if catalog is not None:
                     default = catalog.get('default', {})
                     state.update(model_catalog=catalog, model=default.get('model') or '', base_url=default.get('base_url') or '', model_configured=bool(catalog.get('default_configured', False)))

@@ -57,9 +57,21 @@ LOG = logging.getLogger(__name__)
 # - KEYS: the variables of which it needs one, in ENV_FILE or in the environment of the service, else empty;
 # - PROMPT_FILES, the files of its home that Coconut builds from the profile, whose hash is the instruction revision
 #   of its cards;
-# - MISSING, command(), prepare(profile) and RUNNER, the class of its runner (runner.py).
+# - MISSING, command(), prepare(profile) and RUNNER, the class of its runner (runner.py);
+# - CAPABILITIES, what it can do (HERMES names each one).
 MODULES = {'mote': 'mote_runtime', 'claude-code': 'claude_runtime', 'codex': 'codex_runtime'}
 RUNTIMES = ('hermes', *MODULES)
+# What a harness can do, as data. The service reads a capability (capable), never the name of a harness:
+# - steer: a running turn takes a new message of the person at a safe point (hooks.steer_live_message). Without it, the
+#   message waits for the end of the turn and starts the next one (message_queue.py).
+# - resume: a turn continues the session of its conversation.
+# - usage: the harness reports the tokens of each turn itself (usage.py).
+# - stop: Coconut can stop a running turn.
+# - approvals: the harness holds a flagged command until the person answers its card, so the access mode applies.
+# - plugin: the Coconut plugin runs inside the harness, the Hermes gateway of the profile folder. It adds the records of
+#   a turn, holds the tools of a turn with a mode, and keeps the system prompt of a session. A harness without it runs
+#   in a runner of this service (runner.py), in a home of its own, and has a command to find (unready).
+HERMES = {'steer': True, 'resume': True, 'usage': True, 'stop': True, 'approvals': True, 'plugin': True}
 # The row of the settings table that names the harness of every agent (current).
 SETTING = 'harness'
 STAYS = ("The chats of every agent, their mail from your other agents and their routines run there. Routines that need "
@@ -123,6 +135,27 @@ _LOCK = threading.Lock()
 def harness(name: str):
     """The module of a harness other than Hermes."""
     return importlib.import_module(f'.{MODULES[name]}', __package__)
+
+
+def capable(name, capability: str) -> bool:
+    """Whether the harness `name` can do `capability` (HERMES). A name that is no harness is Hermes, as for current."""
+    return (harness(name).CAPABILITIES if name in MODULES else HERMES)[capability]
+
+
+def state(service) -> dict:
+    """The harness of every agent and what it can do, for the state of the apps (Service.snapshot)."""
+    name = current(service)
+    return {'name': name, 'capabilities': {key: capable(name, key) for key in HERMES}}
+
+
+def task_harness(service, task: dict) -> str:
+    """The harness that runs the turns of a task: the setting for a chat turn and its mail from other agents, while this
+    Mac has the command of that harness (turn_home), else hermes (the work that stays on Hermes)."""
+    from .gateway_bridge import harness_work_turn, plain_chat_turn
+    name = current(service)
+    if capable(name, 'plugin') or not (plain_chat_turn(task) or harness_work_turn(task)):
+        return 'hermes'
+    return name if harness(name).command() is not None else 'hermes'
 
 
 def find_command(variable: str, name: str, *fallbacks: Path) -> str | None:
@@ -232,7 +265,7 @@ def unready(root, name) -> str | None:
     its command is missing, or it needs a key (KEYS) that it does not get (key_env)."""
     if name not in RUNTIMES:
         return f'Choose {", ".join(RUNTIMES[:-1])} or {RUNTIMES[-1]}.'
-    if name == 'hermes':
+    if capable(name, 'plugin'):
         return None
     module = harness(name)
     if module.command() is None:
@@ -294,7 +327,7 @@ def turn_home(service, bot: dict, home, name: str | None = None):
     (gateway_chat.card_route). Any trouble with the harness leaves the turn on Hermes."""
     try:
         name = name or current(service)
-        if name == 'hermes':
+        if capable(name, 'plugin'):
             return home
         return runner(service, name).home_for(Path(home))
     except Exception:
@@ -334,7 +367,7 @@ def card_runtime(service, decision: dict) -> str:
     use it. Only an unexpected error in turn_home, for example in prepare, still runs the check on Hermes once, and that
     check records the revision of the harness."""
     name = decision.get('_runtime')
-    if name not in MODULES or name != current(service):
+    if capable(name, 'plugin') or name != current(service):
         return 'hermes'
     from .gateway_bridge import harness_work_turn, plain_chat_turn
     from .service_base import ServiceError

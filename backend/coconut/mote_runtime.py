@@ -58,6 +58,8 @@ ENV_FILE = 'mote.env'
 # The keys of mote's model providers (mote/secrets.py, PROVIDER), and the Bedrock key of the relay (_model_env).
 KEYS = ('ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'OPENAI_API_KEY', 'MOTE_KEY', BEDROCK_KEY)
 # Coconut writes SOUL.md before each turn, and its hash is the instruction revision of the cards.
+# What it can do (runtimes.HERMES): no message reaches a running turn, and every command runs without approval.
+CAPABILITIES = {'steer': False, 'resume': True, 'usage': True, 'stop': True, 'approvals': False, 'plugin': False}
 PROMPT_FILES = ('SOUL.md',)
 # The first line of a SOUL.md that Coconut builds (write_soul), and the heading of mote's own BODY.md (mote/BODY.md).
 MARKER = '<!-- Coconut builds this file before each turn. -->'

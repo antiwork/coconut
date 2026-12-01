@@ -26,11 +26,14 @@ GONE = 'This message is not in the queue. A turn may have taken it.'
 
 
 class MessageQueue:
-    def _steers_live(self) -> bool:
-        """Whether a running turn can take a new message of the person now. The Hermes gateway asks the service for
-        them in its own model calls (`steers_live`); a worker that the service can push into has `steer_task`."""
+    def _steers_live(self, task: dict) -> bool:
+        """Whether a running turn of the task can take a new message of the person now. The Hermes gateway asks the
+        service for them in its own model calls (`steers_live`); a worker that the service can push into has
+        `steer_task`. A turn on a harness without the capability `steer` (runtimes.HERMES), such as a chat on mote, gets
+        the message only at its end."""
+        from .runtimes import capable, task_harness
         return bool(getattr(self.provider, 'steers_live', False)
-                    or getattr(self.provider, 'steer_task', None) is not None)
+                    or getattr(self.provider, 'steer_task', None) is not None) and capable(task_harness(self, task), 'steer')
 
     def _queue_blocks(self, task: dict) -> list[dict]:
         """The queued messages of a task, oldest first. Each block has the message, the position of its text in
@@ -64,7 +67,7 @@ class MessageQueue:
         return list(reversed(blocks))
 
     def _queued_messages(self, task: dict) -> list[dict]:
-        steers = self._steers_live()
+        steers = self._steers_live(task)
         live = task.get('_live_messages') or {}
         return [dict(id=block['message']['id'], text=block['message']['text'], created_at=block['message']['created_at'],
                      attachment_ids=[m['artifact_id'] for m in block['files'] if m.get('artifact_id')],
@@ -90,7 +93,7 @@ class MessageQueue:
         block = next((b for b in blocks if b['message']['id'] == parts[4]), None) if len(parts) >= 5 else None
         if block is None:
             raise ServiceError(409, GONE)
-        steers = self._steers_live()
+        steers = self._steers_live(task)
         identity = block['message']['id']
         if steers and identity in (task.get('_live_messages') or {}):
             raise ServiceError(409, 'This message already went to the running turn.')
