@@ -284,10 +284,7 @@ class DecisionFreshness:
                     # The change holds only for the revision and the links that the pass read.
                     current = self._get('decisions', decision['id'])
                     change = next(((url, change) for url, change in changes if change), None)
-                    # A team card links the issue of its comment (team_asks.ask_options): the issue decides for every
-                    # person who has the card.
-                    if (change and current['status'] == 'pending'
-                            and (current.get('_native') or current.get('_team_ask'))
+                    if (change and current['status'] == 'pending' and current.get('_native')
                             and current.get('action_type') in ('question', 'draft_message')
                             and current['revision'] == decision['revision'] and github_links(current) == links
                             and not self._decision_reply_waits(current)):

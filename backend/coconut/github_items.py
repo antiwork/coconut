@@ -286,10 +286,7 @@ class GitHubItems(GitHubPreviews):
                 break
         return dict(files=files)
 
-    def comment(self, repository, number, data, request_key, since=None, shown=None, account='', authors=(), hold=None):
-        """Post a comment once for each request key. With `since` (the tap of a team card, team_asks), the issue
-        must still be the one that the card shows, and the search for an earlier post reads every comment since then.
-        A marker of this login or of `authors` (earlier posters) counts. `hold(login)` runs just before the POST."""
+    def comment(self, repository, number, data, request_key):
         owner, name, number = target(repository, number)
         body = data.get('body')
         if not isinstance(body, str) or not body.strip() or len(body) > MAX_BODY:
@@ -302,34 +299,13 @@ class GitHubItems(GitHubPreviews):
         issue = self._get(f'{base}/issues/{number}')
         total = _count(issue.get('comments')) or 0
         entry = None
-        if since:
-            # A moved issue answers from its new place: the person did not see that one.
-            if not re.fullmatch(rf'https://github\.com/{re.escape(owner)}/{re.escape(name)}/(issues|pull)/{number}',
-                                str(issue.get('html_url')), re.I):
-                raise ServiceError(409, 'This issue moved on GitHub. Nothing was posted.')
-            # An issue closed after the card was shown (or a pull request merged) closes the card (decision_freshness).
-            if issue.get('state') == 'closed' and str(issue.get('closed_at') or '') > (shown or since):
-                raise ServiceError(409, 'This issue closed on GitHub. Nothing was posted.')
-            # Only a comment of this login counts: another person on the issue could write the marker.
-            login = str(self.business().connection.account().get('login') or '').lower()
-            if not login:
-                raise ServiceError(502, 'Coconut could not confirm your GitHub account. Nothing was posted.')
-            # The login that the card showed (`account`), when the phone knew one, must be the one that posts.
-            if account and account.lower() != login:
-                raise ServiceError(409, 'Your GitHub account changed. Open the card again.')
-            entry = next((_comment_entry(item) for item in self.business()._pages(
-                f'{base}/issues/{number}/comments?since={since}') if isinstance(item, dict)
-                and marker in (item.get('body') or '')
-                and str((item.get('user') or {}).get('login') or '').lower() in {login, *authors}), None)
-        elif total:
+        if total:
             page = max(1, math.ceil(total / COMMENT_PAGE))
             for item in self._get(f'{base}/issues/{number}/comments?per_page={COMMENT_PAGE}&page={page}') or []:
                 if isinstance(item, dict) and marker in (item.get('body') or ''):
                     entry = _comment_entry(item)
                     break
         if entry is None:
-            if hold:
-                hold(login)
             entry = _comment_entry(self.business()._call('POST', f'{base}/issues/{number}/comments',
                                                          dict(body=body.rstrip() + '\n\n' + marker)))
         if issue.get('pull_request') is None and self._is_todo(owner, name):

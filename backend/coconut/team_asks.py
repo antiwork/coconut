@@ -11,7 +11,6 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
-import re
 import threading
 
 log = logging.getLogger(__name__)
@@ -26,9 +25,6 @@ GONE = 'The question is no longer in the team chat.'
 ANSWERED = '{name} answered in the team chat.'
 GONE_DIRECT = 'The question is no longer in your chat with the agent.'
 ANSWERED_DIRECT = 'You answered in your chat with the agent.'
-UPDATE_APP = 'Update the app to post this comment.'
-POSTED_CHANGED = 'Your comment is on GitHub, but the card changed since. Open the card again.'
-COMMENT_POSTED = 'Your comment is on GitHub. Choose the same comment, or reply.'
 # The open cards of one room: pending, or dismissed while Undo can bring them back (index decisions_team_ask).
 PENDING = ("SELECT data FROM decisions WHERE json_extract(data,'$._team_ask.room')=? AND (json_extract(data,'$.status')"
            "='pending' OR json_extract(data,'$.inbox_undo_until') IS NOT NULL)")
@@ -55,9 +51,6 @@ STORED_DIRECT = ("SELECT d.entry FROM team_directs d JOIN team_entries e ON e.ro
 KEYED = ("SELECT data FROM decisions WHERE json_extract(data,'$._team_ask.room')=? AND json_extract(data,'$._team_ask') "
          "IS NOT NULL AND json_extract(data,'$._team_ask.bot')=? AND json_extract(data,'$._team_ask.key')=? "
          "ORDER BY json_extract(data,'$._team_ask.at') DESC LIMIT 1")
-# A comment that a tap posts on GitHub (ask_comment): the card shows all of its text, so nothing in it hides.
-MAX_COMMENT = 2000
-HIDDEN = re.compile('[\u00ad\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]')
 INDEX = ("CREATE INDEX IF NOT EXISTS decisions_team_ask ON decisions (json_extract(data,'$._team_ask.room')) "
          "WHERE json_extract(data,'$._team_ask') IS NOT NULL")
 
@@ -83,57 +76,7 @@ def ask_fields(value) -> dict | None:
             or not all(unicode_text(text) and text.strip() and len(text) <= MAX_ASK for text in texts)
             or len(set(texts[1:])) != len(texts) - 1):
         return None
-    comments = value.get('comments')
-    if comments is not None:
-        # One item for each option: None, or the comment that its tap posts. A comment needs a key. A reader before
-        # 2026-12-03 drops the list and shows plain options; the text of each option says what it would post.
-        comments = [ask_comment(item) for item in comments] \
-            if key and isinstance(comments, list) and len(comments) == len(options) else [False]
-        if any(item is False for item in comments):
-            return None
-    return dict(title=title, options=list(options), **({'key': key} if key else {}),
-                **({'comments': comments} if comments and any(comments) else {}))
-
-
-def ask_comment(value) -> dict | None | bool:
-    """One item of `comments` in an `ask`: None, or {repository, number, body}, the GitHub comment that a tap of its
-    option posts with the person's GitHub login. False when it does not fit: a body of 1 to MAX_COMMENT characters
-    without `<!--` and without characters that hide or turn text."""
-    from .github_items import target
-    from .service_base import ServiceError
-    from .team_store import unicode_text
-    if value is None:
-        return None
-    body = value.get('body') if isinstance(value, dict) else None
-    if (not unicode_text(body) or not body.strip() or len(body) > MAX_COMMENT or '<!--' in body or HIDDEN.search(body)
-            or type(value.get('number')) is not int):
-        return False
-    try:
-        target(value.get('repository'), value['number'])
-    except ServiceError:
-        return False
-    return dict(repository=value['repository'], number=value['number'], body=body)
-
-
-def comment_hash(comment: dict) -> str:
-    """The hash of a comment of a card option, which a tap sends back: the post is the text that the app showed."""
-    return hashlib.sha256(json.dumps([comment['repository'], comment['number'], comment['body']]).encode()).hexdigest()
-
-
-def ask_options(ask: dict) -> tuple[list[dict], dict]:
-    """The options of a card of an `ask`, each with its comment and that comment's hash, and the fields of the card:
-    `sources` with the link of each commented issue, so the card closes when that issue closes or its pull request
-    merges (decision_sources.source_change). An `ask` without comments gives the options as before."""
-    from .decision_inbox import decision_options
-    options = decision_options([dict(id=str(index), label=label) for index, label in enumerate(ask['options'])])
-    links = []
-    for option, comment in zip(options, ask.get('comments') or []):
-        if comment:
-            option['comment'] = dict(comment, hash=comment_hash(comment))
-            link = dict(kind='issue', title=f"{comment['repository']}#{comment['number']}",
-                        url=f"https://github.com/{comment['repository']}/issues/{comment['number']}")
-            links += [link] if link not in links else []
-    return options, ({'sources': links} if links else {})
+    return dict(title=title, options=list(options), **({'key': key} if key else {}))
 
 
 def ask_text(title: str, context: str, options: list[dict]) -> str:
@@ -169,6 +112,7 @@ class TeamAsks:
         """Make a card for each new question for this Mac's person, then close each pending card of the room whose
         question is gone or has an answer. A question that cannot have its card yet waits in `asked` for the next
         pass (_team_asks_waiting). The sync calls it after a change of a chat. The caller holds the transaction."""
+        from .decision_inbox import decision_options
         store = self.team_store
         # Each question stays in `asked` until a check finds it done, also one that gets its card now: a rollback takes
         # the card back, and the next pass drops the question when it finds the card.
@@ -218,14 +162,14 @@ class TeamAsks:
             place = room['name'] + (f' · {chat["name"]}' if chat else '')
             context = ask_context(message['text'], ask)
             text = f'{message["bot_name"] or "An agent"} asks you in {place}.' + (f'\n\n{context}' if context else '')
-            options, fields = ask_options(ask)
+            options = decision_options([dict(id=str(index), label=label) for index, label in enumerate(ask['options'])])
             # A card of a direct question names the agent (`bot`, its `bot` entry) and its Mac (`peer`).
             # A question with a key names it, and the time of its newest line (_team_ask_keyed).
             where = dict(bot=message['bot'], peer=message['member'], **(dict(key=key, at=row['at']) if key else {})) \
                 if direct else {}
             self._lone_card(bot, ask['title'], text, options, {'type': 'team_ask'},
                             _team_ask=dict(room=room_id, entry=entry, chat=None if direct else message['chat'],
-                                           members=members, **where), **fields)
+                                           members=members, **where))
         for decision in (json.loads(data) for (data,) in self.db.execute(PENDING, (room_id,)).fetchall()):
             ask = decision['_team_ask']
             direct = 'bot' in ask
@@ -261,13 +205,13 @@ class TeamAsks:
         if 'closed' in ask:
             self._team_ask_close(card, f"Handled: {ask['closed'].strip().rstrip('.')}.", resolution='asker_closed')
             return True
+        from .decision_inbox import decision_options
         context = ask_context(message['text'], ask)
         card['_team_ask']['entry'] = message['entry']
-        options, fields = ask_options(ask)
-        card.pop('sources', None)
         card.update(title=ask['title'], explanation=card['explanation'].split('\n\n')[0]
-                    + (f'\n\n{context}' if context else ''), revision=card['revision'] + 1, options=options,
-                    inbox_deferred_at=None, inbox_undo_until=None, **fields)
+                    + (f'\n\n{context}' if context else ''), revision=card['revision'] + 1,
+                    options=decision_options([dict(id=str(i), label=label) for i, label in enumerate(ask['options'])]),
+                    inbox_deferred_at=None, inbox_undo_until=None)
         self._put('decisions', card)
         self._event('decision.updated', self._public(card), card['bot_id'], card['task_id'])
         return True
@@ -331,9 +275,7 @@ class TeamAsks:
         with ANSWERING:
             from .decision_inbox import closed_reason
             from .service import decision_correction
-            from datetime import timedelta, timezone
-            from .decision_sources import CLOCK_MARGIN_SECONDS
-            from .service_base import ServiceError, instant, now
+            from .service_base import ServiceError, now
             from .team_pages import team_id
             with self.lock:
                 decision = self._get('decisions', decision_id)
@@ -365,16 +307,6 @@ class TeamAsks:
                     raise ServiceError(400, 'Choose one of the options, or reply.')
                 text = CHOSE.format(label=option['label']) if option else decision_correction(data)
                 label = option and option['label']
-                comment = option and option.get('comment')
-                if comment and data.get('comment_hash') != comment['hash']:
-                    # An app that cannot show the comment sends no hash: the person never saw what it posts.
-                    raise ServiceError(409, 'This decision changed. Review it before answering.'
-                                       if data.get('comment_hash') else UPDATE_APP)
-                # [first entry, option, hash, login] of the comment kept for this card, also after a keyed ask.
-                earlier = decision.get('_team_comment')
-                if option and earlier and (comment or {}).get('hash') != earlier[2]:
-                    # A comment is on GitHub already: an answer must not contradict it.
-                    raise ServiceError(409, COMMENT_POSTED)
 
             def still_open():
                 # Under the room lock of the write: a reply that the sync took in the meantime closed the card, or the
@@ -384,43 +316,6 @@ class TeamAsks:
                     raise ServiceError(409, closed_reason(current, 'This decision is no longer pending.'))
                 if not sent and current['revision'] != decision['revision']:
                     raise ServiceError(409, 'This decision changed. Review it before answering.')
-            if not sent and comment:
-                # The person's tap posts the comment with this Mac's GitHub login, once for each question (its marker),
-                # then the answer goes. A failed post leaves the card open with no answer. The search for an earlier
-                # post starts an hour before the card: the clock of the Mac can run ahead of GitHub's.
-                # The lock of the room holds the sync until the post ends, so the card cannot change in between.
-                since = (instant(decision['created_at']) - timedelta(hours=1)).astimezone(timezone.utc)
-                # An issue that closes after the card closes the card (source_change), so it refuses the post too.
-                shown = instant(decision.get('_revised_at') or decision['created_at'])
-                shown += timedelta(seconds=CLOCK_MARGIN_SECONDS)
-                with self._team_room_lock(ask['room']):
-                    self._team_writable(ask['room'])
-                    with self.lock:
-                        still_open()
-                    # The choice and the login are kept just before the POST: GitHub can take a comment whose answer is
-                    # lost. Only a refusal of GitHub (4xx) frees the card for another choice.
-                    def keep(value, check=False):
-                        with self.transaction():
-                            if check:
-                                # The card can close or change during the reads of GitHub: then nothing is posted.
-                                still_open()
-                            current = self._get('decisions', decision_id)
-                            current['_team_comment'] = value
-                            self._put('decisions', current)
-                    marker, held = (earlier or [ask['entry']])[0], []
-                    def hold(login):
-                        held.append(keep([marker, option['id'], comment['hash'], login], check=True))
-                    try:
-                        stamp = '%Y-%m-%dT%H:%M:%SZ'
-                        self.github_items.comment(comment['repository'], comment['number'], {'body': comment['body']},
-                                                  f'team-card:{marker}', since=since.strftime(stamp),
-                                                  shown=shown.astimezone(timezone.utc).strftime(stamp),
-                                                  account=str(data.get('comment_login') or ''),
-                                                  authors=(earlier or [])[3:], hold=hold)
-                    except ServiceError as error:
-                        if held and error.status < 500:
-                            keep(earlier)
-                        raise
             try:
                 if direct:
                     # The answer goes into the conversation of the question, so the agent answers in that session.
@@ -433,7 +328,7 @@ class TeamAsks:
                 else:
                     posted = self.team_send(ask['room'], {'text': text, 'reply_to': ask['entry'], 'chat': ask['chat']},
                                             repeat=repeat, answer=label, check=still_open)['message']['id']
-            except ServiceError as error:
+            except ServiceError:
                 with self.transaction():
                     decision = self._get('decisions', decision_id)
                     room = self.team_store.room(ask['room'])
@@ -444,8 +339,6 @@ class TeamAsks:
                         question = None
                     if decision['status'] == 'pending' and (room is None or room['state'] != 'active' or question is None):
                         self._team_ask_close(decision, GONE_DIRECT if direct else GONE)
-                if not sent and comment and error.status == 409:
-                    raise ServiceError(409, POSTED_CHANGED) from error
                 raise
             # The receipt follows the stored reply: a send returns the earlier write of a repeat.
             with self.lock:
@@ -462,8 +355,7 @@ class TeamAsks:
                 # A send that found its reply stored did not run still_open, and the sync can have asked the key again
                 # since the send: the answer is to the question of this request, also when its reply is gone.
                 if decision['_team_ask']['entry'] != ask['entry']:
-                    raise ServiceError(409, POSTED_CHANGED if not sent and comment else
-                                       'This decision changed. Review it before answering.')
+                    raise ServiceError(409, 'This decision changed. Review it before answering.')
                 decision.update(status='approved' if option else 'replied', resolution=None, decided_at=now(),
                                 decided_by=device, decided_by_name=self._actor_name(device), _team_answer_key=key,
                                 selected_option_id=option and option['id'],
