@@ -174,6 +174,8 @@ component Coconut
   state makingPage = ""
   // The same key, kept after "Open conversation", so the Library is still read again until the page is there.
   state awaitedPage = ""
+  // The last send to Coconut is the request of that page: only its failure ends the waiting.
+  state toldPage = false
   state openedFirst = false
   // The files of the next message, as the pickers gave them, and which of them came from the photo library.
   state attached: Picked[] = []
@@ -513,7 +515,7 @@ component Coconut
   // The symbols of a tab's sheet: SF Symbols that name the kinds of work of a tab.
   derive symbolChoices = ["tray", "bubble.left", "rectangle.3.group", "doc.text", "house", "star", "heart", "bookmark", "flag", "bell", "calendar", "chart.bar", "book", "folder", "person.2", "envelope", "cart", "bag", "lightbulb", "sparkles", "checklist", "list.bullet", "pin", "gearshape"]
   // The stamp of the content: change it in each commit of exact/, so the footnote of You names the content that runs.
-  derive contentStamp = "2026-12-02 l"
+  derive contentStamp = "2026-12-02 m"
   derive buildLine = `Build ${delivery.version != "" ? delivery.version : "?"} (${delivery.buildNumber != "" ? delivery.buildNumber : "?"}) · update ${delivery.seq} · content ${contentStamp}`
   derive keepsText = layout.where == "mac" ? "These choices are yours. They are saved in your own folder on your Mac, and they do not change the app of anyone else." : layout.where == "old" ? "Update Coconut on your Mac to keep your layout there. Until then this phone keeps it." : "In the demo, this phone keeps your choices."
 
@@ -714,6 +716,7 @@ component Coconut
       send told = tellMain(home.main.id, `Make my ${guide} page.`, "", "", "", "")
       makingPage = key
       awaitedPage = key
+      toldPage = true
       tellTask = ""
       tellLine = "Sent to Coconut."
       tellChat = home.main.id
@@ -1175,6 +1178,7 @@ component Coconut
       askTo = ""
     else if tellDraft.trim() != "" and home.main.id != ""
       send told = tellMain(home.main.id, tellDraft.trim(), aboutKind, aboutTitle, aboutPageKey, aboutAgent)
+      toldPage = false
       tellDraft = ""
       tellTask = ""
       tellLine = "Sent to Coconut."
@@ -1184,7 +1188,7 @@ component Coconut
     close("tell-sheet")
   // Only while the bar still shows the confirmation of a send: a tap on it before the Mac answered ends the line.
   action afterTell
-    if toldId == ""
+    if toldId == "" and toldPage
       makingPage = ""
       awaitedPage = ""
     if tellLine == "Sent to Coconut."
