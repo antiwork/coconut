@@ -479,8 +479,8 @@ class GatewayChat:
         mail = None
         if harness_work_turn(task):
             # A mail turn on another harness gets the whole message (harness_mail). The service notes come around it.
-            from .runtimes import capable, current, harness
-            name = current(self)
+            from .runtimes import bot_harness, capable, harness
+            name = bot_harness(self, bot.get('id'))
             if not capable(name, 'plugin') and harness(name).command() is not None:
                 mail = harness_mail(task)
         request = dict(operation='start', task=task, history=history, bot=self._public(bot), mail=mail)

@@ -659,6 +659,7 @@ class Usage:
         for agent in agents:
             del agent['days']
         first = date.fromisoformat(report['today']) - timedelta(days=days - 1)
+        harnesses = self._harness_usage(first, cost, tokens, sum(agent['turns'] for agent in agents), set(names))
         return dict(
             start=first.isoformat(), end=report['today'],
             total=dict(**({'cost_usd': None, 'before_usd': None} if status(costs) in ('unknown', 'plan') else
@@ -666,8 +667,48 @@ class Usage:
                        change=change(cost, before, not free and not free_before), turns=sum(a['turns'] for a in agents),
                        cost=status(costs), tokens=tokens, no_cost_tokens=free,
                        no_cost_share=100 * free // tokens if tokens else None),
-            agents=listed, models=ranked, daily=daily,
+            agents=listed, models=ranked, daily=daily, harnesses=harnesses,
             **({'price_file': str(Path(self.root) / PRICES.name)} if runner else {}))
+
+    def _harness_usage(self, first: date, cost: float, tokens: int, turns: int, bots: set) -> list[dict]:
+        """The spend of each harness from the day `first` on, for usage_summary: the turns of each harness that a runner
+        ran (TURN_USAGE, priced as the report prices them), with their tokens by kind, and Hermes for the rest of the
+        total, whose tokens Hermes counts only as a total. Only the turns of the chats of the report count."""
+        since = datetime.combine(first, datetime.min.time()).timestamp()
+        with self._read_view() as view, view._read_transaction():
+            cursor = view.db.execute('SELECT * FROM turn_usage WHERE started_at>=?', (since,))
+            names = [column[0] for column in cursor.description]
+            runs = priced([dict(zip(names, row)) for row in cursor], self.root)
+        found = {}
+        for run in runs:
+            if run['bot_id'] not in bots:
+                continue
+            item = found.setdefault(run['harness'], dict(harness=run['harness'], cost_usd=0.0, turns=0, tokens=0,
+                                                         no_cost_turns=0, seconds=0.0,
+                                                         **{field: 0 for field in TOKEN_FIELDS}))
+            item['turns'] += 1
+            item['seconds'] += max(0.0, run['ended_at'] - run['started_at'])
+            item['tokens'] += sum(run[field] or 0 for field in TOKEN_FIELDS if field != 'reasoning_tokens')
+            for field in TOKEN_FIELDS:
+                item[field] += run[field] or 0
+            if run['cost_usd'] is None:
+                item['no_cost_turns'] += 1
+            else:
+                item['cost_usd'] += run['cost_usd']
+        hermes = dict(harness='hermes', cost_usd=max(0.0, cost - sum(item['cost_usd'] for item in found.values())),
+                      turns=max(0, turns - sum(item['turns'] for item in found.values())),
+                      tokens=max(0, tokens - sum(item['tokens'] for item in found.values())))
+        result = [hermes] + sorted(found.values(), key=lambda item: -item['turns'])
+        for item in result:
+            # A harness whose turns have no price has an unknown cost, never $0 (price_file).
+            known = item['turns'] - item.get('no_cost_turns', 0)
+            item['cost_usd'] = round(item['cost_usd'], 4) if known or not item['turns'] else None
+            item['turn_cost_usd'] = round(item['cost_usd'] / known, 4) if known and item['cost_usd'] is not None \
+                else None
+            item['turn_tokens'] = round(item['tokens'] / item['turns']) if item['turns'] else None
+            if 'seconds' in item:
+                item['turn_seconds'] = round(item.pop('seconds') / item['turns']) if item['turns'] else None
+        return [item for item in result if item['turns'] or item['cost_usd']]
 
     def chat_usage(self, bot_id, days=DEFAULT_DAYS, now=None) -> dict:
         """`GET /v1/bots/<id>/usage`: the tokens and the cost of one chat, since its start and by day. A new chat of an
