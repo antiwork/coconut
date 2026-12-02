@@ -93,6 +93,9 @@ def _first(business, read, fresh=False):
         except ServiceError as error:
             if error.status != 404 or _has_branch(business, repository, branch):
                 raise
+            if fresh:
+                # A write takes the earlier place only from a repository that GitHub shows: a lost access is a 404 too.
+                business._call('GET', business._repo_path(repository))
         absent[seen] = time.monotonic() + ABSENT_SECONDS
     if legacy is None:
         raise Unset(404, UNSET.format(repository=repository, branch=branch))
