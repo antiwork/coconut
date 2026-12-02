@@ -306,9 +306,12 @@ class GitHubItems(GitHubPreviews):
             if not re.fullmatch(rf'https://github\.com/{re.escape(owner)}/{re.escape(name)}/(issues|pull)/{number}',
                                 str(issue.get('html_url')), re.I):
                 raise ServiceError(409, 'This issue moved on GitHub. Nothing was posted.')
+            # Only a comment of this login counts: another person on the issue could write the marker.
+            login = str(self.business().connection.account().get('login') or '').lower()
             entry = next((_comment_entry(item) for item in self.business()._pages(
                 f'{base}/issues/{number}/comments?since={since}') if isinstance(item, dict)
-                and marker in (item.get('body') or '')), None)
+                and marker in (item.get('body') or '') and login
+                and str((item.get('user') or {}).get('login') or '').lower() == login), None)
         elif total:
             page = max(1, math.ceil(total / COMMENT_PAGE))
             for item in self._get(f'{base}/issues/{number}/comments?per_page={COMMENT_PAGE}&page={page}') or []:

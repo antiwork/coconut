@@ -27,6 +27,7 @@ ANSWERED = '{name} answered in the team chat.'
 GONE_DIRECT = 'The question is no longer in your chat with the agent.'
 ANSWERED_DIRECT = 'You answered in your chat with the agent.'
 UPDATE_APP = 'Update the app to post this comment.'
+COMMENT_POSTED = 'The comment of your earlier choice is on GitHub. Choose it again, or reply.'
 # The open cards of one room: pending, or dismissed while Undo can bring them back (index decisions_team_ask).
 PENDING = ("SELECT data FROM decisions WHERE json_extract(data,'$._team_ask.room')=? AND (json_extract(data,'$.status')"
            "='pending' OR json_extract(data,'$.inbox_undo_until') IS NOT NULL)")
@@ -367,6 +368,10 @@ class TeamAsks:
                     # An app that cannot show the comment sends no hash: the person never saw what it posts.
                     raise ServiceError(409, 'This decision changed. Review it before answering.'
                                        if data.get('comment_hash') else UPDATE_APP)
+                earlier = decision.get('_team_comment')
+                if option and earlier and earlier[0] == ask['entry'] and earlier[1] != option['id']:
+                    # The comment of another choice is on GitHub already: an answer must not contradict it.
+                    raise ServiceError(409, COMMENT_POSTED)
 
             def still_open():
                 # Under the room lock of the write: a reply that the sync took in the meantime closed the card, or the
@@ -380,11 +385,18 @@ class TeamAsks:
                 # The person's tap posts the comment with this Mac's GitHub login, once for each question (its marker),
                 # then the answer goes. A failed post leaves the card open with no answer. The search for an earlier
                 # post starts an hour before the card: the clock of the Mac can run ahead of GitHub's.
-                with self.lock:
-                    still_open()
+                # The lock of the room holds the sync until the post ends, so the card cannot change in between.
                 since = (instant(decision['created_at']) - timedelta(hours=1)).astimezone(timezone.utc)
-                self.github_items.comment(comment['repository'], comment['number'], {'body': comment['body']},
-                                          f"team-card:{ask['entry']}", since=since.strftime('%Y-%m-%dT%H:%M:%SZ'))
+                with self._team_room_lock(ask['room']):
+                    self._team_writable(ask['room'])
+                    with self.lock:
+                        still_open()
+                    self.github_items.comment(comment['repository'], comment['number'], {'body': comment['body']},
+                                              f"team-card:{ask['entry']}", since=since.strftime('%Y-%m-%dT%H:%M:%SZ'))
+                    with self.transaction():
+                        current = self._get('decisions', decision_id)
+                        current['_team_comment'] = [ask['entry'], option['id']]
+                        self._put('decisions', current)
             try:
                 if direct:
                     # The answer goes into the conversation of the question, so the agent answers in that session.

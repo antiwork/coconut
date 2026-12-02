@@ -588,7 +588,7 @@ component ChoiceButton
     disabled: bool
     pick: action
   view
-    button press=pick disabled=disabled appearance="none" display="flex" flex-direction="row" align-items="flex-start" gap=10 padding="12px 14px" min-height=44 width="100%" box-sizing="border-box" text-align="start" border-radius=14 background-color="light-dark(#ffffff, #3a3a3c)" opacity=(disabled ? 0.5 : 1) aria-label=(option.recommended ? `${option.label}, Recommended` : option.label) testId=`option-${option.id}`
+    button press=pick disabled=disabled appearance="none" display="flex" flex-direction="row" align-items="flex-start" gap=10 padding="12px 14px" min-height=44 width="100%" box-sizing="border-box" text-align="start" border-radius=14 background-color="light-dark(#ffffff, #3a3a3c)" opacity=(disabled ? 0.5 : 1) aria-label=`${option.label}${option.recommended ? ", Recommended" : ""}${option.comment != "" ? `. ${option.comment}: ${option.quote}` : ""}` testId=`option-${option.id}`
       if letter != ""
         column width=22 height=22 border-radius=11 flex-shrink=0 align-items="center" justify-content="center" background-color="light-dark(#e9e9eb, #48484a)" margin-top=1 aria-hidden=true
           text letter font="-exact-caption1" font-weight=500 color="-exact-secondary-label"
