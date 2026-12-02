@@ -89,7 +89,9 @@ def _first(business, read, fresh=False):
     seen = (hashlib.sha256(business._token().encode()).hexdigest(), repository, branch)
     if fresh or absent.get(seen, 0) <= time.monotonic():
         try:
-            return read(repository, branch, folder)
+            answer = read(repository, branch, folder)
+            absent.pop(seen, None)  # a fresh read that finds the branch ends a waiting absence for every read
+            return answer
         except ServiceError as error:
             if error.status != 404 or _has_branch(business, repository, branch):
                 raise
