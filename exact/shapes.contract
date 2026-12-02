@@ -351,7 +351,7 @@ shape Business
   error: string
   loaded: bool
 
-// A tab of the person's arrangement (skills/coconut/references/arrangement.md): `id` is its kind, or `page:<key>` for a
+// A tab of the person's layout (skills/coconut/references/layout.md): `id` is its kind, or `page:<key>` for a
 // pinned page; `symbol` an SF Symbol name; `page` the key of a pinned page; `slot` the tab of the routes that shows it
 // (finance, support, product, inbox, chats, pages, or page1 to page4). `owner` is the team of a pinned page, by its name
 // or ID, empty for the person's own; `guide` the name of a page that Coconut makes from a guide (Spend), or empty.

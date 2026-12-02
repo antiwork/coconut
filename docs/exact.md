@@ -25,8 +25,8 @@ TestFlight and Sparkle. The Python service in `backend/` is unchanged.
 | `app.forma` | Black and white, not the Swift app's `Theme.swift`: the colours without a platform role (the soft black of a control, near white in dark mode, and the ink on it; the gray bubble; the red of a failure; the three grays of the faces); the contracts name the roles |
 | `app.json`, `assets/` | Manifest (iOS and web hosts, the update channel and its signing key), the icon of the Swift app, and the two charts of the demo (`assets/demo`) |
 
-The tab bar (`UITabBarController`, iOS 26's glass) is the person's arrangement (`arrangement.json`,
-`skills/coconut/references/arrangement.md`), and the app starts from one of two (Sahil, 2026-12-02: "it’ll come with a
+The tab bar (`UITabBarController`, iOS 26's glass) is the person's layout (`layout.json`,
+`skills/coconut/references/layout.md`), and the app starts from one of two (Sahil, 2026-12-02: "it’ll come with a
 manager and maker config defaults so me and shaco’s are the 2 options when you first start and then can customize it to
 your liking. 100% of the pixels on screen should be customizable."). **Manager** is the tab bar of the Swift app
 (`HomeTab`): Grow, Support, Ship and Chat, Grow first, with the search under Chat's title, Chat in sections, and the
@@ -88,14 +88,16 @@ Home, its message box that was always open and its project picker are gone, and 
 demo could use.
 
 The arrangement (Door A and Door B of the sketches TabMenu and InboxSet). The person's tabs and their settings are one
-file of their own: `arrangement.json` in the folder of the Coconut agent (`backend/coconut/arrangement.py`), read with
-`GET /v1/arrangement` and written whole with `PUT /v1/arrangement`. Its format is in
-`skills/coconut/references/arrangement.md`: `opens`, and `tabs`, each with `name`, `symbol` (an SF Symbol name) and
+file of their own, their layout: `layout.json` in the folder of the Coconut agent (`backend/coconut/arrangement.py`;
+while it is missing Coconut reads the older `arrangement.json`, which it never moves or deletes), read with
+`GET /v1/arrangement` and written whole with `PUT /v1/arrangement` (the routes keep their old name and answer, byte
+for byte, as older apps and Macs call them). Its format is in
+`skills/coconut/references/layout.md`: `opens`, and `tabs`, each with `name`, `symbol` (an SF Symbol name) and
 `blocks`, a list of one block now (`inbox` with `as`, `from` and `later`, `chats`, `pages`, or `page` with the key of
 a page), so that a screen of several blocks needs no new format. The Coconut agent can edit the file, which is how
 "Show my to-dos as a list" said to Coconut works. The app reads the file each round of the connection and keeps a copy
 (`arrangementJson`, kept with `persist`). A Mac without the route answers 404: the phone keeps the arrangement and the
-sheets say "Update Coconut on your Mac to keep your arrangement there." The demo keeps it on the phone. The default is
+sheets say "Update Coconut on your Mac to keep your layout there." The demo keeps it on the phone. The default is
 Inbox, Chat and Pages, with Inbox first (Chat was Chats until the person renamed the tab of the Swift app on
 2026-12-01; an arrangement that the person saved keeps its own names). Exact's tab bar takes its tabs from data: the routes have fixed slots (`inbox`,
 `chats`, `pages`, `page1`, `page2` and `search`), the tab bar shows the person's tabs in their order with their names
@@ -694,7 +696,7 @@ in place of the relay; `exact/.exact/live/live-check.ts` drives it. Each row is 
 
 | Part | Proved |
 | --- | --- |
-| Arrangement | GET and PUT `/v1/arrangement` answer 200; four changes in a row land; "The last tab stays."; the file is `hermes/profiles/coconut/arrangement.json` and is the same after a restart |
+| Arrangement | GET and PUT `/v1/arrangement` answer 200; four changes in a row land; "The last tab stays."; the file is `hermes/profiles/coconut/arrangement.json` (now `layout.json`) and is the same after a restart |
 | Older Mac | A service of `origin/main` answers 404 to GET and PUT; the app keeps the phone's copy (`old`) and the change |
 | Inbox | Later moves the card to the end; Undo restores the order; Dismiss and Undo bring it back as pending; an option is `executed` after the 10 s Undo; Reply in chat with the About line is `replied` |
 | Ask Coconut | The send answers with the task id; the first answer line is the agent's text; a hand-off gives "Passed to Lin." and opens Lin's conversation; the task of the hand-off has `source_task_id` and `parent_task_id` of the sent task, and the message has `recipient_bot_ids`; the main conversation shows the hand-off row |

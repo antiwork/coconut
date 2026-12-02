@@ -2841,8 +2841,9 @@ const demoBusiness = (zero: number): Business => ({
 
 // MARK: The arrangement
 
-// The person's tabs and their settings (skills/coconut/references/arrangement.md): one file on the Mac,
-// `arrangement.json` in the folder of the Coconut agent, read with GET /v1/arrangement and written whole with PUT. The
+// The person's tabs and their settings, their layout (skills/coconut/references/layout.md): one file on the Mac,
+// `layout.json` (`arrangement.json` before) in the folder of the Coconut agent, read with GET /v1/arrangement and
+// written whole with PUT; the routes and the code keep the old word. The
 // format is a list of tabs, each a list of blocks, so that a screen of several blocks needs no new format. The app reads
 // each field it knows and keeps its default for the rest. The demo, and a Mac without the route, keep it on the phone.
 interface Block { kind: string; page?: string; owner?: string; as?: string; from?: string | string[]; later?: string; sections?: boolean }
