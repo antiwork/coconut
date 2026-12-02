@@ -172,6 +172,8 @@ component Coconut
   state arrangeError = ""
   // The key of the pinned page that the person asked Coconut to make, until it is there.
   state makingPage = ""
+  // The same key, kept after "Open conversation", so the Library is still read again until the page is there.
+  state awaitedPage = ""
   state openedFirst = false
   // The files of the next message, as the pickers gave them, and which of them came from the photo library.
   state attached: Picked[] = []
@@ -511,7 +513,7 @@ component Coconut
   // The symbols of a tab's sheet: SF Symbols that name the kinds of work of a tab.
   derive symbolChoices = ["tray", "bubble.left", "rectangle.3.group", "doc.text", "house", "star", "heart", "bookmark", "flag", "bell", "calendar", "chart.bar", "book", "folder", "person.2", "envelope", "cart", "bag", "lightbulb", "sparkles", "checklist", "list.bullet", "pin", "gearshape"]
   // The stamp of the content: change it in each commit of exact/, so the footnote of You names the content that runs.
-  derive contentStamp = "2026-12-02 k"
+  derive contentStamp = "2026-12-02 l"
   derive buildLine = `Build ${delivery.version != "" ? delivery.version : "?"} (${delivery.buildNumber != "" ? delivery.buildNumber : "?"}) · update ${delivery.seq} · content ${contentStamp}`
   derive keepsText = layout.where == "mac" ? "These choices are yours. They are saved in your own folder on your Mac, and they do not change the app of anyone else." : layout.where == "old" ? "Update Coconut on your Mac to keep your layout there. Until then this phone keeps it." : "In the demo, this phone keeps your choices."
 
@@ -711,18 +713,20 @@ component Coconut
     if home.main.id != ""
       send told = tellMain(home.main.id, `Make my ${guide} page.`, "", "", "", "")
       makingPage = key
+      awaitedPage = key
       tellTask = ""
       tellLine = "Sent to Coconut."
       tellChat = home.main.id
       tellAgent = home.main.id
   // While Coconut makes a page, each change of the Mac's pages reads the Library again, so the new page shows.
-  task pageSaved when makingPage != "" key=live.pages
+  task pageSaved when awaitedPage != "" key=live.pages
     after(1, reloadPages)
   // The page that Coconut made is in the Library: a later loss of it offers Make this page again.
-  task pageMade when makingPage != "" and library.pages.filter(p => p.key == makingPage and not p.team).length > 0 key=makingPage
+  task pageMade when awaitedPage != "" and library.pages.filter(p => p.key == awaitedPage and not p.team).length > 0 key=awaitedPage
     after(1, madePage)
   action madePage
     makingPage = ""
+    awaitedPage = ""
   // Coconut's answer is in its conversation; back on the tab, a page that is still not there offers Make this page again.
   action openMaking
     makingPage = ""
@@ -1182,6 +1186,7 @@ component Coconut
   action afterTell
     if toldId == ""
       makingPage = ""
+      awaitedPage = ""
     if tellLine == "Sent to Coconut."
       if toldId == ""
         tellLine = "Not sent. Open the conversation to try again."
