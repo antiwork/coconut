@@ -604,7 +604,7 @@ component ChoiceButton
         if option.comment != ""
           column gap=4 padding-top=4
             text option.comment font="-exact-footnote" color="-exact-secondary-label" class=Breaks
-            text option.quote font="-exact-subheadline" class=Breaks
+            text option.quote font="-exact-subheadline" white-space="pre-wrap" class=Breaks
         if option.reason != ""
           column gap=4 padding-top=4
             text option.risk font="-exact-subheadline" font-weight=500 class=Breaks
