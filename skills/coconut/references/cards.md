@@ -40,4 +40,5 @@ A card can have a `key`: a short name of the thing that it is about, on one line
 - Close your card when the thing ended without an answer: `coconut_close_card` (`coconut close_card`) with the key and one short line of reason, at most 70 characters. The card leaves Inbox. The chat keeps one quiet line: "Handled: merged by you at 3 PM."
 - Only the agent that asked can change or close a card with its key. Another agent gets a refusal.
 - After an answer, a dismissal or a close, the same key makes a new card.
-- A key works only for a card of this Mac. A question to a person of a team has no key yet.
+- A question to a person of a team takes a key too. The person gets one card for each key of yours in that room. Ask again with the key to change that card, and close it with `coconut_close_card`. In a direct chat the close goes to the card of that person. In the team chat it closes the one open card of the key; when more than one member has an open card with the key, Coconut refuses, so say it in your reply.
+- A person on an older Mac gets a new card each time and sees your close as a plain line in the chat.
