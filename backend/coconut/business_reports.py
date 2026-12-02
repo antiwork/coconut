@@ -11,6 +11,7 @@ import base64
 import binascii
 import json
 import os
+import time
 from pathlib import PurePosixPath
 from urllib.parse import quote, urlencode
 
@@ -24,6 +25,9 @@ DATA_BRANCH = 'dashboards-data'
 # The folder of the reports on the default branch, where they were before the move (LEGACY: of antiwork/dashboards).
 FOLDER = 'docs/0825'
 LEGACY = ('dashboards', None, FOLDER)
+# How long a branch that GitHub said is absent counts as absent. The watch asks every 5 seconds (business_watch.py), and
+# a failed read costs the shared rate limit of the login, where a read that GitHub answers 304 costs nothing.
+ABSENT_SECONDS = 300
 
 
 def sources():
@@ -41,11 +45,15 @@ def _first(business, read):
     when that branch is absent: once it exists, a report that it lacks is missing, and a stale copy of the earlier
     place (such as an old risk.json, whose accounts RiskReviews._account would still take as waiting) is never read."""
     (repository, branch, folder), legacy = sources()
+    absent = business.__dict__.setdefault('reports_absent', {})
+    if absent.get((repository, branch), 0) > time.monotonic():
+        return read(*legacy)
     try:
         return read(repository, branch, folder)
     except ServiceError as error:
         if error.status != 404 or _has_branch(business, repository, branch):
             raise
+    absent[(repository, branch)] = time.monotonic() + ABSENT_SECONDS
     return read(*legacy)
 
 
