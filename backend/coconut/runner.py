@@ -547,8 +547,9 @@ class Runner:
                             stopped = self._stop_process(process, stopped)
                     elif kind == 'send' and event[1] not in said:
                         said.add(event[1])
-                        # An empty delta only asks the bridge whether the turn still runs.
-                        running = lambda: self._report(turn_id, 'delta')
+                        # An empty delta only asks the bridge whether the turn still runs. After a card the
+                        # service keeps the text of the turn as one message (card_followup), so a line stays text.
+                        running = lambda: not pause.exists() and self._report(turn_id, 'delta')
                         for index, part in enumerate(answer_parts(self.service, chat, event[2], running)):
                             suffix = f':{index}' if index else ''
                             if not self._report(turn_id, 'send', message_id=f'{turn_id}:{event[1]}{suffix}', text=part):
