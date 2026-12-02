@@ -1165,6 +1165,19 @@ class NativeOutcomes:
                 completion_evidence=history['evidence'])
         return None
 
+    def _plain_work_state(self, item):
+        """The Work item of a task with no card follows that task (_retain_native_work). None for any other item."""
+        row = self.db.execute('SELECT data FROM tasks WHERE id=?', (item.get('task_id'),)).fetchone()
+        if not row or item.get('_work_key') != 'native-' + item['task_id']:
+            return None
+        task = json.loads(row[0])
+        state = {'queued': 'queued', 'working': 'working', 'completed': 'completed', 'cancelled': 'cancelled'}.get(
+            task['status'], 'waiting')
+        activity = {'queued': 'Queued', 'working': 'In progress', 'completed': 'Completed', 'cancelled': 'Stopped'}.get(
+            state, 'Waiting for a result')
+        evidence = {'completion_evidence': task.get('summary') or 'Completed.'} if state == 'completed' else {}
+        return dict(work_state=state, activity_state=state, activity=activity, **evidence)
+
     def _import_completed_work_history(self):
         # Save the answer of a finished legacy row once. Later conversations cannot rewrite completed history.
         # The old reducer wrote the row status itself, so the status is the answer unless its owner is unfinished
@@ -1786,7 +1799,9 @@ class NativeOutcomes:
             if root['id'] != item['id'] or item.get('work_outcome_id'):
                 item['work_outcome_id'] = root['id']
             if not root.get('_native_outcome_id'):
-                terminal = self._retained_terminal_work(root)
+                plain = self._plain_work_state(root)
+                terminal = self._retained_terminal_work(root) or (
+                    plain if plain and plain['work_state'] in ('completed', 'cancelled') else None)
                 if terminal:
                     item.update(terminal, work_decision_id=None, work_next_step=None)
                     if root['id'] != item['id'] or item.get('work_outcome_id'):
@@ -1796,6 +1811,10 @@ class NativeOutcomes:
                 else:
                     item.update(work_state="waiting", activity_state="waiting", activity="Status unavailable",
                         work_decision_id=None, work_next_step=None, work_dependencies=[], work_attempts=[])
+                    if plain:
+                        item.update(plain)
+                        if item['kind'] == 'work':
+                            item['status'] = plain['activity_state']
                     if pending_decisions is None:
                         pending_decisions = [json.loads(row[0]) for row in self.db.execute(
                             "SELECT data FROM decisions WHERE json_extract(data,'$.status')='pending' "
