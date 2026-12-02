@@ -65,7 +65,7 @@ TIP_KEY = 'coconut.session-tip.'
 
 def register(ctx):
     ctx.register_hook('pre_gateway_dispatch', join_conversation)
-    # A cron run of the gateway in a bot's profile is a Coconut turn (cron.py).
+    # A cron run of the gateway in a bot's profile is a Coconut turn (cron.py). LEGACY: see cron.py.
     ctx.register_hook('on_session_start', cron_start)
     ctx.register_hook('on_interim_message', cron_interim)
     ctx.register_hook('post_llm_call', cron_answer)

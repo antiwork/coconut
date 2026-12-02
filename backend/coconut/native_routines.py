@@ -1,4 +1,9 @@
-"""Project native Hermes cron jobs into the phone API."""
+"""Project native Hermes cron jobs into the phone API.
+
+LEGACY: this serves Hermes cron jobs only. A new routine is a calendar file on Coconut's clock (calendar_routines.py).
+Delete this when no Mac has an active Hermes cron job: each person ran `python -m coconut.calendar_routines --move`
+once, and no agent can create a Hermes cron job any more. Until then it must keep working.
+"""
 from __future__ import annotations
 
 from contextlib import contextmanager

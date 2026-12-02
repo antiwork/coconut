@@ -1690,6 +1690,7 @@ class GatewayChat:
 
     def gateway_cron(self, data: dict) -> dict:
         """POST /v1/gateway/cron: a cron run of the gateway starts in a bot's profile. Open its Coconut turn.
+        LEGACY, with the other cron parts of this file: see hermes_plugin/coconut/cron.py for what deletes it.
 
         The run becomes a routine task in the bot's chat. Return {skip: true} for a profile that is not a bot.
         """

@@ -1,5 +1,9 @@
 """Cron runs of the gateway as Coconut turns.
 
+LEGACY: this serves Hermes cron jobs only. A new routine is a calendar file on Coconut's clock (calendar_routines.py).
+Delete this when no Mac has an active Hermes cron job: each person ran `python -m coconut.calendar_routines --move`
+once, and no agent can create a Hermes cron job any more. Until then it must keep working.
+
 Every Hermes gateway ticks the cron store of each profile that it serves, and Hermes has no setting that keeps it
 away from a profile while it serves the profile's chats. So the gateway fires the routines of each bot that it serves,
 and the routines of a bot that no gateway serves are paused (gateway_chat.gateway_served_bots).
