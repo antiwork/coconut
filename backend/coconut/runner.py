@@ -113,8 +113,10 @@ def turn_images(turn: dict) -> list[dict]:
 
 
 # One Markdown image on a line of its own, as the phone shows a photo (TranscriptPresentation.photo): the caption and an
-# address in angle brackets or without a space or a parenthesis.
-IMAGE_LINE = re.compile(r'[ \t]*!\[((?:\\.|[^\]\\])*)\]\((?:<([^<>]+)>|([^\s<>()]+))\)[ \t]*')
+# address in angle brackets or without a space or a parenthesis. Four spaces or a tab before it make it code.
+IMAGE_LINE = re.compile(r' {0,3}!\[((?:\\.|[^\]\\])*)\]\((?:<([^<>]+)>|([^\s<>()]+))\)[ \t]*')
+# A line that opens or closes a fenced block of code: up to three spaces, then three or more ` or ~.
+FENCE = re.compile(r' {0,3}(`{3,}|~{3,})(.*)')
 
 
 def answer_parts(service, chat: str, text: str) -> list[str]:
@@ -126,11 +128,15 @@ def answer_parts(service, chat: str, text: str) -> list[str]:
     if '![' not in text:
         return [text]
     from .gateway_chat import chat_bot
-    parts, words, fenced, found = [], [], False, False
+    parts, words, fence, found = [], [], '', False
     for line in text.splitlines(keepends=True):
-        if line.lstrip().startswith(('```', '~~~')):
-            fenced = not fenced
-        match = None if fenced else IMAGE_LINE.fullmatch(line.rstrip('\r\n'))
+        bare = line.rstrip('\r\n')
+        marker = FENCE.fullmatch(bare)
+        if marker and not fence and not (marker[1][0] == '`' and '`' in marker[2]):
+            fence = marker[1]
+        elif marker and fence and marker[1][0] == fence[0] and len(marker[1]) >= len(fence) and not marker[2].strip():
+            fence = ''
+        match = None if fence or marker else IMAGE_LINE.fullmatch(bare)
         address = match and (match[2] or match[3])
         photo = None
         if address and address.startswith('https://'):
