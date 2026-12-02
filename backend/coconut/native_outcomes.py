@@ -1178,12 +1178,21 @@ class NativeOutcomes:
         if not row:
             return None
         task = json.loads(row[0])
+        if self._reported_outcome(item, task):
+            return None
         state = {'queued': 'queued', 'working': 'working', 'completed': 'completed', 'cancelled': 'cancelled'}.get(
             task['status'], 'waiting')
         activity = {'queued': 'Queued', 'working': 'In progress', 'completed': 'Completed', 'cancelled': 'Stopped'}.get(
             state, 'Waiting for a result')
         evidence = {'completion_evidence': task.get('summary') or 'Completed.'} if state == 'completed' else {}
         return dict(work_state=state, activity_state=state, activity=activity, **evidence)
+
+    @staticmethod
+    def _reported_outcome(item, task):
+        """The task's current turn reported an outcome other than progress or completion (coconut_track_work).
+        The end of its reply does not replace that outcome: the item reads as an item that follows no task."""
+        return bool(item.get('_work_report_turn')) and item['_work_report_turn'] == task.get('_native_turn_id') and (
+            item['status'] not in ('working', 'completed'))
 
     def _import_completed_work_history(self):
         # Save the answer of a finished legacy row once. Later conversations cannot rewrite completed history.

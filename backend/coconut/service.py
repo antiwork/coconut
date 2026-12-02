@@ -2184,7 +2184,10 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, NativeKanban, Stat
                                        "AND json_extract(data,'$.kind')='work' AND json_extract(data,'$.external_wait') IS NULL",
                                        (task['id'],)).fetchall():
                 # The stored row is done too, so an older build does not migrate it as unfinished (_plain_work_state).
-                item = dict(json.loads(row[0]), status='completed', activity='Completed')
+                item = json.loads(row[0])
+                if self._reported_outcome(item, task):
+                    continue
+                item.update(status='completed', activity='Completed')
                 self._put('artifacts', item)
                 self._event('artifact.updated', self._public(item), item['bot_id'], task['id'])
         if not task.get('source_bot_id') or task.get('_is_return'):
