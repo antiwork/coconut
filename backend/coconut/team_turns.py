@@ -93,6 +93,11 @@ KEY_LINE = ("SELECT d.member, d.thread, d.ask, d.entry, EXISTS (SELECT 1 FROM te
             "a.bot=d.bot AND a.writer=d.member AND a.reply_to=d.entry) FROM team_directs d JOIN team_rooms r ON "
             "r.room=d.room WHERE d.room=? AND d.bot=? AND d.writer=r.member AND json_extract(d.ask,'$.key')=? "
             "ORDER BY d.first DESC LIMIT 1")
+# The rule of a turn whose message answers an older question of a key: the agent asked again or closed it since.
+STALE_CLOSED = ('The message of {name} answers your question with the key "{key}", which you closed since: '
+                'Handled: {reason}. Tell {name} that it was handled. Do not act on the answer.')
+STALE_ASKED = ('The message of {name} answers an older form of your question with the key "{key}": you asked again '
+               'since. Act on it only if it fits your newest question, else tell {name} what changed.')
 NO_PERSON = 'person names no member.'
 NOT_MEMBER = 'not exactly one member of this team has the name "{person}". The members: {names}.'
 NO_DIRECT = '{name} cannot get direct messages yet: the Coconut app of {name} needs an update.'
@@ -387,6 +392,9 @@ class TeamTurns:
             rules = RULES.format(where=where)
         else:
             chat_name, rules = f'{name} · {room_row["name"]}', RULES_DIRECT.format(name=name, team=room_row['name'])
+            stale = answered and self._team_stale_answer(room, share, answered, room_row['member'])
+            if stale:
+                rules += '\n\n' + stale.replace('{name}', name)
             if (room, row['entry']) in self.team_store.seated:
                 self.team_store.seated.discard((room, row['entry']))
                 rules += '\n\n' + RULES_SEAT.format(name=name)
@@ -500,6 +508,25 @@ class TeamTurns:
             raise ServiceError(409, 'In a team chat, the only tools of Coconut are coconut_ask and coconut_close_card.')
         arguments = data.get('arguments') if isinstance(data.get('arguments'), dict) else {}
         return reply.ask(arguments) if data['tool'] == 'ask' else reply.close_card(arguments)
+
+    def _team_stale_answer(self, room: str, share: str, answered: dict, own: str) -> str | None:
+        """The rule for an answer to an older question of a key of the bot (`answered`, a direct message), or None:
+        STALE_CLOSED when the newest line of the key closed it, STALE_ASKED when the bot asked again. The person's
+        Mac answers the newest question of a key, so only an older Mac or an answer sent before the change is stale."""
+        try:
+            key = (json.loads(answered['ask'] or 'null') or {}).get('key')
+        except (TypeError, ValueError, AttributeError):
+            return None
+        if answered['writer'] != own or answered['bot'] != share or not isinstance(key, str):
+            return None
+        with self.lock:
+            last = self.db.execute(KEY_LINE, (room, share, key)).fetchone()
+        if last is None or last[3] == answered['entry']:
+            return None
+        newest = json.loads(last[2])
+        if 'closed' in newest:
+            return STALE_CLOSED.replace('{key}', key).replace('{reason}', str(newest['closed']))
+        return STALE_ASKED.replace('{key}', key)
 
     def _team_turn_shown(self, turn_id: str) -> bool:
         """True when the adapter of the gateway shows the turn: it runs in the gateway now."""
