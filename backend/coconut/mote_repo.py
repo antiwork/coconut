@@ -110,8 +110,10 @@ def prepare(profile, found: dict) -> Path:
             _commit(clone, folder)
             _pull(clone, found)
         target = clone / folder
-        # A commit can put a link in the path. Coconut writes nothing through one (profiles._safe raises).
+        # A commit can put a link in the path or in the folder. Coconut writes nothing through one (profiles._safe
+        # raises), and mote writes nothing through a link of the folder that leaves the profile (_links).
         _safe(target, profile)
+        _links(profile, clone, folder)
         target.mkdir(mode=0o700, parents=True, exist_ok=True)
         _adopt(profile, target)
         _exclude(profile, clone, folder)
@@ -196,6 +198,23 @@ def _commit(clone: Path, folder: str) -> None:
         LOG.warning('The mote home %s could not commit: %s', clone / folder, done.stderr.strip()[-300:])
 
 
+def _links(profile: Path, clone: Path, folder: str) -> None:
+    """Refuse a link of the repository in the folder that leaves the profile, such as skills/coconut-tools or sessions
+    to another place of the Mac: Coconut and mote write there before and during each turn."""
+    from .profiles import ProfileError
+    listed = _git(clone, 'ls-files', '-s', '-z', '--', folder)
+    if listed.returncode:
+        raise ProfileError(f'Coconut could not list the files of {clone / folder}: {listed.stderr.strip()[-300:]}')
+    inside = os.path.realpath(profile)
+    for entry in listed.stdout.split('\0'):
+        mode, _, path = entry.partition(' ')
+        path = path.partition('\t')[2]
+        place = os.path.realpath(clone / path) if mode == '120000' else inside
+        if place != inside and not place.startswith(inside + os.sep):
+            raise ProfileError(f'{clone / path} is a link of the repository to {place}, outside the profile, so the '
+                               'agent runs on Hermes until a commit removes it.')
+
+
 def _exclude(profile: Path, clone: Path, folder: str) -> None:
     """Write the clone's .git/info/exclude: what stays on this Mac (LOCAL), the skills of Coconut and the stock skills
     of Hermes, by their path in the folder."""
@@ -243,7 +262,10 @@ def _adopt(profile: Path, target: Path) -> None:
 
 def _routine_files(folder: Path) -> list[Path]:
     from .calendar_routines import PAUSED
-    return [path for base in (folder, folder / PAUSED) if base.is_dir() for path in base.glob('*.md')
+    # A linked calendar/ or paused/ is not the profile's: the clock does not read it (calendar_routines.entries), and
+    # Coconut moves nothing out of it.
+    bases = () if folder.is_symlink() else (folder, folder / PAUSED)
+    return [path for base in bases if base.is_dir() and not base.is_symlink() for path in base.glob('*.md')
             if path.is_file() and not path.is_symlink()]
 
 
@@ -268,7 +290,8 @@ def _move_routines(profile: Path, target: Path) -> None:
         _safe(into / rest, profile)
         _safe(into / RAN / path.stem, profile)
         mark = marks / path.stem
-        if mark.is_file() and not mark.is_symlink() and not (into / RAN / path.stem).exists():
+        if mark.is_file() and not mark.is_symlink() and not marks.is_symlink() \
+                and not (into / RAN / path.stem).exists():
             (into / RAN).mkdir(parents=True, exist_ok=True)
             os.replace(mark, into / RAN / path.stem)
         (into / rest).parent.mkdir(parents=True, exist_ok=True)
