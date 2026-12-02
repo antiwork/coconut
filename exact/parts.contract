@@ -769,7 +769,8 @@ component CloserRow
       row height=6 border-radius=3 background-color="-exact-tertiary-fill"
         column width=`${bar.share}%` height=6 border-radius=3 background-color="light-dark(#34c759, #30d158)" aria-hidden=true
 
-// A to-do of a list (TodoRow): its title, and under it Urgent, Working and Awaiting words. Urgent is the one red line.
+// A to-do of a list (TodoIssueRows): its title, and under it who has it and the day it came, as a tool for to-dos
+// shows one, with nothing of GitHub (no number, label or login). The circle is red for high priority.
 component TodoRowView
   props
     todo: Todo
@@ -778,8 +779,8 @@ component TodoRowView
       image "symbol:circle" font="-exact-title3" color=(todo.urgent ? attention() : "-exact-secondary-label") width="1.5rem" flex-shrink=0 aria-hidden=true
       column flex=1 min-width=0 gap=2
         text todo.title font="-exact-body" line-clamp=2
-        if todo.tags != ""
-          text todo.tags font="-exact-footnote" color=(todo.urgent ? attention() : "-exact-secondary-label") line-clamp=1
+        if todo.detail != ""
+          text todo.detail font="-exact-footnote" color="-exact-secondary-label" line-clamp=1
 
 // The lines of a queue past their limit (support past SLA, risk reviews past SLA), in red, counted in the badge.
 component BreachRow
@@ -792,7 +793,7 @@ component BreachRow
       image "symbol:alert-fill" font="-exact-title3" color=attention() width="1.5rem" flex-shrink=0 aria-hidden=true
       text `${title}: ${count}` font="-exact-body" font-weight=600 color=attention() flex=1 min-width=0 line-clamp=2
 
-// A conversation that waits or a pull request that is open: its title, who, and how long it waited (red past the limit).
+// A conversation that waits: its title, who, and how long it waited (red past the limit).
 component WaitRow
   props
     row: Row

@@ -898,12 +898,15 @@ Done in the port of the four tabs (issue #628, part of it; #634, #636 and #637, 
 
 - Grow, Support and Ship are pages of `exact/app.contract`, each with a small title in the bar (#625), the You
   button, and one inner scroll for the to-dos (the page itself does not scroll). The data comes from the same routes of
-  the Mac as the Swift app: `/v1/todos`, `/v1/business/reports/overview`, `/support`, `/engineering` and
-  `/v1/support/csat`, read by the source `loadBusiness` in `app.ts`. The demo answers with synthetic figures.
+  the Mac as the Swift app: `/v1/todos`, `/v1/business/reports/overview`, `/support` and `/v1/support/csat`, read
+  by the source `loadBusiness` in `app.ts`. The demo answers with synthetic figures.
 - Grow: GMV 30 days, revenue, EBITDA and net income LTM, the risk reviews past SLA, and the to-dos of the list.
   Support: volume, open, unassigned, closed in 24 hours (with the closer of most), the median resolution time (with its
   90th percentile, from the conversations closed in 24 hours, as `SupportResolution`) and CSAT, the open conversations (longest wait first, red past 8 hours), and
-  the to-dos. Ship: the cards that wait as rows, the to-dos, and the open pull requests.
+  the to-dos. Ship: the cards that wait as rows, then the to-dos, and no pull requests (Sahil, 2026-12-02: "For ship
+  it's really a to do list, so remove all references to GitHub in the UI"). A to-do's row is its title over who has it
+  and the day it came (`todoOf`, as `TodoIssue.detail`), with no number, label or login: an assignee shows by the name
+  of their GitHub profile from `people` of `/v1/todos`, else by the login with a capital, and the person as You.
 - The badges: the to-dos of the list plus the items past SLA on the first three tabs, and the chats with unread
   messages on Chat. A to-do is an issue of antiwork/gumroad-private; its label (`finance`, `support`, `product`)
   decides the page, and an issue with none is Ship.
@@ -925,7 +928,9 @@ Done in the port of the four tabs (issue #628, part of it; #634, #636 and #637, 
 
 Not ported yet (so #628 stays open): a section for each project in Chat, the detail pages of the tiles of Grow (reports,
 accounting, risk, ledger) and the CSAT page of Support, the support deck (the open conversations show their queue and date),
-the decisions of risk reviews, and the stack of cards on Ship (the rows open the card; the stack stays in the optional
+the decisions of risk reviews, the page of a to-do (`GitHubItemView` as a to-do: its title, assignee, text and comments,
+with Mark as done, Won't do and a box that comments; a row of a list opens nothing here), and the stack of cards on Ship
+(the rows open the card; the stack stays in the optional
 Inbox tab). The Search tab has no tiles before the letters: the Swift Chats search (`ChatSearchField`, `OmniSearch`) shows
 none either.
 

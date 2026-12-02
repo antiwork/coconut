@@ -1,8 +1,10 @@
 import SwiftUI
 
-/// Two tabs of the iPhone, and the page that the row Archived of Chats opens. Product has the rules that breach for the
-/// agents and the cards that wait, then its to-dos, the issues of gumroad-private with the label product
-/// (TodoLists.swift), and the open pull requests (ProductWork). Chats is one list of one level (the person, 2026-12-01:
+/// Two tabs of the iPhone, and the page that the row Archived of Chats opens. Ship is a list of to-dos, as in a tool for
+/// to-dos (the person, 2026-12-02: "For ship it's really a to do list, so remove all references to GitHub in the UI"):
+/// the rules that breach for the agents and the cards that wait, then its to-dos, the issues of gumroad-private with the
+/// label product (TodoLists.swift), each by its title, assignee and day, and no pull requests. Chats is one list of one
+/// level (the person, 2026-12-01:
 /// "let's remove the folders it adds too much hiding. On telegram and others one level seems to work fine."): Working
 /// with the chats that work, Pinned, Unread, then a section for each project, the chats with people, the agents of an
 /// earlier release and Personal at the bottom, each title over all its chats, and Archived, which opens its chats on a
@@ -10,7 +12,7 @@ import SwiftUI
 /// right has the filter (ChatsFilterMenu), whose Unreads shows only Working, Pinned and Unread, and beside it the grid
 /// of the agents that work (ChatGrid).
 struct HomeLaunchView: View {
-    /// What the view shows: Product, Chats, or the chats of one section on a page, Archived, which its row opens.
+    /// What the view shows: Ship (`product`), Chats, or the chats of one section on a page, Archived, which its row opens.
     enum Part: Equatable { case product, chats, section(ChatSectionRoute) }
     var part = Part.chats
     /// What the field at the top of Chats searches (OmniSearch). Chats lists its hits in place of its rows.
@@ -20,13 +22,9 @@ struct HomeLaunchView: View {
     @AppStorage(ChatsFilterMenu.unreadsKey) private var unreadsOnly = false
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.pushRoute) private var pushRoute
-    @Environment(\.openURL) private var openURL
     /// Opens the place of a row of Needs attention, or the cards that wait.
     let open: (HomeTarget) -> Void
     @ScaledMetric(relativeTo: .title3) private var todoIconWidth = 24
-    /// The reports of the product work as they loaded here. A demo has no copy in the store (businessReports).
-    @State private var productReports: [String: BusinessReport] = [:]
-    @State private var productError: String?
     /// The messages that have the words of the search, of the phone and then of the Mac.
     @State private var messageHits: [OmniSearch.MessageHit] = []
     /// The search whose messages came from the Mac too. Until then an empty search says nothing.
@@ -46,26 +44,18 @@ struct HomeLaunchView: View {
                           rooms: store.shownTeamRooms, local: store.newestLocalMessages)
     }
 
+    /// Ship, a list of to-dos as in a tool for to-dos: what asks for the person, then the to-dos of Ship. The open pull
+    /// requests of the engineering report that it listed under them left with the person's request (2026-12-02: "For
+    /// ship it's really a to do list, so remove all references to GitHub in the UI"); a pull request that a chat links
+    /// still opens in Coconut (GitHubItemView).
     private var productList: some View {
-        let pulls = ProductWork.pulls(productReport("engineering")?.data)
-        return ScrollViewReader { proxy in
+        ScrollViewReader { proxy in
             List {
                 attention
-                // The to-dos of Product, which its badge counts (TodoCounts). They have no title, as on Grow and
+                // The to-dos of Ship, which its badge counts (TodoCounts). They have no title, as on Grow and
                 // Support: the rows say what they are (TodoTile). The cards and the alerts of the agents above
                 // them are no to-dos of gumroad-private, so they add nothing to the count.
                 TodoIssueRows(area: .product)
-                // The pull requests are the state of the product, not to-dos. A section without rows does not show.
-                if !pulls.isEmpty {
-                    productHeader("Pull requests", count: pulls.count)
-                    ForEach(pulls) { productRow($0) }
-                }
-                if let productError {
-                    BoardLoadNotice(message: productError) { Task { await loadProductWork() } }
-                        .padding(.vertical, BoardStyle.Space.l)
-                        .accessibilityIdentifier("product-work-error")
-                        .homeRow()
-                }
                 Color.clear.frame(height: 1).id(Self.productEnd).homeRow()
             }
             .listStyle(.plain)
@@ -86,7 +76,6 @@ struct HomeLaunchView: View {
             }
         }
         .navigationTitle("Ship")
-        .task(id: "\(store.connection)/\(store.businessChanges)") { await loadProductWork() }
         // No + in the bar, as on Grow and Support: agents add the to-dos of the three lists.
         // The root of the app loads the to-dos and the overview for the counts of the tabs (CoconutHome), so a pull only
         // loads them again.
@@ -94,77 +83,10 @@ struct HomeLaunchView: View {
             await store.reconnect()
             await store.loadTodoIssues(fresh: true)
             await store.loadBusinessAttention()
-            await loadProductWork()
         }
     }
 
     private static let productEnd = "product-end"
-
-    private func productReport(_ key: String) -> BusinessReport? { store.businessReports[key] ?? productReports[key] }
-
-    /// Loads the reports of the product work. The first failure shows under the rows, with the one way to try again.
-    private func loadProductWork() async {
-        var failure: String?
-        for key in ProductWork.reports {
-            do {
-                let report = try await store.businessReport(key)
-                guard !Task.isCancelled else { return }
-                productReports[key] = report
-            } catch is CancellationError { return }
-            catch { failure = failure ?? error.localizedDescription }
-        }
-        guard !Task.isCancelled else { return }
-        productError = failure
-    }
-
-    /// The title of a section of the product work, as the title of a BoardSection.
-    private func productHeader(_ title: String, count: Int) -> some View {
-        HStack(spacing: BoardStyle.Space.s) {
-            Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
-            CountPill(count: count)
-            Spacer(minLength: 0)
-        }
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(.isHeader)
-        .padding(.top, BoardStyle.Space.xl).padding(.bottom, BoardStyle.Space.xs)
-        .homeRow()
-    }
-
-    /// An issue or a pull request. A tap opens it in Coconut (GitHubItemView): the stack opens the link of GitHub as a
-    /// page of its own (stackRoutes), never in the browser.
-    private func productRow(_ item: ProductWork.Item) -> some View {
-        Button { if let url = item.url { openURL(url) } } label: {
-            HStack(spacing: BoardStyle.Space.m) {
-                Image(systemName: item.symbol)
-                    .font(.title3)
-                    .foregroundStyle(item.tint)
-                    .frame(width: todoIconWidth)
-                    .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: BoardStyle.Space.xs) {
-                    Text(item.title).font(.body).foregroundStyle(.primary)
-                        .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
-                    Text(item.detail).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
-                }
-                Spacer(minLength: 0)
-                if let change = item.change {
-                    HStack(spacing: BoardStyle.Space.xs) {
-                        Text(change.additions).foregroundStyle(BoardStyle.positive)
-                        Text(change.deletions).foregroundStyle(BoardStyle.attention)
-                    }
-                    .font(.caption.weight(.medium)).monospacedDigit().lineLimit(1)
-                }
-            }
-            .frame(minHeight: 44, alignment: .leading)
-            .padding(.vertical, BoardStyle.Space.m)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(BoardStyle.paper)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(HomePressStyle())
-        .accessibilityElement(children: .combine)
-        .accessibilityIdentifier("product-" + item.id)
-        .homeRow()
-    }
 
     /// The list of Chats, one level (the person, 2026-12-01: "let's remove the folders it adds too much hiding. On
     /// telegram and others one level seems to work fine."): the title of each section over all its chats, as the
@@ -372,10 +294,10 @@ struct HomeLaunchView: View {
         }
         if !todos.isEmpty {
             searchHeader("To-dos", first: first == "To-dos")
-            let repository = store.todoIssues?.repository ?? "antiwork/gumroad-private"
+            let repository = store.todoRepository
             ForEach(todos) { todo in
                 searchRow(symbol: todo.symbol, tint: todo.tint, title: todo.title,
-                          detail: OmniSearch.detail(of: todo)) {
+                          detail: OmniSearch.detail(of: todo, people: store.todoIssues?.people)) {
                     pushRoute?(todo.route(in: repository))
                 }
                 .accessibilityIdentifier("search-todo-\(todo.number)")
@@ -788,60 +710,6 @@ extension View {
 struct HomePressStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label.opacity(configuration.isPressed ? 0.55 : 1)
-    }
-}
-
-/// The pull requests on Product: the open pull requests of the engineering report, which the dashboards repository
-/// publishes. Product is their one tab. They add nothing to the badge of the tab, which counts the to-dos of Product
-/// (TodoCounts): a pull request is the state of the product, not a to-do. The issues of the product are its to-dos.
-enum ProductWork {
-    /// The reports that Product reads.
-    static let reports = ["engineering"]
-
-    struct Change: Equatable {
-        let additions: String
-        let deletions: String
-    }
-
-    /// One row: an issue or a pull request.
-    struct Item: Identifiable, Equatable {
-        let id: String
-        let title: String
-        /// The number, the state, the person and the day, in one line.
-        let detail: String
-        let symbol: String
-        let tint: Color
-        let url: URL?
-        /// The lines that a pull request adds and removes.
-        var change: Change? = nil
-    }
-
-    /// The open pull requests of every repository of the report, newest change first. The symbol is the state of the
-    /// checks. A row names its repository when more than one repository has a pull request open.
-    static func pulls(_ data: BusinessValue?, now: Date = .now) -> [Item] {
-        guard let data else { return [] }
-        let repositories = data["data"].object.filter { !$0.value["pullRequests"]["nodes"].array.isEmpty }
-        let named = repositories.count > 1
-        let pulls = repositories.flatMap { key, repository in
-            repository["pullRequests"]["nodes"].array.map { (key: key, name: repository["name"].text.isEmpty ? key : repository["name"].text, pull: $0) }
-        }
-        return pulls.sorted { ($0.pull["updatedAt"].text, $0.pull["url"].text) > ($1.pull["updatedAt"].text, $1.pull["url"].text) }
-            .map { key, name, node in
-                let pull = PullRequestRow(node)
-                let number = node["number"].number.map { "#\(Int($0))" }
-                let author = node["author"]["login"].text
-                let day = node["updatedAt"].text.apiDate.map { BusinessFormat.date($0, now: now) }
-                let detail = [named ? [name, number].compactMap { $0 }.joined(separator: " ") : number,
-                              author.isEmpty ? nil : author, pull.state, day].compactMap { $0 }.joined(separator: " · ")
-                let tint: Color = switch pull.checks {
-                case "SUCCESS": BoardStyle.positive
-                case "FAILURE", "ERROR": BoardStyle.attention
-                default: .secondary
-                }
-                return Item(id: "pull-" + key + "-" + (number ?? node["url"].text), title: pull.title, detail: detail,
-                            symbol: pull.checkSymbol, tint: tint, url: pull.url,
-                            change: Change(additions: pull.additions, deletions: pull.deletions))
-            }
     }
 }
 

@@ -4,6 +4,12 @@ import SwiftUI
 /// request its checks, review, changes and merge, then the text and the comments, with a box under them that comments
 /// or starts an agent on the item (ReplyBox). The menu closes and reopens it and copies the link. Nothing here opens
 /// github.com: the person reads and answers the work of the agents where the rest of the work is.
+///
+/// An issue of the repository of the to-dos is a to-do, and shows as a tool for to-dos shows one (the person,
+/// 2026-12-02: "For ship it's really a to do list, so remove all references to GitHub in the UI and focus on just the
+/// title, descriptions, comments, assignee, that you'd have in a PM tool"): its title, who has it, its text and its
+/// comments, each person by name (TodoPeople), and Done or Won't do once it is closed. It shows no repository, number,
+/// label or state of GitHub, and its menu marks it done, won't do or open again.
 struct GitHubItemView: View {
     @Environment(AppStore.self) private var store
     let route: GitHubItemRoute
@@ -25,31 +31,39 @@ struct GitHubItemView: View {
     var body: some View {
         BoardPage(spacing: BoardStyle.Space.l) {
             if let item = shown {
-                header(item)
-                if item.pull != nil { GitHubPullSummary(item: item, route: route, busy: busy) { confirmingMerge = true } }
-                if let actionError {
-                    Text(actionError).font(.subheadline).foregroundStyle(BoardStyle.destructive)
-                        .fixedSize(horizontal: false, vertical: true).accessibilityIdentifier("github-item-error")
+                if isTodo {
+                    todoHeader(item)
+                    actionErrorLine
+                    todoConversation(item)
+                } else {
+                    header(item)
+                    if item.pull != nil { GitHubPullSummary(item: item, route: route, busy: busy) { confirmingMerge = true } }
+                    actionErrorLine
+                    conversation(item)
                 }
-                conversation(item)
             } else if let failure {
-                BoardLoadNotice(title: "GitHub unavailable", message: failure) { loads += 1 }
+                BoardLoadNotice(title: isTodo ? "To-do unavailable" : "GitHub unavailable", message: failure) { loads += 1 }
             } else {
-                BoardLoading(title: "Loading \(route.repository) #\(route.number)")
+                BoardLoading(title: isTodo ? "Loading to-do" : "Loading \(route.repository) #\(route.number)")
             }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if let item {
                 // A comment on a post asks its agent for edits, and the edited post shows here. The chip says Request
-                // edits, so the empty box asks what to change instead of repeating it.
+                // edits, so the empty box asks what to change instead of repeating it. A to-do's box asks for a comment
+                // in words of its own, so it does not repeat its chip either (tastelint on #645).
                 let review = item.post != nil && item.isOpen
                 ReplyBox(draftKey: "github:\(route.repository)#\(route.number)",
-                         placeholder: review ? "Request edits" : "Comment", replyPrompt: review ? "What to change" : nil,
-                         identifier: "github-comment", handoff: AgentHandoff(item)) { text, key in await comment(text, key: key) }
+                         placeholder: review ? "Request edits" : "Comment",
+                         replyPrompt: review ? "What to change" : isTodo ? "Add a comment" : nil,
+                         identifier: "github-comment", handoff: AgentHandoff(item, todo: isTodo)) { text, key in
+                    await comment(text, key: key)
+                }
             }
         }
-        // A number of GitHub is a name, so it shows without the separator of an amount: #4731, not #4,731.
-        .navigationTitle(Text(verbatim: "#\(route.number)"))
+        // A number of GitHub is a name, so it shows without the separator of an amount: #4731, not #4,731. A to-do has
+        // no title in the bar: its own title is the first line of the page, as on its list (TodoListPage).
+        .navigationTitle(Text(verbatim: isTodo ? "" : "#\(route.number)"))
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 Menu { menu } label: { Label("Actions", systemImage: "ellipsis.circle") }
@@ -69,6 +83,78 @@ struct GitHubItemView: View {
     }
 
     // MARK: Parts
+
+    /// An issue of the repository of the to-dos (AppStore.todoRepository). It shows as a to-do before it loads, and a
+    /// pull request of that repository shows as a pull request.
+    private var isTodo: Bool {
+        item?.isPull != true && route.repository.caseInsensitiveCompare(store.todoRepository) == .orderedSame
+    }
+
+    @ViewBuilder private var actionErrorLine: some View {
+        if let actionError {
+            Text(actionError).font(.subheadline).foregroundStyle(BoardStyle.destructive)
+                .fixedSize(horizontal: false, vertical: true).accessibilityIdentifier("github-item-error")
+        }
+    }
+
+    /// The people of the to-do whose names the page or the list knows, for a person whose entry has none, such as a
+    /// comment that GitHub just took (TodoPeople).
+    private func known(_ item: GitHubItem) -> [GitHubPerson] {
+        ([item.author] + item.assignees + item.comments.map(\.author)).compactMap { $0 }.filter { $0.name != nil }
+            + (store.todoIssues?.people ?? [])
+    }
+
+    /// The top of a to-do: its title, then who has it, and Done or Won't do once it is closed.
+    private func todoHeader(_ item: GitHubItem) -> some View {
+        VStack(alignment: .leading, spacing: BoardStyle.Space.m) {
+            Text(item.title).font(.title3.weight(.semibold)).textSelection(.enabled)
+                .fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
+                .accessibilityIdentifier("todo-title")
+            HStack(spacing: BoardStyle.Space.m) {
+                TodoAssignee(people: item.assignees, viewer: item.viewer, known: known(item))
+                if !item.isOpen { TodoStateChip(item: item) }
+                Spacer(minLength: 0)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// The text of a to-do, then its comments: who wrote each, by name, and when. A post for social media shows as the
+    /// post, with Share and Mark as sent.
+    private func todoConversation(_ item: GitHubItem) -> some View {
+        let known = known(item)
+        let described = item.post != nil || !item.body.isEmpty
+        return VStack(alignment: .leading, spacing: BoardStyle.Space.m) {
+            if let post = item.post {
+                GitHubPostTile(post: post, open: item.isOpen, sent: !item.isOpen && item.stateReason != "not_planned",
+                               busy: busy) {
+                    Task { await setState("closed", reason: "completed") }
+                }
+            }
+            if !item.body.isEmpty {
+                MessageText(text: item.body, linkColor: BoardStyle.control)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .accessibilityIdentifier("todo-description")
+            }
+            if described && (item.moreComments > 0 || !item.comments.isEmpty) {
+                Divider().padding(.vertical, BoardStyle.Space.xs)
+            }
+            if item.moreComments > 0 {
+                Text(item.moreComments == 1 ? "1 earlier comment is not shown" : "\(item.moreComments) earlier comments are not shown")
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
+            ForEach(item.comments) { entry in
+                GitHubEntryTile(author: entry.author, verb: "", date: entry.createdAt, text: entry.body,
+                                own: entry.author?.login == item.viewer,
+                                name: TodoPeople.name(of: entry.author, viewer: item.viewer, people: known))
+                    // A comment on its way shows lighter until GitHub confirms it.
+                    .opacity(entry.id.hasPrefix(Self.pendingPrefix) ? 0.55 : 1)
+            }
+            if !described && item.comments.isEmpty {
+                Text("No description or comments yet.").font(.subheadline).foregroundStyle(.secondary)
+            }
+        }
+    }
 
     private func header(_ item: GitHubItem) -> some View {
         VStack(alignment: .leading, spacing: BoardStyle.Space.s) {
@@ -138,7 +224,20 @@ struct GitHubItemView: View {
     }
 
     @ViewBuilder private var menu: some View {
-        if let item {
+        if let item, isTodo {
+            // A to-do closes as done or as won't do, the two ways that GitHub closes an issue.
+            if item.isOpen {
+                Button("Mark as done", systemImage: "checkmark.circle") { Task { await setState("closed", reason: "completed") } }
+                    .accessibilityIdentifier("github-close")
+                Button("Won't do", systemImage: "slash.circle") { Task { await setState("closed", reason: "not_planned") } }
+            } else {
+                Button("Reopen", systemImage: "arrow.uturn.backward.circle") { Task { await setState("open") } }
+                    .accessibilityIdentifier("github-reopen")
+            }
+            if let link = item.link {
+                Button("Copy link", systemImage: "link") { Pasteboard.copy(link) }
+            }
+        } else if let item {
             if item.isOpen && !item.isPull {
                 Button("Close as completed", systemImage: "checkmark.circle") { Task { await setState("closed", reason: "completed") } }
                     .accessibilityIdentifier("github-close")
@@ -278,8 +377,56 @@ struct GitHubStateChip: View {
     }
 }
 
+/// Who has a to-do: the face and the name of each assignee, You for the person, or No assignee (TodoPeople).
+struct TodoAssignee: View {
+    let people: [GitHubPerson]
+    let viewer: String?
+    var known: [GitHubPerson]? = nil
+
+    private var names: String {
+        people.map { TodoPeople.name(of: $0, viewer: viewer, people: known) }.joined(separator: ", ")
+    }
+
+    var body: some View {
+        HStack(spacing: BoardStyle.Space.xs) {
+            if let first = people.first {
+                GitHubAvatar(person: first, size: 20)
+                Text(names).lineLimit(1)
+            } else {
+                Image(systemName: "person.crop.circle.dashed").foregroundStyle(.secondary)
+                Text("No assignee").foregroundStyle(.secondary)
+            }
+        }
+        .font(.subheadline)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(people.isEmpty ? "No assignee" : "Assigned to " + names)
+        .accessibilityIdentifier("todo-assignee")
+    }
+}
+
+/// A closed to-do: Done, or Won't do when it closed as not planned. An open to-do shows no state.
+struct TodoStateChip: View {
+    let item: GitHubItem
+
+    private var wont: Bool { item.stateReason == "not_planned" }
+    private var tint: Color { wont ? .secondary : BoardStyle.positive }
+
+    var body: some View {
+        HStack(spacing: BoardStyle.Space.xs) {
+            Image(systemName: wont ? "slash.circle" : "checkmark.circle").imageScale(.small)
+            Text(wont ? "Won't do" : "Done")
+        }
+        .font(.caption.weight(.semibold)).foregroundStyle(tint)
+        .padding(.horizontal, 7).padding(.vertical, 2)
+        .background(tint.opacity(0.14), in: Capsule())
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("todo-state")
+    }
+}
+
 /// The text of the issue or one comment: who wrote it and when, a review's verdict, then the Markdown. The person's own
-/// comments have the wash of the person's side, as the answers of the support mailbox do.
+/// comments have the wash of the person's side, as the answers of the support mailbox do. A comment of a to-do names
+/// its author by name (`name`, TodoPeople) and has no verb.
 struct GitHubEntryTile: View {
     let author: GitHubPerson?
     let verb: String
@@ -287,13 +434,15 @@ struct GitHubEntryTile: View {
     let text: String
     var own = false
     var review: String? = nil
+    /// The name that shows in place of the login.
+    var name: String? = nil
 
     var body: some View {
         VStack(alignment: .leading, spacing: BoardStyle.Space.s) {
             HStack(alignment: .firstTextBaseline, spacing: BoardStyle.Space.xs) {
                 if let author { GitHubAvatar(person: author).alignmentGuide(.firstTextBaseline) { $0[.bottom] - 3 } }
-                Text(author?.login ?? "Someone").font(.subheadline.weight(.semibold)).lineLimit(1)
-                Text(verb).font(.subheadline).foregroundStyle(reviewTint).lineLimit(1)
+                Text(name ?? author?.login ?? "Someone").font(.subheadline.weight(.semibold)).lineLimit(1)
+                if !verb.isEmpty { Text(verb).font(.subheadline).foregroundStyle(reviewTint).lineLimit(1) }
                 Spacer(minLength: BoardStyle.Space.s)
                 if let age = GitHubPreview.age(of: date) {
                     Text(age).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
@@ -750,7 +899,7 @@ struct ReplyBox: View {
     /// the box's own reply.
     private func prompt(_ target: ReplyDestination?, handoff: AgentHandoff) -> String {
         if let handed { return "Sent to " + handed.name }
-        if case .agent? = target { return handoff.summary }
+        if case .agent? = target { return handoff.prompt }
         return replyPrompt ?? placeholder
     }
 
@@ -898,6 +1047,12 @@ struct ReplyBox: View {
 struct AgentHandoff: Equatable {
     let summary: String
     let link: String
+    /// What the empty box shows while an agent is chosen, when it is not the summary: a to-do by its title alone, as
+    /// Ship shows it, while the agent gets its number and address.
+    var label: String? = nil
+
+    /// The gray text of the empty box while an agent is chosen.
+    var prompt: String { label ?? summary }
 
     /// The message of the agent. An empty text hands the item over as it is.
     func message(_ words: String) -> String {
@@ -906,11 +1061,12 @@ struct AgentHandoff: Equatable {
 }
 
 extension AgentHandoff {
-    /// An issue or a pull request.
-    init(_ item: GitHubItem) {
+    /// An issue or a pull request. A to-do (`todo`) shows by its title in the box.
+    init(_ item: GitHubItem, todo: Bool = false) {
         // A number of GitHub is a name, so it has no separator of thousands.
         summary = "Work on #" + String(item.number) + ": " + item.title
         link = item.url ?? "https://github.com/" + item.repository + (item.isPull ? "/pull/" : "/issues/") + String(item.number)
+        label = todo ? "Work on \u{201C}" + item.title + "\u{201D}" : nil
     }
 
     /// A conversation of the support mailbox. The address of its Gmail thread opens it in Coconut, and an agent finds

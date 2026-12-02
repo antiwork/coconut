@@ -632,8 +632,10 @@ extension CoconutHome {
         // A risk review past SLA of Grow (RiskReviews.swift): one that Gumclaw has, and one that waits for a choice.
         case "risk-review": open(.finance, [RiskReviewRoute(user: "4321043910336")])
         case "risk-review-new": open(.finance, [RiskReviewRoute(user: "8155930716101")])
-        // An issue and a pull request of Product, as a tap on their rows opens them.
+        // A to-do of Ship and a pull request, as a tap on a row of Ship and a link of a chat open them. An issue of the
+        // repository of the to-dos shows as a to-do (GitHubItemView).
         case "github-issue": open(.product, [GitHubItemRoute(repository: "example/gumroad", number: 4712)])
+        case "todo": open(.product, [GitHubItemRoute(repository: "example/gumroad", number: 4785)])
         case "github-pull": open(.product, [GitHubItemRoute(repository: "example/gumroad", number: 4731)])
         case "reports", "history": open(.finance, [BusinessRoute.reports])
         case "marketing": open(.finance, [BusinessRoute.function("marketing")])

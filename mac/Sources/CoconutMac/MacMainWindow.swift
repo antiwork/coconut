@@ -212,7 +212,7 @@ struct MacMainWindow: View {
                 selection = .team(chat)
             }
         case .todo(let todo):
-            let repository = store.todoIssues?.repository ?? "antiwork/gumroad-private"
+            let repository = store.todoRepository
             let list: MacSelection = todo.belongs(to: .finance) ? .business : todo.belongs(to: .support) ? .support : .home
             go(list, pushing: [todo.route(in: repository)])
         case .page(let page): show(MacPagePlace.card(page.id, documents: store.documents))

@@ -135,6 +135,9 @@ struct GitHubPreview: Codable, Equatable, Sendable {
 struct GitHubPerson: Codable, Hashable, Sendable {
     var login: String
     var avatarUrl: String? = nil
+    /// The name of the person's GitHub profile, which the Mac gives for the people of a to-do (github_items.py), so
+    /// a to-do names them as a tool for to-dos does (TodoPeople).
+    var name: String? = nil
 
     /// The address of a small avatar. Only an avatar of GitHub loads.
     var avatar: URL? {

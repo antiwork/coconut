@@ -1777,13 +1777,10 @@ component Coconut
                               text it.card.title font="-exact-body" line-clamp=2
                               text it.agent font="-exact-subheadline" color="-exact-secondary-label" line-clamp=1
                             image "symbol:forward-chevron" width=12 height=12 color="-exact-tertiary-label" aria-hidden=true
+                        // A list of to-dos, as in a tool for to-dos: no pull requests (the person, 2026-12-02).
                         for t in productTodos key=t.number
                           TodoRowView(todo=t)
-                        if business.prs.length > 0
-                          text "Open pull requests" font="-exact-footnote" color="-exact-secondary-label" padding="16px 16px 4px" testId="product-prs-title"
-                          for r in business.prs.slice(0, 8) key=r.id
-                            WaitRow(row=r, now=now)
-                        if inboxItems.length == 0 and productTodos.length == 0 and business.prs.length == 0
+                        if inboxItems.length == 0 and productTodos.length == 0
                           EmptyState(symbol="symbol:select", title="Nothing needs you.", message="Your agents ask here when they need a choice.")
               // Inbox (DecisionInboxView): the cards that wait, one at a time. The top card has a thin line around
               // it and so do the two layers behind it; inside, only fills part one surface from another. The title

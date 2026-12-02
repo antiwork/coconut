@@ -144,8 +144,20 @@ enum NewChatSuggestion {
     /// come back after a restart, also while the agent has not started on it yet.
     static let kept = 30
 
+    /// A suggestion: the message that Send sends, and the words that the empty box shows. A to-do shows by its title
+    /// alone, as Ship shows it (TodoIssue.detail), while the agent gets its number too, which finds the issue.
+    struct Item: Equatable {
+        let message: String
+        let label: String
+
+        init(_ message: String, label: String? = nil) {
+            self.message = message
+            self.label = label ?? message
+        }
+    }
+
     static func list(_ area: TodoArea, todos: TodoIssues?, attention: [AttentionItem],
-                     reviews: [RiskReview]? = nil) -> [String] {
+                     reviews: [RiskReview]? = nil) -> [Item] {
         let reviews = area == .finance ? reviews : nil
         let count = reviews.map { $0.filter { !$0.withGumclaw && !$0.decided }.count }
             ?? TodoCounts.breaches(area, attention).reduce(0) { $0 + $1.count }
@@ -161,7 +173,8 @@ enum NewChatSuggestion {
         let hidden = TodoCounts.reviewIssues(reviews)
         let open = (todos?.items(in: area) ?? []).filter { !$0.working && $0.awaiting == nil && !hidden.contains($0.number) }
         // A number of GitHub is a name, so it has no separator of thousands.
-        return [breach].compactMap { $0 } + open.map { "Work on #" + String($0.number) + ": " + $0.title }
+        return [breach].compactMap { $0 }.map { Item($0) }
+            + open.map { Item("Work on #" + String($0.number) + ": " + $0.title, label: "Work on \u{201C}" + $0.title + "\u{201D}") }
     }
 }
 
@@ -224,7 +237,7 @@ struct NewChatBar: View {
             let done = Set(sentSuggestions.split(separator: "\n").map(String.init))
             return NewChatSuggestion.list(area, todos: store.todoIssues, attention: store.attentionItems(),
                                           reviews: store.shownRiskReviews)
-                .first { !done.contains($0) }
+                .first { !done.contains($0.message) }
         }
         VStack(spacing: 0) {
             ComposerAttachmentChips(chips: pasted.map { ComposerChip(id: $0.id.uuidString, title: $0.file.name, preview: $0.preview) }) { id in
@@ -299,7 +312,8 @@ struct NewChatBar: View {
     }
 
     /// The text on top, and under it the chip with the project and Send, as the box of a chat that opens.
-    private func box(_ target: NewChatTarget?, projects: [Bot], agents: [TeamAgentChoice], suggestion: String?) -> some View {
+    private func box(_ target: NewChatTarget?, projects: [Bot], agents: [TeamAgentChoice],
+                     suggestion: NewChatSuggestion.Item?) -> some View {
         let shape = RoundedRectangle(cornerRadius: BoardStyle.Radius.large, style: .continuous)
         let typed = !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         // While the box says where the last message went, an empty box sends nothing. A pasted image goes without the
@@ -330,9 +344,9 @@ struct NewChatBar: View {
 
     /// The gray text of the empty box: where the last message went, for a moment; else the suggestion of the place;
     /// else what a Send does.
-    private func placeholder(_ target: NewChatTarget?, suggestion: String?) -> String {
+    private func placeholder(_ target: NewChatTarget?, suggestion: NewChatSuggestion.Item?) -> String {
         if let sent { return "Sent to " + sent.name }
-        if let suggestion { return suggestion }
+        if let suggestion { return suggestion.label }
         if case .teamAgent(let agent) = target { return TeamDirectText.message(agent.name) }
         return "New agent"
     }
@@ -394,10 +408,10 @@ struct NewChatBar: View {
     /// When the Mac does not take it, the notice says why and the text and the files come back. The keyboard first gives
     /// the field all that it holds and stays up for the next chat, so the message is the text that the person sees, and
     /// the box stays empty (KeyboardSettle).
-    private func send(to target: NewChatTarget, suggestion: String?) {
+    private func send(to target: NewChatTarget, suggestion: NewChatSuggestion.Item?) {
         // The draft that goes is the one that the box shows: words that come later go nowhere.
         dictation.cancel()
-        KeyboardSettle.run(if: focused) { start(in: target, suggestion: suggestion) }
+        KeyboardSettle.run(if: focused) { start(in: target, suggestion: suggestion?.message) }
     }
 
     private func start(in target: NewChatTarget, suggestion: String?) {

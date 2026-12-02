@@ -226,7 +226,9 @@ struct MacOmnibar: View {
         case .chat(let item):
             line(OmniSearch.name(of: item), detail: OmniSearch.isArchived(item) ? "Archived" : nil) { face(item) }
         case .todo(let todo):
-            line(todo.title, detail: OmniSearch.detail(of: todo)) { Image(systemName: todo.symbol).foregroundStyle(todo.tint) }
+            line(todo.title, detail: OmniSearch.detail(of: todo, people: store.todoIssues?.people)) {
+                Image(systemName: todo.symbol).foregroundStyle(todo.tint)
+            }
         case .page(let page):
             line(page.title, detail: OmniSearch.owner(page.botId, in: store)) {
                 Image(systemName: page.symbol).foregroundStyle(.secondary)

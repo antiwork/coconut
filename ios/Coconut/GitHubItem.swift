@@ -345,7 +345,12 @@ enum GitHubDemo {
 
     private static func make(_ route: GitHubItemRoute, now: Date) -> GitHubItem {
         func ago(_ minutes: Double) -> String { now.addingTimeInterval(-minutes * 60).formatted(.iso8601) }
-        let lin = GitHubPerson(login: "lin"), gianfranco = GitHubPerson(login: "gianfrancopiana"), gumclaw = GitHubPerson(login: "gumclaw")
+        // The Mac names the people of a to-do from their GitHub profiles (github_items.py); gumclaw's has no name.
+        let lin = GitHubPerson(login: "lin"), gianfranco = GitHubPerson(login: "gianfrancopiana", name: "Gianfranco Piana")
+        let gumclaw = GitHubPerson(login: "gumclaw")
+        func named(_ login: String) -> GitHubPerson {
+            TodoIssues.preview.people?.first { $0.login == login } ?? GitHubPerson(login: login)
+        }
         let pulls: [Int: (String, String, Int, Int, String, String?)] = [
             4731: ("Retry failed Ping webhooks with backoff", "lin", 214, 38, "clean", "approved"),
             4728: ("Upgrade the Stripe SDK", "grace", 96, 71, "dirty", "changes_requested"),
@@ -389,10 +394,11 @@ enum GitHubDemo {
         if let todo = TodoIssues.preview.items.first(where: { $0.number == route.number }) {
             return GitHubItem(
                 kind: "issue", repository: route.repository, number: route.number, title: todo.title,
-                body: "Gumclaw filed this to-do while it worked the queue. It needs a person before it can go on.\n\nComment here, or close the issue when it is done.",
-                state: "open", author: gumclaw, labels: todo.labels, assignees: todo.assignees.map { GitHubPerson(login: $0) },
+                body: "Gumclaw filed this to-do while it worked the queue. It needs a person before it can go on.\n\nComment here, or mark it done when it is.",
+                state: "open", author: gumclaw, labels: todo.labels, assignees: todo.assignees.map(named),
                 createdAt: todo.createdAt, updatedAt: todo.updatedAt, viewer: viewer.login,
-                comments: [.init(id: "c1", kind: "comment", author: gumclaw, body: "Checked it again this morning. Nothing changed since yesterday.", createdAt: ago(60 * 3))])
+                comments: [.init(id: "c1", kind: "comment", author: gumclaw, body: "Checked it again this morning. Nothing changed since yesterday.", createdAt: ago(60 * 3)),
+                           .init(id: "c2", kind: "comment", author: gianfranco, body: "I'll take this one after the payout fix ships.", createdAt: ago(50))])
         }
         let title = issues[route.number] ?? "Issue \(route.number)"
         return GitHubItem(

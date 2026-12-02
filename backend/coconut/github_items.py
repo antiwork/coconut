@@ -16,6 +16,10 @@ The repository and the number travel in the query or the body, so the request lo
 An issue whose body holds a post for social media between `<!-- coconut-post -->` and `<!-- coconut-post-end -->`
 (the Gumroad posts that wait for review) gives it as `post`: its text and its images, each with an address that the
 apps load without a GitHub login. The apps show it as the post, with Share, in place of the body.
+
+An issue of the repository of the to-dos (github_todos.py) is a to-do, which the apps show as a tool for to-dos shows
+one: its title, assignee, text and comments, with nothing of GitHub. Each of its people whose GitHub profile has a name
+gets `name`, which the apps show in place of the login.
 """
 from __future__ import annotations
 
@@ -28,6 +32,7 @@ import math
 import re
 import time
 
+from .business import work_repository
 from .github_preview import GitHubPreviews, OWNER, REPOSITORY, SHA, _count, _person, _text
 from .service_base import ServiceError, encoded
 
@@ -210,7 +215,23 @@ class GitHubItems(GitHubPreviews):
                       more_comments=more, pull=None)
         if issue.get('pull_request') is not None:
             result.update(kind='pull', pull=self._pull_details(base, number, entries, result))
+        elif self._is_todo(owner, name):
+            self._name([result['author'], *result['assignees'], *(entry['author'] for entry in entries)])
         return result
+
+    def _is_todo(self, owner, name):
+        """An issue of the repository of the to-dos (github_todos.py), which the apps show as a to-do: its title, its
+        assignee, its text and its comments, with people by their names."""
+        business = self.business()
+        return f'{owner}/{name}'.lower() == f'{business.owner}/{work_repository()}'.lower()
+
+    def _name(self, people):
+        """Adds the name of each person that has one on GitHub (GitHubBusiness.names)."""
+        people = [person for person in people if person]
+        names = self.business().names(person['login'] for person in people)
+        for person in people:
+            if names.get(person['login']):
+                person['name'] = names[person['login']]
 
     def _pull_details(self, base, number, entries, result):
         pull = self._get(f'{base}/pulls/{number}')
@@ -277,14 +298,19 @@ class GitHubItems(GitHubPreviews):
         # A comment that GitHub took before its answer was lost is found again, so a second Send posts nothing.
         issue = self._get(f'{base}/issues/{number}')
         total = _count(issue.get('comments')) or 0
+        entry = None
         if total:
             page = max(1, math.ceil(total / COMMENT_PAGE))
             for item in self._get(f'{base}/issues/{number}/comments?per_page={COMMENT_PAGE}&page={page}') or []:
                 if isinstance(item, dict) and marker in (item.get('body') or ''):
-                    return _comment_entry(item)
-        created = self.business()._call('POST', f'{base}/issues/{number}/comments',
-                                        dict(body=body.rstrip() + '\n\n' + marker))
-        return _comment_entry(created)
+                    entry = _comment_entry(item)
+                    break
+        if entry is None:
+            entry = _comment_entry(self.business()._call('POST', f'{base}/issues/{number}/comments',
+                                                         dict(body=body.rstrip() + '\n\n' + marker)))
+        if issue.get('pull_request') is None and self._is_todo(owner, name):
+            self._name([entry['author']])
+        return entry
 
     def set_state(self, repository, number, data):
         owner, name, number = target(repository, number)

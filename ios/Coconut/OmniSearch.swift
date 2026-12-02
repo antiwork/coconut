@@ -116,10 +116,10 @@ enum OmniSearch {
     /// A card waits for the person, as the "Needs you" of a chat says (StatusLabel).
     static let cardSymbol = "circle.inset.filled"
 
-    /// The list of a to-do and its line: "Grow · #4770 · Awaiting human · Nov 21".
-    static func detail(of todo: TodoIssue) -> String {
+    /// The list of a to-do and its line: "Grow · Gianfranco Piana · Nov 21" (TodoIssue.detail).
+    static func detail(of todo: TodoIssue, people: [GitHubPerson]? = nil) -> String {
         let area = todo.areas.lazy.compactMap(TodoArea.init(rawValue:)).first
-        return [area?.title, todo.detail()].compactMap { $0 }.joined(separator: " · ")
+        return [area?.title, todo.detail(people: people)].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
     }
 
     /// The name of the owner of a page, or of the agent of a card.

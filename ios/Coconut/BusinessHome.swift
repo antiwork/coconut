@@ -84,8 +84,7 @@ struct BusinessHomePresentation {
         return AttentionRow(id: id, title: breach, detail: detail, symbol: symbol, route: route, unavailable: false,
                             count: Int(count.rounded(.up)))
     }
-    /// The queues that Grow shows as tiles: the risk reviews. The open pull requests are the state of the product,
-    /// so Product lists them (ProductWork) and Grow does not.
+    /// The queues that Grow shows as tiles: the risk reviews.
     var informational: [AttentionRow] {
         [("risk", "Risk review", "shield.lefthalf.filled", BusinessRoute.report("risk"))].map { key, title, symbol, route in
             let notice = sourceNotice(key) ?? (currentStatusUnknown ? "Current status unknown" : nil)
