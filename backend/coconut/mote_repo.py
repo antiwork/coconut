@@ -238,23 +238,30 @@ def _keep_soul(clone: Path, folder: str) -> None:
     shown = _git(clone, 'show', f':{path}')
     if shown.returncode:
         return
-    text, file = shown.stdout, clone / path
-    if file.is_file() and not file.is_symlink() and file.read_text(errors='replace') != text:
-        text = file.read_text(errors='replace')
+    file = clone / path
+    work = file.read_text(errors='replace') if file.is_file() and not file.is_symlink() else shown.stdout
     author = _git(clone, 'log', '-1', '--format=%an', '--', path).stdout.strip()
     head = _git(clone, 'show', f'HEAD:{path}')
     staged = not head.returncode and head.stdout != shown.stdout
-    if text != shown.stdout or staged or not text.startswith(MARKER) or author not in ('', 'mote'):
-        count, kept = 1, 'SOUL.edited.md'
-        while ((copy := clone / folder / kept).is_symlink()
+    person = staged or not shown.stdout.startswith(MARKER) or author not in ('', 'mote')
+    # A staged edit and a different edit in the folder are two texts: each is kept.
+    texts = [shown.stdout] if staged or person and work == shown.stdout else []
+    texts += [work] if work != shown.stdout else []
+    kept = []
+    for text in texts:
+        count, name = 1, 'SOUL.edited.md'
+        while ((copy := clone / folder / name).is_symlink()
                or copy.exists() and copy.read_text(errors='replace') != text):
             count += 1
-            kept = f'SOUL.edited-{count}.md'
+            name = f'SOUL.edited-{count}.md'
         (clone / folder).mkdir(mode=0o700, parents=True, exist_ok=True)
-        (clone / folder / kept).write_text(text)
-        (clone / '.git' / EDITED).write_text(kept)
+        copy.write_text(text)
+        kept.append(name)
+    if kept:
+        (clone / '.git' / EDITED).write_text(', '.join(kept))
         LOG.info('The SOUL.md of %s, which a person may have changed, is %s on this Mac.', clone / folder, kept)
-    _git(clone, 'rm', '--cached', '--quiet', '--', path)
+    # --force: each text of the index that is not in HEAD or in the folder is kept above.
+    _git(clone, 'rm', '--cached', '--force', '--quiet', '--', path)
 
 
 def _held(clone: Path, folder: str, branch: str) -> list[str] | None:
@@ -287,8 +294,8 @@ def notice(profile) -> str:
         (clone / '.git' / EDITED).unlink()
         lines.append(f'[Coconut] SOUL.md of {found["repository"]} ({branch}) may hold a change of a person. SOUL.md '
                      'stays on this Mac now, because Coconut builds it with the private USER.md: the next push deletes '
-                     f'it from {branch}, and its text is {clone / found["folder"] / kept} on this Mac only. Tell the '
-                     f'person this first: what should last goes into {profile / "SOUL.md"}.')
+                     f'it from {branch}, and its text is {kept} in {clone / found["folder"]}, on this Mac only. Tell '
+                     f'the person this first: what should last goes into {profile / "SOUL.md"}.')
     except OSError:
         pass
     try:
