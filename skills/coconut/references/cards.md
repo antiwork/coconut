@@ -30,3 +30,14 @@ A card is a question from an agent that waits for the person in the Inbox. Make 
    Example: the person picks "Use B"; you publish B and say so in the chat.
 9. Give 2 or 3 options, 4 at most. With more choices, ask the first question that cuts them down, or put the choices on a page and ask about the page. The person can always answer in the chat, so do not add an option for "something else".
    Example: not seven fixes in one card, but "Fix the payout job now, or first stop the payouts?"
+
+## The key
+
+A card can have a `key`: a short name of the thing that it is about, on one line, 1 to 100 characters. Example: `pr:antiwork/gumroad#9319`, `refund:ana-2026-11-02`.
+
+- Give a key when the facts of the thing can change while the card waits: a PR, an issue, an order, a sign-in.
+- Ask again with the same key while your card is open. Coconut replaces the content of that card. It stays one card, and the answer continues the task that asked first. Your turn continues. Give the whole card again: a field that you leave out is empty.
+- Close your card when the thing ended without an answer: `coconut_close_card` (`coconut close_card`) with the key and one short line of reason, at most 70 characters. The card leaves Inbox. The chat keeps one quiet line: "Handled: merged by you at 3 PM."
+- Only the agent that asked can change or close a card with its key. Another agent gets a refusal.
+- After an answer, a dismissal or a close, the same key makes a new card.
+- A key works only for a card of this Mac. A question to a person of a team has no key yet.

@@ -113,6 +113,7 @@ Where the rules of Coconut name coconut_ask, coconut_suggest and so on, they mea
 - Read `coconut schema <tool>` before the first call of a tool. The fields of a card are strict.
 - `coconut ask` makes a card that waits for the person. It ends your turn: write your answer first, ask, then stop.
 - `coconut suggest` proposes optional work and you go on. `coconut resolve_reply` records a typed answer to a card.
+- `coconut ask` with a `key` changes your open card of that key. `coconut close_card` closes it.
 - `coconut kanban_create`, `kanban_list`, `kanban_show` and `kanban_comment` act on the board of Coconut.
 - `coconut save_document`, `read_document` and `delete_document` keep pages in the Library of the app.
 - `coconut message_bot` hands work to another agent of this Mac.
