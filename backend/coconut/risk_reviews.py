@@ -31,7 +31,7 @@ from datetime import datetime, timedelta, timezone
 from urllib.parse import urlencode
 
 from .business import work_repository
-from .business_reports import report
+from .business_reports import report, sources
 from .service_base import ServiceError, encoded
 
 SLA_DAYS = 7
@@ -146,7 +146,8 @@ class RiskReviews:
         return found
 
     def list(self, fresh=False):
-        identity = hashlib.sha256(self.business._token().encode()).hexdigest()
+        # The place of the reports is in the key: a read that a change of the setting overtook stores under the old one.
+        identity = (hashlib.sha256(self.business._token().encode()).hexdigest(), sources(self.business))
         with self.lock:
             cached = self.cache.get(identity)
             if not fresh and cached and cached[0] > time.monotonic():
