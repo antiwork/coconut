@@ -16,8 +16,8 @@ The runner keeps these rules the same for each harness:
   act for the turn. A card or a recorded wait writes the file COCONUT_PAUSE, and the runner then stops the turn.
 - A stop of the chat from the bridge stops the turn. At the end of the turn the process gets the end of its input, and
   the runner kills a process that still runs STOP_SECONDS later.
-- A line of an answer that is one Markdown image of a file on the Mac, `![caption](/absolute/path.png)`, or of an https
-  address, becomes a photo message of its own (answer_parts): the phone shows such messages as photos in one row.
+- A line of an answer that is one Markdown image of a file on the Mac, `![caption](/absolute/path.png)`, becomes a
+  photo message of its own (answer_parts): the phone shows such messages as photos in one row.
 - At the end of a turn the runner keeps the tokens, the model and the cost that the harness reported, as one row of
   usage (usage.record_turn_usage), so the Spend screen shows the turns of each harness.
 
@@ -122,9 +122,8 @@ FENCE = re.compile(r' {0,3}(`{3,}|~{3,})(.*)')
 def answer_parts(service, chat: str, text: str) -> list[str]:
     """The messages of one answer of a harness, in its order. Each line that is one Markdown image of a photo file on
     the Mac becomes `![caption](coconut-file://<id>)`, with the bytes kept as an attachment of the agent
-    (gateway_chat.keep_bot_file), and each line that is one image of an https address stays as written. Each such line
-    is a message of its own, and the text between them is one message each. A path that is no photo file of at most
-    4 MB stays in the text as written. An answer without such a line is one message, as written."""
+    (gateway_chat.keep_bot_file). Each such line is a message of its own, and the text between them is one message
+    each. A path that is no photo file of at most 4 MB stays in the text as written. An answer without such a line is one message, as written."""
     if '![' not in text:
         return [text]
     from .gateway_chat import chat_bot
@@ -139,9 +138,7 @@ def answer_parts(service, chat: str, text: str) -> list[str]:
         match = None if fence or marker else IMAGE_LINE.fullmatch(bare)
         address = match and (match[2] or match[3])
         photo = None
-        if address and address.startswith('https://'):
-            photo = match[0].strip()
-        elif address and address.startswith('/') and os.path.isfile(address):
+        if address and address.startswith('/') and os.path.isfile(address):
             try:
                 with open(address, 'rb') as file:
                     content = file.read(4 * 1024 * 1024 + 1)
