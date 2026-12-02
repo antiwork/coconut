@@ -60,6 +60,18 @@ let commands = [
           agent restore <name or ID> [--json]
                     Bring back a deleted agent. Restore in the app does the same.
         """, example: "coconut agent delete Research", flags: nil),
+    Command(name: "usage", text: """
+          usage record --agent <name or ID> --harness <name> --model <ID> [--provider <name>] --input <N>
+                    --output <N> --cache-read <N> --cache-write <N> [--reasoning <N>] --started <Unix seconds>
+                    --ended <Unix seconds> --run <ID of the run> [--session <text>] [--json]
+                    Record the usage of one run that Coconut did not start, for example a helper mote that a script
+                    of the agent starts, so the Spend page counts it under the agent. The same --run a second time
+                    changes nothing.
+          usage record --agent <name or ID> --from-mote-session <session .jsonl> [--json]
+                    Read the model, the tokens and the times from a mote session and its .usage file. The run is the
+                    name of the session file. An option given beside it replaces what the file says.
+        """, example: "coconut usage record --agent Care --from-mote-session \"$MOTE_HOME/sessions/<session>.jsonl\"",
+            flags: nil),
     Command(name: "team", text: """
           team [--json]
                     Print the teams of this Mac: the name, the state, the admin, the members, the agents and the sync
@@ -601,6 +613,17 @@ case "team":
     team(rest)
 case "agent":
     agent(rest)
+case "usage":
+    let run: UsageRun
+    do {
+        run = try UsageRun.parse(rest)
+    } catch let failure as TeamFailure {
+        fail(failure.lines.joined(separator: "\n"), code: failure.status)
+    } catch {
+        fail(UsageRun.usage, code: 64)
+    }
+    let tool = AgentTool(transport: BridgeTransport(install: install, timeout: 60))
+    serve { await tool.record(run) }
 case "settings":
     let preferences = UpdatePreferences()
     switch (arguments.first, arguments.dropFirst().first) {

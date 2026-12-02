@@ -103,7 +103,7 @@ public struct AgentTool: Sendable {
 
     func delete(_ argument: String, confirm: String?, json: Bool) async throws -> TeamOutput {
         let agents = try await list()
-        let agent = try find(argument, in: agents, verb: "delete")
+        let agent = try find(argument, in: agents, verb: "coconut agent delete")
         if let stays = agent.stays { throw TeamFailure("\(stays) Nothing changed.") }
         let word = target(agent, in: agents)
         let command = "coconut agent delete \(word) --confirm \(TeamTool.shellWord(agent.name))"
@@ -135,7 +135,7 @@ public struct AgentTool: Sendable {
 
     func restore(_ argument: String, json: Bool) async throws -> TeamOutput {
         let agents = try await list()
-        let agent = try find(argument, in: agents, verb: "restore")
+        let agent = try find(argument, in: agents, verb: "coconut agent restore")
         guard agent.state == "deleted" else {
             return json ? TeamOutput(lines: [try Self.json(Result(agent: agent, changed: false))])
                 : TeamOutput(lines: ["The agent \(agent.name) is not deleted. Nothing changed."])
@@ -184,7 +184,7 @@ public struct AgentTool: Sendable {
         if named.count == 1 { return named[0] }
         guard named.isEmpty else {
             throw TeamFailure(lines: ["More than one agent of this Mac has the name \(TeamTool.shellWord(argument)). "
-                                      + "Nothing changed. Give the ID in place of the name: coconut agent \(verb) <ID>"]
+                                      + "Nothing changed. Give the ID in place of the name: \(verb) <ID>"]
                               + named.map { "Agent: \($0.name) (ID \($0.id), \($0.state))" })
         }
         throw TeamFailure("No agent of this Mac has the name or ID \(TeamTool.shellWord(argument)). Run coconut agent to "

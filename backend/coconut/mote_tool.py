@@ -45,7 +45,7 @@ TODOS = {'name': 'coconut_todos', 'description': (
                 'status': {'type': 'string', 'enum': ['pending', 'in_progress', 'completed', 'cancelled']}}}}}}}
 REQUEST_SECONDS = 180
 # The commands of the Mac helper (mac/Sources/CoconutTool), which has the same name but another path.
-APP_COMMANDS = ('status', 'update', 'pair', 'team', 'harness', 'settings', 'version', 'agent')
+APP_COMMANDS = ('status', 'update', 'pair', 'team', 'harness', 'settings', 'version', 'agent', 'usage')
 APP_TOOL = '/Applications/Coconut.app/Contents/Helpers/coconut'
 REFUSED, USAGE, NO_ANSWER = 1, 2, 3
 ENDED = 'This ends the turn. Stop now: write nothing more and run no other command.'

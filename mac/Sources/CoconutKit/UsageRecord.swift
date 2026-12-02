@@ -1,0 +1,122 @@
+import Foundation
+
+/// `coconut usage record`: the usage of one run that Coconut did not start, for example a helper `mote` that a script
+/// of an agent starts. The service keeps it as a turn of the agent (backend/coconut/usage.py, record_outside_run), so
+/// the Spend page counts it. It is a bridge: when Coconut starts helpers through its runner, the runner records them,
+/// and this command goes.
+public struct UsageRun: Equatable, Sendable {
+    public var agent = ""
+    public var fields: [String: String] = [:]
+    public var json = false
+
+    public static let usage = "This is not a form of coconut usage. Run coconut help usage."
+    /// Each option and the field of the service that it fills. The numbers are whole token counts or Unix seconds.
+    static let options = ["--harness": "harness", "--model": "model", "--provider": "provider", "--run": "run",
+                          "--session": "session", "--input": "input_tokens", "--output": "output_tokens",
+                          "--cache-read": "cache_read_tokens", "--cache-write": "cache_write_tokens",
+                          "--reasoning": "reasoning_tokens", "--started": "started_at", "--ended": "ended_at"]
+
+    /// Read the arguments after `usage`.
+    public static func parse(_ arguments: [String]) throws -> UsageRun {
+        guard arguments.first == "record" else { throw TeamFailure(lines: [usage], status: 64) }
+        var run = UsageRun(), session: String?, index = 1
+        while index < arguments.count {
+            let option = arguments[index]
+            index += 1
+            if option == "--json" && !run.json {
+                run.json = true
+                continue
+            }
+            guard index < arguments.count, option == "--agent" || option == "--from-mote-session"
+                    || options[option].map({ run.fields[$0] == nil }) == true else {
+                throw TeamFailure(lines: [usage], status: 64)
+            }
+            let value = arguments[index]
+            index += 1
+            if option == "--agent" { run.agent = value } else if option == "--from-mote-session" { session = value }
+            else { run.fields[options[option]!] = value }
+        }
+        guard !run.agent.isEmpty else { throw TeamFailure(lines: [usage], status: 64) }
+        if let session { try run.read(moteSession: session) }
+        return run
+    }
+
+    /// The model, the tokens and the times of a mote session: its first line names the model, and each line of the
+    /// `.usage` file beside it is one model call ({in, out, read, write}), as `mote usage` counts them. The run starts
+    /// when the session file was made and ends at the last call. An option given on the command line stays.
+    mutating func read(moteSession path: String) throws {
+        let file = URL(fileURLWithPath: path)
+        let calls = file.deletingPathExtension().appendingPathExtension("usage")
+        guard let text = try? String(contentsOf: file, encoding: .utf8),
+              let head = text.split(separator: "\n").first.flatMap({ try? JSONSerialization.jsonObject(with: Data($0.utf8)) })
+                as? [String: Any],
+              let lines = try? String(contentsOf: calls, encoding: .utf8),
+              let made = (try? file.resourceValues(forKeys: [.creationDateKey]))?.creationDate,
+              let last = (try? calls.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
+        else {
+            throw TeamFailure("This is not a mote session with a .usage file beside it: \(path)")
+        }
+        var sums: [String: Int] = [:]
+        for line in lines.split(separator: "\n") {
+            let call = (try? JSONSerialization.jsonObject(with: Data(line.utf8))) as? [String: Any] ?? [:]
+            for (key, field) in ["in": "input_tokens", "out": "output_tokens", "read": "cache_read_tokens",
+                                 "write": "cache_write_tokens"] {
+                sums[field, default: 0] += call[key] as? Int ?? 0
+            }
+        }
+        let found = sums.mapValues(String.init).merging([
+            "harness": "mote", "model": head["model"] as? String ?? "", "provider": head["provider"] as? String ?? "",
+            "run": file.deletingPathExtension().lastPathComponent, "session": file.deletingPathExtension().lastPathComponent,
+            "started_at": String(Int(made.timeIntervalSince1970)), "ended_at": String(Int(last.timeIntervalSince1970)),
+        ]) { first, _ in first }
+        fields.merge(found) { given, _ in given }
+    }
+
+    /// The body of the request: each number as a number. A value that is not one prints one line.
+    func body() throws -> [String: Any] {
+        var body: [String: Any] = [:]
+        for (field, value) in fields {
+            if field.hasSuffix("_tokens") {
+                guard let number = Int(value), number >= 0 else {
+                    throw TeamFailure(lines: ["coconut usage: \(TeamTool.shellWord(value)) is not a token count. Give a "
+                                              + "whole number, 0 or more."], status: 64)
+                }
+                body[field] = number
+            } else if field.hasSuffix("_at") {
+                guard let number = Double(value), number > 0 else {
+                    throw TeamFailure(lines: ["coconut usage: \(TeamTool.shellWord(value)) is not a time in Unix seconds."],
+                                      status: 64)
+                }
+                body[field] = number
+            } else {
+                body[field] = value
+            }
+        }
+        return body
+    }
+}
+
+extension AgentTool {
+    public func record(_ run: UsageRun) async -> TeamOutput {
+        do {
+            let body = try run.body()
+            let agents = try await list()
+            let agent = try find(run.agent, in: agents, verb: "coconut usage record --agent")
+            let data = try await call("POST", "/v1/agents/\(TeamTool(transport: transport).path(agent.id))/usage", body)
+            let answer = (try JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
+            if run.json {
+                let text = try JSONSerialization.data(withJSONObject: answer, options: [.prettyPrinted, .sortedKeys])
+                return TeamOutput(lines: [String(decoding: text, as: UTF8.self)])
+            }
+            let name = TeamTool.shellWord(run.fields["run"] ?? "")
+            return TeamOutput(lines: [answer["recorded"] as? Bool == true
+                ? "Recorded the run \(name) of the agent \(agent.name)."
+                : "The run \(name) is recorded already. Nothing changed."])
+        } catch let failure as TeamFailure {
+            return TeamOutput(lines: failure.lines, status: failure.status)
+        } catch {
+            return TeamOutput(lines: ["The Coconut service gave an answer that this tool cannot read. Run coconut update, "
+                                      + "then try again."], status: 1)
+        }
+    }
+}

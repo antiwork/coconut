@@ -163,7 +163,8 @@ class BotProfiles:
         """`coconut agent` (mac/Sources/CoconutKit/AgentCommand.swift), on the main listener with the token of the bridge
         file. GET /v1/agents lists the agents of this Mac. PATCH /v1/agents/<id> with only `archived` is Delete and
         Restore of the Exact app (exact/app.ts, archiveChat): the same PATCH /v1/bots/<id>, with the same refusals. It
-        archives: the folder, the chats and the pages stay, the routines stop and the work waits until a restore."""
+        archives: the folder, the chats and the pages stay, the routines stop and the work waits until a restore.
+        POST /v1/agents/<id>/usage records a run that Coconut did not start (usage.record_outside_run)."""
         from uuid import uuid4
         from .service_base import ServiceError
         parts = path.strip('/').split('/')
@@ -175,6 +176,8 @@ class BotProfiles:
                 raise ServiceError(404, 'No agent of this Mac has this ID. Run coconut agent to see them.')
             self.mutate('PATCH', '/v1/bots/' + parts[2], data, str(uuid4()), 'coconut-tool')
             return {'agent': next(agent for agent in self._tool_agents() if agent['id'] == parts[2])}
+        if method == 'POST' and len(parts) == 4 and parts[3] == 'usage':
+            return self.record_outside_run(parts[2], data)
         raise ServiceError(404, 'This route was not found.')
 
     def _tool_agents(self) -> list[dict]:

@@ -433,7 +433,8 @@ def _less(now: dict, before: dict) -> dict:
 class Usage:
     """`GET /v1/usage`: the usage of each agent of this Mac, and of each person of its teams."""
 
-    def record_turn_usage(self, turn_id: str, chat_id: str, harness: str, spent: dict, started_at: float) -> None:
+    def record_turn_usage(self, turn_id: str, chat_id: str, harness: str, spent: dict, started_at: float,
+                          ended_at: float | None = None) -> None:
         """Keep the usage of one turn that a runner ran (runner.py), once for each turn of the bridge. A turn without
         tokens and without a cost writes nothing. A fault here never stops a turn.
 
@@ -472,10 +473,53 @@ class Usage:
                     + ','.join('?' * 16) + ')',
                     (turn_id, chat.get('chat_of') or chat['id'], chat_id, harness, str(model),
                      str(spent.get('provider') or ''), *[part[field] for field in TOKEN_FIELDS],
-                     None if part['cost_usd'] is None else float(part['cost_usd']), started_at, time.time(),
+                     None if part['cost_usd'] is None else float(part['cost_usd']), started_at,
+                     time.time() if ended_at is None else ended_at,
                      spent.get('session'), totals))
         except Exception:
             LOG.exception('The usage of a %s turn was not kept.', harness)
+
+    def record_outside_run(self, bot_id: str, data) -> dict:
+        """`POST /v1/agents/<id>/usage` (`coconut usage record`): the usage of one run that Coconut did not start, for
+        example a helper `mote` that a script of the agent starts. It is a bridge: when Coconut starts helpers through
+        its runner, the runner records them, and this route goes.
+
+        The row goes through record_turn_usage, so the prices, the report and coconut_read_usage count it as any turn.
+        Its chat is `<agent>:work:helper-<run>`: it counts under the agent, and in no chat of the app. Its numbers are
+        those of the run alone, so it keeps no `totals`. `run` is the key: the same run a second time changes nothing."""
+        from .gateway_chat import WORK_CHAT
+        from .service_base import ServiceError
+        known = {'harness', 'model', 'provider', 'run', 'session', 'started_at', 'ended_at', *TOKEN_FIELDS}
+        if not isinstance(data, dict) or set(data) - known:
+            raise ServiceError(400, 'Send only ' + ', '.join(sorted(known)) + '.')
+        run, harness, model = (data.get(name) for name in ('run', 'harness', 'model'))
+        if not all(isinstance(value, str) and value.strip() and len(value) <= 200 for value in (run, harness, model)):
+            raise ServiceError(400, 'run, harness and model must each have 1 to 200 characters.')
+        tokens = {field: data.get(field, 0) for field in TOKEN_FIELDS}
+        times = [data.get('started_at'), data.get('ended_at')]
+        if any(isinstance(value, bool) or not isinstance(value, int) or value < 0 for value in tokens.values()):
+            raise ServiceError(400, 'Each token count must be a whole number, 0 or more.')
+        if any(isinstance(value, bool) or not isinstance(value, (int, float)) or value <= 0 for value in times) \
+                or times[1] < times[0]:
+            raise ServiceError(400, 'started_at and ended_at must be Unix seconds, and the end not before the start.')
+        if not any(tokens.values()):
+            raise ServiceError(400, 'This run has no tokens, so there is nothing to record.')
+        bot = self._get('bots', bot_id)
+        if bot.get('_deleted') or bot.get('chat_of'):
+            raise ServiceError(404, 'No agent of this Mac has this ID. Run coconut agent to see them.')
+        turn_id = 'outside:' + run
+        kept = lambda: self._read_one('SELECT 1 FROM turn_usage WHERE turn_id=?', (turn_id,)) is not None
+        with self.lock:
+            if kept():
+                return dict(recorded=False, run=run, agent=bot_id)
+        self.record_turn_usage(turn_id, f'{bot_id}{WORK_CHAT}helper-{run}', harness,
+                               dict(tokens, model=model, provider=data.get('provider') or '', session=data.get('session')),
+                               float(times[0]), float(times[1]))
+        with self.lock:
+            if not kept():
+                raise ServiceError(503, 'Coconut could not keep the usage of this run. Try again with the same run.')
+            self.__dict__.pop('_usage_cache', None)
+        return dict(recorded=True, run=run, agent=bot_id)
 
     def usage(self, days=DEFAULT_DAYS, now=None) -> dict:
         """The report of the agents (usage_report), and `teams`: the people of each team of this Mac with their days,

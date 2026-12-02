@@ -26,6 +26,7 @@ A word that is not a command, an unknown flag, or a wrong number of arguments pr
 | `coconut team add-agent <agent> [--team <name or ID>]` | On a Mac for a team only: adds an agent of this Mac to the team, by its name or its ID. On a person's Mac it prints how to share a page in the Library. |
 | `coconut team remove-agent <agent> [--team <name or ID>]` | On a Mac for a team only: removes an agent of this Mac from the team. On a person's Mac it prints how to share a page. |
 | `coconut team leave --confirm <name of the team> [--team <name or ID>]` | Leaves the team. The name after `--confirm` chooses the team; `--team <ID>` is necessary only when two teams have the same name. Without `--confirm`, it prints what a leave does and the exact command for each team, changes nothing, and exits with 0. |
+| `coconut usage record --agent <name or ID> --from-mote-session <file>` | Records the usage of one run that Coconut did not start, for example a helper `mote` that a script of the agent starts. See below. |
 | `coconut version [--json]` | Prints the version of Coconut.app. With `--json`: `version` and `build`. |
 
 The app and its login items use these commands. Do not run them yourself:
@@ -33,6 +34,10 @@ The app and its login items use these commands. Do not run them yourself:
 - `coconut install-source` installs the source that the app carries. The app runs it after each update.
 - `coconut migrate` moves a service of the earlier LaunchAgents to the app's login items.
 - `coconut service` and `coconut sidecar` run the service and the relay sidecar.
+
+## Usage of a helper run
+
+Coconut records the usage of each turn that it starts. A run that a script of an agent starts, such as a helper `mote`, is not in that record, so the Spend page misses it. At the end of such a run, the script runs `coconut usage record --agent <name> --from-mote-session <the session .jsonl>`. The command reads the model and the tokens from the session and its `.usage` file. It writes one row under the agent, priced as any turn. The run ID is the name of the session file, so a second call changes nothing. For another harness, give the numbers: `--harness`, `--model`, `--input`, `--output`, `--cache-read`, `--cache-write`, `--started`, `--ended` (Unix seconds) and `--run`. `coconut help usage` prints the forms. The report counts each run as one turn.
 
 ## JSON status
 
