@@ -331,6 +331,7 @@ class TeamAsks:
             from .decision_inbox import closed_reason
             from .service import decision_correction
             from datetime import timedelta, timezone
+            from .decision_sources import CLOCK_MARGIN_SECONDS
             from .service_base import ServiceError, instant, now
             from .team_pages import team_id
             with self.lock:
@@ -387,6 +388,9 @@ class TeamAsks:
                 # post starts an hour before the card: the clock of the Mac can run ahead of GitHub's.
                 # The lock of the room holds the sync until the post ends, so the card cannot change in between.
                 since = (instant(decision['created_at']) - timedelta(hours=1)).astimezone(timezone.utc)
+                # An issue that closes after the card closes the card (source_change), so it refuses the post too.
+                shown = instant(decision.get('_revised_at') or decision['created_at'])
+                shown += timedelta(seconds=CLOCK_MARGIN_SECONDS)
                 with self._team_room_lock(ask['room']):
                     self._team_writable(ask['room'])
                     with self.lock:
@@ -400,8 +404,10 @@ class TeamAsks:
                             self._put('decisions', current)
                     keep([ask['entry'], option['id']])
                     try:
+                        stamp = '%Y-%m-%dT%H:%M:%SZ'
                         self.github_items.comment(comment['repository'], comment['number'], {'body': comment['body']},
-                                                  f"team-card:{ask['entry']}", since=since.strftime('%Y-%m-%dT%H:%M:%SZ'))
+                                                  f"team-card:{ask['entry']}", since=since.strftime(stamp),
+                                                  shown=shown.astimezone(timezone.utc).strftime(stamp))
                     except ServiceError as error:
                         if error.status < 500:
                             keep(earlier)
