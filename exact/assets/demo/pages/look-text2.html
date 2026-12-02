@@ -1,0 +1,1039 @@
+<!doctype html>
+<html data-app><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; frame-src 'none'; form-action 'none'; base-uri 'none'">
+<meta name="referrer" content="no-referrer">
+<title>Cache review</title>
+<style>html, body { margin: 0; color-scheme: light dark; }
+iframe { display: block; width: 100%; min-height: 100vh; border: 0; }
+nav { position: fixed; left: 16px; right: 16px; bottom: 16px; display: flex; gap: 12px; align-items: center;
+      max-width: 680px; margin: 0 auto; padding: 12px 16px; border-radius: 12px; background: Canvas;
+      box-shadow: 0 2px 12px rgba(0, 0, 0, 0.2); font: 15px/1.4 -apple-system, system-ui, sans-serif; }
+nav[hidden] { display: none; }
+nav a { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #378add; }
+nav button { border: 0; background: none; color: GrayText; font: inherit; cursor: pointer; }</style>
+</head><body>
+<!-- Coconut writes this file from page.json and the content file. Do not edit it.
+The libraries in this file and their licenses:
+d3 7.9.0 (d3.min.js): https://d3js.org
+Copyright 2010-2023 Mike Bostock
+
+Observable Plot 0.6.16 (plot.umd.min.js): https://observablehq.com/plot
+Copyright 2020-2023 Observable, Inc.
+
+Both libraries use the ISC license:
+
+Permission to use, copy, modify, and/or distribute this software for any purpose
+with or without fee is hereby granted, provided that the above copyright notice
+and this permission notice appear in all copies.
+
+THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH
+REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY AND
+FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY SPECIAL, DIRECT,
+INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS
+OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER
+TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF
+THIS SOFTWARE.
+
+marked 15.0.12 (marked.min.js): https://github.com/markedjs/marked
+Copyright (c) 2018+, MarkedJS (https://github.com/markedjs/)
+Copyright (c) 2011-2018, Christopher Jeffrey (https://github.com/chjj/)
+
+Mermaid 11.4.1 (mermaid.min.js): https://mermaid.js.org
+Copyright (c) 2014 - 2022 Knut Sveidqvist
+
+Both libraries use the MIT license:
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the Software without restriction, including without limitation the
+rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit
+persons to whom the Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the
+Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE
+WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR
+COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR
+OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+-->
+<iframe sandbox="allow-scripts" title="Cache review" srcdoc='<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src &#39;none&#39;; script-src &#39;unsafe-inline&#39;; style-src &#39;unsafe-inline&#39;; img-src data:; frame-src &#39;none&#39;; form-action &#39;none&#39;; base-uri &#39;none&#39;"><style>/* The design tokens and the article stylesheet of a page: the one copy for the apps (DocumentPage.swift) and for the
+   index.html of a page folder (backend/coconut/page_index.py). The colors match the app: BoardStyle for the surfaces
+   and the text, and a palette of six chart colors with a lighter set for dark mode.
+   The rules of a page. An agent writes the structure, and this stylesheet sets the look.
+   1. One column. It is at most 680 px wide and sits in the center of a wide window. On a phone the side margin
+      is 16 px, the margin of the app: the text of the page then starts under the left edge of the back button.
+   2. One typeface: the system font. Five sizes: 13, 15, 17, 20 and 28 px (--size-1 to --size-5), the iOS text
+      styles footnote, subheadline, body, title 3 and title 1. Two weights in running text: regular and
+      semibold. Only the title of the page is bold.
+   3. Two text colors: text and quiet. One link color. Each other color shows only in a chart, a diagram and the
+      tone of a callout.
+   4. One surface: --surface with a radius of 12 px. Only a metric, a callout and a code block use it. No shadow,
+      no border, no gradient, no icon, no zebra rows, no animation.
+   5. Space from one scale: 4, 8, 12, 16, 24, 32 px. A section heading has 32 px above it.
+   6. A hairline (--line) shows only between the rows of a table and of a record list.
+   7. A number in a table or a metric uses tabular figures. A column of numbers aligns right.
+   page.js makes the metrics (a table with one row of numbers) and the record list (a table that does not fit). */
+:root {
+  color-scheme: light dark;
+  --bg: #ffffff; --surface: #f4f4f4; --line: rgba(0, 0, 0, 0.1);
+  --text: #000000; --text-2: rgba(60, 60, 67, 0.6);
+  --c1: #1d9e75; --c2: #378add; --c3: #d85a30; --c4: #7f77dd; --c5: #ba7517; --c6: #888780;
+  --on-color: #ffffff;
+  --size-1: 13px; --size-2: 15px; --size-3: 17px; --size-4: 20px; --size-5: 28px;
+  --space: 8px; --radius: 12px;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #111111; --surface: #212121; --line: rgba(255, 255, 255, 0.1);
+    --text: #ffffff; --text-2: rgba(235, 235, 245, 0.6);
+    --c1: #3cb68e; --c2: #5aa2ea; --c3: #e8794f; --c4: #9c95ea; --c5: #d89433; --c6: #a3a29b;
+  }
+}
+* { box-sizing: border-box; }
+html { background: var(--bg); }
+body { margin: 0 auto; max-width: 712px; padding: 8px 16px 32px; background: var(--bg); color: var(--text);
+       font: var(--size-3)/1.5 -apple-system, system-ui, sans-serif; -webkit-text-size-adjust: 100%;
+       overflow-wrap: break-word; }
+header { margin-bottom: 24px; }
+/* The header shows the title. A page that starts with its own title heading would show it twice. */
+main > h1:first-child { display: none; }
+h1 { font-size: var(--size-5); font-weight: 700; line-height: 1.15; letter-spacing: -0.02em; margin: 0 0 8px; }
+main h1 { font-size: var(--size-4); font-weight: 600; margin: 32px 0 8px; }
+h2 { font-size: var(--size-4); font-weight: 600; line-height: 1.25; letter-spacing: -0.01em; margin: 32px 0 8px; }
+h3 { font-size: var(--size-3); font-weight: 600; margin: 24px 0 8px; }
+p, ul, ol, table, pre, figure, blockquote, aside, .metrics { margin: 0 0 16px; }
+ul, ol { padding-left: 24px; }
+li { margin: 0 0 4px; }
+li > ul, li > ol { margin: 4px 0 0; }
+li:has(> input[type=checkbox]) { list-style: none; margin-left: -24px; }
+input[type=checkbox] { margin: 0 8px 0 0; accent-color: var(--c2); }
+hr { border: 0; border-top: 0.5px solid var(--line); margin: 32px 0; }
+.lead { font-size: var(--size-4); line-height: 1.4; letter-spacing: -0.01em; }
+.meta, .note, small, figcaption { color: var(--text-2); font-size: var(--size-2); }
+.meta { margin: 0; }
+.meta.shared { margin-top: 4px; }
+figcaption { margin-top: 8px; }
+.metric { font-size: var(--size-5); font-weight: 600; margin: 0 0 12px; }
+.delta { font-size: var(--size-2); font-weight: 400; color: var(--text-2); }
+.card { background: var(--surface); border-radius: var(--radius); padding: 12px 16px; margin: 0 0 12px; }
+a { color: var(--c2); text-decoration: none; }
+strong { font-weight: 600; }
+code { font: 0.88em ui-monospace, SFMono-Regular, monospace; }
+pre { background: var(--surface); border-radius: var(--radius); padding: 12px 16px; overflow-x: auto; }
+pre code { font-size: var(--size-1); line-height: 1.5; }
+blockquote { border-left: 3px solid var(--line); padding: 0 0 0 12px; color: var(--text-2); }
+blockquote > :last-child, .callout > :last-child { margin-bottom: 0; }
+/* A [!NOTE] callout also has the class "note" of a quiet line. Its text keeps the text color. */
+.callout { background: var(--surface); border-radius: var(--radius); padding: 12px 16px; --tone: var(--c2);
+           color: var(--text); font-size: var(--size-2); }
+.callout p { margin: 0 0 8px; }
+.callout .kicker { font-size: var(--size-1); font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em;
+                   color: var(--tone); margin: 0 0 4px; }
+.callout.tip { --tone: var(--c1); }
+.callout.important { --tone: var(--c4); }
+.callout.warning { --tone: var(--c5); }
+.callout.caution { --tone: var(--c3); }
+table, .metrics, .metric { font-variant-numeric: tabular-nums; }
+table { width: 100%; border-collapse: collapse; font-size: var(--size-2); }
+th, td { padding: 12px 16px 12px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { color: var(--text-2); font-weight: 400; font-size: var(--size-1); }
+th:last-child, td:last-child { padding-right: 0; }
+th:not([align]) { text-align: left; }
+/* page.js marks each column: short cells stay on one line, and a long column keeps 16 characters on a line. */
+th.one-line, td.one-line { white-space: nowrap; }
+th.long, td.long { min-width: 16ch; }
+/* A table that does not fit is a list of records, as a row of the Chats list: the name, a short last cell at the
+   end of its first line, and the other cells on a second line. A number has the text color, and its label, each
+   dot and each text cell are quiet. */
+table.records, table.records tbody, table.records tfoot, table.records tr { display: block; }
+table.records thead, table.records tr.head { display: none; }
+table.records tr { position: relative; padding: 12px 0; border-bottom: 1px solid var(--line); }
+table.records :is(td, th) { display: inline; min-width: 0; padding: 0; border: 0; font-size: inherit;
+                            font-weight: inherit; white-space: normal; color: var(--text-2); }
+table.records :is(td, th):not(.name):not([data-label]) { display: none; }
+table.records :is(td, th)::before { content: attr(data-label); color: var(--text-2); }
+table.records .number { color: var(--text); }
+table.records .name { display: block; font-size: var(--size-3); font-weight: 600; color: var(--text);
+                      text-align: start; }
+table.records tr:has(> .trail) > .name { padding-right: calc(var(--trail) + 16px); }
+/* The line height of the name and an empty text at its size put the trailing cell on the baseline of the first
+   line of the name. */
+table.records .trail { position: absolute; top: 12px; right: 0; width: var(--trail, auto); text-align: right;
+                       white-space: nowrap; line-height: calc(var(--size-3) * 1.5); }
+table.records .trail::after { content: ""; font-size: var(--size-3); }
+/* A table that page.js does not lay out (a cell of two columns, only a header, or a table that a script of the
+   page makes later) scrolls inside itself and never moves the page. */
+table:not(.fitted) { display: block; overflow-x: auto; }
+/* Tiles in balanced rows: page.js sets --columns, and the tiles of a shorter last row share its width. */
+.metrics { display: flex; flex-wrap: wrap; gap: var(--space); --columns: 2; }
+.metrics > :is(div, a) { flex: 1 1 calc((100% - (var(--columns) - 1) * var(--space)) / var(--columns)); min-width: 0;
+                 background: var(--surface); border-radius: var(--radius); padding: 12px 16px; }
+.metrics p { margin: 0; }
+.metrics .label { font-size: var(--size-1); color: var(--text-2); }
+.metrics .value { margin-top: 4px; font-size: var(--size-5); font-weight: 600; line-height: 1.2;
+                  white-space: nowrap; }
+.metrics .unit { font-size: var(--size-2); font-weight: 400; color: var(--text-2); }
+/* A link of the app (coconut://) is a button: the surface, the link color and semibold text. On a phone a paragraph
+   of buttons is a column of full-width buttons. In a table a button is compact, and a row with one link is tappable
+   as a whole, with a chevron. A tile that is a link has the chevron too. An ask that went is quiet and has a check. */
+a.action { display: inline-block; padding: 12px 16px; border-radius: var(--radius); background: var(--surface);
+           color: var(--c2); font-weight: 600; text-align: center; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+a.action:active, tr.tap:active { opacity: 0.6; }
+a.action.sent, tr.tap:has(a.sent) { opacity: 0.5; pointer-events: none; }
+a.action.sent::before { content: "\2713\00a0"; }
+p.actions { display: flex; flex-wrap: wrap; gap: var(--space); }
+p.actions > a.action { flex: 1 1 100%; }
+@media (min-width: 500px) { p.actions > a.action { flex: 0 1 auto; } }
+:is(td, th) a.action { padding: 4px 12px; border-radius: var(--space); font-size: var(--size-2); }
+:is(td, th).acts { white-space: normal; }
+:is(td, th).acts a.action { margin: 0 4px 4px 0; }
+table.records td.acts { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; }
+table.records td.acts a.action { margin: 0; }
+table.records td.acts::before { display: none; }
+tr.tap { cursor: pointer; }
+table.records tr.tap { padding-right: 24px; }
+table.records tr.tap .trail { right: 24px; }
+table.records tr.tap:has(> .trail) > .name { padding-right: calc(var(--trail) + 40px); }
+table.records tr.tap::after, .metrics > a.action::after {
+  content: ""; position: absolute; right: 4px; top: 50%; width: 8px; height: 8px; margin-top: -5px;
+  border: solid var(--text-2); border-width: 2px 2px 0 0; transform: rotate(45deg); }
+.metrics > a.action { position: relative; display: block; text-align: start; color: var(--text); font-weight: 400;
+                      padding-right: 32px; }
+.metrics > a.action::after { right: 16px; }
+input:not([type=checkbox]), textarea { font: inherit; color: var(--text); background: var(--bg); width: 100%;
+                                       padding: 12px 16px; border: 1px solid var(--line); border-radius: var(--radius);
+                                       margin: 0 0 8px; }
+img { max-width: 100%; height: auto; border-radius: var(--radius); display: block; }
+svg { display: block; max-width: 100%; height: auto; overflow: visible; }
+svg text { font-family: -apple-system, system-ui, sans-serif; fill: var(--text-2); font-size: var(--size-1); }
+svg text.on-color { fill: var(--on-color); font-weight: 600; }
+svg text.quiet { font-weight: 400; opacity: 0.9; }
+figure { margin: 0 0 16px; }
+figure.chart.broken { color: var(--text-2); font-size: var(--size-2); }
+/* A chart: a line of series names, the plot with hairlines and quiet numbers, then a quiet caption. */
+/* Only the chart block of page.js: a chart that an agent draws by hand in an HTML page keeps its own look. */
+/* A chart takes the full width of its box, also in a flex row or column, and never more. In a table cell, an empty
+   drawing of 680 px in the chart (page.js) asks for its room. The text of a chart wraps, also in a table cell of
+   one line. */
+figure.chart[data-spec] { min-width: 0; width: 100%; white-space: normal; }
+/* The box of the plot has the width of its figure and no content width. So a drawn plot never changes the width
+   of a box around its chart: a table column, a grid column with the width auto, a flex row of content width. The
+   caption and the series names still give their width to a box that takes its width from its content. The box
+   has no look of its own (all: unset), also in a page with a style for each div or for each child of a figure.
+   The empty drawing of a table cell has no float, margin, border or padding from such a page. */
+figure.chart[data-spec] .plot-box { all: unset; box-sizing: border-box; display: block; contain: inline-size;
+                                    width: 100%; }
+figure.chart[data-spec] > svg[aria-hidden] { float: none; margin: 0; border: 0; padding: 0; }
+figure.chart[data-spec] svg { direction: ltr; }
+figure.chart[data-spec] svg text { font-variant-numeric: tabular-nums; }
+figure.chart[data-spec] svg { max-width: 100%; }
+/* The plot is 200 px high. With the height auto, WebKit makes it 199.98 px high and draws each text a little narrower
+   than its measure. */
+figure.chart[data-spec] svg.plot { height: 200px; }
+figure.chart[data-spec] [aria-label="y-grid"] line { stroke: var(--line); stroke-opacity: 1; stroke-width: 1;
+                                                     shape-rendering: crispEdges; }
+figure.chart[data-spec] figcaption { font-size: var(--size-1); overflow-wrap: anywhere; }
+figure.chart[data-spec] .legend { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 0 0 8px;
+                                  font-size: var(--size-1); color: var(--text-2); }
+figure.chart[data-spec] .legend > span { min-width: 0; overflow-wrap: anywhere; }
+figure.chart[data-spec] .legend .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%;
+                                       margin-right: 4px; }
+pre.mermaid { background: none; padding: 0; text-align: center; overflow-x: auto; }
+pre.mermaid svg { margin: 0 auto; }
+pre.mermaid .node rect, pre.mermaid .cluster rect { rx: 8px; ry: 8px; }
+pre.mermaid svg text, pre.mermaid svg span { fill: var(--text); color: var(--text); font-size: var(--size-2); }
+</style><script>for (const name of ["RTCPeerConnection", "webkitRTCPeerConnection", "RTCDataChannel", "RTCIceTransport",
+  "RTCDtlsTransport", "RTCSctpTransport", "RTCRtpSender", "RTCRtpReceiver", "RTCRtpTransceiver"]) delete window[name];</script><script>/**
+ * marked v15.0.12 - a markdown parser
+ * Copyright (c) 2011-2025, Christopher Jeffrey. (MIT Licensed)
+ * https://github.com/markedjs/marked
+ */
+
+/**
+ * DO NOT EDIT THIS FILE
+ * The code in this file is generated from files in ./src/
+ */
+(function(g,f){if(typeof exports=="object"&amp;&amp;typeof module<"u"){module.exports=f()}else if("function"==typeof define &amp;&amp; define.amd){define("marked",f)}else {g["marked"]=f()}}(typeof globalThis < "u" ? globalThis : typeof self < "u" ? self : this,function(){var exports={};var __exports=exports;var module={exports};
+"use strict";var H=Object.defineProperty;var be=Object.getOwnPropertyDescriptor;var Te=Object.getOwnPropertyNames;var we=Object.prototype.hasOwnProperty;var ye=(l,e)=>{for(var t in e)H(l,t,{get:e[t],enumerable:!0})},Re=(l,e,t,n)=>{if(e&amp;&amp;typeof e=="object"||typeof e=="function")for(let s of Te(e))!we.call(l,s)&amp;&amp;s!==t&amp;&amp;H(l,s,{get:()=>e[s],enumerable:!(n=be(e,s))||n.enumerable});return l};var Se=l=>Re(H({},"__esModule",{value:!0}),l);var kt={};ye(kt,{Hooks:()=>L,Lexer:()=>x,Marked:()=>E,Parser:()=>b,Renderer:()=>$,TextRenderer:()=>_,Tokenizer:()=>S,defaults:()=>w,getDefaults:()=>z,lexer:()=>ht,marked:()=>k,options:()=>it,parse:()=>pt,parseInline:()=>ct,parser:()=>ut,setOptions:()=>ot,use:()=>lt,walkTokens:()=>at});module.exports=Se(kt);function z(){return{async:!1,breaks:!1,extensions:null,gfm:!0,hooks:null,pedantic:!1,renderer:null,silent:!1,tokenizer:null,walkTokens:null}}var w=z();function N(l){w=l}var I={exec:()=>null};function h(l,e=""){let t=typeof l=="string"?l:l.source,n={replace:(s,i)=>{let r=typeof i=="string"?i:i.source;return r=r.replace(m.caret,"$1"),t=t.replace(s,r),n},getRegex:()=>new RegExp(t,e)};return n}var m={codeRemoveIndent:/^(?: {1,4}| {0,3}\t)/gm,outputLinkReplace:/\\([\[\]])/g,indentCodeCompensation:/^(\s+)(?:```)/,beginningSpace:/^\s+/,endingHash:/#$/,startingSpaceChar:/^ /,endingSpaceChar:/ $/,nonSpaceChar:/[^ ]/,newLineCharGlobal:/\n/g,tabCharGlobal:/\t/g,multipleSpaceGlobal:/\s+/g,blankLine:/^[ \t]*$/,doubleBlankLine:/\n[ \t]*\n[ \t]*$/,blockquoteStart:/^ {0,3}>/,blockquoteSetextReplace:/\n {0,3}((?:=+|-+) *)(?=\n|$)/g,blockquoteSetextReplace2:/^ {0,3}>[ \t]?/gm,listReplaceTabs:/^\t+/,listReplaceNesting:/^ {1,4}(?=( {4})*[^ ])/g,listIsTask:/^\[[ xX]\] /,listReplaceTask:/^\[[ xX]\] +/,anyLine:/\n.*\n/,hrefBrackets:/^<(.*)>$/,tableDelimiter:/[:|]/,tableAlignChars:/^\||\| *$/g,tableRowBlankLine:/\n[ \t]*$/,tableAlignRight:/^ *-+: *$/,tableAlignCenter:/^ *:-+: *$/,tableAlignLeft:/^ *:-+ *$/,startATag:/^<a /i,endATag:/^<\/a>/i,startPreScriptTag:/^<(pre|code|kbd|script)(\s|>)/i,endPreScriptTag:/^<\/(pre|code|kbd|script)(\s|>)/i,startAngleBracket:/^</,endAngleBracket:/>$/,pedanticHrefTitle:/^([^&#39;"]*[^\s])\s+([&#39;"])(.*)\2/,unicodeAlphaNumeric:/[\p{L}\p{N}]/u,escapeTest:/[&amp;<>"&#39;]/,escapeReplace:/[&amp;<>"&#39;]/g,escapeTestNoEncode:/[<>"&#39;]|&amp;(?!(#\d{1,7}|#[Xx][a-fA-F0-9]{1,6}|\w+);)/,escapeReplaceNoEncode:/[<>"&#39;]|&amp;(?!(#\d{1,7}|#[Xx][a-fA-F0-9]{1,6}|\w+);)/g,unescapeTest:/&amp;(#(?:\d+)|(?:#x[0-9A-Fa-f]+)|(?:\w+));?/ig,caret:/(^|[^\[])\^/g,percentDecode:/%25/g,findPipe:/\|/g,splitPipe:/ \|/,slashPipe:/\\\|/g,carriageReturn:/\r\n|\r/g,spaceLine:/^ +$/gm,notSpaceStart:/^\S*/,endingNewline:/\n$/,listItemRegex:l=>new RegExp(`^( {0,3}${l})((?:[	 ][^\\n]*)?(?:\\n|$))`),nextBulletRegex:l=>new RegExp(`^ {0,${Math.min(3,l-1)}}(?:[*+-]|\\d{1,9}[.)])((?:[ 	][^\\n]*)?(?:\\n|$))`),hrRegex:l=>new RegExp(`^ {0,${Math.min(3,l-1)}}((?:- *){3,}|(?:_ *){3,}|(?:\\* *){3,})(?:\\n+|$)`),fencesBeginRegex:l=>new RegExp(`^ {0,${Math.min(3,l-1)}}(?:\`\`\`|~~~)`),headingBeginRegex:l=>new RegExp(`^ {0,${Math.min(3,l-1)}}#`),htmlBeginRegex:l=>new RegExp(`^ {0,${Math.min(3,l-1)}}<(?:[a-z].*>|!--)`,"i")},$e=/^(?:[ \t]*(?:\n|$))+/,_e=/^((?: {4}| {0,3}\t)[^\n]+(?:\n(?:[ \t]*(?:\n|$))*)?)+/,Le=/^ {0,3}(`{3,}(?=[^`\n]*(?:\n|$))|~{3,})([^\n]*)(?:\n|$)(?:|([\s\S]*?)(?:\n|$))(?: {0,3}\1[~`]* *(?=\n|$)|$)/,O=/^ {0,3}((?:-[\t ]*){3,}|(?:_[ \t]*){3,}|(?:\*[ \t]*){3,})(?:\n+|$)/,ze=/^ {0,3}(#{1,6})(?=\s|$)(.*)(?:\n+|$)/,F=/(?:[*+-]|\d{1,9}[.)])/,ie=/^(?!bull |blockCode|fences|blockquote|heading|html|table)((?:.|\n(?!\s*?\n|bull |blockCode|fences|blockquote|heading|html|table))+?)\n {0,3}(=+|-+) *(?:\n+|$)/,oe=h(ie).replace(/bull/g,F).replace(/blockCode/g,/(?: {4}| {0,3}\t)/).replace(/fences/g,/ {0,3}(?:`{3,}|~{3,})/).replace(/blockquote/g,/ {0,3}>/).replace(/heading/g,/ {0,3}#{1,6}/).replace(/html/g,/ {0,3}<[^\n>]+>\n/).replace(/\|table/g,"").getRegex(),Me=h(ie).replace(/bull/g,F).replace(/blockCode/g,/(?: {4}| {0,3}\t)/).replace(/fences/g,/ {0,3}(?:`{3,}|~{3,})/).replace(/blockquote/g,/ {0,3}>/).replace(/heading/g,/ {0,3}#{1,6}/).replace(/html/g,/ {0,3}<[^\n>]+>\n/).replace(/table/g,/ {0,3}\|?(?:[:\- ]*\|)+[\:\- ]*\n/).getRegex(),Q=/^([^\n]+(?:\n(?!hr|heading|lheading|blockquote|fences|list|html|table| +\n)[^\n]+)*)/,Pe=/^[^\n]+/,U=/(?!\s*\])(?:\\.|[^\[\]\\])+/,Ae=h(/^ {0,3}\[(label)\]: *(?:\n[ \t]*)?([^<\s][^\s]*|<.*?>)(?:(?: +(?:\n[ \t]*)?| *\n[ \t]*)(title))? *(?:\n+|$)/).replace("label",U).replace("title",/(?:"(?:\\"?|[^"\\])*"|&#39;[^&#39;\n]*(?:\n[^&#39;\n]+)*\n?&#39;|\([^()]*\))/).getRegex(),Ee=h(/^( {0,3}bull)([ \t][^\n]+?)?(?:\n|$)/).replace(/bull/g,F).getRegex(),v="address|article|aside|base|basefont|blockquote|body|caption|center|col|colgroup|dd|details|dialog|dir|div|dl|dt|fieldset|figcaption|figure|footer|form|frame|frameset|h[1-6]|head|header|hr|html|iframe|legend|li|link|main|menu|menuitem|meta|nav|noframes|ol|optgroup|option|p|param|search|section|summary|table|tbody|td|tfoot|th|thead|title|tr|track|ul",K=/<!--(?:-?>|[\s\S]*?(?:-->|$))/,Ce=h("^ {0,3}(?:<(script|pre|style|textarea)[\\s>][\\s\\S]*?(?:</\\1>[^\\n]*\\n+|$)|comment[^\\n]*(\\n+|$)|<\\?[\\s\\S]*?(?:\\?>\\n*|$)|<![A-Z][\\s\\S]*?(?:>\\n*|$)|<!\\[CDATA\\[[\\s\\S]*?(?:\\]\\]>\\n*|$)|</?(tag)(?: +|\\n|/?>)[\\s\\S]*?(?:(?:\\n[ 	]*)+\\n|$)|<(?!script|pre|style|textarea)([a-z][\\w-]*)(?:attribute)*? */?>(?=[ \\t]*(?:\\n|$))[\\s\\S]*?(?:(?:\\n[ 	]*)+\\n|$)|</(?!script|pre|style|textarea)[a-z][\\w-]*\\s*>(?=[ \\t]*(?:\\n|$))[\\s\\S]*?(?:(?:\\n[ 	]*)+\\n|$))","i").replace("comment",K).replace("tag",v).replace("attribute",/ +[a-zA-Z:_][\w.:-]*(?: *= *"[^"\n]*"| *= *&#39;[^&#39;\n]*&#39;| *= *[^\s"&#39;=<>`]+)?/).getRegex(),le=h(Q).replace("hr",O).replace("heading"," {0,3}#{1,6}(?:\\s|$)").replace("|lheading","").replace("|table","").replace("blockquote"," {0,3}>").replace("fences"," {0,3}(?:`{3,}(?=[^`\\n]*\\n)|~{3,})[^\\n]*\\n").replace("list"," {0,3}(?:[*+-]|1[.)]) ").replace("html","</?(?:tag)(?: +|\\n|/?>)|<(?:script|pre|style|textarea|!--)").replace("tag",v).getRegex(),Ie=h(/^( {0,3}> ?(paragraph|[^\n]*)(?:\n|$))+/).replace("paragraph",le).getRegex(),X={blockquote:Ie,code:_e,def:Ae,fences:Le,heading:ze,hr:O,html:Ce,lheading:oe,list:Ee,newline:$e,paragraph:le,table:I,text:Pe},re=h("^ *([^\\n ].*)\\n {0,3}((?:\\| *)?:?-+:? *(?:\\| *:?-+:? *)*(?:\\| *)?)(?:\\n((?:(?! *\\n|hr|heading|blockquote|code|fences|list|html).*(?:\\n|$))*)\\n*|$)").replace("hr",O).replace("heading"," {0,3}#{1,6}(?:\\s|$)").replace("blockquote"," {0,3}>").replace("code","(?: {4}| {0,3}	)[^\\n]").replace("fences"," {0,3}(?:`{3,}(?=[^`\\n]*\\n)|~{3,})[^\\n]*\\n").replace("list"," {0,3}(?:[*+-]|1[.)]) ").replace("html","</?(?:tag)(?: +|\\n|/?>)|<(?:script|pre|style|textarea|!--)").replace("tag",v).getRegex(),Oe={...X,lheading:Me,table:re,paragraph:h(Q).replace("hr",O).replace("heading"," {0,3}#{1,6}(?:\\s|$)").replace("|lheading","").replace("table",re).replace("blockquote"," {0,3}>").replace("fences"," {0,3}(?:`{3,}(?=[^`\\n]*\\n)|~{3,})[^\\n]*\\n").replace("list"," {0,3}(?:[*+-]|1[.)]) ").replace("html","</?(?:tag)(?: +|\\n|/?>)|<(?:script|pre|style|textarea|!--)").replace("tag",v).getRegex()},Be={...X,html:h(`^ *(?:comment *(?:\\n|\\s*$)|<(tag)[\\s\\S]+?</\\1> *(?:\\n{2,}|\\s*$)|<tag(?:"[^"]*"|&#39;[^&#39;]*&#39;|\\s[^&#39;"/>\\s]*)*?/?> *(?:\\n{2,}|\\s*$))`).replace("comment",K).replace(/tag/g,"(?!(?:a|em|strong|small|s|cite|q|dfn|abbr|data|time|code|var|samp|kbd|sub|sup|i|b|u|mark|ruby|rt|rp|bdi|bdo|span|br|wbr|ins|del|img)\\b)\\w+(?!:|[^\\w\\s@]*@)\\b").getRegex(),def:/^ *\[([^\]]+)\]: *<?([^\s>]+)>?(?: +(["(][^\n]+[")]))? *(?:\n+|$)/,heading:/^(#{1,6})(.*)(?:\n+|$)/,fences:I,lheading:/^(.+?)\n {0,3}(=+|-+) *(?:\n+|$)/,paragraph:h(Q).replace("hr",O).replace("heading",` *#{1,6} *[^
+]`).replace("lheading",oe).replace("|table","").replace("blockquote"," {0,3}>").replace("|fences","").replace("|list","").replace("|html","").replace("|tag","").getRegex()},qe=/^\\([!"#$%&amp;&#39;()*+,\-./:;<=>?@\[\]\\^_`{|}~])/,ve=/^(`+)([^`]|[^`][\s\S]*?[^`])\1(?!`)/,ae=/^( {2,}|\\)\n(?!\s*$)/,De=/^(`+|[^`])(?:(?= {2,}\n)|[\s\S]*?(?:(?=[\\<!\[`*_]|\b_|$)|[^ ](?= {2,}\n)))/,D=/[\p{P}\p{S}]/u,W=/[\s\p{P}\p{S}]/u,ce=/[^\s\p{P}\p{S}]/u,Ze=h(/^((?![*_])punctSpace)/,"u").replace(/punctSpace/g,W).getRegex(),pe=/(?!~)[\p{P}\p{S}]/u,Ge=/(?!~)[\s\p{P}\p{S}]/u,He=/(?:[^\s\p{P}\p{S}]|~)/u,Ne=/\[[^[\]]*?\]\((?:\\.|[^\\\(\)]|\((?:\\.|[^\\\(\)])*\))*\)|`[^`]*?`|<[^<>]*?>/g,ue=/^(?:\*+(?:((?!\*)punct)|[^\s*]))|^_+(?:((?!_)punct)|([^\s_]))/,je=h(ue,"u").replace(/punct/g,D).getRegex(),Fe=h(ue,"u").replace(/punct/g,pe).getRegex(),he="^[^_*]*?__[^_*]*?\\*[^_*]*?(?=__)|[^*]+(?=[^*])|(?!\\*)punct(\\*+)(?=[\\s]|$)|notPunctSpace(\\*+)(?!\\*)(?=punctSpace|$)|(?!\\*)punctSpace(\\*+)(?=notPunctSpace)|[\\s](\\*+)(?!\\*)(?=punct)|(?!\\*)punct(\\*+)(?!\\*)(?=punct)|notPunctSpace(\\*+)(?=notPunctSpace)",Qe=h(he,"gu").replace(/notPunctSpace/g,ce).replace(/punctSpace/g,W).replace(/punct/g,D).getRegex(),Ue=h(he,"gu").replace(/notPunctSpace/g,He).replace(/punctSpace/g,Ge).replace(/punct/g,pe).getRegex(),Ke=h("^[^_*]*?\\*\\*[^_*]*?_[^_*]*?(?=\\*\\*)|[^_]+(?=[^_])|(?!_)punct(_+)(?=[\\s]|$)|notPunctSpace(_+)(?!_)(?=punctSpace|$)|(?!_)punctSpace(_+)(?=notPunctSpace)|[\\s](_+)(?!_)(?=punct)|(?!_)punct(_+)(?!_)(?=punct)","gu").replace(/notPunctSpace/g,ce).replace(/punctSpace/g,W).replace(/punct/g,D).getRegex(),Xe=h(/\\(punct)/,"gu").replace(/punct/g,D).getRegex(),We=h(/^<(scheme:[^\s\x00-\x1f<>]*|email)>/).replace("scheme",/[a-zA-Z][a-zA-Z0-9+.-]{1,31}/).replace("email",/[a-zA-Z0-9.!#$%&amp;&#39;*+/=?^_`{|}~-]+(@)[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)+(?![-_])/).getRegex(),Je=h(K).replace("(?:-->|$)","-->").getRegex(),Ve=h("^comment|^</[a-zA-Z][\\w:-]*\\s*>|^<[a-zA-Z][\\w-]*(?:attribute)*?\\s*/?>|^<\\?[\\s\\S]*?\\?>|^<![a-zA-Z]+\\s[\\s\\S]*?>|^<!\\[CDATA\\[[\\s\\S]*?\\]\\]>").replace("comment",Je).replace("attribute",/\s+[a-zA-Z:_][\w.:-]*(?:\s*=\s*"[^"]*"|\s*=\s*&#39;[^&#39;]*&#39;|\s*=\s*[^\s"&#39;=<>`]+)?/).getRegex(),q=/(?:\[(?:\\.|[^\[\]\\])*\]|\\.|`[^`]*`|[^\[\]\\`])*?/,Ye=h(/^!?\[(label)\]\(\s*(href)(?:(?:[ \t]*(?:\n[ \t]*)?)(title))?\s*\)/).replace("label",q).replace("href",/<(?:\\.|[^\n<>\\])+>|[^ \t\n\x00-\x1f]*/).replace("title",/"(?:\\"?|[^"\\])*"|&#39;(?:\\&#39;?|[^&#39;\\])*&#39;|\((?:\\\)?|[^)\\])*\)/).getRegex(),ke=h(/^!?\[(label)\]\[(ref)\]/).replace("label",q).replace("ref",U).getRegex(),ge=h(/^!?\[(ref)\](?:\[\])?/).replace("ref",U).getRegex(),et=h("reflink|nolink(?!\\()","g").replace("reflink",ke).replace("nolink",ge).getRegex(),J={_backpedal:I,anyPunctuation:Xe,autolink:We,blockSkip:Ne,br:ae,code:ve,del:I,emStrongLDelim:je,emStrongRDelimAst:Qe,emStrongRDelimUnd:Ke,escape:qe,link:Ye,nolink:ge,punctuation:Ze,reflink:ke,reflinkSearch:et,tag:Ve,text:De,url:I},tt={...J,link:h(/^!?\[(label)\]\((.*?)\)/).replace("label",q).getRegex(),reflink:h(/^!?\[(label)\]\s*\[([^\]]*)\]/).replace("label",q).getRegex()},j={...J,emStrongRDelimAst:Ue,emStrongLDelim:Fe,url:h(/^((?:ftp|https?):\/\/|www\.)(?:[a-zA-Z0-9\-]+\.?)+[^\s<]*|^email/,"i").replace("email",/[A-Za-z0-9._+-]+(@)[a-zA-Z0-9-_]+(?:\.[a-zA-Z0-9-_]*[a-zA-Z0-9])+(?![-_])/).getRegex(),_backpedal:/(?:[^?!.,:;*_&#39;"~()&amp;]+|\([^)]*\)|&amp;(?![a-zA-Z0-9]+;$)|[?!.,:;*_&#39;"~)]+(?!$))+/,del:/^(~~?)(?=[^\s~])((?:\\.|[^\\])*?(?:\\.|[^\s~\\]))\1(?=[^~]|$)/,text:/^([`~]+|[^`~])(?:(?= {2,}\n)|(?=[a-zA-Z0-9.!#$%&amp;&#39;*+\/=?_`{\|}~-]+@)|[\s\S]*?(?:(?=[\\<!\[`*~_]|\b_|https?:\/\/|ftp:\/\/|www\.|$)|[^ ](?= {2,}\n)|[^a-zA-Z0-9.!#$%&amp;&#39;*+\/=?_`{\|}~-](?=[a-zA-Z0-9.!#$%&amp;&#39;*+\/=?_`{\|}~-]+@)))/},nt={...j,br:h(ae).replace("{2,}","*").getRegex(),text:h(j.text).replace("\\b_","\\b_| {2,}\\n").replace(/\{2,\}/g,"*").getRegex()},B={normal:X,gfm:Oe,pedantic:Be},P={normal:J,gfm:j,breaks:nt,pedantic:tt};var st={"&amp;":"&amp;amp;","<":"&amp;lt;",">":"&amp;gt;",&#39;"&#39;:"&amp;quot;","&#39;":"&amp;#39;"},fe=l=>st[l];function R(l,e){if(e){if(m.escapeTest.test(l))return l.replace(m.escapeReplace,fe)}else if(m.escapeTestNoEncode.test(l))return l.replace(m.escapeReplaceNoEncode,fe);return l}function V(l){try{l=encodeURI(l).replace(m.percentDecode,"%")}catch{return null}return l}function Y(l,e){let t=l.replace(m.findPipe,(i,r,o)=>{let a=!1,c=r;for(;--c>=0&amp;&amp;o[c]==="\\";)a=!a;return a?"|":" |"}),n=t.split(m.splitPipe),s=0;if(n[0].trim()||n.shift(),n.length>0&amp;&amp;!n.at(-1)?.trim()&amp;&amp;n.pop(),e)if(n.length>e)n.splice(e);else for(;n.length<e;)n.push("");for(;s<n.length;s++)n[s]=n[s].trim().replace(m.slashPipe,"|");return n}function A(l,e,t){let n=l.length;if(n===0)return"";let s=0;for(;s<n;){let i=l.charAt(n-s-1);if(i===e&amp;&amp;!t)s++;else if(i!==e&amp;&amp;t)s++;else break}return l.slice(0,n-s)}function de(l,e){if(l.indexOf(e[1])===-1)return-1;let t=0;for(let n=0;n<l.length;n++)if(l[n]==="\\")n++;else if(l[n]===e[0])t++;else if(l[n]===e[1]&amp;&amp;(t--,t<0))return n;return t>0?-2:-1}function me(l,e,t,n,s){let i=e.href,r=e.title||null,o=l[1].replace(s.other.outputLinkReplace,"$1");n.state.inLink=!0;let a={type:l[0].charAt(0)==="!"?"image":"link",raw:t,href:i,title:r,text:o,tokens:n.inlineTokens(o)};return n.state.inLink=!1,a}function rt(l,e,t){let n=l.match(t.other.indentCodeCompensation);if(n===null)return e;let s=n[1];return e.split(`
+`).map(i=>{let r=i.match(t.other.beginningSpace);if(r===null)return i;let[o]=r;return o.length>=s.length?i.slice(s.length):i}).join(`
+`)}var S=class{options;rules;lexer;constructor(e){this.options=e||w}space(e){let t=this.rules.block.newline.exec(e);if(t&amp;&amp;t[0].length>0)return{type:"space",raw:t[0]}}code(e){let t=this.rules.block.code.exec(e);if(t){let n=t[0].replace(this.rules.other.codeRemoveIndent,"");return{type:"code",raw:t[0],codeBlockStyle:"indented",text:this.options.pedantic?n:A(n,`
+`)}}}fences(e){let t=this.rules.block.fences.exec(e);if(t){let n=t[0],s=rt(n,t[3]||"",this.rules);return{type:"code",raw:n,lang:t[2]?t[2].trim().replace(this.rules.inline.anyPunctuation,"$1"):t[2],text:s}}}heading(e){let t=this.rules.block.heading.exec(e);if(t){let n=t[2].trim();if(this.rules.other.endingHash.test(n)){let s=A(n,"#");(this.options.pedantic||!s||this.rules.other.endingSpaceChar.test(s))&amp;&amp;(n=s.trim())}return{type:"heading",raw:t[0],depth:t[1].length,text:n,tokens:this.lexer.inline(n)}}}hr(e){let t=this.rules.block.hr.exec(e);if(t)return{type:"hr",raw:A(t[0],`
+`)}}blockquote(e){let t=this.rules.block.blockquote.exec(e);if(t){let n=A(t[0],`
+`).split(`
+`),s="",i="",r=[];for(;n.length>0;){let o=!1,a=[],c;for(c=0;c<n.length;c++)if(this.rules.other.blockquoteStart.test(n[c]))a.push(n[c]),o=!0;else if(!o)a.push(n[c]);else break;n=n.slice(c);let p=a.join(`
+`),u=p.replace(this.rules.other.blockquoteSetextReplace,`
+    $1`).replace(this.rules.other.blockquoteSetextReplace2,"");s=s?`${s}
+${p}`:p,i=i?`${i}
+${u}`:u;let d=this.lexer.state.top;if(this.lexer.state.top=!0,this.lexer.blockTokens(u,r,!0),this.lexer.state.top=d,n.length===0)break;let g=r.at(-1);if(g?.type==="code")break;if(g?.type==="blockquote"){let T=g,f=T.raw+`
+`+n.join(`
+`),y=this.blockquote(f);r[r.length-1]=y,s=s.substring(0,s.length-T.raw.length)+y.raw,i=i.substring(0,i.length-T.text.length)+y.text;break}else if(g?.type==="list"){let T=g,f=T.raw+`
+`+n.join(`
+`),y=this.list(f);r[r.length-1]=y,s=s.substring(0,s.length-g.raw.length)+y.raw,i=i.substring(0,i.length-T.raw.length)+y.raw,n=f.substring(r.at(-1).raw.length).split(`
+`);continue}}return{type:"blockquote",raw:s,tokens:r,text:i}}}list(e){let t=this.rules.block.list.exec(e);if(t){let n=t[1].trim(),s=n.length>1,i={type:"list",raw:"",ordered:s,start:s?+n.slice(0,-1):"",loose:!1,items:[]};n=s?`\\d{1,9}\\${n.slice(-1)}`:`\\${n}`,this.options.pedantic&amp;&amp;(n=s?n:"[*+-]");let r=this.rules.other.listItemRegex(n),o=!1;for(;e;){let c=!1,p="",u="";if(!(t=r.exec(e))||this.rules.block.hr.test(e))break;p=t[0],e=e.substring(p.length);let d=t[2].split(`
+`,1)[0].replace(this.rules.other.listReplaceTabs,Z=>" ".repeat(3*Z.length)),g=e.split(`
+`,1)[0],T=!d.trim(),f=0;if(this.options.pedantic?(f=2,u=d.trimStart()):T?f=t[1].length+1:(f=t[2].search(this.rules.other.nonSpaceChar),f=f>4?1:f,u=d.slice(f),f+=t[1].length),T&amp;&amp;this.rules.other.blankLine.test(g)&amp;&amp;(p+=g+`
+`,e=e.substring(g.length+1),c=!0),!c){let Z=this.rules.other.nextBulletRegex(f),te=this.rules.other.hrRegex(f),ne=this.rules.other.fencesBeginRegex(f),se=this.rules.other.headingBeginRegex(f),xe=this.rules.other.htmlBeginRegex(f);for(;e;){let G=e.split(`
+`,1)[0],C;if(g=G,this.options.pedantic?(g=g.replace(this.rules.other.listReplaceNesting,"  "),C=g):C=g.replace(this.rules.other.tabCharGlobal,"    "),ne.test(g)||se.test(g)||xe.test(g)||Z.test(g)||te.test(g))break;if(C.search(this.rules.other.nonSpaceChar)>=f||!g.trim())u+=`
+`+C.slice(f);else{if(T||d.replace(this.rules.other.tabCharGlobal,"    ").search(this.rules.other.nonSpaceChar)>=4||ne.test(d)||se.test(d)||te.test(d))break;u+=`
+`+g}!T&amp;&amp;!g.trim()&amp;&amp;(T=!0),p+=G+`
+`,e=e.substring(G.length+1),d=C.slice(f)}}i.loose||(o?i.loose=!0:this.rules.other.doubleBlankLine.test(p)&amp;&amp;(o=!0));let y=null,ee;this.options.gfm&amp;&amp;(y=this.rules.other.listIsTask.exec(u),y&amp;&amp;(ee=y[0]!=="[ ] ",u=u.replace(this.rules.other.listReplaceTask,""))),i.items.push({type:"list_item",raw:p,task:!!y,checked:ee,loose:!1,text:u,tokens:[]}),i.raw+=p}let a=i.items.at(-1);if(a)a.raw=a.raw.trimEnd(),a.text=a.text.trimEnd();else return;i.raw=i.raw.trimEnd();for(let c=0;c<i.items.length;c++)if(this.lexer.state.top=!1,i.items[c].tokens=this.lexer.blockTokens(i.items[c].text,[]),!i.loose){let p=i.items[c].tokens.filter(d=>d.type==="space"),u=p.length>0&amp;&amp;p.some(d=>this.rules.other.anyLine.test(d.raw));i.loose=u}if(i.loose)for(let c=0;c<i.items.length;c++)i.items[c].loose=!0;return i}}html(e){let t=this.rules.block.html.exec(e);if(t)return{type:"html",block:!0,raw:t[0],pre:t[1]==="pre"||t[1]==="script"||t[1]==="style",text:t[0]}}def(e){let t=this.rules.block.def.exec(e);if(t){let n=t[1].toLowerCase().replace(this.rules.other.multipleSpaceGlobal," "),s=t[2]?t[2].replace(this.rules.other.hrefBrackets,"$1").replace(this.rules.inline.anyPunctuation,"$1"):"",i=t[3]?t[3].substring(1,t[3].length-1).replace(this.rules.inline.anyPunctuation,"$1"):t[3];return{type:"def",tag:n,raw:t[0],href:s,title:i}}}table(e){let t=this.rules.block.table.exec(e);if(!t||!this.rules.other.tableDelimiter.test(t[2]))return;let n=Y(t[1]),s=t[2].replace(this.rules.other.tableAlignChars,"").split("|"),i=t[3]?.trim()?t[3].replace(this.rules.other.tableRowBlankLine,"").split(`
+`):[],r={type:"table",raw:t[0],header:[],align:[],rows:[]};if(n.length===s.length){for(let o of s)this.rules.other.tableAlignRight.test(o)?r.align.push("right"):this.rules.other.tableAlignCenter.test(o)?r.align.push("center"):this.rules.other.tableAlignLeft.test(o)?r.align.push("left"):r.align.push(null);for(let o=0;o<n.length;o++)r.header.push({text:n[o],tokens:this.lexer.inline(n[o]),header:!0,align:r.align[o]});for(let o of i)r.rows.push(Y(o,r.header.length).map((a,c)=>({text:a,tokens:this.lexer.inline(a),header:!1,align:r.align[c]})));return r}}lheading(e){let t=this.rules.block.lheading.exec(e);if(t)return{type:"heading",raw:t[0],depth:t[2].charAt(0)==="="?1:2,text:t[1],tokens:this.lexer.inline(t[1])}}paragraph(e){let t=this.rules.block.paragraph.exec(e);if(t){let n=t[1].charAt(t[1].length-1)===`
+`?t[1].slice(0,-1):t[1];return{type:"paragraph",raw:t[0],text:n,tokens:this.lexer.inline(n)}}}text(e){let t=this.rules.block.text.exec(e);if(t)return{type:"text",raw:t[0],text:t[0],tokens:this.lexer.inline(t[0])}}escape(e){let t=this.rules.inline.escape.exec(e);if(t)return{type:"escape",raw:t[0],text:t[1]}}tag(e){let t=this.rules.inline.tag.exec(e);if(t)return!this.lexer.state.inLink&amp;&amp;this.rules.other.startATag.test(t[0])?this.lexer.state.inLink=!0:this.lexer.state.inLink&amp;&amp;this.rules.other.endATag.test(t[0])&amp;&amp;(this.lexer.state.inLink=!1),!this.lexer.state.inRawBlock&amp;&amp;this.rules.other.startPreScriptTag.test(t[0])?this.lexer.state.inRawBlock=!0:this.lexer.state.inRawBlock&amp;&amp;this.rules.other.endPreScriptTag.test(t[0])&amp;&amp;(this.lexer.state.inRawBlock=!1),{type:"html",raw:t[0],inLink:this.lexer.state.inLink,inRawBlock:this.lexer.state.inRawBlock,block:!1,text:t[0]}}link(e){let t=this.rules.inline.link.exec(e);if(t){let n=t[2].trim();if(!this.options.pedantic&amp;&amp;this.rules.other.startAngleBracket.test(n)){if(!this.rules.other.endAngleBracket.test(n))return;let r=A(n.slice(0,-1),"\\");if((n.length-r.length)%2===0)return}else{let r=de(t[2],"()");if(r===-2)return;if(r>-1){let a=(t[0].indexOf("!")===0?5:4)+t[1].length+r;t[2]=t[2].substring(0,r),t[0]=t[0].substring(0,a).trim(),t[3]=""}}let s=t[2],i="";if(this.options.pedantic){let r=this.rules.other.pedanticHrefTitle.exec(s);r&amp;&amp;(s=r[1],i=r[3])}else i=t[3]?t[3].slice(1,-1):"";return s=s.trim(),this.rules.other.startAngleBracket.test(s)&amp;&amp;(this.options.pedantic&amp;&amp;!this.rules.other.endAngleBracket.test(n)?s=s.slice(1):s=s.slice(1,-1)),me(t,{href:s&amp;&amp;s.replace(this.rules.inline.anyPunctuation,"$1"),title:i&amp;&amp;i.replace(this.rules.inline.anyPunctuation,"$1")},t[0],this.lexer,this.rules)}}reflink(e,t){let n;if((n=this.rules.inline.reflink.exec(e))||(n=this.rules.inline.nolink.exec(e))){let s=(n[2]||n[1]).replace(this.rules.other.multipleSpaceGlobal," "),i=t[s.toLowerCase()];if(!i){let r=n[0].charAt(0);return{type:"text",raw:r,text:r}}return me(n,i,n[0],this.lexer,this.rules)}}emStrong(e,t,n=""){let s=this.rules.inline.emStrongLDelim.exec(e);if(!s||s[3]&amp;&amp;n.match(this.rules.other.unicodeAlphaNumeric))return;if(!(s[1]||s[2]||"")||!n||this.rules.inline.punctuation.exec(n)){let r=[...s[0]].length-1,o,a,c=r,p=0,u=s[0][0]==="*"?this.rules.inline.emStrongRDelimAst:this.rules.inline.emStrongRDelimUnd;for(u.lastIndex=0,t=t.slice(-1*e.length+r);(s=u.exec(t))!=null;){if(o=s[1]||s[2]||s[3]||s[4]||s[5]||s[6],!o)continue;if(a=[...o].length,s[3]||s[4]){c+=a;continue}else if((s[5]||s[6])&amp;&amp;r%3&amp;&amp;!((r+a)%3)){p+=a;continue}if(c-=a,c>0)continue;a=Math.min(a,a+c+p);let d=[...s[0]][0].length,g=e.slice(0,r+s.index+d+a);if(Math.min(r,a)%2){let f=g.slice(1,-1);return{type:"em",raw:g,text:f,tokens:this.lexer.inlineTokens(f)}}let T=g.slice(2,-2);return{type:"strong",raw:g,text:T,tokens:this.lexer.inlineTokens(T)}}}}codespan(e){let t=this.rules.inline.code.exec(e);if(t){let n=t[2].replace(this.rules.other.newLineCharGlobal," "),s=this.rules.other.nonSpaceChar.test(n),i=this.rules.other.startingSpaceChar.test(n)&amp;&amp;this.rules.other.endingSpaceChar.test(n);return s&amp;&amp;i&amp;&amp;(n=n.substring(1,n.length-1)),{type:"codespan",raw:t[0],text:n}}}br(e){let t=this.rules.inline.br.exec(e);if(t)return{type:"br",raw:t[0]}}del(e){let t=this.rules.inline.del.exec(e);if(t)return{type:"del",raw:t[0],text:t[2],tokens:this.lexer.inlineTokens(t[2])}}autolink(e){let t=this.rules.inline.autolink.exec(e);if(t){let n,s;return t[2]==="@"?(n=t[1],s="mailto:"+n):(n=t[1],s=n),{type:"link",raw:t[0],text:n,href:s,tokens:[{type:"text",raw:n,text:n}]}}}url(e){let t;if(t=this.rules.inline.url.exec(e)){let n,s;if(t[2]==="@")n=t[0],s="mailto:"+n;else{let i;do i=t[0],t[0]=this.rules.inline._backpedal.exec(t[0])?.[0]??"";while(i!==t[0]);n=t[0],t[1]==="www."?s="http://"+t[0]:s=t[0]}return{type:"link",raw:t[0],text:n,href:s,tokens:[{type:"text",raw:n,text:n}]}}}inlineText(e){let t=this.rules.inline.text.exec(e);if(t){let n=this.lexer.state.inRawBlock;return{type:"text",raw:t[0],text:t[0],escaped:n}}}};var x=class l{tokens;options;state;tokenizer;inlineQueue;constructor(e){this.tokens=[],this.tokens.links=Object.create(null),this.options=e||w,this.options.tokenizer=this.options.tokenizer||new S,this.tokenizer=this.options.tokenizer,this.tokenizer.options=this.options,this.tokenizer.lexer=this,this.inlineQueue=[],this.state={inLink:!1,inRawBlock:!1,top:!0};let t={other:m,block:B.normal,inline:P.normal};this.options.pedantic?(t.block=B.pedantic,t.inline=P.pedantic):this.options.gfm&amp;&amp;(t.block=B.gfm,this.options.breaks?t.inline=P.breaks:t.inline=P.gfm),this.tokenizer.rules=t}static get rules(){return{block:B,inline:P}}static lex(e,t){return new l(t).lex(e)}static lexInline(e,t){return new l(t).inlineTokens(e)}lex(e){e=e.replace(m.carriageReturn,`
+`),this.blockTokens(e,this.tokens);for(let t=0;t<this.inlineQueue.length;t++){let n=this.inlineQueue[t];this.inlineTokens(n.src,n.tokens)}return this.inlineQueue=[],this.tokens}blockTokens(e,t=[],n=!1){for(this.options.pedantic&amp;&amp;(e=e.replace(m.tabCharGlobal,"    ").replace(m.spaceLine,""));e;){let s;if(this.options.extensions?.block?.some(r=>(s=r.call({lexer:this},e,t))?(e=e.substring(s.raw.length),t.push(s),!0):!1))continue;if(s=this.tokenizer.space(e)){e=e.substring(s.raw.length);let r=t.at(-1);s.raw.length===1&amp;&amp;r!==void 0?r.raw+=`
+`:t.push(s);continue}if(s=this.tokenizer.code(e)){e=e.substring(s.raw.length);let r=t.at(-1);r?.type==="paragraph"||r?.type==="text"?(r.raw+=`
+`+s.raw,r.text+=`
+`+s.text,this.inlineQueue.at(-1).src=r.text):t.push(s);continue}if(s=this.tokenizer.fences(e)){e=e.substring(s.raw.length),t.push(s);continue}if(s=this.tokenizer.heading(e)){e=e.substring(s.raw.length),t.push(s);continue}if(s=this.tokenizer.hr(e)){e=e.substring(s.raw.length),t.push(s);continue}if(s=this.tokenizer.blockquote(e)){e=e.substring(s.raw.length),t.push(s);continue}if(s=this.tokenizer.list(e)){e=e.substring(s.raw.length),t.push(s);continue}if(s=this.tokenizer.html(e)){e=e.substring(s.raw.length),t.push(s);continue}if(s=this.tokenizer.def(e)){e=e.substring(s.raw.length);let r=t.at(-1);r?.type==="paragraph"||r?.type==="text"?(r.raw+=`
+`+s.raw,r.text+=`
+`+s.raw,this.inlineQueue.at(-1).src=r.text):this.tokens.links[s.tag]||(this.tokens.links[s.tag]={href:s.href,title:s.title});continue}if(s=this.tokenizer.table(e)){e=e.substring(s.raw.length),t.push(s);continue}if(s=this.tokenizer.lheading(e)){e=e.substring(s.raw.length),t.push(s);continue}let i=e;if(this.options.extensions?.startBlock){let r=1/0,o=e.slice(1),a;this.options.extensions.startBlock.forEach(c=>{a=c.call({lexer:this},o),typeof a=="number"&amp;&amp;a>=0&amp;&amp;(r=Math.min(r,a))}),r<1/0&amp;&amp;r>=0&amp;&amp;(i=e.substring(0,r+1))}if(this.state.top&amp;&amp;(s=this.tokenizer.paragraph(i))){let r=t.at(-1);n&amp;&amp;r?.type==="paragraph"?(r.raw+=`
+`+s.raw,r.text+=`
+`+s.text,this.inlineQueue.pop(),this.inlineQueue.at(-1).src=r.text):t.push(s),n=i.length!==e.length,e=e.substring(s.raw.length);continue}if(s=this.tokenizer.text(e)){e=e.substring(s.raw.length);let r=t.at(-1);r?.type==="text"?(r.raw+=`
+`+s.raw,r.text+=`
+`+s.text,this.inlineQueue.pop(),this.inlineQueue.at(-1).src=r.text):t.push(s);continue}if(e){let r="Infinite loop on byte: "+e.charCodeAt(0);if(this.options.silent){console.error(r);break}else throw new Error(r)}}return this.state.top=!0,t}inline(e,t=[]){return this.inlineQueue.push({src:e,tokens:t}),t}inlineTokens(e,t=[]){let n=e,s=null;if(this.tokens.links){let o=Object.keys(this.tokens.links);if(o.length>0)for(;(s=this.tokenizer.rules.inline.reflinkSearch.exec(n))!=null;)o.includes(s[0].slice(s[0].lastIndexOf("[")+1,-1))&amp;&amp;(n=n.slice(0,s.index)+"["+"a".repeat(s[0].length-2)+"]"+n.slice(this.tokenizer.rules.inline.reflinkSearch.lastIndex))}for(;(s=this.tokenizer.rules.inline.anyPunctuation.exec(n))!=null;)n=n.slice(0,s.index)+"++"+n.slice(this.tokenizer.rules.inline.anyPunctuation.lastIndex);for(;(s=this.tokenizer.rules.inline.blockSkip.exec(n))!=null;)n=n.slice(0,s.index)+"["+"a".repeat(s[0].length-2)+"]"+n.slice(this.tokenizer.rules.inline.blockSkip.lastIndex);let i=!1,r="";for(;e;){i||(r=""),i=!1;let o;if(this.options.extensions?.inline?.some(c=>(o=c.call({lexer:this},e,t))?(e=e.substring(o.raw.length),t.push(o),!0):!1))continue;if(o=this.tokenizer.escape(e)){e=e.substring(o.raw.length),t.push(o);continue}if(o=this.tokenizer.tag(e)){e=e.substring(o.raw.length),t.push(o);continue}if(o=this.tokenizer.link(e)){e=e.substring(o.raw.length),t.push(o);continue}if(o=this.tokenizer.reflink(e,this.tokens.links)){e=e.substring(o.raw.length);let c=t.at(-1);o.type==="text"&amp;&amp;c?.type==="text"?(c.raw+=o.raw,c.text+=o.text):t.push(o);continue}if(o=this.tokenizer.emStrong(e,n,r)){e=e.substring(o.raw.length),t.push(o);continue}if(o=this.tokenizer.codespan(e)){e=e.substring(o.raw.length),t.push(o);continue}if(o=this.tokenizer.br(e)){e=e.substring(o.raw.length),t.push(o);continue}if(o=this.tokenizer.del(e)){e=e.substring(o.raw.length),t.push(o);continue}if(o=this.tokenizer.autolink(e)){e=e.substring(o.raw.length),t.push(o);continue}if(!this.state.inLink&amp;&amp;(o=this.tokenizer.url(e))){e=e.substring(o.raw.length),t.push(o);continue}let a=e;if(this.options.extensions?.startInline){let c=1/0,p=e.slice(1),u;this.options.extensions.startInline.forEach(d=>{u=d.call({lexer:this},p),typeof u=="number"&amp;&amp;u>=0&amp;&amp;(c=Math.min(c,u))}),c<1/0&amp;&amp;c>=0&amp;&amp;(a=e.substring(0,c+1))}if(o=this.tokenizer.inlineText(a)){e=e.substring(o.raw.length),o.raw.slice(-1)!=="_"&amp;&amp;(r=o.raw.slice(-1)),i=!0;let c=t.at(-1);c?.type==="text"?(c.raw+=o.raw,c.text+=o.text):t.push(o);continue}if(e){let c="Infinite loop on byte: "+e.charCodeAt(0);if(this.options.silent){console.error(c);break}else throw new Error(c)}}return t}};var $=class{options;parser;constructor(e){this.options=e||w}space(e){return""}code({text:e,lang:t,escaped:n}){let s=(t||"").match(m.notSpaceStart)?.[0],i=e.replace(m.endingNewline,"")+`
+`;return s?&#39;<pre><code class="language-&#39;+R(s)+&#39;">&#39;+(n?i:R(i,!0))+`</code></pre>
+`:"<pre><code>"+(n?i:R(i,!0))+`</code></pre>
+`}blockquote({tokens:e}){return`<blockquote>
+${this.parser.parse(e)}</blockquote>
+`}html({text:e}){return e}heading({tokens:e,depth:t}){return`<h${t}>${this.parser.parseInline(e)}</h${t}>
+`}hr(e){return`<hr>
+`}list(e){let t=e.ordered,n=e.start,s="";for(let o=0;o<e.items.length;o++){let a=e.items[o];s+=this.listitem(a)}let i=t?"ol":"ul",r=t&amp;&amp;n!==1?&#39; start="&#39;+n+&#39;"&#39;:"";return"<"+i+r+`>
+`+s+"</"+i+`>
+`}listitem(e){let t="";if(e.task){let n=this.checkbox({checked:!!e.checked});e.loose?e.tokens[0]?.type==="paragraph"?(e.tokens[0].text=n+" "+e.tokens[0].text,e.tokens[0].tokens&amp;&amp;e.tokens[0].tokens.length>0&amp;&amp;e.tokens[0].tokens[0].type==="text"&amp;&amp;(e.tokens[0].tokens[0].text=n+" "+R(e.tokens[0].tokens[0].text),e.tokens[0].tokens[0].escaped=!0)):e.tokens.unshift({type:"text",raw:n+" ",text:n+" ",escaped:!0}):t+=n+" "}return t+=this.parser.parse(e.tokens,!!e.loose),`<li>${t}</li>
+`}checkbox({checked:e}){return"<input "+(e?&#39;checked="" &#39;:"")+&#39;disabled="" type="checkbox">&#39;}paragraph({tokens:e}){return`<p>${this.parser.parseInline(e)}</p>
+`}table(e){let t="",n="";for(let i=0;i<e.header.length;i++)n+=this.tablecell(e.header[i]);t+=this.tablerow({text:n});let s="";for(let i=0;i<e.rows.length;i++){let r=e.rows[i];n="";for(let o=0;o<r.length;o++)n+=this.tablecell(r[o]);s+=this.tablerow({text:n})}return s&amp;&amp;(s=`<tbody>${s}</tbody>`),`<table>
+<thead>
+`+t+`</thead>
+`+s+`</table>
+`}tablerow({text:e}){return`<tr>
+${e}</tr>
+`}tablecell(e){let t=this.parser.parseInline(e.tokens),n=e.header?"th":"td";return(e.align?`<${n} align="${e.align}">`:`<${n}>`)+t+`</${n}>
+`}strong({tokens:e}){return`<strong>${this.parser.parseInline(e)}</strong>`}em({tokens:e}){return`<em>${this.parser.parseInline(e)}</em>`}codespan({text:e}){return`<code>${R(e,!0)}</code>`}br(e){return"<br>"}del({tokens:e}){return`<del>${this.parser.parseInline(e)}</del>`}link({href:e,title:t,tokens:n}){let s=this.parser.parseInline(n),i=V(e);if(i===null)return s;e=i;let r=&#39;<a href="&#39;+e+&#39;"&#39;;return t&amp;&amp;(r+=&#39; title="&#39;+R(t)+&#39;"&#39;),r+=">"+s+"</a>",r}image({href:e,title:t,text:n,tokens:s}){s&amp;&amp;(n=this.parser.parseInline(s,this.parser.textRenderer));let i=V(e);if(i===null)return R(n);e=i;let r=`<img src="${e}" alt="${n}"`;return t&amp;&amp;(r+=` title="${R(t)}"`),r+=">",r}text(e){return"tokens"in e&amp;&amp;e.tokens?this.parser.parseInline(e.tokens):"escaped"in e&amp;&amp;e.escaped?e.text:R(e.text)}};var _=class{strong({text:e}){return e}em({text:e}){return e}codespan({text:e}){return e}del({text:e}){return e}html({text:e}){return e}text({text:e}){return e}link({text:e}){return""+e}image({text:e}){return""+e}br(){return""}};var b=class l{options;renderer;textRenderer;constructor(e){this.options=e||w,this.options.renderer=this.options.renderer||new $,this.renderer=this.options.renderer,this.renderer.options=this.options,this.renderer.parser=this,this.textRenderer=new _}static parse(e,t){return new l(t).parse(e)}static parseInline(e,t){return new l(t).parseInline(e)}parse(e,t=!0){let n="";for(let s=0;s<e.length;s++){let i=e[s];if(this.options.extensions?.renderers?.[i.type]){let o=i,a=this.options.extensions.renderers[o.type].call({parser:this},o);if(a!==!1||!["space","hr","heading","code","table","blockquote","list","html","paragraph","text"].includes(o.type)){n+=a||"";continue}}let r=i;switch(r.type){case"space":{n+=this.renderer.space(r);continue}case"hr":{n+=this.renderer.hr(r);continue}case"heading":{n+=this.renderer.heading(r);continue}case"code":{n+=this.renderer.code(r);continue}case"table":{n+=this.renderer.table(r);continue}case"blockquote":{n+=this.renderer.blockquote(r);continue}case"list":{n+=this.renderer.list(r);continue}case"html":{n+=this.renderer.html(r);continue}case"paragraph":{n+=this.renderer.paragraph(r);continue}case"text":{let o=r,a=this.renderer.text(o);for(;s+1<e.length&amp;&amp;e[s+1].type==="text";)o=e[++s],a+=`
+`+this.renderer.text(o);t?n+=this.renderer.paragraph({type:"paragraph",raw:a,text:a,tokens:[{type:"text",raw:a,text:a,escaped:!0}]}):n+=a;continue}default:{let o=&#39;Token with "&#39;+r.type+&#39;" type was not found.&#39;;if(this.options.silent)return console.error(o),"";throw new Error(o)}}}return n}parseInline(e,t=this.renderer){let n="";for(let s=0;s<e.length;s++){let i=e[s];if(this.options.extensions?.renderers?.[i.type]){let o=this.options.extensions.renderers[i.type].call({parser:this},i);if(o!==!1||!["escape","html","link","image","strong","em","codespan","br","del","text"].includes(i.type)){n+=o||"";continue}}let r=i;switch(r.type){case"escape":{n+=t.text(r);break}case"html":{n+=t.html(r);break}case"link":{n+=t.link(r);break}case"image":{n+=t.image(r);break}case"strong":{n+=t.strong(r);break}case"em":{n+=t.em(r);break}case"codespan":{n+=t.codespan(r);break}case"br":{n+=t.br(r);break}case"del":{n+=t.del(r);break}case"text":{n+=t.text(r);break}default:{let o=&#39;Token with "&#39;+r.type+&#39;" type was not found.&#39;;if(this.options.silent)return console.error(o),"";throw new Error(o)}}}return n}};var L=class{options;block;constructor(e){this.options=e||w}static passThroughHooks=new Set(["preprocess","postprocess","processAllTokens"]);preprocess(e){return e}postprocess(e){return e}processAllTokens(e){return e}provideLexer(){return this.block?x.lex:x.lexInline}provideParser(){return this.block?b.parse:b.parseInline}};var E=class{defaults=z();options=this.setOptions;parse=this.parseMarkdown(!0);parseInline=this.parseMarkdown(!1);Parser=b;Renderer=$;TextRenderer=_;Lexer=x;Tokenizer=S;Hooks=L;constructor(...e){this.use(...e)}walkTokens(e,t){let n=[];for(let s of e)switch(n=n.concat(t.call(this,s)),s.type){case"table":{let i=s;for(let r of i.header)n=n.concat(this.walkTokens(r.tokens,t));for(let r of i.rows)for(let o of r)n=n.concat(this.walkTokens(o.tokens,t));break}case"list":{let i=s;n=n.concat(this.walkTokens(i.items,t));break}default:{let i=s;this.defaults.extensions?.childTokens?.[i.type]?this.defaults.extensions.childTokens[i.type].forEach(r=>{let o=i[r].flat(1/0);n=n.concat(this.walkTokens(o,t))}):i.tokens&amp;&amp;(n=n.concat(this.walkTokens(i.tokens,t)))}}return n}use(...e){let t=this.defaults.extensions||{renderers:{},childTokens:{}};return e.forEach(n=>{let s={...n};if(s.async=this.defaults.async||s.async||!1,n.extensions&amp;&amp;(n.extensions.forEach(i=>{if(!i.name)throw new Error("extension name required");if("renderer"in i){let r=t.renderers[i.name];r?t.renderers[i.name]=function(...o){let a=i.renderer.apply(this,o);return a===!1&amp;&amp;(a=r.apply(this,o)),a}:t.renderers[i.name]=i.renderer}if("tokenizer"in i){if(!i.level||i.level!=="block"&amp;&amp;i.level!=="inline")throw new Error("extension level must be &#39;block&#39; or &#39;inline&#39;");let r=t[i.level];r?r.unshift(i.tokenizer):t[i.level]=[i.tokenizer],i.start&amp;&amp;(i.level==="block"?t.startBlock?t.startBlock.push(i.start):t.startBlock=[i.start]:i.level==="inline"&amp;&amp;(t.startInline?t.startInline.push(i.start):t.startInline=[i.start]))}"childTokens"in i&amp;&amp;i.childTokens&amp;&amp;(t.childTokens[i.name]=i.childTokens)}),s.extensions=t),n.renderer){let i=this.defaults.renderer||new $(this.defaults);for(let r in n.renderer){if(!(r in i))throw new Error(`renderer &#39;${r}&#39; does not exist`);if(["options","parser"].includes(r))continue;let o=r,a=n.renderer[o],c=i[o];i[o]=(...p)=>{let u=a.apply(i,p);return u===!1&amp;&amp;(u=c.apply(i,p)),u||""}}s.renderer=i}if(n.tokenizer){let i=this.defaults.tokenizer||new S(this.defaults);for(let r in n.tokenizer){if(!(r in i))throw new Error(`tokenizer &#39;${r}&#39; does not exist`);if(["options","rules","lexer"].includes(r))continue;let o=r,a=n.tokenizer[o],c=i[o];i[o]=(...p)=>{let u=a.apply(i,p);return u===!1&amp;&amp;(u=c.apply(i,p)),u}}s.tokenizer=i}if(n.hooks){let i=this.defaults.hooks||new L;for(let r in n.hooks){if(!(r in i))throw new Error(`hook &#39;${r}&#39; does not exist`);if(["options","block"].includes(r))continue;let o=r,a=n.hooks[o],c=i[o];L.passThroughHooks.has(r)?i[o]=p=>{if(this.defaults.async)return Promise.resolve(a.call(i,p)).then(d=>c.call(i,d));let u=a.call(i,p);return c.call(i,u)}:i[o]=(...p)=>{let u=a.apply(i,p);return u===!1&amp;&amp;(u=c.apply(i,p)),u}}s.hooks=i}if(n.walkTokens){let i=this.defaults.walkTokens,r=n.walkTokens;s.walkTokens=function(o){let a=[];return a.push(r.call(this,o)),i&amp;&amp;(a=a.concat(i.call(this,o))),a}}this.defaults={...this.defaults,...s}}),this}setOptions(e){return this.defaults={...this.defaults,...e},this}lexer(e,t){return x.lex(e,t??this.defaults)}parser(e,t){return b.parse(e,t??this.defaults)}parseMarkdown(e){return(n,s)=>{let i={...s},r={...this.defaults,...i},o=this.onError(!!r.silent,!!r.async);if(this.defaults.async===!0&amp;&amp;i.async===!1)return o(new Error("marked(): The async option was set to true by an extension. Remove async: false from the parse options object to return a Promise."));if(typeof n>"u"||n===null)return o(new Error("marked(): input parameter is undefined or null"));if(typeof n!="string")return o(new Error("marked(): input parameter is of type "+Object.prototype.toString.call(n)+", string expected"));r.hooks&amp;&amp;(r.hooks.options=r,r.hooks.block=e);let a=r.hooks?r.hooks.provideLexer():e?x.lex:x.lexInline,c=r.hooks?r.hooks.provideParser():e?b.parse:b.parseInline;if(r.async)return Promise.resolve(r.hooks?r.hooks.preprocess(n):n).then(p=>a(p,r)).then(p=>r.hooks?r.hooks.processAllTokens(p):p).then(p=>r.walkTokens?Promise.all(this.walkTokens(p,r.walkTokens)).then(()=>p):p).then(p=>c(p,r)).then(p=>r.hooks?r.hooks.postprocess(p):p).catch(o);try{r.hooks&amp;&amp;(n=r.hooks.preprocess(n));let p=a(n,r);r.hooks&amp;&amp;(p=r.hooks.processAllTokens(p)),r.walkTokens&amp;&amp;this.walkTokens(p,r.walkTokens);let u=c(p,r);return r.hooks&amp;&amp;(u=r.hooks.postprocess(u)),u}catch(p){return o(p)}}}onError(e,t){return n=>{if(n.message+=`
+Please report this to https://github.com/markedjs/marked.`,e){let s="<p>An error occurred:</p><pre>"+R(n.message+"",!0)+"</pre>";return t?Promise.resolve(s):s}if(t)return Promise.reject(n);throw n}}};var M=new E;function k(l,e){return M.parse(l,e)}k.options=k.setOptions=function(l){return M.setOptions(l),k.defaults=M.defaults,N(k.defaults),k};k.getDefaults=z;k.defaults=w;k.use=function(...l){return M.use(...l),k.defaults=M.defaults,N(k.defaults),k};k.walkTokens=function(l,e){return M.walkTokens(l,e)};k.parseInline=M.parseInline;k.Parser=b;k.parser=b.parse;k.Renderer=$;k.TextRenderer=_;k.Lexer=x;k.lexer=x.lex;k.Tokenizer=S;k.Hooks=L;k.parse=k;var it=k.options,ot=k.setOptions,lt=k.use,at=k.walkTokens,ct=k.parseInline,pt=k,ut=b.parse,ht=x.lex;
+
+if(__exports != exports)module.exports = exports;return module.exports}));
+</script><script>// `coconut.palette` reads the six chart colors of the current appearance from the CSS variables of page.css. It runs
+// before the page: in the apps (DocumentPage.swift) and in the index.html of a page folder (backend/coconut/page_index.py).
+window.coconut = Object.freeze({
+  get palette() {
+    const style = getComputedStyle(document.documentElement);
+    return [1, 2, 3, 4, 5, 6].map(n => style.getPropertyValue("--c" + n).trim());
+  }
+});
+</script></head><body><header><h1>Cache review</h1><p class="meta">Updated 18 Nov 2026</p></header><main><script type="application/json" id="coconut-markdown">"The review of the cache change is done, but it is **not clean**. The change was merged on [November 17](https://example.com/pull/114) at 19:12 UTC; one defect remains in the merged code.\n\n| Tests passed | Defects remain |\n|---|---|\n| 13 | 1 |\n\n> [!WARNING] A failed read can clear a stale-cache warning for a second worker group. The worker can still serve old data while the alert says it recovered.\n\n## Findings\n\n| Finding | Evidence | Status |\n|---|---|---|\n| Alert state lost when the console fails | An immediate state save and a new regression test stop repeated alerts | Fixed |\n| False recovery after a failed read of the second group | The real parser and repeated probes still clear the stale warning with no sign of recovery | Open |\n\nThe remaining defect can hide a stale second group while reads fail. Reads that fail now and then can switch between warning and recovery messages every five minutes. The fix must tell a failed read from a real removal, and keep the stale state until a read proves recovery.\n\n## Review evidence\n\nThe last reviewed head is `b36c7116`; the merge commit is `d4a9eb31`. The watchdog and reader on main match the reviewed code, so the remaining finding is not a mismatch of versions.\n\nThe 13 committed tests pass. Eight scratch probes confirm both the fixed behavior and the remaining defect; a passing defect probe means the defect reproduces, not that the behavior is correct.\n\n## Rollout\n\nThe issue is closed. The closing comment closes it on merge, not on deploy. The owner reports that both files were installed on the host with the merge, the old script was backed up, and main matches the installed files.\n\n**The first scheduled run and its alert state are not checked in the records read here.**\n\n## Next\n\n- Fix the false recovery after a failed read.\n- Check one real scheduled run on the host.\n"</script></main><script>// The blocks of a Library page (DocumentPage.swift). A Markdown page arrives as text in #coconut-markdown and becomes
+// HTML here. Then both formats get the same blocks: the lead, callouts, metrics, tables, charts and Mermaid diagrams.
+// The look of each block is in page.css, with the rules of a page.
+(function () {
+  "use strict";
+  const main = document.querySelector("main");
+  if (!main) return;
+  const escape = (text) => String(text).replace(/&amp;/g, "&amp;amp;").replace(/</g, "&amp;lt;").replace(/>/g, "&amp;gt;")
+    .replace(/"/g, "&amp;quot;");
+
+  // Markdown: GitHub Markdown, without raw HTML. A page that needs HTML is an HTML page.
+  const source = document.getElementById("coconut-markdown");
+  if (source &amp;&amp; window.marked) {
+    marked.use({
+      gfm: true,
+      renderer: {
+        html(token) { return escape(token.text); },
+        code(token) {
+          const lang = (token.lang || "").trim().toLowerCase();
+          if (lang === "mermaid") return &#39;<pre class="mermaid">&#39; + escape(token.text) + "</pre>";
+          if (lang === "chart") return &#39;<figure class="chart" data-spec="&#39; + escape(token.text) + &#39;"></figure>&#39;;
+          return false;
+        },
+      },
+    });
+    main.innerHTML = marked.parse(JSON.parse(source.textContent));
+  }
+
+  // The lead: the first paragraph, when it comes before any heading.
+  const first = main.firstElementChild;
+  if (first &amp;&amp; first.tagName === "P" &amp;&amp; !first.className &amp;&amp; !first.querySelector("img")) first.classList.add("lead");
+
+  // Callouts: a quote that starts with [!NOTE], [!TIP], [!IMPORTANT], [!WARNING] or [!CAUTION], with an optional title.
+  for (const quote of main.querySelectorAll("blockquote")) {
+    const opening = quote.querySelector("p");
+    if (!opening) continue;
+    const match = opening.innerHTML.match(/^\s*\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\][ \t]*([^\n<]*)(?:\n|<br>)?/i);
+    if (!match) continue;
+    const kind = match[1].toLowerCase();
+    opening.innerHTML = opening.innerHTML.slice(match[0].length);
+    if (!opening.innerHTML.trim()) opening.remove();
+    const callout = document.createElement("aside");
+    callout.className = "callout " + kind;
+    const title = document.createElement("p");
+    title.className = "kicker";
+    // The title comes from HTML, so "Costs &amp;amp; limits" is read as text first.
+    const titleText = new DOMParser().parseFromString(match[2], "text/html").body.textContent.trim();
+    title.textContent = titleText || ({ note: "Note", tip: "Tip", important: "Important", warning: "Warning",
+      caution: "Caution" })[kind];
+    callout.append(title, ...quote.childNodes);
+    quote.replaceWith(callout);
+  }
+
+  // A sign before a currency sign, as in "−$2.1k", allows a line break between the two. A word joiner keeps the
+  // number on one line. Code keeps its text.
+  const signs = document.createTreeWalker(main, NodeFilter.SHOW_TEXT);
+  while (signs.nextNode()) {
+    const node = signs.currentNode;
+    if (/[+\-−–][$€£¥]\d/.test(node.textContent) &amp;&amp; !node.parentElement.closest("code, pre")) {
+      node.textContent = node.textContent.replace(/([+\-−–])(?=[$€£¥]\d)/g, "$1\u2060");
+    }
+  }
+
+  // A link of the app (coconut://, skills/coconut/references/pages.md) is a button that names one action. A paragraph
+  // of only such links is a row of buttons: on a phone each takes the full width. The web view of an app sends the
+  // tap to the app (page_index.py). In a table, see the record below.
+  for (const link of main.querySelectorAll("a[href]")) {
+    if (/^coconut:\/\//i.test(link.getAttribute("href"))) link.classList.add("action");
+  }
+  // The links of the app that are the whole content of a box, else none.
+  const actions = (box) => {
+    const parts = [...box.childNodes].filter((node) => node.nodeType !== Node.TEXT_NODE || node.textContent.trim());
+    return parts.length &amp;&amp; parts.every((node) => node.nodeType === Node.ELEMENT_NODE
+      &amp;&amp; (node.matches("a.action") || node.tagName === "BR")) ? parts.filter((node) => node.tagName === "A") : [];
+  };
+  for (const paragraph of main.querySelectorAll("p")) {
+    if (actions(paragraph).length) paragraph.classList.add("actions");
+  }
+
+  // The width of a table column comes from its content, and a chart has no width before it draws. So a chart in a
+  // table cell asks for the width of the page column, and takes less when its cell gives less: an empty drawing of
+  // that width stands in the chart. The table then gives each chart its room before the chart draws, and the drawn
+  // chart does not change that room. The drawing has no height. Its height is a style: WebKit gives an svg with the
+  // attribute height 0 a height of 150 px.
+  const rooms = [...main.querySelectorAll(":is(td, th) figure.chart[data-spec]")].map((figure) => {
+    const room = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    room.setAttribute("width", 680);
+    room.style.height = "0";
+    room.setAttribute("aria-hidden", "true");
+    figure.append(room);
+    return room;
+  });
+  // In a box that must not shrink (flex: none, a width of max-content), such a drawing makes the page too wide: a box
+  // around it leaves the page column, at its right or, in a text from right to left, at its left, or the page scrolls
+  // sideways. That drawing goes, and its chart asks for no room, as a chart in each other box that takes its width
+  // from its content. The check takes two pairs of numbers for a drawing. The first pair: how far a box around it
+  // leaves the column at most, against the column at the start of the check and against the column as it is now.
+  // The second pair: the width of all that the page can scroll to, and how far the page can scroll sideways. The
+  // check hides each drawing of a page that scrolls sideways or with a box outside the column, then shows them
+  // again one at a time. A drawing goes when it makes both numbers of a pair larger by more than 1 px. A scroll bar
+  // at the side that shows or goes during the check moves the column or changes its width, and changes the width
+  // of the view: it can make one number of a pair larger, but not both. A page that is as wide without a drawing
+  // keeps it: a text makes the page wide, as in a table that becomes a list of records. A difference of 1 px is a
+  // rounded number. The check keeps the vertical scroll position: a page without its drawings can be shorter. A new
+  // size of the page column checks again. A page without such a drawing has no check.
+  const tight = () => {
+    const start = main.getBoundingClientRect();
+    const page = document.scrollingElement;
+    const overhang = (room, column) => {
+      let most = 0;
+      for (let box = room.parentElement; box &amp;&amp; box !== main; box = box.parentElement) {
+        const at = box.getBoundingClientRect();
+        most = Math.max(most, column.left - at.left, at.right - column.right);
+      }
+      return most;
+    };
+    const numbers = (room) => [overhang(room, start), overhang(room, main.getBoundingClientRect()),
+      page.scrollWidth, page.scrollWidth - page.clientWidth];
+    const sideways = page.scrollWidth - page.clientWidth > 1;
+    const suspects = rooms.filter((room) => room.isConnected &amp;&amp; (sideways || overhang(room, start) > 0.5));
+    const scrolled = page.scrollTop;
+    for (const room of suspects) room.style.display = "none";
+    for (const room of suspects) {
+      const without = numbers(room);
+      room.style.display = "";
+      const [overStart, overNow, wider, further] = numbers(room).map((value, index) => value > without[index] + 1);
+      if ((overStart &amp;&amp; overNow) || (wider &amp;&amp; further)) room.remove();
+    }
+    if (page.scrollTop !== scrolled) page.scrollTop = scrolled;
+  };
+  if (rooms.length) {
+    tight();
+    new ResizeObserver(tight).observe(main);
+  }
+
+  // A number: a sign, a currency sign, the digits 0 to 9 with separators, then a percent sign or one letter such as k
+  // or M. A unit can follow after a space: at most 16 characters and no digit. "1,552 steps", "$41,200", "87%", "-3",
+  // "27.6 in". The space before a unit can also be a no-break, thin or narrow no-break space, as in "12 %". The flag
+  // u counts characters, not UTF-16 units.
+  const number = (text) => text
+    .match(/^([+\-−]?\u2060?[$€£¥]?[0-9](?:[0-9,.]*[0-9])?(?:%|[A-Za-z](?![A-Za-z]))?)(?:[ \t\u00a0\u2009\u202f]+([^0-9]{1,16}))?$/su);
+  const text = (cell) => cell.textContent.trim();
+  // A cell has content when it has text, a photo, a drawing or a check box. A plain cell has only text.
+  const filled = (cell) => text(cell) || cell.querySelector("img, svg, input");
+  const plain = (cell) => [...cell.childNodes].every((node) => node.nodeType === Node.TEXT_NODE);
+  const tables = [];
+  const grids = [];
+  for (const table of main.querySelectorAll("table")) {
+    const all = [...table.rows];
+    // A table with a cell of more than one column or row stays a table. It scrolls inside itself.
+    if (all.some((row) => [...row.cells].some((cell) => cell.colSpan > 1 || cell.rowSpan > 1))) continue;
+    // The head: the first row of the head section, or else a first row of only header cells. Each other row, also a
+    // row of the foot, is a body row.
+    const first = all[0];
+    const head = table.tHead &amp;&amp; table.tHead.rows[0]
+      || (first &amp;&amp; first.cells.length &amp;&amp; [...first.cells].every((cell) => cell.tagName === "TH") ? first : null);
+    const body = all.filter((row) => row !== head &amp;&amp; row.parentElement !== table.tHead);
+    if (!body.length) continue;
+    if (head) head.classList.add("head");
+    // Metrics: one row of plain numbers, 1 to 6 columns and 1 to 24 characters in each cell. Each column is a tile
+    // with the header as its label. A row with a text cell stays a table, so a list of one row keeps its form. A
+    // number that is one link of the app makes its whole tile the link, with a chevron.
+    const count = head ? head.cells.length : 0;
+    const linked = (cell) => {
+      const found = actions(cell);
+      return found.length === 1 &amp;&amp; plain(found[0]) ? found[0] : null;
+    };
+    if (count >= 1 &amp;&amp; count <= 6 &amp;&amp; body.length === 1 &amp;&amp; body[0].cells.length === count
+        &amp;&amp; [...head.cells, ...body[0].cells].every((cell) => (plain(cell) || (cell.parentElement === body[0]
+          &amp;&amp; linked(cell))) &amp;&amp; text(cell).length >= 1
+          &amp;&amp; text(cell).length <= 24)
+        &amp;&amp; [...body[0].cells].every((cell) => number(text(cell)))) {
+      const metrics = document.createElement("div");
+      metrics.className = "metrics";
+      [...head.cells].forEach((header, index) => {
+        const link = linked(body[0].cells[index]);
+        const tile = document.createElement(link ? "a" : "div");
+        if (link) {
+          tile.href = link.getAttribute("href");
+          tile.className = "action";
+        }
+        const label = document.createElement("p");
+        label.className = "label";
+        label.textContent = text(header);
+        const value = document.createElement("p");
+        value.className = "value";
+        const match = number(text(body[0].cells[index]));
+        value.textContent = match[1];
+        if (match[2]) {
+          const unit = document.createElement("span");
+          unit.className = "unit";
+          unit.textContent = match[2];
+          value.append(" ", unit);
+        }
+        tile.append(label, value);
+        metrics.append(tile);
+      });
+      table.replaceWith(metrics);
+      grids.push(metrics);
+      continue;
+    }
+    // A table: a column of numbers aligns right. It is a column where each body cell with text is a number. A column
+    // of short body cells keeps each cell on one line, and each other column keeps at least 16 characters on a line.
+    // The body cells decide: a long header of a short column wraps at a space.
+    const numeric = [];
+    for (let index = 0; index < Math.max(...all.map((row) => row.cells.length)); index += 1) {
+      const cells = all.map((row) => row.cells[index]).filter(Boolean);
+      const values = body.map((row) => row.cells[index]).filter((cell) => cell &amp;&amp; text(cell));
+      numeric[index] = values.length > 0 &amp;&amp; values.every((cell) => number(text(cell)));
+      if (numeric[index]) {
+        for (const cell of cells) if (!cell.hasAttribute("align")) cell.setAttribute("align", "right");
+      }
+      const short = Math.max(0, ...values.map((cell) => text(cell).length)) <= 16;
+      for (const cell of cells) {
+        if (!short) cell.classList.add("long");
+        else if (cell.parentElement !== head || text(cell).length <= 16) cell.classList.add("one-line");
+      }
+    }
+    // The record of a row: its first cell with content is the name. The last column goes to the end of the first
+    // line when each of its cells is short. Each other cell with content follows on the second line, after " · ". A
+    // cell of a column of numbers has the label of its column before it: "Open 4 · Drafts 3". A no-break space keeps
+    // the dot with the cell before it, and a label with its number.
+    const label = (cell) => {
+      const header = head &amp;&amp; head.cells[cell.cellIndex];
+      return header &amp;&amp; text(header) &amp;&amp; numeric[cell.cellIndex] &amp;&amp; text(cell) ? text(header) + "\u00a0" : "";
+    };
+    const last = head ? head.cells.length - 1 : 0;
+    const trailing = last > 0 &amp;&amp; body.every((row) => !row.cells[last]
+      || plain(row.cells[last]) &amp;&amp; (label(row.cells[last]) + text(row.cells[last])).length <= 16);
+    for (const row of body) {
+      // The white space between two cells would be a second space and a line break before the dot.
+      for (const node of [...row.childNodes]) {
+        if (node.nodeType === Node.TEXT_NODE &amp;&amp; !node.textContent.trim()) node.remove();
+      }
+      // A row with one link of the app that is the whole content of its cell is tappable as a whole, with a chevron:
+      // the cell of the link has no place in the record. A cell of several such links is a row of compact buttons.
+      const links = row.querySelectorAll("a.action");
+      const go = links.length === 1 &amp;&amp; [...row.cells].find((cell) => actions(cell).length === 1);
+      if (go) {
+        row.classList.add("tap");
+        go.classList.add("go");
+        row.addEventListener("click", (event) => { if (!event.target.closest("a")) links[0].click(); });
+      }
+      for (const cell of row.cells) if (cell !== go &amp;&amp; actions(cell).length) cell.classList.add("acts");
+      const cells = [...row.cells].filter((cell) => filled(cell) &amp;&amp; cell !== go);
+      if (!cells.length) continue;
+      cells[0].classList.add("name");
+      const trail = trailing &amp;&amp; row.cells[last] !== cells[0] ? row.cells[last] : null;
+      if (trail) {
+        trail.classList.add("trail");
+        trail.dataset.label = label(trail);
+      }
+      cells.slice(1).filter((cell) => cell !== trail).forEach((cell, index) => {
+        cell.dataset.label = (index ? "\u00a0· " : "") + label(cell);
+      });
+      for (const cell of cells) if (numeric[cell.cellIndex]) cell.classList.add("number");
+      for (const cell of cells) if (cell.classList.contains("acts") &amp;&amp; cell !== cells[0]) cell.dataset.label = "";
+    }
+    table.classList.add("fitted");
+    tables.push(table);
+  }
+  // A table that is wider than its box, or that has a body cell of more than two lines, does not fit, and it is a
+  // list of records. The box is the parent of the table,
+  // for example main, a callout or an item of a list. A new width of the box measures again, also when a hidden box
+  // shows. The trailing column of each record has the width of the widest trailing cell of its table (--trail).
+  const measured = new Map();
+  // The lines of the text of a cell. A cell with a photo has no count.
+  const lines = (cell) => {
+    if (cell.querySelector("img, svg")) return 1;
+    const range = document.createRange();
+    range.selectNodeContents(cell);
+    return Math.round(range.getBoundingClientRect().height / parseFloat(getComputedStyle(cell).lineHeight));
+  };
+  const fit = (table) => {
+    const box = table.parentElement;
+    const style = getComputedStyle(box);
+    const width = box.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+    measured.set(box, box.clientWidth);
+    table.classList.remove("records");
+    table.classList.toggle("records", table.offsetWidth > width + 0.5 || [...table.rows]
+      .filter((row) => !row.classList.contains("head") &amp;&amp; row.parentElement !== table.tHead)
+      .some((row) => [...row.cells].some((cell) => lines(cell) > 2)));
+    const trails = [...table.querySelectorAll(".trail")];
+    if (!table.classList.contains("records") || !trails.length) return;
+    table.style.removeProperty("--trail");
+    const trail = Math.ceil(Math.max(...trails.map((cell) => cell.getBoundingClientRect().width)));
+    table.style.setProperty("--trail", trail + "px");
+  };
+  tables.forEach(fit);
+  // Tiles of metrics in balanced rows: at most 3 in a row on a phone and 4 in a wide column, never one tile alone in a
+  // row, and rows as even as possible (5 as 3 and 2). A number never breaks: when one does not fit its tile, the rows
+  // get fewer tiles.
+  const balance = (metrics) => {
+    const tiles = [...metrics.children];
+    const width = metrics.clientWidth;
+    const gap = parseFloat(getComputedStyle(metrics).columnGap) || 0;
+    const needs = tiles.map((tile) => {
+      const range = document.createRange();
+      range.selectNodeContents(tile.querySelector(".value"));
+      const style = getComputedStyle(tile);
+      return range.getBoundingClientRect().width + parseFloat(style.paddingLeft) + parseFloat(style.paddingRight);
+    });
+    let columns = 1;
+    for (let most = Math.min(tiles.length, width < 500 ? 3 : 4); most > 1; most -= 1) {
+      const rows = Math.ceil(tiles.length / most);
+      const even = Math.ceil(tiles.length / rows);
+      const alone = rows > 1 &amp;&amp; tiles.length - (rows - 1) * even === 1;
+      if (!alone &amp;&amp; Math.max(...needs) <= (width - (even - 1) * gap) / even) { columns = even; break; }
+    }
+    metrics.style.setProperty("--columns", columns);
+  };
+  const sized = new Map();
+  grids.forEach((metrics) => { balance(metrics); sized.set(metrics, metrics.clientWidth); });
+  const tiles = new ResizeObserver((entries) => entries.forEach((entry) => {
+    if (sized.get(entry.target) === entry.target.clientWidth) return;
+    sized.set(entry.target, entry.target.clientWidth);
+    balance(entry.target);
+  }));
+  grids.forEach((metrics) => tiles.observe(metrics));
+  const observer = new ResizeObserver((entries) => {
+    for (const entry of entries) {
+      const box = entry.target;
+      if (measured.get(box) === box.clientWidth) continue;
+      for (const table of tables) if (table.parentElement === box) fit(table);
+    }
+  });
+  new Set(tables.map((table) => table.parentElement)).forEach((box) => observer.observe(box));
+
+  // Charts: {"type": "bar" | "line" | "area" | "dot", "data": [...], "x": "field", "y": "field", "series": "field",
+  // "title": "...", "y_label": "..."}. Observable Plot draws the scales, the stack, the marks and missing values. This
+  // code sets the look of Apple Health: no tick mark, no axis label, at most four hairlines with short numbers at the
+  // right edge, and labels under the plot that never meet and never repeat.
+  // A value is a finite number. A null, an empty text, a missing field or a text such as "1,234" is no value.
+  const amount = (value) => {
+    const number = value === null || value === undefined || (typeof value === "string" &amp;&amp; !value.trim()) ? NaN
+      : Number(value);
+    return Number.isFinite(number) ? number : NaN;
+  };
+  // An x value is a date only when each x value is a valid ISO date. A date keeps the day and the time that its text
+  // says: neither the zone of the page nor the offset of the text moves it.
+  const isoDate = /^\d{4}-\d{2}-\d{2}([T ]\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?)?$/;
+  const toDate = (text) => new Date(/[T ]/.test(text) ? text.replace(/(Z|[+-]\d{2}:?\d{2})$/, "") + "Z" : text);
+  // The form of a date label comes from the values: a time when one has a time (with the day when they cover more
+  // than one day), else a day inside one year, else a year or a month and a year. It is the shortest form that gives
+  // each value its own text.
+  const dateFormat = (dates) => {
+    const times = [...new Set(dates.map((date) => date.getTime()))];
+    const [first, last] = d3.extent(times);
+    const span = last - first;
+    const day = 864e5;
+    const timed = times.some((time) => time % day);
+    const forms = timed ? (span <= day ? ["%-I %p", "%-I:%M %p", "%b %-d, %-I %p"] : ["%b %-d, %-I %p", "%b %-d, %H:%M"])
+      : span < 365 * day ? ["%b %-d", "%b %-d, %Y"] : ["%Y", "%b %Y", "%b %-d, %Y"];
+    for (const form of forms) {
+      const format = d3.utcFormat(form);
+      if (new Set(times.map((time) => format(new Date(time)))).size === times.length) return format;
+    }
+    return d3.utcFormat("%Y-%m-%d %H:%M:%S");
+  };
+  // The numbers of the y axis: "1,000", "0.5", and short from 10,000 up ("12k", "1.5M", "3B").
+  const yFormat = (ticks) => Math.max(...ticks.map(Math.abs)) >= 10000
+    ? (value) => d3.format(".2~s")(value).replace("G", "B") : (value) => d3.format(",~r")(value);
+  // At most four lines in even steps from zero, so the zero line always shows.
+  // A domain that is not finite (no value at all) is [0, 0]: the chart shows its zero line.
+  const yAxis = ([bottom, top]) => {
+    bottom = Number.isFinite(bottom) ? Math.min(0, bottom) : 0;
+    top = Number.isFinite(top) ? top : 0;
+    top = Math.max(0, top) > bottom ? Math.max(0, top) : bottom + 1;
+    let step = 1, low = 0, high = 1;
+    for (const count of [3, 2, 1]) {
+      step = d3.tickStep(bottom, top, count);
+      low = Math.floor(bottom / step + 1e-9) * step;
+      high = Math.ceil(top / step - 1e-9) * step;
+      if (Math.round((high - low) / step) <= 3) break;
+    }
+    const ticks = d3.range(Math.round((high - low) / step) + 1)
+      .map((index) => Number((low + index * step).toPrecision(12)));
+    return { domain: [low, high], ticks };
+  };
+  // The width of each text. The code appends all texts first and then measures them: one layout for all texts.
+  const textWidth = (figure, texts) => {
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    const elements = texts.map((text) => {
+      const element = document.createElementNS("http://www.w3.org/2000/svg", "text");
+      element.textContent = text;
+      svg.append(element);
+      return element;
+    });
+    figure.append(svg);
+    const widths = elements.map((element) => element.getComputedTextLength());
+    svg.remove();
+    return widths;
+  };
+  // The labels under the plot. Each label is a value of the data: a name as it is, a number without the noise of its
+  // binary form, a date in the form of dateFormat. The code measures each label in the place where it shows. The code
+  // goes through the points from left to right. A point gets its label only when the label has a visible character,
+  // stays in the chart and starts at least 8 px after the box of the last label that shows. The chart ends 8 px before
+  // the lowest y number. On a band, a label starts at the left edge of its bar. On each other scale, a label is
+  // centered on its point and stays inside the chart. A name is never cut, with one exception: when no label shows
+  // yet and the label is wider than the chart, the code cuts it to whole characters and an ellipsis. A text of more
+  // than 128 characters counts as wider than each chart.
+  const segmenter = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+  // The width of a chart: the whole pixels of the layout width of its figure. clientWidth rounds to the nearest pixel:
+  // an svg that is wider than its figure shrinks, and its texts change. A figure that does not show has no width. A
+  // figure in a vertical text has none too: its width there comes from its content, so a chart would make it wider
+  // with each draw.
+  const chartWidth = (figure) => {
+    const style = getComputedStyle(figure);
+    return figure.clientWidth &amp;&amp; style.writingMode === "horizontal-tb" ? Math.floor(parseFloat(style.width)) : 0;
+  };
+  const drawChart = (figure, spec, data, kind, width) => {
+    figure.querySelector("svg.plot")?.remove();
+    if (!width) return;
+    const palette = coconut.palette;
+    const names = [...new Set(data.map((row) => row.series))];
+    const type = ["bar", "line", "area", "dot"].includes(spec.type) ? spec.type : "bar";
+    const band = type === "bar";
+    // Only a date is keyed as a number: the texts "1.1" and "1.10" are two values.
+    const xs = [...new Map(data.map((row) => [kind === "date" ? +row.x : row.x, row.x])).values()];
+    const tone = spec.series ? "series" : palette[0];
+    const line = { strokeWidth: 2, strokeLinejoin: "round", strokeLinecap: "round" };
+    const valid = data.filter((row) => Number.isFinite(row.y));
+    // A line has dots when each series has at most 12 values. The code counts the rows of each series one time.
+    const dots = (d3.max(d3.rollup(valid, (rows) => rows.length, (row) => row.series).values()) ?? 0) <= 12;
+    const z = spec.series ? "series" : undefined;
+    const marks = {
+      // Only a bar without a stack has round top corners: Plot rounds each part of a stack.
+      bar: () => [Plot.barY(valid, { x: "x", y: "y", fill: tone, ...(spec.series ? {} : { ry2: 2 }) })],
+      area: () => [Plot.areaY(data, { x: "x", y: "y", fill: tone, fillOpacity: 0.15 }),
+        Plot.lineY(data, Plot.stackY2({ x: "x", y: "y", z, stroke: tone, ...line }))],
+      line: () => [Plot.lineY(data, { x: "x", y: "y", z, stroke: tone, ...line }),
+        ...(dots ? [Plot.dot(valid, { x: "x", y: "y", fill: tone, r: 3 })] : [])],
+      dot: () => [Plot.dot(valid, { x: "x", y: "y", fill: tone, r: 3 })],
+    }[type];
+    // A band starts at the left edge of the column and ends at the end of the plot: no outer padding and no rounding.
+    // A dot at the start of a line keeps its round end inside the chart (insetLeft).
+    const x = band ? { type: "band", domain: xs, paddingInner: 0.25, paddingOuter: 0, align: 0, round: false }
+      : { ...(kind === "text" ? { type: "point", domain: xs } : { type: kind === "date" ? "utc" : "linear" }), insetLeft: 3 };
+    const look = { background: "transparent", color: "var(--text-2)", fontSize: "var(--size-1)", overflow: "visible",
+      fontFamily: "-apple-system, system-ui, sans-serif", fontVariantNumeric: "tabular-nums" };
+    // The domain of y from Plot, with its stack, then the lines and the room for their numbers.
+    const probe = Plot.plot({ width, height: 200, x: { ...x, axis: null }, y: { axis: null }, marks: marks() });
+    const y = yAxis(probe.scale("y").domain);
+    const yText = yFormat(y.ticks);
+    const yWidths = textWidth(figure, y.ticks.map(yText));
+    const right = Math.ceil(Math.max(0, ...yWidths)) + 8;
+    // The chart of the labels ends 8 px before the lowest y number, at the right edge of the svg.
+    const end = width - yWidths[0] - 8;
+    // A number that is not whole shows without the noise of its binary form: 0.1 * 3 is "0.3". A whole number shows
+    // as it is.
+    const format = kind === "date" ? dateFormat(xs)
+      : kind === "number" ? (value) => String(Number.isInteger(value) ? value : Number(value.toPrecision(15)))
+      : (value) => String(value);
+    const svg = Plot.plot({
+      width, height: 200, marginTop: 8, marginBottom: 24, marginLeft: 0, marginRight: right, style: look,
+      x: { ...x, axis: null }, y: { domain: y.domain, axis: null }, color: { domain: names, range: palette },
+      marks: [
+        Plot.gridY(y.ticks, { stroke: "var(--line)", strokeOpacity: 1 }),
+        ...marks(),
+        Plot.axisY(y.ticks, { anchor: "right", tickSize: 0, tickPadding: 0, textAnchor: "end", dx: right,
+          tickFormat: yText, label: null }),
+      ],
+    });
+    svg.setAttribute("class", "plot");
+    const labels = document.createElementNS("http://www.w3.org/2000/svg", "g");
+    labels.setAttribute("aria-label", "x-axis tick label");
+    // The svg of Plot centers each text (text-anchor middle). A label starts at its x.
+    labels.setAttribute("text-anchor", "start");
+    svg.append(labels);
+    figure.querySelector(":scope > .plot-box").append(svg);
+    // The points are in the order of the x axis: a band and a scale of names keep the order of the data, and the data
+    // of a scale of numbers or dates is in the order of x. A value without a place (an x that is not finite) has no
+    // point. Each point has one text in the place where a label shows, and its measure is the width of its box: the
+    // drawn label has that width, also with a style of the page such as a letter spacing. A text of more than 128
+    // characters has no measure: WebKit measures one long word in a time that grows with the square of its length.
+    const scale = svg.scale("x");
+    const points = xs.map((value) => ({ at: scale.apply(value), text: format(value) }))
+      .filter((point) => Number.isFinite(point.at));
+    const nodes = points.map((point) => {
+      const node = document.createElementNS("http://www.w3.org/2000/svg", "text");
+      // A label has the place of a tick label of Plot, 6 px under the plot: the height of 200 px less the bottom
+      // margin of 24 px, plus 6.
+      node.setAttribute("y", 182);
+      node.setAttribute("dy", "0.71em");
+      node.textContent = point.text.length > 128 ? "" : point.text;
+      labels.append(node);
+      return node;
+    });
+    const sizes = nodes.map((node, index) => points[index].text.length > 128 ? Infinity : node.getBBox().width);
+    // A text cut to the room that it has: the most whole characters that end inside its first 128, then an ellipsis.
+    // The cut never keeps the last of these characters. A binary search measures it.
+    const cut = (node, text, room) => {
+      const parts = [];
+      for (const { segment, index } of segmenter.segment(text)) {
+        if (index + segment.length > 128) break;
+        parts.push(segment);
+      }
+      const kept = (count) => parts.slice(0, count).join("").trimEnd();
+      let low = 0, high = parts.length - 1;
+      while (low < high) {
+        const middle = Math.ceil((low + high) / 2);
+        node.textContent = kept(middle) + "…";
+        if (node.getBBox().width <= room) low = middle; else high = middle - 1;
+      }
+      node.textContent = kept(low) ? kept(low) + "…" : "";
+      return node.getBBox().width;
+    };
+    const shown = [];
+    let edge = -Infinity;
+    points.forEach((point, index) => {
+      const node = nodes[index];
+      let size = sizes[index];
+      if (edge === -Infinity &amp;&amp; size > end) size = cut(node, point.text, end);
+      const left = band ? point.at : Math.min(Math.max(point.at - size / 2, 0), end - size);
+      if (!node.textContent.trim() || left < edge + 8 || left + size > end) return;
+      node.setAttribute("x", left);
+      shown.push(node);
+      edge = left + size;
+    });
+    labels.replaceChildren(...shown);
+  };
+  for (const figure of main.querySelectorAll("figure.chart[data-spec]")) {
+    try {
+      const spec = JSON.parse(figure.dataset.spec);
+      // A row without an x value has no place on the chart.
+      const rows = (spec.data || []).filter((row) => row &amp;&amp; ![null, undefined, ""].includes(row[spec.x]));
+      const values = rows.map((row) => row[spec.x]);
+      const kind = values.length &amp;&amp; values.every((value) => typeof value === "string" &amp;&amp; isoDate.test(value)
+        &amp;&amp; Number.isFinite(+toDate(value))) ? "date"
+        : values.every((value) => typeof value === "number") ? "number" : "text";
+      const data = rows.map((row) => ({
+        x: kind === "date" ? toDate(row[spec.x]) : kind === "number" ? row[spec.x] : String(row[spec.x]),
+        y: amount(row[spec.y]),
+        series: spec.series ? String(row[spec.series]) : "",
+      }));
+      // A line and an area go in the order of x.
+      if (spec.type !== "bar" &amp;&amp; spec.type &amp;&amp; kind !== "text") data.sort((a, b) => a.x - b.x);
+      // The box of the plot. It has no content width (the stylesheet): a drawn plot never changes the width of a box
+      // around its chart, so no chart draws again because it drew.
+      const box = document.createElement("div");
+      box.className = "plot-box";
+      figure.prepend(box);
+      // One line above the plot: a round dot in the color of each series and its name.
+      if (spec.series) {
+        const legend = document.createElement("div");
+        legend.className = "legend";
+        const palette = coconut.palette;
+        [...new Set(data.map((row) => row.series))].forEach((name, index) => {
+          const key = document.createElement("span");
+          const dot = document.createElement("span");
+          dot.className = "dot";
+          dot.style.background = palette[index % palette.length];
+          key.append(dot, name);
+          legend.append(key);
+        });
+        figure.prepend(legend);
+      }
+      // The caption under the chart: the label of the y axis first, then the title.
+      const caption = [spec.y_label, spec.title].filter(Boolean).join(" · ");
+      if (caption) {
+        const element = document.createElement("figcaption");
+        element.textContent = caption;
+        figure.append(element);
+      }
+      let drawn = chartWidth(figure);
+      drawChart(figure, spec, data, kind, drawn);
+      // A new width of the column draws the chart again, with the rule of the tables.
+      new ResizeObserver(() => {
+        const width = chartWidth(figure);
+        if (width === drawn) return;
+        drawn = width;
+        try { drawChart(figure, spec, data, kind, drawn); } catch (error) { /* The first drawing showed it. */ }
+      }).observe(figure);
+    } catch (error) {
+      figure.textContent = "This chart could not be drawn: " + error.message;
+      figure.classList.add("broken");
+    }
+  }
+
+  // Photos that a bot saved on the Mac load through the app. One that failed loads again when the Mac connects
+  // (DocumentPage calls coconutRetryPhotos).
+  document.addEventListener("error", (event) => {
+    const image = event.target;
+    if (image.tagName === "IMG" &amp;&amp; image.src.startsWith("coconut-file:")) image.dataset.failed = "1";
+  }, true);
+  let attempt = 0;
+  window.coconutRetryPhotos = () => {
+    attempt += 1;
+    for (const image of document.querySelectorAll("img[data-failed]")) {
+      delete image.dataset.failed;
+      image.src = image.src.split("?")[0] + "?retry=" + attempt;
+    }
+  };
+
+  // Diagrams: Mermaid in the colors of the page. The app adds Mermaid only to a page that has a diagram.
+  if (window.mermaid &amp;&amp; main.querySelector("pre.mermaid")) {
+    const style = getComputedStyle(document.documentElement);
+    const token = (name) => style.getPropertyValue(name).trim();
+    mermaid.initialize({
+      startOnLoad: false, securityLevel: "strict", theme: "base",
+      fontFamily: "-apple-system, system-ui, sans-serif",
+      themeVariables: {
+        fontFamily: "-apple-system, system-ui, sans-serif", fontSize: token("--size-2"),
+        background: token("--bg"), mainBkg: token("--surface"), primaryColor: token("--surface"),
+        primaryTextColor: token("--text"), primaryBorderColor: token("--c6"), secondaryColor: token("--bg"),
+        tertiaryColor: token("--surface"), lineColor: token("--c6"), textColor: token("--text"),
+        noteBkgColor: token("--surface"), noteTextColor: token("--text"), noteBorderColor: token("--c6"),
+        actorBkg: token("--surface"), actorBorder: token("--c6"), actorTextColor: token("--text"),
+        signalColor: token("--text"), signalTextColor: token("--text"), labelBoxBkgColor: token("--surface"),
+        clusterBkg: token("--surface"), clusterBorder: token("--c6"), edgeLabelBackground: token("--bg"),
+        git0: token("--c1"), git1: token("--c2"), git2: token("--c3"), git3: token("--c4"),
+        cScale0: token("--c1"), cScale1: token("--c2"), cScale2: token("--c3"), cScale3: token("--c4"),
+        pie1: token("--c1"), pie2: token("--c2"), pie3: token("--c3"), pie4: token("--c4"), pie5: token("--c5"),
+        pie6: token("--c6"),
+      },
+    });
+    mermaid.run({ querySelector: "pre.mermaid" }).catch(() => {});
+  }
+})();
+</script><script>(function () {
+  const send = (message) => parent.postMessage(message, "*");
+  const height = () => send({ coconutHeight: Math.ceil(document.documentElement.getBoundingClientRect().height) });
+  new ResizeObserver(height).observe(document.documentElement);
+  addEventListener("load", () => { height(); setTimeout(height, 100); });
+  const slug = (text) => text.trim().toLowerCase().replace(/[^\p{L}\p{N}\s_-]/gu, "").replace(/\s/g, "-");
+  const target = (name) => document.getElementById(name) || document.getElementsByName(name)[0]
+    || [...document.querySelectorAll("h1, h2, h3, h4, h5, h6")].find((heading) => slug(heading.textContent) === name);
+  addEventListener("click", (event) => {
+    const link = event.target.closest &amp;&amp; event.target.closest("a[href]");
+    if (!link) return;
+    event.preventDefault();
+    const href = link.getAttribute("href");
+    if (href.startsWith("#")) {
+      let name = href.slice(1);
+      try { name = decodeURIComponent(name); } catch (error) { /* The name as written. */ }
+      const found = name &amp;&amp; target(name);
+      if (found) send({ coconutScroll: found.getBoundingClientRect().top + scrollY });
+    } else if (/^https?:/i.test(link.href)) send({ coconutLink: link.href });
+    else if (/^coconut:\/\//i.test(href) &amp;&amp; !link.classList.contains("sent")) {
+      // A link of the app. With data-input, the words of that field end the link. An ask or an answer is sent once:
+      // the link shows that it went until the page reloads.
+      let url = href;
+      const field = link.dataset.input ? document.getElementById(link.dataset.input) : null;
+      if (field) {
+        const words = field.value.trim();
+        if (!words) return field.focus();
+        url += encodeURIComponent(words);
+        field.value = "";
+      } else if (/^coconut:\/\/(ask|todo)\b/i.test(href)) link.classList.add("sent");
+      send({ coconutAsk: url });
+    }
+  }, true);
+  // Return in a field sends it with the link that names it.
+  addEventListener("keydown", (event) => {
+    const link = event.key === "Enter" &amp;&amp; event.target.id
+      &amp;&amp; [...document.querySelectorAll("a[data-input]")].find((a) => a.dataset.input === event.target.id);
+    if (link) { event.preventDefault(); link.click(); }
+  });
+})();</script></body></html>'></iframe>
+<nav hidden><a target="_blank" rel="noopener noreferrer"></a><button>Close</button></nav>
+<script>(function () {
+  const frame = document.querySelector("iframe"), bar = document.querySelector("nav"), open = bar.querySelector("a");
+  const source = frame.getAttribute("srcdoc");
+  let heard = false, restores = 0, last = 0, step = 0, at = 0, repeats = 0, fixed = false, ready = false, still = 0;
+  const app = document.documentElement.hasAttribute("data-app");
+  const tell = (message) => parent.postMessage(JSON.stringify(message), "*");
+  // The app keeps the place of the person, and sends it back to a new file of the same page: {"type":"scroll","y":…}.
+  if (app) addEventListener("scroll", () => {
+    clearTimeout(still);
+    still = setTimeout(() => tell({ type: "scroll", y: Math.round(scrollY) }), 250);
+  });
+  frame.addEventListener("load", () => {
+    heard = false;
+    setTimeout(() => { if (!heard && restores < 3) { restores += 1; frame.srcdoc = source; } }, 1500);
+  });
+  addEventListener("message", (event) => {
+    if (app && typeof event.data === "string" && event.source !== frame.contentWindow) {
+      try {
+        const asked = JSON.parse(event.data);
+        if (asked.type === "scroll" && typeof asked.y === "number") scrollTo(0, asked.y);
+      } catch (error) { /* Not a message of the app. */ }
+      return;
+    }
+    if (event.source !== frame.contentWindow || !event.data) return;
+    heard = true;
+    const { coconutHeight: height, coconutLink: link, coconutScroll: place, coconutAsk: ask } = event.data;
+    if (typeof height === "number" && height > 0 && !fixed) {
+      // A page with a box of 100vh grows with its frame: each height is the last one plus the same step, at once.
+      // After three such steps the frame keeps the height of the window and scrolls by itself.
+      const grow = height - last, now = Date.now();
+      repeats = grow > 0 && Math.abs(grow - step) <= 1 && now - at < 300 ? repeats + 1 : 0;
+      [last, step, at] = [height, grow, now];
+      fixed = repeats >= 3;
+      frame.style.height = fixed ? "100vh" : Math.min(height, 1e6) + "px";
+      if (app && !ready) { ready = true; tell({ type: "ready" }); }
+    }
+    // A link of the app (FRAME) goes to the app. A browser has no app, so it does nothing.
+    if (app && typeof ask === "string" && ask.length <= 4096 && /^coconut:\/\//i.test(ask)) tell({ type: "ask", url: ask });
+    if (typeof place === "number" && isFinite(place)) {
+      scrollTo({ top: frame.getBoundingClientRect().top + scrollY + place, behavior: "smooth" });
+    }
+    if (typeof link === "string" && /^https?:\/\//i.test(link)) {
+      // In the web view of an app (`app` of page_index.page) the page opens nothing: it asks the app, which asks the
+      // person (docs/exact.md, Pages). A browser shows the link in the bar.
+      if (app) {
+        tell({ type: "link", url: link });
+        return;
+      }
+      open.href = link;
+      open.textContent = "Open " + link;
+      bar.hidden = false;
+    }
+  });
+  bar.querySelector("button").onclick = () => { bar.hidden = true; };
+})();</script>
+<script>let n=0;const t=setInterval(()=>{scrollTo(0,1120);if(++n>40)clearInterval(t)},100)</script></body></html>

@@ -2585,9 +2585,20 @@ interface LvDocument {
 // The pages of the demo (BotDocument.previews), which page_index.py wrote into assets/demo/pages from Library.swift.
 // Delete and a share change the demo's list for the launch, as the Swift app's demo does.
 let demoPages: LvDocument[] = [
-  { id: 'look-spend', key: 'spend', bot_id: '00000000-0000-4000-8000-000000000003', title: 'Spend', summary: '$140.71 this week', version: 1, updated_at: '2026-12-02T18:00:00Z', teams: [] },
-  { id: 'look-team', key: 'home', bot_id: '00000000-0000-4000-8000-000000000002', title: 'Home', summary: '2 items past their SLA', version: 1, updated_at: '2026-12-02T08:00:00Z', teams: [] },
-  { id: 'look-text', key: 'cache-review', bot_id: '00000000-0000-4000-8000-000000000002', title: 'Cache review', summary: null, version: 1, updated_at: '2026-11-18T10:00:00Z', teams: [] },
+  { id: 'look-spend0', key: 'spend0', bot_id: '00000000-0000-4000-8000-000000000002', title: "Spend", summary: null, version: 1, updated_at: "2026-12-02T18:00:00Z", teams: [] },
+  { id: 'look-spend1', key: 'spend1', bot_id: '00000000-0000-4000-8000-000000000002', title: "Spend", summary: null, version: 1, updated_at: "2026-12-02T18:00:00Z", teams: [] },
+  { id: 'look-spend2', key: 'spend2', bot_id: '00000000-0000-4000-8000-000000000002', title: "Spend", summary: null, version: 1, updated_at: "2026-12-02T18:00:00Z", teams: [] },
+  { id: 'look-spend3', key: 'spend3', bot_id: '00000000-0000-4000-8000-000000000002', title: "Spend", summary: null, version: 1, updated_at: "2026-12-02T18:00:00Z", teams: [] },
+  { id: 'look-team0', key: 'team0', bot_id: '00000000-0000-4000-8000-000000000002', title: "Home", summary: null, version: 1, updated_at: "2026-12-02T08:00:00Z", teams: [] },
+  { id: 'look-team1', key: 'team1', bot_id: '00000000-0000-4000-8000-000000000002', title: "Home", summary: null, version: 1, updated_at: "2026-12-02T08:00:00Z", teams: [] },
+  { id: 'look-team2', key: 'team2', bot_id: '00000000-0000-4000-8000-000000000002', title: "Home", summary: null, version: 1, updated_at: "2026-12-02T08:00:00Z", teams: [] },
+  { id: 'look-team3', key: 'team3', bot_id: '00000000-0000-4000-8000-000000000002', title: "Home", summary: null, version: 1, updated_at: "2026-12-02T08:00:00Z", teams: [] },
+  { id: 'look-team4', key: 'team4', bot_id: '00000000-0000-4000-8000-000000000002', title: "Home", summary: null, version: 1, updated_at: "2026-12-02T08:00:00Z", teams: [] },
+  { id: 'look-team5', key: 'team5', bot_id: '00000000-0000-4000-8000-000000000002', title: "Home", summary: null, version: 1, updated_at: "2026-12-02T08:00:00Z", teams: [] },
+  { id: 'look-text0', key: 'text0', bot_id: '00000000-0000-4000-8000-000000000002', title: "Cache review", summary: null, version: 1, updated_at: "2026-11-18T10:00:00Z", teams: [] },
+  { id: 'look-text1', key: 'text1', bot_id: '00000000-0000-4000-8000-000000000002', title: "Cache review", summary: null, version: 1, updated_at: "2026-11-18T10:00:00Z", teams: [] },
+  { id: 'look-text2', key: 'text2', bot_id: '00000000-0000-4000-8000-000000000002', title: "Cache review", summary: null, version: 1, updated_at: "2026-11-18T10:00:00Z", teams: [] },
+  { id: 'look-text3', key: 'text3', bot_id: '00000000-0000-4000-8000-000000000002', title: "Cache review", summary: null, version: 1, updated_at: "2026-11-18T10:00:00Z", teams: [] },
   { id: 'preview-revenue', key: 'revenue', bot_id: '00000000-0000-4000-8000-000000000003', title: 'Revenue by category', summary: '$95,000 this month, up 6%', version: 14, updated_at: '2026-09-08T11:00:00Z', teams: [] },
   { id: 'preview-summary', key: 'weekly-summary', bot_id: '00000000-0000-4000-8000-000000000002', title: 'Weekly summary', summary: null, version: 3, updated_at: '2026-09-07T06:00:00Z', teams: [] },
 ];
