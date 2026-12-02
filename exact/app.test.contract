@@ -54,7 +54,7 @@ test "Manager's badges count the to-dos and the breaches of each list"
   expect text "badge-support" == "3"
   expect text "badge-product" == "2"
 
-test "Support lists the waiting conversations with their to-dos and Ship the cards, to-dos and pull requests"
+test "Support lists the waiting conversations with their to-dos and Ship the cards and to-dos"
   tap "pair-demo"
   clock data
   tap "preset-manager"
@@ -71,7 +71,7 @@ test "Support lists the waiting conversations with their to-dos and Ship the car
   clock settle
   expect text "product-title" == "Ship"
   expect tree has "todo-395"
-  expect tree has "wait-pr-1021"
+  expect tree has "todo-390"
 
 test "the tiles of Support open the conversations and the times to resolution"
   size 390x844
