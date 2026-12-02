@@ -125,14 +125,15 @@ class TeamDirects:
                 'messages': messages, 'before': older}
 
     def team_direct_send(self, room_id: str, chat: str, data: dict, repeat: str = '', answer: str | None = None,
-                         check=None) -> dict:
+                         check=None, by: str | None = None) -> dict:
         """Write a direct message of this Mac's person in a chat, and return it as the chat shows it.
 
         With an `Idempotency-Key`, the entry ID comes from the room, the device and the key, as for a message of the
         Team chat (TeamMessages.team_send). So a repeat after a write without an answer finds that write and sends no
         second message. In a chat with a bot, `about_document_id` names the page that the message is about.
         `answer` is the option of a question of the agent that the message answers, from its card (team_asks.py), and
-        goes into the box. `check` runs under the room lock before a new write, and can refuse it.
+        goes into the box. `check` runs under the room lock before a new write, and can refuse it. `by` is the mark of a
+        message that the Coconut agent wrote for the person (team_seat), and goes into the box only.
         """
         from .service_base import ServiceError
         from .team import team_errors
@@ -164,8 +165,56 @@ class TeamDirects:
                     raise ServiceError(409, 'The message that you answer is no longer in the chat.')
                 page = self._team_direct_page(room, bot, data) if bot is not None else None
             self._team_write_direct(room, entry, member, agreement, {'kind': 'direct'}, text, reply_to, bot, page,
-                                    preview=preview, extra={'answer': answer, 'thread': thread or None})
+                                    preview=preview, extra={'answer': answer, 'thread': thread or None, 'by': by})
         return self._team_direct_answer(room_id, member, bot, entry, 'thread' in data)
+
+    def team_seat(self, task_id: str, arguments: dict) -> dict:
+        """coconut_team_direct: the Coconut agent writes in the person's own chat with an agent of another Mac, or reads
+        it (docs/team-log.md, "Coconut in the person's seat"). Only a turn of the Coconut chat that the person started
+        can call it. A message starts with "Coconut, for <person>: " and its box has `by`: "coconut". It never answers
+        a card: it has no reply_to, and a card closes only on a reply to its question (team_asks.py)."""
+        from .coconut_chat import is_coconut
+        from .service_base import ServiceError, require_text
+        from .team_pages import team_id
+        if not isinstance(arguments, dict):
+            raise ServiceError(400, 'Send agent, an optional team, an optional thread and an optional text.')
+        with self.lock:
+            task = self._get('tasks', task_id)
+        if not is_coconut(self, task['bot_id']) or any(task.get(name) for name in (
+                '_bot_messages', '_agent_mail', '_outside_origin', '_technical_lane')):
+            raise ServiceError(403, "Only the Coconut chat writes in the person's chats, when the person asks there.")
+        if self._team_bot_only:
+            raise ServiceError(409, TEAM_ONLY)
+        wanted = require_text(arguments, 'agent', 200).strip().casefold()
+        team = str(arguments.get('team') or '').strip().casefold()
+        found, names = [], set()
+        with self.lock:
+            for room in self.team_store.rooms():
+                if team and room['name'].casefold() != team:
+                    continue
+                for bot in self.team_store.bots(room['room']):
+                    names.add(f'{bot["name"]} ({room["name"]})')
+                    if bot['name'].casefold() == wanted:
+                        found.append((room, bot))
+        if len(found) != 1:
+            raise ServiceError(400, f'Name one agent of another member exactly, with its team when two have its name. '
+                                    f'The agents: {", ".join(sorted(names)) or "none"}.')
+        room, bot = found[0]
+        chat = team_id(room['room'], bot['entry'])
+        thread = arguments.get('thread')
+        if arguments.get('text') is None:
+            page = self.team_direct_messages(room['room'], chat, {'thread': thread or MAIN, 'limit': '10'})
+            return {'team': room['name'], 'agent': bot['name'], 'thread': page['thread'],
+                    'messages': [{'id': m['id'], 'from': 'you' if m['this_mac'] else bot['name'], 'text': m['text'],
+                                  'card': m.get('card'), 'at': m['created_at']} for m in reversed(page['messages'])]}
+        with self.lock:
+            person = self.team_store.member(room['room'], room['member'])
+        text = f'Coconut, for {person["name"] if person else "the person"}: {message_text(arguments["text"])}'
+        repeat = hashlib.sha256(f'{task_id}:{chat}:{thread}:{text}'.encode()).hexdigest()
+        sent = self.team_direct_send(room['room'], chat, {'text': text, 'thread': thread or 'new'}, repeat, by='coconut')
+        return {'status': 'sent', 'team': room['name'], 'agent': bot['name'], 'thread': sent['thread'],
+                'message_id': sent['message']['id'],
+                'note': 'Read the answer later with the same agent and this thread, and no text.'}
 
     def team_direct_edit(self, room_id: str, chat: str, entry: str, data: dict) -> dict:
         """Change the text of a direct message of this Mac's person. The reply, the bot and the page stay. The link

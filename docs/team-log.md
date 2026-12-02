@@ -1444,6 +1444,7 @@ The plaintext of the box of a `direct` entry has these optional fields:
 | `ask` | Only in a message of the agent: its question for the person, `{"title", "options"}`. See [A question for a person](#a-question-for-a-person). |
 | `answer` | Only in a message of the person: the option that the person chose on the card of a question. |
 | `thread` | The conversation of the message: the entry ID of the first message of a conversation that the person started. Absent for the original conversation. See [Conversations with an agent](#conversations-with-an-agent). |
+| `by` | Only in a message of the person: `"coconut"` when the Coconut agent of the person's Mac wrote it for the person. See [Coconut in the person's seat](#coconut-in-the-persons-seat). |
 
 ```
 from the person to the agent: {"to": "<member ID of the Mac that runs the agent>", "text": "...", "bot": "<entry ID>", "reply_to": "<entry ID>", "page": "<entry ID>"}
@@ -1569,6 +1570,17 @@ Older Macs:
 - A Mac for a team only that updates to this version keeps no `thread` of the messages that it read before. Such messages stay in the original session and context. The next message of the person in a conversation names it again, so the turns of that conversation run in its own session from then on.
 - A person's Mac without this version shows each message of each conversation as one plain chat, in time order, and writes no `thread`. Its replies go into the original conversation.
 - An older app sends no `thread`, so it gets the answers of today.
+
+#### Coconut in the person's seat
+
+The person can ask the Coconut agent of their Mac to write to a team agent, for example Gumclaw. Coconut then writes in the person's own chat with that agent, with the tool `coconut_team_direct` (`TeamDirects.team_seat`). Coconut is never shared with the team.
+
+- Only a turn of the Coconut chat calls the tool. The service refuses it (403) for each other agent, and for a turn that another agent started (`_bot_messages`), mail of another Mac (`_agent_mail`, `_outside_origin`) and technical work (`_technical_lane`). A Mac for a team only answers 409.
+- `agent` is the name of the agent, and `team` the name of the team when two teams have an agent of that name. With `text`, the tool writes one message as `POST .../messages` does, with `thread` `new` or the `thread` that it names, and answers `{status, team, agent, thread, message_id}`. Without `text`, it reads the 10 newest messages of `thread` (default `main`), oldest first.
+- The text starts with "Coconut, for <name of the person in the team>: ". The box also has `by`: `"coconut"`. A Mac of each version shows the text, so a Mac without `by` still shows who wrote it. No version stores `by` yet, and an edit by the person writes a box without it.
+- The message has no `reply_to`, so it never answers a card: a card closes only on a reply to its question (`team_asks.py`).
+- The Mac for a team only gives its agent a turn as for each message of the person. The turn text starts with the words above, and the coconut skill tells the agent that such a text is not the person's word.
+- The answer of the agent comes to the person's chat as usual. Coconut reads it when the person asks, or in a later turn.
 
 #### The Mac for a team only
 

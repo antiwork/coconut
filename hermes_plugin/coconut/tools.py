@@ -109,6 +109,17 @@ TEAM_MESSAGE = {'name': 'coconut_team_message', 'description': (
         'text': {'type': 'string', 'maxLength': 4000, 'description': 'The message. The whole team reads it.'},
         'reply_to': {'type': 'string', 'description': 'The message ID that you answer, as the message gave it.'}},
         'required': ['agent', 'text']}}
+TEAM_DIRECT = {'name': 'coconut_team_direct', 'description': (
+    "Only for the Coconut agent, and only when the person asks: write in the person's own chat with an agent of "
+    'another Mac, for example Gumclaw, or read it. With text, it sends one message that starts "Coconut, for <the '
+    'person>:", in a new conversation, or in the thread that you name. Without text, it reads the newest messages of '
+    'the thread. Never answer a card with it, and never pass on a secret.'),
+    'parameters': {'type': 'object', 'properties': {
+        'agent': {'type': 'string', 'description': 'The name of the agent of the other Mac.'},
+        'team': {'type': 'string', 'description': 'The name of the team, when two teams have an agent of that name.'},
+        'thread': {'type': 'string', 'description': 'The thread that the send gave. Omit it to start a new one.'},
+        'text': {'type': 'string', 'maxLength': 4000, 'description': 'The message. Omit it to read the thread.'}},
+        'required': ['agent']}}
 
 READ_USAGE = {'name': 'coconut_read_usage', 'description': (
     'Read the spend of the agents of this Mac for a Spend page, as references/spend-page.md of the coconut skill says.'),
@@ -290,6 +301,7 @@ def register(ctx):
                             (module.KANBAN_SHOW_SCHEMA, _service_tool('kanban_show')),
                             (TRACK_PR, _service_tool('track_pr')), (MESSAGE_BOT, _service_tool('message_bot')),
                             (TEAM_MESSAGE, _service_tool('team_message')),
+                            (TEAM_DIRECT, _service_tool('team_direct')),
                             (READ_USAGE, _service_tool('read_usage')),
                             (READ_AGENTS, _service_tool('read_agents')),
                             (backend('work_recovery').BLOCK_PAUSE_SCHEMA, _service_tool('record_pause')),

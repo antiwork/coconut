@@ -1163,6 +1163,9 @@ class GatewayChat:
         if tool == 'team_message':
             # Another Mac's agent in a shared team chat (TeamMessages.team_agent_message).
             return self.team_agent_message(task_id, arguments)
+        if tool == 'team_direct':
+            # The person's own chat with an agent of another Mac, by the Coconut agent only (TeamDirects.team_seat).
+            return self.team_seat(task_id, arguments)
         if data.get('tool') == 'message_bot':
             target = require_text(arguments, 'bot', 200).strip()
             with self.lock:
