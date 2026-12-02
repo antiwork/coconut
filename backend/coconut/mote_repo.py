@@ -275,7 +275,8 @@ def notice(profile) -> str:
 
 def _commit(clone: Path, folder: str) -> None:
     """One commit of what changed in the folder, which names its files. The commit takes the index as it is, with no
-    path: a path would take SOUL.md back from the folder, which _keep_soul took out of the index."""
+    path: a path would take SOUL.md back from the folder, which _keep_soul took out of the index. So it commits
+    nothing while files outside the folder wait in the index."""
     _git(clone, 'add', '--all', '--', folder)
     # A .gitignore of the repository can bring back what the exclude keeps out: SOUL.md and its kept copies are never
     # staged with a text.
@@ -283,6 +284,11 @@ def _commit(clone: Path, folder: str) -> None:
                  *(f'{folder}/{name}' for name in SOULS)).stdout.split()
     if souls:
         _git(clone, 'rm', '--cached', '--quiet', '--', *souls)
+    outside = _git(clone, 'diff', '--cached', '--name-only', '--', '.', f':(exclude){folder}').stdout.split()
+    if outside:
+        LOG.warning('Files outside %s wait in the index of %s, so Coconut commits nothing: %s', folder, clone,
+                    ', '.join(outside[:3]))
+        return
     names = _git(clone, 'diff', '--cached', '--name-only', '--', folder).stdout.split()
     if not names:
         return
