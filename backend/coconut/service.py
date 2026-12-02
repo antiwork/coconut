@@ -2482,7 +2482,9 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, NativeKanban, Stat
                         _conversation_epoch=self._setting('conversation_epoch'))
             # Capture the owner before recovery transfers the visible work item to this task.
             self._ensure_execution_session(task)
-            if (work_item.get('_native_outcome_id') or work_item.get('_follows_task_id')) and not data.get('work_status_only'):
+            # An item that waits for an outside job stays with its routine check (TrackedWork._external_work_routine).
+            if (work_item.get('_native_outcome_id') or work_item.get('_follows_task_id') and not work_item.get('external_wait')
+                    ) and not data.get('work_status_only'):
                 if work_item.get('_native_outcome_id'):
                     task['_native_outcome_id'] = work_item['_native_outcome_id']
                 else:
