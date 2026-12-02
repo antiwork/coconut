@@ -170,6 +170,8 @@ component Coconut
   state editTab = ""
   state nameDraft = ""
   state arrangeError = ""
+  // The key of the pinned page that the person asked Coconut to make, until it is there.
+  state makingPage = ""
   state openedFirst = false
   // The files of the next message, as the pickers gave them, and which of them came from the photo library.
   state attached: Picked[] = []
@@ -352,7 +354,14 @@ component Coconut
   // The page that shows: a page opened on the stack, else the page that a page tab pins.
   derive onPageTab = isPageSlot(nav.tab)
   derive slotKey = match layout.tabs.filter(b => b.slot == nav.tab and b.kind == "page").at(0) { case some(b) => b.page, case none => "" }
-  derive slotPageId = match library.pages.filter(p => p.key == slotKey and slotKey != "").at(0) { case some(p) => p.id, case none => "" }
+  // A page tab of a team (`owner`, its name or ID) shows that team's page, the one of another Mac or the person's own
+  // that they share with it; `slotRoom` is empty while the person is not in the team.
+  derive slotOwner = match layout.tabs.filter(b => b.slot == nav.tab and b.kind == "page").at(0) { case some(b) => b.owner, case none => "" }
+  derive slotRoom = slotOwner == "" ? "" : (match library.teams.filter(t => t.room == slotOwner or t.name == slotOwner).at(0) { case some(t) => t.room, case none => "" })
+  derive slotPageId = match library.pages.filter(p => p.key == slotKey and slotKey != "" and (slotOwner == "" or (slotRoom != "" and (p.room == slotRoom or p.shares.filter(x => x.room == slotRoom and x.shared).length > 0)))).at(0) { case some(p) => p.id, case none => "" }
+  derive slotTab = match layout.tabs.filter(b => b.slot == nav.tab and b.kind == "page").at(0) { case some(b) => b.id, case none => "" }
+  derive slotName = match layout.tabs.filter(b => b.slot == nav.tab and b.kind == "page").at(0) { case some(b) => b.name, case none => "" }
+  derive slotGuide = match layout.tabs.filter(b => b.slot == nav.tab and b.kind == "page").at(0) { case some(b) => b.guide, case none => "" }
   derive pageId = match stack(nav).filter(e => e.name == "page").at(-1) { case some(e) => e.params.id, case none => onPageTab ? slotPageId : "" }
   // The Library shows as the Pages tab, or on the stack (`library`) for an arrangement without that tab.
   derive onPages = nav.tab == "pages" or top(nav).name == "library"
@@ -695,6 +704,15 @@ component Coconut
     arrange("add", `${key}\t${title}`, "")
   action unpinPageTab(key: string)
     arrange("remove", `page:${key}`, "")
+  // A pinned page that Coconut makes from its guide: the words go to Coconut as Ask Coconut sends them.
+  action makePage(key: string, guide: string)
+    if home.main.id != ""
+      send told = tellMain(home.main.id, `Make my ${guide} page.`, "", "", "", "")
+      makingPage = key
+      tellTask = ""
+      tellLine = "Sent to Coconut."
+      tellChat = home.main.id
+      tellAgent = home.main.id
   action sharePage(id: string)
     send pageText = pageWords(id)
   action sharePageText
@@ -2271,18 +2289,34 @@ component Coconut
                         button press=undoPageAct appearance="none" testId="page-act-undo"
                           text "Undo" font="-exact-subheadline" font-weight=500 color="light-dark(#64d2ff, #0a84ff)"
     
-              // A page tab whose page is not in the Library (yet).
+              // A page tab whose page is not there: a page of a team that the person is not in, a page that Coconut makes
+              // from a guide, or a page that no one keeps. Each says so in one line, with one action. The app has no way
+              // to join a team, so a team's tab offers only to remove it. The last tab stays, so it has no Remove.
               if isPageSlot(e.name) and slotPageId == ""
-                column navigationKey=`${e.id}` position="absolute" inset=0 display="flex" flex-direction="column" background-color="-exact-background"
+                column navigationKey=`${e.id}` position="absolute" inset=0 display="flex" flex-direction="column" background-color="-exact-background" testId="page-missing"
                   header display="flex" align-items="center" padding="8px 16px"
                     button href="/you" aria-label="You" testId="you"
                       image "symbol:person-fill"
-                    text "" role="heading" aria-level=2
-                  if library.loaded or library.error != ""
-                    EmptyState(symbol="symbol:document", title="This page is not in the Library", message="Ask the agent that keeps it to write it again.")
-                  else
+                    text slotName role="heading" aria-level=2 flex=1
+                  if not (library.loaded or library.error != "")
                     column flex=1 align-items="center" justify-content="center"
                       CoconutLoader(coconut=12, still=still, label="Loading the page")
+                  else if slotOwner != "" and slotRoom == ""
+                    EmptyState(symbol="symbol:people", title=(slotOwner.length == 64 ? "This page belongs to a team you are not in." : `This page belongs to ${slotOwner}, a team you are not in.`), message="")
+                      if layout.tabs.length > 1
+                        button press=arrange("remove", slotTab, "") class=PrimaryButton testId="page-missing-remove"
+                          text "Remove tab" font-weight=600 color="light-dark(#ffffff, #1c1c1e)"
+                  else if slotGuide != "" and makingPage == slotKey
+                    EmptyState(symbol="symbol:document", title="Coconut is making this page.", message="It shows here when it is ready.")
+                  else if slotGuide != ""
+                    EmptyState(symbol="symbol:document", title="Coconut makes this page.", message=`Your ${slotGuide} page, from your own data.`)
+                      button press=makePage(slotKey, slotGuide) class=PrimaryButton testId="page-missing-make"
+                        text "Make this page" font-weight=600 color="light-dark(#ffffff, #1c1c1e)"
+                  else
+                    EmptyState(symbol="symbol:document", title="This page is not in your Library.", message="")
+                      if layout.tabs.length > 1
+                        button press=arrange("remove", slotTab, "") class=PrimaryButton testId="page-missing-remove"
+                          text "Remove tab" font-weight=600 color="light-dark(#ffffff, #1c1c1e)"
               // You (You.dc.html): what is the person's own, on the stack of the tab, with the row of Notifications. Another
               // Mac is not in this app yet.
               if e.name == "you"

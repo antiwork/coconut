@@ -222,7 +222,14 @@ Swift app's `ShareLink`); and Delete… in red, which asks "Delete this page?" w
 `DELETE /v1/documents/<id>` and takes the page's kept files off the phone. A team page of another Mac has no Delete,
 as in Swift, and the Mac refuses it with its own sentence. After a delete an open page goes back, the row goes, and a
 tab that showed the page goes with one line on Pages. The Swift app has no swipe to delete, so neither has this one.
-The app offers no Pin of the Swift app, which puts a page under Pinned: Pin as a tab is its pin. The demo has the Gumroad team of its team chat, so Share with Gumroad shows there.
+The app offers no Pin of the Swift app, which puts a page under Pinned: Pin as a tab is its pin. A pinned page that is not
+there never breaks its tab (`page-missing`): the header shows the tab's name and one line says why. A block with
+`owner` (a team, by name or room ID) shows that team's page; while the person is not in that team the tab says "This
+page belongs to <team>, a team you are not in." with Remove tab (the app has no way to join a team; `coconut team join`
+is the Mac's CLI). A page that Coconut makes from a guide of its skill (Spend, People and agents, Status) says "Coconut
+makes this page." with Make this page, which sends "Make my <guide> page." to Coconut as Ask Coconut does. Any other
+says "This page is not in your Library." with Remove tab. The last tab has no Remove. Pin as a tab still writes the key
+only. The demo has the Gumroad team of its team chat, so Share with Gumroad shows there.
 
 Pages. The tab Pages, under the small title of the bar as Chats, is a list of every page of the Library (`/pages`, as All pages
 of the Swift app): the rows of the search, in the order of the Mac (its pinned pages first), then the newest, with a loader, an empty state, Try

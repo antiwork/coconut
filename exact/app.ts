@@ -2626,7 +2626,7 @@ const pageListFor = (opens: number): Promise<string> => {
 // `owner`, its name), else the team of a page of another Mac.
 const foundPage = (s: State, d: LvDocument, at: number): FoundPage => ({
   id: d.id, key: d.key ?? '', title: d.title, summary: d.summary ?? '', at, owner: writerOf(s, d)?.name ?? d.team?.name ?? '', writer: writerOf(s, d)?.id ?? '',
-  pinned: d.pinned === true, team: d.team != null, shared: !d.team && (d.teams ?? []).length > 0, shares: sharesOf(d),
+  pinned: d.pinned === true, team: d.team != null, room: d.team?.room ?? '', shared: !d.team && (d.teams ?? []).length > 0, shares: sharesOf(d),
   sharedWith: d.team ? '' : (d.teams ?? []).map((t) => t.name).join(', '),
 });
 
@@ -2845,7 +2845,7 @@ const demoBusiness = (zero: number): Business => ({
 // `arrangement.json` in the folder of the Coconut agent, read with GET /v1/arrangement and written whole with PUT. The
 // format is a list of tabs, each a list of blocks, so that a screen of several blocks needs no new format. The app reads
 // each field it knows and keeps its default for the rest. The demo, and a Mac without the route, keep it on the phone.
-interface Block { kind: string; page?: string; as?: string; from?: string | string[]; later?: string; sections?: boolean }
+interface Block { kind: string; page?: string; owner?: string; as?: string; from?: string | string[]; later?: string; sections?: boolean }
 interface RawTab { name: string; symbol: string; blocks: Block[] }
 interface RawArrangement { version: number; preset?: string; opens: string; search?: string; tabs: RawTab[] }
 // Grow, Support and Ship keep the code names of the Swift app's tabs: finance, support and product.
@@ -2869,6 +2869,9 @@ const shortName = (name: string): string => {
   out = kept.join(' ');
   return out !== '' ? out : words.length > 0 ? `${words[0].slice(0, NAME_MOST - 1)}…` : '';
 };
+// The pages that the Coconut agent makes from a guide of its skill (skills/coconut/SKILL.md, references/*-page.md), by
+// key, with the name that the person reads: a pinned page that is not there yet asks Coconut to make it.
+const GUIDES: Record<string, string> = { spend: 'Spend', people: 'People and agents', status: 'Status' };
 const NAMES: Record<string, string> = { finance: 'Grow', support: 'Support', product: 'Ship', inbox: 'Inbox', chats: 'Chats', pages: 'Pages' };
 const SYMBOLS: Record<string, string> = {
   finance: 'chart.xyaxis.line', support: 'lifepreserver.fill', product: 'hammer.fill', inbox: 'tray', chats: 'bubble.left', pages: 'rectangle.3.group', page: 'doc.text',
@@ -2919,7 +2922,9 @@ const arrangementOf = (value: unknown): RawArrangement => {
     const kind = textOf(first?.kind, 20);
     const page = textOf(first?.page, 200);
     if (!first || !KINDS.includes(kind) || (kind === 'page' && page === '')) continue;
-    const block: Block = kind === 'page' ? { kind, page } : kind === 'inbox' ? {
+    // A page's `owner` is a team, by its name or ID; none is the person's own page, as in an older file.
+    const owner = textOf(first?.owner, 200);
+    const block: Block = kind === 'page' ? { kind, page, ...(owner !== '' ? { owner } : {}) } : kind === 'inbox' ? {
       kind, as: first.as === 'list' ? 'list' : 'stack', later: 'end',
       from: Array.isArray(first.from) ? first.from.filter((n): n is string => typeof n === 'string') : 'all',
     } : kind === 'chats' && first.sections === true ? { kind, sections: true } : { kind };
@@ -2953,6 +2958,7 @@ const layoutOf = (a: RawArrangement, where: string, ask = false): Layout => {
     // A page's tab takes the slot page1 to page4 of the routes, in the order of the tabs.
     tabs: a.tabs.map((t, i) => ({
       id: tabId(t), kind: t.blocks[0].kind, name: shortName(t.name), symbol: t.symbol, page: t.blocks[0].page ?? '',
+      owner: t.blocks[0].owner ?? '', guide: GUIDES[t.blocks[0].page ?? ''] ?? '',
       slot: t.blocks[0].kind !== 'page' ? t.blocks[0].kind : `page${a.tabs.slice(0, i + 1).filter((o) => o.blocks[0].kind === 'page').length}`,
     })),
     opens: a.opens, inboxAs: inbox?.as ?? 'stack', inboxFrom: Array.isArray(inbox?.from) ? inbox.from : [],
@@ -3694,13 +3700,15 @@ const sources: Sources = {
   loadPages: async ([live, opens, pairs, zero]): Promise<PageList> => {
     useLive = live;
     const s = ensure();
-    if (!live) return { pages: demoPages.map((d) => foundPage(s, d, parse(d.updated_at) + zero - parse(fx.server_time))), error: '', loaded: true, pairs };
+    // The teams of the person, for a page tab of a team (its `owner`).
+    const teams = () => roomsNow().filter((r) => r.state === 'active').map((r) => ({ room: r.room, name: r.name, shared: true }));
+    if (!live) return { pages: demoPages.map((d) => foundPage(s, d, parse(d.updated_at) + zero - parse(fx.server_time))), error: '', loaded: true, pairs, teams: teams() };
     for (let waited = 0; opens !== pageListOpens && !connected(); waited += CONNECT_LOOK) {
-      if (waited >= CONNECT_WAIT) return { pages: [], error: lastError || 'Your Mac is not connected.', loaded: true, pairs };
+      if (waited >= CONNECT_WAIT) return { pages: [], error: lastError || 'Your Mac is not connected.', loaded: true, pairs, teams: [] };
       await new Promise<void>((resolve) => setTimeout(resolve, CONNECT_LOOK));
     }
     const error = await pageListFor(opens);
-    return { pages: error ? [] : pageList.map((d) => foundPage(s, d, parse(d.updated_at))), error, loaded: true, pairs };
+    return { pages: error ? [] : pageList.map((d) => foundPage(s, d, parse(d.updated_at))), error, loaded: true, pairs, teams: error ? [] : teams() };
   },
 
   // A message of the open page's web view (`message=` of its iframe): what it asks, or nothing.
