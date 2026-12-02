@@ -2172,6 +2172,18 @@ component Coconut
                         button press=openPhoneSettings testId="notify-enable"
                           text "Enable notifications" flex=1
                           image "symbol:forward-chevron" width=12 height=12 color="-exact-tertiary-label" aria-hidden=true
+                    if notify.known
+                      section
+                        if notifyPaused
+                          row
+                            text notify.pauseText flex=1 testId="notify-paused"
+                            button press=resumeNotify testId="notify-resume"
+                              text "Resume"
+                        else
+                          button popovertarget="pause-menu" testId="notify-pause"
+                            text "Pause notifications" flex=1
+                        footer
+                          text (notifyPaused ? "Urgent cards still notify you." : "")
                     if not notify.ready
                       section
                         row
@@ -2237,18 +2249,6 @@ component Coconut
                             Switch(on=d.chosen, change=workDay(d.value), label=d.title, id=`notify-day-${d.value}`)
                       footer
                         text (notifyError != "" ? notifyError : not notify.registered ? "Turn on notifications to choose when this iPhone notifies." : notify.outside == "same" ? "This iPhone notifies at any time." : `Work hours ${notify.hours}`) testId="notify-when-footer"
-                    if notify.known
-                      section
-                        if notifyPaused
-                          row
-                            text notify.pauseText flex=1 testId="notify-paused"
-                            button press=resumeNotify testId="notify-resume"
-                              text "Resume"
-                        else
-                          button popovertarget="pause-menu" testId="notify-pause"
-                            text "Pause notifications" flex=1
-                        footer
-                          text (notifyPaused ? "Urgent cards still notify you." : "")
               // Pages (LibraryView): every page of the Library, the pinned ones first, then the newest. A row opens its page.
               if e.name == "pages"
                 column navigationKey=`${e.id}` navigationScroll="pages-list" position="absolute" inset=0 display="flex" flex-direction="column" background-color="-exact-background" padding-bottom=tellInset testId="pages"
