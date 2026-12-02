@@ -38,6 +38,15 @@ class NativeExecution:
                 late_result = receipt['task_id'] == task_id and receipt.get('turn_id') == context_id
             if (not active or self._task_paused(task)) and not late_result:
                 raise ServiceError(409, 'This task cannot execute a tool now.')
+            keyed = None
+            if kind == 'native_question' and payload.get('key') is not None:
+                # One open card for each key of an agent: an ask again changes that card (decision_inbox._ask_again).
+                from .decision_inbox import card_key
+                keyed = dict(_card_key=card_key(payload['key']), _card_agent=self._agent_id(task['bot_id']),
+                             _card_hash=digest(encoded({k: v for k, v in payload.items() if k != 'key'})))
+                card = self._open_card(keyed['_card_agent'], keyed['_card_key'])
+                if card:
+                    return self._ask_again(card, payload, keyed['_card_hash'])
             if kind == 'native_call' and not context:
                 self._refuse_technical_tool(task, {'name': payload['name'], 'arguments': payload['arguments']})
             if not context:
@@ -149,6 +158,8 @@ class NativeExecution:
                 # This field never changes. The next turn shows only source activity after these revisions.
                 decision['_source_seen'] = source_seen
             attach_previews(self, decision, payload)
+            if keyed:
+                decision.update(keyed)
             if draft is not None:
                 decision['draft'] = draft
                 decision['draft_hash'] = digest(encoded(draft))

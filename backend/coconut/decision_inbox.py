@@ -124,7 +124,42 @@ def closed_reason(decision, text):
     return text
 
 
+# The open card of one key of one agent (coconut_ask with `key`). A key is private, so no app reads it.
+OPEN_CARD = ("SELECT data FROM decisions WHERE json_extract(data,'$.status')='pending' "
+             "AND json_extract(data,'$._card_key')=? AND json_extract(data,'$._card_agent')=? LIMIT 1")
+# The result of coconut_ask that changed the open card of its key. The turn continues.
+ASKED_AGAIN = 'Coconut changed your open card with this key. It is still one card. Continue your turn.'
+
+
+def card_key(value):
+    """The key of a card: 1 to 100 characters on one line, without the spaces at its ends."""
+    from .service import ServiceError
+    key = value.strip() if isinstance(value, str) else ''
+    if not 1 <= len(key) <= 100 or '\n' in key:
+        raise ServiceError(400, 'Give the card a key of 1 to 100 characters on one line.')
+    return key
+
+
 class DecisionInbox:
+    def _open_card(self, agent, key):
+        row = self.db.execute(OPEN_CARD, (key, agent)).fetchone()
+        return json.loads(row[0]) if row else None
+
+    def _ask_again(self, decision, payload, content):
+        """coconut_ask with the key of an open card of this agent: the same card with the new content and the next
+        revision. The task that asked still waits, so the answer continues it. Content that did not change writes
+        nothing. The caller holds the transaction."""
+        if decision.get('_card_hash') != content:
+            # The new ask replaces the card: a list or a link that it leaves out is empty, not kept.
+            revision = dict(dict(sources=[], previews=[], merge_pr_url=None), **payload)
+            if isinstance(revision.get('title'), str):
+                revision['title'] = revision['title'][:160]
+            decision.update(needs_attention_now(payload), _card_hash=content)
+            self._revise_question(decision, self._get('tasks', decision['task_id']), revision,
+                                  'Asked again with the same key.')
+        return {'status': 'updated', 'decision_id': decision['id'], 'revision': decision['revision'],
+                'instruction': ASKED_AGAIN}
+
     def _lone_card(self, bot, title, text, options, action, **marks):
         """A pending card in the chat of `bot` that no agent turn waits for, with its own finished task, so it never
         shares one with a message that the person may answer. `marks` name the card for its own answer path (the fuse,

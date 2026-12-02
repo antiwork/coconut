@@ -26,7 +26,7 @@ DRAFT_SCHEMA = {
     'additionalProperties': False,
 }
 
-QUESTION_SCHEMA = {'name': 'coconut_ask', 'description': 'Create a required decision card in chat and Inbox, then wait for the human answer. Use for choices, permission, confirmation, missing information, and manual-step results. Never ask for these only in prose. The person can choose an option or type a reply. Honor standing preferences. Do not duplicate an existing pending card.',
+QUESTION_SCHEMA = {'name': 'coconut_ask', 'description': 'Create a required decision card in chat and Inbox, then wait for the human answer. Use for choices, permission, confirmation, missing information, and manual-step results. Never ask for these only in prose. The person can choose an option or type a reply. Honor standing preferences. Give a key when the card is about one thing whose facts can change.',
                   'parameters': {'type': 'object', 'properties': {
                       'title': {'type': 'string', 'description': 'A short question naming the specific action and affected thing. Use plain words and the writing style in your native profile. Example: Correct the totals in the monthly report?'},
                       'explanation': {'type': 'string', 'description': 'Optional supporting detail for chat. Put only facts that change the choice in context or option explanations.'},
@@ -106,6 +106,14 @@ QUESTION_SCHEMA['parameters']['properties']['fulfilled_wait'] = {
                     'Omit it otherwise: Leave open and every other answer keep the head closed.'),
     'properties': {'option_id': {'type': 'string'}, 'result_message_id': {'type': 'string'}}}
 
+# Only a new question has a key. A proposal has its own key, and a revision changes the card of its key.
+QUESTION_SCHEMA['parameters']['properties']['key'] = {
+    'type': 'string', 'minLength': 1, 'maxLength': 100,
+    'description': ('Optional. A short name of the thing that the card is about, on one line, for example '
+                    'pr:antiwork/gumroad#9319. While your card with this key is open, coconut_ask with the same key '
+                    'replaces its content: still one card, and your turn continues. After an answer or a close, the '
+                    'key makes a new card. Only you can change or close a card with your key (coconut_close_card).')}
+
 # coconut_wait. Hermes starts and watches the background processes of a gateway turn, and Coconut has no record of
 # them. The turn waits for a process with Hermes's own process tool, and Hermes delivers the result of a process started
 # with notify_on_complete in a later turn of the chat.
@@ -164,7 +172,8 @@ def refresh_schema(action_type=None):
     card, so it passes None: `revision` is then a revised question or a revised draft assessment."""
     # The fields of a revised question follow the rules of the same fields of coconut_ask.
     question = bare(dict(QUESTION_SCHEMA['parameters'], properties={
-        key: value for key, value in QUESTION_SCHEMA['parameters']['properties'].items() if key != 'fulfilled_wait'}))
+        key: value for key, value in QUESTION_SCHEMA['parameters']['properties'].items()
+        if key not in ('fulfilled_wait', 'key')}))
     draft = {'type': 'object', 'additionalProperties': False, 'minProperties': 1,
              'description': ('Update risk_level and risk together, or uncertainty, or all three. Omitted fields are '
                              'preserved. Never change draft content.'),
@@ -281,12 +290,12 @@ DECISION_INSTRUCTIONS = (
     'Never print secrets or copy unrelated production configuration. '
     'Preserve explicit human limits. Do not ask about a choice that the person has already settled. '
     'When a delegated task needs a human answer, create its card; do not relay a prose question for another agent to repeat. '
-    'If a card already asks the same question, refer to it without creating another card. '
+    'If a card already asks the same question, refer to it. To change your card, call coconut_ask again with its key. '
     'Use one card per human decision, even when several emails or issues trigger the same choice. '
     'State the combined scope. Keep separate choices when their actions or risks differ. '
     'Include the triggering issue, PR, email, or document in sources, with its exact link when available. '
     'For email sources, use the subject as the title. If no link is available, omit the URL and retain the source label. '
-    'Never invent source links. New facts for a pending choice belong in the existing card. '
+    'Never invent source links. New facts for a pending choice belong in the existing card: ask again with its key. '
     'When answering a question about an existing card, explain in chat and leave that card pending. '
     'A text response with status replied closes its card and resumes the task. Apply the response in the normal conversation. '
     'Create a new card only if a human choice is still needed. Include the answer and the current facts in that card. '
@@ -372,7 +381,9 @@ TEAM_PERSON = {'type': 'string', 'description': (
 
 def team_question_schema():
     """coconut_ask with `person`, for a chat of a team."""
-    properties = dict(QUESTION_SCHEMA['parameters']['properties'], person=TEAM_PERSON)
+    # A question of a team has no key yet: only a card of this Mac has one.
+    properties = {key: value for key, value in QUESTION_SCHEMA['parameters']['properties'].items() if key != 'key'}
+    properties['person'] = TEAM_PERSON
     return dict(QUESTION_SCHEMA, parameters=dict(QUESTION_SCHEMA['parameters'], properties=properties))
 
 # The result of coconut_ask in the gateway. The plugin then blocks each further tool call of the turn.
