@@ -840,7 +840,8 @@ def direct_fields(plaintext, to: str, page: bool = False) -> dict | None:
     ignores `page` in a box without `bot` and in a message of the Mac of the bot, so a person's Mac reads it only in
     an own message. `preview` is the link preview of preview_fields, or None. `ask` is the question of an agent for
     the person of the chat (team_asks.py), only in a box with `bot`, or None. `thread` is the conversation of a message
-    with `bot` (an entry ID), and `answer` the option of a card that a message of the person answers, or None.
+    with `bot` (an entry ID), and `answer` the option of a card that a message of the person answers, or None. `by` is
+    "coconut" in a box with `bot` that the Coconut agent of the writer's Mac wrote for its person (team_seat), or None.
     """
     fields = box_fields(plaintext, to)
     if fields is None:
@@ -856,7 +857,8 @@ def direct_fields(plaintext, to: str, page: bool = False) -> dict | None:
     return dict(text=text, reply_to=reply_to, bot=bot, page=about, preview=preview_fields(fields.get('preview'), text),
                 ask=ask_fields(fields.get('ask')) if bot is not None else None,
                 thread=thread if entry_id(thread) else None,
-                answer=answer if unicode_text(answer) and 0 < len(answer) <= MAX_TEXT else None)
+                answer=answer if unicode_text(answer) and 0 < len(answer) <= MAX_TEXT else None,
+                by='coconut' if bot is not None and fields.get('by') == 'coconut' else None)
 
 
 def thread_key(row: dict) -> str | None:
@@ -1062,6 +1064,9 @@ class TeamStore:
         # rooms with a new trigger, and TeamSync wakes the turns. The clock is the wall clock, as the `at` of the relay.
         self.answers = False
         self.triggered: set[str] = set()
+        # The (room, entry) of each direct message that the Coconut agent of the writer's Mac wrote (`by` of its box).
+        # Only memory: after a restart, the turn has the old rules, as on a Mac without `by`.
+        self.seated: set[tuple[str, str]] = set()
         # On a person's Mac: the rooms with a new message of another Mac's agent for an agent of this Mac
         # (_queue_agent_mail). TeamSync hands each to the agent's own chat.
         self.mailed: set[str] = set()
@@ -2682,6 +2687,8 @@ class TeamStore:
         for bot, share in self.answering(room_id):
             if share == direct['bot']:
                 self._queue(room_id, bot, entry['id'])
+                if direct.get('by') == 'coconut':
+                    self.seated.add((room_id, entry['id']))
 
     def _queue(self, room_id: str, bot: str, entry: str) -> None:
         """Add a trigger of a bot. The Team chat, the named chats and the direct chats share the bound of MAX_WAITING
