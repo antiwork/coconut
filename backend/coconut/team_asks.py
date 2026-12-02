@@ -112,7 +112,8 @@ def ask_options(ask: dict) -> list[dict]:
     options = decision_options([dict(id=str(index), label=label) for index, label in enumerate(ask['options'])])
     for option, task in zip(options, ask.get('tasks') or []):
         if task:
-            option.update(task=task, task_hash=hashlib.sha256(task.encode()).hexdigest())
+            # The turn of the task ends with it, and a message drops the spaces at its end (require_text).
+            option.update(task=task.rstrip(), task_hash=hashlib.sha256(task.rstrip().encode()).hexdigest())
     return options
 
 
@@ -413,8 +414,12 @@ class TeamAsks:
                     person = (self.team_store.member(ask['room'], room.get('member')) or {}).get('name') or 'The person'
                     turn = TASK_TURN.format(person=person, label=option['label'], task=option['task'],
                                             asker=decision['explanation'].split('\n\n')[0])
-                    decision['agent_task_id'] = self._send(self._get('bots', decision['bot_id']), {'text': turn},
-                                                           human_authored=False, text_limit=None)['id']
+                    started = self._get('tasks', self._send(self._get('bots', decision['bot_id']), {'text': turn},
+                                                            human_authored=False, text_limit=None)['id'])
+                    # A card answer is a turn of the person's chat, as the continuation of a proposal is.
+                    self.join_conversation(started)
+                    self._put('tasks', started)
+                    decision['agent_task_id'] = started['id']
                     log.info('team card %s: the tap of option %s started task %s of the Coconut chat', decision_id,
                              option['id'], decision['agent_task_id'])
                 self._put('decisions', decision)
