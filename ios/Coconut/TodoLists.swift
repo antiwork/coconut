@@ -77,20 +77,55 @@ struct TodoIssue: Codable, Identifiable, Hashable, Sendable {
         return awaiting == "human" ? BoardStyle.attention : .secondary
     }
 
-    /// "#4871 · Awaiting human · gianfrancopiana · Nov 21": the number, the state, who has it and the day it came. An
-    /// issue without an assignee names nobody: its author did not take it.
-    func detail(now: Date = .now) -> String {
-        let state = working ? "Working" : awaiting.map { "Awaiting " + $0.replacingOccurrences(of: "-", with: " ") }
-        let who = mine ? "You" : assignees.first
-        let day = createdAt?.apiDate.map { BusinessFormat.date($0, now: now) }
-        // A number of GitHub is a name, so it has no separator of thousands.
-        return ["#" + String(number), state, who, day].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
+    /// What the symbol of the row says, for VoiceOver, which does not read the symbol.
+    var spokenState: String? {
+        if urgent { return "High priority" }
+        if working { return "In progress" }
+        return awaiting == nil ? nil : "Waiting"
     }
 
-    /// The page of the issue in Coconut (GitHubItemView).
+    /// "Gianfranco Piana · Nov 21": who has it and the day it came, as a tool for to-dos shows a to-do, with nothing
+    /// of GitHub (the person, 2026-12-02: "remove all references to GitHub in the UI and focus on just the title,
+    /// descriptions, comments, assignee, that you'd have in a PM tool"), so no number, label or login. The symbol of
+    /// the row shows its state. An issue without an assignee names nobody: its author did not take it.
+    func detail(people: [GitHubPerson]? = nil, now: Date = .now) -> String {
+        let who = mine ? "You" : assignees.first.map { TodoPeople.name($0, in: people) }
+        let day = createdAt?.apiDate.map { BusinessFormat.date($0, now: now) }
+        return [who, day].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
+    }
+
+    /// The page of the to-do in Coconut (GitHubItemView).
     func route(in repository: String) -> GitHubItemRoute {
         url.flatMap(URL.init(string:)).flatMap(InAppLink.route) as? GitHubItemRoute
             ?? GitHubItemRoute(repository: repository, number: number)
+    }
+}
+
+/// The people of the to-dos by name, as a tool for to-dos names them: the name of their GitHub profile, which the Mac
+/// gives (backend GitHubBusiness.names), else their login with a capital, so the agent gumclaw reads Gumclaw. The
+/// person reads You.
+enum TodoPeople {
+    static func name(_ login: String, in people: [GitHubPerson]?) -> String {
+        people?.first { $0.login.caseInsensitiveCompare(login) == .orderedSame }?.name.flatMap(shown) ?? fallback(login)
+    }
+
+    /// The name of a person of a to-do: You for the person (`viewer`), else the name of the profile, else one that the
+    /// page or the list knows (`people`), else the login with a capital.
+    static func name(of person: GitHubPerson?, viewer: String?, people: [GitHubPerson]? = nil) -> String {
+        guard let person else { return "Someone" }
+        if let viewer, person.login.caseInsensitiveCompare(viewer) == .orderedSame { return "You" }
+        return person.name.flatMap(shown) ?? name(person.login, in: people)
+    }
+
+    private static func shown(_ name: String) -> String? {
+        let words = name.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        return words.isEmpty ? nil : words
+    }
+
+    /// "gumclaw" reads Gumclaw, and an app's "tastelint[bot]" Tastelint.
+    private static func fallback(_ login: String) -> String {
+        let bare = login.hasSuffix("[bot]") ? String(login.dropLast(5)) : login
+        return bare.prefix(1).uppercased() + bare.dropFirst()
     }
 }
 
@@ -104,6 +139,11 @@ struct TodoIssues: Codable, Equatable, Sendable {
     /// "gumclaw" when the Mac cannot read GitHub and shows the copy that Gumclaw shares with the team
     /// (github_todos.py). That copy is read-only: a to-do moves only on a Mac that reads GitHub itself.
     var source: String? = nil
+    /// The assignees whose GitHub profile has a name (TodoPeople). A Mac before the names, and Gumclaw's copy, send none.
+    var people: [GitHubPerson]? = nil
+
+    /// The repository of the to-dos until the Mac names it.
+    static let defaultRepository = "antiwork/gumroad-private"
 
     var movable: Bool { source != "gumclaw" }
 
@@ -163,6 +203,9 @@ enum TodoCounts {
 private struct TodoMoveRequest: Encodable { let number: Int; let area: String }
 
 extension AppStore {
+    /// The repository of the to-dos: an issue of it is a to-do, which shows as one (GitHubItemView).
+    var todoRepository: String { todoIssues?.repository ?? TodoIssues.defaultRepository }
+
     /// The badge of the tab of a list (TodoCounts).
     func todoCount(_ area: TodoArea, now: Date = Date()) -> Int {
         TodoCounts.count(area, todos: todoIssues, attention: attentionItems(now: now),
@@ -222,9 +265,9 @@ extension AppStore {
     }
 }
 
-/// The rows of one list: the to-dos, high priority first. A row opens its issue in
-/// Coconut (GitHubItemView). Hold it to move it to another list, which changes its label on GitHub; the copy that
-/// Gumclaw shares has no move (TodoIssues.source). On Product the rows
+/// The rows of one list: the to-dos, high priority first. A row opens its to-do in Coconut (GitHubItemView), which
+/// shows it as a tool for to-dos does. Hold it to move it to another list, which changes its label on GitHub; the copy that
+/// Gumclaw shares has no move (TodoIssues.source). On Ship the rows
 /// are rows of its List; on Grow and Support they are rows of a section (TodoListSection). Grow lists its risk
 /// reviews past SLA first, and Support its open conversations, the longest wait first (SupportTicket); a conversation
 /// opens the support deck (SupportDeckView).
@@ -244,7 +287,8 @@ struct TodoIssueRows: View {
         let tickets = area == .support ? store.supportTickets() : nil
         let hidden = TodoCounts.reviewIssues(reviews).union(store.supportTicketIssues(tickets))
         let todos = (store.todoIssues?.items(in: area) ?? []).filter { !hidden.contains($0.number) }
-        let repository = store.todoIssues?.repository ?? "antiwork/gumroad-private"
+        let repository = store.todoRepository
+        let people = store.todoIssues?.people
         Group {
             if let reviews {
                 ForEach(reviews) { review in
@@ -268,7 +312,8 @@ struct TodoIssueRows: View {
                 ForEach(TodoCounts.breaches(area, store.attentionItems())) { TodoBreachRow(item: $0, inList: inList) }
             }
             ForEach(todos) { todo in
-                row(symbol: todo.symbol, tint: todo.tint, title: todo.title, detail: todo.detail()) {
+                row(symbol: todo.symbol, tint: todo.tint, title: todo.title, detail: todo.detail(people: people),
+                    state: todo.spokenState) {
                     pushRoute?(todo.route(in: repository))
                 }
                 .contextMenu {
@@ -302,7 +347,8 @@ struct TodoIssueRows: View {
         }
     }
 
-    private func row(symbol: String, tint: Color, title: String, detail: String, action: @escaping () -> Void) -> some View {
+    private func row(symbol: String, tint: Color, title: String, detail: String, state: String? = nil,
+                     action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: BoardStyle.Space.m) {
                 Image(systemName: symbol).font(.title3).foregroundStyle(tint).frame(width: iconWidth).accessibilityHidden(true)
@@ -321,6 +367,7 @@ struct TodoIssueRows: View {
         }
         .buttonStyle(HomePressStyle())
         .accessibilityElement(children: .combine)
+        .accessibilityValue(state ?? "")
     }
 }
 
@@ -436,6 +483,8 @@ struct TodoTileRow: Identifiable {
     let route: any Hashable
     /// The to-do of the row, which its menu moves to another list.
     var todo: TodoIssue? = nil
+    /// What the symbol says, for VoiceOver (TodoIssue.spokenState).
+    var state: String? = nil
     var identifier: String
 }
 
@@ -447,7 +496,7 @@ extension AppStore {
         let reviews = area == .finance ? shownRiskReviews : nil
         let tickets = area == .support ? supportTickets() : nil
         let hidden = TodoCounts.reviewIssues(reviews).union(supportTicketIssues(tickets))
-        let repository = todoIssues?.repository ?? "antiwork/gumroad-private"
+        let repository = todoRepository
         var rows: [TodoTileRow]
         if let reviews {
             rows = reviews.map { review in
@@ -471,7 +520,8 @@ extension AppStore {
         }
         rows += (todoIssues?.items(in: area) ?? []).filter { !hidden.contains($0.number) }.map { todo in
             TodoTileRow(id: "todo-\(todo.number)", symbol: todo.symbol, tint: todo.tint, title: todo.title,
-                        detail: todo.detail(), route: todo.route(in: repository), todo: todo, identifier: "todo-\(todo.number)")
+                        detail: todo.detail(people: todoIssues?.people), route: todo.route(in: repository), todo: todo,
+                        state: todo.spokenState, identifier: "todo-\(todo.number)")
         }
         return rows
     }
@@ -561,6 +611,7 @@ struct TodoTile: View {
             }
         }
         .accessibilityElement(children: .combine)
+        .accessibilityValue(row.state ?? "")
         .accessibilityIdentifier(row.identifier)
     }
 
@@ -622,6 +673,7 @@ extension TodoIssues {
             todo(4778, "Seller stuck on a Stripe document requirement for a sole proprietorship", .support, ["awaiting-human"], assignee: "gianfrancopiana", hours: 70),
             todo(4774, "Add a 24-hour clock to the date and time pickers", .product, ["enhancement"], assignee: nil, hours: 96),
             todo(4770, "Reconcile the October Stripe payouts against the ledger", .finance, ["working"], assignee: "gumclaw", hours: 120),
-        ])
+        ], people: [GitHubPerson(login: "gianfrancopiana", name: "Gianfranco Piana"),
+                    GitHubPerson(login: "slavingia", name: "Sahil Lavingia")])
     }
 }

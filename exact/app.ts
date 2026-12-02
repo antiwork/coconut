@@ -2608,7 +2608,7 @@ const sharesOf = (d: LvDocument): FoundPage['shares'] => {
 // MARK: Grow, Support and Ship
 
 // The three pages of the business read the Mac's routes that the Swift app reads (BusinessHome, TodoLists): the to-dos
-// (`/v1/todos`), the overview, support and engineering reports (`/v1/business/reports/<key>`) and the CSAT. A snapshot
+// (`/v1/todos`), the overview and support reports (`/v1/business/reports/<key>`) and the CSAT. A snapshot
 // older than an hour is stale, and a figure that the Mac does not have shows a dash.
 const money = (n: unknown): string => {
   if (typeof n !== 'number' || !Number.isFinite(n)) return '–';
@@ -2621,17 +2621,28 @@ const num = (n: unknown): number => (typeof n === 'number' && Number.isFinite(n)
 const rec = (v: unknown): Record<string, unknown> => (typeof v === 'object' && v !== null ? (v as Record<string, unknown>) : {});
 const list = (v: unknown): Record<string, unknown>[] => (Array.isArray(v) ? v.map(rec) : []);
 
-// The line under a to-do: Urgent (priority/high), Working, and Awaiting <who> for each awaiting-* label.
-const todoOf = (raw: Record<string, unknown>): Todo => {
-  const names = list(raw.labels).map((l) => String(l.name ?? ''));
+// A person of the to-dos by name (TodoPeople): the name of their GitHub profile, which the Mac sends in `people` of
+// /v1/todos, else the login with a capital, so the agent gumclaw reads Gumclaw.
+const personName = (login: string, names: Map<string, string>): string => {
+  const bare = login.endsWith('[bot]') ? login.slice(0, -5) : login;
+  return names.get(login.toLowerCase()) ?? (bare.slice(0, 1).toUpperCase() + bare.slice(1));
+};
+
+// The line under a to-do (TodoIssue.detail): who has it, You for the person, and the day it came, as a tool for to-dos
+// shows a to-do (the person, 2026-12-02: "remove all references to GitHub in the UI"), so no number, label or login.
+// The circle of the row is red for high priority (priority/high).
+const todoOf = (raw: Record<string, unknown>, names: Map<string, string> = new Map()): Todo => {
+  const labels = list(raw.labels).map((l) => String(l.name ?? ''));
   const areas = Array.isArray(raw.areas) ? (raw.areas as unknown[]).map(String) : [];
-  const urgent = names.includes('priority/high') || names.includes('priority');
-  const working = names.includes('working');
-  const awaiting = names.filter((n) => n.startsWith('awaiting-')).map((n) => `Awaiting ${n.slice(9)}`);
+  const urgent = labels.includes('priority/high') || labels.includes('priority');
+  const working = labels.includes('working');
   const area = ['finance', 'support', 'product'].find((a) => areas.includes(a)) ?? 'product';
+  const assignee = Array.isArray(raw.assignees) && typeof raw.assignees[0] === 'string' ? raw.assignees[0] : '';
+  const who = raw.mine === true ? 'You' : assignee === '' ? '' : personName(assignee, names);
+  const day = typeof raw.created_at === 'string' ? dayOf(raw.created_at) : '';
   return {
     number: num(raw.number), title: String(raw.title ?? ''), list: area, urgent, working, mine: raw.mine === true, url: String(raw.url ?? ''),
-    tags: [urgent ? 'Urgent' : '', working ? 'Working' : '', ...awaiting].filter((t) => t !== '').join(' · '),
+    detail: [who, day].filter((t) => t !== '').join(' · '),
   };
 };
 
@@ -2746,27 +2757,15 @@ const supportDetail = (data: Record<string, unknown>): Pick<Business, 'queue' | 
   };
 };
 
-// The open pull requests of the engineering report, the newest change first.
-const pullsOf = (data: Record<string, unknown>): BizRow[] => {
-  const rows: BizRow[] = [];
-  for (const repo of Object.values(rec(rec(data).data))) {
-    for (const pr of list(rec(rec(repo).pullRequests).nodes)) {
-      const at = Date.parse(String(pr.updatedAt ?? ''));
-      rows.push({ id: `pr-${String(pr.number)}`, title: String(pr.title ?? ''), detail: `#${String(pr.number)} · ${String(rec(pr.author).login ?? '')}`, at: Number.isFinite(at) ? at : 0, limited: false });
-    }
-  }
-  return rows.sort((a, b) => b.at - a.at);
-};
-
 // The demo's pages: figures and lines made up for the demo.
 const demoBusiness = (zero: number): Business => ({
   todos: [
-    { number: 412, title: 'Reconcile the November payout fees', list: 'finance', tags: 'Urgent', urgent: true, working: false, mine: true, url: '' },
-    { number: 409, title: 'Send the Q4 tax summary to the accountant', list: 'finance', tags: 'Awaiting human', urgent: false, working: false, mine: false, url: '' },
-    { number: 418, title: 'Reply to sellers about the refund delay', list: 'support', tags: 'Working', urgent: false, working: true, mine: false, url: '' },
-    { number: 401, title: 'Write the help article for failed payouts', list: 'support', tags: '', urgent: false, working: false, mine: true, url: '' },
-    { number: 395, title: 'Fix the slow library page on Android', list: 'product', tags: 'Urgent', urgent: true, working: false, mine: false, url: '' },
-    { number: 390, title: 'Decide the next Discover experiment', list: 'product', tags: '', urgent: false, working: false, mine: true, url: '' },
+    { number: 412, title: 'Reconcile the November payout fees', list: 'finance', detail: 'You · Nov 30', urgent: true, working: false, mine: true, url: '' },
+    { number: 409, title: 'Send the Q4 tax summary to the accountant', list: 'finance', detail: 'Gianfranco Piana · Nov 27', urgent: false, working: false, mine: false, url: '' },
+    { number: 418, title: 'Reply to sellers about the refund delay', list: 'support', detail: 'Gumclaw · Dec 1', urgent: false, working: true, mine: false, url: '' },
+    { number: 401, title: 'Write the help article for failed payouts', list: 'support', detail: 'You · Nov 25', urgent: false, working: false, mine: true, url: '' },
+    { number: 395, title: 'Fix the slow library page on Android', list: 'product', detail: 'Gianfranco Piana · Nov 29', urgent: true, working: false, mine: false, url: '' },
+    { number: 390, title: 'Decide the next Discover experiment', list: 'product', detail: 'You · Nov 26', urgent: false, working: false, mine: true, url: '' },
   ],
   finance: withTo([
     { id: 'gmv', label: 'GMV · 30 days', value: '$38.2M', note: '+4.1% vs the month before' },
@@ -2797,10 +2796,6 @@ const demoBusiness = (zero: number): Business => ({
     { id: 'c1', title: 'Payout still pending after 9 days', detail: 'lee@studio.example', at: zero - 11 * HOUR, limited: true },
     { id: 'c2', title: 'Refund for a duplicate order', detail: 'sam@example.com', at: zero - 5 * HOUR, limited: false },
     { id: 'c3', title: 'Cannot upload a 2 GB file', detail: 'ana@example.com', at: zero - HOUR, limited: false },
-  ],
-  prs: [
-    { id: 'pr-1021', title: 'Retry failed payout webhooks', detail: '#1021 · maria', at: zero - 2 * HOUR, limited: false },
-    { id: 'pr-1018', title: 'Discover: cache the category tiles', detail: '#1018 · joe', at: zero - 26 * HOUR, limited: false },
   ],
   financeLate: 1, supportLate: 1, error: '', loaded: true,
 });
@@ -4667,7 +4662,7 @@ const sources: Sources = {
     useLive = live;
     if (!live) return demoBusiness(zero);
     for (let waited = 0; !connected(); waited += CONNECT_LOOK) {
-      if (waited >= CONNECT_WAIT) return { todos: [], finance: [], support: [], waiting: [], queue: [], volume: [], buckets: [], closers: [], resolved: 0, median: '—', p90: '—', prs: [], financeLate: 0, supportLate: 0, error: lastError || 'Your Mac is not connected.', loaded: true };
+      if (waited >= CONNECT_WAIT) return { todos: [], finance: [], support: [], waiting: [], queue: [], volume: [], buckets: [], closers: [], resolved: 0, median: '—', p90: '—', financeLate: 0, supportLate: 0, error: lastError || 'Your Mac is not connected.', loaded: true };
       await new Promise<void>((resolve) => setTimeout(resolve, CONNECT_LOOK));
     }
     const get = async (path: string): Promise<Record<string, unknown> | null> => {
@@ -4679,19 +4674,19 @@ const sources: Sources = {
         return null;
       }
     };
-    const [todos, overview, support, engineering, csat] = await Promise.all([
-      get('/v1/todos'), get('/v1/business/reports/overview'), get('/v1/business/reports/support'),
-      get('/v1/business/reports/engineering'), get('/v1/support/csat'),
+    const [todos, overview, support, csat] = await Promise.all([
+      get('/v1/todos'), get('/v1/business/reports/overview'), get('/v1/business/reports/support'), get('/v1/support/csat'),
     ]);
+    const names = new Map(list(todos?.people).filter((p) => typeof p.login === 'string' && typeof p.name === 'string' && p.name !== '')
+      .map((p) => [String(p.login).toLowerCase(), String(p.name)]));
     const o = rec(overview?.data);
     const missing = [todos ? '' : 'to-dos', overview ? '' : 'finance', support ? '' : 'support'].filter((m) => m !== '');
     return {
-      todos: list(todos?.items).map(todoOf),
+      todos: list(todos?.items).map((t) => todoOf(t, names)),
       finance: financeTiles(o),
       support: supportTiles(rec(support?.data), csat ?? {}),
       waiting: waitingOf(rec(support?.data), zero),
       ...supportDetail(rec(support?.data)),
-      prs: pullsOf(rec(engineering?.data)),
       financeLate: num(rec(o.risk).past_sla),
       supportLate: num(rec(o.support).gumroad_past_sla),
       error: missing.length > 0 ? `Your Mac did not answer for ${missing.join(', ')}.` : '',

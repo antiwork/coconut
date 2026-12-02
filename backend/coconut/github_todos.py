@@ -13,7 +13,8 @@ dashboards repository shares at each publish. Nobody connects GitHub in Coconut,
 team (the person, 2026-11-28). The copy is read only: its answer has `source` "gumclaw", and a move needs a GitHub login.
 The Library does not list the page (TeamStore.library).
 
-    GET   /v1/todos[?fresh=1]         the open to-dos, newest activity first
+    GET   /v1/todos[?fresh=1]         the open to-dos, newest activity first, and `people`: the name of each assignee
+                                      whose GitHub profile has one, which a row shows in place of the login
     PATCH /v1/todos {number, area}    moves a to-do to another list: the label of the new list replaces the old one
 
 The number travels in the body, so the request log keeps the route without it.
@@ -148,7 +149,11 @@ class GitHubTodos:
             if error.status not in (403, 404, 409):
                 raise
             return self._shared(error, login)
-        result = dict(repository=self.repository, login=login, items=items[:MAX_TODOS])
+        items = items[:MAX_TODOS]
+        # A row names its assignee by name, as a tool for to-dos does (GitHubBusiness.names).
+        names = self.business.names(person for item in items for person in item['assignees'])
+        result = dict(repository=self.repository, login=login, items=items,
+                      people=[dict(login=person, name=name) for person, name in sorted(names.items())])
         with self.lock:
             self.cache = {identity: (time.monotonic() + LIST_SECONDS, result)}
         return result

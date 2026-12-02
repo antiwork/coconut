@@ -141,7 +141,7 @@ struct BusinessWorkListView: View {
     /// The issue of a row of work, in the work repository of its organization.
     private func route(_ item: BusinessWork) -> GitHubItemRoute {
         URL(string: item.url).flatMap(InAppLink.route) as? GitHubItemRoute
-            ?? GitHubItemRoute(repository: store.todoIssues?.repository ?? "antiwork/gumroad-private", number: item.number)
+            ?? GitHubItemRoute(repository: store.todoRepository, number: item.number)
     }
 
     /// "Support · gumroad · #412": the function or the repository, whichever the page is not already about.

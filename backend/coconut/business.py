@@ -63,6 +63,13 @@ def refusal(error):
 # the watch of the business (business_watch.py) can read every few seconds, and a read that finds nothing new is free.
 KEPT_READS = 400
 KEPT_BYTES = 24 * 1024 * 1024
+# The names of people on GitHub (GitHubBusiness.names): a name stays a day, a login without one an hour, and a profile
+# that GitHub did not give ten minutes.
+NAME_SECONDS = 24 * 3600
+NO_NAME_SECONDS = 3600
+FAILED_NAME_SECONDS = 600
+MAX_NAMES = 1000
+LOGIN = re.compile(r'[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})')
 # Nobody connects GitHub in Coconut, so these say what is missing and ask the person for nothing (github_access.py).
 NO_LOGIN = 'This Mac has no GitHub login, so Coconut cannot read GitHub here.'
 REFUSED_LOGIN = 'GitHub no longer accepts the GitHub login of this Mac.'
@@ -123,6 +130,9 @@ class GitHubBusiness:
         self.read_lock = threading.Lock()
         self.reads = OrderedDict()
         self.read_bytes = 0
+        # The name of each login that names() asked GitHub for, with the time it is asked again.
+        self.names_lock = threading.Lock()
+        self.people = {}
 
     def _token(self):
         self.connection.refresh()
@@ -179,6 +189,46 @@ class GitHubBusiness:
             if len(values) < size:
                 return
             page += 1
+
+    def names(self, logins):
+        """The names of GitHub accounts by their logins, for each profile that has one. A to-do names its people as a
+        tool for to-dos does, "Gianfranco Piana" and not the login "gianfrancopiana" (the person, 2026-12-02: "remove
+        all references to GitHub in the UI"). A name rarely changes, so each is kept a while (NAME_SECONDS). A profile
+        that GitHub does not give leaves its login out: the apps show the login then, and nothing fails."""
+        wanted = sorted({login for login in logins if isinstance(login, str) and LOGIN.fullmatch(login)})
+        found, missing = {}, []
+        with self.names_lock:
+            now = time.monotonic()
+            for login in wanted:
+                kept = self.people.get(login.lower())
+                if kept and kept[0] > now:
+                    if kept[1]:
+                        found[login] = kept[1]
+                else:
+                    missing.append(login)
+        for login in missing:
+            try:
+                profile = self._call('GET', 'users/' + quote(login, safe=''))
+            except ServiceError as error:
+                # Without a login every read fails alike, so nothing is kept and the next read asks again.
+                if error.status != 409:
+                    self._keep_name(login, None, FAILED_NAME_SECONDS)
+                continue
+            name = profile.get('name') if isinstance(profile, dict) else None
+            name = ' '.join(name.split())[:100] if isinstance(name, str) else ''
+            self._keep_name(login, name or None, NAME_SECONDS if name else NO_NAME_SECONDS)
+            if name:
+                found[login] = name
+        return found
+
+    def _keep_name(self, login, name, seconds):
+        with self.names_lock:
+            now = time.monotonic()
+            if len(self.people) >= MAX_NAMES:
+                self.people = {person: kept for person, kept in self.people.items() if kept[0] > now}
+            while len(self.people) >= MAX_NAMES:
+                del self.people[min(self.people, key=lambda person: self.people[person][0])]
+            self.people[login.lower()] = (now + seconds, name)
 
     def _repo_path(self, repository):
         return f'repos/{self.owner}/{key(repository)}'

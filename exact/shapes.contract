@@ -289,12 +289,13 @@ shape Inbox
   loaded: bool
 
 // A to-do of the Mac: an issue of the to-do repository (GET /v1/todos), in its list (`finance`, `support`, `product`).
-// `tags` is the line under its title (Urgent, Working, Awaiting x), and `mine` says it is the person's.
+// `detail` is the line under its title, who has it and the day it came ("Gianfranco Piana · Nov 21", TodoIssue.detail),
+// and `mine` says it is the person's.
 shape Todo
   number: number
   title: string
   list: string
-  tags: string
+  detail: string
   urgent: bool
   working: bool
   mine: bool
@@ -319,9 +320,9 @@ shape Bar
   share: number
   late: bool
 
-// A line of a page of the business: a conversation that waits (Support) or a pull request that is open (Ship). `at`
-// is the time that it waited from, in milliseconds, and `limited` says a limit of 8 hours counts for it (a conversation
-// of Support), so the row shows red once it waited longer.
+// A line of a page of the business: a conversation that waits (Support). `at` is the time that it waited from, in
+// milliseconds, and `limited` says a limit of 8 hours counts for it (a conversation of Support), so the row shows red
+// once it waited longer.
 shape Row
   id: string
   title: string
@@ -344,7 +345,6 @@ shape Business
   resolved: number
   median: string
   p90: string
-  prs: Row[]
   financeLate: number
   supportLate: number
   error: string

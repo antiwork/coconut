@@ -301,12 +301,14 @@ private struct GitHubFaces: View {
 /// The avatar of a GitHub account, in the size of the text. Before it loads, and for an account without one, the
 /// first letter of the login shows on a fill of Coconut.
 struct GitHubAvatar: View {
-    @ScaledMetric(relativeTo: .footnote) private var size = 16
+    @ScaledMetric(relativeTo: .footnote) private var size: CGFloat = 16
     let person: GitHubPerson
     @State private var image: PlatformImage?
 
-    init(person: GitHubPerson) {
+    /// `size` in points at the default text size, scaled with the footnote.
+    init(person: GitHubPerson, size: CGFloat = 16) {
         self.person = person
+        _size = ScaledMetric(wrappedValue: size, relativeTo: .footnote)
         _image = State(initialValue: person.avatar.flatMap { PhotoLoader.shared.cached($0, size: .tile) })
     }
 
