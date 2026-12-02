@@ -37,6 +37,7 @@ from pathlib import Path
 import re
 import shlex
 import signal
+import stat
 import subprocess
 import sys
 import tempfile
@@ -143,7 +144,12 @@ def answer_parts(service, chat: str, text: str, running) -> list[str]:
         photo = None
         if address and address.startswith('/') and os.path.isfile(address) and running():
             try:
-                with open(address, 'rb') as file:
+                # Opened without a wait and checked as opened: a path that turned into a pipe or a device after the
+                # check, or a file of more than 4 MB, is not read.
+                with open(os.open(address, os.O_RDONLY | os.O_NONBLOCK), 'rb') as file:
+                    info = os.fstat(file.fileno())
+                    if not stat.S_ISREG(info.st_mode) or info.st_size > 4 * 1024 * 1024:
+                        raise ValueError('No photo file.')
                     content = file.read(4 * 1024 * 1024 + 1)
                 kept = service.keep_bot_file(chat_bot(chat), os.path.basename(address), content)
                 photo = f'![{match[1]}](coconut-file://{kept["id"]})'
