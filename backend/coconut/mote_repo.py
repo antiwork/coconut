@@ -230,7 +230,7 @@ def _keep_soul(clone: Path, folder: str) -> None:
     SOUL.edited-2.md, ...), which stays out of git too, and the next turn says so. So is an edit of SOUL.md in the
     folder that is not committed."""
     from .mote_runtime import MARKER
-    path = f'{folder}/SOUL.md'
+    path = (_git(clone, 'ls-files', '--', _souls(clone, folder)[0]).stdout.splitlines() or [f'{folder}/SOUL.md'])[0]
     shown = _git(clone, 'show', f':{path}')
     if shown.returncode:
         return
@@ -255,9 +255,14 @@ def _held(clone: Path, folder: str, branch: str) -> list[str]:
     did when its push failed: they hold the private USER.md, so sync pushes nothing until a person removes them
     (notice). Coconut does not rewrite them, as a person's commits can wait among them. --full-history also finds
     them on a merged branch that deleted SOUL.md again."""
-    paths = [f'{folder}/{name}' for name in SOULS]
     return _git(clone, 'log', '--format=%h', '--full-history', '--diff-filter=ACMRT', f'origin/{branch}..HEAD', '--',
-                *paths).stdout.split()
+                *_souls(clone, folder)).stdout.split()
+
+
+def _souls(clone: Path, folder: str) -> list[str]:
+    """The paths of SOUL.md and its kept copies. On a Mac whose disk ignores case, soul.md is the same file."""
+    icase = _git(clone, 'config', '--bool', 'core.ignorecase').stdout.strip() == 'true'
+    return [f'{":(icase)" if icase else ""}{folder}/{name}' for name in SOULS]
 
 
 def notice(profile) -> str:
@@ -309,7 +314,7 @@ def _commit(clone: Path, folder: str) -> None:
     # A .gitignore of the repository can bring back what the exclude keeps out: SOUL.md and its kept copies are never
     # staged with a text.
     souls = _git(clone, 'diff', '--cached', '--name-only', '--diff-filter=ACMRT', '--',
-                 *(f'{folder}/{name}' for name in SOULS)).stdout.split()
+                 *_souls(clone, folder)).stdout.split()
     if souls:
         _git(clone, 'rm', '--cached', '--quiet', '--', *souls)
     outside = _git(clone, 'diff', '--cached', '--name-only', '--', '.', f':(exclude){folder}').stdout.split()
