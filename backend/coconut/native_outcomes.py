@@ -996,6 +996,10 @@ class NativeOutcomes:
                               and owner.get('_conversation_epoch') == source.get('_conversation_epoch')):
                 # Only a live turn of the current conversation continues a task with no card.
                 raise ServiceError(409, 'This task cannot continue work now.')
+            outside = ('_agent_mail', '_outside_origin')
+            if plain and any(map(source.get, outside)) and not any(map(owner.get, outside)):
+                # Mail of another Mac's agent keeps its trust limits: it continues only work that such mail started.
+                raise ServiceError(403, 'Mail from another Mac continues only work that such mail started.')
             if source['bot_id'] not in (owner['bot_id'], owner.get('source_bot_id')):
                 raise ServiceError(403, 'Only the owner or its requesting agent can continue this work.')
             # New input to another agent's work is work that one agent starts for another (AgentFuse). Its delivery row
