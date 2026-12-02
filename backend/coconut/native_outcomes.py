@@ -315,7 +315,7 @@ class NativeOutcomes:
         from .work_capacity import execution_key
         snapshots = self.kanban.tasks if snapshots is None else snapshots
         # A task with no card is its own outcome (_native_continuation_owner). Its Work item is tied to the task:
-        # it names no native outcome, as a tracked Work item, and an older build reads it as one.
+        # it names no native outcome, only _follows_task_id. An older build ignores that key and reads a tracked Work item.
         plain = native['id'] == owner['id']
         if owner.get('_work_context_id'):
             items = [self._get('artifacts', owner['_work_context_id'])]
@@ -735,15 +735,14 @@ class NativeOutcomes:
                                for c in self._all('contexts'))):
                     raise ServiceError(409, 'This Work item has another execution. Continue its current owner.')
             for member in items:
-                if not plain:
-                    member['_native_outcome_id'] = native['id']
+                member.update({'_follows_task_id': owner['id']} if plain else {'_native_outcome_id': native['id']})
         else:
             title = native.get('title') or owner['title']
             item = dict(id=str(uuid5(UUID(owner['id']), 'work')), bot_id=owner['bot_id'],
                 task_id=owner['id'], kind='work', title=title, status='queued', activity='Queued',
                 preview='', url=None, created_at=now(), observed_at=now(),
                 _work_key='native-' + native['id'], completion_condition=title,
-                **({} if plain else {'_native_outcome_id': native['id']}))
+                **({'_follows_task_id': owner['id']} if plain else {'_native_outcome_id': native['id']}))
         # Grouped PRs keep their own task links. Messages about them reach their Work, and a reply to the finished owner
         # finds no single item to move, so it refuses rather than splitting them (_native_continuation_item).
         if not grouped:
@@ -1169,8 +1168,9 @@ class NativeOutcomes:
 
     def _plain_work_state(self, item):
         """The Work item of a task with no card follows that task (_retain_native_work). None for any other item."""
-        row = self.db.execute('SELECT data FROM tasks WHERE id=?', (item.get('task_id'),)).fetchone()
-        if not row or item.get('_work_key') != 'native-' + item['task_id']:
+        row = item.get('_follows_task_id') and self.db.execute(
+            'SELECT data FROM tasks WHERE id=?', (item['_follows_task_id'],)).fetchone()
+        if not row:
             return None
         task = json.loads(row[0])
         state = {'queued': 'queued', 'working': 'working', 'completed': 'completed', 'cancelled': 'cancelled'}.get(
