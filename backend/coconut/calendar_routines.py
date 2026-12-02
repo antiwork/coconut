@@ -652,7 +652,8 @@ def _run(data_dir, action=None) -> str:
             detail = '; '.join([f'{key}: {keys[key]}' for key in ('skills', 'folder', 'context') if keys.get(key)]
                                + step['notes'])
             if not action and step['paused'] and files.get(job['id'], {}).get('keys', {}).get('moved'):
-                lines.append(f'  moved {step["name"]}: calendar/{"paused/" * files[job["id"]]["paused"]}{step["stem"]}.md')
+                folder = 'paused/' * files[job['id']]['paused']
+                lines.append(f'  moved {step["name"]}: calendar/{folder}{step["stem"]}.md')
                 continue
             if action == 'move' and step['paused'] and job['id'] in files:
                 lines.append(f'  skip  {step["name"]}: paused in Hermes, and its file exists')
