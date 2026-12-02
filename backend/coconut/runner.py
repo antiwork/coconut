@@ -120,16 +120,26 @@ IMAGE_LINE = re.compile(r' {0,3}!\[((?:\\.|[^\]\\])*)\]\((?:<([^<>]+)>|([^\s<>()
 FENCE = re.compile(r' {0,3}(`{3,}|~{3,})(.*)')
 
 
+def media_path(address: str) -> str | None:
+    """The real path of a file that Hermes delivers as media (gateway.platforms.base.validate_media_delivery_path), or
+    None. Without the Hermes modules, no file is delivered."""
+    try:
+        from gateway.platforms.base import validate_media_delivery_path
+    except ImportError:
+        return None
+    return validate_media_delivery_path(os.path.realpath(address))
+
+
 def answer_parts(service, chat: str, text: str, running) -> list[str]:
     """The messages of one answer of a harness. Each line that is one Markdown image of a photo file on the Mac becomes
     a message of its own, `![caption](coconut-file://<id>)`, with the bytes kept as an attachment of the agent
     (gateway_chat.keep_bot_file). The photos come first, in the order of the answer, and the rest of the text is the
     last message: the last message of a turn is its final reply, which the notification, the task result, the return
     to an assigning agent and a card follow-up read, so it keeps the whole text. A path that is no photo file of at
-    most 4 MB stays in the text as written, and so does each line once `running()` says that the turn stopped: the
-    bridge then takes no message of it, so no photo is kept. An answer keeps at most 10 photos, and a line of a path
-    that is already a photo of it is dropped. An answer without such a line, or that is silence by the rule of the
-    bridge (silent_responses.is_silence_reply), is one message, as written."""
+    most 4 MB, or that Hermes would not deliver (media_path), stays in the text as written, and so does each line once
+    `running()` says that the turn stopped: the bridge then takes no message of it, so no photo is kept. An answer keeps
+    at most 10 photos, and a line of a path that is already a photo of it is dropped. An answer without such a line,
+    or that is silence by the rule of the bridge (silent_responses.is_silence_reply), is one message, as written."""
     from .silent_responses import is_silence_reply
     if '![' not in text or is_silence_reply(text):
         return [text]
@@ -144,14 +154,16 @@ def answer_parts(service, chat: str, text: str, running) -> list[str]:
             fence = ''
         match = None if fence or marker else IMAGE_LINE.fullmatch(bare)
         address = match and (match[2] or match[3])
+        # A path that Hermes would deliver as media from its adapter (validate_media_delivery_path), resolved.
+        path = address and address.startswith('/') and media_path(address)
         photo = None
-        if address in seen:
+        if path in seen:
             continue
-        if address and address.startswith('/') and os.path.isfile(address) and len(photos) < 10 and running():
+        if path and len(photos) < 10 and running():
             try:
                 # Opened without a wait and checked as opened: a path that turned into a pipe or a device after the
-                # check, or a file of more than 4 MB, is not read.
-                with open(os.open(address, os.O_RDONLY | os.O_NONBLOCK), 'rb') as file:
+                # check, a link, or a file of more than 4 MB, is not read.
+                with open(os.open(path, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW), 'rb') as file:
                     info = os.fstat(file.fileno())
                     if not stat.S_ISREG(info.st_mode) or info.st_size > 4 * 1024 * 1024:
                         raise ValueError('No photo file.')
@@ -165,7 +177,7 @@ def answer_parts(service, chat: str, text: str, running) -> list[str]:
             words.append(line)
         else:
             photos.append(photo)
-            seen.add(address)
+            seen.add(path)
     if not photos:
         return [text]
     # Only blank lines go at the start and the end, so an indented first line keeps its spaces.
