@@ -69,7 +69,8 @@ let commands = [
                     changes nothing.
           usage record --agent <name or ID> --from-mote-session <session .jsonl> [--json]
                     Read the model, the tokens and the times from a mote session and its .usage file. The run is the
-                    name of the session file. An option given beside it replaces what the file says.
+                    name of the session file and its number of calls, so after a resume only the new calls count. An
+                    option given beside it replaces what the file says.
         """, example: "coconut usage record --agent Care --from-mote-session \"$MOTE_HOME/sessions/<session>.jsonl\"",
             flags: nil),
     Command(name: "team", text: """
@@ -196,9 +197,9 @@ func printJSON<Value: Encodable>(_ value: Value) {
     }
 }
 
-/// The folder of this executable: Contents/Helpers in the bundle.
-let helpers = URL(fileURLWithPath: Bundle.main.executablePath ?? CommandLine.arguments[0]).resolvingSymlinksInPath()
-    .deletingLastPathComponent()
+/// The full path of this tool, for a command that it prints, and its folder: Contents/Helpers in the bundle.
+let executable = URL(fileURLWithPath: Bundle.main.executablePath ?? CommandLine.arguments[0]).resolvingSymlinksInPath().path
+let helpers = URL(fileURLWithPath: executable).deletingLastPathComponent()
 let install = Install.standard()
 var mode = InstallMode.standard()
 
@@ -482,7 +483,7 @@ func agent(_ arguments: [String]) -> Never {
         fail(AgentCommand.usage, code: 64)
     }
     // A delete waits for the lock of the service, which a busy Mac holds for some seconds at a time.
-    let tool = AgentTool(transport: BridgeTransport(install: install, timeout: 60))
+    let tool = AgentTool(transport: BridgeTransport(install: install, timeout: 60), tool: executable)
     serve { await tool.run(command) }
 }
 
@@ -622,7 +623,7 @@ case "usage":
     } catch {
         fail(UsageRun.usage, code: 64)
     }
-    let tool = AgentTool(transport: BridgeTransport(install: install, timeout: 60))
+    let tool = AgentTool(transport: BridgeTransport(install: install, timeout: 60), tool: executable)
     serve { await tool.record(run) }
 case "settings":
     let preferences = UpdatePreferences()

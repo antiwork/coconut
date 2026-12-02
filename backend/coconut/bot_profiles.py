@@ -159,22 +159,37 @@ class BotProfiles:
         if self._is_project(bot_id) and (data is None or data.get('archived') is True):
             raise ServiceError(409, PROJECTS_STAY)
 
-    def agent_tool(self, method: str, path: str, data) -> dict:
+    def agent_tool(self, method: str, path: str, data, turn: str = '') -> dict:
         """`coconut agent` (mac/Sources/CoconutKit/AgentCommand.swift), on the main listener with the token of the bridge
         file. GET /v1/agents lists the agents of this Mac. PATCH /v1/agents/<id> with only `archived` is Delete and
         Restore of the Exact app (exact/app.ts, archiveChat): the same PATCH /v1/bots/<id>, with the same refusals. It
         archives: the folder, the chats and the pages stay, the routines stop and the work waits until a restore.
-        POST /v1/agents/<id>/usage records a run that Coconut did not start (usage.record_outside_run)."""
+        POST /v1/agents/<id>/usage records a run that Coconut did not start (usage.record_outside_run).
+
+        The token of the bridge file is the token of every process of this Mac's user, so it names no turn. The tool
+        sends the COCONUT_TURN of a runner turn (`turn`). A turn of mail from another Mac, or work that it started, is
+        refused, as for coconut_read_agents (gateway_chat._gateway_tool). A shell can drop the variable: this keeps a
+        model from acting on mail by mistake. It does not guard against this Mac's own user."""
         from uuid import uuid4
         from .service_base import ServiceError
+        task_id = self.gateway_bridge.task_of(turn) if turn else None
+        if task_id is not None:
+            with self.lock:
+                task = self._get('tasks', task_id)
+            if task.get('_agent_mail') or task.get('_outside_origin'):
+                raise ServiceError(403, "Only the person or this Mac's own agents do this. Ask the person.")
         parts = path.strip('/').split('/')
         if method == 'GET' and parts == ['v1', 'agents']:
             return {'agents': self._tool_agents()}
-        if method == 'PATCH' and len(parts) == 3 and isinstance(data, dict) and set(data) == {'archived'} \
-                and isinstance(data['archived'], bool):
-            if not any(agent['id'] == parts[2] for agent in self._tool_agents()):
+        if method == 'PATCH' and len(parts) == 3 and isinstance(data, dict) \
+                and set(data) in ({'archived'}, {'archived', 'name'}) and isinstance(data['archived'], bool):
+            agent = next((agent for agent in self._tool_agents() if agent['id'] == parts[2]), None)
+            if agent is None:
                 raise ServiceError(404, 'No agent of this Mac has this ID. Run coconut agent to see them.')
-            self.mutate('PATCH', '/v1/bots/' + parts[2], data, str(uuid4()), 'coconut-tool')
+            # The name that the person confirmed: an agent renamed since then changes nothing.
+            if 'name' in data and data['name'] != agent['name']:
+                raise ServiceError(409, f'The agent with this ID is called {agent["name"]} now. Nothing changed.')
+            self.mutate('PATCH', '/v1/bots/' + parts[2], {'archived': data['archived']}, str(uuid4()), 'coconut-tool')
             return {'agent': next(agent for agent in self._tool_agents() if agent['id'] == parts[2])}
         if method == 'POST' and len(parts) == 4 and parts[3] == 'usage':
             return self.record_outside_run(parts[2], data)
@@ -184,9 +199,12 @@ class BotProfiles:
         """Each agent of this Mac (a bot without `chat_of`): what a delete archives, stops and holds."""
         from .coconut_chat import view as named
         from .profiles import ProfileError
+        hermes_job = lambda routine: not str(routine.get('_native_id') or 'calendar:').startswith('calendar:')
         with self._read_view() as view, view._read_transaction():
             projects = view._project_ids()
             routines, tasks = view._all('routines'), view._all('tasks')
+            own = lambda bot: [routine for routine in routines if routine['bot_id'] == bot['id']
+                               and routine.get('enabled') and not routine.get('_deleted')]
             agents = []
             for bot in view._all('bots'):
                 if bot.get('_deleted') or bot.get('chat_of'):
@@ -201,10 +219,16 @@ class BotProfiles:
                     state='deleted' if bot.get('archived') else 'active',
                     stays=None if stays is None else ('The Coconut agent stays: it is where you change Coconut.'
                                                       if stays == 'coconut' else PROJECTS_STAY),
-                    routines=[routine['name'] for routine in routines if routine['bot_id'] == bot['id']
-                              and routine.get('enabled') and not routine.get('_deleted')],
+                    # Coconut's clock skips the routines of an archived agent. Hermes runs its own jobs all the same.
+                    routines=[routine['name'] for routine in own(bot) if not hermes_job(routine)],
+                    hermes_jobs=[routine['name'] for routine in own(bot) if hermes_job(routine)],
                     waiting=[task.get('title') or task['id'] for task in tasks if task['status'] in self.ACTIVE
                              and bot['id'] in (task['bot_id'], task['conversation_bot_id'])]))
+        # A team gets no archived agent: the team sync takes its shared pages away from the other members.
+        store = getattr(self, 'team_store', None)
+        with self.lock:
+            for agent in agents:
+                agent['shared'] = bool(store and store.shared(agent['id']))
         return agents
 
     def agents_summary(self) -> dict:

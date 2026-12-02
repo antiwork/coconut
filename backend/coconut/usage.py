@@ -434,7 +434,7 @@ class Usage:
     """`GET /v1/usage`: the usage of each agent of this Mac, and of each person of its teams."""
 
     def record_turn_usage(self, turn_id: str, chat_id: str, harness: str, spent: dict, started_at: float,
-                          ended_at: float | None = None) -> None:
+                          ended_at: float | None = None) -> bool:
         """Keep the usage of one turn that a runner ran (runner.py), once for each turn of the bridge. A turn without
         tokens and without a cost writes nothing. A fault here never stops a turn.
 
@@ -443,10 +443,10 @@ class Usage:
         has no earlier usage. A resumed session without such a row began before Coconut kept its usage, so what its turn
         added is unknown: the row keeps the totals as the base of the next turn and counts no tokens and no cost. A
         total below the last one (a session that lost its totals) counts zero and becomes the new base. The model of the
-        turn is the model that added the most cost, then the most tokens, in the turn."""
+        turn is the model that added the most cost, then the most tokens, in the turn. True when this call wrote the row."""
         now = _numbers(spent)
         if not any(now[field] for field in TOKEN_FIELDS) and now['cost_usd'] is None:
-            return
+            return False
         from .gateway_chat import WORK_CHAT
         try:
             with self.transaction():
@@ -467,7 +467,7 @@ class Usage:
                          if model['cost_usd'] or any(model[field] for field in TOKEN_FIELDS)}
                 model = max(added, default=spent.get('model') or '', key=lambda name: (
                     added[name]['cost_usd'] or 0, sum(added[name][field] for field in TOKEN_FIELDS)))
-                self.db.execute(
+                return self.db.execute(
                     'INSERT OR IGNORE INTO turn_usage (turn_id, bot_id, chat_id, harness, model, provider, '
                     + ', '.join(TOKEN_FIELDS) + ', cost_usd, started_at, ended_at, session, totals) VALUES ('
                     + ','.join('?' * 16) + ')',
@@ -475,9 +475,10 @@ class Usage:
                      str(spent.get('provider') or ''), *[part[field] for field in TOKEN_FIELDS],
                      None if part['cost_usd'] is None else float(part['cost_usd']), started_at,
                      time.time() if ended_at is None else ended_at,
-                     spent.get('session'), totals))
+                     spent.get('session'), totals)).rowcount == 1
         except Exception:
             LOG.exception('The usage of a %s turn was not kept.', harness)
+            return False
 
     def record_outside_run(self, bot_id: str, data) -> dict:
         """`POST /v1/agents/<id>/usage` (`coconut usage record`): the usage of one run that Coconut did not start, for
@@ -486,10 +487,14 @@ class Usage:
 
         The row goes through record_turn_usage, so the prices, the report and coconut_read_usage count it as any turn.
         Its chat is `<agent>:work:helper-<run>`: it counts under the agent, and in no chat of the app. Its numbers are
-        those of the run alone, so it keeps no `totals`. `run` is the key: the same run a second time changes nothing."""
+        those of the run alone, so it keeps no `totals`, unless `total` is true: then they are the counters of the whole
+        session `session`, as mote keeps them, and the row counts what they added since the last row of that session (a
+        session that a script resumed). `run` is the key: the same run a second time changes nothing, and the same run
+        with other numbers or another agent is a conflict."""
         from .gateway_chat import WORK_CHAT
         from .service_base import ServiceError
-        known = {'harness', 'model', 'provider', 'run', 'session', 'started_at', 'ended_at', *TOKEN_FIELDS}
+        import math
+        known = {'harness', 'model', 'provider', 'run', 'session', 'total', 'started_at', 'ended_at', *TOKEN_FIELDS}
         if not isinstance(data, dict) or set(data) - known:
             raise ServiceError(400, 'Send only ' + ', '.join(sorted(known)) + '.')
         run, harness, model = (data.get(name) for name in ('run', 'harness', 'model'))
@@ -499,27 +504,36 @@ class Usage:
         times = [data.get('started_at'), data.get('ended_at')]
         if any(isinstance(value, bool) or not isinstance(value, int) or value < 0 for value in tokens.values()):
             raise ServiceError(400, 'Each token count must be a whole number, 0 or more.')
-        if any(isinstance(value, bool) or not isinstance(value, (int, float)) or value <= 0 for value in times) \
-                or times[1] < times[0]:
-            raise ServiceError(400, 'started_at and ended_at must be Unix seconds, and the end not before the start.')
+        # From 2001 to a day from now: a time in milliseconds, or far ahead, would break the days of the report.
+        if any(isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value)
+               or not 1e9 <= value <= time.time() + 86400 for value in times) or times[1] < times[0]:
+            raise ServiceError(400, 'started_at and ended_at must be Unix seconds (not milliseconds), not in the '
+                               'future, and the end not before the start.')
+        if not isinstance(data.get('total', False), bool) or (data.get('total') and not data.get('session')):
+            raise ServiceError(400, 'total must be true or false, and true needs a session.')
         if not any(tokens.values()):
             raise ServiceError(400, 'This run has no tokens, so there is nothing to record.')
         bot = self._get('bots', bot_id)
         if bot.get('_deleted') or bot.get('chat_of'):
             raise ServiceError(404, 'No agent of this Mac has this ID. Run coconut agent to see them.')
         turn_id = 'outside:' + run
-        kept = lambda: self._read_one('SELECT 1 FROM turn_usage WHERE turn_id=?', (turn_id,)) is not None
+        if self.record_turn_usage(turn_id, f'{bot_id}{WORK_CHAT}helper-{run}', harness,
+                                  dict(tokens, model=model, provider=data.get('provider') or '',
+                                       session=data.get('session'), total=data.get('total', False)),
+                                  float(times[0]), float(times[1])):
+            with self.lock:
+                self.__dict__.pop('_usage_cache', None)
+            return dict(recorded=True, run=run, agent=bot_id)
         with self.lock:
-            if kept():
-                return dict(recorded=False, run=run, agent=bot_id)
-        self.record_turn_usage(turn_id, f'{bot_id}{WORK_CHAT}helper-{run}', harness,
-                               dict(tokens, model=model, provider=data.get('provider') or '', session=data.get('session')),
-                               float(times[0]), float(times[1]))
-        with self.lock:
-            if not kept():
-                raise ServiceError(503, 'Coconut could not keep the usage of this run. Try again with the same run.')
-            self.__dict__.pop('_usage_cache', None)
-        return dict(recorded=True, run=run, agent=bot_id)
+            row = self._read_one('SELECT bot_id, totals, ' + ', '.join(TOKEN_FIELDS) + ' FROM turn_usage WHERE turn_id=?',
+                                 (turn_id,))
+        if row is None:
+            raise ServiceError(503, 'Coconut could not keep the usage of this run. Try again with the same run.')
+        stored = json.loads(row[1]) if row[1] else dict(zip(TOKEN_FIELDS, row[2:]))
+        if row[0] != bot_id or any(int(stored.get(field) or 0) != tokens[field] for field in TOKEN_FIELDS):
+            raise ServiceError(409, f'The run {run} is recorded already, with other numbers or for another agent. '
+                               'Give each run its own --run.')
+        return dict(recorded=False, run=run, agent=bot_id)
 
     def usage(self, days=DEFAULT_DAYS, now=None) -> dict:
         """The report of the agents (usage_report), and `teams`: the people of each team of this Mac with their days,

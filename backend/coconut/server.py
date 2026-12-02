@@ -319,7 +319,8 @@ class Handler(BaseHTTPRequestHandler):
                     and service.gateway_bridge.authorized(self.headers.get('Authorization', ''))):
                 if getattr(service, 'setup_only', False):
                     service.refuse()
-                self._json(200, service.agent_tool(method, url.path, {} if method == 'GET' else self._body()))
+                self._json(200, service.agent_tool(method, url.path, {} if method == 'GET' else self._body(),
+                                                  self.headers.get('X-Coconut-Turn', '')))
                 return
             peer = None
             if self.server.tunnel:

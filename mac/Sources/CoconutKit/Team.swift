@@ -221,6 +221,11 @@ public struct BridgeTransport: TeamTransport {
         var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: timeout)
         request.httpMethod = method
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        // The turn of a runner that runs this tool, so the service can refuse a turn of mail from another Mac
+        // (bot_profiles.agent_tool). The team routes do not read it.
+        if let turn = ProcessInfo.processInfo.environment["COCONUT_TURN"], !turn.isEmpty {
+            request.setValue(turn, forHTTPHeaderField: "X-Coconut-Turn")
+        }
         if let body {
             request.httpBody = body
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")

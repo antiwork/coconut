@@ -56,6 +56,15 @@ public struct AgentRecord: Codable, Equatable, Sendable {
     public var routines: [String]
     /// The work that waits until a restore.
     public var waiting: [String]
+    /// The Hermes jobs of the agent: Hermes runs them also while the agent is deleted. Nil from an older service.
+    public var hermesJobs: [String]?
+    /// True when a team has the agent: a delete takes its shared pages away from the other members.
+    public var shared: Bool?
+
+    enum CodingKeys: String, CodingKey {
+        case id, name, folder, state, stays, routines, waiting, shared
+        case hermesJobs = "hermes_jobs"
+    }
 
     /// Each key always, also `stays` as null, so a reader of --json finds the same keys each time.
     public func encode(to encoder: Encoder) throws {
@@ -67,14 +76,20 @@ public struct AgentRecord: Codable, Equatable, Sendable {
         try container.encode(stays, forKey: .stays)
         try container.encode(routines, forKey: .routines)
         try container.encode(waiting, forKey: .waiting)
+        try container.encode(hermesJobs ?? [], forKey: .hermesJobs)
+        try container.encode(shared ?? false, forKey: .shared)
     }
 }
 
 public struct AgentTool: Sendable {
     let transport: TeamTransport
+    /// The command of this tool in a printed command: its full path, because in a turn of mote, Claude Code or Codex a
+    /// bare `coconut` is the command of the agent tool (backend/coconut/mote_tool.py).
+    let tool: String
 
-    public init(transport: TeamTransport) {
+    public init(transport: TeamTransport, tool: String = "coconut") {
         self.transport = transport
+        self.tool = TeamTool.shellWord(tool)
     }
 
     public func run(_ command: AgentCommand) async -> TeamOutput {
@@ -105,8 +120,8 @@ public struct AgentTool: Sendable {
         let agents = try await list()
         let agent = try find(argument, in: agents, verb: "coconut agent delete")
         if let stays = agent.stays { throw TeamFailure("\(stays) Nothing changed.") }
-        let word = target(agent, in: agents)
-        let command = "coconut agent delete \(word) --confirm \(TeamTool.shellWord(agent.name))"
+        // The command names the ID that this plan shows, so another agent that takes the name later is not the target.
+        let command = "\(tool) agent delete \(agent.id) --confirm \(TeamTool.shellWord(agent.name))"
         if agent.state == "deleted" {
             return json ? TeamOutput(lines: [try Self.json(Result(agent: agent, changed: false))])
                 : TeamOutput(lines: ["The agent \(agent.name) is deleted already. Nothing changed."])
@@ -118,7 +133,10 @@ public struct AgentTool: Sendable {
                 "Folder: \(agent.folder ?? "none"). The folder, the chats and the pages stay.",
                 "Routines that stop: " + (agent.routines.isEmpty ? "none" : agent.routines.joined(separator: "; ")),
                 "Work that waits until a restore: " + (agent.waiting.isEmpty ? "none" : agent.waiting.joined(separator: "; ")),
-                "Restore in the app, or with coconut agent restore \(word).",
+            ] + (agent.hermesJobs ?? []).map { "Hermes job that still runs: \($0). Pause it in Hermes." } + (
+                agent.shared == true ? ["A team has this agent. Its members lose its shared pages until a restore."] : []
+            ) + [
+                "Restore in the app, or with \(tool) agent restore \(agent.id).",
                 "No person can confirm here, so the command needs the name of the agent. To delete it, run:",
                 command,
             ])
@@ -127,10 +145,10 @@ public struct AgentTool: Sendable {
             throw TeamFailure(lines: ["The name after --confirm is not the name of the agent \(agent.name). Nothing changed.",
                                       "To delete it, run:", command])
         }
-        let after = try await change(agent, archived: true)
+        let after = try await change(agent, archived: true, name: confirm)
         if json { return TeamOutput(lines: [try Self.json(Result(agent: after, changed: true))]) }
         return TeamOutput(lines: ["The agent \(agent.name) is deleted.",
-                                  "Restore it in the app, or with coconut agent restore \(word)."])
+                                  "Restore it in the app, or with \(tool) agent restore \(agent.id)."])
     }
 
     func restore(_ argument: String, json: Bool) async throws -> TeamOutput {
@@ -166,9 +184,11 @@ public struct AgentTool: Sendable {
     }
 
     /// Archive the agent, or bring it back, then check the state that the service gives back.
-    func change(_ agent: AgentRecord, archived: Bool) async throws -> AgentRecord {
+    func change(_ agent: AgentRecord, archived: Bool, name: String? = nil) async throws -> AgentRecord {
+        var body: [String: Any] = ["archived": archived]
+        body["name"] = name
         let after = try JSONDecoder().decode(Changed.self, from: try await call(
-            "PATCH", "/v1/agents/\(TeamTool(transport: transport).path(agent.id))", ["archived": archived])).agent
+            "PATCH", "/v1/agents/\(TeamTool(transport: transport).path(agent.id))", body)).agent
         guard after.state == (archived ? "deleted" : "active") else {
             throw TeamFailure("The service answered, but the agent \(agent.name) is still \(after.state). Run coconut "
                               + "agent, then try again.")
@@ -189,12 +209,6 @@ public struct AgentTool: Sendable {
         }
         throw TeamFailure("No agent of this Mac has the name or ID \(TeamTool.shellWord(argument)). Run coconut agent to "
                           + "see them.")
-    }
-
-    /// The word that names the agent in a command: its name, or its ID when another agent has the same name.
-    func target(_ agent: AgentRecord, in agents: [AgentRecord]) -> String {
-        agents.filter { $0.name.caseInsensitiveCompare(agent.name) == .orderedSame }.count > 1 ? agent.id
-            : TeamTool.shellWord(agent.name)
     }
 
     func call(_ method: String, _ path: String, _ body: [String: Any]? = nil) async throws -> Data {

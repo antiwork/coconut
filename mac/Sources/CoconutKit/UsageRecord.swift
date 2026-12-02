@@ -44,6 +44,10 @@ public struct UsageRun: Equatable, Sendable {
     /// The model, the tokens and the times of a mote session: its first line names the model, and each line of the
     /// `.usage` file beside it is one model call ({in, out, read, write}), as `mote usage` counts them. The run starts
     /// when the session file was made and ends at the last call. An option given on the command line stays.
+    ///
+    /// A script can resume a session, and mote then adds calls to the same files. So the numbers are the counters of
+    /// the whole session (`total`): the service counts what they added since the last row of the session. The run is
+    /// the session and its number of calls, so the same import twice changes nothing and a resume is a new run.
     mutating func read(moteSession path: String) throws {
         let file = URL(fileURLWithPath: path)
         let calls = file.deletingPathExtension().appendingPathExtension("usage")
@@ -57,7 +61,8 @@ public struct UsageRun: Equatable, Sendable {
             throw TeamFailure("This is not a mote session with a .usage file beside it: \(path)")
         }
         var sums: [String: Int] = [:]
-        for line in lines.split(separator: "\n") {
+        let entries = lines.split(separator: "\n")
+        for line in entries {
             let call = (try? JSONSerialization.jsonObject(with: Data(line.utf8))) as? [String: Any] ?? [:]
             for (key, field) in ["in": "input_tokens", "out": "output_tokens", "read": "cache_read_tokens",
                                  "write": "cache_write_tokens"] {
@@ -66,7 +71,8 @@ public struct UsageRun: Equatable, Sendable {
         }
         let found = sums.mapValues(String.init).merging([
             "harness": "mote", "model": head["model"] as? String ?? "", "provider": head["provider"] as? String ?? "",
-            "run": file.deletingPathExtension().lastPathComponent, "session": file.deletingPathExtension().lastPathComponent,
+            "run": "\(file.deletingPathExtension().lastPathComponent):\(entries.count)", "total": "true",
+            "session": file.deletingPathExtension().lastPathComponent,
             "started_at": String(Int(made.timeIntervalSince1970)), "ended_at": String(Int(last.timeIntervalSince1970)),
         ]) { first, _ in first }
         fields.merge(found) { given, _ in given }
@@ -74,9 +80,17 @@ public struct UsageRun: Equatable, Sendable {
 
     /// The body of the request: each number as a number. A value that is not one prints one line.
     func body() throws -> [String: Any] {
+        let missing = [("--run", "run"), ("--harness", "harness"), ("--model", "model"), ("--started", "started_at"),
+                       ("--ended", "ended_at")].filter { (fields[$0.1] ?? "").isEmpty }.map(\.0)
+        guard missing.isEmpty else {
+            throw TeamFailure(lines: ["coconut usage record needs " + missing.joined(separator: ", ")
+                                      + ", or --from-mote-session. Run coconut help usage."], status: 64)
+        }
         var body: [String: Any] = [:]
         for (field, value) in fields {
-            if field.hasSuffix("_tokens") {
+            if field == "total" {
+                body[field] = value == "true"
+            } else if field.hasSuffix("_tokens") {
                 guard let number = Int(value), number >= 0 else {
                     throw TeamFailure(lines: ["coconut usage: \(TeamTool.shellWord(value)) is not a token count. Give a "
                                               + "whole number, 0 or more."], status: 64)
