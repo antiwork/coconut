@@ -68,7 +68,7 @@ The owner's publisher replaces the one commit of the branch `dashboards-data` of
 (`business_reports.py`). The repository is the setting `business_reports` of the owner (`coconut_settings`,
 `{"repository": <name>, "earlier": <name or null>}`); no repository is named in the code. `earlier` is where the
 publisher wrote before (`docs/0825` on its default branch), read only while the branch is absent. Without the setting,
-the reports are on that branch of the repository of the to-dos, where every Mac that had them found them when the
+the reports are on that branch of the default repository of the to-dos (`COCONUT_TODO_REPOSITORY` aside), where every Mac that had them found them when the
 setting came; a Mac whose repository lacks the branch answers 404 with one line that names the setting. An absent
 branch is asked again after 5 minutes. `COCONUT_BUSINESS_REPORTS_REPO` still selects another repository with the
 same branch, and until it has that branch, its own `docs/0825`. The data holds customer emails and the risk notes of

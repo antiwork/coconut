@@ -42,9 +42,9 @@ def sources(business):
     """Where the reports are, as (repository, branch, folder): their data branch, then the earlier place or None.
 
     COCONUT_BUSINESS_REPORTS_REPO, as before #647, names the repository, which keeps its own earlier place. Else the
-    setting of the owner (SETTING). A Mac with neither reads the branch in the repository of the to-dos
-    (business.work_repository): where the reports were on every Mac that had them when the setting came, so such a Mac
-    keeps them without a setting. A Mac whose repository of the to-dos lacks the branch has no reports (UNSET)."""
+    setting of the owner (SETTING). A Mac with neither reads the branch in the default repository of the to-dos
+    (business.work_repository, without COCONUT_TODO_REPOSITORY): where the reports were on every Mac that had them when
+    the setting came, so such a Mac keeps them without a setting. Else it has no reports (UNSET)."""
     chosen = os.environ.get('COCONUT_BUSINESS_REPORTS_REPO')
     if chosen:
         return (key(chosen), DATA_BRANCH, ''), (key(chosen), None, FOLDER)
@@ -53,7 +53,7 @@ def sources(business):
     if setting.get('repository'):
         earlier = setting.get('earlier')
         return (key(setting['repository']), DATA_BRANCH, ''), (key(earlier), None, FOLDER) if earlier else None
-    return (work_repository(), DATA_BRANCH, ''), None
+    return (work_repository({}), DATA_BRANCH, ''), None
 
 
 def choose(service, value):

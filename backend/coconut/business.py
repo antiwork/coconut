@@ -38,9 +38,9 @@ def project_label(project_key):
     return PROJECT_LABEL + suffix
 
 
-def work_repository():
+def work_repository(env=os.environ):
     """The repository of every to-do and every piece of work of the business. COCONUT_TODO_REPOSITORY names another."""
-    return key(os.environ.get('COCONUT_TODO_REPOSITORY', 'gumroad-private'))
+    return key(env.get('COCONUT_TODO_REPOSITORY', 'gumroad-private'))
 
 
 def key(value):

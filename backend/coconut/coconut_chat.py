@@ -161,7 +161,7 @@ def read(service) -> dict:
             'business_reports': service._setting(business_reports.SETTING),
             'business_reports_about': ('The repository of the business owner whose branch dashboards-data holds the '
                                        'reports, and the repository of their earlier place (its docs/0825), or null. '
-                                       'Null for both: the repository of the to-dos.'),
+                                       'Null for both: the default repository of the to-dos.'),
             'parallel_work': {**_limits(service), 'total': 'No limit: every agent works at once.'},
             'auto_archive_hours': service.auto_archive_hours(),
             'auto_archive': 'A chat without activity for this many hours archives itself. 0 means never.',
