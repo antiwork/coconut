@@ -227,7 +227,8 @@ class TeamDirects:
         sent = self.team_direct_send(room['room'], chat, {'text': text, 'thread': thread or 'new'}, repeat, by='coconut')
         return {'status': 'sent', 'team': room['name'], 'agent': bot['name'], 'thread': sent['thread'],
                 'message_id': sent['message']['id'],
-                'note': 'Read the answer later with the same agent and this thread, and no text.'}
+                'note': ('Read the answer later with the same agent and this thread, and no text. An agent on an older '
+                         'Mac answers in thread main.')}
 
     def team_direct_edit(self, room_id: str, chat: str, entry: str, data: dict) -> dict:
         """Change the text of a direct message of this Mac's person. The reply, the bot and the page stay. The link
