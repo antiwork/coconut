@@ -1484,10 +1484,10 @@ component Coconut
               HoldAction(label="Edit", symbol="symbol:pencil", red=false, act=holdEdit)
               HoldAction(label="Delete", symbol="symbol:delete", red=true, act=holdDelete)
       // The full card of the top card of Inbox: the system sheet at its large height. The agent, the card as the chat
-      // shows it (the title, its sources, all the context, the risk and the pictures large), then every option with
-      // its whole text and Reply in chat. With three options or fewer they stay at the bottom of the sheet; with more
-      // they follow the content, Reply in chat last. A choice closes the sheet and leaves the stack as a choice on the
-      // summary does, with the same Undo.
+      // shows it (the title, its sources, all the context, each task for the person's agent, the risk and the pictures
+      // large), then every option with its whole text and Reply in chat. With three options or fewer they stay at the
+      // bottom of the sheet; with more they follow the content, Reply in chat last. A choice closes the sheet and
+      // leaves the stack as a choice on the summary does, with the same Undo.
       dialog id="card-sheet" navigationDetent="large" height="100%" display="flex" flex-direction="column" width="100%" box-sizing="border-box" testId="card-sheet"
         header
           text topAgent role="heading" aria-level=2
