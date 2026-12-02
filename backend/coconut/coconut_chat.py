@@ -294,6 +294,8 @@ def change(service, arguments: dict) -> dict:
                 'note': runtimes.SPLIT_TEXT}
     if setting == 'business_reports':
         from . import business_reports
+        if 'value' not in arguments:
+            raise ServiceError(400, 'Give the value of business_reports, or null to remove it.')
         before = service._setting(business_reports.SETTING)
         after = business_reports.choose(service, arguments.get('value'))
         return {'setting': setting, 'before': before, 'after': after, 'changed': after != before}
