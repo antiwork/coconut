@@ -73,6 +73,11 @@ type PageFile = Result<'openPage'>;
 type PageAsk = Result<'readPageAsk'>;
 type Inbox = Result<'loadInbox'>;
 type Layout = Result<'loadArrangement'>;
+type Business = Result<'loadBusiness'>;
+type Todo = Business['todos'][number];
+type Tile = Business['finance'][number];
+type Bar = Business['volume'][number];
+type BizRow = Business['waiting'][number];
 type Told = Result<'tellAnswer'>;
 type InboxItem = Inbox['items'][number];
 
@@ -212,6 +217,8 @@ interface ChatState {
   // "Conversations with an agent"): `main`, the ID of one that the person started, or '' on a Mac without them.
   bot?: string;
   thread?: string;
+  // The person pinned the chat (Bot.pinned): the Pinned section of the chats tab with sections.
+  pinned?: boolean;
 }
 interface Notice { id: string; type: string; text: string; at: number; author: string; seen: boolean; active: boolean }
 // A card that waits for the person, with the chat that holds it, the time it was made, and when the person kept it for
@@ -745,6 +752,9 @@ const rowOf = (s: State, chat: ChatState, zero: number): Row => {
     // A muted chat counts no unread, as in the Swift app (BotChatMute.unread): no badge, and it does not move up.
     active: chat.run !== null, unread: chat.muted === true ? 0 : chat.unread, at: Number.isFinite(at) ? zero + at : zero,
     step: status === 'working' && chat.run ? zero + (chat.run.turnAt ?? chat.run.startedAt) : 0,
+    // The section of the chats tab with sections (ChatList.sections): Working, Pinned, Unread, else Chats.
+    section: chat.run !== null ? 'Working' : chat.pinned === true ? 'Pinned' : (chat.muted === true ? 0 : chat.unread) > 0 ? 'Unread' : 'Chats',
+    pinned: chat.pinned === true,
     canDelete: (chat.kind === 'agent' && !chat.coconut) || hasThreads(chat),
   };
 };
@@ -811,6 +821,7 @@ interface Page {
   removed_artifacts?: string[];
   settings_changed?: boolean;
   documents_changed?: boolean;
+  business_changed?: string[];
   team_changed?: boolean;
   team_messages_changed?: string[];
   team_directs_changed?: unknown[];
@@ -1371,7 +1382,7 @@ const fromSnapshot = (snap: Snapshot): State => {
     chats.set(bot.id, {
       id: bot.id, kind: 'agent', project: project.id, projectName: agent, title: bot.chat_of ? `${agent} · ${label}` : label, label,
       letter, face: toneOf(project.id, mainId), circle: false, messages, run: null, unread, readMark: bot.last_read_message_id ?? '',
-      archived: bot.archived, muted: bot.notifications === false, queue, coconut: bot.coconut === true,
+      archived: bot.archived, muted: bot.notifications === false, queue, coconut: bot.coconut === true, pinned: bot.pinned === true,
       renamable: bot.coconut !== true && (!!bot.chat_of || bot.project_key !== 'personal'),
     });
   }
@@ -1516,6 +1527,8 @@ let tunnelKey = '';
 let version = 0;
 // Each update of the Mac that says a page of the Library changed: the open page and a page tab read it again.
 let pagesChanged = 0;
+// Each update of the Mac that says the business changed (GitHub or the support mail): Grow, Support and Ship read again.
+let businessChanged = 0;
 let lastError = '';
 // Whether the last error only says that a socket ended after its round read the Mac: no fault that the screens show.
 let quiet = false;
@@ -1932,7 +1945,7 @@ const saveCache = async (storage: Storage, route: string, snap: Snapshot): Promi
 // The answer of `sync` for the round of `key`. A round whose session read the Mac and then ended gives way to the next
 // one soon (`quick`), so a connection that drops comes back within seconds; a round that never reached the Mac waits
 // the longer time of `retrying`.
-const status = (key = ''): Live => ({ version, pairs, error: lastError, quick: key !== '' && polled === key, pages: pagesChanged });
+const status = (key = ''): Live => ({ version, pairs, error: lastError, quick: key !== '' && polled === key, pages: pagesChanged, business: businessChanged });
 
 const none: Project = { id: '', name: '', letter: '', face: 0 };
 const idle: Turn = { running: false, startedAt: 0, stepAt: 0, phase: '', writing: false, detail: '', model: '' };
@@ -2592,16 +2605,217 @@ const sharesOf = (d: LvDocument): FoundPage['shares'] => {
   return items.sort((a, b) => a.name.localeCompare(b.name) || a.room.localeCompare(b.room));
 };
 
+// MARK: Grow, Support and Ship
+
+// The three pages of the business read the Mac's routes that the Swift app reads (BusinessHome, TodoLists): the to-dos
+// (`/v1/todos`), the overview, support and engineering reports (`/v1/business/reports/<key>`) and the CSAT. A snapshot
+// older than an hour is stale, and a figure that the Mac does not have shows a dash.
+const money = (n: unknown): string => {
+  if (typeof n !== 'number' || !Number.isFinite(n)) return '–';
+  const a = Math.abs(n);
+  const sign = n < 0 ? '-' : '';
+  return a >= 1e9 ? `${sign}$${(a / 1e9).toFixed(1)}B` : a >= 1e6 ? `${sign}$${(a / 1e6).toFixed(1)}M` : a >= 1e3 ? `${sign}$${Math.round(a / 1e3)}K` : `${sign}$${Math.round(a)}`;
+};
+const count = (n: unknown): string => (typeof n === 'number' && Number.isFinite(n) ? String(Math.round(n)) : '–');
+const num = (n: unknown): number => (typeof n === 'number' && Number.isFinite(n) ? n : 0);
+const rec = (v: unknown): Record<string, unknown> => (typeof v === 'object' && v !== null ? (v as Record<string, unknown>) : {});
+const list = (v: unknown): Record<string, unknown>[] => (Array.isArray(v) ? v.map(rec) : []);
+
+// The line under a to-do: Urgent (priority/high), Working, and Awaiting <who> for each awaiting-* label.
+const todoOf = (raw: Record<string, unknown>): Todo => {
+  const names = list(raw.labels).map((l) => String(l.name ?? ''));
+  const areas = Array.isArray(raw.areas) ? (raw.areas as unknown[]).map(String) : [];
+  const urgent = names.includes('priority/high') || names.includes('priority');
+  const working = names.includes('working');
+  const awaiting = names.filter((n) => n.startsWith('awaiting-')).map((n) => `Awaiting ${n.slice(9)}`);
+  const area = ['finance', 'support', 'product'].find((a) => areas.includes(a)) ?? 'product';
+  return {
+    number: num(raw.number), title: String(raw.title ?? ''), list: area, urgent, working, mine: raw.mine === true, url: String(raw.url ?? ''),
+    tags: [urgent ? 'Urgent' : '', working ? 'Working' : '', ...awaiting].filter((t) => t !== '').join(' · '),
+  };
+};
+
+// The tiles of Grow: GMV of 30 days with its change, and the last twelve months' revenue, EBITDA and net income.
+type TileIn = Omit<Tile, 'to'>;
+// A tile opens the detail that `to` names (Support: conversations, resolution), or none.
+const withTo = (tiles: TileIn[], to: Record<string, string> = {}): Tile[] => tiles.map((t) => ({ ...t, to: to[t.id] ?? '' }));
+const SUPPORT_TO = { volume: 'conversations', open: 'conversations', unassigned: 'conversations', closed: 'resolution', resolution: 'resolution' };
+const financeTiles = (data: Record<string, unknown>): Tile[] => {
+  const gmv = rec(data.gmv);
+  const m = rec(data.money);
+  const change = typeof gmv.change_pct === 'number' ? `${gmv.change_pct >= 0 ? '+' : ''}${gmv.change_pct.toFixed(1)}% ${String(gmv.change_label ?? '')}`.trim() : '';
+  return withTo([
+    { id: 'gmv', label: 'GMV · 30 days', value: money(gmv.gmv_30d), note: change },
+    { id: 'revenue', label: 'Revenue · LTM', value: money(m.ltm_revenue), note: '' },
+    { id: 'ebitda', label: 'EBITDA · LTM', value: money(m.ltm_ebitda), note: typeof m.ebitda_margin_pct === 'number' ? `${m.ebitda_margin_pct.toFixed(1)}% margin` : '' },
+    { id: 'net', label: 'Net income · LTM', value: money(m.ltm_net_income), note: '' },
+  ]);
+};
+
+// The open conversations of the support report, the longest wait first, each with how long it waited from the last
+// message of the customer.
+const waitingOf = (data: Record<string, unknown>, zero: number): BizRow[] => list(rec(data.support).open).map((c) => {
+  const at = Date.parse(String(c.lastUserEmailCreatedAt ?? c.createdAt ?? ''));
+  const from = Number.isFinite(at) ? at : zero;
+  return { id: String(c.slug ?? ''), title: String(c.subject ?? '(no subject)'), detail: String(c.emailFrom ?? ''), at: from, limited: true };
+}).sort((a, b) => a.at - b.at);
+
+// Support's tiles: the volume of the last seven days, open, unassigned and closed, and the CSAT of today.
+// How long the conversations closed in the last 24 hours took, in minutes and sorted (SupportResolution): from the last
+// email of the customer, else the creation, to the close, as of the time the report was made.
+const resolutionOf = (data: Record<string, unknown>): number[] => {
+  const reference = Date.parse(String(data.generatedAt ?? ''));
+  if (!Number.isFinite(reference)) return [];
+  const minutes: number[] = [];
+  for (const t of list(rec(data.support).closed)) {
+    const end = Date.parse(String(t.closedAt ?? ''));
+    if (!Number.isFinite(end) || end > reference || reference - end > 86400000) continue;
+    const from = Date.parse(String(t.lastUserEmailCreatedAt ?? ''));
+    const start = Number.isFinite(from) ? from : Date.parse(String(t.createdAt ?? ''));
+    if (Number.isFinite(start)) minutes.push(Math.max(0, (end - start) / 60000));
+  }
+  return minutes.sort((a, b) => a - b);
+};
+
+// A duration as SupportFormat.duration: minutes under an hour, else hours with one decimal; a dash for none.
+const durationOf = (minutes: number | undefined): string => (minutes === undefined ? '—' : minutes >= 60 ? `${(minutes / 60).toFixed(1)}h` : `${Math.trunc(minutes)}m`);
+
+// The closer who closed the most in the last 24 hours (SupportQueue.agents): "<name> closed <n>".
+const topCloser = (closed: Record<string, unknown>): string => {
+  const by = closed.byAgent;
+  const rows = Array.isArray(by) ? list(by) : Object.entries(rec(by)).sort(([a], [b]) => (a < b ? -1 : 1)).map(([, v]) => rec(v));
+  const best = rows.filter((r) => typeof r.count === 'number').map((r) => ({ name: String(r.displayName ?? '') || 'Unknown closer', n: num(r.count) }))
+    .sort((a, b) => b.n - a.n)[0];
+  return best ? `${best.name} closed ${best.n}` : '';
+};
+
+const supportTiles = (data: Record<string, unknown>, csat: Record<string, unknown>): Tile[] => {
+  const s = rec(data.support);
+  const minutes = resolutionOf(data);
+  const median = minutes[Math.trunc(minutes.length / 2)];
+  const p90 = minutes[Math.min(minutes.length - 1, Math.trunc(minutes.length * 0.9))];
+  const counts = rec(s.counts);
+  const volume = list(s.dailyVolume).slice(-7).reduce((n, d) => n + num(d.count), 0);
+  const score = rec(csat.today).score;
+  return withTo([
+    { id: 'volume', label: 'Volume · 7 days', value: count(volume), note: '' },
+    { id: 'open', label: 'Open', value: count(counts.all), note: '' },
+    { id: 'unassigned', label: 'Unassigned', value: count(counts.unassigned), note: '' },
+    { id: 'closed', label: 'Closed · 24 hours', value: count(rec(s.closedCount).total), note: topCloser(rec(s.closedCount)) },
+    { id: 'resolution', label: 'Median resolution', value: durationOf(median), note: p90 === undefined ? '' : `90th percentile ${durationOf(p90)}` },
+    { id: 'csat', label: 'CSAT · today', value: typeof score === 'number' ? `${score.toFixed(1)}` : '–', note: '' },
+  ], SUPPORT_TO);
+};
+
+// The details that the tiles of Support open (SupportDetailView): the open conversations under the volume of each day,
+// and the times to resolution with who closed them.
+const BUCKETS = ['<15m', '15–30m', '30–60m', '1–2h', '2–4h', '4–8h', '8–24h', '>24h'];
+const BUCKET_SHORT = ['<15m', '15m', '30m', '1h', '2h', '4h', '8h', '>24h'];
+const bars = (rows: { id: string; label: string; short: string; count: number; late?: boolean }[]): Bar[] => {
+  const most = Math.max(1, ...rows.map((r) => r.count));
+  return rows.map((r) => ({ id: r.id, label: r.label, short: r.short, count: r.count, share: Math.round((r.count / most) * 100), late: r.late === true }));
+};
+// "2026-11-24" as "Nov 24".
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const dayOf = (raw: string): string => {
+  const [y, m, d] = raw.slice(0, 10).split('-').map(Number);
+  return y && m && d ? `${MONTHS[m - 1] ?? ''} ${d}` : raw;
+};
+const supportDetail = (data: Record<string, unknown>): Pick<Business, 'queue' | 'volume' | 'buckets' | 'closers' | 'resolved' | 'median' | 'p90'> => {
+  const s = rec(data.support);
+  const minutes = resolutionOf(data);
+  const counts = [0, 0, 0, 0, 0, 0, 0, 0];
+  for (const m of minutes) {
+    const at = [15, 30, 60, 120, 240, 480, 1440].findIndex((limit) => m < limit);
+    counts[at === -1 ? 7 : at] += 1;
+  }
+  const by = rec(s.closedCount).byAgent;
+  const rows = Array.isArray(by) ? list(by) : Object.entries(rec(by)).sort(([a], [b]) => (a < b ? -1 : 1)).map(([, v]) => rec(v));
+  const closers = rows.filter((r) => typeof r.count === 'number').map((r, i) => ({ id: `closer-${i}`, label: String(r.displayName ?? '') || 'Unknown closer', short: '', count: num(r.count) })).sort((a, b) => b.count - a.count);
+  const volume = list(s.dailyVolume).filter((r) => typeof r.count === 'number').map((r) => ({ id: `day-${String(r.date ?? '')}`, label: dayOf(String(r.date ?? '')), short: dayOf(String(r.date ?? '')), count: num(r.count) }));
+  const queue = list(s.open).map((c) => {
+    const at = Date.parse(String(c.createdAt ?? ''));
+    const when = Number.isFinite(at) ? dayOf(new Date(at).toISOString()) : '';
+    const queueName = String(c.queue ?? '');
+    return { id: String(c.slug ?? ''), title: String(c.subject ?? '(no subject)'), detail: [queueName === '' ? '' : queueName[0].toUpperCase() + queueName.slice(1), when].filter((t) => t !== '').join(' · '), at: Number.isFinite(at) ? at : 0, limited: false };
+  });
+  return {
+    queue, volume: bars(volume), buckets: bars(counts.map((count, i) => ({ id: `bucket-${i}`, label: BUCKETS[i], short: BUCKET_SHORT[i], count, late: i >= 6 }))),
+    closers: bars(closers), resolved: minutes.length,
+    median: durationOf(minutes[Math.trunc(minutes.length / 2)]), p90: durationOf(minutes[Math.min(minutes.length - 1, Math.trunc(minutes.length * 0.9))]),
+  };
+};
+
+// The open pull requests of the engineering report, the newest change first.
+const pullsOf = (data: Record<string, unknown>): BizRow[] => {
+  const rows: BizRow[] = [];
+  for (const repo of Object.values(rec(rec(data).data))) {
+    for (const pr of list(rec(rec(repo).pullRequests).nodes)) {
+      const at = Date.parse(String(pr.updatedAt ?? ''));
+      rows.push({ id: `pr-${String(pr.number)}`, title: String(pr.title ?? ''), detail: `#${String(pr.number)} · ${String(rec(pr.author).login ?? '')}`, at: Number.isFinite(at) ? at : 0, limited: false });
+    }
+  }
+  return rows.sort((a, b) => b.at - a.at);
+};
+
+// The demo's pages: figures and lines made up for the demo.
+const demoBusiness = (zero: number): Business => ({
+  todos: [
+    { number: 412, title: 'Reconcile the November payout fees', list: 'finance', tags: 'Urgent', urgent: true, working: false, mine: true, url: '' },
+    { number: 409, title: 'Send the Q4 tax summary to the accountant', list: 'finance', tags: 'Awaiting human', urgent: false, working: false, mine: false, url: '' },
+    { number: 418, title: 'Reply to sellers about the refund delay', list: 'support', tags: 'Working', urgent: false, working: true, mine: false, url: '' },
+    { number: 401, title: 'Write the help article for failed payouts', list: 'support', tags: '', urgent: false, working: false, mine: true, url: '' },
+    { number: 395, title: 'Fix the slow library page on Android', list: 'product', tags: 'Urgent', urgent: true, working: false, mine: false, url: '' },
+    { number: 390, title: 'Decide the next Discover experiment', list: 'product', tags: '', urgent: false, working: false, mine: true, url: '' },
+  ],
+  finance: withTo([
+    { id: 'gmv', label: 'GMV · 30 days', value: '$38.2M', note: '+4.1% vs the month before' },
+    { id: 'revenue', label: 'Revenue · LTM', value: '$24.6M', note: '' },
+    { id: 'ebitda', label: 'EBITDA · LTM', value: '$6.3M', note: '25.6% margin' },
+    { id: 'net', label: 'Net income · LTM', value: '$5.1M', note: '' },
+  ]),
+
+  support: withTo([
+    { id: 'volume', label: 'Volume · 7 days', value: '412', note: '' },
+    { id: 'open', label: 'Open', value: '9', note: '' },
+    { id: 'unassigned', label: 'Unassigned', value: '2', note: '' },
+    { id: 'closed', label: 'Closed · 24 hours', value: '388', note: 'Mira closed 141' },
+    { id: 'resolution', label: 'Median resolution', value: '42m', note: '90th percentile 3.4h' },
+    { id: 'csat', label: 'CSAT · today', value: '4.7', note: '' },
+  ], SUPPORT_TO),
+
+  queue: [
+    { id: 'c1', title: 'Payout still pending after 9 days', detail: 'Support · Nov 21', at: zero - 11 * HOUR, limited: false },
+    { id: 'c2', title: 'Refund for a duplicate order', detail: 'Support · Nov 29', at: zero - 5 * HOUR, limited: false },
+    { id: 'c3', title: 'Cannot upload a 2 GB file', detail: 'Support · Nov 30', at: zero - HOUR, limited: false },
+  ],
+  volume: bars([['Nov 25', 52], ['Nov 26', 61], ['Nov 27', 38], ['Nov 28', 44], ['Nov 29', 71], ['Nov 30', 80], ['Dec 1', 66]].map(([label, count]) => ({ id: `day-${label}`, label: String(label), short: String(label), count: Number(count) }))),
+  buckets: bars([41, 96, 88, 72, 49, 27, 11, 4].map((count, i) => ({ id: `bucket-${i}`, label: BUCKETS[i], short: BUCKET_SHORT[i], count, late: i >= 6 }))),
+  closers: bars([['Mira', 141], ['Jon', 118], ['Sam', 87], ['Ana', 42]].map(([label, count], i) => ({ id: `closer-${i}`, label: String(label), short: '', count: Number(count) }))),
+  resolved: 388, median: '42m', p90: '3.4h',
+  waiting: [
+    { id: 'c1', title: 'Payout still pending after 9 days', detail: 'lee@studio.example', at: zero - 11 * HOUR, limited: true },
+    { id: 'c2', title: 'Refund for a duplicate order', detail: 'sam@example.com', at: zero - 5 * HOUR, limited: false },
+    { id: 'c3', title: 'Cannot upload a 2 GB file', detail: 'ana@example.com', at: zero - HOUR, limited: false },
+  ],
+  prs: [
+    { id: 'pr-1021', title: 'Retry failed payout webhooks', detail: '#1021 · maria', at: zero - 2 * HOUR, limited: false },
+    { id: 'pr-1018', title: 'Discover: cache the category tiles', detail: '#1018 · joe', at: zero - 26 * HOUR, limited: false },
+  ],
+  financeLate: 1, supportLate: 1, error: '', loaded: true,
+});
+
 // MARK: The arrangement
 
 // The person's tabs and their settings (skills/coconut/references/arrangement.md): one file on the Mac,
 // `arrangement.json` in the folder of the Coconut agent, read with GET /v1/arrangement and written whole with PUT. The
 // format is a list of tabs, each a list of blocks, so that a screen of several blocks needs no new format. The app reads
 // each field it knows and keeps its default for the rest. The demo, and a Mac without the route, keep it on the phone.
-interface Block { kind: string; page?: string; as?: string; from?: string | string[]; later?: string }
+interface Block { kind: string; page?: string; as?: string; from?: string | string[]; later?: string; sections?: boolean }
 interface RawTab { name: string; symbol: string; blocks: Block[] }
-interface RawArrangement { version: number; opens: string; tabs: RawTab[] }
-const KINDS = ['inbox', 'chats', 'pages', 'page'];
+interface RawArrangement { version: number; preset?: string; opens: string; search?: string; tabs: RawTab[] }
+// Grow, Support and Ship keep the code names of the Swift app's tabs: finance, support and product.
+const KINDS = ['finance', 'support', 'product', 'inbox', 'chats', 'pages', 'page'];
 const MOST_TABS = 4;
 // A tab's name is one or two short words, at most 10 characters, as Apple's own tab labels: longer names crowd the tab
 // bar. A longer name shows as its first words that fit, never cut inside a word (a first word over 10 ends with "…").
@@ -2621,15 +2835,41 @@ const shortName = (name: string): string => {
   out = kept.join(' ');
   return out !== '' ? out : words.length > 0 ? `${words[0].slice(0, NAME_MOST - 1)}…` : '';
 };
-const NAMES: Record<string, string> = { inbox: 'Inbox', chats: 'Chats', pages: 'Pages' };
-const SYMBOLS: Record<string, string> = { inbox: 'tray', chats: 'bubble.left', pages: 'rectangle.3.group', page: 'doc.text' };
-const defaultArrangement = (): RawArrangement => ({
-  version: 1, opens: 'inbox', tabs: [
+const NAMES: Record<string, string> = { finance: 'Grow', support: 'Support', product: 'Ship', inbox: 'Inbox', chats: 'Chats', pages: 'Pages' };
+const SYMBOLS: Record<string, string> = {
+  finance: 'chart.xyaxis.line', support: 'lifepreserver.fill', product: 'hammer.fill', inbox: 'tray', chats: 'bubble.left', pages: 'rectangle.3.group', page: 'doc.text',
+};
+// The two starting arrangements (the person, 2026-12-02: "it'll come with a manager and maker config defaults so me and
+// shaco's are the 2 options when you first start and then can customize it to your liking"). Manager is the tab bar of
+// the Swift app (HomeTab): Grow, Support, Ship and Chat, Grow first, with the search under Chat's title and Chat in
+// sections. Ship's rocket is no SF Symbol, so it keeps the hammer. Maker is Gianfranco's of 2026-11-30: Inbox, Chats,
+// Pages and the search tab. Without a file the app asks which one to start from (`ask`), with Maker behind the question.
+const PRESETS = ['manager', 'maker'];
+const presetOf = (name: string): RawArrangement => (name === 'manager' ? {
+  version: 1, preset: 'manager', opens: 'finance', search: 'chats', tabs: [
+    { name: 'Grow', symbol: 'chart.xyaxis.line', blocks: [{ kind: 'finance' }] },
+    { name: 'Support', symbol: 'lifepreserver.fill', blocks: [{ kind: 'support' }] },
+    { name: 'Ship', symbol: 'hammer.fill', blocks: [{ kind: 'product' }] },
+    { name: 'Chat', symbol: 'bubble.left.and.bubble.right.fill', blocks: [{ kind: 'chats', sections: true }] },
+  ],
+} : {
+  version: 1, preset: 'maker', opens: 'inbox', search: 'tab', tabs: [
     { name: 'Inbox', symbol: 'tray', blocks: [{ kind: 'inbox', as: 'stack', from: 'all', later: 'end' }] },
     { name: 'Chats', symbol: 'bubble.left', blocks: [{ kind: 'chats' }] },
     { name: 'Pages', symbol: 'rectangle.3.group', blocks: [{ kind: 'pages' }] },
   ],
 });
+const defaultArrangement = (): RawArrangement => presetOf('maker');
+// A file that holds tabs: anything else (no file, or no list of tabs) makes the app ask for a starting arrangement.
+const filed = (value: unknown): boolean => typeof value === 'object' && value !== null && Array.isArray((value as { tabs?: unknown }).tabs)
+  && ((value as { tabs: unknown[] }).tabs).length > 0;
+const filedJson = (json: string): boolean => {
+  try {
+    return json !== '' && filed(JSON.parse(json));
+  } catch {
+    return false;
+  }
+};
 const tabId = (t: RawTab): string => (t.blocks[0].kind === 'page' ? `page:${t.blocks[0].page}` : t.blocks[0].kind);
 const textOf = (value: unknown, most: number): string => (typeof value === 'string' ? value.trim().slice(0, most) : '');
 
@@ -2648,15 +2888,19 @@ const arrangementOf = (value: unknown): RawArrangement => {
     const block: Block = kind === 'page' ? { kind, page } : kind === 'inbox' ? {
       kind, as: first.as === 'list' ? 'list' : 'stack', later: 'end',
       from: Array.isArray(first.from) ? first.from.filter((n): n is string => typeof n === 'string') : 'all',
-    } : { kind };
+    } : kind === 'chats' && first.sections === true ? { kind, sections: true } : { kind };
     const tab: RawTab = { name: textOf(r.name, 20) || NAMES[kind] || page, symbol: textOf(r.symbol, 60) || SYMBOLS[kind], blocks: [block] };
     if (seen.has(tabId(tab)) || tabs.length >= MOST_TABS) continue;
     seen.add(tabId(tab));
     tabs.push(tab);
   }
   if (tabs.length === 0) return defaultArrangement();
-  const opens = textOf((value as { opens?: unknown }).opens, 220);
-  return { version: 1, opens: seen.has(opens) ? opens : tabId(tabs[0]), tabs };
+  const v = value as { opens?: unknown; search?: unknown; preset?: unknown };
+  const opens = textOf(v.opens, 220);
+  const preset = textOf(v.preset, 20);
+  // The search sits under the title of the chats tab only while there is one; a file without `search` keeps the tab.
+  const search = v.search === 'chats' && seen.has('chats') ? 'chats' : 'tab';
+  return { version: 1, ...(PRESETS.includes(preset) ? { preset } : {}), opens: seen.has(opens) ? opens : tabId(tabs[0]), search, tabs };
 };
 const parsedOf = (json: string): RawArrangement => {
   try {
@@ -2668,21 +2912,27 @@ const parsedOf = (json: string): RawArrangement => {
 
 // The arrangement as the view reads it: each tab with its id and kind, Inbox's settings, the file as JSON (the phone
 // keeps it), and where it is kept: `mac`, `phone` (the demo) or `old` (a Mac without the route).
-const layoutOf = (a: RawArrangement, where: string): Layout => {
+const layoutOf = (a: RawArrangement, where: string, ask = false): Layout => {
   const inbox = a.tabs.find((t) => t.blocks[0].kind === 'inbox')?.blocks[0];
+  const chats = a.tabs.find((t) => t.blocks[0].kind === 'chats')?.blocks[0];
   return {
     // A page's tab takes the slot page1 to page4 of the routes, in the order of the tabs.
     tabs: a.tabs.map((t, i) => ({
       id: tabId(t), kind: t.blocks[0].kind, name: shortName(t.name), symbol: t.symbol, page: t.blocks[0].page ?? '',
       slot: t.blocks[0].kind !== 'page' ? t.blocks[0].kind : `page${a.tabs.slice(0, i + 1).filter((o) => o.blocks[0].kind === 'page').length}`,
     })),
-    opens: a.opens, inboxAs: inbox?.as ?? 'stack', inboxFrom: Array.isArray(inbox?.from) ? inbox.from : [], json: JSON.stringify(a), where,
+    opens: a.opens, inboxAs: inbox?.as ?? 'stack', inboxFrom: Array.isArray(inbox?.from) ? inbox.from : [],
+    // While the app asks, the file stays empty, so the phone keeps no copy of the arrangement behind the question.
+    json: ask ? '' : JSON.stringify(a), where,
+    search: a.search === 'chats' ? 'chats' : 'tab', sections: chats?.sections === true, preset: a.preset ?? '', ask,
   };
 };
 
 // A change of the arrangement, as a menu or a sheet of the app asks it. Each returns the new file, or null when the change
 // is not allowed (the last tab, a fifth tab, a tab that is not there).
 const arranged = (a: RawArrangement, op: string, x: string, y: string): RawArrangement | null => {
+  // A starting arrangement takes the place of the whole file.
+  if (op === 'preset') return PRESETS.includes(x) ? presetOf(x) : null;
   const at = a.tabs.findIndex((t) => tabId(t) === x);
   const tabs = [...a.tabs];
   if (op === 'opens' && at >= 0) return { ...a, opens: x };
@@ -3283,6 +3533,7 @@ const sources: Sources = {
       latest = next;
       polled = key;
       if (next && page?.documents_changed) pagesChanged += 1;
+      if (next && (page?.business_changed ?? []).length > 0) businessChanged += 1;
       const teamsChanged = !teamsRead || !page || !!page.reset || !!page.team_changed || (page.team_messages_changed ?? []).length > 0
         || (page.team_directs_changed ?? []).length > 0 || (page.team_bot_directs_changed ?? []).length > 0
         || (page.team_typing_changed ?? []).length > 0;
@@ -4383,23 +4634,69 @@ const sources: Sources = {
 
   // The arrangement: the Mac's file once the connection is ready, else the copy that the phone keeps (`local`). A Mac
   // without the route answers 404: the phone keeps the arrangement and says so (`old`).
+  // Without a file (the Mac has none, or the phone keeps none for the demo or a Mac without the route) the app asks
+  // for a starting arrangement (`ask`). Before the Mac answers it never asks: it shows the phone's copy.
   loadArrangement: async ([live, _round, local]): Promise<Layout> => {
     useLive = live;
-    if (!live) return layoutOf(parsedOf(local), 'phone');
+    const kept = (where: string, ask: boolean): Layout => (ask ? layoutOf(defaultArrangement(), where, true) : layoutOf(parsedOf(local), where));
+    if (!live) return kept('phone', !filedJson(local));
     for (let waited = 0; !connected(); waited += CONNECT_LOOK) {
-      if (waited >= CONNECT_WAIT) return layoutOf(parsedOf(local), macArranges ? 'mac' : 'old');
+      if (waited >= CONNECT_WAIT) return kept(macArranges ? 'mac' : 'old', false);
       await new Promise<void>((resolve) => setTimeout(resolve, CONNECT_LOOK));
     }
     try {
       const reply = await (tunnel as Tunnel).request('GET', '/v1/arrangement', headers('GET'));
       macArranges = reply.status !== 404;
-      if (reply.status !== 200) return layoutOf(parsedOf(local), macArranges ? 'mac' : 'old');
+      if (reply.status === 404) return kept('old', !filedJson(local));
+      if (reply.status !== 200) return kept('mac', false);
       const body = (await jsonOf(reply)) as { arrangement?: unknown };
       lastArranged = null;
-      return layoutOf(arrangementOf(body.arrangement ?? null), 'mac');
+      const file = body.arrangement ?? null;
+      return filed(file) ? layoutOf(arrangementOf(file), 'mac') : layoutOf(defaultArrangement(), 'mac', true);
     } catch {
-      return layoutOf(parsedOf(local), macArranges ? 'mac' : 'old');
+      return kept(macArranges ? 'mac' : 'old', false);
     }
+  },
+
+  // The three pages of the business (Grow, Support, Ship): the to-dos with their lists, the figures and the lines of
+  // the reports. Before the Mac's connection is ready it waits for it as a write does; a route that fails leaves its
+  // figures as dashes and says why. The demo shows made-up figures.
+  // It reads again when the Mac says the to-dos, a report or the support mail changed, after a new pairing, and every ten
+  // minutes.
+  loadBusiness: async ([live, _business, _pairs, _tick, zero]): Promise<Business> => {
+    useLive = live;
+    if (!live) return demoBusiness(zero);
+    for (let waited = 0; !connected(); waited += CONNECT_LOOK) {
+      if (waited >= CONNECT_WAIT) return { todos: [], finance: [], support: [], waiting: [], queue: [], volume: [], buckets: [], closers: [], resolved: 0, median: '—', p90: '—', prs: [], financeLate: 0, supportLate: 0, error: lastError || 'Your Mac is not connected.', loaded: true };
+      await new Promise<void>((resolve) => setTimeout(resolve, CONNECT_LOOK));
+    }
+    const get = async (path: string): Promise<Record<string, unknown> | null> => {
+      try {
+        const reply = await (tunnel as Tunnel).request('GET', path, headers('GET'));
+        if (reply.status !== 200) return null;
+        return rec(await jsonOf(reply));
+      } catch {
+        return null;
+      }
+    };
+    const [todos, overview, support, engineering, csat] = await Promise.all([
+      get('/v1/todos'), get('/v1/business/reports/overview'), get('/v1/business/reports/support'),
+      get('/v1/business/reports/engineering'), get('/v1/support/csat'),
+    ]);
+    const o = rec(overview?.data);
+    const missing = [todos ? '' : 'to-dos', overview ? '' : 'finance', support ? '' : 'support'].filter((m) => m !== '');
+    return {
+      todos: list(todos?.items).map(todoOf),
+      finance: financeTiles(o),
+      support: supportTiles(rec(support?.data), csat ?? {}),
+      waiting: waitingOf(rec(support?.data), zero),
+      ...supportDetail(rec(support?.data)),
+      prs: pullsOf(rec(engineering?.data)),
+      financeLate: num(rec(o.risk).past_sla),
+      supportLate: num(rec(o.support).gumroad_past_sla),
+      error: missing.length > 0 ? `Your Mac did not answer for ${missing.join(', ')}.` : '',
+      loaded: true,
+    };
   },
 
   // A change of the arrangement (`arranged`), written whole to the Mac. The answer is the new file, which the phone
