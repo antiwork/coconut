@@ -525,12 +525,13 @@ class Usage:
                 self.__dict__.pop('_usage_cache', None)
             return dict(recorded=True, run=run, agent=bot_id)
         with self.lock:
-            row = self._read_one('SELECT bot_id, model, provider, started_at, totals, ' + ', '.join(TOKEN_FIELDS)
-                                 + ' FROM turn_usage WHERE turn_id=?', (turn_id,))
+            row = self._read_one('SELECT bot_id, model, provider, started_at, ended_at, harness, session, totals, '
+                                 + ', '.join(TOKEN_FIELDS) + ' FROM turn_usage WHERE turn_id=?', (turn_id,))
         if row is None:
             raise ServiceError(503, 'Coconut could not keep the usage of this run. Try again with the same run.')
-        stored = json.loads(row[4]) if row[4] else dict(zip(TOKEN_FIELDS, row[5:]))
-        if (tuple(row[:4]) != (bot_id, model, data.get('provider') or '', float(times[0]))
+        stored = json.loads(row[7]) if row[7] else dict(zip(TOKEN_FIELDS, row[8:]))
+        if (tuple(row[:7]) != (bot_id, model, data.get('provider') or '', float(times[0]), float(times[1]), harness,
+                               data.get('session')) or bool(row[7]) != bool(data.get('total'))
                 or any(int(stored.get(field) or 0) != tokens[field] for field in TOKEN_FIELDS)):
             raise ServiceError(409, f'The run {run} is recorded already, with other numbers or for another agent. '
                                'Give each run its own --run.')

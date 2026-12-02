@@ -178,8 +178,8 @@ class BotProfiles:
                 task = self._get('tasks', task_id)
             if task.get('_agent_mail') or task.get('_outside_origin'):
                 raise ServiceError(403, "Only the person or this Mac's own agents do this. Ask the person.")
-        elif turn and not path.endswith('/usage'):
-            # A turn that ended does not list or delete agents. The usage of a helper is often sent after its turn.
+        elif turn and method == 'PATCH':
+            # A turn that ended does not delete agents. A helper reads the list and sends its usage after its turn.
             raise ServiceError(409, 'This Coconut turn no longer runs.')
         parts = path.strip('/').split('/')
         if method == 'GET' and parts == ['v1', 'agents']:
