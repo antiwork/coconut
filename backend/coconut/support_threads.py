@@ -1,6 +1,6 @@
 """A conversation of the Support report, read and answered in Coconut through Gmail.
 
-The support report (the dashboards repository, support-dashboard.sh) gives each conversation of the customer queue the
+The support report (dashboards/support-dashboard.sh of antiwork/gumroad-private) gives each conversation of the customer queue the
 ID of its Gmail thread as `slug`. Coconut shows the thread, so the person reads it in Coconut instead of in Gmail.
 
     GET   /v1/support/conversations/<thread>[?all=1][&mailbox=personal]
@@ -10,7 +10,7 @@ ID of its Gmail thread as `slug`. Coconut shows the thread, so the person reads 
 
 A team member never connects Gmail in the app: Gumclaw holds the credentials, and the app reads and acts through it.
 Gumclaw shares each conversation of the queue with the team as a team page (PAGE_PREFIX and the thread ID, from
-coconut-pages.py of the dashboards repository): its copy of the Gmail thread. A Mac without a Google connection reads
+dashboards/coconut-pages.py of antiwork/gumroad-private): its copy of the Gmail thread. A Mac without a Google connection reads
 that copy, which is read only, and the person's choices go to Gumclaw (support_handoffs.py). The Library does not list
 these pages (TeamStore.library).
 

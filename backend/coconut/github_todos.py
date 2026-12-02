@@ -8,8 +8,8 @@ of the repository's issues before the split. COCONUT_TODO_REPOSITORY names anoth
 
 The Mac reads and writes with its GitHub login (github_access.py), so a move in Coconut is a label on GitHub, and a
 change on GitHub shows at the next read. A Mac whose login cannot read the repository, or that has none, reads Gumclaw's
-copy of the list instead: a team page (PAGE_PREFIX and the name of the repository) that coconut-pages.py of the
-dashboards repository shares at each publish. Nobody connects GitHub in Coconut, so the lists show on every Mac of the
+copy of the list instead: a team page (PAGE_PREFIX and the name of the repository) that dashboards/coconut-pages.py of
+that repository shares at each publish. Nobody connects GitHub in Coconut, so the lists show on every Mac of the
 team (the person, 2026-11-28). The copy is read only: its answer has `source` "gumclaw", and a move needs a GitHub login.
 The Library does not list the page (TeamStore.library).
 

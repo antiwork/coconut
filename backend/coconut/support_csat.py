@@ -11,7 +11,7 @@ move against yesterday, the week and the month, the fourteen days of the sparkli
 is what the lane wrote in words: a headline, the reasons with their counts, and the notes.
 
 Only Gumclaw's Mac has the two files, so every other Mac of the team reads Gumclaw's copy of them instead: a team page
-(PAGE_KEY) that coconut-pages.py of the dashboards repository saves at each publish, with the newest days of the
+(PAGE_KEY) that dashboards/coconut-pages.py of antiwork/gumroad-private saves at each publish, with the newest days of the
 history and the digest. The answer from the copy has `source` "gumclaw". The Library does not list the page
 (TeamStore.library), and a Mac with neither the files nor the page answers with no measured day.
 """

@@ -6,7 +6,7 @@ import SwiftUI
 /// list of Support shows each open conversation as a row, in place of the row that counted the ones past SLA, and a row
 /// opens the conversations as a deck of cards (SupportDeckView).
 struct SupportTicket: Identifiable, Hashable, Sendable {
-    /// The service level of a conversation: SLA_HOURS of home-dashboard.sh in antiwork/dashboards, in clock hours since
+    /// The service level of a conversation: SLA_HOURS of dashboards/home-dashboard.sh in antiwork/gumroad-private, in clock hours since
     /// the customer's newest message.
     static let slaHours: Double = 8
     /// The ID of the Gmail thread, the slug of the report.
