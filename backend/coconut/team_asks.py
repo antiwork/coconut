@@ -352,6 +352,10 @@ class TeamAsks:
             option = next((item for item in decision['options'] if item['label'] == label), None)
             with self.transaction():
                 decision = self._get('decisions', decision_id)
+                # A send that found its reply stored did not run still_open: the sync can have asked the key again.
+                reply = (self.team_store.direct if direct else self.team_store.message)(ask['room'], posted)
+                if reply and reply['reply_to'] != decision['_team_ask']['entry']:
+                    raise ServiceError(409, 'This decision changed. Review it before answering.')
                 decision.update(status='approved' if option else 'replied', resolution=None, decided_at=now(),
                                 decided_by=device, decided_by_name=self._actor_name(device), _team_answer_key=key,
                                 selected_option_id=option and option['id'],
