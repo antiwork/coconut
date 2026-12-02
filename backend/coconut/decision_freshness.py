@@ -858,6 +858,8 @@ class DecisionFreshness:
                 revision = payload.get('revision')
                 if not isinstance(revision, dict):
                     raise ServiceError(400, 'Supply the complete revised question or draft assessment.')
+                # The card no longer has the content of the agent's last ask, so an ask again with it writes.
+                decision.pop('_card_hash', None)
                 if decision['action_type'] == 'draft_message':
                     from .decision_inbox import CARD_TEXT_LIMITS, decision_risk
                     if not revision or set(revision) - {'risk_level', 'risk', 'uncertainty'}:

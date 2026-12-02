@@ -505,6 +505,8 @@ class DecisionInbox:
             revision = payload.get('revision')
             if not isinstance(revision, dict):
                 return {'status': 'pending', 'error': 'Supply the revised question and choices, or ask for clarification.'}
+            # The card no longer has the content of the agent's last ask, so an ask again with it writes (_ask_again).
+            decision.pop('_card_hash', None)
             return self._revise_question(decision, task, revision, context['question'], context['_reply_device'])
         result = self.answer_native(decision, task, {
             'choice': choice, 'option_id': payload.get('option_id'),
