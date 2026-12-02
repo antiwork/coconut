@@ -209,9 +209,14 @@ class TeamDirects:
                     'messages': [{'id': m['id'], 'from': 'you' if m['this_mac'] else bot['name'], 'text': m['text'],
                                   'card': m.get('card'), 'at': m['created_at']} for m in reversed(page['messages'])]}
         with self.lock:
-            # A write needs a message that the person typed in this turn: a routine, a resume or a merge has none.
+            # A write needs a message that the person typed in this turn: a routine, a resume or a merge has none. A
+            # turn that a card resumes keeps the messages of the turn that asked the card, so only one typed after it
+            # counts: the answer to a card is not a word to send.
+            card = self.db.execute("SELECT json_extract(data,'$.created_at') FROM decisions WHERE id=?",
+                                   (task.get('_resume_decision'),)).fetchone()
             asked = any(m['role'] == 'user' and m.get('_human_source_kind') == 'chat' and not m.get('decision_id')
-                        and not m.get('merged_chat') and not m.get('_deleted') for m in (json.loads(data) for (data,) in
+                        and not m.get('merged_chat') and not m.get('_deleted')
+                        and (card is None or m['created_at'] > (card[0] or '')) for m in (json.loads(data) for (data,) in
                         self.db.execute('SELECT data FROM messages WHERE id IN (SELECT value FROM json_each(?))',
                                         (json.dumps(task.get('_turn_message_ids') or []),))))
             person = self.team_store.member(room['room'], room['member'])
