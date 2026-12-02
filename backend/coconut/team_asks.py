@@ -26,6 +26,7 @@ GONE = 'The question is no longer in the team chat.'
 ANSWERED = '{name} answered in the team chat.'
 GONE_DIRECT = 'The question is no longer in your chat with the agent.'
 ANSWERED_DIRECT = 'You answered in your chat with the agent.'
+UPDATE_APP = 'Update the app to post this comment.'
 # The open cards of one room: pending, or dismissed while Undo can bring them back (index decisions_team_ask).
 PENDING = ("SELECT data FROM decisions WHERE json_extract(data,'$._team_ask.room')=? AND (json_extract(data,'$.status')"
            "='pending' OR json_extract(data,'$.inbox_undo_until') IS NOT NULL)")
@@ -328,7 +329,8 @@ class TeamAsks:
         with ANSWERING:
             from .decision_inbox import closed_reason
             from .service import decision_correction
-            from .service_base import ServiceError, now
+            from datetime import timedelta, timezone
+            from .service_base import ServiceError, instant, now
             from .team_pages import team_id
             with self.lock:
                 decision = self._get('decisions', decision_id)
@@ -360,6 +362,11 @@ class TeamAsks:
                     raise ServiceError(400, 'Choose one of the options, or reply.')
                 text = CHOSE.format(label=option['label']) if option else decision_correction(data)
                 label = option and option['label']
+                comment = option and option.get('comment')
+                if comment and data.get('comment_hash') != comment['hash']:
+                    # An app that cannot show the comment sends no hash: the person never saw what it posts.
+                    raise ServiceError(409, 'This decision changed. Review it before answering.'
+                                       if data.get('comment_hash') else UPDATE_APP)
 
             def still_open():
                 # Under the room lock of the write: a reply that the sync took in the meantime closed the card, or the
@@ -369,6 +376,15 @@ class TeamAsks:
                     raise ServiceError(409, closed_reason(current, 'This decision is no longer pending.'))
                 if not sent and current['revision'] != decision['revision']:
                     raise ServiceError(409, 'This decision changed. Review it before answering.')
+            if not sent and comment:
+                # The person's tap posts the comment with this Mac's GitHub login, once for each question (its marker),
+                # then the answer goes. A failed post leaves the card open with no answer. The search for an earlier
+                # post starts an hour before the card: the clock of the Mac can run ahead of GitHub's.
+                with self.lock:
+                    still_open()
+                since = (instant(decision['created_at']) - timedelta(hours=1)).astimezone(timezone.utc)
+                self.github_items.comment(comment['repository'], comment['number'], {'body': comment['body']},
+                                          f"team-card:{ask['entry']}", since=since.strftime('%Y-%m-%dT%H:%M:%SZ'))
             try:
                 if direct:
                     # The answer goes into the conversation of the question, so the agent answers in that session.
