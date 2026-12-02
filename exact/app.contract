@@ -727,6 +727,9 @@ component Coconut
   // The page that Coconut made is in the Library: a later loss of it offers Make this page again.
   task pageMade when awaitedPage != "" and library.pages.filter(p => p.key == awaitedPage and not p.team).length > 0 key=awaitedPage
     after(1, madePage)
+  // A tab of a team the person is not in: each update of the Mac reads the Library again, so a join shows at once.
+  task teamJoined when onPageTab and slotOwner != "" and slotRoom == "" and library.loaded key=live.version
+    after(1, reloadPages)
   action madePage
     makingPage = ""
     awaitedPage = ""
