@@ -3002,10 +3002,10 @@ const arranged = (a: RawArrangement, op: string, x: string, y: string): RawArran
     [tabs[at], tabs[to]] = [tabs[to], tabs[at]];
   } else if (op === 'remove' && at >= 0 && tabs.length > 1) tabs.splice(at, 1);
   else if (op === 'add' && tabs.length < MOST_TABS) {
-    // `x` is the key of the page and its title, apart by a tab.
+    // `x` is the key of the page and its title, apart by a tab; `y` the room of a team's page, its `owner`.
     const [key, title] = x.split('\t');
     if (!key || !title || tabs.some((t) => tabId(t) === `page:${key}`)) return null;
-    tabs.push({ name: shortName(title), symbol: 'doc.text', blocks: [{ kind: 'page', page: key }] });
+    tabs.push({ name: shortName(title), symbol: 'doc.text', blocks: [{ kind: 'page', page: key, ...(y !== '' ? { owner: y } : {}) }] });
   }
   else if ((op === 'inboxAs' || op === 'inboxFrom') && at >= 0 && tabs[at].blocks[0].kind === 'inbox') {
     const block = tabs[at].blocks[0];

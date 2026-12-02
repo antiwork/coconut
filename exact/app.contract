@@ -511,7 +511,7 @@ component Coconut
   // The symbols of a tab's sheet: SF Symbols that name the kinds of work of a tab.
   derive symbolChoices = ["tray", "bubble.left", "rectangle.3.group", "doc.text", "house", "star", "heart", "bookmark", "flag", "bell", "calendar", "chart.bar", "book", "folder", "person.2", "envelope", "cart", "bag", "lightbulb", "sparkles", "checklist", "list.bullet", "pin", "gearshape"]
   // The stamp of the content: change it in each commit of exact/, so the footnote of You names the content that runs.
-  derive contentStamp = "2026-12-02 f"
+  derive contentStamp = "2026-12-02 g"
   derive buildLine = `Build ${delivery.version != "" ? delivery.version : "?"} (${delivery.buildNumber != "" ? delivery.buildNumber : "?"}) · update ${delivery.seq} · content ${contentStamp}`
   derive keepsText = layout.where == "mac" ? "These choices are yours. They are saved in your own folder on your Mac, and they do not change the app of anyone else." : layout.where == "old" ? "Update Coconut on your Mac to keep your layout there. Until then this phone keeps it." : "In the demo, this phone keeps your choices."
 
@@ -702,8 +702,8 @@ component Coconut
   // The share with each team, the page as a tab, the system share, and Delete.
   action sharePageWith(id: string, room: string, on: bool)
     send pageChanged = changePage("share", id, room, on)
-  action pinPageTab(key: string, title: string)
-    arrange("add", `${key}\t${title}`, "")
+  action pinPageTab(key: string, title: string, room: string)
+    arrange("add", `${key}\t${title}`, room)
   action unpinPageTab(key: string)
     arrange("remove", `page:${key}`, "")
   // A pinned page that Coconut makes from its guide: the words go to Coconut as Ask Coconut sends them.
@@ -1522,7 +1522,7 @@ component Coconut
                 image "symbol:sf/pin.slash"
                 text "Remove from tabs"
             else if tabRoom
-              button press=pinPageTab(p.key, p.title) popovertarget=`page-menu-${p.id}` popovertargetaction="hide" testId=`page-tab-${p.id}`
+              button press=pinPageTab(p.key, p.title, p.room) popovertarget=`page-menu-${p.id}` popovertargetaction="hide" testId=`page-tab-${p.id}`
                 image "symbol:pin"
                 text "Pin as a tab"
           // A page of another agent: the person asks that agent, about this page, in its conversation.
