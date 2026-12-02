@@ -60,6 +60,8 @@ Each table has the room ID in its key, because a Mac can be in more than one roo
   `bot` entry.
 - `team_marks`: the lasting marks of this Mac. `direct` means that an app of the person knows direct messages.
   `corrected:<room>` means that the open of the store corrected a row of the room, and its event did not go out yet.
+  `seat:<room>:<entry>` means that the Coconut agent of the writer's Mac wrote that direct message (`by` of its box),
+  while its trigger waits or runs.
   `member_chats` means that the store showed the `member_chat` entries that an older version kept (migrate).
 - `team_direct_waits`: the `direct` entries that the sync could not try with the key that they need yet, because the
   `member` entry of that key came later in the read. The end of the read tries each one again, then removes it.
@@ -314,6 +316,9 @@ DIRECT_MARK = 'direct'
 MEMBER_CHATS_MARK = 'member_chats'
 # The prefix of a mark in `team_marks` for a room whose rows the open of the store corrected, until its event goes out.
 CORRECTED_MARK = 'corrected:'
+# The prefix of a mark in `team_marks` for a direct message that Coconut wrote in its person's seat, while its trigger
+# waits or runs.
+SEAT_MARK = 'seat:'
 # The repair of the marks at a start (TeamStore._read_marks_again) reads a kept `member` or `bot` payload only up to this
 # size. An honest one has at most some kilobytes: four short text fields of at most 80 code points and a key.
 MAX_MARK_PAYLOAD = 1 << 20
@@ -1065,9 +1070,6 @@ class TeamStore:
         # rooms with a new trigger, and TeamSync wakes the turns. The clock is the wall clock, as the `at` of the relay.
         self.answers = False
         self.triggered: set[str] = set()
-        # The (room, entry) of each direct message that the Coconut agent of the writer's Mac wrote (`by` of its box).
-        # Only memory: after a restart, the turn has the old rules, as on a Mac without `by`.
-        self.seated: set[tuple[str, str]] = set()
         # On a person's Mac: the rooms with a new message of another Mac's agent for an agent of this Mac
         # (_queue_agent_mail). TeamSync hands each to the agent's own chat.
         self.mailed: set[str] = set()
@@ -2689,7 +2691,8 @@ class TeamStore:
             if share == direct['bot']:
                 self._queue(room_id, bot, entry['id'])
                 if direct.get('by') == 'coconut':
-                    self.seated.add((room_id, entry['id']))
+                    self.db.execute('INSERT OR IGNORE INTO team_marks (mark) VALUES (?)',
+                                    (f'{SEAT_MARK}{room_id}:{entry["id"]}',))
 
     def _queue(self, room_id: str, bot: str, entry: str) -> None:
         """Add a trigger of a bot. The Team chat, the named chats and the direct chats share the bound of MAX_WAITING
@@ -2739,7 +2742,15 @@ class TeamStore:
         self.db.execute('UPDATE team_triggers SET started=1 WHERE number=?', (number,))
 
     def drop_trigger(self, number: int) -> None:
+        """Delete a trigger, and the seat marks of the triggers that are gone, whichever way they went."""
         self.db.execute('DELETE FROM team_triggers WHERE number=?', (number,))
+        self.db.execute("DELETE FROM team_marks WHERE substr(mark, 1, 5)=? AND substr(mark, 6) NOT IN "
+                        "(SELECT room || ':' || entry FROM team_triggers)", (SEAT_MARK,))
+
+    def seated(self, room: str, entry: str) -> bool:
+        """True for a direct message that Coconut wrote in its person's seat (SEAT_MARK)."""
+        mark = f'{SEAT_MARK}{room}:{entry}'
+        return self.db.execute('SELECT 1 FROM team_marks WHERE mark=?', (mark,)).fetchone() is not None
 
     def context(self, room: str, bot: str, first: int, limit: int, chat: str | None = None) -> list[dict]:
         """The shown messages of one chat before `first` and after the newest message of the bot (its `bot` entry ID)

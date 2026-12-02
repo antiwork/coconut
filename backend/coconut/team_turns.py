@@ -398,8 +398,7 @@ class TeamTurns:
             stale = answered and self._team_stale_answer(room, share, answered, room_row['member'], person)
             if stale:
                 rules += '\n\n' + stale.replace('{name}', name)
-            if (room, row['entry']) in self.team_store.seated:
-                self.team_store.seated.discard((room, row['entry']))
+            if self.team_store.seated(room, row['entry']):
                 rules += '\n\n' + RULES_SEAT.format(name=name)
         # The active notices of the team: a freeze, a rule or a deadline reaches each turn of its agents.
         from .team_notices import notices_text
