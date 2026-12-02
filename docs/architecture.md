@@ -643,8 +643,8 @@ files of the agent in its profile folder and everything between turns.
   The phone sees no difference.
 - The mail of an agent from the person's other agents runs on the harness too: a request, a result or a return of
   `coconut_message_bot` (`gateway_bridge.harness_work_turn`). The turn runs in the chat of its work session
-  (`<agent>:work:<session>`), as on Hermes, and keeps its Kanban claim. The claim holds the place of the turn in the
-  limit of the agent, and Hermes runs nothing for it. The text of the turn names the sending agent and has the whole
+  (`<agent>:work:<session>`), as on Hermes, with no Kanban card. The plain starter counts the turn in the limit of
+  the agent (`kanban_scheduler._start_contexts`), and Hermes runs nothing for it. The text of the turn names the sending agent and has the whole
   message, not the title that Coconut cuts at 72 characters, and its record does not repeat it. A card of such a turn
   is answered and followed up on the harness that made it while that harness is the setting
   (`gateway_chat.card_route`). The return of the result and the fuse do not change.

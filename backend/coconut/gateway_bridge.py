@@ -123,7 +123,7 @@ def gateway_claim_turn(task: dict) -> bool:
 def harness_work_turn(task: dict) -> bool:
     """Whether a turn of a work session runs on the harness of the setting, such as Claude Code, when the setting names
     one (runtimes.py): mail between the person's agents (a request, a result or a return, `source_task_id`). The turn
-    keeps its Kanban claim, which only holds its place in the limit of the agent (gateway_chat._run_work_turn).
+    has no card; the plain starter counts it in the limit of the agent (kanban_scheduler._start_contexts).
 
     These stay on Hermes. A message of another Mac's agent comes from outside this Mac, and only Hermes holds a flagged
     command for approval; Claude Code and Codex run every command. A message of another Mac's agent has no

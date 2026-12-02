@@ -13,8 +13,8 @@ logins of the person on this Mac.
 
 A chat turn on another harness goes to the gateway bridge under the home of that harness in the profile folder, so no
 Hermes gateway takes it (gateway_chat._run_in_gateway). So does a turn of its mail from the person's other agents: a
-request, a result or a return of coconut_message_bot. Such a turn runs in the chat of its work session and keeps its
-Kanban claim, which holds its place in the limit of the agent (gateway_bridge.harness_work_turn). One runner of this
+request, a result or a return of coconut_message_bot. Such a turn runs in the chat of its work session and has no
+Kanban card; the plain starter counts it in the limit of the agent (gateway_bridge.harness_work_turn). One runner of this
 service for each harness (runner.py) polls the bridge for these homes. A card that such a turn makes carries the name of
 its harness (`_runtime`, home_runtime). Its check runs in the same harness and in the session that made the card, while
 that harness is the setting (card_runtime).
