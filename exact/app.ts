@@ -367,7 +367,7 @@ const cardOf = (d: RawDecision, all: Map<string, RawDecision>): CardData => {
 // dismissed until the Mac says so.
 interface Answering {
   id: string; option: string; label: string; answer: string; optionId: string | null; revision: number; draftHash: string; previewsHash: string;
-  commentHash: string; sending: boolean; undone: boolean;
+  commentHash: string; commentLogin: string; sending: boolean; undone: boolean;
 }
 const answers = new Map<string, Answering>();
 let choices = 0;
@@ -4453,9 +4453,11 @@ const sources: Sources = {
     const previewsHash = same ? found.card.previewsHash : '';
     // The hash of the comment that the option showed: the Mac posts it only for this text (team_asks.py).
     const commentHash = same ? option.comment?.hash ?? '' : '';
+    // The login that the option showed ("as you" sends none): the Mac refuses a post with another one.
+    const commentLogin = commentHash ? githubLogin : '';
     // A card without options of its own takes an answer that names none.
     const named = (decisions.get(ref)?.options.length ?? 0) > 0 ? option.id : null;
-    answers.set(ref, { id, option: option.id, label: option.label, answer: option.answer, optionId: named, revision: seen, draftHash, previewsHash, commentHash, sending: false, undone: false });
+    answers.set(ref, { id, option: option.id, label: option.label, answer: option.answer, optionId: named, revision: seen, draftHash, previewsHash, commentHash, commentLogin, sending: false, undone: false });
     return { id };
   },
 
@@ -4489,6 +4491,7 @@ const sources: Sources = {
     if (holding.draftHash) body.draft_hash = holding.draftHash;
     if (holding.previewsHash) body.previews_hash = holding.previewsHash;
     if (holding.commentHash) body.comment_hash = holding.commentHash;
+    if (holding.commentLogin) body.comment_login = holding.commentLogin;
     try {
       await write('POST', `/v1/decisions/${ref}/answer`, body);
     } catch (error) {
