@@ -95,6 +95,10 @@ To delete an agent, run `coconut agent delete <name>` without `--confirm` first,
   - Keep the `thread` that the send gives. Later, call the tool with `agent` and `thread` and no `text` to read the answer. Tell the person what the agent said.
   - Read and explain a card of a team agent. Do not answer it. The person taps it in the app.
   - Never pass on a secret.
+- Work that you did not finish has three places. Use one place for one thing, and keep no second copy.
+  - The person must act or decide: a card.
+  - The person should see where the work stands: a page of yours that the person can open. Keep it current, and keep no log of the same facts in another file.
+  - Only you need it to continue later (a dead end, a missing credential): one note for one thing in your agent folder (on mote: one file in `problems/`). Name it in your answer. Delete it when the thing is solved. It is never a log of your state.
 - A page is a document in the Library (`coconut_save_document`). Only the person shares a page with a team, on the page in the app. A save names no audience.
 - A routine is a calendar file `<agent folder>/calendar/<name>.md`. Coconut's clock runs it as one turn of your chat. Coconut never runs a program for a routine.
 - The usage of each turn is recorded on every harness. `coconut_read_usage` reads it and changes nothing.
