@@ -84,6 +84,8 @@ component Coconut
   state replyRev = 0
   // The team agent whose new conversation answers the card of `replyRef` (Reply in chat of its card), or "".
   state replyAgent = ""
+  // The chat that showed last: leaving it runs one check, which closes a card conversation that waits for nothing.
+  state shownChat = ""
   state undoRef = ""
   // The cards that a swipe took off the stack while the Mac has not answered the swipe yet, oldest first: the stack
   // leaves them out at once, so the card does not show again at rest after its flight. An answer takes the oldest out
@@ -284,6 +286,7 @@ component Coconut
   // and an answer let go stops wherever it is on the connection that every answer shares (app.ts, `write`).
   mutation read as shape Ack queue refreshes home, found
   mutation archived as shape Edited queue refreshes home, chat then afterArchive
+  mutation closed as shape Edited queue refreshes home, found
   mutation named as shape Edited queue refreshes chat, home, inbox, found then afterNamed
   mutation renamed as shape Edited queue refreshes chat, home, inbox, found then afterRename
   // A write needs no read of its own after it: the Mac's change ends the read that waits for one (see `following`).
@@ -442,7 +445,7 @@ component Coconut
   // The symbols of a tab's sheet: SF Symbols that name the kinds of work of a tab.
   derive symbolChoices = ["tray", "bubble.left", "rectangle.3.group", "doc.text", "house", "star", "heart", "bookmark", "flag", "bell", "calendar", "chart.bar", "book", "folder", "person.2", "envelope", "cart", "bag", "lightbulb", "sparkles", "checklist", "list.bullet", "pin", "gearshape"]
   // The stamp of the content: change it in each commit of exact/, so the footnote of You names the content that runs.
-  derive contentStamp = "2026-12-01 q"
+  derive contentStamp = "2026-12-01 r"
   derive buildLine = `Build ${delivery.version != "" ? delivery.version : "?"} (${delivery.buildNumber != "" ? delivery.buildNumber : "?"}) · update ${delivery.seq} · content ${contentStamp}`
   derive keepsText = layout.where == "mac" ? "These choices are yours. They are saved in your own folder on your Mac, and they do not change the app of anyone else." : layout.where == "old" ? "Update Coconut on your Mac to keep your arrangement there. Until then this phone keeps it." : "In the demo, this phone keeps your choices."
 
@@ -558,6 +561,15 @@ component Coconut
     opened = opened + 1
     focusRow = ""
     replyRef = ""
+  // A card conversation (Reply in chat of a card of a team agent) closes itself when the person leaves it (Back, a tab,
+  // another chat over it) and it waits for nothing: no unread message, no work, no card, the agent's message last
+  // (app.ts, closeCardChat). Never while it shows, and no other chat.
+  task leaving when mode != "pair" key=openId
+    change(leaveChat)
+  action leaveChat
+    if shownChat != ""
+      send closed = closeCardChat(shownChat)
+    shownChat = openId
   // A message or a card of a search, or a card of Inbox, opens its chat at its row (ConversationRoute with a
   // messageId, decisionChatRoute).
   // The one-to-one conversation with a team agent, by its team bot ID (`t-<room>-<entry>`, as GET /v1/team/rooms

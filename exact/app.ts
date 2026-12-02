@@ -905,6 +905,26 @@ const hasThreads = (c: ChatState): boolean => c.kind === 'direct' && c.bot !== u
 const isAgentMain = (c: ChatState): boolean => c.kind === 'direct' && c.id.startsWith('dm-t-') && !isAgentThread(c);
 // A further conversation with a team agent, which the person started.
 const isAgentThread = (c: ChatState): boolean => c.kind === 'direct' && c.thread !== undefined && c.thread !== '' && c.thread !== 'main';
+// A card conversation: a further conversation with a team agent that Reply in chat of a card started. Its first message
+// (the conversation is the entry ID of that message) is the person's answer to a question of the agent, so it quotes
+// the question, whose first line is the card's title. The question is its name. '' for any other chat, and for one
+// whose first message is older than the page that the phone read.
+const cardTitleOf = (c: ChatState): string => {
+  const first = isAgentThread(c) ? c.messages.find((m) => m.entry === c.thread) : undefined;
+  return first && first.mine && first.quote !== '' && first.quoteAuthor === c.projectName ? first.quote : '';
+};
+const named = (c: ChatState): ChatState => {
+  const card = cardTitleOf(c);
+  return card === '' ? c : { ...c, title: card, label: card };
+};
+// A card conversation waits for nothing when its newest message is the agent's, nothing of it is unread, the agent
+// does not work, and no card of a question in it waits in Inbox. Then leaving it closes it (`closeCardChat`).
+const settled = (s: State, c: ChatState): boolean => {
+  const last = [...c.messages].reverse().find((m) => !m.quiet && m.kind !== 'notice');
+  const waiting = new Set(s.waits.map((w) => cardIn(s, w.ref)?.card).filter((d) => d?.status === 'pending').map((d) => d?.title.trim()));
+  return !!last && !last.mine && c.unread === 0 && !c.run && !(useLive && directOf(c.id)?.typing)
+    && !c.messages.some((m) => m.kind === 'asked' && waiting.has(m.title.trim()));
+};
 
 // False while no read of the teams ended. A read ends only after all its requests, so a read that failed, or that a new
 // round let go, leaves the teams as they were; the next round then reads them again, also with no team change.
@@ -1378,12 +1398,12 @@ const fromSnapshot = (snap: Snapshot): State => {
     // the line shows in each conversation of it whose newest message is the person's, timed from that message.
     const newest = [...d.messages].sort((a, b) => b.first - a.first)[0];
     const run = d.typing && newest?.this_mac ? { startedAt: rel(newest.created_at), phase: PHASES.working, detail: '' } : null;
-    chats.set(d.id, {
+    chats.set(d.id, named({
       id: d.id, kind: 'direct', project: '', projectName: d.name, title: label, label, letter: letterOf('', d.name),
       face: PERSON_TONE, circle: !d.agent, run, unread: d.unread, readMark: '', queue: [], coconut: false,
       messages: [...d.messages].sort((a, b) => a.first - b.first).map((m) => directRow(d, m, rel(m.created_at))),
       archived: archivedThreads.has(d.id), bot: d.agent ? d.other : undefined, thread: d.thread,
-    });
+    }));
   }
   return { zero: server, chats, projects, notices: [], waits, teamId: liveTeams[0] ? teamChatId(liveTeams[0].room) : '', counter: 0, mainId };
 };
@@ -2830,10 +2850,10 @@ const startThread = async (s: State, main: ChatState, words: string, at: number,
   if (!state.chats.has(id)) {
     const title = words.split('\n')[0].trim();
     const quote = held && question ? { quote: held.title, quoteAuthor: main.projectName } : {};
-    state.chats.set(id, {
-      ...main, id, title, label: title, messages: [message(`${id}-1`, 'text', true, localAt(state, at), words, { reads: true, ...quote })], unread: 0, readMark: '',
+    state.chats.set(id, named({
+      ...main, id, title, label: title, messages: [message(`${id}-1`, 'text', true, localAt(state, at), words, { reads: true, entry: thread, ...quote })], unread: 0, readMark: '',
       archived: false, bot, thread,
-    });
+    }));
   }
   // The demo closes the card, as the Mac does once the answer is in the log.
   if (!useLive && held && question) held.status = 'replied';
@@ -3149,7 +3169,9 @@ const sources: Sources = {
         .sort((a, b) => Number(b.id === s.mainId) - Number(a.id === s.mainId)
           || Number(b.status === 'needs_you') - Number(a.status === 'needs_you')
           || b.at - a.at || (a.id < b.id ? -1 : 1)),
-      deleted: Array.from(s.chats.values()).filter((c) => c.archived).map((c) => rowOf(s, c, at)).sort((a, b) => b.at - a.at),
+      // A card conversation closes itself, so it is no chat that the person deleted: search finds it, and a new message
+      // brings it back.
+      deleted: Array.from(s.chats.values()).filter((c) => c.archived && cardTitleOf(c) === '').map((c) => rowOf(s, c, at)).sort((a, b) => b.at - a.at),
       live,
       banner,
     };
@@ -3587,6 +3609,35 @@ const sources: Sources = {
     return { ok: true, error: '' };
   },
 
+  // A card conversation closes itself (the owner, 2026-12-01): when the person leaves it and it waits for nothing
+  // (`settled`), it is archived as a Delete archives it, and a new message in it shows it again (the Mac's list). The
+  // Mac's list of the agent's conversations is read once more first, so a message that came since the last read keeps
+  // it open. Any other chat stays.
+  closeCardChat: async ([id]): Promise<{ ok: boolean; error: string }> => {
+    const s = ensure();
+    const chat = s.chats.get(id);
+    if (!chat || chat.archived || cardTitleOf(chat) === '' || !settled(s, chat)) return { ok: false, error: '' };
+    const direct = useLive ? directOf(id) : undefined;
+    if (!direct) return archiveThread(s, chat, true);
+    const base = `/v1/team/rooms/${encodeURIComponent(direct.room)}/directs/${encodeURIComponent(direct.other)}`;
+    // The `first` of the newest message of the conversation, also a question or an answer of a card.
+    const newestNow = async (): Promise<number> => (((await jsonOf(await (tunnel as Tunnel).request('GET', `${base}/messages?limit=1&thread=${encodeURIComponent(direct.thread)}`, headers('GET')))) as { messages?: LvDirectMessage[] }).messages ?? [])
+      .reduce((most, m) => Math.max(most, m.first), 0);
+    let checked = 0;
+    try {
+      const listed = (await jsonOf(await (tunnel as Tunnel).request('GET', `${base}/threads`, headers('GET')))) as { threads?: Array<LvThread & { last_message?: { this_mac: boolean } }> };
+      const t = (listed.threads ?? []).find((x) => x.id === direct.thread);
+      if (!t || t.unread !== 0 || t.last_message?.this_mac !== false) return { ok: false, error: '' };
+      checked = await newestNow();
+    } catch {
+      return { ok: false, error: '' };
+    }
+    const done = await archiveThread(s, chat, true);
+    // A message that came between the check and the archive: the archive would hide it, so the conversation shows again.
+    if (done.ok && (await newestNow().catch(() => -1)) !== checked) return archiveThread(s, chat, false);
+    return done;
+  },
+
   // Rename of an agent or of a further chat of one ("..." of its conversation): the new name shows at once everywhere
   // (`nameChat`), then goes to the Mac (`renameChat`: PATCH /v1/bots/<id> with `name`, or `chat_title` for a chat). A
   // refusal puts the old name back and says the Mac's sentence.
@@ -3842,6 +3893,8 @@ const sources: Sources = {
     const s = ensure();
     const chat = s.chats.get(chatId);
     if (chat && chat.kind === 'agent' && !chat.run) chat.run = { startedAt: localAt(s, send.at), phase: PHASES.thinking, detail: '' };
+    // A new message shows an archived conversation with a team agent again, as the Mac's list does.
+    if (chat && hasThreads(chat)) chat.archived = false;
     return { ok: true };
   },
 
