@@ -973,6 +973,10 @@ class NativeOutcomes:
                 return json.loads(previous[0])['receipt']
             owner, native = self._native_continuation_owner(identity, snapshot_missing, snapshots)
             identity = native['id']
+            # A task with no card is its own outcome. It has no native merge question or review for a technical lane.
+            plain = identity == owner['id']
+            if plain and lane:
+                raise ServiceError(409, 'Independent technical work continues only an outcome with a native card.')
             if source['bot_id'] not in (owner['bot_id'], owner.get('source_bot_id')):
                 raise ServiceError(403, 'Only the owner or its requesting agent can continue this work.')
             # New input to another agent's work is work that one agent starts for another (AgentFuse). Its delivery row
@@ -1067,7 +1071,8 @@ class NativeOutcomes:
             elif selected_pr is not None:
                 # The owner already retains its Work item. A selection cannot replace it.
                 raise ServiceError(409, SELECTION_REFUSED)
-            owner['_native_outcome_id'] = identity
+            if not plain:
+                owner['_native_outcome_id'] = identity
             self._restore_native_work_owner(owner)
             previous_lane = owner.pop('_technical_lane', None)
             if gate or held:
