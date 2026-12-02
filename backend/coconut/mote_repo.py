@@ -114,17 +114,19 @@ def prepare(profile, found: dict) -> Path:
     from .profiles import _safe
     profile = Path(profile)
     clone, folder = profile / CLONE, found['folder']
+    target = clone / folder
     with _lock(clone):
         if not (clone / '.git').is_dir():
             _clone(clone, found)
         elif _busy(clone):
             LOG.warning('A person settles a conflict in %s: Coconut neither commits nor pulls until it ends.', clone)
         else:
+            _safe(target, profile)
+            _links(profile, clone, folder)
             _keep_soul(clone, folder)  # before _commit, which would stage a person's edit of SOUL.md as a deletion
             if time.monotonic() - _PULLED.get(str(clone), -PULL_SECONDS) >= PULL_SECONDS:
                 _commit(clone, folder)
                 _pull(clone, found)
-        target = clone / folder
         # A commit can put a link in the path or in the folder. Coconut writes nothing through one (profiles._safe
         # raises), and mote writes nothing through a link of the folder that leaves the profile (_links).
         _safe(target, profile)
@@ -242,7 +244,7 @@ def _keep_soul(clone: Path, folder: str) -> None:
     author = _git(clone, 'log', '-1', '--format=%an', '--', path).stdout.strip()
     if text != shown.stdout or not text.startswith(MARKER) or author not in ('', 'mote'):
         count, kept = 1, 'SOUL.edited.md'
-        while (clone / folder / kept).exists() and (clone / folder / kept).read_text(errors='replace') != text:
+        while (copy := clone / folder / kept).is_symlink() or copy.exists() and copy.read_text(errors='replace') != text:
             count += 1
             kept = f'SOUL.edited-{count}.md'
         (clone / folder).mkdir(mode=0o700, parents=True, exist_ok=True)
