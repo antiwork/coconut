@@ -511,7 +511,7 @@ component Coconut
   // The symbols of a tab's sheet: SF Symbols that name the kinds of work of a tab.
   derive symbolChoices = ["tray", "bubble.left", "rectangle.3.group", "doc.text", "house", "star", "heart", "bookmark", "flag", "bell", "calendar", "chart.bar", "book", "folder", "person.2", "envelope", "cart", "bag", "lightbulb", "sparkles", "checklist", "list.bullet", "pin", "gearshape"]
   // The stamp of the content: change it in each commit of exact/, so the footnote of You names the content that runs.
-  derive contentStamp = "2026-12-02 d"
+  derive contentStamp = "2026-12-02 e"
   derive buildLine = `Build ${delivery.version != "" ? delivery.version : "?"} (${delivery.buildNumber != "" ? delivery.buildNumber : "?"}) · update ${delivery.seq} · content ${contentStamp}`
   derive keepsText = layout.where == "mac" ? "These choices are yours. They are saved in your own folder on your Mac, and they do not change the app of anyone else." : layout.where == "old" ? "Update Coconut on your Mac to keep your layout there. Until then this phone keeps it." : "In the demo, this phone keeps your choices."
 
@@ -2303,7 +2303,8 @@ component Coconut
                           text "Undo" font="-exact-subheadline" font-weight=500 color="light-dark(#64d2ff, #0a84ff)"
     
               // A page tab whose page is not there: a page of a team that the person is not in, a page that Coconut makes
-              // from a guide, or a page that no one keeps. Each says so in one line, with one action. The app has no way
+              // from a guide, or a page that no one keeps. Each says so in one line, with one action; a failed read of the
+              // Library says why, with Try again, and never that the person left a team. The app has no way
               // to join a team, so a team's tab offers only to remove it. The last tab stays, so it has no Remove.
               if isPageSlot(e.name) and slotPageId == ""
                 column navigationKey=`${e.id}` position="absolute" inset=0 display="flex" flex-direction="column" background-color="-exact-background" testId="page-missing"
@@ -2314,6 +2315,11 @@ component Coconut
                   if not (library.loaded or library.error != "")
                     column flex=1 align-items="center" justify-content="center"
                       CoconutLoader(coconut=12, still=still, label="Loading the page")
+                  else if library.error != ""
+                    column flex=1 align-items="center" justify-content="center" gap=12 padding=24 testId="page-missing-error"
+                      text library.error font="-exact-body" color="-exact-secondary-label" text-align="center"
+                      button press=reloadPages class=PrimaryButton testId="page-missing-retry"
+                        text "Try again" font-weight=600 color="light-dark(#ffffff, #1c1c1e)"
                   else if slotOwner != "" and slotRoom == ""
                     EmptyState(symbol="symbol:people", title=(slotOwner.length == 64 ? "This page belongs to a team you are not in." : `This page belongs to ${slotOwner}, a team you are not in.`), message="")
                       if layout.tabs.length > 1
