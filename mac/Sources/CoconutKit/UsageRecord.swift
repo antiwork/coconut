@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 
 /// `coconut usage record`: the usage of one run that Coconut did not start, for example a helper `mote` that a script
@@ -42,12 +43,15 @@ public struct UsageRun: Equatable, Sendable {
     }
 
     /// The model, the tokens and the times of a mote session: its first line names the model, and each line of the
-    /// `.usage` file beside it is one model call ({in, out, read, write}), as `mote usage` counts them. The run starts
-    /// when the session file was made and ends at the last call. An option given on the command line stays.
+    /// `.usage` file beside it is one model call ({in, out, read, write, secs}), as `mote usage` counts them. A line that
+    /// is not whole yet does not count. The run ends at the last call, and starts the model time of all calls before
+    /// that, but not before the session file was made: a resume days later counts on its own day. The model is that of
+    /// the first line, so give --model for a resume on another model. An option given on the command line stays.
     ///
     /// A script can resume a session, and mote then adds calls to the same files. So the numbers are the counters of
     /// the whole session (`total`): the service counts what they added since the last row of the session. The run is
-    /// the session and its number of calls, so the same import twice changes nothing and a resume is a new run.
+    /// the session and its number of calls, so the same import twice changes nothing and a resume is a new run. Both
+    /// keys start with a short hash of the sessions folder, so two mote homes never share a session.
     mutating func read(moteSession path: String) throws {
         let file = URL(fileURLWithPath: path)
         let calls = file.deletingPathExtension().appendingPathExtension("usage")
@@ -60,10 +64,15 @@ public struct UsageRun: Equatable, Sendable {
         else {
             throw TeamFailure("This is not a mote session with a .usage file beside it: \(path)")
         }
-        var sums: [String: Int] = [:]
-        let entries = lines.split(separator: "\n")
-        for line in entries {
-            let call = (try? JSONSerialization.jsonObject(with: Data(line.utf8))) as? [String: Any] ?? [:]
+        let home = SHA256.hash(data: Data(file.deletingLastPathComponent().resolvingSymlinksInPath().path.utf8))
+        let session = home.prefix(6).map { String(format: "%02x", $0) }.joined() + "/"
+            + file.deletingPathExtension().lastPathComponent
+        var sums: [String: Int] = [:], seconds = 0.0
+        let entries = lines.split(separator: "\n").compactMap {
+            (try? JSONSerialization.jsonObject(with: Data($0.utf8))) as? [String: Any]
+        }
+        for call in entries {
+            seconds += call["secs"] as? Double ?? 0
             for (key, field) in ["in": "input_tokens", "out": "output_tokens", "read": "cache_read_tokens",
                                  "write": "cache_write_tokens"] {
                 sums[field, default: 0] += call[key] as? Int ?? 0
@@ -71,9 +80,9 @@ public struct UsageRun: Equatable, Sendable {
         }
         let found = sums.mapValues(String.init).merging([
             "harness": "mote", "model": head["model"] as? String ?? "", "provider": head["provider"] as? String ?? "",
-            "run": "\(file.deletingPathExtension().lastPathComponent):\(entries.count)", "total": "true",
-            "session": file.deletingPathExtension().lastPathComponent,
-            "started_at": String(Int(made.timeIntervalSince1970)), "ended_at": String(Int(last.timeIntervalSince1970)),
+            "run": "\(session):\(entries.count)", "total": "true", "session": session,
+            "started_at": String(Int(max(made.timeIntervalSince1970, last.timeIntervalSince1970 - seconds))),
+            "ended_at": String(Int(last.timeIntervalSince1970)),
         ]) { first, _ in first }
         fields.merge(found) { given, _ in given }
     }

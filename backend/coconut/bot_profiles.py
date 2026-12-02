@@ -178,6 +178,9 @@ class BotProfiles:
                 task = self._get('tasks', task_id)
             if task.get('_agent_mail') or task.get('_outside_origin'):
                 raise ServiceError(403, "Only the person or this Mac's own agents do this. Ask the person.")
+        elif turn and not path.endswith('/usage'):
+            # A turn that ended does not list or delete agents. The usage of a helper is often sent after its turn.
+            raise ServiceError(409, 'This Coconut turn no longer runs.')
         parts = path.strip('/').split('/')
         if method == 'GET' and parts == ['v1', 'agents']:
             return {'agents': self._tool_agents()}
@@ -205,6 +208,8 @@ class BotProfiles:
             routines, tasks = view._all('routines'), view._all('tasks')
             own = lambda bot: [routine for routine in routines if routine['bot_id'] == bot['id']
                                and routine.get('enabled') and not routine.get('_deleted')]
+            mine = lambda bot: [task for task in tasks if task['status'] in self.ACTIVE
+                                and bot['id'] in (task['bot_id'], task['conversation_bot_id'])]
             agents = []
             for bot in view._all('bots'):
                 if bot.get('_deleted') or bot.get('chat_of'):
@@ -222,8 +227,9 @@ class BotProfiles:
                     # Coconut's clock skips the routines of an archived agent. Hermes runs its own jobs all the same.
                     routines=[routine['name'] for routine in own(bot) if not hermes_job(routine)],
                     hermes_jobs=[routine['name'] for routine in own(bot) if hermes_job(routine)],
-                    waiting=[task.get('title') or task['id'] for task in tasks if task['status'] in self.ACTIVE
-                             and bot['id'] in (task['bot_id'], task['conversation_bot_id'])]))
+                    # A turn that runs now goes to its end. The dispatch starts no other work of an archived agent.
+                    waiting=[task.get('title') or task['id'] for task in mine(bot) if task['status'] != 'working'],
+                    running=[task.get('title') or task['id'] for task in mine(bot) if task['status'] == 'working']))
         # A team gets no archived agent: the team sync takes its shared pages away from the other members.
         store = getattr(self, 'team_store', None)
         with self.lock:
