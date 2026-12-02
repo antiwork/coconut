@@ -379,7 +379,7 @@ const UNDO_WAIT = 10000;
 // DecisionSelection: the receipt of a card that is not pending, its mark, and whether it is dimmed.
 const SERVICE_DECIDERS = new Set(['cancellation', 'archive', 'workflow_permission']);
 const CHOICES = new Set(['approved', 'executed', 'rejected', 'modified', 'replied']);
-const receiptOf = (c: CardData, gone: boolean, choosing: string): { label: string; mark: string; dim: boolean } => {
+const receiptOf = (c: CardData, gone: boolean, choosing: string): { label: string; mark: string; dim: boolean; note: string } => {
   const byService = SERVICE_DECIDERS.has(c.decidedBy);
   const pending = c.status === 'pending' && !c.refreshing;
   const check = CHOICES.has(c.status) && !byService;
@@ -395,7 +395,10 @@ const receiptOf = (c: CardData, gone: boolean, choosing: string): { label: strin
   else if (c.status === 'resolved' && told !== '') label = told;
   else label = c.status.slice(0, 1).toUpperCase() + c.status.slice(1);
   const mark = gone ? 'symbol:close' : c.status === 'failed' ? 'symbol:alert' : pending ? 'symbol:sf/arrow.up' : check ? 'symbol:checkmark' : '';
-  return { label, mark, dim: !gone && c.status !== 'pending' && c.status !== 'failed' && !check };
+  // A chosen option with a comment was posted before the answer (team_asks.py): the line under the receipt says where.
+  const posted = !gone && check && label === c.selected ? c.options.find((o) => o.label === c.selected)?.comment : null;
+  return { label, mark, dim: !gone && c.status !== 'pending' && c.status !== 'failed' && !check,
+    note: posted ? `Commented on ${posted.repository}#${posted.number}` : '' };
 };
 
 // MARK: Photos
@@ -2179,7 +2182,7 @@ const cardView = (c: CardData): Card => {
       comment: o.comment ? `Comments as ${githubLogin ? `@${githubLogin}` : 'you'} on ${o.comment.repository}#${o.comment.number}` : '',
       quote: o.comment?.body ?? '' })),
     pending: open, refreshing: c.refreshing && !gone, dismissible: open && !holding, chosen: holding?.option ?? '', chosenLabel: holding?.label ?? '',
-    waiting: !!holding && !holding.sending, sending: !!holding?.sending, receipt: receipt.label, mark: receipt.mark, dim: receipt.dim,
+    waiting: !!holding && !holding.sending, sending: !!holding?.sending, receipt: receipt.label, mark: receipt.mark, dim: receipt.dim, note: receipt.note,
     outcome: c.status === 'failed' ? c.outcome : '', earlier: c.earlier, revised: c.revised, error: failures.get(c.ref) ?? '',
     revision: c.revision,
   };

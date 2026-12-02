@@ -573,6 +573,8 @@ component CardView
           text card.receipt font="-exact-subheadline" color=(card.dim ? "-exact-secondary-label" : "-exact-label") flex=1 min-width=0 class=Breaks
           if card.mark != ""
             image card.mark width=16 height=16 color=markTint aria-label=markLabel
+        if closed and card.note != ""
+          text card.note font="-exact-footnote" color="-exact-secondary-label" class=Breaks testId=`note-${card.ref}`
         if closed and card.outcome != ""
           text card.outcome font="-exact-footnote" color=attention() class=Breaks
         if closed and card.revised
