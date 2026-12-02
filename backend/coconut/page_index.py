@@ -148,6 +148,8 @@ OUTER = r'''(function () {
   bar.querySelector("button").onclick = () => { bar.hidden = true; };
 })();'''
 STYLE = '''html, body { margin: 0; color-scheme: light dark; }
+html { background: #f2f2f7; }
+@media (prefers-color-scheme: dark) { html { background: #000000; } }
 iframe { display: block; width: 100%; min-height: 100vh; border: 0; }
 nav { position: fixed; left: 16px; right: 16px; bottom: 16px; display: flex; gap: 12px; align-items: center;
       max-width: 680px; margin: 0 auto; padding: 12px 16px; border-radius: 12px; background: Canvas;
