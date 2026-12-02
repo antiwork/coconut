@@ -50,10 +50,12 @@ struct GitHubItemView: View {
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if let item {
                 // A comment on a post asks its agent for edits, and the edited post shows here. The chip says Request
-                // edits, so the empty box asks what to change instead of repeating it.
+                // edits, so the empty box asks what to change instead of repeating it. A to-do's box asks for a comment
+                // in words of its own, so it does not repeat its chip either (tastelint on #645).
                 let review = item.post != nil && item.isOpen
                 ReplyBox(draftKey: "github:\(route.repository)#\(route.number)",
-                         placeholder: review ? "Request edits" : "Comment", replyPrompt: review ? "What to change" : nil,
+                         placeholder: review ? "Request edits" : "Comment",
+                         replyPrompt: review ? "What to change" : isTodo ? "Add a comment" : nil,
                          identifier: "github-comment", handoff: AgentHandoff(item, todo: isTodo)) { text, key in
                     await comment(text, key: key)
                 }
