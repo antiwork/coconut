@@ -269,6 +269,8 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, NativeKanban, Stat
         CREATE INDEX IF NOT EXISTS messages_decision ON messages (json_extract(data, '$.decision_id'));
         CREATE INDEX IF NOT EXISTS tasks_bot_session ON tasks (json_extract(data,'$.bot_id'), json_extract(data,'$.session_id'));
         CREATE INDEX IF NOT EXISTS deliveries_source ON deliveries (json_extract(data,'$.source_task_id'));
+        CREATE INDEX IF NOT EXISTS artifacts_follows ON artifacts (json_extract(data,'$._follows_task_id'))
+            WHERE json_extract(data,'$._follows_task_id') IS NOT NULL;
         CREATE INDEX IF NOT EXISTS events_task ON events (task_id, seq);
         CREATE INDEX IF NOT EXISTS deliveries_receipt ON deliveries (json_extract(data,'$.receipt.task_id'));
         CREATE INDEX IF NOT EXISTS tasks_status ON tasks (json_extract(data,'$.status'));
