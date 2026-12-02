@@ -1184,7 +1184,9 @@ class NativeOutcomes:
             task['status'], 'waiting')
         activity = {'queued': 'Queued', 'working': 'In progress', 'completed': 'Completed', 'cancelled': 'Stopped'}.get(
             state, 'Waiting for a result')
-        evidence = {'completion_evidence': task.get('summary') or 'Completed.'} if state == 'completed' else {}
+        # A completed report of the task's own turn keeps its evidence (coconut_track_work).
+        reported = item.get('completion_evidence') if item.get('_work_report_turn') == task.get('_native_turn_id') else None
+        evidence = {'completion_evidence': reported or task.get('summary') or 'Completed.'} if state == 'completed' else {}
         return dict(work_state=state, activity_state=state, activity=activity, **evidence)
 
     @staticmethod
