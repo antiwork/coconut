@@ -7,18 +7,18 @@ Replay, from this folder: `python3 replay_turn.py claude-code <file>`. It prints
 harness makes from the file, one JSON line each, as the runner reads them: note, session, tool, send, usage and step.
 Compare the output before and after a change of the adapter. The service is not involved.
 """
+import argparse
 import json
-import sys
 
 from coconut.runtimes import harness
 
 
-def main(name: str, path: str) -> None:
-    runner = harness(name).RUNNER
+def main(harness_name: str, file: str) -> None:
+    runner = harness(harness_name).RUNNER
     # `events` reads only its line and the messages already said, so the runner needs no service here.
     runner = runner.__new__(runner)
     said = set()
-    with open(path, encoding='utf-8') as lines:
+    with open(file, encoding='utf-8') as lines:
         for line in lines:
             for event in runner.events(line, said):
                 if event[0] == 'send':
@@ -27,4 +27,7 @@ def main(name: str, path: str) -> None:
 
 
 if __name__ == '__main__':
-    main(*sys.argv[1:3])
+    parser = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
+    parser.add_argument('harness_name', metavar='harness', help='mote, claude-code or codex')
+    parser.add_argument('file', help='a recorded turn: <folder>/<harness>-<turn>.jsonl')
+    main(**vars(parser.parse_args()))
