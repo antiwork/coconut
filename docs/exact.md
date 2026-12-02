@@ -884,7 +884,9 @@ none, so the tab keeps the hammer here until a drawing of it can ship as a pictu
 the search sits under the title of Chat, and
 the pages of the Library open from an agent's page and from You, as in the Swift app. Gianfranco has the decision in
 issue #628. The same day 91c93c20 took the port below out of `exact/` again at Gianfranco's request, until he and Sahil
-decide, so it is not on main; #634, #636 and #637 hold it.
+decide, so it is not on main; #634, #636 and #637 hold it. On 2026-12-02 Sahil chose to leave it out until he talks with
+Gianfranco, so the switch of December 16 waits for that talk. He added: "It’s a choice. I want that set of tabs as a
+manager, he may want his set as a maker."
 
 Done in the first port of the four tabs (issue #628, part of it):
 
