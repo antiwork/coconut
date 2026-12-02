@@ -59,6 +59,8 @@ Each part does one thing. Before you add code, find the part that the change bel
   page shows or which words it uses.
 - A guide in `skills/` is plain text that tells an agent how to do one kind of work. What a page shows is in its guide.
 - A page is a file that an agent writes. It has no tools of its own. A new kind of page is a new guide, never new code.
+- A part of a page (a tile, a list, a block) is complete when it stands alone, with its own title and state. A widget
+  is one such part shown outside the app. Do not build a widget as a screen of its own. (Target.)
 - Add a tool only when an agent cannot reach a record at all. Name that record in the commit message.
 - The fixed parts have native screens. Everything else is a page. A page draws no menu, sheet or dialog of its own.
   It asks the app for one. (Target.)

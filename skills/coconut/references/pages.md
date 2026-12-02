@@ -112,7 +112,8 @@ Use HTML only when no block can show the thing, for example a game or a custom d
 11. **One subject, one fixed key.** Use the same key at each update, for example `spend`, never `spend-nov-29`. The new version then replaces the old one.
 12. **Private unless the person asks.** On a person's Mac, only the person shares a page, and a save with `audience` fails. On a Mac that runs Coconut for a team only, save with `audience: "team"` only when the person asks. Before you replace a page, read it with `coconut_read_document`. When its `audience` is `team`, ask the person with `coconut_ask` before the save.
 13. **A page is a snapshot.** It cannot read live data or use the network, and a script of an HTML page changes only that page. Only a `coconut://` link acts (Buttons). Never write a form or "tap here".
-14. **Check before you finish.** Read your page once against rules 1 to 13, then save.
+14. **Each part stands alone.** A tile, a list, a table, a chart or a "Needs you" block has its own title and its own state. It is complete when a person sees only that part, with no sentence before it. It never shows a running time. So a person can pin one part of a page outside the page, for example as a widget on the Home Screen.
+15. **Check before you finish.** Read your page once against rules 1 to 14, then save.
 
 ## The notes of a save
 
