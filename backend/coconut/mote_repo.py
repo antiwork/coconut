@@ -154,9 +154,9 @@ def sync(profile) -> None:
             return
         _commit(clone, found['folder'])
         held = _held(clone, found['folder'], found['branch'])
-        if held:
-            LOG.warning('Coconut does not push the mote home %s: commits that wait hold SOUL.md (%s).',
-                        clone / found['folder'], ', '.join(held[:3]))
+        if held is None or held:
+            LOG.warning('Coconut does not push the mote home %s: commits that wait hold SOUL.md, or git could not '
+                        'tell (%s).', clone / found['folder'], ', '.join((held or ['no answer'])[:3]))
             return
         ahead = _git(clone, 'rev-list', '--count', f'origin/{found["branch"]}..HEAD')
         if ahead.returncode or not int(ahead.stdout.strip() or 0):
@@ -257,14 +257,15 @@ def _keep_soul(clone: Path, folder: str) -> None:
     _git(clone, 'rm', '--cached', '--quiet', '--', path)
 
 
-def _held(clone: Path, folder: str, branch: str) -> list[str]:
+def _held(clone: Path, folder: str, branch: str) -> list[str] | None:
     """The commits of this Mac that wait for a push and write SOUL.md or a kept copy of it, as a build before _keep_soul
     did when its push failed: they hold the private USER.md, so sync pushes nothing until a person removes them
     (notice). Coconut does not rewrite them, as a person's commits can wait among them. --full-history also finds
-    them on a merged branch that deleted SOUL.md again, and -m in a merge that brought it."""
+    them on a merged branch that deleted SOUL.md again, and -m in a merge that brought it. None when git could not
+    tell, as on a timeout: sync pushes nothing then either."""
     found = _git(clone, 'log', '--format=%h', '--full-history', '-m', '--diff-filter=ACMRT', f'origin/{branch}..HEAD',
-                 '--', *_souls(clone, folder)).stdout.split()
-    return list(dict.fromkeys(found))
+                 '--', *_souls(clone, folder))
+    return None if found.returncode else list(dict.fromkeys(found.stdout.split()))
 
 
 def _souls(clone: Path, folder: str) -> list[str]:
