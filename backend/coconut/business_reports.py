@@ -34,6 +34,10 @@ UNSET = ('No business reports: {repository} has no branch {branch}. Ask the Coco
 ABSENT_SECONDS = 300
 
 
+class Unset(ServiceError):
+    """No reports: the branch is absent and there is no earlier place (UNSET)."""
+
+
 def sources(business):
     """Where the reports are, as (repository, branch, folder): their data branch, then the earlier place or None.
 
@@ -91,7 +95,7 @@ def _first(business, read, fresh=False):
                 raise
         absent[seen] = time.monotonic() + ABSENT_SECONDS
     if legacy is None:
-        raise ServiceError(404, UNSET.format(repository=repository, branch=branch))
+        raise Unset(404, UNSET.format(repository=repository, branch=branch))
     return read(*legacy)
 
 
@@ -113,7 +117,11 @@ def mark(business):
         values = business._call('GET', business._repo_path(repository) + '/commits?' + urlencode(query))
         newest = values[0] if isinstance(values, list) and values and isinstance(values[0], dict) else {}
         return newest.get('sha') or ''
-    return _first(business, read)
+    try:
+        return _first(business, read)
+    except Unset:
+        # No reports yet is a mark too, so the first publish of the branch tells the apps (BusinessWatch.check).
+        return ''
 
 
 def contents(business, repository, path, branch=None):
