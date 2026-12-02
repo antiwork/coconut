@@ -97,9 +97,10 @@ KEY_LINE = ("SELECT d.member, d.thread, d.ask, d.entry, EXISTS (SELECT 1 FROM te
 KEY_CLOSE = ("SELECT json_extract(d.ask,'$.closed') FROM team_directs d JOIN team_rooms r ON r.room=d.room WHERE "
              "d.room=? AND d.bot=? AND d.writer=r.member AND json_extract(d.ask,'$.key')=? AND d.member=? AND d.first>? "
              "AND json_extract(d.ask,'$.closed') IS NOT NULL ORDER BY d.first LIMIT 1")
-# The members that the bot asked a question of a key. Each member has a card of its own for the key.
-KEY_MEMBERS = ("SELECT DISTINCT d.member FROM team_directs d JOIN team_rooms r ON r.room=d.room WHERE d.room=? AND "
-               "d.bot=? AND d.writer=r.member AND json_extract(d.ask,'$.key')=?")
+# The members of the room that the bot asked a question of a key. Each member has a card of its own for the key.
+KEY_MEMBERS = ("SELECT DISTINCT d.member FROM team_directs d JOIN team_rooms r ON r.room=d.room JOIN team_members m ON "
+               "m.room=d.room AND m.member=d.member WHERE d.room=? AND d.bot=? AND d.writer=r.member AND "
+               "json_extract(d.ask,'$.key')=?")
 # The rule of a turn whose message answers an older question of a key: the agent asked again or closed it since.
 STALE_CLOSED = ('The message of {name} answers your question with the key "{key}", which you closed since: '
                 'Handled: {reason}. Tell {name} that it was handled. Do not act on the answer.')
