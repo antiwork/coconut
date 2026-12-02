@@ -16,6 +16,8 @@ The runner keeps these rules the same for each harness:
   act for the turn. A card or a recorded wait writes the file COCONUT_PAUSE, and the runner then stops the turn.
 - A stop of the chat from the bridge stops the turn. At the end of the turn the process gets the end of its input, and
   the runner kills a process that still runs STOP_SECONDS later.
+- A line of an answer that is one Markdown image of a file on the Mac, `![caption](/absolute/path.png)`, or of an https
+  address, becomes a photo message of its own (answer_parts): the phone shows such messages as photos in one row.
 - At the end of a turn the runner keeps the tokens, the model and the cost that the harness reported, as one row of
   usage (usage.record_turn_usage), so the Spend screen shows the turns of each harness.
 
@@ -32,6 +34,7 @@ import json
 import logging
 import os
 from pathlib import Path
+import re
 import shlex
 import signal
 import subprocess
@@ -107,6 +110,49 @@ def turn_images(turn: dict) -> list[dict]:
     type."""
     return [image for image in turn.get('images') or [] if isinstance(image, dict)
             and image.get('content_base64') and '/' in str(image.get('type'))]
+
+
+# One Markdown image on a line of its own, as the phone shows a photo (TranscriptPresentation.photo): the caption and an
+# address in angle brackets or without a space or a parenthesis.
+IMAGE_LINE = re.compile(r'[ \t]*!\[((?:\\.|[^\]\\])*)\]\((?:<([^<>]+)>|([^\s<>()]+))\)[ \t]*')
+
+
+def answer_parts(service, chat: str, text: str) -> list[str]:
+    """The messages of one answer of a harness, in its order. Each line that is one Markdown image of a photo file on
+    the Mac becomes `![caption](coconut-file://<id>)`, with the bytes kept as an attachment of the agent
+    (gateway_chat.keep_bot_file), and each line that is one image of an https address stays as written. Each such line
+    is a message of its own, and the text between them is one message each. A path that is no photo file of at most
+    4 MB stays in the text as written. An answer without such a line is one message, as written."""
+    if '![' not in text:
+        return [text]
+    from .gateway_chat import chat_bot
+    parts, words, fenced, found = [], [], False, False
+    for line in text.splitlines(keepends=True):
+        if line.lstrip().startswith(('```', '~~~')):
+            fenced = not fenced
+        match = None if fenced else IMAGE_LINE.fullmatch(line.rstrip('\r\n'))
+        address = match and (match[2] or match[3])
+        photo = None
+        if address and address.startswith('https://'):
+            photo = match[0].strip()
+        elif address and address.startswith('/') and os.path.isfile(address):
+            try:
+                with open(address, 'rb') as file:
+                    content = file.read(4 * 1024 * 1024 + 1)
+                kept = service.keep_bot_file(chat_bot(chat), os.path.basename(address), content)
+                photo = f'![{match[1]}](coconut-file://{kept["id"]})'
+            except Exception:
+                # Not readable, no photo, too large, or an archived agent: the line stays text.
+                pass
+        if photo is None:
+            words.append(line)
+            continue
+        found = True
+        parts += [''.join(words).strip(), photo]
+        words = []
+    if not found:
+        return [text]
+    return [part for part in parts + [''.join(words).strip()] if part]
 
 
 class Feed:
@@ -490,8 +536,11 @@ class Runner:
                             stopped = self._stop_process(process, stopped)
                     elif kind == 'send' and event[1] not in said:
                         said.add(event[1])
-                        if not self._report(turn_id, 'send', message_id=f'{turn_id}:{event[1]}', text=event[2]):
-                            stopped = self._stop_process(process, stopped)
+                        for index, part in enumerate(answer_parts(self.service, chat, event[2])):
+                            suffix = f':{index}' if index else ''
+                            if not self._report(turn_id, 'send', message_id=f'{turn_id}:{event[1]}{suffix}', text=part):
+                                stopped = self._stop_process(process, stopped)
+                                break
                     elif kind == 'step':
                         # The runner looks for the pause only at the end of a step, as for mote. A shell command that
                         # still runs after `coconut ask` delays the stop until its step ends. That is rare.
