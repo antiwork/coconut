@@ -119,13 +119,14 @@ IMAGE_LINE = re.compile(r' {0,3}!\[((?:\\.|[^\]\\])*)\]\((?:<([^<>]+)>|([^\s<>()
 FENCE = re.compile(r' {0,3}(`{3,}|~{3,})(.*)')
 
 
-def answer_parts(service, chat: str, text: str) -> list[str]:
+def answer_parts(service, chat: str, text: str, running) -> list[str]:
     """The messages of one answer of a harness. Each line that is one Markdown image of a photo file on the Mac becomes
     a message of its own, `![caption](coconut-file://<id>)`, with the bytes kept as an attachment of the agent
     (gateway_chat.keep_bot_file). The photos come first, in the order of the answer, and the rest of the text is the
     last message: the last message of a turn is its final reply, which the notification, the task result, the return
     to an assigning agent and a card follow-up read, so it keeps the whole text. A path that is no photo file of at
-    most 4 MB stays in the text as written. An answer without such a line is one message, as written."""
+    most 4 MB stays in the text as written, and so does each line once `running()` says that the turn stopped: the
+    bridge then takes no message of it, so no photo is kept. An answer without such a line is one message, as written."""
     if '![' not in text:
         return [text]
     from .gateway_chat import chat_bot
@@ -140,7 +141,7 @@ def answer_parts(service, chat: str, text: str) -> list[str]:
         match = None if fence or marker else IMAGE_LINE.fullmatch(bare)
         address = match and (match[2] or match[3])
         photo = None
-        if address and address.startswith('/') and os.path.isfile(address):
+        if address and address.startswith('/') and os.path.isfile(address) and running():
             try:
                 with open(address, 'rb') as file:
                     content = file.read(4 * 1024 * 1024 + 1)
@@ -540,7 +541,9 @@ class Runner:
                             stopped = self._stop_process(process, stopped)
                     elif kind == 'send' and event[1] not in said:
                         said.add(event[1])
-                        for index, part in enumerate(answer_parts(self.service, chat, event[2])):
+                        # An empty delta only asks the bridge whether the turn still runs.
+                        running = lambda: self._report(turn_id, 'delta')
+                        for index, part in enumerate(answer_parts(self.service, chat, event[2], running)):
                             suffix = f':{index}' if index else ''
                             if not self._report(turn_id, 'send', message_id=f'{turn_id}:{event[1]}{suffix}', text=part):
                                 stopped = self._stop_process(process, stopped)
