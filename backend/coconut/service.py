@@ -2482,14 +2482,14 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, NativeKanban, Stat
                         _conversation_epoch=self._setting('conversation_epoch'))
             # Capture the owner before recovery transfers the visible work item to this task.
             self._ensure_execution_session(task)
-            if work_item.get('_native_outcome_id') and not data.get('work_status_only'):
-                task['_native_outcome_id'] = work_item['_native_outcome_id']
+            if (work_item.get('_native_outcome_id') or work_item.get('_follows_task_id')) and not data.get('work_status_only'):
+                if work_item.get('_native_outcome_id'):
+                    task['_native_outcome_id'] = work_item['_native_outcome_id']
+                else:
+                    # The item of a task with no card follows the follow-up now, which owns it (_plain_work_state).
+                    work_item['_follows_task_id'] = task['id']
                 self._carry_work_history(work_item, dict(work_item))
                 work_item.update(task_id=task['id'], status='waiting', activity='Queued', _work_resuming=True)
-                self._put('artifacts', work_item)
-            elif work_item.get('_follows_task_id') and not data.get('work_status_only'):
-                # A follow-up owns the item through its reports, as an item that follows no task (tracked_work).
-                work_item.pop('_follows_task_id')
                 self._put('artifacts', work_item)
         elif parent and not parent.get('_chat_session') and parent['status'] == 'failed' and parent['bot_id'] == task['bot_id']:
             self._ensure_execution_session(parent)
