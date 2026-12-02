@@ -31,8 +31,9 @@ class ParallelWorkUpdates:
                 "SELECT data FROM tasks WHERE (json_extract(data,'$.source_task_id') IS NOT NULL OR json_extract(data,'$._is_return')) "
                 "AND (json_extract(data,'$.status') IN ('queued','scheduled','working','needs_you') OR json_extract(data,'$.updated_at')>=?)",
                 (midnight,)) if self.kanban else ())):
-            # Mail runs with no card (kanban_scheduler._start_contexts). A card of an older build counts on the board.
-            if mail_turn(task) and task['status'] in lane_of and self.kanban.tasks.get(task['id'], {}).get('status', 'archived') == 'archived':
+            # Mail runs with no card (kanban_scheduler._start_contexts). Mail that still holds the claim of a card of an
+            # older build counts on the board.
+            if mail_turn(task) and task['status'] in lane_of and not task.get('_kanban_claim'):
                 queues.setdefault(task['bot_id'], dict.fromkeys(('running', 'waiting', 'needs_you', 'done_today'), 0))[lane_of[task['status']]] += 1
         return {'agent_limit': self._work_limits()['per_agent'], 'queues': queues}
 
