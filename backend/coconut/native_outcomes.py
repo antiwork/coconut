@@ -762,7 +762,8 @@ class NativeOutcomes:
             owner = json.loads(row[0])
             cards = snapshots if snapshots is not None else (self.kanban.tasks if self.kanban else {})
             if (owner.get('_kanban_claim') or owner.get('_native_outcome_id') or owner.get('_work_status_only')
-                    or chat_turn(owner) or identity in cards):
+                    or chat_turn(owner) or cards.get(identity, {}).get('status', 'archived') != 'archived'):
+                # An archived card no longer runs this task: mail of an older build runs as a plain turn (_start_contexts).
                 raise ServiceError(409, 'Choose one existing native outcome from kanban_show.')
             if owner['status'] not in ('completed', 'failed', 'waiting'):
                 raise ServiceError(409, 'Wait for this task and its existing dependencies.')
