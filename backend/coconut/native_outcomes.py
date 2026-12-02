@@ -1802,9 +1802,9 @@ class NativeOutcomes:
             if root['id'] != item['id'] or item.get('work_outcome_id'):
                 item['work_outcome_id'] = root['id']
             if not root.get('_native_outcome_id'):
-                plain = self._plain_work_state(root)
-                terminal = self._retained_terminal_work(root) or (
-                    plain if plain and plain['work_state'] in ('completed', 'cancelled') else None)
+                plain = self._plain_work_state(root if root.get('_follows_task_id') else item)
+                terminal = (plain if plain['work_state'] in ('completed', 'cancelled') else None) if plain else (
+                    self._retained_terminal_work(root))
                 if terminal:
                     item.update(terminal, work_decision_id=None, work_next_step=None)
                     if root['id'] != item['id'] or item.get('work_outcome_id'):
