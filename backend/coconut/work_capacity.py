@@ -19,6 +19,13 @@ def chat_turn(task):
     return bool(task.get('_chat_session')) and not task.get('_native_outcome_id')
 
 
+def mail_turn(task):
+    """Whether a turn carries the mail of another agent, a request (`source_task_id`) or a return (`_is_return`), and so
+    runs as a plain turn with no card (kanban_scheduler._start_contexts). A turn that owns a native outcome keeps its card."""
+    return bool(task.get('source_task_id') or task.get('_is_return')) and not (
+        task.get('_native_outcome_id') or task.get('_work_status_only') or chat_turn(task))
+
+
 def person_turn(task):
     """Whether a chat turn answers the person: a message, a reaction or a card answer of the person.
 

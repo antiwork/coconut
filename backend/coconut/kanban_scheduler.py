@@ -181,18 +181,18 @@ class NativeKanban(NativeOutcomes):
         self.kanban = KanbanScheduler(self.provider, self.root) if getattr(self.provider, 'native_board', False) else None
 
     def _start_contexts(self):
-        """Start queued card follow-ups and checks as plain turns, with no card. One turn per conversation, one check at
-        a time, and the per-agent limit over cards and follow-ups. Return the held conversations and the running
-        follow-ups of each agent."""
+        """Start queued card follow-ups, checks and mail (work_capacity.mail_turn) as plain turns, with no card. One turn
+        per conversation, one check at a time, and the per-agent limit over cards, follow-ups and mail. Return the held
+        conversations and the running plain turns of each agent."""
         from collections import Counter
-        from .work_capacity import execution_key
+        from .work_capacity import execution_key, mail_turn
         self.context_threads = {k: v for k, v in self.context_threads.items() if v.is_alive()}
         live = {identity: self._get('contexts', identity) for identity in self.context_threads}
         held = {execution_key(self._get('tasks', identity)) for identity in self.running}
         held.update(execution_key(self._get('tasks', c['task_id'])) for c in live.values())
         refresh_active = any(c.get('_decision_refresh') for c in live.values())
         limit = self._work_limits()['per_agent']['effective_limit']
-        plain = Counter(c['bot_id'] for c in live.values())
+        plain = Counter([c['bot_id'] for c in live.values()] + [t['bot_id'] for t in (self._get('tasks', i) for i in self.running) if mail_turn(t)])
         busy = plain + Counter(t.get('tenant') for t in (self.kanban.tasks.values() if self.kanban else ())
                                if t['status'] == 'running')
         for context in (json.loads(row[0]) for row in self.db.execute(
@@ -212,10 +212,35 @@ class NativeKanban(NativeOutcomes):
             plain[task['bot_id']] += 1
             refresh_active = refresh_active or bool(context.get('_decision_refresh'))
             self._start_context(context['id'], completed=self._kanban_finished)
+        mail = [json.loads(row[0]) for row in self.db.execute(
+            "SELECT data FROM tasks WHERE json_extract(data,'$.status') IN ('queued','scheduled') AND "
+            "(json_extract(data,'$.source_task_id') IS NOT NULL OR json_extract(data,'$._is_return')) ORDER BY rowid")]
+        for task in self._dispatch_order([t for t in mail if mail_turn(t) and t['id'] not in self.running]):
+            bot = self._get('bots', task['bot_id'])
+            if bot['archived'] or bot.get('_deleted') or not self._dispatch_eligible(task, time.time()):
+                continue
+            self._ensure_execution_session(task)
+            if execution_key(task) in held:
+                continue
+            held.add(execution_key(task))
+            if busy[task['bot_id']] >= limit:
+                continue
+            busy[task['bot_id']] += 1
+            plain[task['bot_id']] += 1
+            if task.pop('_kanban_claim', None):
+                self._put('tasks', task)  # The claim of a card of an older build (_archive_context_cards).
+            def run(identity=task['id']):
+                try:
+                    self._run_task(identity)
+                finally:
+                    self._kanban_finished()
+            self.running[task['id']] = threading.Thread(target=run, daemon=True, name='mail-' + task['id'][:8])
+            self.running[task['id']].start()
         return held, dict(plain)
 
     def _archive_context_cards(self):
-        """Archive the open cards of follow-ups that an older build made. _start_contexts then runs each one once."""
+        """Archive the open cards of follow-ups and mail that an older build made. _start_contexts then runs each one once."""
+        from .work_capacity import mail_turn
         open_cards = {identity: native['id'] for identity, native in self.kanban.tasks.items()
                       if native['status'] not in ('done', 'archived') and not native.get('unbound')}
         if not open_cards:
@@ -223,6 +248,8 @@ class NativeKanban(NativeOutcomes):
         with self.lock:
             contexts = [row[0] for row in self.db.execute(
                 'SELECT id FROM contexts WHERE id IN (SELECT value FROM json_each(?))', (json.dumps(sorted(open_cards)),))]
+            contexts += [t['id'] for t in (json.loads(row[0]) for row in self.db.execute(
+                'SELECT data FROM tasks WHERE id IN (SELECT value FROM json_each(?))', (json.dumps(sorted(open_cards)),))) if mail_turn(t)]
         for identity in contexts:
             self.kanban.call({'op': 'archive', 'id': open_cards[identity]})
 
@@ -233,7 +260,7 @@ class NativeKanban(NativeOutcomes):
 
     def _kanban_rows_shared(self, held):
         """The board rows of the tasks. A task of a `held` conversation (_start_contexts) waits."""
-        from .work_capacity import chat_turn, execution_key
+        from .work_capacity import chat_turn, execution_key, mail_turn
         known = self.kanban.tasks
         retained = json.dumps([i for i, task in known.items() if task.get('status') not in ('done', 'archived')])
         tasks = [json.loads(row[0]) for row in self.db.execute(
@@ -244,7 +271,7 @@ class NativeKanban(NativeOutcomes):
         cards = []  # One card index per pass, built when an outcome first needs it (see _owed_helper_return).
         rows = []
         for task in self._dispatch_order(tasks):
-            if task.get('_work_status_only') or chat_turn(task):
+            if task.get('_work_status_only') or chat_turn(task) or mail_turn(task):
                 continue
             if task['status'] not in self.ACTIVE and known.get(task['id'], {}).get('status', 'done') in ('done', 'archived'):
                 continue
