@@ -119,9 +119,11 @@ def prepare(profile, found: dict) -> Path:
             _clone(clone, found)
         elif _busy(clone):
             LOG.warning('A person settles a conflict in %s: Coconut neither commits nor pulls until it ends.', clone)
-        elif time.monotonic() - _PULLED.get(str(clone), -PULL_SECONDS) >= PULL_SECONDS:
-            _commit(clone, folder)
-            _pull(clone, found)
+        else:
+            _keep_soul(clone, folder)  # before _commit, which would stage a person's edit of SOUL.md as a deletion
+            if time.monotonic() - _PULLED.get(str(clone), -PULL_SECONDS) >= PULL_SECONDS:
+                _commit(clone, folder)
+                _pull(clone, found)
         target = clone / folder
         # A commit can put a link in the path or in the folder. Coconut writes nothing through one (profiles._safe
         # raises), and mote writes nothing through a link of the folder that leaves the profile (_links).
@@ -225,20 +227,24 @@ def _keep_soul(clone: Path, folder: str) -> None:
     """Take SOUL.md out of git once, so the private USER.md in it stays on this Mac: the next push deletes it from the
     branch, and the exclude keeps it out after that (LOCAL, _commit). A SOUL.md of the branch that a person may have
     changed, because it has no marker line or its last commit is not mote's, is kept on this Mac as SOUL.edited.md (or
-    SOUL.edited-2.md, ...), which stays out of git too, and the next turn says so."""
+    SOUL.edited-2.md, ...), which stays out of git too, and the next turn says so. So is an edit of SOUL.md in the
+    folder that is not committed."""
     from .mote_runtime import MARKER
     path = f'{folder}/SOUL.md'
     shown = _git(clone, 'show', f':{path}')
     if shown.returncode:
         return
+    text, file = shown.stdout, clone / path
+    if file.is_file() and not file.is_symlink() and file.read_text(errors='replace') != text:
+        text = file.read_text(errors='replace')
     author = _git(clone, 'log', '-1', '--format=%an', '--', path).stdout.strip()
-    if not shown.stdout.startswith(MARKER) or author not in ('', 'mote'):
+    if text != shown.stdout or not text.startswith(MARKER) or author not in ('', 'mote'):
         count, kept = 1, 'SOUL.edited.md'
         while (clone / folder / kept).exists():
             count += 1
             kept = f'SOUL.edited-{count}.md'
         (clone / folder).mkdir(mode=0o700, parents=True, exist_ok=True)
-        (clone / folder / kept).write_text(shown.stdout)
+        (clone / folder / kept).write_text(text)
         (clone / '.git' / EDITED).write_text(kept)
         LOG.info('The SOUL.md of %s, which a person may have changed, is %s on this Mac.', clone / folder, kept)
     _git(clone, 'rm', '--cached', '--quiet', '--', path)
