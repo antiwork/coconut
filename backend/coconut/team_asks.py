@@ -412,8 +412,10 @@ class TeamAsks:
                     # chat of the card. An app without the hash (Swift, older) answers as a plain option.
                     room = self.team_store.room(ask['room']) or {}
                     person = (self.team_store.member(ask['room'], room.get('member')) or {}).get('name') or 'The person'
-                    turn = TASK_TURN.format(person=person, label=option['label'], task=option['task'],
-                                            asker=decision['explanation'].split('\n\n')[0])
+                    # The name of the option and of the asker come from the other Mac: one line each, so only the
+                    # task, which the hash covers, reads as the instruction.
+                    turn = TASK_TURN.format(person=person, label=' '.join(option['label'].split()), task=option['task'],
+                                            asker=' '.join(decision['explanation'].split('\n\n')[0].split()))
                     started = self._get('tasks', self._send(self._get('bots', decision['bot_id']), {'text': turn},
                                                             human_authored=False, text_limit=None)['id'])
                     # A card answer is a turn of the person's chat, as the continuation of a proposal is.
