@@ -14,7 +14,8 @@ is never settled by Coconut: the pull stops, this Mac keeps its commits and the 
 turn starts with a note that asks the agent to tell the person (CONFLICT, notice). A pull or a push that fails leaves
 the commit on this Mac, and the next turn tries again; a clone that fails runs the turn on Hermes (runtimes.turn_home).
 
-What stays on this Mac never reaches git: the transcripts (sessions/), spill/, the secrets of skills (.env), mote's
+What stays on this Mac never reaches git: SOUL.md, which Coconut builds with the private USER.md of the profile
+(_keep_soul), the transcripts (sessions/), spill/, the secrets of skills (.env), mote's
 connectors/ and mcp.json, the files of Coconut and its skills (place_skills), and the stock skills of Hermes, which the
 profile's skills/.bundled_manifest names. The clone's .git/info/exclude lists them (EXCLUDE), so the folder holds no
 ignore file of Coconut. Coconut's routines of such an agent are the files of the folder's calendar/ (routines_home);
@@ -48,13 +49,16 @@ CLONE_TIMEOUT = 300
 REPOSITORY = re.compile(r'[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+')
 PART = re.compile(r'[A-Za-z0-9_][A-Za-z0-9_.-]*')
 # What stays on this Mac, as paths in the home (EXCLUDE).
-LOCAL = ('sessions/', 'spill/', 'connectors/', 'mcp.json', 'coconut-sessions.json', 'SOUL.before-one-copy.md',
-         'calendar/.ran/')
+# SOUL.md is local because Coconut builds it with the member's private USER.md (mote_runtime.write_soul).
+LOCAL = ('sessions/', 'spill/', 'connectors/', 'mcp.json', 'coconut-sessions.json', 'SOUL.md',
+         'SOUL.before-one-copy.md', 'calendar/.ran/')
 # Git settings that run no program of the repository and sign nothing, as mote's own git (mote/home.py, INERT).
 INERT = ('-c', 'core.fsmonitor=false', '-c', 'core.hooksPath=/dev/null', '-c', 'commit.gpgSign=false',
          '-c', 'user.name=mote', '-c', 'user.email=mote@localhost')
 # The note of a pull that stopped on a conflict, in the clone's .git folder, so it never reaches the repository.
 CONFLICT = 'coconut-conflict'
+# The one-time note that a person's SOUL.md of the repository became SOUL.edited.md (_keep_soul), in the same place.
+EDITED = 'coconut-soul-edited'
 _LOCKS: dict[str, threading.Lock] = {}
 _LOCKS_LOCK = threading.Lock()
 _PULLED: dict[str, float] = {}
@@ -107,10 +111,12 @@ def prepare(profile, found: dict) -> Path:
     profile = Path(profile)
     clone, folder = profile / CLONE, found['folder']
     with _lock(clone):
+        pulled = None
         if not (clone / '.git').is_dir():
             _clone(clone, found)
         elif time.monotonic() - _PULLED.get(str(clone), -PULL_SECONDS) >= PULL_SECONDS:
             _commit(clone, folder)
+            pulled = _git(clone, 'rev-parse', 'HEAD').stdout.strip()
             _pull(clone, found)
         target = clone / folder
         # A commit can put a link in the path or in the folder. Coconut writes nothing through one (profiles._safe
@@ -120,6 +126,7 @@ def prepare(profile, found: dict) -> Path:
         target.mkdir(mode=0o700, parents=True, exist_ok=True)
         _adopt(profile, target)
         _exclude(profile, clone, folder)
+        _keep_soul(clone, folder, pulled)
         _move_routines(profile, target)
     return target
 
@@ -197,33 +204,76 @@ def _pull(clone: Path, found: dict) -> None:
     _PULLED[str(clone)] = time.monotonic()
 
 
+def _keep_soul(clone: Path, folder: str, pulled: str | None) -> None:
+    """Take SOUL.md out of git once, so the private USER.md in it stays on this Mac: the next push deletes it from the
+    branch, and the exclude keeps it out after that (LOCAL). A SOUL.md of the branch that a person changed is kept: a
+    commit of the pull since `pulled` (the HEAD before it) by another author than mote's, or after a new clone a file
+    that Coconut did not build. It becomes SOUL.edited.md (or SOUL.edited-2.md, ...), and the next turn says so."""
+    from .mote_runtime import MARKER
+    path = f'{folder}/SOUL.md'
+    if _git(clone, 'ls-files', '--error-unmatch', '--', path).returncode:
+        return
+    if pulled:
+        authors = _git(clone, 'log', '--format=%an', f'{pulled}..HEAD', '--', path).stdout.split('\n')
+        edited = any(name and name != 'mote' for name in authors)
+    else:
+        try:
+            edited = not (clone / path).read_text(errors='replace').startswith(MARKER)
+        except OSError:
+            edited = False
+    if not edited:
+        _git(clone, 'rm', '--cached', '--quiet', '--', path)
+        return
+    count, kept = 1, 'SOUL.edited.md'
+    while (clone / folder / kept).exists():
+        count += 1
+        kept = f'SOUL.edited-{count}.md'
+    if _git(clone, 'mv', '--', path, f'{folder}/{kept}').returncode:
+        return
+    (clone / '.git' / EDITED).write_text(kept)
+    LOG.info('The SOUL.md of %s that a person changed is %s now.', clone / folder, kept)
+
+
 def notice(profile) -> str:
-    """The note for the agent at the start of each turn while a pull of its home stopped on a conflict, else ''."""
+    """The note for the agent at the start of a turn: while a pull of its home stopped on a conflict, and once after a
+    person's SOUL.md became SOUL.edited.md (_keep_soul). Else ''."""
     found = config(profile)
-    clone = Path(profile) / CLONE
+    if not found:
+        return ''
+    profile, branch = Path(profile), found['branch']
+    clone, lines = profile / CLONE, []
     try:
-        what = (clone / '.git' / CONFLICT).read_text().strip() if found else ''
+        kept = (clone / '.git' / EDITED).read_text().strip()
+        (clone / '.git' / EDITED).unlink()
+        lines.append(f'[Coconut] A person changed SOUL.md of {found["repository"]} in {clone / found["folder"]}. '
+                     'SOUL.md stays on this Mac now, because Coconut builds it with the private USER.md, so their '
+                     f'text is {kept}. Tell the person this first: what should last goes into {profile / "SOUL.md"}.')
     except OSError:
-        return ''
-    if not what:
-        return ''
-    branch = found['branch']
-    return (f'[Coconut] The newest commits of {found["repository"]} ({branch}) conflict with the commits of this '
-            f'Mac in {clone}: {what}. Coconut settled nothing. Both versions are kept: this Mac\'s in its commits, '
-            f'which wait and are not pushed, and the other on {branch}. Tell the person this first, and ask which '
-            f'version to keep. Only when they choose: in {clone}, run `git pull --rebase origin {branch}`, keep the '
-            f'lines they chose, `git add` the files, `git rebase --continue`, and `git push origin HEAD:{branch}`.')
+        pass
+    try:
+        what = (clone / '.git' / CONFLICT).read_text().strip()
+    except OSError:
+        what = ''
+    if what:
+        lines.append(f'[Coconut] The newest commits of {found["repository"]} ({branch}) conflict with the commits of '
+                     f'this Mac in {clone}: {what}. Coconut settled nothing. Both versions are kept: this Mac\'s in '
+                     f'its commits, which wait and are not pushed, and the other on {branch}. Tell the person this '
+                     f'first, and ask which version to keep. Only when they choose: in {clone}, run `git pull '
+                     f'--rebase origin {branch}`, keep the lines they chose, `git add` the files, `git rebase '
+                     f'--continue`, and `git push origin HEAD:{branch}`.')
+    return '\n\n'.join(lines)
 
 
 def _commit(clone: Path, folder: str) -> None:
-    """One commit of what changed in the folder, which names its files."""
+    """One commit of what changed in the folder, which names its files. The commit takes the index as it is, with no
+    path: a path would take SOUL.md back from the folder, which _keep_soul took out of the index."""
     _git(clone, 'add', '--all', '--', folder)
     names = _git(clone, 'diff', '--cached', '--name-only', '--', folder).stdout.split()
     if not names:
         return
     names = [name[len(folder) + 1:] if name.startswith(folder + '/') else name for name in names]
     shown = ', '.join(names[:3]) + (f' and {len(names) - 3} more' if len(names) > 3 else '')
-    done = _git(clone, 'commit', '--quiet', '-m', f'{folder}: {shown} [skip ci]', '--', folder)
+    done = _git(clone, 'commit', '--quiet', '-m', f'{folder}: {shown} [skip ci]')
     if done.returncode:
         LOG.warning('The mote home %s could not commit: %s', clone / folder, done.stderr.strip()[-300:])
 

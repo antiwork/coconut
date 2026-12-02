@@ -353,7 +353,8 @@ class MoteRuntime(Runner):
         mote_repo.sync(profile_of(home))
 
     def notice(self, home: Path) -> str:
-        """The pull of a home in a git repository that stopped on a conflict (mote_repo.notice)."""
+        """The note of a home in a git repository: a pull that stopped on a conflict, or a SOUL.md that a person changed
+        there (mote_repo.notice)."""
         from . import mote_repo
         return mote_repo.notice(profile_of(home))
 
