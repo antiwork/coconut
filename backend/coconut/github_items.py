@@ -286,7 +286,7 @@ class GitHubItems(GitHubPreviews):
                 break
         return dict(files=files)
 
-    def comment(self, repository, number, data, request_key, since=None, shown=None):
+    def comment(self, repository, number, data, request_key, since=None, shown=None, account=''):
         """Post a comment once for each request key. With `since` (the tap of a team card, team_asks), the issue
         must still be the one that the card shows, and the search for an earlier post reads every comment since then."""
         owner, name, number = target(repository, number)
@@ -313,6 +313,9 @@ class GitHubItems(GitHubPreviews):
             login = str(self.business().connection.account().get('login') or '').lower()
             if not login:
                 raise ServiceError(502, 'Coconut could not confirm your GitHub account. Nothing was posted.')
+            # The login that the card showed (`account`), when the phone knew one, must be the one that posts.
+            if account and account.lower() != login:
+                raise ServiceError(409, 'Your GitHub account changed. Open the card again.')
             entry = next((_comment_entry(item) for item in self.business()._pages(
                 f'{base}/issues/{number}/comments?since={since}') if isinstance(item, dict)
                 and marker in (item.get('body') or '')

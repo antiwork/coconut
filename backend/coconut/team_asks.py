@@ -410,7 +410,8 @@ class TeamAsks:
                         stamp = '%Y-%m-%dT%H:%M:%SZ'
                         self.github_items.comment(comment['repository'], comment['number'], {'body': comment['body']},
                                                   f'team-card:{marker}', since=since.strftime(stamp),
-                                                  shown=shown.astimezone(timezone.utc).strftime(stamp))
+                                                  shown=shown.astimezone(timezone.utc).strftime(stamp),
+                                                  account=str(data.get('comment_login') or ''))
                     except ServiceError as error:
                         if error.status < 500:
                             keep(earlier)
