@@ -300,8 +300,8 @@ def notice(profile) -> str:
         lines.append(f'[Coconut] Commits of this Mac in {clone} wait for a push and hold SOUL.md, which Coconut builds '
                      f'with the private USER.md ({", ".join(held[:3])}). Coconut pushes nothing of this home until '
                      f'they are gone. Tell the person this first. Only when they choose: in {clone}, `git reset --soft '
-                     f'origin/{branch}` and `git commit -m "<what changed>"` make one commit of what they changed, '
-                     'without SOUL.md, and the next turn pushes it.')
+                     f'"$(git merge-base HEAD origin/{branch})"` and `git commit -m "<what changed>"` make one commit '
+                     'of what they changed, without SOUL.md, and the next turn takes the newest commits and pushes it.')
     if _busy(clone):
         lines.append(f'[Coconut] A rebase, merge or conflict waits in {clone}: Coconut does not commit, pull or push '
                      'this home until it ends. Tell the person, and help them finish it only when they choose.')
