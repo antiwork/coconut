@@ -258,9 +258,10 @@ def _held(clone: Path, folder: str, branch: str) -> list[str]:
     """The commits of this Mac that wait for a push and write SOUL.md or a kept copy of it, as a build before _keep_soul
     did when its push failed: they hold the private USER.md, so sync pushes nothing until a person removes them
     (notice). Coconut does not rewrite them, as a person's commits can wait among them. --full-history also finds
-    them on a merged branch that deleted SOUL.md again."""
-    return _git(clone, 'log', '--format=%h', '--full-history', '--diff-filter=ACMRT', f'origin/{branch}..HEAD', '--',
-                *_souls(clone, folder)).stdout.split()
+    them on a merged branch that deleted SOUL.md again, and -m in a merge that brought it."""
+    found = _git(clone, 'log', '--format=%h', '--full-history', '-m', '--diff-filter=ACMRT', f'origin/{branch}..HEAD',
+                 '--', *_souls(clone, folder)).stdout.split()
+    return list(dict.fromkeys(found))
 
 
 def _souls(clone: Path, folder: str) -> list[str]:
