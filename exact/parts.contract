@@ -599,6 +599,10 @@ component ChoiceButton
             text "Recommended" font="-exact-footnote" font-weight=500 flex-shrink=0
         if option.explanation != ""
           text option.explanation font="-exact-subheadline" color="-exact-secondary-label" class=Breaks
+        if option.comment != ""
+          column gap=4 padding-top=4
+            text option.comment font="-exact-subheadline" font-weight=500 class=Breaks
+            text option.quote font="-exact-subheadline" color="-exact-secondary-label" class=Breaks
         if option.reason != ""
           column gap=4 padding-top=4
             text option.risk font="-exact-subheadline" font-weight=500 class=Breaks

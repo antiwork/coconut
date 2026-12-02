@@ -1880,7 +1880,11 @@ component Coconut
                                 else
                                   column gap=8
                                     for o in it.card.options.slice(0, it.card.options.length > 4 ? 3 : 4) key=o.id
-                                      ChoiceRow(option=o, disabled=(o.approve and not it.card.previewsReady), pick=inboxPick(it.chat, it.ref, o.id, it.card.revision))
+                                      // The summary cuts the text of a comment: its tap opens the whole card first.
+                                      if o.comment != ""
+                                        ChoiceRow(option=o, disabled=(o.approve and not it.card.previewsReady), pick=openCardSheet)
+                                      else
+                                        ChoiceRow(option=o, disabled=(o.approve and not it.card.previewsReady), pick=inboxPick(it.chat, it.ref, o.id, it.card.revision))
                                     if it.card.options.length > 4
                                       button press=openCardSheet appearance="none" display="flex" flex-direction="row" align-items="center" gap=8 padding="9px 14px" min-height=44 width="100%" box-sizing="border-box" text-align="start" border-radius=14 background-color="-exact-tertiary-background" testId="inbox-more-options"
                                         text `${it.card.options.length - 3} more options` font="-exact-body" font-weight=500 color="-exact-label" flex=1

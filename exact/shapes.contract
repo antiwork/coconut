@@ -114,6 +114,9 @@ shape Choice
   risk: string
   reason: string
   approve: bool
+  // A team card: "Comments as @login on owner/repo#12" and the exact text that a tap posts, or empty.
+  comment: string
+  quote: string
 
 // The message that a draft card sends once the person chooses Send (MessageDraftContent). An empty field shows no row.
 shape Draft
