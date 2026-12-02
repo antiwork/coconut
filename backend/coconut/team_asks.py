@@ -45,8 +45,8 @@ STORED = ("SELECT m.entry FROM team_messages m JOIN team_entries e ON e.room=m.r
           + " ORDER BY m.first")
 STORED_DIRECT = ("SELECT d.entry FROM team_directs d JOIN team_entries e ON e.room=d.room AND e.id=d.entry "
                  "JOIN team_members w ON w.room=d.room AND w.member=d.writer WHERE d.room=? AND d.writer<>? "
-                 "AND d.bot IS NOT NULL AND d.ask IS NOT NULL AND e.kind='direct' AND e.rev=1 AND e.at>=? AND "
-                 + NO_CARD.format('d.entry') + " ORDER BY d.first")
+                 "AND d.bot IS NOT NULL AND d.ask IS NOT NULL AND e.kind='direct' AND e.rev=1 AND (e.at>=? OR "
+                 "json_extract(d.ask,'$.closed') IS NOT NULL) AND " + NO_CARD.format('d.entry') + " ORDER BY d.first")
 # The newest card of a key of one agent (its `bot` entry) in a room, in any state.
 KEYED = ("SELECT data FROM decisions WHERE json_extract(data,'$._team_ask.room')=? AND json_extract(data,'$._team_ask') "
          "IS NOT NULL AND json_extract(data,'$._team_ask.bot')=? AND json_extract(data,'$._team_ask.key')=? "
@@ -127,9 +127,10 @@ class TeamAsks:
         bot = self._agent_fuse_chat() if own and entries else None
         for entry in dict.fromkeys(entries) if own else []:
             ask, row, message = self._team_ask_of(room_id, entry)
-            # A question that is gone, erased, too old, of a member who left, or with its card already makes none.
+            # A question that is gone, erased, too old, of a member who left, or with its card already makes none. A
+            # close of any age still closes its card: a Mac that was off for a week reads it late.
             if (ask is None or 'closed' in ask and row['kind'] != 'direct' or store.erased(room_id, entry)
-                    or store.clock() * 1000 - row['at'] >= ASK_SECONDS * 1000
+                    or 'closed' not in ask and store.clock() * 1000 - row['at'] >= ASK_SECONDS * 1000
                     or store.member(room_id, row['member']) is None
                     or self.db.execute(CARD, (room_id, entry)).fetchone()):
                 queue.remove(entry)

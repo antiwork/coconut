@@ -2663,7 +2663,7 @@ class TeamStore:
         own = self.member(room['room'], room['member'])
         if (message.get('ask') is None or own is None
                 or not direct and own['entry'] not in message['mentions'] or direct and message['bot'] is None
-                or self.clock() * 1000 - entry['at'] >= ASK_SECONDS * 1000
+                or 'closed' not in message['ask'] and self.clock() * 1000 - entry['at'] >= ASK_SECONDS * 1000
                 or self.member(room['room'], entry['member']) is None):
             return False
         self.asked.setdefault(room['room'], []).append(entry['id'])
