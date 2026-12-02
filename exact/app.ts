@@ -1029,6 +1029,7 @@ const threadOf = (d: LiveDirect): { thread?: string } => (d.thread === '' ? {} :
 // A message of a direct chat as a row. The question of a card is a quiet card row (`asked`: its first line is the
 // title, the rest under it), and the option that the person tapped one small line under it (`chose`).
 const CHOSE = 'Chose: ';
+const SEAT = /^(Coconut, for [^:\n]{1,80}): /;
 const directRow = (d: LiveDirect, m: LvDirectMessage, at: number): Msg => {
   const id = `${d.id}-${m.id}`;
   if (m.card === 'ask') {
@@ -1038,6 +1039,9 @@ const directRow = (d: LiveDirect, m: LvDirectMessage, at: number): Msg => {
   if (m.card === 'answer') return message(id, 'chose', true, at, m.text.startsWith(CHOSE) ? m.text.slice(CHOSE.length) : m.text, { quiet: true, entry: m.id });
   // A message that answers another one quotes its first line, as a reply to a card does.
   const quote = m.reply ? { quote: m.reply.text.split('\n')[0], quoteAuthor: m.reply.this_mac ? 'You' : d.name } : {};
+  // A message that the Coconut agent wrote for the person (team_directs.team_seat) names it over the bubble.
+  const seat = m.this_mac ? SEAT.exec(m.text) : null;
+  if (seat) return message(id, 'text', true, at, m.text.slice(seat[0].length), { author: seat[1], entry: m.id, ...quote });
   return message(id, 'text', m.this_mac, at, m.text, { author: m.this_mac ? '' : d.name, entry: m.id, ...quote });
 };
 
