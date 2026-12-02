@@ -66,6 +66,10 @@ def choose(service, value):
                                'value=excluded.value', (SETTING, json.dumps(value)))
     # A new place is read at once, even where an absent branch waited (ABSENT_SECONDS).
     service.business.__dict__.get('reports_absent', {}).clear()
+    # The apps read the reports again, the risk reviews and the support handoffs forget what they kept, and the next mark
+    # of the watch is its new first one.
+    service.business_watch.marks.pop('reports', None)
+    service.business_watch._tell(['reports'])
     return value
 
 
