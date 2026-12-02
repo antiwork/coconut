@@ -73,7 +73,9 @@ and acts through it. Gumclaw publishes each open conversation of the support que
 (`coconut-pages.py` of `antiwork/dashboards`), and a Mac without a support mailbox reads that copy
 (`support_threads._shared`). The Library leaves these pages out. Each choice on a conversation, Close too, goes to
 Gumclaw as an issue (`support_handoffs.py`). A Mac that connected the support mailbox in an earlier version still
-reads, answers and closes with it.
+reads, answers and closes with it. The customer satisfaction of the Support dashboard comes the same way: only Gumclaw's
+Mac has the files of its CSAT job, so the same publish saves their newest days and the day's read as the team page
+`support-csat-copy`, and a Mac without the files reads that copy (`support_csat.shared`).
 
 The business pages stay live. While an app reads `GET /v1/updates`, the Mac asks every 5 seconds whether the issues of
 the work repository, the published reports or the support mailbox changed (`business_watch.py`): the newest updated

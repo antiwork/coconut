@@ -9,11 +9,17 @@ so the dashboard shows the score, its move and the reasons, and the person asks 
 Nothing is measured twice here: the score of a day is the row the lane wrote, and this only places its numbers (the
 move against yesterday, the week and the month, the fourteen days of the sparkline, the low and the high). The digest
 is what the lane wrote in words: a headline, the reasons with their counts, and the notes.
+
+Only Gumclaw's Mac has the two files, so every other Mac of the team reads Gumclaw's copy of them instead: a team page
+(PAGE_KEY) that coconut-pages.py of the dashboards repository saves at each publish, with the newest days of the
+history and the digest. The answer from the copy has `source` "gumclaw". The Library does not list the page
+(TeamStore.library), and a Mac with neither the files nor the page answers with no measured day.
 """
 from __future__ import annotations
 
 import json
 import os
+import re
 from datetime import date, datetime
 from pathlib import Path
 
@@ -22,6 +28,10 @@ from .hermes_runtime import hermes_home
 # The two files of the CSAT lane, in the Hermes home of the Mac.
 HISTORY = 'cache/csat_sentiment_history.json'
 DIGEST = 'cache/csat_digest.json'
+# The key of the team page of Gumclaw's copy of the two files (see the top of this file).
+PAGE_KEY = 'support-csat-copy'
+# The copy is the JSON of a fenced block of the page: the history by day, as the file holds it, and the digest or null.
+COPY = re.compile(r'```json\n(.*)\n```', re.S)
 # The days of the sparkline and of the low and the high.
 SERIES_DAYS = 14
 # A history row older than this many days makes the dashboard say how old it is instead of calling it today.
@@ -171,3 +181,39 @@ def csat(history=None, written=None, today=None) -> dict:
                 range=span,
                 digest=_digest(written, as_of) if written is not None else _digest(),
                 read_at=datetime.now().astimezone().isoformat(timespec='seconds'))
+
+
+def shared(root) -> tuple[dict, dict] | None:
+    """Gumclaw's copy of the two files (see the top of this file): the history by day and the digest, or None when no
+    team of this Mac has the page or the page holds no copy. The newest valid page of an active team has it, from any
+    bot: the room's members are trusted as the Library trusts them."""
+    import contextlib
+    import sqlite3
+    from .service_base import now
+    from .team_store import TeamStore
+    try:
+        with contextlib.closing(sqlite3.connect((Path(root) / 'coconut.sqlite3').as_uri() + '?mode=ro', uri=True)) as db:
+            store = TeamStore(db)
+            row = store.keyed_page(PAGE_KEY, now())
+            content = store.content(row['room'], row['entry']) if row else ''
+    except sqlite3.Error:
+        return None
+    found = COPY.search(content or '')
+    try:
+        data = json.loads(found.group(1)) if found else None
+    except ValueError:
+        return None
+    if not isinstance(data, dict) or not isinstance(data.get('history'), dict):
+        return None
+    # A copy without a digest has none: an empty one, so that `csat` never reads the digest file of this Mac instead.
+    return data['history'], data['digest'] if isinstance(data.get('digest'), dict) else {}
+
+
+def read(root=None, today=None) -> dict:
+    """GET /v1/support/csat: the two files when the lane runs on this Mac, else Gumclaw's copy of them, else no measured
+    day. `root` is the data folder of the service, which holds the team pages."""
+    if root is not None and not history_path().exists():
+        copy = shared(root)
+        if copy is not None:
+            return dict(csat(*copy, today=today), source='gumclaw')
+    return csat(today=today)
