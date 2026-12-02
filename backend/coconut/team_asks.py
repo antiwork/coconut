@@ -399,14 +399,17 @@ class TeamAsks:
                         still_open()
                     # The choice and the login are kept just before the POST: GitHub can take a comment whose answer is
                     # lost. Only a refusal of GitHub (4xx) frees the card for another choice.
-                    def keep(value):
+                    def keep(value, check=False):
                         with self.transaction():
+                            if check:
+                                # The card can close or change during the reads of GitHub: then nothing is posted.
+                                still_open()
                             current = self._get('decisions', decision_id)
                             current['_team_comment'] = value
                             self._put('decisions', current)
                     marker, held = (earlier or [ask['entry']])[0], []
                     def hold(login):
-                        held.append(keep([marker, option['id'], comment['hash'], login]))
+                        held.append(keep([marker, option['id'], comment['hash'], login], check=True))
                     try:
                         stamp = '%Y-%m-%dT%H:%M:%SZ'
                         self.github_items.comment(comment['repository'], comment['number'], {'body': comment['body']},
