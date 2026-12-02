@@ -3,8 +3,9 @@
 Ship hyper fast, straight to `main`. Small changes, many times a day. Do not open pull requests or long-lived branches
 unless the user asks.
 
-The only testing is manual QA. The repository has no automated tests, no commit hook and no regression CI. Do not
-write tests or run test suites before a push.
+The main check is manual QA: use the change as a person would. The repository has no commit hook and no regression
+CI, and a test suite is no substitute for that. Two checks exist, and steps 3 and 4 below say when you run them: the
+checks of the Exact app, and the Codex review. Add a test only where that part of the code already has tests.
 
 1. Make the change.
 2. QA it by hand: build and use the change the way a person would, in the iPhone simulator, the Mac app or the
