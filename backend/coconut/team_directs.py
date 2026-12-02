@@ -208,7 +208,14 @@ class TeamDirects:
                     'messages': [{'id': m['id'], 'from': 'you' if m['this_mac'] else bot['name'], 'text': m['text'],
                                   'card': m.get('card'), 'at': m['created_at']} for m in reversed(page['messages'])]}
         with self.lock:
+            # A write needs a message that the person typed in this turn: a routine, a resume or a merge has none.
+            asked = any(m['role'] == 'user' and m.get('_human_source_kind') == 'chat' and not m.get('decision_id')
+                        and not m.get('merged_chat') and not m.get('_deleted') for m in (json.loads(data) for (data,) in
+                        self.db.execute('SELECT data FROM messages WHERE id IN (SELECT value FROM json_each(?))',
+                                        (json.dumps(task.get('_turn_message_ids') or []),))))
             person = self.team_store.member(room['room'], room['member'])
+        if not asked:
+            raise ServiceError(403, "Only the Coconut chat writes in the person's chats, when the person asks there.")
         text = f'Coconut, for {person["name"] if person else "the person"}: {message_text(arguments["text"])}'
         repeat = hashlib.sha256(f'{task_id}:{chat}:{thread}:{text}'.encode()).hexdigest()
         sent = self.team_direct_send(room['room'], chat, {'text': text, 'thread': thread or 'new'}, repeat, by='coconut')
