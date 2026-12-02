@@ -755,6 +755,19 @@ class NativeOutcomes:
     def _native_continuation_owner(self, identity, snapshot_missing=None, snapshots=None):
         """Resolve the caller's native ID through Coconut's durable owner mapping."""
         from .service import ServiceError
+        from .work_capacity import chat_turn
+        row = self.db.execute('SELECT data FROM tasks WHERE id=?', (identity,)).fetchone()
+        if row:
+            # A task that never had a card is its own outcome. Its Work item is tied to the task.
+            owner = json.loads(row[0])
+            cards = snapshots if snapshots is not None else (self.kanban.tasks if self.kanban else {})
+            if (owner.get('_kanban_claim') or owner.get('_native_outcome_id') or owner.get('_work_status_only')
+                    or chat_turn(owner) or identity in cards):
+                raise ServiceError(409, 'Choose one existing native outcome from kanban_show.')
+            if owner['status'] not in ('completed', 'failed', 'waiting'):
+                raise ServiceError(409, 'Wait for this task and its existing dependencies.')
+            status = {'completed': 'done', 'failed': 'blocked', 'waiting': 'scheduled'}[owner['status']]
+            return owner, dict(id=owner['id'], status=status)
         if not self.kanban:
             raise ServiceError(409, 'Choose one existing native outcome from kanban_show.')
         snapshots = dict(self.kanban.tasks) if snapshots is None else snapshots
