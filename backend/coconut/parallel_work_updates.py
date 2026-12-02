@@ -25,6 +25,15 @@ class ParallelWorkUpdates:
                 "AND json_extract(data,'$._finished_at')>=? GROUP BY 1,2", (midnight,)) if self.kanban else ():
             lanes = queues.setdefault(agent, dict.fromkeys(('running', 'waiting', 'needs_you', 'done_today'), 0))
             lanes[{'queued': 'waiting', 'working': 'running'}.get(lane, 'done_today')] += count
+        from .work_capacity import mail_turn
+        lane_of = {'queued': 'waiting', 'scheduled': 'waiting', 'working': 'running', 'needs_you': 'needs_you', 'completed': 'done_today'}
+        for task in (json.loads(row[0]) for row in (self.db.execute(
+                "SELECT data FROM tasks WHERE (json_extract(data,'$.source_task_id') IS NOT NULL OR json_extract(data,'$._is_return')) "
+                "AND (json_extract(data,'$.status') IN ('queued','scheduled','working','needs_you') OR json_extract(data,'$.updated_at')>=?)",
+                (midnight,)) if self.kanban else ())):
+            # Mail runs with no card (kanban_scheduler._start_contexts). A card of an older build counts on the board.
+            if mail_turn(task) and task['status'] in lane_of and self.kanban.tasks.get(task['id'], {}).get('status', 'archived') == 'archived':
+                queues.setdefault(task['bot_id'], dict.fromkeys(('running', 'waiting', 'needs_you', 'done_today'), 0))[lane_of[task['status']]] += 1
         return {'agent_limit': self._work_limits()['per_agent'], 'queues': queues}
 
     def mutate_board_limit(self, name, data, key, fingerprint):
