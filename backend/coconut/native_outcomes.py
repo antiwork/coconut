@@ -724,7 +724,8 @@ class NativeOutcomes:
                                or self._task_paused(t) or self._get('exchanges', t['exchange_id']).get('cancelled')
                                or (self._background_pending(t['id'], finishing_task_id=own_turn) if t['id'] == own_turn
                                    else self._background_pending(t['id']))
-                               or self._unfinished_work(t)
+                               # The to-dos of a failed task with no card stay pending after its successor finished.
+                               or (self._unfinished_work(t) and (t['id'] not in historical or t.get('_kanban_claim')))
                                or (t['id'] != foreground and self.running.get(t['id']) and self.running[t['id']].is_alive())
                                or (t['id'] not in historical and running_tool(t))
                                or ((t['id'] == foreground or historical) and (self._task_work_is_paused(t)
