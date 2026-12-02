@@ -52,6 +52,8 @@ PART = re.compile(r'[A-Za-z0-9_][A-Za-z0-9_.-]*')
 # SOUL.md is local because Coconut builds it with the member's private USER.md (mote_runtime.write_soul).
 LOCAL = ('sessions/', 'spill/', 'connectors/', 'mcp.json', 'coconut-sessions.json', 'SOUL.md',
          'SOUL.before-one-copy.md', 'calendar/.ran/')
+# The files of a git command that a person runs in the clone, as for a conflict: Coconut leaves git alone (_busy).
+BUSY = ('rebase-merge', 'rebase-apply', 'MERGE_HEAD', 'CHERRY_PICK_HEAD')
 # Git settings that run no program of the repository and sign nothing, as mote's own git (mote/home.py, INERT).
 INERT = ('-c', 'core.fsmonitor=false', '-c', 'core.hooksPath=/dev/null', '-c', 'commit.gpgSign=false',
          '-c', 'user.name=mote', '-c', 'user.email=mote@localhost')
@@ -114,6 +116,8 @@ def prepare(profile, found: dict) -> Path:
         pulled = None
         if not (clone / '.git').is_dir():
             _clone(clone, found)
+        elif _busy(clone):
+            LOG.warning('A person settles a conflict in %s: Coconut neither commits nor pulls until it ends.', clone)
         elif time.monotonic() - _PULLED.get(str(clone), -PULL_SECONDS) >= PULL_SECONDS:
             _commit(clone, folder)
             pulled = _git(clone, 'rev-parse', 'HEAD').stdout.strip()
@@ -126,7 +130,8 @@ def prepare(profile, found: dict) -> Path:
         target.mkdir(mode=0o700, parents=True, exist_ok=True)
         _adopt(profile, target)
         _exclude(profile, clone, folder)
-        _keep_soul(clone, folder, pulled)
+        if not _busy(clone):
+            _keep_soul(clone, folder, pulled)
         _move_routines(profile, target)
     return target
 
@@ -141,6 +146,8 @@ def sync(profile) -> None:
     if not (clone / '.git').is_dir():
         return
     with _lock(clone):
+        if _busy(clone):
+            return
         _commit(clone, found['folder'])
         ahead = _git(clone, 'rev-list', '--count', f'origin/{found["branch"]}..HEAD')
         if ahead.returncode or not int(ahead.stdout.strip() or 0):
@@ -204,6 +211,11 @@ def _pull(clone: Path, found: dict) -> None:
     _PULLED[str(clone)] = time.monotonic()
 
 
+def _busy(clone: Path) -> bool:
+    """A rebase, merge or cherry-pick that waits in the clone, as when a person settles a conflict (notice)."""
+    return any((clone / '.git' / name).exists() for name in BUSY)
+
+
 def _keep_soul(clone: Path, folder: str, pulled: str | None) -> None:
     """Take SOUL.md out of git once, so the private USER.md in it stays on this Mac: the next push deletes it from the
     branch, and the exclude keeps it out after that (LOCAL). A SOUL.md of the branch that a person changed is kept: a
@@ -254,7 +266,10 @@ def notice(profile) -> str:
         what = (clone / '.git' / CONFLICT).read_text().strip()
     except OSError:
         what = ''
-    if what:
+    if _busy(clone):
+        lines.append(f'[Coconut] A rebase or merge waits in {clone}: Coconut does not commit, pull or push this home '
+                     'until it ends. Tell the person, and help them finish it only when they choose.')
+    elif what:
         lines.append(f'[Coconut] The newest commits of {found["repository"]} ({branch}) conflict with the commits of '
                      f'this Mac in {clone}: {what}. Coconut settled nothing. Both versions are kept: this Mac\'s in '
                      f'its commits, which wait and are not pushed, and the other on {branch}. Tell the person this '
