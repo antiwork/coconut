@@ -2484,6 +2484,10 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, NativeKanban, Stat
                 self._carry_work_history(work_item, dict(work_item))
                 work_item.update(task_id=task['id'], status='waiting', activity='Queued', _work_resuming=True)
                 self._put('artifacts', work_item)
+            elif work_item.get('_follows_task_id') and not data.get('work_status_only'):
+                # A follow-up owns the item through its reports, as an item that follows no task (tracked_work).
+                work_item.pop('_follows_task_id')
+                self._put('artifacts', work_item)
         elif parent and not parent.get('_chat_session') and parent['status'] == 'failed' and parent['bot_id'] == task['bot_id']:
             self._ensure_execution_session(parent)
             task['_execution_session_id'] = parent['_execution_session_id']
