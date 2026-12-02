@@ -1178,8 +1178,8 @@ class NativeOutcomes:
         if not row:
             return None
         task = json.loads(row[0])
-        if self._reported_outcome(item, task):
-            return None
+        if self._reported_outcome(item, task):  # Ready, blocked or waiting: the item shows that report.
+            return dict(work_state=item['status'], activity_state=item['status'], activity=item['activity'])
         state = {'queued': 'queued', 'working': 'working', 'completed': 'completed', 'cancelled': 'cancelled'}.get(
             task['status'], 'waiting')
         activity = {'queued': 'Queued', 'working': 'In progress', 'completed': 'Completed', 'cancelled': 'Stopped'}.get(
