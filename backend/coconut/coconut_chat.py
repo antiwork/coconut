@@ -54,7 +54,7 @@ SETTINGS_SCHEMA = {
             'setting': {'type': 'string', 'enum': [
                 'default_model', 'fallback_models', 'default_access', 'agent_notifications', 'agent_name', 'harness',
                 'harness_split', 'work_sessions_per_agent', 'helpers_per_task', 'auto_archive_hours', 'notifications',
-                'mode']},
+                'mode', 'business_reports']},
             'agent': {'type': 'string', 'description': 'The name or ID of the project, for an agent_* setting.'},
             'model': {'type': 'string', 'description': 'A model ID from the catalog that "read" lists.'},
             'provider': {'type': 'string', 'description': 'The provider of that model, from the catalog.'},
@@ -72,7 +72,9 @@ SETTINGS_SCHEMA = {
                                      'whole list of words) and mobile_delay (the minutes without input at a Mac '
                                      'before the iPhone notifies, null for at once), or for '
                                      'fallback_models the whole list in order, each item with a model and a provider '
-                                     'from the catalog (an empty list for no fallback).'},
+                                     'from the catalog (an empty list for no fallback), or for business_reports '
+                                     '{"repository": <name>, "earlier": <name or null>} (null to read the '
+                                     'repository of the to-dos).'},
         },
         'required': ['action'],
     },
