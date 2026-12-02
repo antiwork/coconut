@@ -127,6 +127,18 @@ notifies." A Mac without the settings gets "Update Coconut on your Mac to change
 "Notify my iPhone" delay, Delivery and "What counts as urgent?" are not in this app yet. There is no second pairing
 yet. The person's own name and face are not in the Mac's state, so the sheet shows the Mac.
 
+A tap on a notification opens the place it names. Exact's host reads one key of the payload, the top-level `navigate`,
+and opens it as a location (warm through `goTo`, cold as the launch location). The Mac adds it only when it sends to
+Apple itself (no relay route): `/chat/<id>?from=push` with the chat ID of `app.ts`, plus `card=<decision>` for a card
+or `row=<message>` for a reply of an agent (push.py, `chat_location`). An agent chat is the bot ID, the Team chat
+`team-<room>`, a direct chat `dm-<room>-<member>` or `dm-t-<room>-<entry>`, and `-<thread>` for a further
+conversation with a team agent. A named or inbox chat, a notice, GitHub and Gmail have no screen here, so they open
+the app only. With `from=push` on top, once the chat has loaded, `tapFocus` shows the row or the card and `tapRead`
+marks the chat read, as `openAt` and `openChat` do, and the first tab of the arrangement does not take its place at
+launch. The relay's
+sealed notification has no `navigate`: the relay writes the outer payload, and this app has no notification service
+to open it.
+
 Search copies the search of Messages (iOS 26). The tab opens its field at once with the keyboard up (`autofocus`,
 UIKit's `automaticallyActivatesSearch`, which also keeps Search apart at the end of the tab bar); the field is the
 system's glass capsule above the keyboard with its round close button. Before the first letter the screen shows the

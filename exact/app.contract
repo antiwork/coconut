@@ -599,6 +599,24 @@ component Coconut
     change(reveal)
   action reveal
     scrollIntoView("transcript", focusRow, block="center")
+  // A tap on a notification opens its chat by the payload's `navigate` (backend/coconut/push.py, chat_location): warm
+  // through goTo, cold as the launch location, which passes no action. So the open chat with `from=push` on top does
+  // what openChat does, and shows the reply of `row` or the card of `card` as openAt does. Both wait until the chat
+  // has loaded, since markRead knows no chat before. The first is a timer, not a change: the read moves `opened`, which
+  // loads the chat again, and a change task may not do that to its own gate (analyze-change-cycle). A second run of the
+  // timer writes the same values.
+  derive tapAt = top(nav).name == "chat" and searchParam(top(nav), "from") == "push" ? top(nav).url : ""
+  state tapLoaded = ""
+  task tapFocus when tapAt != "" and chat.id == openId key=tapAt
+    after(1, focusTapped)
+  action focusTapped
+    tapLoaded = tapAt
+    focusRow = searchParam(top(nav), "row") != "" ? searchParam(top(nav), "row") : (match chat.messages.filter(m => m.kind == "decision" and m.card.filter(c => c.ref == searchParam(top(nav), "card")).length > 0).at(0) { case some(m) => m.id, case none => "" })
+  task tapRead when tapAt != "" and tapLoaded == tapAt key=tapAt
+    change(readTapped)
+  action readTapped
+    send read = markRead(openId, opened + 1)
+    opened = opened + 1
   action showWaiting
     scrollIntoView("transcript", chat.waiting, block="center")
   // A page of the Library full screen (DocumentPage), from its card in a chat or a search.
@@ -966,13 +984,13 @@ component Coconut
     after(1, keepLayout)
   action keepLayout
     arrangementJson = layout.json
-  // At launch the tab that the arrangement names opens first; a tab that the arrangement no longer has gives way to the
-  // first one.
+  // At launch the tab that the arrangement names opens first, unless a tap on a notification launched the app at its
+  // chat; a tab that the arrangement no longer has gives way to the first one.
   task openingFirst when not openedFirst and layout.tabs.length > 0 and mode != "pair"
     after(1, openFirst)
   action openFirst
     openedFirst = true
-    if opensSlot != nav.tab
+    if opensSlot != nav.tab and tapAt == ""
       nav = select(nav, opensSlot)
   task tabGone when layout.tabs.length > 0 and nav.tab != "search" and layout.tabs.filter(b => b.slot == nav.tab).length == 0 key=layout.json
     after(1, toFirstTab)
