@@ -54,7 +54,7 @@ fn mag(v: number): number = max(v, 0 - v)
 fn isPageSlot(name: string): bool = name == "page1" or name == "page2" or name == "page3" or name == "page4"
 
 // One look for a main action of a screen, as iOS 26 draws a large button (the Continue of the Health welcome sheet:
-// 51 points high, a capsule, a semibold body label; exact-look/metrics.md): the native button at its large size, so
+// 51 points high, a capsule, a medium body label; exact-look/metrics.md): the native button at its large size, so
 // Dynamic Type grows it. Primary is filled with the accent, its label the opposite ink at full strength; Secondary is
 // the gray one under it. The prominent glass drew the label with vibrancy, which turned the dark ink gray on the
 // near-white accent of dark mode (2.7:1).
@@ -500,7 +500,7 @@ component Coconut
   // The symbols of a tab's sheet: SF Symbols that name the kinds of work of a tab.
   derive symbolChoices = ["tray", "bubble.left", "rectangle.3.group", "doc.text", "house", "star", "heart", "bookmark", "flag", "bell", "calendar", "chart.bar", "book", "folder", "person.2", "envelope", "cart", "bag", "lightbulb", "sparkles", "checklist", "list.bullet", "pin", "gearshape"]
   // The stamp of the content: change it in each commit of exact/, so the footnote of You names the content that runs.
-  derive contentStamp = "2026-12-02 b"
+  derive contentStamp = "2026-12-02 c"
   derive buildLine = `Build ${delivery.version != "" ? delivery.version : "?"} (${delivery.buildNumber != "" ? delivery.buildNumber : "?"}) · update ${delivery.seq} · content ${contentStamp}`
   derive keepsText = layout.where == "mac" ? "These choices are yours. They are saved in your own folder on your Mac, and they do not change the app of anyone else." : layout.where == "old" ? "Update Coconut on your Mac to keep your arrangement there. Until then this phone keeps it." : "In the demo, this phone keeps your choices."
 
@@ -1806,7 +1806,7 @@ component Coconut
                   if not tellOpen and mode == "live" and notifyState.available and notifyState.state == "prompt"
                     row justify-content="center" padding="0px 16px 8px"
                       button press=turnOnNotifications class=PrimaryButton testId="inbox-notifications"
-                        text "Turn on notifications" font-weight=600 color="light-dark(#ffffff, #1c1c1e)"
+                        text "Turn on notifications" font-weight=500 color="light-dark(#ffffff, #1c1c1e)"
                   // Before the first swipe one line explains the swipes; after it the card takes the whole height.
                   if not tellOpen and not swipedOnce and layout.inboxAs != "list" and inboxItems.length > 0
                     text "Swipe right to dismiss. Swipe left to keep it for later." font="-exact-footnote" color="-exact-secondary-label" text-align="center" padding="0px 16px 8px" testId="inbox-hint"
@@ -1848,41 +1848,43 @@ component Coconut
                             Face(letter=it.letter, face=it.face, size=24, circle=false)
                             text it.agent font="-exact-body" line-clamp=1 flex=1 min-width=0 testId="inbox-agent"
                           // The summary of the card (the owner's "Tinder approach"): the question, the start of its context,
-                          // a row of small pictures and the options in one line each, then the free space, and Reply in
-                          // chat at the bottom, always in view. Nothing scrolls inside the card, so nothing fights the
-                          // swipe. A tap on the question, the context, "more" or "N more options" opens the full card
-                          // (card-sheet); a tap on a picture opens the viewer at it, here and in the full card.
-                          column flex-shrink=1 min-height=0 overflow="hidden" gap=12 padding="6px 14px 12px"
-                            button press=openCardSheet appearance="none" display="flex" flex-direction="column" align-items="stretch" gap=8 padding=0 text-align="start" aria-label=`${it.card.title}. Open the whole card` testId="inbox-summary"
-                              text it.card.title font="-exact-body" font-weight=600 line-clamp=3 class=Breaks testId="inbox-title-card"
-                              if it.card.context.length > 0
-                                text it.card.context.join("\n") font="-exact-body" color="light-dark(#48484a, #c7c7cc)" line-clamp=4 class=Breaks testId="inbox-context"
-                                if it.card.context.join("\n").length > contextFits or it.card.context.length > 2
-                                  text "more" font="-exact-body" font-weight=600 color="-exact-label" margin-top=-6 testId="inbox-more"
-                            if it.card.previews.length > 0
-                              row gap=8 testId="inbox-thumbs"
-                                for p, i in it.card.previews.slice(0, thumbsFit) key=p.key
-                                  Thumb(photo=p, more=(i == thumbsFit - 1 ? it.card.previews.length - thumbsFit : 0), open=openPhotos(it.card.previews, i))
-                            if it.card.error != ""
-                              text it.card.error font="-exact-footnote" color="light-dark(#d70015, #ff453a)" class=Breaks testId="inbox-card-error"
-                            if it.card.pending and it.card.chosen == ""
-                              if it.card.drafts.length > 0
-                                row gap=8 align-items="center" flex-wrap="wrap"
-                                  for o in it.card.options.slice(0, 1) key=o.id
-                                    DraftButton(label=o.label, primary=true, pick=inboxPick(it.chat, it.ref, o.id, it.card.revision))
-                                  for d in it.card.drafts key=d.to
-                                    DraftEdit(edit=openDraftOf(it.chat, it.ref, d, it.card.revision))
-                                  for o in it.card.options.slice(1) key=o.id
-                                    DraftButton(label=o.label, primary=false, pick=inboxPick(it.chat, it.ref, o.id, it.card.revision))
-                              else
-                                column gap=8
-                                  for o in it.card.options.slice(0, it.card.options.length > 4 ? 3 : 4) key=o.id
-                                    ChoiceRow(option=o, disabled=(o.approve and not it.card.previewsReady), pick=inboxPick(it.chat, it.ref, o.id, it.card.revision))
-                                  if it.card.options.length > 4
-                                    button press=openCardSheet appearance="none" display="flex" flex-direction="row" align-items="center" gap=8 padding="9px 14px" min-height=44 width="100%" box-sizing="border-box" text-align="start" border-radius=14 background-color="-exact-tertiary-background" testId="inbox-more-options"
-                                      text `${it.card.options.length - 3} more options` font="-exact-headline" color="-exact-label" flex=1
-                                      image "symbol:forward-chevron" width=12 height=12 color="-exact-tertiary-label" aria-hidden=true
-                          view flex=1 min-height=0
+                          // a row of small pictures and every option with its whole label, then Reply in chat at the bottom,
+                          // always in view. When the options do not fit, the summary scrolls under the agent's name: the
+                          // person reads each whole option before a choice (the owner, 2026-12-02), and no text gets smaller.
+                          // The card takes only the sideways drag (pan-y), so the scroll and the swipe do not fight. A tap
+                          // on the question, the context, "more" or "N more options" opens the full card (card-sheet); a
+                          // tap on a picture opens the viewer at it, here and in the full card.
+                          scroll flex=1 min-height=0 testId="inbox-card-scroll"
+                            column gap=12 padding="6px 14px 12px"
+                              button press=openCardSheet appearance="none" display="flex" flex-direction="column" align-items="stretch" gap=8 padding=0 text-align="start" aria-label=`${it.card.title}. Open the whole card` testId="inbox-summary"
+                                text it.card.title font="-exact-body" font-weight=500 line-clamp=3 class=Breaks testId="inbox-title-card"
+                                if it.card.context.length > 0
+                                  text it.card.context.join("\n") font="-exact-body" color="light-dark(#48484a, #c7c7cc)" line-clamp=4 class=Breaks testId="inbox-context"
+                                  if it.card.context.join("\n").length > contextFits or it.card.context.length > 2
+                                    text "more" font="-exact-body" font-weight=500 color="-exact-label" margin-top=-6 testId="inbox-more"
+                              if it.card.previews.length > 0
+                                row gap=8 testId="inbox-thumbs"
+                                  for p, i in it.card.previews.slice(0, thumbsFit) key=p.key
+                                    Thumb(photo=p, more=(i == thumbsFit - 1 ? it.card.previews.length - thumbsFit : 0), open=openPhotos(it.card.previews, i))
+                              if it.card.error != ""
+                                text it.card.error font="-exact-footnote" color="light-dark(#d70015, #ff453a)" class=Breaks testId="inbox-card-error"
+                              if it.card.pending and it.card.chosen == ""
+                                if it.card.drafts.length > 0
+                                  row gap=8 align-items="center" flex-wrap="wrap"
+                                    for o in it.card.options.slice(0, 1) key=o.id
+                                      DraftButton(label=o.label, primary=true, pick=inboxPick(it.chat, it.ref, o.id, it.card.revision))
+                                    for d in it.card.drafts key=d.to
+                                      DraftEdit(edit=openDraftOf(it.chat, it.ref, d, it.card.revision))
+                                    for o in it.card.options.slice(1) key=o.id
+                                      DraftButton(label=o.label, primary=false, pick=inboxPick(it.chat, it.ref, o.id, it.card.revision))
+                                else
+                                  column gap=8
+                                    for o in it.card.options.slice(0, it.card.options.length > 4 ? 3 : 4) key=o.id
+                                      ChoiceRow(option=o, disabled=(o.approve and not it.card.previewsReady), pick=inboxPick(it.chat, it.ref, o.id, it.card.revision))
+                                    if it.card.options.length > 4
+                                      button press=openCardSheet appearance="none" display="flex" flex-direction="row" align-items="center" gap=8 padding="9px 14px" min-height=44 width="100%" box-sizing="border-box" text-align="start" border-radius=14 background-color="-exact-tertiary-background" testId="inbox-more-options"
+                                        text `${it.card.options.length - 3} more options` font="-exact-body" font-weight=500 color="-exact-label" flex=1
+                                        image "symbol:forward-chevron" width=12 height=12 color="-exact-tertiary-label" aria-hidden=true
                           // Reply in chat: in the row style of the options with a disclosure chevron, quieter than an option,
                           // pinned at the bottom. An answer in words goes from the composer of the card's conversation, the
                           // one field to write in (DecisionReplyComposer).
@@ -1897,7 +1899,7 @@ component Coconut
                             view position="absolute" inset=0 background-color=(swipeX > 0 ? "-exact-system-red" : "light-dark(#1c1c1e, #f2f2f7)") opacity=min(mag(swipeX) / (cardW * 0.4), 0.85) pointer-events="none" aria-hidden=true
                             column position="absolute" top=24 left=(swipeX > 0 ? 24 : "auto") right=(swipeX > 0 ? "auto" : 24) gap=8 align-items=(swipeX > 0 ? "flex-start" : "flex-end") max-width="9rem" opacity=min(mag(swipeX) / 60, 1) pointer-events="none" aria-hidden=true testId="inbox-swipe-hint"
                               image (swipeX > 0 ? "symbol:close" : "symbol:history") width=34 height=34 color=(swipeX > 0 ? "light-dark(#ffffff, #ffffff)" : "light-dark(#ffffff, #1c1c1e)")
-                              text (swipeX > 0 ? "Dismiss" : "Later") font="-exact-title3" font-weight=600 color=(swipeX > 0 ? "light-dark(#ffffff, #ffffff)" : "light-dark(#ffffff, #1c1c1e)")
+                              text (swipeX > 0 ? "Dismiss" : "Later") font="-exact-title3" font-weight=500 color=(swipeX > 0 ? "light-dark(#ffffff, #ffffff)" : "light-dark(#ffffff, #1c1c1e)")
               // Chats: one row for each conversation, those that need the person first, then the newest. The title is
               // the small one of the bar (a level-2 heading), as on every screen: the person wants no large title. The
               // pencil is UIKit's bar button beside it. With sections (the Manager preset, ChatList.sections) the rows
@@ -1964,10 +1966,10 @@ component Coconut
                   // "Deleted <name>" with Undo, or why the Mac kept it: one line at the bottom, as a page's link says what it did.
                   if chatsLine != ""
                     row position="absolute" left=16 right=16 bottom="calc(var(--exact-safe-area-inset-bottom) + 12px)" gap=12 align-items="center" padding="10px 16px" border-radius=14 background-color="light-dark(#1c1c1e, #f2f2f7)" testId="chats-line"
-                      text chatsLine font="-exact-subheadline" font-weight=600 color="light-dark(#ffffff, #1c1c1e)" line-clamp=2 flex=1 min-width=0
+                      text chatsLine font="-exact-subheadline" font-weight=500 color="light-dark(#ffffff, #1c1c1e)" line-clamp=2 flex=1 min-width=0
                       if deletedId != ""
                         button press=undoDelete appearance="none" testId="chats-undo"
-                          text "Undo" font="-exact-subheadline" font-weight=600 color="light-dark(#64d2ff, #0a84ff)"
+                          text "Undo" font="-exact-subheadline" font-weight=500 color="light-dark(#64d2ff, #0a84ff)"
               // Search (OmniSearch): the system search tab. Its field finds chats, cards that wait, pages and
               // messages, each group under its title; a group without hits does not show. A row opens its chat, a
               // card and a message at their row.
@@ -1994,7 +1996,7 @@ component Coconut
                           if library.pages.length > 0
                             column gap=10 testId="search-pages"
                               row align-items="center"
-                                text "Pages" font="-exact-title3" font-weight=700 flex=1 role="heading" aria-level=2
+                                text "Pages" font="-exact-title3" font-weight=500 flex=1 role="heading" aria-level=2
                                 if library.pages.length > 4
                                   button press=showMore("pages") appearance="none" testId="search-pages-all"
                                     text (searchMore == "pages" ? "Show Less" : "See All") font="-exact-body" color="light-dark(#1c1c1e, #f2f2f7)" font-weight=500
@@ -2009,12 +2011,12 @@ component Coconut
                                           Face(letter=a.letter, face=a.face, size=22, circle=false)
                                       case none
                                         view display="none"
-                                    text p.title font="-exact-subheadline" font-weight=600 color="-exact-label" line-clamp=2
+                                    text p.title font="-exact-subheadline" font-weight=500 color="-exact-label" line-clamp=2
                                     text (p.owner != "" ? p.owner : "Page") font="-exact-footnote" color="-exact-secondary-label" line-clamp=1
                           if inboxItems.length > 0
                             column gap=10 testId="search-todos"
                               row align-items="center"
-                                text "To-dos" font="-exact-title3" font-weight=700 flex=1 role="heading" aria-level=2
+                                text "To-dos" font="-exact-title3" font-weight=500 flex=1 role="heading" aria-level=2
                                 if inboxItems.length > 4
                                   button press=showMore("todos") appearance="none" testId="search-todos-all"
                                     text (searchMore == "todos" ? "Show Less" : "See All") font="-exact-body" color="light-dark(#1c1c1e, #f2f2f7)" font-weight=500
@@ -2025,7 +2027,7 @@ component Coconut
                                       image "symbol:checkmark" width=30 height=30 color="-exact-secondary-label" aria-hidden=true
                                     column position="absolute" top=10 right=10
                                       Face(letter=it.letter, face=it.face, size=22, circle=false)
-                                    text it.card.title font="-exact-subheadline" font-weight=600 color="-exact-label" line-clamp=2
+                                    text it.card.title font="-exact-subheadline" font-weight=500 color="-exact-label" line-clamp=2
                                     text it.agent font="-exact-footnote" color="-exact-secondary-label" line-clamp=1
                       if searching
                         // As Messages: the best conversations first, then the messages, then Pages and To-dos; each
@@ -2062,12 +2064,12 @@ component Coconut
                     if replyNewOpen
                       column flex=1 padding="12px 16px"
                         column gap=4 max-width="87%" padding="10px 14px" border-radius=18 border-width=1 border-style="solid" border-color="-exact-separator" box-sizing="border-box" testId="new-question"
-                          text replyTitle font="-exact-subheadline" font-weight=600 class=Breaks
+                          text replyTitle font="-exact-subheadline" font-weight=500 class=Breaks
                           if replyContext != ""
                             text replyContext font="-exact-footnote" color="-exact-secondary-label" class=Breaks
                     else
                       column flex=1 align-items="center" justify-content="center" gap=6 padding="0px 32px"
-                        text "New conversation" font="-exact-headline" text-align="center"
+                        text "New conversation" font="-exact-body" font-weight=500 text-align="center"
                         text (newIsTeam ? `${newAgent.name} starts fresh here. It still knows its own memory.` : `${newAgent.name} starts fresh here. It still knows your notes and its own memory.`) font="-exact-subheadline" color="-exact-secondary-label" text-align="center" testId="new-hint"
                     column flex-shrink=0 padding=(viewport.keyboardHeight > 0 ? "6px 28px 16px" : "6px 28px 0px") margin-bottom=(viewport.keyboardHeight > 0 ? 0 : -6)
                       Composer(field=`new-input-${e.id}`, value=newDraft, edit=editNew, placeholder="Message", about=replyNewOpen, canSend=(newDraft.trim() != ""), send=sendNew(e.params.agent), busy=pending(started), running=false, stop=sendNew(e.params.agent), focus=true, boxTest="new-box", inputTest="new-input", sendTest="new-send", names=[], named=false)
@@ -2139,7 +2141,7 @@ component Coconut
                           // its card waits in Inbox; the option that the person tapped is one small line under it.
                           else if m.kind == "asked"
                             column gap=4 max-width="87%" padding="10px 14px" border-radius=18 border-width=1 border-style="solid" border-color="-exact-separator" box-sizing="border-box" testId=`asked-${m.id}`
-                              text m.title font="-exact-subheadline" font-weight=600 class=Breaks
+                              text m.title font="-exact-subheadline" font-weight=500 class=Breaks
                               if m.body != ""
                                 text m.body markup="markdown" font="-exact-footnote" color="-exact-secondary-label" class=Breaks
                           else if m.kind == "chose"
@@ -2188,19 +2190,19 @@ component Coconut
                       // working line: a card of this chat waits for the person. A tap brings the card into view.
                       if renameLine != ""
                         row padding="10px 16px" margin-bottom=10 border-radius=14 background-color="light-dark(#1c1c1e, #f2f2f7)" testId="rename-line"
-                          text renameLine font="-exact-subheadline" font-weight=600 color="light-dark(#ffffff, #1c1c1e)" line-clamp=3 flex=1 min-width=0
+                          text renameLine font="-exact-subheadline" font-weight=500 color="light-dark(#ffffff, #1c1c1e)" line-clamp=3 flex=1 min-width=0
                       else if chat.waiting != ""
                         row justify-content="center" padding-bottom=10
                           button press=showWaiting appearance="none" display="flex" padding=0 aria-label="Waiting for you. Show the question." testId="waiting-pill"
                             row align-items="center" padding="8px 16px" min-height=36 box-sizing="border-box" border-radius=18 backgroundMaterial="glass" aria-hidden=true
-                              text "Waiting for you" font="-exact-subheadline" font-weight=600 color="-exact-label"
+                              text "Waiting for you" font="-exact-subheadline" font-weight=500 color="-exact-label"
                       // The names that fit the word before the caret, in a Team chat: one glass capsule each, with the face.
                       row gap=8 padding-bottom=10 flex-wrap="wrap" display=(nameHints.length > 0 ? "flex" : "none") testId="name-hints"
                         for n in nameHints key=n.id
                           button press=pickName(n) retainFocus=true appearance="none" display="flex" padding=0 aria-label=`Mention ${n.name}` testId=`name-hint-${n.name}`
                             row align-items="center" gap=8 padding="6px 14px 6px 6px" min-height=40 box-sizing="border-box" border-radius=20 backgroundMaterial="glass" aria-hidden=true
                               Face(letter=n.letter, face=n.face, size=28, circle=n.circle)
-                              text n.name font="-exact-subheadline" font-weight=600 color="-exact-label" line-clamp=1
+                              text n.name font="-exact-subheadline" font-weight=500 color="-exact-label" line-clamp=1
                       // The composer of Messages (iOS 26, measured: exact-look/metrics.md): a glass circle of 40 points with the
                       // plus, 12 points to its left, and a glass field 40 points high, round at 20, its words 16 points in.
                       // Send and Stop sit inside the field at its right edge (sendControls): Stop while the agent works, quiet
@@ -2255,19 +2257,19 @@ component Coconut
                     column flex=1 align-items="center" justify-content="center" gap=12 padding=24 testId="page-error"
                       text pageFile.error font="-exact-body" color="-exact-secondary-label" text-align="center"
                       button press=retryPage class=PrimaryButton testId="page-retry"
-                        text "Try again" font-weight=600 color="light-dark(#ffffff, #1c1c1e)"
+                        text "Try again" font-weight=500 color="light-dark(#ffffff, #1c1c1e)"
                   else
                     iframe (pageFile.id == (e.name == "page" ? e.params.id : slotPageId) and pageFile.path != "" ? pageFile.path : (match pagesKept.filter(f => f.id == (e.name == "page" ? e.params.id : slotPageId)).at(0) { case some(f) => f.path, case none => "" })) id=(pageFile.id == (e.name == "page" ? e.params.id : slotPageId) ? "page-frame" : `page-frame-${e.id}`) sandbox="allow-scripts" message=pageAsked title=pageFile.title flex=1 min-height=0 width="100%" border="none" testId="page-frame"
                   // The one line of a link of the app: what it did, Undo while it waits, and a tap opens the chat.
                   if actLine != "" and (e.name == "page" ? e.params.id : slotPageId) == pageId
                     row position="absolute" left=16 right=16 bottom="calc(var(--exact-safe-area-inset-bottom) + 12px)" gap=12 align-items="center" padding="10px 16px" border-radius=14 background-color="light-dark(#1c1c1e, #f2f2f7)" testId="page-act"
                       button press=tapPageAct appearance="none" display="flex" align-items="center" gap=6 flex=1 min-width=0 text-align="start" testId="page-act-line"
-                        text actLine font="-exact-subheadline" font-weight=600 color="light-dark(#ffffff, #1c1c1e)" line-clamp=2 flex=1 min-width=0
+                        text actLine font="-exact-subheadline" font-weight=500 color="light-dark(#ffffff, #1c1c1e)" line-clamp=2 flex=1 min-width=0
                         if actChat != ""
                           image "symbol:forward-chevron" width=12 height=12 color="light-dark(#ffffff, #1c1c1e)" aria-hidden=true
                       if actUrl != ""
                         button press=undoPageAct appearance="none" testId="page-act-undo"
-                          text "Undo" font="-exact-subheadline" font-weight=600 color="light-dark(#64d2ff, #0a84ff)"
+                          text "Undo" font="-exact-subheadline" font-weight=500 color="light-dark(#64d2ff, #0a84ff)"
     
               // A page tab whose page is not in the Library (yet).
               if isPageSlot(e.name) and slotPageId == ""
@@ -2292,7 +2294,7 @@ component Coconut
                       row align-items="center" gap=12 padding-top=6 padding-bottom=6
                         image "symbol:person-fill" width=44 height=44 color="-exact-secondary-label" aria-hidden=true
                         column flex=1 min-width=0 gap=2
-                          text (home.mac != "" ? home.mac : "Demo data") font="-exact-headline" line-clamp=1 testId="you-mac"
+                          text (home.mac != "" ? home.mac : "Demo data") font="-exact-body" font-weight=500 line-clamp=1 testId="you-mac"
                           text (mode == "demo" ? "Not paired with a Mac" : home.connected ? "Connected" : "Not connected") font="-exact-subheadline" color="-exact-secondary-label"
                       // Notifications (ProfileView's row): the pause while it lasts, else the work hours of this iPhone.
                       button press=openNotifications testId="you-notifications"
@@ -2477,7 +2479,7 @@ component Coconut
                     column flex=1 align-items="center" justify-content="center" gap=12 padding=24 testId="pages-error"
                       text (library.error != "" ? library.error : "The pages did not load.") font="-exact-body" color="-exact-secondary-label" text-align="center"
                       button press=reloadPages class=PrimaryButton testId="pages-retry"
-                        text "Try again" font-weight=600 color="light-dark(#ffffff, #1c1c1e)"
+                        text "Try again" font-weight=500 color="light-dark(#ffffff, #1c1c1e)"
                   else
                     // The empty state sits in the list, so a pull reads the list again there too.
                     scroll id="pages-list" refresh=reloadPages refreshing=pending(library) display="flex" flex-direction="column" flex=1 min-height=0 testId="pages-list"
@@ -2508,7 +2510,7 @@ component Coconut
                               TileView(tile=t, open=openDetail(""))
                             column flex="1 1 9rem" min-width=0 gap=2 padding="12px 14px" border-radius=14 background-color="-exact-secondary-background" testId="tile-p90"
                               text "90th percentile" font="-exact-footnote" color="-exact-secondary-label" line-clamp=1
-                              text business.p90 font="-exact-title2" font-weight=700 font-variant-numeric="tabular-nums" line-clamp=1
+                              text business.p90 font="-exact-title2" font-weight=500 font-variant-numeric="tabular-nums" line-clamp=1
                               text `${business.resolved} resolved in 24 hours` font="-exact-footnote" color="-exact-secondary-label" line-clamp=1
                           BarChart(id="resolution", title="Time to resolution", bars=business.buckets)
                           column gap=4 padding="12px 14px" border-radius=14 background-color="-exact-secondary-background" testId="closers"
@@ -2578,7 +2580,7 @@ component Coconut
                   row align-items="center" gap=8 padding-top="env(safe-area-inset-top)" padding-left=8 padding-right=8 flex-shrink=0
                     button press=back appearance="none" aria-label="Close" width=44 height=44 border-radius=22 backgroundMaterial="glass" display="flex" align-items="center" justify-content="center" testId="viewer-close"
                       image "symbol:close" width=18 height=18 color="-exact-label"
-                    text (viewed.length > 1 ? `${viewAt + 1} of ${viewed.length}` : "") flex=1 text-align="center" font="-exact-subheadline" font-weight=600 font-variant-numeric="tabular-nums" color="-exact-label" testId="viewer-count"
+                    text (viewed.length > 1 ? `${viewAt + 1} of ${viewed.length}` : "") flex=1 text-align="center" font="-exact-subheadline" font-weight=500 font-variant-numeric="tabular-nums" color="-exact-label" testId="viewer-count"
                     view width=44 height=44
                   match viewed.at(viewAt)
                     case some(p)
@@ -2674,16 +2676,16 @@ component Coconut
         column position="absolute" inset=0 z-index=10 display="flex" flex-direction="column" background-color="-exact-background" testId="preset-sheet"
           scroll flex=1 min-height=0
             column padding=(viewport.accessibilityTextSize ? "64px 24px 24px 24px" : "136px 24px 24px 24px") gap=12
-              text "Pick your tabs" role="heading" aria-level=1 font="-exact-title1" font-weight=700 padding="0px 14px 20px"
+              text "Pick your tabs" role="heading" aria-level=1 font="-exact-title1" font-weight=500 padding="0px 14px 20px"
               button press=choosePreset("manager") disabled=pending(arrangedNow) appearance="none" display="flex" flex-direction="column" align-items="flex-start" text-align="start" gap=4 padding="16px 18px" border-radius=16 background-color="-exact-secondary-background" testId="preset-manager"
-                text "Manager" font="-exact-headline"
+                text "Manager" font="-exact-body" font-weight=500
                 text "Grow, Support, Ship and Chat" font="-exact-subheadline" color="-exact-secondary-label"
               button press=choosePreset("maker") disabled=pending(arrangedNow) appearance="none" display="flex" flex-direction="column" align-items="flex-start" text-align="start" gap=4 padding="16px 18px" border-radius=16 background-color="-exact-secondary-background" testId="preset-maker"
-                text "Maker" font="-exact-headline"
+                text "Maker" font="-exact-body" font-weight=500
                 text "Inbox, Chats, Pages and Search" font="-exact-subheadline" color="-exact-secondary-label"
               text (arrangeError != "" ? arrangeError : "Change them later in You, or ask Coconut.") font="-exact-footnote" color="-exact-secondary-label" padding="8px 14px 0px" testId="preset-note"
       // Pairing, as the welcome screen of Fitness (measured, exact-look/metrics.md): a heading in the Title 1 style on the
-      // left about 145 points down, then three rows of a 34-point symbol and a bold title with its text, 22 points
+      // left about 145 points down, then three rows of a 34-point symbol and a medium title with its text, 22 points
       // apart; the empty space; one primary button and one plain button at the bottom, 38 points from the sides. Row 2
       // holds the command, which copies at a tap; row 3 says what the pairing does now. A code that ends gets a new
       // one by itself. The words scroll on a small iPhone and at the largest text sizes; the buttons stay.
@@ -2691,7 +2693,7 @@ component Coconut
         column position="absolute" inset=0 z-index=10 display="flex" flex-direction="column" background-color="-exact-background" testId="pair"
           scroll flex=1 min-height=0 testId="pair-scroll"
             column padding=(viewport.accessibilityTextSize ? "64px 38px 24px 38px" : "136px 38px 24px 38px") testId="pair-rows"
-              text "Pair with your Mac" role="heading" aria-level=1 font="-exact-title1" font-weight=700
+              text "Pair with your Mac" role="heading" aria-level=1 font="-exact-title1" font-weight=500
               column gap=22 margin-top=32
                 PairRow(symbol="symbol:sf/macbook", title="Open Coconut on your Mac")
                   text "Start a conversation with Coconut." font="-exact-body" color="-exact-secondary-label"
@@ -2717,12 +2719,12 @@ component Coconut
           column padding="8px 38px 0px" padding-bottom="calc(var(--exact-safe-area-inset-bottom) + 8px)" flex-shrink=0 testId="pair-actions"
             if code.error != ""
               button press=newCode class=PrimaryButton width="100%" testId="pair-new"
-                text "Try again" font-weight=600 color="light-dark(#ffffff, #1c1c1e)"
+                text "Try again" font-weight=500 color="light-dark(#ffffff, #1c1c1e)"
             else if pairFailed or pairText == ""
               button press=newCode class=PrimaryButton width="100%" testId="pair-new"
-                text "New code" font-weight=600 color="light-dark(#ffffff, #1c1c1e)"
+                text "New code" font-weight=500 color="light-dark(#ffffff, #1c1c1e)"
             else
               button press=copyCode class=PrimaryButton width="100%" testId="pair-copy"
-                text "Copy the command" font-weight=600 color="light-dark(#ffffff, #1c1c1e)"
+                text "Copy the command" font-weight=500 color="light-dark(#ffffff, #1c1c1e)"
             button press=useDemo buttonStyle="plain" width="100%" min-height=44 testId="pair-demo"
               text "Try the demo"

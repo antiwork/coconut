@@ -33,7 +33,7 @@ fn onInk(): string = "light-dark(#ffffff, #1c1c1e)"
 fn attention(): string = "light-dark(#d70015, #ff453a)"
 fn line(): string = "-exact-separator"
 
-// The face of an agent is a rounded square, the face of a person or a team a circle; its letter is bold at 56% of the
+// The face of an agent is a rounded square, the face of a person or a team a circle; its letter is medium at 56% of the
 // size (LetterTile).
 component Face
   props
@@ -43,12 +43,12 @@ component Face
     circle: bool
   view
     column width=size height=size border-radius=(circle ? size / 2 : size * 0.3) background-color=faceBase(face) background-image=faceFill(face) color="light-dark(#ffffff, #ffffff)" align-items="center" justify-content="center" flex-shrink=0 aria-hidden=true
-      text letter font-size=(size * 0.56) font-weight=700
+      text letter font-size=(size * 0.56) font-weight=500
 
 // One row of Chats: one conversation, as a row of Messages (iOS 26, measured: exact-look/metrics.md): its face of 45
 // points (a rounded square for an agent, a circle for a person or a team) in the colour of its agent, the title with the
-// age of the newest message, one line that starts with the one fact of the row in bold, and the agent's name in small
-// type under the topic of a further conversation. The title is semibold only
+// age of the newest message, one line that starts with the one fact of the row in medium, and the agent's name in small
+// type under the topic of a further conversation. The title is medium only
 // when the conversation needs the person or is unread. A working chat shows the time of its newest step in place of the
 // age, to the second. The separator runs from the text to the right edge.
 component ChatRowView
@@ -64,11 +64,11 @@ component ChatRowView
       Face(letter=chat.letter, face=chat.face, size=45, circle=chat.circle)
       column flex=1 min-width=0 align-self="stretch" justify-content="center" gap=1 margin-left=12 padding="10px 16px 10px 0px" border-bottom-width=0.5 border-bottom-style="solid" border-color="-exact-separator"
         row align-items="baseline" gap=8
-          text chat.title font="-exact-body" font-weight=(marked ? 600 : 400) line-clamp=1 flex=1 min-width=0 testId=`title-${chat.id}`
+          text chat.title font="-exact-body" font-weight=(marked ? 500 : 400) line-clamp=1 flex=1 min-width=0 testId=`title-${chat.id}`
           text age font="-exact-subheadline" font-variant-numeric="tabular-nums" color="-exact-secondary-label" flex-shrink=0 testId=`age-${chat.id}`
         text font="-exact-subheadline" color="-exact-secondary-label" line-clamp=1 testId=`line-${chat.id}`
           if chat.lead != ""
-            text `${chat.lead} ` font-weight=600 color="-exact-label"
+            text `${chat.lead} ` font-weight=500 color="-exact-label"
           text chat.line
         if chat.agent != ""
           text chat.agent font="-exact-footnote" color="-exact-secondary-label" line-clamp=1 testId=`agent-${chat.id}`
@@ -80,7 +80,7 @@ component ChatSectionHeader
     first: bool
   view
     row align-items="center" padding=(first ? "8px 16px" : "16px 16px 8px")
-      text title role="heading" aria-level=3 font="-exact-title3" font-weight=700 color="-exact-label" line-clamp=1 flex=1 testId=`chats-section-${title.toLowerCase()}`
+      text title role="heading" aria-level=3 font="-exact-title3" font-weight=500 color="-exact-label" line-clamp=1 flex=1 testId=`chats-section-${title.toLowerCase()}`
 
 // The title of a group of a search, in the quiet colour of a title; the first group starts close under the field
 // (HomeView.searchHeader).
@@ -93,7 +93,7 @@ component SearchHeader
     toggle: action
   view
     row align-items="center" padding=(first ? "8px 16px" : "16px 16px 8px")
-      text title role="heading" aria-level=2 font="-exact-title3" font-weight=700 color="-exact-label" line-clamp=1 flex=1 testId=`search-section-${title.toLowerCase()}`
+      text title role="heading" aria-level=2 font="-exact-title3" font-weight=500 color="-exact-label" line-clamp=1 flex=1 testId=`search-section-${title.toLowerCase()}`
       if more
         button press=toggle appearance="none" testId=`search-more-${title.toLowerCase()}`
           text (open ? "Show Less" : "See All") font="-exact-body" font-weight=500 color="light-dark(#1c1c1e, #f2f2f7)"
@@ -147,7 +147,7 @@ component SearchMessageRow
         row align-items="baseline" gap=16
           text font="-exact-subheadline" color="-exact-secondary-label" line-clamp=2 flex=1 min-width=0
             for r, i in hit.runs key=i
-              text r.text font-weight=(r.hit ? 600 : 400) color=(r.hit ? "-exact-label" : "-exact-secondary-label")
+              text r.text font-weight=(r.hit ? 500 : 400) color=(r.hit ? "-exact-label" : "-exact-secondary-label")
           text age font="-exact-footnote" font-variant-numeric="tabular-nums" color="-exact-secondary-label" flex-shrink=0
       else
         row align-items="baseline" gap=16
@@ -155,9 +155,9 @@ component SearchMessageRow
           text age font="-exact-footnote" font-variant-numeric="tabular-nums" color="-exact-secondary-label" flex-shrink=0
         text font="-exact-subheadline" color="-exact-secondary-label" line-clamp=2
           for r, i in hit.runs key=i
-            text r.text font-weight=(r.hit ? 600 : 400) color=(r.hit ? "-exact-label" : "-exact-secondary-label")
+            text r.text font-weight=(r.hit ? 500 : 400) color=(r.hit ? "-exact-label" : "-exact-secondary-label")
 
-// The time above a group of rows, small and grey in the middle, as Messages shows it: the day in bold and the time on
+// The time above a group of rows, small and grey in the middle, as Messages shows it: the day in medium and the time on
 // the first row of a day (Today 9:41 AM), the time alone after 15 quiet minutes. It replaces the time under each row.
 component DayPill
   props
@@ -168,7 +168,7 @@ component DayPill
   view
     row justify-content="center" gap=4 padding=(day ? "16px 0px 8px" : "12px 0px 8px") testId=(day ? "day" : "stamp")
       if day
-        text formatDay(at, now, offset, "section") role="heading" aria-level=3 font="-exact-caption2" font-weight=600 color="-exact-secondary-label"
+        text formatDay(at, now, offset, "section") role="heading" aria-level=3 font="-exact-caption2" font-weight=500 color="-exact-secondary-label"
       text formatTime(at, offset, "short") font="-exact-caption2" font-weight=500 font-variant-numeric="tabular-nums" color="-exact-secondary-label"
 
 // Slack's line above the first message that came since the person last read the chat: a thin rule and New
@@ -177,7 +177,7 @@ component NewLine
   view
     row align-items="center" gap=8 padding="8px 0px" aria-label="New messages" testId="new-line"
       view flex=1 height=1 background-color=ink() aria-hidden=true
-      text "New" font="-exact-caption1" font-weight=600 color=ink() aria-hidden=true
+      text "New" font="-exact-caption1" font-weight=500 color=ink() aria-hidden=true
 
 // Who wrote a message to another agent and to whom, or the agents that a message of the person went to
 // (TranscriptMessageRow).
@@ -198,7 +198,7 @@ component Quote
       view width=3 border-radius=2 align-self="stretch" background-color="-exact-secondary-label" aria-hidden=true
       column flex=1 min-width=0 gap=2
         if author != ""
-          text author font="-exact-footnote" font-weight=600
+          text author font="-exact-footnote" font-weight=500
         // The ink of the bubble, a little quieter: the gray of a secondary label almost did not show on the person's
         // dark bubble.
         text words font="-exact-subheadline" opacity=0.72 line-clamp=2 class=Breaks
@@ -259,7 +259,7 @@ component Bubble
       if m.mine and m.kind == "text" and m.detail != ""
         text m.detail font="-exact-caption1" color="-exact-secondary-label" padding-right=4 line-clamp=1 testId=`about-${m.id}`
       if m.receipt != ""
-        text m.receipt font="-exact-caption2" font-weight=600 color="-exact-secondary-label" padding-right=4 testId=`receipt-${m.id}`
+        text m.receipt font="-exact-caption2" font-weight=500 color="-exact-secondary-label" padding-right=4 testId=`receipt-${m.id}`
 
 // One photo (PhotoTileRow.tile): a tile of 280 by 180 points alone, 236 by 180 beside others, with its caption under it.
 // A photo alone whose size the Mac knows keeps its shape, from 140 to 360 points high, as Messages shows a picture.
@@ -398,7 +398,7 @@ component Composer
               image "symbol:stop-fill" font-size=13 color="light-dark(#ffffff, #1c1c1e)"
 
 // One row of the pairing screen, as a row of the Fitness welcome screen: a 34-point symbol in the label colour, then
-// a bold title and what goes under it.
+// a medium title and what goes under it.
 component PairRow
   props
     symbol: string
@@ -408,7 +408,7 @@ component PairRow
     row gap=18 align-items="flex-start"
       image symbol width=34 height=34 color="-exact-label" flex-shrink=0 margin-top=2 aria-hidden=true
       column gap=2 flex=1 min-width=0
-        text title font="-exact-headline"
+        text title font="-exact-body" font-weight=500
         children
 
 // One action of a lifted message (the menu under it), as a row of the menu of Messages in iOS 26: its symbol on the
@@ -443,7 +443,7 @@ component ArtifactCard
     column gap=6 padding=12 border-radius=16 background-color=surface() width="100%" box-sizing="border-box" testId=`artifact-${m.id}`
       row gap=8 align-items="center"
         image "symbol:document" aria-hidden=true
-        text m.title font-weight=600 flex=1 min-width=0 line-clamp=1
+        text m.title font-weight=500 flex=1 min-width=0 line-clamp=1
       text m.body font="-exact-subheadline" color="-exact-secondary-label" class=Breaks
 
 // A file of a message of a Team chat: its symbol, its name, and its size, or that it did not load. A tap opens the share
@@ -458,7 +458,7 @@ component FileChip
       column width=36 height=36 border-radius=12 background-color=page() align-items="center" justify-content="center" flex-shrink=0
         image (m.failed ? "symbol:alert" : "symbol:document") width=18 height=18 color="-exact-secondary-label" aria-hidden=true
       column flex=1 min-width=0 gap=2
-        text m.title font="-exact-subheadline" font-weight=600 line-clamp=2 class=Breaks
+        text m.title font="-exact-subheadline" font-weight=500 line-clamp=2 class=Breaks
         text (busy ? "Loading…" : m.body) font="-exact-subheadline" color="-exact-secondary-label" line-clamp=1
 
 // A page of the Library that an agent made (DocumentCard): its symbol, its title and the words Library page. A tap
@@ -472,7 +472,7 @@ component DocumentCard
       column width=36 height=36 border-radius=12 background-color=page() align-items="center" justify-content="center" flex-shrink=0
         image "symbol:document" width=18 height=18 color="-exact-secondary-label" aria-hidden=true
       column flex=1 min-width=0 gap=2
-        text m.title font="-exact-subheadline" font-weight=600 line-clamp=2
+        text m.title font="-exact-subheadline" font-weight=500 line-clamp=2
         text "Library page" font="-exact-subheadline" color="-exact-secondary-label" line-clamp=1
 
 // A background process of Hermes that ended (ProcessNoticeRow): a check or a red cross, the words A background job
@@ -500,13 +500,13 @@ component ProcessRow
         if shows
           text m.detail font="-exact-caption1" font-family="monospace" padding=8 margin-bottom=4 border-radius=8 background-color=page() overflow-wrap="anywhere" testId=`process-detail-${m.id}`
 
-// A notice of a team: its kind in bold, its words and who posted it; its time is the one above its group.
+// A notice of a team: its kind in medium, its words and who posted it; its time is the one above its group.
 component NoticeCard
   props
     m: Message
   view
     column gap=2 padding=12 border-radius=16 background-color=surface() testId=`notice-${m.id}`
-      text m.title font="-exact-footnote" font-weight=600
+      text m.title font="-exact-footnote" font-weight=500
       text m.body markup="markdown" class=Breaks
       text m.author font="-exact-caption2" color="-exact-secondary-label"
 
@@ -537,7 +537,7 @@ component CardView
         // and the risk, all beside the X.
         column flex=1 min-width=0 gap=16
           column gap=8
-            text card.title font="-exact-body" font-weight=600 role="heading" aria-level=3 class=Breaks testId=`card-title-${card.ref}`
+            text card.title font="-exact-body" font-weight=500 role="heading" aria-level=3 class=Breaks testId=`card-title-${card.ref}`
             if card.sources.length > 0
               column gap=4
                 for s in card.sources key=s
@@ -591,12 +591,12 @@ component ChoiceButton
     button press=pick disabled=disabled appearance="none" display="flex" flex-direction="row" align-items="flex-start" gap=10 padding="12px 14px" min-height=44 width="100%" box-sizing="border-box" text-align="start" border-radius=14 background-color="light-dark(#ffffff, #3a3a3c)" opacity=(disabled ? 0.5 : 1) aria-label=(option.recommended ? `${option.label}, Recommended` : option.label) testId=`option-${option.id}`
       if letter != ""
         column width=22 height=22 border-radius=11 flex-shrink=0 align-items="center" justify-content="center" background-color="light-dark(#e9e9eb, #48484a)" margin-top=1 aria-hidden=true
-          text letter font="-exact-caption1" font-weight=600 color="-exact-secondary-label"
+          text letter font="-exact-caption1" font-weight=500 color="-exact-secondary-label"
       column flex=1 min-width=0 gap=2
         row align-items="baseline" gap=8
           text option.label font="-exact-body" flex=1 min-width=0 class=Breaks
           if option.recommended
-            text "Recommended" font="-exact-footnote" font-weight=600 flex-shrink=0
+            text "Recommended" font="-exact-footnote" font-weight=500 flex-shrink=0
         if option.explanation != ""
           text option.explanation font="-exact-subheadline" color="-exact-secondary-label" class=Breaks
         if option.reason != ""
@@ -604,8 +604,9 @@ component ChoiceButton
             text option.risk font="-exact-subheadline" font-weight=500 class=Breaks
             text option.reason font="-exact-subheadline" color="-exact-secondary-label" class=Breaks
 
-// One option on the summary card of Inbox: the ChoiceButton row, compact. The label on one line at the headline weight,
-// what it does on one line under it, both cut with an ellipsis; the whole option is in the full card.
+// One option on the summary card of Inbox: the ChoiceButton row, compact. The whole label in medium, on as many lines
+// as it needs, so the person can choose from the summary (the owner, 2026-12-02); what it does on two lines at most
+// under it. The whole explanation, and the risk, are in the full card.
 component ChoiceRow
   props
     option: Choice
@@ -614,11 +615,11 @@ component ChoiceRow
   view
     button press=pick disabled=disabled appearance="none" display="flex" flex-direction="column" align-items="stretch" gap=1 padding="9px 14px" min-height=44 width="100%" box-sizing="border-box" text-align="start" border-radius=14 background-color=page() opacity=(disabled ? 0.5 : 1) aria-label=(option.recommended ? `${option.label}, Recommended` : option.label) testId=`option-${option.id}`
       row align-items="baseline" gap=8
-        text option.label font="-exact-headline" line-clamp=1 flex=1 min-width=0 class=Breaks
+        text option.label font="-exact-body" font-weight=500 flex=1 min-width=0 class=Breaks
         if option.recommended
-          text "Recommended" font="-exact-footnote" font-weight=600 flex-shrink=0
+          text "Recommended" font="-exact-footnote" font-weight=500 flex-shrink=0
       if option.explanation != ""
-        text option.explanation font="-exact-subheadline" color="-exact-secondary-label" line-clamp=1 class=Breaks
+        text option.explanation font="-exact-subheadline" color="-exact-secondary-label" line-clamp=2 class=Breaks
 
 // A picture on the summary card of Inbox: a 56-point square that opens the viewer at it. The last one of the row says
 // how many more the card has ("+2").
@@ -635,7 +636,7 @@ component Thumb
         image "symbol:photo" width=18 height=18 color="-exact-secondary-label" margin="18px" aria-hidden=true
       if more > 0
         column position="absolute" inset=0 align-items="center" justify-content="center" background-color="light-dark(rgba(0,0,0,0.45), rgba(0,0,0,0.55))"
-          text `+${more}` font="-exact-headline" color="light-dark(#ffffff, #ffffff)"
+          text `+${more}` font="-exact-body" font-weight=500 color="light-dark(#ffffff, #ffffff)"
 
 // The message of a draft card (MessageDraftContent): Via, From, To, Reply to and Subject, a rule, and the body.
 component DraftBox
@@ -672,7 +673,7 @@ component DraftButton
     pick: action
   view
     button press=pick appearance="none" display="flex" align-items="center" justify-content="center" min-height=44 padding="0px 16px" border-radius=22 background-color=(primary ? ink() : "transparent") testId=`draft-${label}`
-      text label font="-exact-body" font-weight=(primary ? 600 : 400) color=(primary ? onInk() : "-exact-secondary-label")
+      text label font="-exact-body" font-weight=(primary ? 500 : 400) color=(primary ? onInk() : "-exact-secondary-label")
 
 // Edit of a draft card (MessageDraftActions): between Send and Discard, plain, in the ink of a label.
 component DraftEdit
@@ -691,7 +692,7 @@ component UndoRow
     row gap=12 align-items="center" testId="undo-row"
       row gap=6 align-items="center" flex=1 min-width=0
         image "symbol:select-fill" width=18 height=18 color=ink() aria-hidden=true
-        text label font="-exact-subheadline" font-weight=600 line-clamp=2 class=Breaks
+        text label font="-exact-subheadline" font-weight=500 line-clamp=2 class=Breaks
       button press=undo buttonStyle="bordered" testId="undo-answer"
         text "Undo"
 
@@ -729,13 +730,13 @@ component TileView
     if tile.to != ""
       button press=open appearance="none" display="flex" flex-direction="column" align-items="flex-start" text-align="start" flex="1 1 9rem" min-width=0 gap=2 padding="12px 14px" border-radius=14 background-color=surface() testId=`tile-${tile.id}`
         text tile.label font="-exact-footnote" color="-exact-secondary-label" line-clamp=1
-        text tile.value font="-exact-title2" font-weight=700 font-variant-numeric="tabular-nums" line-clamp=1
+        text tile.value font="-exact-title2" font-weight=500 font-variant-numeric="tabular-nums" line-clamp=1
         if tile.note != ""
           text tile.note font="-exact-footnote" color="-exact-secondary-label" line-clamp=2
     else
       column display="flex" flex-direction="column" align-items="flex-start" flex="1 1 9rem" min-width=0 gap=2 padding="12px 14px" border-radius=14 background-color=surface() testId=`tile-${tile.id}`
         text tile.label font="-exact-footnote" color="-exact-secondary-label" line-clamp=1
-        text tile.value font="-exact-title2" font-weight=700 font-variant-numeric="tabular-nums" line-clamp=1
+        text tile.value font="-exact-title2" font-weight=500 font-variant-numeric="tabular-nums" line-clamp=1
         if tile.note != ""
           text tile.note font="-exact-footnote" color="-exact-secondary-label" line-clamp=2
 
@@ -753,7 +754,7 @@ component BarChart
         column gap=4 padding="6px 0px" testId=`bar-${b.id}`
           row gap=8
             text b.label font="-exact-subheadline" line-clamp=1 flex=1 min-width=0 color=(b.late ? attention() : "-exact-label")
-            text `${b.count}` font="-exact-subheadline" font-weight=600 font-variant-numeric="tabular-nums"
+            text `${b.count}` font="-exact-subheadline" font-weight=500 font-variant-numeric="tabular-nums"
           row height=6 border-radius=3 background-color="-exact-tertiary-fill"
             column width=`${b.share}%` height=6 border-radius=3 background-color=(b.late ? attention() : "light-dark(#34c759, #30d158)") aria-hidden=true
 
@@ -765,7 +766,7 @@ component CloserRow
     column gap=4 padding="6px 0px" testId=`closer-${bar.id}`
       row gap=8
         text bar.label font="-exact-subheadline" line-clamp=1 flex=1 min-width=0
-        text `${bar.count}` font="-exact-subheadline" font-weight=600 font-variant-numeric="tabular-nums"
+        text `${bar.count}` font="-exact-subheadline" font-weight=500 font-variant-numeric="tabular-nums"
       row height=6 border-radius=3 background-color="-exact-tertiary-fill"
         column width=`${bar.share}%` height=6 border-radius=3 background-color="light-dark(#34c759, #30d158)" aria-hidden=true
 
@@ -791,7 +792,7 @@ component BreachRow
   view
     row align-items="center" gap=12 padding="10px 16px" min-height=56 testId=`breach-${id}`
       image "symbol:alert-fill" font="-exact-title3" color=attention() width="1.5rem" flex-shrink=0 aria-hidden=true
-      text `${title}: ${count}` font="-exact-body" font-weight=600 color=attention() flex=1 min-width=0 line-clamp=2
+      text `${title}: ${count}` font="-exact-body" font-weight=500 color=attention() flex=1 min-width=0 line-clamp=2
 
 // A conversation that waits: its title, who, and how long it waited (red past the limit).
 component WaitRow
