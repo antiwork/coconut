@@ -302,8 +302,8 @@ def notice(profile) -> str:
                      f'origin/{branch}` and `git commit -m "<what changed>"` make one commit of what they changed, '
                      'without SOUL.md, and the next turn pushes it.')
     if _busy(clone):
-        lines.append(f'[Coconut] A rebase, merge or conflict waits in {clone}: Coconut does not commit, pull or push this home '
-                     'until it ends. Tell the person, and help them finish it only when they choose.')
+        lines.append(f'[Coconut] A rebase, merge or conflict waits in {clone}: Coconut does not commit, pull or push '
+                     'this home until it ends. Tell the person, and help them finish it only when they choose.')
     elif what:
         lines.append(f'[Coconut] The newest commits of {found["repository"]} ({branch}) conflict with the commits of '
                      f'this Mac in {clone}: {what}. Coconut settled nothing. Both versions are kept: this Mac\'s in '
