@@ -288,24 +288,35 @@
   };
   tables.forEach(fit);
   // Tiles of metrics in balanced rows: at most 3 in a row on a phone and 4 in a wide column, never one tile alone in a
-  // row, and rows as even as possible (5 as 3 and 2). A number never breaks: when one does not fit its tile, the rows
-  // get fewer tiles.
+  // row, and rows as even as possible (5 as 3 and 2). A number never breaks: when one does not fit its tile, the
+  // numbers get smaller, and then the rows get fewer tiles.
   const balance = (metrics) => {
     const tiles = [...metrics.children];
     const width = metrics.clientWidth;
     const gap = parseFloat(getComputedStyle(metrics).columnGap) || 0;
-    const needs = tiles.map((tile) => {
+    const measure = () => tiles.map((tile) => {
       const range = document.createRange();
       range.selectNodeContents(tile.querySelector(".value"));
       const style = getComputedStyle(tile);
       return range.getBoundingClientRect().width + parseFloat(style.paddingLeft) + parseFloat(style.paddingRight);
     });
-    let columns = 1;
-    for (let most = Math.min(tiles.length, width < 500 ? 3 : 4); most > 1; most -= 1) {
-      const rows = Math.ceil(tiles.length / most);
-      const even = Math.ceil(tiles.length / rows);
-      const alone = rows > 1 && tiles.length - (rows - 1) * even === 1;
-      if (!alone && Math.max(...needs) <= (width - (even - 1) * gap) / even) { columns = even; break; }
+    const most = Math.min(tiles.length, width < 500 ? 3 : 4);
+    const columnsFor = (needs) => {
+      for (let row = most; row > 1; row -= 1) {
+        const rows = Math.ceil(tiles.length / row);
+        const even = Math.ceil(tiles.length / rows);
+        const alone = rows > 1 && tiles.length - (rows - 1) * even === 1;
+        if (!alone && Math.max(...needs) <= (width - (even - 1) * gap) / even) return even;
+      }
+      return 1;
+    };
+    metrics.classList.remove("compact");
+    let columns = columnsFor(measure());
+    // Tiles that would each take a row get a smaller number first, when that keeps them side by side.
+    if (columns === 1 && tiles.length > 1) {
+      metrics.classList.add("compact");
+      columns = columnsFor(measure());
+      if (columns === 1) metrics.classList.remove("compact");
     }
     metrics.style.setProperty("--columns", columns);
   };
@@ -403,10 +414,11 @@
   // The width of a chart: the whole pixels of the layout width of its figure. clientWidth rounds to the nearest pixel:
   // an svg that is wider than its figure shrinks, and its texts change. A figure that does not show has no width. A
   // figure in a vertical text has none too: its width there comes from its content, so a chart would make it wider
-  // with each draw.
+  // with each draw. The width of a figure counts its padding (box-sizing: border-box), and the chart goes inside it.
   const chartWidth = (figure) => {
     const style = getComputedStyle(figure);
-    return figure.clientWidth && style.writingMode === "horizontal-tb" ? Math.floor(parseFloat(style.width)) : 0;
+    const inner = parseFloat(style.width) - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+    return figure.clientWidth && style.writingMode === "horizontal-tb" ? Math.floor(inner) : 0;
   };
   const drawChart = (figure, spec, data, kind, width) => {
     figure.querySelector("svg.plot")?.remove();

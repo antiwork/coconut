@@ -1,64 +1,78 @@
 /* The design tokens and the article stylesheet of a page: the one copy for the apps (DocumentPage.swift) and for the
-   index.html of a page folder (backend/coconut/page_index.py). The colors match the app: BoardStyle for the surfaces
-   and the text, and a palette of six chart colors with a lighter set for dark mode.
+   index.html of a page folder (backend/coconut/page_index.py). A page looks like a screen of Health or of Settings:
+   white groups on a gray ground (black and dark gray in dark mode). A page keeps the six chart colors of the kit.
    The rules of a page. An agent writes the structure, and this stylesheet sets the look.
    1. One column. It is at most 680 px wide and sits in the center of a wide window. On a phone the side margin
       is 16 px, the margin of the app: the text of the page then starts under the left edge of the back button.
-   2. One typeface: the system font. Five sizes: 13, 15, 17, 20 and 28 px (--size-1 to --size-5), the iOS text
-      styles footnote, subheadline, body, title 3 and title 1. Two weights in running text: regular and
-      semibold. Only the title of the page is bold.
-   3. Two text colors: text and quiet. One link color. Each other color shows only in a chart, a diagram and the
-      tone of a callout.
-   4. One surface: --surface with a radius of 12 px. Only a metric, a callout and a code block use it. No shadow,
-      no border, no gradient, no icon, no zebra rows, no animation.
-   5. Space from one scale: 4, 8, 12, 16, 24, 32 px. A section heading has 32 px above it.
-   6. A hairline (--line) shows only between the rows of a table and of a record list.
-   7. A number in a table or a metric uses tabular figures. A column of numbers aligns right.
-   page.js makes the metrics (a table with one row of numbers) and the record list (a table that does not fit). */
+   2. One typeface: the system font, rounded for the number of a tile. The sizes are the iOS text styles: footnote
+      13, subheadline 15, body 17, title 2 22 and title 1 28 (--size-1 to --size-5). On an iPhone they follow the
+      text size of the person (Dynamic Type). The title of the page (title 1: the person wants no large title) and a
+      section heading are bold; running text is regular or semibold.
+   3. Two text colors: text and quiet. One link color, the blue of the system. Each other color shows only in a
+      chart, a diagram and the tone of a callout.
+   4. One group: --surface on --bg with a radius of 16 px, as an inset grouped list. A table, a record list, a
+      paragraph of buttons, a tile, a callout, a chart and a code block are groups. No shadow, no border, no
+      gradient, no icon, no zebra rows, no animation.
+   5. Space from one scale: 4, 8, 12, 16, 24, 32 px. A section heading has 32 px above it. A row is at least 44 px.
+   6. A hairline (--line) shows only between the rows of a group. It starts at the text and runs to the edge.
+   7. A number in a table or a tile uses tabular figures. A column of numbers aligns right.
+   8. A tap shows as the gray of a pressed row, never as a web highlight. Only running text can be selected.
+   page.js makes the tiles (a table with one row of numbers) and the record list (a table that does not fit). */
 :root {
   color-scheme: light dark;
-  --bg: #ffffff; --surface: #f4f4f4; --line: rgba(0, 0, 0, 0.1);
-  --text: #000000; --text-2: rgba(60, 60, 67, 0.6);
+  --bg: #f2f2f7; --surface: #ffffff; --line: rgba(60, 60, 67, 0.29); --press: #d1d1d6;
+  --fill: rgba(118, 118, 128, 0.12);
+  --text: #000000; --text-2: rgba(60, 60, 67, 0.6); --text-3: rgba(60, 60, 67, 0.3); --link: #007aff;
   --c1: #1d9e75; --c2: #378add; --c3: #d85a30; --c4: #7f77dd; --c5: #ba7517; --c6: #888780;
   --on-color: #ffffff;
-  --size-1: 13px; --size-2: 15px; --size-3: 17px; --size-4: 20px; --size-5: 28px;
-  --space: 8px; --radius: 12px;
+  --size-1: 0.765rem; --size-2: 0.882rem; --size-3: 1rem; --size-4: 1.294rem; --size-5: 1.647rem;
+  --space: 8px; --radius: 16px;
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #111111; --surface: #212121; --line: rgba(255, 255, 255, 0.1);
-    --text: #ffffff; --text-2: rgba(235, 235, 245, 0.6);
+    --bg: #000000; --surface: #1c1c1e; --line: rgba(84, 84, 88, 0.6); --press: #3a3a3c;
+    --fill: rgba(118, 118, 128, 0.24);
+    --text: #ffffff; --text-2: rgba(235, 235, 245, 0.6); --text-3: rgba(235, 235, 245, 0.3); --link: #0a84ff;
     --c1: #3cb68e; --c2: #5aa2ea; --c3: #e8794f; --c4: #9c95ea; --c5: #d89433; --c6: #a3a29b;
   }
 }
+/* The body text is 17 px. On an iPhone or an iPad it is the body style of the system, so each size follows the text
+   size of the person. A Mac keeps 17 px: its body style is 13 px. */
+html { font-size: 17px; }
+@supports (font: -apple-system-body) and (-webkit-touch-callout: none) {
+  html { font: -apple-system-body; }
+}
 * { box-sizing: border-box; }
-html { background: var(--bg); }
+html { background: var(--bg); -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent; }
 body { margin: 0 auto; max-width: 712px; padding: 8px 16px 32px; background: var(--bg); color: var(--text);
-       font: var(--size-3)/1.5 -apple-system, system-ui, sans-serif; -webkit-text-size-adjust: 100%;
+       font: var(--size-3)/1.4 -apple-system, system-ui, sans-serif; -webkit-text-size-adjust: 100%;
        overflow-wrap: break-word; }
 header { margin-bottom: 24px; }
 /* The header shows the title. A page that starts with its own title heading would show it twice. */
 main > h1:first-child { display: none; }
-h1 { font-size: var(--size-5); font-weight: 700; line-height: 1.15; letter-spacing: -0.02em; margin: 0 0 8px; }
-main h1 { font-size: var(--size-4); font-weight: 600; margin: 32px 0 8px; }
-h2 { font-size: var(--size-4); font-weight: 600; line-height: 1.25; letter-spacing: -0.01em; margin: 32px 0 8px; }
+h1 { font-size: var(--size-5); font-weight: 700; line-height: 1.2; letter-spacing: 0.01em; margin: 0 0 4px; }
+main h1 { font-size: var(--size-4); font-weight: 700; letter-spacing: 0; margin: 32px 0 8px; }
+h2 { font-size: var(--size-4); font-weight: 700; line-height: 1.25; margin: 32px 0 8px; }
 h3 { font-size: var(--size-3); font-weight: 600; margin: 24px 0 8px; }
 p, ul, ol, table, pre, figure, blockquote, aside, .metrics { margin: 0 0 16px; }
 ul, ol { padding-left: 24px; }
 li { margin: 0 0 4px; }
 li > ul, li > ol { margin: 4px 0 0; }
 li:has(> input[type=checkbox]) { list-style: none; margin-left: -24px; }
-input[type=checkbox] { margin: 0 8px 0 0; accent-color: var(--c2); }
+input[type=checkbox] { margin: 0 8px 0 0; accent-color: var(--link); }
 hr { border: 0; border-top: 0.5px solid var(--line); margin: 32px 0; }
-.lead { font-size: var(--size-4); line-height: 1.4; letter-spacing: -0.01em; }
+/* Only running text can be selected, as in Notes. A title, a group and a button are a screen of the app. */
+header, table, .metrics, a.action, .callout .kicker, figure.chart .legend { -webkit-user-select: none;
+  user-select: none; }
+a { -webkit-touch-callout: none; }
 .meta, .note, small, figcaption { color: var(--text-2); font-size: var(--size-2); }
 .meta { margin: 0; }
 .meta.shared { margin-top: 4px; }
 figcaption { margin-top: 8px; }
 .metric { font-size: var(--size-5); font-weight: 600; margin: 0 0 12px; }
 .delta { font-size: var(--size-2); font-weight: 400; color: var(--text-2); }
-.card { background: var(--surface); border-radius: var(--radius); padding: 12px 16px; margin: 0 0 12px; }
-a { color: var(--c2); text-decoration: none; }
+.card { background: var(--surface); border-radius: var(--radius); padding: 12px 16px; margin: 0 0 16px; }
+a { color: var(--link); text-decoration: none; }
 strong { font-weight: 600; }
 code { font: 0.88em ui-monospace, SFMono-Regular, monospace; }
 pre { background: var(--surface); border-radius: var(--radius); padding: 12px 16px; overflow-x: auto; }
@@ -68,18 +82,25 @@ blockquote > :last-child, .callout > :last-child { margin-bottom: 0; }
 /* A [!NOTE] callout also has the class "note" of a quiet line. Its text keeps the text color. */
 .callout { background: var(--surface); border-radius: var(--radius); padding: 12px 16px; --tone: var(--c2);
            color: var(--text); font-size: var(--size-2); }
+/* The kicker of a callout is a short title in the tone: a sentence, not capitals, as the name of a Health card. */
 .callout p { margin: 0 0 8px; }
-.callout .kicker { font-size: var(--size-1); font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em;
-                   color: var(--tone); margin: 0 0 4px; }
+.callout .kicker { font-weight: 600; color: var(--tone); margin: 0 0 4px; }
 .callout.tip { --tone: var(--c1); }
 .callout.important { --tone: var(--c4); }
 .callout.warning { --tone: var(--c5); }
 .callout.caution { --tone: var(--c3); }
 table, .metrics, .metric { font-variant-numeric: tabular-nums; }
-table { width: 100%; border-collapse: collapse; font-size: var(--size-2); }
-th, td { padding: 12px 16px 12px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
-th { color: var(--text-2); font-weight: 400; font-size: var(--size-1); }
-th:last-child, td:last-child { padding-right: 0; }
+/* A table is a group of rows, as an inset grouped list of Settings: a row is at least 44 px, its text starts 16 px in,
+   and a hairline under it starts at the text and runs to the edge. The last row has none. The header row is quiet. */
+table { width: 100%; border-collapse: separate; border-spacing: 0; background: var(--surface);
+        border-radius: var(--radius); clip-path: inset(0 round var(--radius)); }
+th, td { padding: 11px 16px 11px 0; vertical-align: top; background: linear-gradient(var(--line), var(--line))
+         no-repeat 0 100% / 100% 0.5px; }
+:is(th, td):first-child { padding-left: 16px; background-position: 16px 100%;
+                          background-size: calc(100% - 16px) 0.5px; }
+table > :last-child > tr:last-child > :is(th, td) { background-image: none; }
+th { color: var(--text-2); font-weight: 400; font-size: var(--size-1); padding-top: 12px; padding-bottom: 8px; }
+th:last-child, td:last-child { padding-right: 16px; }
 th:not([align]) { text-align: left; }
 /* page.js marks each column: short cells stay on one line, and a long column keeps 16 characters on a line. */
 th.one-line, td.one-line { white-space: nowrap; }
@@ -89,8 +110,11 @@ th.long, td.long { min-width: 16ch; }
    dot and each text cell are quiet. */
 table.records, table.records tbody, table.records tfoot, table.records tr { display: block; }
 table.records thead, table.records tr.head { display: none; }
-table.records tr { position: relative; padding: 12px 0; border-bottom: 1px solid var(--line); }
-table.records :is(td, th) { display: inline; min-width: 0; padding: 0; border: 0; font-size: inherit;
+table.records tr { position: relative; padding: 11px 16px; background: linear-gradient(var(--line), var(--line))
+                   no-repeat 16px 100% / calc(100% - 16px) 0.5px; }
+table.records > :last-child > tr:last-child { background-image: none; }
+table.records :is(td, th) { display: inline; min-width: 0; padding: 0; border: 0; background: none;
+                            font-size: var(--size-2);
                             font-weight: inherit; white-space: normal; color: var(--text-2); }
 table.records :is(td, th):not(.name):not([data-label]) { display: none; }
 table.records :is(td, th)::before { content: attr(data-label); color: var(--text-2); }
@@ -100,49 +124,62 @@ table.records .name { display: block; font-size: var(--size-3); font-weight: 600
 table.records tr:has(> .trail) > .name { padding-right: calc(var(--trail) + 16px); }
 /* The line height of the name and an empty text at its size put the trailing cell on the baseline of the first
    line of the name. */
-table.records .trail { position: absolute; top: 12px; right: 0; width: var(--trail, auto); text-align: right;
-                       white-space: nowrap; line-height: calc(var(--size-3) * 1.5); }
+table.records .trail { position: absolute; top: 11px; right: 16px; width: var(--trail, auto); text-align: right;
+                       white-space: nowrap; line-height: calc(var(--size-3) * 1.4); }
 table.records .trail::after { content: ""; font-size: var(--size-3); }
 /* A table that page.js does not lay out (a cell of two columns, only a header, or a table that a script of the
    page makes later) scrolls inside itself and never moves the page. */
 table:not(.fitted) { display: block; overflow-x: auto; }
-/* Tiles in balanced rows: page.js sets --columns, and the tiles of a shorter last row share its width. */
+/* Tiles in balanced rows: page.js sets --columns, and the tiles of a shorter last row share its width. When three
+   numbers do not fit in a row at 28 px, they get 22 px (compact) before the row gets fewer tiles. */
 .metrics { display: flex; flex-wrap: wrap; gap: var(--space); --columns: 2; }
 .metrics > :is(div, a) { flex: 1 1 calc((100% - (var(--columns) - 1) * var(--space)) / var(--columns)); min-width: 0;
-                 background: var(--surface); border-radius: var(--radius); padding: 12px 16px; }
+                 display: flex; flex-direction: column; background: var(--surface); border-radius: var(--radius);
+                 padding: 12px 16px; }
 .metrics p { margin: 0; }
-.metrics .label { font-size: var(--size-1); color: var(--text-2); }
-.metrics .value { margin-top: 4px; font-size: var(--size-5); font-weight: 600; line-height: 1.2;
+.metrics .label { font-size: var(--size-2); font-weight: 600; color: var(--text-2); }
+/* The numbers of a row of tiles share a baseline, also when a label takes two lines. */
+.metrics .value { margin-top: auto; padding-top: 4px;
+                  font: 600 var(--size-5)/1.2 ui-rounded, -apple-system, system-ui, sans-serif;
                   white-space: nowrap; }
-.metrics .unit { font-size: var(--size-2); font-weight: 400; color: var(--text-2); }
-/* A link of the app (coconut://) is a button: the surface, the link color and semibold text. On a phone a paragraph
-   of buttons is a column of full-width buttons. In a table a button is compact, and a row with one link is tappable
-   as a whole, with a chevron. A tile that is a link has the chevron too. An ask that went is quiet and has a check. */
-a.action { display: inline-block; padding: 12px 16px; border-radius: var(--radius); background: var(--surface);
-           color: var(--c2); font-weight: 600; text-align: center; cursor: pointer; -webkit-tap-highlight-color: transparent; }
-a.action:active, tr.tap:active { opacity: 0.6; }
+.metrics.compact .value { font-size: var(--size-4); }
+.metrics .unit { font-family: -apple-system, system-ui, sans-serif; font-size: var(--size-2); font-weight: 400;
+                 color: var(--text-2); }
+/* A link of the app (coconut://) names one action. In running text it is a link. A paragraph of such links is a
+   group of rows in the link color, as "Turn Passcode Off" in Settings. In a table a button is a compact capsule,
+   and a row with one link is tappable as a whole, with a chevron. A tile that is a link has the chevron too. A press
+   shows the gray of a pressed row. An ask that went is quiet and has a check. */
+a.action { color: var(--link); cursor: pointer; }
 a.action.sent, tr.tap:has(a.sent) { opacity: 0.5; pointer-events: none; }
 a.action.sent::before { content: "\2713\00a0"; }
-p.actions { display: flex; flex-wrap: wrap; gap: var(--space); }
-p.actions > a.action { flex: 1 1 100%; }
-@media (min-width: 500px) { p.actions > a.action { flex: 0 1 auto; } }
-:is(td, th) a.action { padding: 4px 12px; border-radius: var(--space); font-size: var(--size-2); }
+p.actions { display: flex; flex-direction: column; background: var(--surface); border-radius: var(--radius);
+            overflow: hidden; }
+p.actions > br { display: none; }
+p.actions > a.action { display: block; padding: 11px 16px; background: linear-gradient(var(--line), var(--line))
+                       no-repeat 16px 100% / calc(100% - 16px) 0.5px; }
+p.actions > a.action:last-of-type { background-image: none; }
+:is(td, th) a.action { display: inline-block; padding: 4px 12px; border-radius: 999px; background: var(--fill);
+                       font-size: var(--size-2); font-weight: 600; }
 :is(td, th).acts { white-space: normal; }
 :is(td, th).acts a.action { margin: 0 4px 4px 0; }
 table.records td.acts { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; }
 table.records td.acts a.action { margin: 0; }
 table.records td.acts::before { display: none; }
+p.actions > a.action:active, .metrics > a.action:active, table.records tr.tap:active, tr.tap:active > :is(td, th) {
+  background-color: var(--press); }
+:is(td, th) a.action:active { opacity: 0.6; }
 tr.tap { cursor: pointer; }
-table.records tr.tap { padding-right: 24px; }
-table.records tr.tap .trail { right: 24px; }
+table.records tr.tap { padding-right: 40px; }
+table.records tr.tap .trail { right: 40px; }
 table.records tr.tap:has(> .trail) > .name { padding-right: calc(var(--trail) + 40px); }
+/* The chevron of a row of Settings: 7 by 12 px, in the third text color. */
 table.records tr.tap::after, .metrics > a.action::after {
-  content: ""; position: absolute; right: 4px; top: 50%; width: 8px; height: 8px; margin-top: -5px;
-  border: solid var(--text-2); border-width: 2px 2px 0 0; transform: rotate(45deg); }
-.metrics > a.action { position: relative; display: block; text-align: start; color: var(--text); font-weight: 400;
+  content: ""; position: absolute; right: 18px; top: 50%; width: 8px; height: 8px; margin-top: -5px;
+  border: solid var(--text-3); border-width: 2px 2px 0 0; transform: rotate(45deg); }
+.metrics > a.action { position: relative; text-align: start; color: var(--text); font-weight: 400;
                       padding-right: 32px; }
 .metrics > a.action::after { right: 16px; }
-input:not([type=checkbox]), textarea { font: inherit; color: var(--text); background: var(--bg); width: 100%;
+input:not([type=checkbox]), textarea { font: inherit; color: var(--text); background: var(--surface); width: 100%;
                                        padding: 12px 16px; border: 1px solid var(--line); border-radius: var(--radius);
                                        margin: 0 0 8px; }
 img { max-width: 100%; height: auto; border-radius: var(--radius); display: block; }
@@ -158,6 +195,8 @@ figure.chart.broken { color: var(--text-2); font-size: var(--size-2); }
    drawing of 680 px in the chart (page.js) asks for its room. The text of a chart wraps, also in a table cell of
    one line. */
 figure.chart[data-spec] { min-width: 0; width: 100%; white-space: normal; }
+/* A chart of the page itself is a group, as a chart of Health. A chart in a table cell or a callout has no group. */
+main > figure.chart[data-spec] { background: var(--surface); border-radius: var(--radius); padding: 12px 16px; }
 /* The box of the plot has the width of its figure and no content width. So a drawn plot never changes the width
    of a box around its chart: a table column, a grid column with the width auto, a flex row of content width. The
    caption and the series names still give their width to a box that takes its width from its content. The box
