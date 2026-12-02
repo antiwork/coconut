@@ -26,10 +26,11 @@ class ParallelWorkUpdates:
             lanes = queues.setdefault(agent, dict.fromkeys(('running', 'waiting', 'needs_you', 'done_today'), 0))
             lanes[{'queued': 'waiting', 'working': 'running'}.get(lane, 'done_today')] += count
         from .work_capacity import mail_turn
-        lane_of = {'queued': 'waiting', 'scheduled': 'waiting', 'working': 'running', 'needs_you': 'needs_you', 'completed': 'done_today'}
+        lane_of = {'queued': 'waiting', 'scheduled': 'waiting', 'waiting': 'waiting', 'paused': 'waiting',
+                   'working': 'running', 'needs_you': 'needs_you', 'completed': 'done_today'}
         for task in (json.loads(row[0]) for row in (self.db.execute(
                 "SELECT data FROM tasks WHERE (json_extract(data,'$.source_task_id') IS NOT NULL OR json_extract(data,'$._is_return')) "
-                "AND (json_extract(data,'$.status') IN ('queued','scheduled','working','needs_you') OR json_extract(data,'$.updated_at')>=?)",
+                "AND (json_extract(data,'$.status') IN ('queued','scheduled','waiting','paused','working','needs_you') OR json_extract(data,'$.updated_at')>=?)",
                 (midnight,)) if self.kanban else ())):
             # Mail runs with no card (kanban_scheduler._start_contexts). Mail that still holds the claim of a card of an
             # older build counts on the board.
