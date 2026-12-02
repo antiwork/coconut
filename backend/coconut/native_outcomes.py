@@ -261,10 +261,13 @@ class NativeOutcomes:
                     and d.get('receipt', {}).get('thread_id') == successor['thread_id']
                     and d.get('receipt', {}).get('status') == 'queued' for d in get_deliveries())):
             return False
+        # The card of mail that the migration archived and unbound (_archive_context_cards) is history, not a binding.
+        card_of = lambda t: {} if not (t.get('_kanban_claim') or t.get('_native_outcome_id')) and snapshots.get(
+            t['id'], {}).get('status') == 'archived' else snapshots.get(t['id'], {})
         for task in (previous, successor):
             claim = task.get('_kanban_claim') or {}
             bound = task.get('_native_outcome_id') or claim.get('native_id')
-            card = snapshots.get(task['id'], {})
+            card = card_of(task)
             worker = self.running.get(task['id'])
             # A turn with no card has no binding to check, only its live signals.
             if ((bound or card) and (card.get('id') != bound or claim.get('native_id') != bound
@@ -276,7 +279,7 @@ class NativeOutcomes:
                         '_steering', '_live_messages', '_blocked_followup'))):
                 return False
         claim = successor.get('_kanban_claim') or {}
-        card = snapshots.get(successor['id'], {})
+        card = card_of(successor)
         turn = successor.get('_native_turn_id')
         # A turn with no card has no kanban_complete receipt. _prepare_return stamps its completed turn instead.
         completed = bool(turn) and not (claim or card) and successor.get('_native_return_prepared') == [successor['id'], turn]
