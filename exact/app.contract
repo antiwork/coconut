@@ -442,7 +442,7 @@ component Coconut
   // The symbols of a tab's sheet: SF Symbols that name the kinds of work of a tab.
   derive symbolChoices = ["tray", "bubble.left", "rectangle.3.group", "doc.text", "house", "star", "heart", "bookmark", "flag", "bell", "calendar", "chart.bar", "book", "folder", "person.2", "envelope", "cart", "bag", "lightbulb", "sparkles", "checklist", "list.bullet", "pin", "gearshape"]
   // The stamp of the content: change it in each commit of exact/, so the footnote of You names the content that runs.
-  derive contentStamp = "2026-12-01 p"
+  derive contentStamp = "2026-12-01 q"
   derive buildLine = `Build ${delivery.version != "" ? delivery.version : "?"} (${delivery.buildNumber != "" ? delivery.buildNumber : "?"}) · update ${delivery.seq} · content ${contentStamp}`
   derive keepsText = layout.where == "mac" ? "These choices are yours. They are saved in your own folder on your Mac, and they do not change the app of anyone else." : layout.where == "old" ? "Update Coconut on your Mac to keep your arrangement there. Until then this phone keeps it." : "In the demo, this phone keeps your choices."
 

@@ -906,10 +906,15 @@ const isAgentMain = (c: ChatState): boolean => c.kind === 'direct' && c.id.start
 // A further conversation with a team agent, which the person started.
 const isAgentThread = (c: ChatState): boolean => c.kind === 'direct' && c.thread !== undefined && c.thread !== '' && c.thread !== 'main';
 
+// False while no read of the teams ended. A read ends only after all its requests, so a read that failed, or that a new
+// round let go, leaves the teams as they were; the next round then reads them again, also with no team change.
+let teamsRead = false;
 const readTeams = async (mac: Tunnel): Promise<void> => {
+  teamsRead = false;
   // `X-Coconut-Team: direct` asks for the direct chats (APIClient), as the Swift app does.
   const reply = await mac.request('GET', '/v1/team/rooms', headers('GET', { 'X-Coconut-Team': 'direct' }));
-  if (reply.status !== 200) return;
+  teamsRead = reply.status !== 200;
+  if (teamsRead) return;
   const rooms = (((await jsonOf(reply)) as { rooms?: LvRoom[] }).rooms ?? []).filter((r) => r.state === 'active');
   const teams: LiveTeam[] = [];
   for (const r of rooms) {
@@ -918,6 +923,7 @@ const readTeams = async (mac: Tunnel): Promise<void> => {
     teams.push({ room: r.room, name: r.name, unread: r.unread ?? 0, messages: messages.filter((m) => m.chat == null && !m.alert), names: namesOf(r), directs: await directsOf(mac, r) });
   }
   liveTeams = teams;
+  teamsRead = true;
 };
 
 // What a message of a Team chat can name, as TeamMentions.targets: the agents that answer each member (`open`), then
@@ -1424,6 +1430,7 @@ const forget = (store: Store, storage: Storage): void => {
   pageList = [];
   pageListOpens = -1;
   liveTeams = [];
+  teamsRead = false;
   pairs += 1;
   try {
     store.forget(SAVED);
@@ -3076,7 +3083,7 @@ const sources: Sources = {
       latest = next;
       polled = key;
       if (next && page?.documents_changed) pagesChanged += 1;
-      const teamsChanged = !page || !!page.reset || !!page.team_changed || (page.team_messages_changed ?? []).length > 0
+      const teamsChanged = !teamsRead || !page || !!page.reset || !!page.team_changed || (page.team_messages_changed ?? []).length > 0
         || (page.team_directs_changed ?? []).length > 0 || (page.team_bot_directs_changed ?? []).length > 0
         || (page.team_typing_changed ?? []).length > 0;
       if (next && teamsChanged) await readTeams(mac).catch(() => undefined);
