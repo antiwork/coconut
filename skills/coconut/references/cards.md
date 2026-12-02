@@ -42,3 +42,16 @@ A card can have a `key`: a short name of the thing that it is about, on one line
 - After an answer, a dismissal or a close, the same key makes a new card.
 - A question to a person of a team takes a key too. The person gets one card for each key of yours in that room. Ask again with the key to change that card, and close it with `coconut_close_card`. In a direct chat the close goes to the card of that person. In the team chat it closes the one open card of the key; when more than one member has an open card with the key, Coconut refuses, so say it in your reply.
 - A person on an older Mac gets a new card each time and sees your close as a plain line in the chat.
+
+## A choice with a task for the person's own agent
+
+In a question to a person of a team, a choice can have a `task`: plain text, at most 2,000 characters. When the person taps that choice, you get the answer as usual ("Chose: ..."). Then the person's own Coconut agent, on the person's own Mac, gets the task as one turn. It does the task with the person's own tools and logins.
+
+- The card shows the whole task under the label, before the tap. The tap is the approval. The agent gets only this text, word for word.
+- Write all that the agent needs: what to do, where, and the exact words. The agent does not see your chat.
+  Example: label "Post the reply", task "Post this comment on github.com/antiwork/gumroad/pull/9319, as is: '...'".
+- Put text that must be posted word for word between quotes, in full. Do not write "a short reply" and hope.
+- No key is needed. With a key, a change of the task makes a new card version, and the tap of the old version is refused.
+- "Chose: ..." does not prove that the task ran or worked. The person sees the turn in their Coconut chat. When the result matters, check it yourself (read the comment on GitHub) or ask the person.
+- A person on an older Mac sees the task as text in the choice. Their tap gives only the answer: no agent runs.
+- The person can also answer the task by a link with `?answer=`: Coconut refuses it, so the person opens the card.

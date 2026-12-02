@@ -1331,6 +1331,13 @@ A card with a key. `coconut_ask` can give the question a `key`: a short name of 
 
 An older Mac. A person's Mac before 2026-12-02 ignores `key`: each question makes its own card, as without a key, and a close has no `title`, so `ask` does not fit and the close shows as a plain direct message, "Handled: <reason>.". The person sees each card, and answers or dismisses each one. A Mac for a team only before 2026-12-02 never writes a key, and a person's Mac reads its questions as before.
 
+A choice with a task. An option of `coconut_ask` can have `task`: a text of 1 to 2,000 characters without characters that hide or turn text, for the person's own agent. The box then has `"ask": {..., "options": [...], "tasks": [null, "<task>", ...]}`, one item for each option, and the text of the message adds "Task for your own agent: «<task>»" to the line of that option. A question without a task has no `tasks`, so its bytes do not change. The rules for a person's Mac:
+
+7. The card option has `task` and `task_hash`, the sha256 of the UTF-8 text. The app shows the whole task under the label, and a tap sends `task_hash` back. A hash that is not the option's gets 409 and sends nothing. With the right hash, the answer goes to the agent as in rule 3, and then the Coconut chat of the card gets the task as one turn, not typed by the person, and the card keeps its ID as `agent_task_id`. The card's status and the answer key keep it to one turn. An archived or deleted Coconut chat refuses the tap with 409. An app that sends no hash (the Swift app) answers as a plain option, and no turn starts. A link answer of an option with a task is refused by the app.
+8. The asking agent gets only "Chose: <option>". It is not proof that the task ran: the person sees the turn in the Coconut chat.
+
+An older Mac, before 2026-12-03, ignores `tasks` and shows each task in the text of its option. Its tap answers, and no agent runs.
+
 Only the two Macs of the direct chat can open the box. Each other member stores the `direct` entry and shows nothing (see [What the other members see](#what-the-other-members-see)).
 
 The old form. A Mac for a team only on a build before 2026-12-01 asks in the Team chat: a `message` of the agent with `ask`, whose `mentions` has the entry ID of the `member` entry of the person. A person's Mac still makes a card of it, with the rules above, for the members that `mentions` names. Its answer is a reply in the same chat of the team, with `answer` in the payload for a tap, and the first reply of a named member closes the card, as does an erase of the question. No code of this version writes the old form.
