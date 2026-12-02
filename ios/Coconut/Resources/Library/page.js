@@ -47,12 +47,13 @@
     const titleText = new DOMParser().parseFromString(match[2], "text/html").body.textContent.trim();
     const name = ({ note: "Note", tip: "Tip", important: "Important", warning: "Warning", caution: "Caution" })[kind];
     // A callout of only a long title is a sentence: the name of its kind is the title, and the sentence its text.
-    const bare = ![...quote.childNodes].some((node) => node.textContent.trim());
+    // Only a callout with no element and no text in it: a photo or a chart has no text, and stays.
+    const bare = [...quote.childNodes].every((node) => node.nodeType === Node.TEXT_NODE && !node.textContent.trim());
     if (bare && titleText.length > 40) {
       const sentence = document.createElement("p");
       sentence.textContent = titleText;
       title.textContent = name;
-      callout.append(title, sentence);
+      callout.append(title, sentence, ...quote.childNodes);
     } else {
       title.textContent = titleText || name;
       callout.append(title, ...quote.childNodes);
