@@ -30,7 +30,8 @@ the four of the Swift app (`HomeTab`), in the order of the default arrangement. 
 2026-11-30 (the sketches Inbox, People, NewMenu, NewChat, Tell, Sent, Coconut, You, TabMenu and InboxSet). Sahil chose on
 2026-12-01 to keep the four tabs of the Swift app instead (December 2026, below). Inbox and a pinned page stay as
 optional tab kinds of the arrangement; Pages is no longer a tab, and the Library opens from You and from the menu of an
-agent's chat.
+agent's chat. That is the port of #634: since 91c93c20 (2026-12-01) the code on main has Inbox, Chats, Pages and Search
+again, where any tab can be a pinned page (6e2f729d), until Gianfranco and Sahil decide (December 2026, below).
 A chat, a page, the photos and the editor of a draft open on
 the stack of the tab they were opened from: `push` puts a route on the selected tab's stack, whatever tab declares
 it, so the routes are declared once, under the first tab. The tab bar hides under a chat, a new conversation, a page and the
@@ -861,15 +862,17 @@ Keep it shipping until each phase reaches parity, and keep the bundle id of the 
 ### December 2026
 
 Sahil's goal (2026-11-26): by December 31 the Exact app replaces both Swift apps, the iPhone app first. Expo's SDK runs
-on iOS and Android but not on the Mac, so React Native alone would leave the Mac app in Swift.
+on iOS and Android but not on the Mac, so React Native alone would leave the Mac app in Swift. On 2026-12-01 Sahil moved
+the iPhone up: "Let's switch by Dec 16. Or like asap." So the Exact app replaces the Swift iPhone app by December 16,
+sooner once its parts are ready, and the Mac keeps December 31.
 
 | Dates | Work |
 |---|---|
 | Nov 26–30 | Exact from the pin of Nov 17 to main, then a new binary from CI on the phones |
-| Dec 1–6 | The rest of phase 2: editing, holding, `BotMentions`, `LiveView` and the chat's part of Not ported |
-| Dec 7–13 | Phases 3 and 4 at once, each in its own worktree |
-| Dec 14–20 | Phase 5, the Mac; the widgets, the share extension and the notification service of the iPhone |
-| Dec 21–31 | Phase 6: both apps under their final ids, tried on two phones and a Mac, then the Swift apps stop shipping |
+| Dec 1–6 | The rest of phase 2: editing, holding, `BotMentions`, `LiveView` and the chat's part of Not ported; the four tabs of phase 4 |
+| Dec 7–12 | Phase 3, the rest of phase 4, and the widgets, the share extension and the notification service of the iPhone |
+| Dec 13–16 | Phase 6 for the iPhone: the Exact app under `com.gumroad.coconut` on TestFlight, tried on two phones, then the Swift iPhone app stops shipping |
+| Dec 17–31 | Phase 5, the Mac, then its part of phase 6: the Swift Mac app stops shipping |
 
 The tabs (Sahil, 2026-12-01, on a card after he asked why the iPhone app had not moved to Exact and AppDrop): the
 Exact app keeps the four tabs of the Swift app, Grow, Support, Ship and Chat, in that order (`HomeTab`), over
@@ -880,7 +883,8 @@ labels and code names stay `finance`, `product` and `chats`. Ship's rocket is no
 none, so the tab keeps the hammer here until a drawing of it can ship as a picture. So the cards that wait show on Ship,
 the search sits under the title of Chat, and
 the pages of the Library open from an agent's page and from You, as in the Swift app. Gianfranco has the decision in
-issue #628.
+issue #628. The same day 91c93c20 took the port below out of `exact/` again at Gianfranco's request, until he and Sahil
+decide, so it is not on main; #634, #636 and #637 hold it.
 
 Done in the first port of the four tabs (issue #628, part of it):
 
