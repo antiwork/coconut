@@ -286,7 +286,9 @@ class GitHubItems(GitHubPreviews):
                 break
         return dict(files=files)
 
-    def comment(self, repository, number, data, request_key):
+    def comment(self, repository, number, data, request_key, since=None):
+        """Post a comment once for each request key. With `since` (the tap of a team card, team_asks), the issue
+        must still be the one that the card shows, and the search for an earlier post reads every comment since then."""
         owner, name, number = target(repository, number)
         body = data.get('body')
         if not isinstance(body, str) or not body.strip() or len(body) > MAX_BODY:
@@ -299,7 +301,15 @@ class GitHubItems(GitHubPreviews):
         issue = self._get(f'{base}/issues/{number}')
         total = _count(issue.get('comments')) or 0
         entry = None
-        if total:
+        if since:
+            # A moved issue answers from its new place: the person did not see that one.
+            if not re.fullmatch(rf'https://github\.com/{re.escape(owner)}/{re.escape(name)}/(issues|pull)/{number}',
+                                str(issue.get('html_url')), re.I):
+                raise ServiceError(409, 'This issue moved on GitHub. Nothing was posted.')
+            entry = next((_comment_entry(item) for item in self.business()._pages(
+                f'{base}/issues/{number}/comments?since={since}') if isinstance(item, dict)
+                and marker in (item.get('body') or '')), None)
+        elif total:
             page = max(1, math.ceil(total / COMMENT_PAGE))
             for item in self._get(f'{base}/issues/{number}/comments?per_page={COMMENT_PAGE}&page={page}') or []:
                 if isinstance(item, dict) and marker in (item.get('body') or ''):
