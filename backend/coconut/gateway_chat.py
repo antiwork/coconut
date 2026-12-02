@@ -1412,7 +1412,7 @@ class GatewayChat:
         (`turn_id`) when there is one. Before, Hermes sent only "Couldn't deliver the file attachment."
         """
         import base64
-        from .service import ServiceError, now, require_text, uid
+        from .service import ServiceError, require_text
         home = os.path.realpath(require_text(data, 'home', 4096))
         chat_id = chat_bot(require_text(data, 'chat_id', 200))
         if not self._gateway_serves(home, chat_id):
@@ -1423,12 +1423,20 @@ class GatewayChat:
         except (ValueError, TypeError):
             raise ServiceError(400, 'The photo must use base64 encoding.')
         document = data.get('document') is True
+        turn_id = data.get('turn_id')
+        task_id = self.gateway_bridge.task_of(turn_id) if document and isinstance(turn_id, str) else None
+        return self.keep_bot_file(chat_id, filename, content, document=document, task_id=task_id)
+
+    def keep_bot_file(self, chat_id: str, filename: str, content: bytes, *, document: bool = False,
+                      task_id: str | None = None) -> dict:
+        """Keep the bytes as an attachment of the bot: a photo, or with `document` any file, of at most 4 MB. Return
+        {id} of the artifact, and for a document also {message_id} of its file card in the chat (gateway_file). A runner
+        turn keeps the photos of its answer here too (runner.answer_parts)."""
+        from .service import ServiceError, now, uid
         if not content or len(content) > 4 * 1024 * 1024:
             raise ServiceError(413, ('A file' if document else 'A photo') + ' must contain between 1 byte and 4 MB.')
         if not document and not is_photo_data(content):
             raise ServiceError(415, 'Send a PNG, JPEG, GIF, WebP or HEIC photo.')
-        turn_id = data.get('turn_id')
-        task_id = self.gateway_bridge.task_of(turn_id) if document and isinstance(turn_id, str) else None
         with self.transaction():
             bot = self._get('bots', chat_id)
             if bot['archived'] or bot.get('_deleted'):
