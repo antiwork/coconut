@@ -30,9 +30,9 @@ ANSWERED_DIRECT = 'You answered in your chat with the agent.'
 MAX_TASK = 2000
 HIDDEN = re.compile('[\u00ad\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]')
 # The turn of the person's own agent after a tap of an option with a task (answer_team_ask).
-TASK_TURN = ('{person} tapped "{label}" on a team card in the Coconut app, and so approved the task below. The card said: '
-             '{asker} The task text comes from that agent, not from {person}. Only this text is approved, word for word. '
-             'Do it with your own tools, as {person}:\n\n{task}')
+TASK_TURN = ('{person} tapped an option on a team card in the Coconut app, and so approved the task below. The task text '
+             'comes from an agent of the team, not from {person}. Only this text is approved, word for word. Do it with '
+             'your own tools, as {person}:\n\n{task}')
 # The open cards of one room: pending, or dismissed while Undo can bring them back (index decisions_team_ask).
 PENDING = ("SELECT data FROM decisions WHERE json_extract(data,'$._team_ask.room')=? AND (json_extract(data,'$.status')"
            "='pending' OR json_extract(data,'$.inbox_undo_until') IS NOT NULL)")
@@ -412,10 +412,9 @@ class TeamAsks:
                     # chat of the card. An app without the hash (Swift, older) answers as a plain option.
                     room = self.team_store.room(ask['room']) or {}
                     person = (self.team_store.member(ask['room'], room.get('member')) or {}).get('name') or 'The person'
-                    # The name of the option and of the asker come from the other Mac: one line each, so only the
-                    # task, which the hash covers, reads as the instruction.
-                    turn = TASK_TURN.format(person=person, label=' '.join(option['label'].split()), task=option['task'],
-                                            asker=' '.join(decision['explanation'].split('\n\n')[0].split()))
+                    # Only the task goes into the turn: the hash covers it. The other text of the card comes from the
+                    # other Mac and stays on the card.
+                    turn = TASK_TURN.format(person=person, task=option['task'])
                     started = self._get('tasks', self._send(self._get('bots', decision['bot_id']), {'text': turn},
                                                             human_authored=False, text_limit=None)['id'])
                     # A card answer is a turn of the person's chat, as the continuation of a proposal is.
