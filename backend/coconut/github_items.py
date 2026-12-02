@@ -286,9 +286,10 @@ class GitHubItems(GitHubPreviews):
                 break
         return dict(files=files)
 
-    def comment(self, repository, number, data, request_key, since=None, shown=None, account=''):
+    def comment(self, repository, number, data, request_key, since=None, shown=None, account='', authors=(), hold=None):
         """Post a comment once for each request key. With `since` (the tap of a team card, team_asks), the issue
-        must still be the one that the card shows, and the search for an earlier post reads every comment since then."""
+        must still be the one that the card shows, and the search for an earlier post reads every comment since then.
+        A marker of this login or of `authors` (earlier posters) counts. `hold(login)` runs just before the POST."""
         owner, name, number = target(repository, number)
         body = data.get('body')
         if not isinstance(body, str) or not body.strip() or len(body) > MAX_BODY:
@@ -319,7 +320,7 @@ class GitHubItems(GitHubPreviews):
             entry = next((_comment_entry(item) for item in self.business()._pages(
                 f'{base}/issues/{number}/comments?since={since}') if isinstance(item, dict)
                 and marker in (item.get('body') or '')
-                and str((item.get('user') or {}).get('login') or '').lower() == login), None)
+                and str((item.get('user') or {}).get('login') or '').lower() in {login, *authors}), None)
         elif total:
             page = max(1, math.ceil(total / COMMENT_PAGE))
             for item in self._get(f'{base}/issues/{number}/comments?per_page={COMMENT_PAGE}&page={page}') or []:
@@ -327,6 +328,8 @@ class GitHubItems(GitHubPreviews):
                     entry = _comment_entry(item)
                     break
         if entry is None:
+            if hold:
+                hold(login)
             entry = _comment_entry(self.business()._call('POST', f'{base}/issues/{number}/comments',
                                                          dict(body=body.rstrip() + '\n\n' + marker)))
         if issue.get('pull_request') is None and self._is_todo(owner, name):
