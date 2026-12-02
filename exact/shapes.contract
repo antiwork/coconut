@@ -156,6 +156,8 @@ shape Card
   receipt: string
   mark: string
   dim: bool
+  // Where the comment of the chosen option went ("Commented on owner/repo#12"), or empty.
+  note: string
   outcome: string
   earlier: string
   revised: bool
