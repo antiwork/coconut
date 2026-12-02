@@ -9,7 +9,14 @@ write tests or run test suites before a push.
 1. Make the change.
 2. QA it by hand: build and use the change the way a person would, in the iPhone simulator, the Mac app or the
    running service. Check the exact thing you changed and the screen or flow around it.
-3. If it works, merge it in: fetch, rebase onto `origin/main`, resolve every conflict, and push to `main` at once.
+3. Fetch and rebase onto `origin/main`. Read the commits that came to `main` after your work started. When you
+   changed `exact/`, run `bun exact.mjs verify` on top of them: two changes that each pass can fail together.
+4. A change to the service, to the team record or to how data is kept gets a second reader before the push: one Codex
+   review (`autoreview`) with the design rules below as its notes. Fix what is true. The author never reviews alone.
+5. If it works, push to `main` at once.
+
+Each commit message and each pull request ends with one line: `Design rules: none broken`, or
+`Breaks: <rule>, because <reason>`. A change with no such line is not ready.
 
 Preserve other changes and never force-push `main`. Promptly revert a change that causes a confirmed fault, then fix
 forward. In your report, say what you checked by hand and what you did not.
@@ -24,6 +31,14 @@ From 2026-12-14, build a new feature of the iPhone or Mac app in `exact/` first:
 Read these before you change how data is kept or shared. If a change breaks one, say so in the commit message.
 
 - People and teams own agents and pages. Everything else is a conversation or a to-do.
+- There are no projects. An owner is a person or a team, and each owner has one folder. Do not add a fixed list of
+  owners, agents or chats to the code. (Target: `PROJECTS` in `bot_profiles.py` goes.)
+- No name of a company, a repository or a product of one company is in the code. Such a name is a setting of an owner.
+  (Target: the business reports, the risk reviews and the support screens go, or read their place from a setting.)
+- A screen for one company or one team is a page that its agent writes, pinned as a tab. It is never app code.
+  (Target: the tab kinds `finance`, `support` and `product` go.)
+- A person's tabs and settings are one file, `layout.json` (today `arrangement.json`). A tab that names a missing page
+  never breaks: it says why, and offers to remove the tab.
 - An owner's agents and pages are plain files in one folder. Do not keep them in the database. (Target: pages are
   files only on a Mac where `pages_in_files` is on.)
 - A team agent is private to its member, unless that member makes it open. (Target.)
@@ -31,7 +46,9 @@ Read these before you change how data is kept or shared. If a change breaks one,
   Macs.
 - One harness runs every agent of a Mac (`coconut harness`). Add no code path for one harness.
 - A routine is a calendar file. Coconut's clock never runs a program.
-- A change that moves a person's data is a one-time command with a way back. It never runs by itself.
+- A change that moves a person's data is a one-time command with a way back. It never runs by itself. A copy of a
+  folder to a place outside the Mac (a git repository) is such a change: a person starts it, and a conflict is never
+  settled by itself.
 - A new path names the old path that it deletes. State the net lines of each change.
 
 Each part does one thing. Before you add code, find the part that the change belongs to.
