@@ -519,7 +519,8 @@ const build = (): State => {
           risk: '', reason: '', stale: false, previews: [], draft: null, status: 'pending', refreshing: false, decidedBy: '', selected: '', outcome: '', earlier: '',
           revised: false, revision: 1, draftHash: '', previewsHash: '',
           options: [
-            { id: '0', label: 'Refund both', explanation: '', recommended: false, risk: '', reason: '', answer: 'approve' },
+            { id: '0', label: 'Post it', explanation: '', recommended: false, risk: '', reason: '', answer: 'approve', comment: { repository: 'gumroad/payouts', number: 12, hash: 'demo-hash-12',
+              body: 'Both orders of Lee Studio were refunded twice on Friday. I reversed the second refund of each, so the seller keeps $41.80. Lee Studio got an email that says why. No other seller was touched.' } },
             { id: '1', label: 'Wait for Monday', explanation: '', recommended: false, risk: '', reason: '', answer: 'approve' },
           ],
         },
@@ -527,6 +528,8 @@ const build = (): State => {
     ],
   });
   waits.push({ ref: 'demo-team-ask', chat: DEMO_MAIN, at: -12 * MINUTE, later: 0 });
+  // PICTURES ONLY: the login that the Mac's GitHub settings would give.
+  githubLogin = 'alex-demo';
 
   // A task that works is the running turn of its agent, with its newest step: the phase, its detail and its start, as
   // AppStore.runningPhase reads them. A task without a step yet starts at its last update and thinks.
