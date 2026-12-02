@@ -16,19 +16,20 @@ Raw HTML in Markdown shows as plain text. Use only these blocks.
 
 | Block | Markdown | What the page does |
 |---|---|---|
-| Lead | The first paragraph, before any heading and without a photo | Shows it large |
+| Lead | The first paragraph, before any heading and without a photo | The first words under the title |
 | Number tiles | A table with a header row and exactly one row of numbers | Shows each column as a tile, its header as the label |
-| Table | A table with a header row and its rows | A column of numbers aligns right |
-| Callout | A quote that starts with `[!NOTE]`, `[!TIP]`, `[!IMPORTANT]`, `[!WARNING]` or `[!CAUTION]` | A gray box with a colored title |
+| Section | A `##` heading, then one block | A bold heading over the block, as "Highlights" in Health |
+| Table | A table with a header row and its rows | A white group of rows, as a list in Settings. A column of numbers aligns right |
+| Callout | A quote that starts with `[!NOTE]`, `[!TIP]`, `[!IMPORTANT]`, `[!WARNING]` or `[!CAUTION]` | A white group with a short colored title |
 | Chart | A ```` ```chart ```` block with JSON | A graph in the colors of the page |
 | Diagram | A ```` ```mermaid ```` block: flowchart, sequence, timeline, gantt or pie | A diagram in the colors of the page |
 | Task list | `- [ ] open` and `- [x] done` | Boxes that the reader cannot tick |
 | Photo | `![Caption](coconut-file://...)` or a `data:` address | A web address does not load |
-| Button | A link that starts with `coconut://` (see below) | A button that does one thing in the app |
+| Button | A link that starts with `coconut://` (see below) | A row in blue that does one thing in the app |
 
 **A number** is a sign, a currency sign ($ € £ ¥), digits with separators, then a percent sign or one letter such as k or M. A unit of at most 16 characters and no digit can follow after a space. Numbers: `412`, `$8,240`, `1.2%`, `-3`, `12k`, `6 days`. Not numbers: `42¢`, `n/a`, `—`, `~40`, `about 40`.
 
-**Number tiles.** Each cell of the table has 1 to 24 characters, and each cell of the row is a number. A phone shows at most 3 tiles in a row, and fewer when a number does not fit. A row never holds one tile alone, so three wide numbers can stand one under the other.
+**Number tiles.** Each cell of the table has 1 to 24 characters, and each cell of the row is a number. A phone shows at most 3 tiles in a row. When the numbers do not fit, they get smaller, and then the row gets fewer tiles. A row never holds one tile alone, so three wide numbers can stand one under the other. Short numbers keep the tiles side by side: `$140.71`, not `$140.7123`.
 
 ```
 | Orders | Revenue | Refund rate |
@@ -38,7 +39,7 @@ Raw HTML in Markdown shows as plain text. Use only these blocks.
 
 **Table.** A column aligns right when each cell with text is a number. Leave a cell empty when it has no value: a dash or "n/a" makes the column align left. A table that does not fit the phone becomes a list of records. The first cell of a row is the name of the record, in bold. A short last column goes to the end of the first line, so put a status there. The other cells follow on a second line, and a number has the label of its column before it, for example "Orders 168".
 
-**Callout.** The title after the marker is optional. Without it, the kind is the title. The kinds have these colors: note blue, tip green, important purple, warning orange, caution red.
+**Callout.** The title after the marker is optional: a short name of at most 40 characters, as "Refunds". Without it, the kind is the title. Put the sentence on the next line, never in the title. The kinds have these colors: note blue, tip green, important purple, warning orange, caution red.
 
 ```
 > [!WARNING] Refunds
@@ -66,9 +67,36 @@ flowchart LR
 - [ ] Ship the order
 ````
 
+## How a page looks
+
+A page looks like a screen of Health or of Settings, and Coconut draws it so: a gray ground, white groups with round corners, rows with hairlines, a large title, the system font and the text size of the person, light and dark. You get that look only from the blocks. Build a page from top to bottom as: the lead, the tiles, then sections, each a `##` heading over one block (a table, a chart, a callout or a paragraph of buttons). Text between the blocks is a plain line that the next block needs, not a second lead. A model page:
+
+````
+From Nov 26 to Dec 2, the usage with a price cost $140.71. 86% of the tokens had no price.
+
+| Spend | Turns | No cost |
+|---|---|---|
+| $140.71 | 2,029 | 86% |
+
+## Agents
+
+| Agent | Spend | Turns |
+|---|---|---|
+| Helper | $112.39 | 142 |
+| Janitor | $16.92 | 199 |
+
+> [!NOTE] Tokens with no cost
+> 1.7B tokens ran on a plan. The spend above does not count them.
+
+## Next
+
+[Open the models](coconut://page/models)
+[Ask Janitor why it ran](coconut://ask/Janitor?text=Why%20did%20you%20run%20on%20Nov%2030)
+````
+
 ## Buttons
 
-A link that starts with `coconut://` is a button. The app does its action at once, with no question, and shows one line at the bottom with Undo for a few seconds. On a phone a paragraph of buttons takes the full width. In a table a button is small, and a row with one button is tappable as a whole.
+A link that starts with `coconut://` is a button. The app does its action at once, with no question, and shows one line at the bottom with Undo for a few seconds. A paragraph of only buttons, one on each line, is a group of blue rows, as the actions of Settings. In a table a button is small, and a row with one button is tappable as a whole.
 
 | Link | What the app does |
 |---|---|
