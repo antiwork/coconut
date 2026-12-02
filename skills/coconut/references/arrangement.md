@@ -2,7 +2,7 @@
 
 The person's tabs and their settings are one file: `arrangement.json` in the folder of the Coconut agent. The person owns it. The app reads it and writes it whole. When the person asks to change the tabs or Inbox ("show my to-dos as a list", "give me the Maker tabs"), the Coconut agent edits this file. In another chat, hand the request to Coconut with `coconut_message_bot`.
 
-The person wants every part of the screen to be theirs to change, in the app and by asking Coconut (Sahil, 2026-12-02: "100% of the pixels on screen should be customizable"). This file holds what can change today. A new option of a screen goes into this file and this list, so that Coconut can change it too.
+The person wants every part of the screen to be theirs to change, in the app and by asking Coconut (Sahil, 2026-12-02: "100% of the pixels on screen should be customizable"), with many small options that change for one person at once, as TikTok's flags do ("tons of flags and then things can be dynamically changed OTA easily and per user"). This file is each person's own, and the app reads it again at each connection, so a change here needs no release. It holds what can change today. A new option of a screen goes into this file and this list, with a default for a file that lacks it, so that Coconut can change it too.
 
 1. Read the file. When it is missing, the app asks the person to pick one of the two starting arrangements below and writes it here.
 2. Change only the fields that the person named. Keep every other field as it is. To start over from Manager or Maker, write that arrangement whole.

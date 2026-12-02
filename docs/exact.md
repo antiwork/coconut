@@ -34,6 +34,10 @@ Library from You and from the menu of an agent's chat. **Maker** is Gianfranco's
 People, NewMenu, NewChat, Tell, Sent, Coconut, You, TabMenu and InboxSet): Inbox, Chats, Pages and the search tab. With
 no arrangement yet the app asks which one to start from (`preset-sheet`), and the person changes the tabs after that in
 You or by asking Coconut, which edits the file. Every kind of tab, a pinned page among them, can stand in either one.
+The file is the place for the app's options, many and per person, as TikTok's flags (Sahil, 2026-12-02: "Basically app
+needs to be like tiktok tons of flags and then things can be dynamically changed OTA easily and per user etc"): the
+app reads it again at each connection, and its code changes over the air, so a new option is a field with a default
+there, not a release.
 A chat, a page, the photos and the editor of a draft open on
 the stack of the tab they were opened from: `push` puts a route on the selected tab's stack, whatever tab declares
 it, so the routes are declared once, under the first tab. The tab bar hides under a chat, a new conversation, a page and the
