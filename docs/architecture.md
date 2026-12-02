@@ -772,7 +772,8 @@ files of the agent in its profile folder and everything between turns.
   still has and pulls, at most once a minute; after the turn it commits what changed in the folder, with a message that
   names the files and carries `[skip ci]`, and pushes (`Runner.after_turn`). A conflict is never settled by Coconut: the
   pull stops with both sides kept, and each turn starts with a note that asks the agent to tell the person
-  (`mote_repo.notice`); a failed push keeps the commit for the next turn; a failed clone runs the turn on Hermes. The
+  (`mote_repo.notice`); a failed push keeps the commit for the next turn; a failed clone runs the turn on Hermes, and a
+  clone that stopped stays in `<profile>/mote-repo.partial`, which Coconut never deletes, until a person removes it. The
   transcripts, `spill/`, the `.env` files, `connectors/`, `mcp.json`, the files of Coconut and its skills, the stock
   skills of Hermes (the profile's `skills/.bundled_manifest`) and the built `SOUL.md`, which holds the private
   `USER.md`, stay on the Mac: the clone's `.git/info/exclude` lists them, and `_commit` unstages `SOUL.md` even when a

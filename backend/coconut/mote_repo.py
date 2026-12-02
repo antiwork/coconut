@@ -39,6 +39,7 @@ LOG = logging.getLogger(__name__)
 
 REPO_FILE = 'mote-home.json'
 CLONE = 'mote-repo'
+PARTIAL = 'mote-repo.partial'
 # The mote home of a profile without REPO_FILE (mote_runtime.HOME), which a new folder adopts (_adopt).
 EARLIER = 'mote'
 BRANCH = 'main'
@@ -118,6 +119,7 @@ def prepare(profile, found: dict) -> Path:
     with _lock(clone):
         if not (clone / '.git').is_dir():
             _clone(clone, found)
+            _sparse(clone, folder)
         elif _busy(clone):
             # mote_runtime.prepare writes SOUL.md, with the private USER.md, over a person's text of it in the rebase.
             if _git(clone, 'ls-files', '--', *_souls(clone, folder)).stdout.strip():
@@ -125,6 +127,7 @@ def prepare(profile, found: dict) -> Path:
                                    'until it ends.')
             LOG.warning('A person settles a conflict in %s: Coconut neither commits nor pulls until it ends.', clone)
         else:
+            _sparse(clone, folder)
             _safe(target, profile)
             _links(profile, clone, folder)
             _keep_soul(clone, folder)  # before _commit, which would stage a person's edit of SOUL.md as a deletion
@@ -191,19 +194,29 @@ def _git(clone: Path, *args, timeout=TIMEOUT) -> subprocess.CompletedProcess:
 def _clone(clone: Path, found: dict) -> None:
     """A clone of only the folder, with no history and the files of the folder alone (a sparse, partial clone). A tree
     at that place that Coconut did not clone, or that lost its .git folder, stays as it is, and the turn runs on Hermes:
-    it can hold transcripts and edits that are nowhere else."""
-    if clone.is_symlink() or clone.exists() and (not clone.is_dir() or any(clone.iterdir())):
-        raise RuntimeError(f'{clone} has no .git folder of its own, so Coconut leaves it as it is: move it away, '
-                           f'and the next turn clones {found["repository"]} there.')
+    it can hold transcripts and edits that are nowhere else. Git clones into PARTIAL, which takes the place of the
+    clone when git is done. Git removes what a clone that fails made, and Coconut deletes nothing: a clone that was
+    stopped, as by CLONE_TIMEOUT, stays in PARTIAL, and the turns run on Hermes until a person removes it."""
+    partial = clone.with_name(PARTIAL)
+    for place in (clone, partial):
+        if place.is_symlink() or place.exists() and (not place.is_dir() or any(place.iterdir())):
+            raise RuntimeError(f'{place} holds files that Coconut did not clone, or a clone that stopped, so Coconut '
+                               f'leaves it as it is: move it away, and the next turn clones {found["repository"]}.')
     clone.parent.mkdir(parents=True, exist_ok=True)
     done = _git(clone.parent, 'clone', '--quiet', '--depth', '1', '--filter=blob:none', '--sparse', '--branch',
-                found['branch'], URL.format(repository=found['repository']), str(clone), timeout=CLONE_TIMEOUT)
-    if not done.returncode:
-        done = _git(clone, 'sparse-checkout', 'set', found['folder'], timeout=CLONE_TIMEOUT)
+                found['branch'], URL.format(repository=found['repository']), str(partial), timeout=CLONE_TIMEOUT)
     if done.returncode:
-        shutil.rmtree(clone, ignore_errors=True)
         raise RuntimeError(f'Coconut could not clone {found["repository"]}: {done.stderr.strip()[-300:]}')
+    partial.rename(clone)  # OSError when files reached the place of the clone in the meantime: both stay.
     _PULLED[str(clone)] = time.monotonic()
+
+
+def _sparse(clone: Path, folder: str) -> None:
+    """Check out the folder alone: after the clone, and at a later turn when that step failed."""
+    if _git(clone, 'sparse-checkout', 'list').stdout.split() != [folder]:
+        done = _git(clone, 'sparse-checkout', 'set', folder, timeout=CLONE_TIMEOUT)
+        if done.returncode:
+            raise RuntimeError(f'Coconut could not check out {folder} in {clone}: {done.stderr.strip()[-300:]}')
 
 
 def _pull(clone: Path, found: dict) -> None:
