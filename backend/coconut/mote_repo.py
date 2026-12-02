@@ -157,8 +157,12 @@ def _git(clone: Path, *args, timeout=TIMEOUT) -> subprocess.CompletedProcess:
 
 
 def _clone(clone: Path, found: dict) -> None:
-    """A clone of only the folder, with no history and the files of the folder alone (a sparse, partial clone)."""
-    shutil.rmtree(clone, ignore_errors=True)
+    """A clone of only the folder, with no history and the files of the folder alone (a sparse, partial clone). A tree
+    at that place that Coconut did not clone, or that lost its .git folder, stays as it is, and the turn runs on Hermes:
+    it can hold transcripts and edits that are nowhere else."""
+    if clone.is_symlink() or clone.exists() and (not clone.is_dir() or any(clone.iterdir())):
+        raise RuntimeError(f'{clone} has no .git folder of its own, so Coconut leaves it as it is: move it away, '
+                           f'and the next turn clones {found["repository"]} there.')
     clone.parent.mkdir(parents=True, exist_ok=True)
     done = _git(clone.parent, 'clone', '--quiet', '--depth', '1', '--filter=blob:none', '--sparse', '--branch',
                 found['branch'], URL.format(repository=found['repository']), str(clone), timeout=CLONE_TIMEOUT)
