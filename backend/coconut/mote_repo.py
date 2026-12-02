@@ -50,7 +50,7 @@ REPOSITORY = re.compile(r'[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+')
 PART = re.compile(r'[A-Za-z0-9_][A-Za-z0-9_.-]*')
 # What stays on this Mac, as paths in the home (EXCLUDE).
 # SOUL.md is local because Coconut builds it with the member's private USER.md (mote_runtime.write_soul).
-LOCAL = ('sessions/', 'spill/', 'connectors/', 'mcp.json', 'coconut-sessions.json', 'SOUL.md',
+LOCAL = ('sessions/', 'spill/', 'connectors/', 'mcp.json', 'coconut-sessions.json', 'SOUL.md', 'SOUL.edited*.md',
          'SOUL.before-one-copy.md', 'calendar/.ran/')
 # The files of a git command that a person runs in the clone, as for a conflict: Coconut leaves git alone (_busy).
 BUSY = ('rebase-merge', 'rebase-apply', 'MERGE_HEAD', 'CHERRY_PICK_HEAD')
@@ -59,7 +59,8 @@ INERT = ('-c', 'core.fsmonitor=false', '-c', 'core.hooksPath=/dev/null', '-c', '
          '-c', 'user.name=mote', '-c', 'user.email=mote@localhost')
 # The note of a pull that stopped on a conflict, in the clone's .git folder, so it never reaches the repository.
 CONFLICT = 'coconut-conflict'
-# The one-time note that a person's SOUL.md of the repository became SOUL.edited.md (_keep_soul), in the same place.
+# The one-time note that a SOUL.md of the repository that a person may have changed is a file of this Mac now
+# (_keep_soul), in the same place.
 EDITED = 'coconut-soul-edited'
 _LOCKS: dict[str, threading.Lock] = {}
 _LOCKS_LOCK = threading.Lock()
@@ -113,14 +114,12 @@ def prepare(profile, found: dict) -> Path:
     profile = Path(profile)
     clone, folder = profile / CLONE, found['folder']
     with _lock(clone):
-        pulled = None
         if not (clone / '.git').is_dir():
             _clone(clone, found)
         elif _busy(clone):
             LOG.warning('A person settles a conflict in %s: Coconut neither commits nor pulls until it ends.', clone)
         elif time.monotonic() - _PULLED.get(str(clone), -PULL_SECONDS) >= PULL_SECONDS:
             _commit(clone, folder)
-            pulled = _git(clone, 'rev-parse', 'HEAD').stdout.strip()
             _pull(clone, found)
         target = clone / folder
         # A commit can put a link in the path or in the folder. Coconut writes nothing through one (profiles._safe
@@ -131,7 +130,7 @@ def prepare(profile, found: dict) -> Path:
         _adopt(profile, target)
         _exclude(profile, clone, folder)
         if not _busy(clone):
-            _keep_soul(clone, folder, pulled)
+            _keep_soul(clone, folder)
         _move_routines(profile, target)
     return target
 
@@ -216,34 +215,27 @@ def _busy(clone: Path) -> bool:
     return any((clone / '.git' / name).exists() for name in BUSY)
 
 
-def _keep_soul(clone: Path, folder: str, pulled: str | None) -> None:
+def _keep_soul(clone: Path, folder: str) -> None:
     """Take SOUL.md out of git once, so the private USER.md in it stays on this Mac: the next push deletes it from the
-    branch, and the exclude keeps it out after that (LOCAL). A SOUL.md of the branch that a person changed is kept: a
-    commit of the pull since `pulled` (the HEAD before it) by another author than mote's, or after a new clone a file
-    that Coconut did not build. It becomes SOUL.edited.md (or SOUL.edited-2.md, ...), and the next turn says so."""
+    branch, and the exclude keeps it out after that (LOCAL, _commit). A SOUL.md of the branch that a person may have
+    changed, because it has no marker line or its last commit is not mote's, is kept on this Mac as SOUL.edited.md (or
+    SOUL.edited-2.md, ...), which stays out of git too, and the next turn says so."""
     from .mote_runtime import MARKER
     path = f'{folder}/SOUL.md'
-    if _git(clone, 'ls-files', '--error-unmatch', '--', path).returncode:
+    shown = _git(clone, 'show', f':{path}')
+    if shown.returncode:
         return
-    if pulled:
-        authors = _git(clone, 'log', '--format=%an', f'{pulled}..HEAD', '--', path).stdout.split('\n')
-        edited = any(name and name != 'mote' for name in authors)
-    else:
-        try:
-            edited = not (clone / path).read_text(errors='replace').startswith(MARKER)
-        except OSError:
-            edited = False
-    if not edited:
-        _git(clone, 'rm', '--cached', '--quiet', '--', path)
-        return
-    count, kept = 1, 'SOUL.edited.md'
-    while (clone / folder / kept).exists():
-        count += 1
-        kept = f'SOUL.edited-{count}.md'
-    if _git(clone, 'mv', '--', path, f'{folder}/{kept}').returncode:
-        return
-    (clone / '.git' / EDITED).write_text(kept)
-    LOG.info('The SOUL.md of %s that a person changed is %s now.', clone / folder, kept)
+    author = _git(clone, 'log', '-1', '--format=%an', '--', path).stdout.strip()
+    if not shown.stdout.startswith(MARKER) or author not in ('', 'mote'):
+        count, kept = 1, 'SOUL.edited.md'
+        while (clone / folder / kept).exists():
+            count += 1
+            kept = f'SOUL.edited-{count}.md'
+        (clone / folder).mkdir(mode=0o700, parents=True, exist_ok=True)
+        (clone / folder / kept).write_text(shown.stdout)
+        (clone / '.git' / EDITED).write_text(kept)
+        LOG.info('The SOUL.md of %s, which a person may have changed, is %s on this Mac.', clone / folder, kept)
+    _git(clone, 'rm', '--cached', '--quiet', '--', path)
 
 
 def notice(profile) -> str:
@@ -257,9 +249,10 @@ def notice(profile) -> str:
     try:
         kept = (clone / '.git' / EDITED).read_text().strip()
         (clone / '.git' / EDITED).unlink()
-        lines.append(f'[Coconut] A person changed SOUL.md of {found["repository"]} in {clone / found["folder"]}. '
-                     'SOUL.md stays on this Mac now, because Coconut builds it with the private USER.md, so their '
-                     f'text is {kept}. Tell the person this first: what should last goes into {profile / "SOUL.md"}.')
+        lines.append(f'[Coconut] SOUL.md of {found["repository"]} ({branch}) may hold a change of a person. SOUL.md '
+                     'stays on this Mac now, because Coconut builds it with the private USER.md: the next push deletes '
+                     f'it from {branch}, and its text is {clone / found["folder"] / kept} on this Mac only. Tell the '
+                     f'person this first: what should last goes into {profile / "SOUL.md"}.')
     except OSError:
         pass
     try:
