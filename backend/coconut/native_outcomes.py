@@ -990,6 +990,11 @@ class NativeOutcomes:
             plain = identity == owner['id']
             if plain and lane:
                 raise ServiceError(409, 'Independent technical work continues only an outcome with a native card.')
+            worker = self.running.get(source_id)
+            if plain and not (self._live_turn(source) and worker and worker.is_alive()
+                              and owner.get('_conversation_epoch') == source.get('_conversation_epoch')):
+                # Only a live turn of the current conversation continues a task with no card.
+                raise ServiceError(409, 'This task cannot continue work now.')
             if source['bot_id'] not in (owner['bot_id'], owner.get('source_bot_id')):
                 raise ServiceError(403, 'Only the owner or its requesting agent can continue this work.')
             # New input to another agent's work is work that one agent starts for another (AgentFuse). Its delivery row
