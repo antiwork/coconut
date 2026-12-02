@@ -663,16 +663,11 @@ class NativeKanban(NativeOutcomes):
         - A pending card or a pause holds the work.
         A task with an open parent waits for that parent, and it is settled in a later pass when the parent goes.
 
-        One input block has no owner. Hermes turns a dependency block into an input block when no parent is open any more,
-        and the snapshot carries the event that proves it (see Board.rekinded_block). A return callback only consumes a
-        result for its assignment, which owns any further work, and the block check never reads a callback, so nothing
-        would answer that block. It is settled when the callback completed and its own claimed run filed the block. Any
-        other input or capability block is someone's hold and stays, until an unblock makes the task ready again.
+        An input or capability block is someone's hold and stays, until an unblock makes the task ready again.
         """
         waiting = {identity: native for identity, native in self.kanban.tasks.items()
                    if native['status'] in ('ready', 'todo', 'triage', 'blocked', 'scheduled') and not native.get('unbound')
-                   and not native.get('dependencies')
-                   and (not held_block(native) or native.get('block_rekind'))}
+                   and not native.get('dependencies') and not held_block(native)}
         if not waiting:
             return []
         with self.lock:
@@ -684,8 +679,7 @@ class NativeKanban(NativeOutcomes):
         for task in rows:
             if (task['status'] not in ('completed', 'cancelled', 'failed') or task['id'] in self.running
                     or task.get('_block_check')
-                    or (task.get('_native_outcome_id') and waiting[task['id']]['status'] == 'ready')
-                    or (held_block(waiting[task['id']]) and not self._rekinded_callback(task, waiting[task['id']]))):
+                    or (task.get('_native_outcome_id') and waiting[task['id']]['status'] == 'ready')):
                 continue
             try:
                 finished = datetime.fromisoformat((task.get('updated_at') or task['created_at']).replace('Z', '+00:00')).timestamp()
@@ -703,34 +697,19 @@ class NativeKanban(NativeOutcomes):
             blocked = [task['id'] for task in candidates
                        if waiting[task['id']].get('block_kind') in ('capability', 'needs_input')]
             if blocked:
-                # A tool call without a result may still have an effect. A re-kinded block, or a released one, stays.
+                # A tool call without a result may still have an effect. A released block stays.
                 held |= {row[0] for row in self.db.execute(
                     "SELECT json_extract(data,'$.task_id') FROM native_receipts WHERE json_extract(data,'$.state')='executing' "
                     "AND json_extract(data,'$.task_id') IN (SELECT value FROM json_each(?))", (json.dumps(blocked),))}
             return [(task, waiting[task['id']]) for task in candidates if task['id'] not in held
                     and not (self._task_paused(task) or self._automatic_work_is_paused(task))]
 
-    @staticmethod
-    def _rekinded_callback(task, native):
-        """A completed return callback whose own claimed run filed the dependency block that Hermes re-kinded."""
-        proof = native.get('block_rekind') or {}
-        claim = task.get('_kanban_claim') or {}
-        return bool(task['status'] == 'completed' and task.get('_is_return')
-                    and not task.get('_native_outcome_id') and native.get('status') == 'blocked'
-                    and native.get('block_kind') == 'needs_input' and proof.get('event_id')
-                    and proof.get('requested_kind') == 'dependency' and proof.get('rekind_reason') == 'no_open_parent'
-                    and claim.get('native_id') == native.get('id') and type(claim.get('run_id')) is int
-                    and claim['run_id'] == proof.get('run_id'))
-
     def _settle_native_orphans(self):
         """Archive the native tasks that wait although Coconut finished their request. See `_native_orphans`."""
         # A cancelled or failed request may have a summary too, but its work did not succeed, so only a completed one passes its result.
         for task, native in self._native_orphans()[:SETTLE_BATCH]:
-            request = {'op': 'archive_settled', 'id': native['id'], 'summary': (task.get('summary') or None) if task['status'] == 'completed' else None}
-            if held_block(native):
-                # The adapter closes the block only while this event is still its current proof.
-                request['rekind_event'] = native['block_rekind']['event_id']
-            self.kanban.call(request)
+            self.kanban.call({'op': 'archive_settled', 'id': native['id'],
+                              'summary': (task.get('summary') or None) if task['status'] == 'completed' else None})
 
     def _report_native_disagreements(self):
         """Log the tasks on which Coconut and Hermes disagree, at most once in ORPHAN_ALERT_EVERY_SECONDS.
