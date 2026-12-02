@@ -168,8 +168,9 @@ def answer_parts(service, chat: str, text: str, running) -> list[str]:
             seen.add(address)
     if not photos:
         return [text]
-    rest = ''.join(words).strip()
-    return photos + [rest] if rest else photos
+    # Only blank lines go at the start and the end, so an indented first line keeps its spaces.
+    rest = re.sub(r'^\s*\n|\s*\n\s*$', '', ''.join(words))
+    return photos + [rest] if rest.strip() else photos
 
 
 class Feed:
