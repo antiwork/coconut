@@ -594,15 +594,20 @@ class GatewayChat:
         # One shared read: the check of a delegate reads its message history once for all cards.
         with self._shared_reads():
             cards = [card for card in cards if not card.get('_hidden') and self._decision_visible_to_task(card, task)]
+        from .decision_inbox import card_key_of
+        agent = self._agent_id(task['bot_id'])
         names = {}
         lines = []
         for card in cards[:CARDS_NOTE_LIMIT]:
             if card['bot_id'] not in names:
                 row = self.db.execute('SELECT data FROM bots WHERE id=?', (card['bot_id'],)).fetchone()
                 names[card['bot_id']] = json.loads(row[0]).get('name', 'an agent') if row else 'an agent'
-            lines.append(f"- {card['id']}: {card.get('title') or 'Untitled card'} ({names[card['bot_id']]})")
+            key = card_key_of(card, agent).get('key')
+            lines.append(f"- {card['id']}: {card.get('title') or 'Untitled card'} ({names[card['bot_id']]})"
+                         + (f' key {json.dumps(key)}' if key else ''))
         header = ('\nCards that wait for the person now (live from Coconut). A card that the conversation mentioned '
-                  'earlier may be answered or outdated.')
+                  'earlier may be answered or outdated. Your card with a key: coconut_ask with that key changes it, '
+                  'coconut_close_card closes it.')
         if len(cards) > CARDS_NOTE_LIMIT:
             # A shortened list cannot say that a missing card was answered.
             lines.append(f'- and {len(cards) - CARDS_NOTE_LIMIT} more that wait')

@@ -428,8 +428,8 @@ def lean_work_item(item, bot_id):
 
 
 # The fields of a pending card that name it in a turn without a human message that can answer it: the card and its
-# revision, its kind, the task that asked it, and the PR or resource that it is about.
-CARD_NAME_FIELDS = ('id', 'title', 'action_type', 'revision', 'task_id', 'merge_pr_url', 'resource')
+# revision, its kind, the task that asked it, the PR or resource that it is about, and the bot's own key.
+CARD_NAME_FIELDS = ('id', 'title', 'action_type', 'revision', 'task_id', 'merge_pr_url', 'resource', 'key')
 
 
 def tracked_note(task):
@@ -545,12 +545,14 @@ def pending_decisions_context(task):
     """The pending cards of the conversation and the human messages that can answer them. Empty without cards.
 
     Without a human message that can answer a card (decision_inbox.decision_chat_input), the turn cannot answer one.
-    The text then names each card in a short form, so that the bot does not make a duplicate card."""
+    The text then names each card in a short form. The bot's own keyed card names its key, so that the bot asks again
+    or closes it by that key."""
     if not task.get('_pending_decisions'):
         return ''
     if not task.get('_decision_reply_sources'):
         return ('\nPending decisions in this conversation follow. They stay pending: the person answers them in Coconut. '
-                'Do not make a duplicate card. An absent field is empty.\n' + json.dumps([
+                'For a card with your key, coconut_ask with the key changes it and coconut_close_card closes it. '
+                'Do not ask again a card with no key. An absent field is empty.\n' + json.dumps([
                     present_fields({key: decision.get(key) for key in CARD_NAME_FIELDS})
                     for decision in task['_pending_decisions']]))
     return ('\nPending decisions in this conversation follow. Decide whether the new human message answers one, asks about one, or starts other work. '

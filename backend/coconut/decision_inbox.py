@@ -143,6 +143,12 @@ def card_key(value):
     return key
 
 
+def card_key_of(decision, agent):
+    """The key of a card for the prompt of `agent`: only its own keyed card names one, since only it can ask again or
+    close by that key."""
+    return {'key': decision['_card_key']} if decision.get('_card_key') and decision.get('_card_agent') == agent else {}
+
+
 class DecisionInbox:
     def _open_card(self, agent, key):
         row = self.db.execute(OPEN_CARD, (key, agent)).fetchone()
@@ -389,7 +395,8 @@ class DecisionInbox:
             except ServiceError:
                 continue
             sources.append(dict(id=source['id'], text=source['text']))
-        decisions = [self._public(d) for row in self.db.execute(
+        agent = self._agent_id(task['bot_id'])
+        decisions = [dict(self._public(d), **card_key_of(d, agent)) for row in self.db.execute(
             "SELECT data FROM decisions WHERE json_extract(data,'$.status')='pending' ORDER BY rowid")
             for d in [json.loads(row[0])] if self._decision_visible_to_task(d, task)]
         return dict(_pending_decisions=decisions, _decision_reply_sources=sources)
