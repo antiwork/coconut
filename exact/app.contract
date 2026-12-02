@@ -2336,25 +2336,25 @@ component Coconut
                     column flex=1 align-items="center" justify-content="center" gap=12 padding=24 testId="page-missing-error"
                       text (library.error != "" ? library.error : library.teamsError) font="-exact-body" color="-exact-secondary-label" text-align="center"
                       button press=reloadPages class=PrimaryButton testId="page-missing-retry"
-                        text "Try again" font-weight=600 color="light-dark(#ffffff, #1c1c1e)"
+                        text "Try again" font-weight=500 color="light-dark(#ffffff, #1c1c1e)"
                   else if slotOwner != "" and slotRoom == ""
                     EmptyState(symbol="symbol:people", title=(slotOwner.length == 64 ? "This page belongs to a team you are not in." : `This page belongs to ${slotOwner}, a team you are not in.`), message="")
                       if layout.tabs.length > 1
                         button press=arrange("remove", slotTab, "") class=PrimaryButton testId="page-missing-remove"
-                          text "Remove tab" font-weight=600 color="light-dark(#ffffff, #1c1c1e)"
+                          text "Remove tab" font-weight=500 color="light-dark(#ffffff, #1c1c1e)"
                   else if slotGuide != "" and makingPage == slotKey
                     EmptyState(symbol="symbol:document", title="Coconut is making this page.", message="It shows here when it is ready.")
                       button press=openMaking class=PrimaryButton testId="page-missing-chat"
-                        text "Open conversation" font-weight=600 color="light-dark(#ffffff, #1c1c1e)"
+                        text "Open conversation" font-weight=500 color="light-dark(#ffffff, #1c1c1e)"
                   else if slotGuide != ""
                     EmptyState(symbol="symbol:document", title="Coconut makes this page.", message=`Your ${slotGuide} page, from your own data.`)
                       button press=makePage(slotKey, slotGuide) class=PrimaryButton testId="page-missing-make"
-                        text "Make this page" font-weight=600 color="light-dark(#ffffff, #1c1c1e)"
+                        text "Make this page" font-weight=500 color="light-dark(#ffffff, #1c1c1e)"
                   else
                     EmptyState(symbol="symbol:document", title="This page is not in your Library.", message="")
                       if layout.tabs.length > 1
                         button press=arrange("remove", slotTab, "") class=PrimaryButton testId="page-missing-remove"
-                          text "Remove tab" font-weight=600 color="light-dark(#ffffff, #1c1c1e)"
+                          text "Remove tab" font-weight=500 color="light-dark(#ffffff, #1c1c1e)"
               // You (You.dc.html): what is the person's own, on the stack of the tab, with the row of Notifications. Another
               // Mac is not in this app yet.
               if e.name == "you"
