@@ -320,5 +320,9 @@ def settings_tool(service, task_id: str, arguments: dict) -> dict:
             # The harness runs every agent of this Mac, and Claude Code and Codex run each command without approval. So
             # an agent of another Mac, or work that its message started, never chooses it.
             raise ServiceError(403, "Only the person or this Mac's own agents change the harness. Ask the person.")
+        if arguments.get('setting') == 'business_reports' and (task.get('_agent_mail') or task.get('_outside_origin')):
+            # The place of the reports decides which accounts a risk decision may name, so work from another Mac never
+            # moves it.
+            raise ServiceError(403, "Only the person or this Mac's own agents change business_reports. Ask the person.")
         return change(service, arguments)
     raise ServiceError(400, 'Choose the action read or change.')
