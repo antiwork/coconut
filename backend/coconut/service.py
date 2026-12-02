@@ -2176,6 +2176,10 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, NativeKanban, Stat
             return
         if result_key:
             task['_native_return_prepared'] = list(result_key)
+        elif result_status == 'completed' and not (task.get('_kanban_claim') or task.get('_native_outcome_id')
+                                                   or task.get('_chat_session')):
+            # The stamp of a completed turn with no card, the proof of _completed_peer_continuation.
+            task['_native_return_prepared'] = [task['id'], str(task.get('_native_turn_id') or task['id'])]
         if not task.get('source_bot_id') or task.get('_is_return'):
             return
         # Indexes find the turns of this assignment and their deliveries. A parse of the whole task table took about

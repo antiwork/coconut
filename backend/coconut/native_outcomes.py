@@ -266,25 +266,27 @@ class NativeOutcomes:
             bound = task.get('_native_outcome_id') or claim.get('native_id')
             card = snapshots.get(task['id'], {})
             worker = self.running.get(task['id'])
-            if (not bound or card.get('id') != bound or claim.get('native_id') != bound
+            # A turn with no card has no binding to check, only its live signals.
+            if ((bound or card) and (card.get('id') != bound or claim.get('native_id') != bound
                     or claim.get('external_id') != task['id']
                     or card.get('status') not in ('done', 'archived', 'blocked')
-                    or card.get('block_kind') or card.get('current_run_id') or card.get('worker_pid')
+                    or card.get('block_kind') or card.get('current_run_id') or card.get('worker_pid'))
                     or (worker and worker.is_alive()) or self._background_pending(task['id'])
                     or any(task.get(key) for key in ('_waiting_on', '_return_pending',
                         '_steering', '_live_messages', '_blocked_followup'))):
                 return False
-        claim = successor['_kanban_claim']
-        card = snapshots[successor['id']]
+        claim = successor.get('_kanban_claim') or {}
+        card = snapshots.get(successor['id'], {})
         turn = successor.get('_native_turn_id')
-        if (not turn or not claim.get('run_id') or card.get('status') != 'done'
+        # A turn with no card has no kanban_complete receipt. _prepare_return stamps its completed turn instead.
+        completed = bool(turn) and not (claim or card) and successor.get('_native_return_prepared') == [successor['id'], turn]
+        if not completed and (not turn or not claim.get('run_id') or card.get('status') != 'done'
                 or card.get('input_id') != turn or claim.get('input') != turn
                 or successor.get('_native_return_prepared') != [card['id'], turn]):
             return False
         # A current done card and a successful receipt must identify the same
         # producing turn/run. A prior success cannot qualify a resumed input.
-        completed = False
-        for receipt in self._native_task_receipts(successor['id'], turn_id=turn, state='completed'):
+        for receipt in (() if completed else self._native_task_receipts(successor['id'], turn_id=turn, state='completed')):
             if (receipt.get('action') or {}).get('name') != 'kanban_complete':
                 continue
             try:
