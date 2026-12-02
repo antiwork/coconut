@@ -11,6 +11,7 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+import re
 import threading
 
 log = logging.getLogger(__name__)
@@ -51,6 +52,9 @@ STORED_DIRECT = ("SELECT d.entry FROM team_directs d JOIN team_entries e ON e.ro
 KEYED = ("SELECT data FROM decisions WHERE json_extract(data,'$._team_ask.room')=? AND json_extract(data,'$._team_ask') "
          "IS NOT NULL AND json_extract(data,'$._team_ask.bot')=? AND json_extract(data,'$._team_ask.key')=? "
          "ORDER BY json_extract(data,'$._team_ask.at') DESC LIMIT 1")
+# A comment that a tap posts on GitHub (ask_comment): the card shows all of its text, so nothing in it hides.
+MAX_COMMENT = 2000
+HIDDEN = re.compile('[\u00ad\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]')
 INDEX = ("CREATE INDEX IF NOT EXISTS decisions_team_ask ON decisions (json_extract(data,'$._team_ask.room')) "
          "WHERE json_extract(data,'$._team_ask') IS NOT NULL")
 
@@ -76,7 +80,57 @@ def ask_fields(value) -> dict | None:
             or not all(unicode_text(text) and text.strip() and len(text) <= MAX_ASK for text in texts)
             or len(set(texts[1:])) != len(texts) - 1):
         return None
-    return dict(title=title, options=list(options), **({'key': key} if key else {}))
+    comments = value.get('comments')
+    if comments is not None:
+        # One item for each option: None, or the comment that its tap posts. A comment needs a key. A reader before
+        # 2026-12-03 drops the list and shows plain options; the text of each option says what it would post.
+        comments = [ask_comment(item) for item in comments] \
+            if key and isinstance(comments, list) and len(comments) == len(options) else [False]
+        if any(item is False for item in comments):
+            return None
+    return dict(title=title, options=list(options), **({'key': key} if key else {}),
+                **({'comments': comments} if comments and any(comments) else {}))
+
+
+def ask_comment(value) -> dict | None | bool:
+    """One item of `comments` in an `ask`: None, or {repository, number, body}, the GitHub comment that a tap of its
+    option posts with the person's GitHub login. False when it does not fit: a body of 1 to MAX_COMMENT characters
+    without `<!--` and without characters that hide or turn text."""
+    from .github_items import target
+    from .service_base import ServiceError
+    from .team_store import unicode_text
+    if value is None:
+        return None
+    body = value.get('body') if isinstance(value, dict) else None
+    if (not unicode_text(body) or not body.strip() or len(body) > MAX_COMMENT or '<!--' in body or HIDDEN.search(body)
+            or type(value.get('number')) is not int):
+        return False
+    try:
+        target(value.get('repository'), value['number'])
+    except ServiceError:
+        return False
+    return dict(repository=value['repository'], number=value['number'], body=body)
+
+
+def comment_hash(comment: dict) -> str:
+    """The hash of a comment of a card option, which a tap sends back: the post is the text that the app showed."""
+    return hashlib.sha256(json.dumps([comment['repository'], comment['number'], comment['body']]).encode()).hexdigest()
+
+
+def ask_options(ask: dict) -> tuple[list[dict], dict]:
+    """The options of a card of an `ask`, each with its comment and that comment's hash, and the fields of the card:
+    `sources` with the link of each commented issue, so the card closes when that issue closes or its pull request
+    merges (decision_sources.source_change). An `ask` without comments gives the options as before."""
+    from .decision_inbox import decision_options
+    options = decision_options([dict(id=str(index), label=label) for index, label in enumerate(ask['options'])])
+    links = []
+    for option, comment in zip(options, ask.get('comments') or []):
+        if comment:
+            option['comment'] = dict(comment, hash=comment_hash(comment))
+            link = dict(kind='issue', title=f"{comment['repository']}#{comment['number']}",
+                        url=f"https://github.com/{comment['repository']}/issues/{comment['number']}")
+            links += [link] if link not in links else []
+    return options, ({'sources': links} if links else {})
 
 
 def ask_text(title: str, context: str, options: list[dict]) -> str:
@@ -112,7 +166,6 @@ class TeamAsks:
         """Make a card for each new question for this Mac's person, then close each pending card of the room whose
         question is gone or has an answer. A question that cannot have its card yet waits in `asked` for the next
         pass (_team_asks_waiting). The sync calls it after a change of a chat. The caller holds the transaction."""
-        from .decision_inbox import decision_options
         store = self.team_store
         # Each question stays in `asked` until a check finds it done, also one that gets its card now: a rollback takes
         # the card back, and the next pass drops the question when it finds the card.
@@ -162,14 +215,14 @@ class TeamAsks:
             place = room['name'] + (f' · {chat["name"]}' if chat else '')
             context = ask_context(message['text'], ask)
             text = f'{message["bot_name"] or "An agent"} asks you in {place}.' + (f'\n\n{context}' if context else '')
-            options = decision_options([dict(id=str(index), label=label) for index, label in enumerate(ask['options'])])
+            options, fields = ask_options(ask)
             # A card of a direct question names the agent (`bot`, its `bot` entry) and its Mac (`peer`).
             # A question with a key names it, and the time of its newest line (_team_ask_keyed).
             where = dict(bot=message['bot'], peer=message['member'], **(dict(key=key, at=row['at']) if key else {})) \
                 if direct else {}
             self._lone_card(bot, ask['title'], text, options, {'type': 'team_ask'},
                             _team_ask=dict(room=room_id, entry=entry, chat=None if direct else message['chat'],
-                                           members=members, **where))
+                                           members=members, **where), **fields)
         for decision in (json.loads(data) for (data,) in self.db.execute(PENDING, (room_id,)).fetchall()):
             ask = decision['_team_ask']
             direct = 'bot' in ask
@@ -205,13 +258,13 @@ class TeamAsks:
         if 'closed' in ask:
             self._team_ask_close(card, f"Handled: {ask['closed'].strip().rstrip('.')}.", resolution='asker_closed')
             return True
-        from .decision_inbox import decision_options
         context = ask_context(message['text'], ask)
         card['_team_ask']['entry'] = message['entry']
+        options, fields = ask_options(ask)
+        card.pop('sources', None)
         card.update(title=ask['title'], explanation=card['explanation'].split('\n\n')[0]
-                    + (f'\n\n{context}' if context else ''), revision=card['revision'] + 1,
-                    options=decision_options([dict(id=str(i), label=label) for i, label in enumerate(ask['options'])]),
-                    inbox_deferred_at=None, inbox_undo_until=None)
+                    + (f'\n\n{context}' if context else ''), revision=card['revision'] + 1, options=options,
+                    inbox_deferred_at=None, inbox_undo_until=None, **fields)
         self._put('decisions', card)
         self._event('decision.updated', self._public(card), card['bot_id'], card['task_id'])
         return True
