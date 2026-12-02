@@ -44,6 +44,9 @@ TEAM_GATEWAY_ROUTES = ('/v1/gateway/poll', '/v1/gateway/events', '/v1/gateway/to
 # The routes of the team rooms (team.py). A paired device calls them on each listener. A tool on this Mac calls them
 # on the main listener with the token of the bridge file.
 TEAM_ROUTES = '/v1/team/'
+# The routes of `coconut agent` (bot_profiles.agent_tool). Only a tool on this Mac calls them, on the main listener with
+# the token of the bridge file.
+AGENT_ROUTE = '/v1/agents'
 
 
 # A path segment with a digit and at least 8 characters is an ID. The log keeps the route, not private IDs.
@@ -310,6 +313,13 @@ class Handler(BaseHTTPRequestHandler):
             if (team and not self.server.tunnel
                     and service.gateway_bridge.authorized(self.headers.get('Authorization', ''))):
                 self._team(service, method, url)
+                return
+            if ((url.path == AGENT_ROUTE or url.path.startswith(AGENT_ROUTE + '/')) and not self.server.tunnel
+                    and hasattr(service, 'agent_tool')
+                    and service.gateway_bridge.authorized(self.headers.get('Authorization', ''))):
+                if getattr(service, 'setup_only', False):
+                    service.refuse()
+                self._json(200, service.agent_tool(method, url.path, {} if method == 'GET' else self._body()))
                 return
             peer = None
             if self.server.tunnel:

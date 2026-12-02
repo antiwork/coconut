@@ -159,6 +159,51 @@ class BotProfiles:
         if self._is_project(bot_id) and (data is None or data.get('archived') is True):
             raise ServiceError(409, PROJECTS_STAY)
 
+    def agent_tool(self, method: str, path: str, data) -> dict:
+        """`coconut agent` (mac/Sources/CoconutKit/AgentCommand.swift), on the main listener with the token of the bridge
+        file. GET /v1/agents lists the agents of this Mac. PATCH /v1/agents/<id> with only `archived` is Delete and
+        Restore of the Exact app (exact/app.ts, archiveChat): the same PATCH /v1/bots/<id>, with the same refusals. It
+        archives: the folder, the chats and the pages stay, the routines stop and the work waits until a restore."""
+        from uuid import uuid4
+        from .service_base import ServiceError
+        parts = path.strip('/').split('/')
+        if method == 'GET' and parts == ['v1', 'agents']:
+            return {'agents': self._tool_agents()}
+        if method == 'PATCH' and len(parts) == 3 and isinstance(data, dict) and set(data) == {'archived'} \
+                and isinstance(data['archived'], bool):
+            if not any(agent['id'] == parts[2] for agent in self._tool_agents()):
+                raise ServiceError(404, 'No agent of this Mac has this ID. Run coconut agent to see them.')
+            self.mutate('PATCH', '/v1/bots/' + parts[2], data, str(uuid4()), 'coconut-tool')
+            return {'agent': next(agent for agent in self._tool_agents() if agent['id'] == parts[2])}
+        raise ServiceError(404, 'This route was not found.')
+
+    def _tool_agents(self) -> list[dict]:
+        """Each agent of this Mac (a bot without `chat_of`): what a delete archives, stops and holds."""
+        from .coconut_chat import view as named
+        from .profiles import ProfileError
+        with self._read_view() as view, view._read_transaction():
+            projects = view._project_ids()
+            routines, tasks = view._all('routines'), view._all('tasks')
+            agents = []
+            for bot in view._all('bots'):
+                if bot.get('_deleted') or bot.get('chat_of'):
+                    continue
+                try:
+                    folder = str(view.profiles.existing_home(bot))
+                except ProfileError:
+                    folder = None
+                stays = projects.get(bot['id'])
+                agents.append(dict(
+                    id=bot['id'], name=named(view, bot, dict(bot))['name'], folder=folder,
+                    state='deleted' if bot.get('archived') else 'active',
+                    stays=None if stays is None else ('The Coconut agent stays: it is where you change Coconut.'
+                                                      if stays == 'coconut' else PROJECTS_STAY),
+                    routines=[routine['name'] for routine in routines if routine['bot_id'] == bot['id']
+                              and routine.get('enabled') and not routine.get('_deleted')],
+                    waiting=[task.get('title') or task['id'] for task in tasks if task['status'] in self.ACTIVE
+                             and bot['id'] in (task['bot_id'], task['conversation_bot_id'])]))
+        return agents
+
     def agents_summary(self) -> dict:
         """coconut_read_agents: the agents and the teams of this Mac, for a People and agents page. The tool gives the
         facts; the guide (skills/coconut/references/people-page.md) says what the page shows. It reads records that no

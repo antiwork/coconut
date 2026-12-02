@@ -62,6 +62,12 @@ If the app is in `~/Applications`, use `~/Applications/Coconut.app/Contents/Help
 | Show the teams of this Mac, their members and their agents | `coconut team` |
 | Join a team with an invite link | pipe the link to `coconut team join` |
 | On a Mac for a team only: add an agent to the team, or remove it | `coconut team add-agent <agent>`, `coconut team remove-agent <agent>` |
+| Show the agents of this Mac, with their folders and states | `coconut agent` |
+| Delete an agent as the app does, or restore it | `coconut agent delete <name>`, `coconut agent restore <name>` |
+
+`coconut help <command>` prints the forms of one command. Most commands take `--json`. A wrong word, flag or number of arguments prints one line and exits with 64.
+
+To delete an agent, run `coconut agent delete <name>` without `--confirm` first, and show its text to the person. Run the command on its last line only after a clear yes. A delete keeps the folder, the chats and the pages, so `coconut agent restore <name>` or Restore in the app brings the agent back.
 
 ## Procedure
 
@@ -126,7 +132,7 @@ A team is people who share pages and talk in one chat. A person makes a team and
 2. Never repeat the link in a reply, a log, a file, or a memory. It lets any Mac into the team.
 3. On a Mac that runs Coconut for a team only, run `coconut team add-agent <agent>` to give an agent to the team. `<agent>` is the name or the ID of the agent. When this Mac is in more than one team, add `--team <name or ID>`.
 4. Run `coconut team` to read the members, the agents, and the sync error. Another Mac shows a new page after its next sync, within a minute.
-5. A leave cannot be undone. Run `coconut team leave` without `--confirm` first, and show its text to the person. Run the command that it prints only after a clear yes.
+5. A leave cannot be undone. Run `coconut team leave` without `--confirm` first, and show its text to the person. Run the command that it prints for the chosen team only after a clear yes.
 
 "This Mac is already in this team." is a success. For each error, tell the person the line that the command printed.
 

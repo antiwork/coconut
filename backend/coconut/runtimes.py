@@ -516,6 +516,7 @@ def main(arguments: list[str]) -> int:
     parser = argparse.ArgumentParser(prog='coconut harness')
     parser.add_argument('--data-dir', required=True)
     parser.add_argument('name', nargs='?')
+    parser.add_argument('--json', action='store_true', help='Print the same facts as one JSON object.')
     args = parser.parse_args(arguments)
     path = Path(args.data_dir).expanduser() / 'coconut.sqlite3'
     if not path.is_file():
@@ -531,7 +532,8 @@ def main(arguments: list[str]) -> int:
         row = db.execute('SELECT value FROM settings WHERE key=?', (SETTING,)).fetchone()
         before = _known(json.loads(row[0]) if row else 'hermes')
         if args.name is None:
-            print(f'Harness: {before}\nChoices: {", ".join(RUNTIMES)}')
+            print(json.dumps(dict(harness=before, choices=list(RUNTIMES))) if args.json
+                  else f'Harness: {before}\nChoices: {", ".join(RUNTIMES)}')
             return 0
         problem = unready(path.parent, args.name)
         if problem:
@@ -542,5 +544,6 @@ def main(arguments: list[str]) -> int:
         db.execute('INSERT INTO events(type,bot_id,task_id,data,created_at) VALUES (?,?,?,?,?)',
                    ('settings.updated', None, None, encoded({SETTING: args.name}), now()))
         db.execute('COMMIT')
-    print(f'Harness: {args.name} (before: {before}). The next turn of each chat of every agent runs there.')
+    print(json.dumps(dict(harness=args.name, before=before)) if args.json
+          else f'Harness: {args.name} (before: {before}). The next turn of each chat of every agent runs there.')
     return 0

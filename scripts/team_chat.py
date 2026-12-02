@@ -139,7 +139,7 @@ def connect(data: Path, argument: str, confirm: bool) -> list[str]:
             lines = [f'This command changes nothing yet. With --confirm, it makes these changes in the Hermes home '
                      f'{home}:', *numbered(changes)]
         return lines + [who, 'Coconut does not restart the Hermes gateway. You restart it after the change.',
-                        f'To make the change, run: {command}']
+                        'To make the change, run:', command]
     # The plan raises each refusal before the record changes, so a home that is not Coconut's to change leaves
     # `plugin` as it was. Then the record knows of the change before the home has it, so a removal waits also when a
     # write fails below. A home that changes between the plan and the write can still refuse here: `plugin` then

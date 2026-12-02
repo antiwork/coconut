@@ -250,6 +250,8 @@ public enum TeamOnlyRefusal {
         + "install-source without --set-up."
     public static let sidecar = "This Mac runs Coconut for a team only, so it runs no relay sidecar."
     public static let harness = "This Mac runs Coconut for a team only, so its agents run on Hermes."
+    public static let agent = "This Mac runs Coconut for a team only, so it has no agents of a person. Run coconut team "
+        + "to see the agents of its teams."
 
     /// The line for the arguments of the tool (without the name of the tool), or nil when the command runs.
     public static func line(_ arguments: [String], mode: InstallMode) -> String? {
@@ -260,6 +262,7 @@ public enum TeamOnlyRefusal {
         case "install-source" where arguments.contains(SetUpRequest.argument): return setUpSkill
         case "sidecar": return sidecar
         case "harness": return harness
+        case "agent": return agent
         default: return nil
         }
     }

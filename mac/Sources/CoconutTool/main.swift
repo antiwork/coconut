@@ -1,58 +1,123 @@
 // The `coconut` tool in Coconut.app/Contents/Helpers. The login items run `service` and `sidecar`. A person or a
-// Hermes agent runs `pair`, `status` and `team`. On a team-only Mac (InstallMode), each command for a phone or for Hermes
-// prints one line and exits with 1 (TeamOnlyRefusal).
+// Hermes agent runs `pair`, `status`, `agent` and `team`. On a team-only Mac (InstallMode), each command for a phone or
+// for Hermes prints one line and exits with 1 (TeamOnlyRefusal). A word that is not a command, an unknown flag or a
+// wrong number of arguments prints one line and exits with 64.
 import CoconutKit
 import Foundation
 
-let usage = """
-    Usage: coconut <command>
+/// One command of the tool: its forms and what it does, one example, and the words that it takes. `flags` nil means
+/// that the command reads its own words (agent, team).
+struct Command {
+    let name: String
+    let text: String
+    let example: String
+    var flags: Set<String>? = []
+    var arguments: ClosedRange<Int> = 0...0
+    /// Only the app and its login items run it. The help lists it under "For the app only".
+    var appOnly = false
+}
 
-      status    Print the version, the update settings, the last update check and error, and the state of the
-                service, the relay and Hermes. On a Mac that runs Coconut for a team only: the mode, the service and
-                each team. --json prints the service state as JSON.
-      update    Check for a newer Coconut.app now, and install it. Prints the result and returns when the install
-                starts: the service updates after its running agent work finishes, also the turn that ran this
-                command. Run coconut status later to see the end. --wait waits for the end (not inside an agent turn).
-      settings automatic-updates on|off
-                Turn automatic updates on or off. When on, Coconut.app checks every hour and installs.
-      harness   Print the harness that runs the chats of every agent, and the choices.
-      harness <name>
-                Move every agent to hermes, mote, claude-code or codex. The next turn of each chat runs there. Works
-                while the service runs or is stopped: coconut harness hermes is the way back when the chats fail.
-      pair      Print a one-time iPhone setup link. Not on a Mac that runs Coconut for a team only.
-      pair <code>
-                Pair the iPhone that shows this code. Hermes runs this from the iPhone's message.
-      team      Print the teams of this Mac: the name, the state, the admin, the members, the agents and the sync
-                error. --json prints the answer of the service as JSON.
-      team join [--name <text>]
-                Join a team with the invite link on standard input. The link is a secret: pipe it to the command.
-                --name is the name of this Mac in the member list.
-      team new-agent <name> [--home <path>]
-                On a Mac that runs Coconut for a team only: declare an agent for the Hermes home that it stands for.
-                Without --home, the service takes its own Hermes home.
-      team add-agent <agent> [--team <name or ID>]
-                Add an agent of this Mac to the team. <agent> is the ID or the name of the agent. --team is necessary
-                when this Mac is in more than one team.
-      team remove-agent <agent> [--team <name or ID>]
-                Remove an agent of this Mac from the team.
-      team leave --confirm <name of the team> [--team <name or ID>]
-                Leave the team, and delete its copy and its keys on this Mac. The name after --confirm chooses the
-                team. --team <ID> is necessary only when two teams of this Mac have the same name. Without
-                --confirm, print what a leave does and the command for each team.
-      team connect-chat <agent> [--confirm]
-                On a Mac that runs Coconut for a team only: let the agent answer each member of its teams who names it
-                in the team chat. Without --confirm, print each change in the Hermes home of the agent and change
-                nothing. With --confirm, make the changes. Then restart the Hermes gateway of the agent yourself.
-      team disconnect-chat <agent>
-                Take away what connect-chat added. Then restart the Hermes gateway of the agent yourself.
-      version   Print the version of Coconut.app.
-      install-source
-                Install the Coconut source that this app carries. --if-needed skips an install that is current.
-                The app runs this after each update. --set-up also adds the coconut skill to Hermes (full install
-                only).
-      migrate   Stop the service of the earlier LaunchAgents and move them aside, so the app's login items run it.
-      service   Run the Coconut service. The login item uses this command.
-      sidecar   Run the relay sidecar. The login item uses this command.
+let commands = [
+    Command(name: "status", text: """
+          status [--json]
+                    Print the version, the update settings, the last update check and error, and the state of the
+                    service, the relay and Hermes. On a Mac that runs Coconut for a team only: the mode, the service and
+                    each team. --json prints the service state as JSON.
+        """, example: "coconut status --json", flags: ["--json"]),
+    Command(name: "update", text: """
+          update [--wait] [--json]
+                    Check for a newer Coconut.app now, and install it. Prints the result and returns when the install
+                    starts: the service updates after its running agent work finishes, also the turn that ran this
+                    command. Run coconut status later to see the end. --wait waits for the end (not inside an agent
+                    turn). --json prints only the result as JSON: outcome, version, before and message.
+        """, example: "coconut update", flags: ["--wait", "--json"]),
+    Command(name: "settings", text: """
+          settings [--json]
+                    Print the update settings.
+          settings automatic-updates on|off [--json]
+                    Turn automatic updates on or off. When on, Coconut.app checks every hour and installs.
+        """, example: "coconut settings automatic-updates on", flags: ["--json"], arguments: 0...2),
+    Command(name: "harness", text: """
+          harness [--json]
+                    Print the harness that runs the chats of every agent, and the choices.
+          harness <name> [--json]
+                    Move every agent to hermes, mote, claude-code or codex. The next turn of each chat runs there. Works
+                    while the service runs or is stopped: coconut harness hermes is the way back when the chats fail.
+        """, example: "coconut harness hermes", flags: ["--json"], arguments: 0...1),
+    Command(name: "pair", text: """
+          pair      Print a one-time iPhone setup link. Not on a Mac that runs Coconut for a team only.
+          pair <code>
+                    Pair the iPhone that shows this code. Hermes runs this from the iPhone's message.
+        """, example: "coconut pair <the code on the iPhone>", arguments: 0...1),
+    Command(name: "agent", text: """
+          agent [--json]
+                    Print the agents of this Mac: the name, the ID, the state (active or deleted) and the folder.
+          agent delete <name or ID> [--confirm <name>] [--json]
+                    Delete the agent as Delete in the app does: its folder, its chats and its pages stay, its routines
+                    stop and its work waits. Without --confirm, print what the delete does and the command that does
+                    it, and change nothing. The name after --confirm must be the exact name of the agent. When two
+                    agents have the same name, give the ID. The Coconut agent and the projects stay.
+          agent restore <name or ID> [--json]
+                    Bring back a deleted agent. Restore in the app does the same.
+        """, example: "coconut agent delete Research", flags: nil),
+    Command(name: "team", text: """
+          team [--json]
+                    Print the teams of this Mac: the name, the state, the admin, the members, the agents and the sync
+                    error. --json prints the answer of the service as JSON.
+          team join [--name <text>]
+                    Join a team with the invite link on standard input. The link is a secret: pipe it to the command.
+                    --name is the name of this Mac in the member list.
+          team new-agent <name> [--home <path>]
+                    On a Mac that runs Coconut for a team only: declare an agent for the Hermes home that it stands for.
+                    Without --home, the service takes its own Hermes home.
+          team add-agent <agent> [--team <name or ID>]
+                    Add an agent of this Mac to the team. <agent> is the ID or the name of the agent. --team is necessary
+                    when this Mac is in more than one team.
+          team remove-agent <agent> [--team <name or ID>]
+                    Remove an agent of this Mac from the team.
+          team leave [--confirm <name of the team>] [--team <name or ID>]
+                    Leave the team, and delete its copy and its keys on this Mac. Without --confirm, print what a leave
+                    does and the command for each team, and change nothing. The name after --confirm chooses the team.
+                    --team <ID> is necessary only when two teams of this Mac have the same name.
+          team connect-chat <agent> [--confirm]
+                    On a Mac that runs Coconut for a team only: let the agent answer each member of its teams who names it
+                    in the team chat. Without --confirm, print each change in the Hermes home of the agent and change
+                    nothing. With --confirm, make the changes. Then restart the Hermes gateway of the agent yourself.
+          team disconnect-chat <agent>
+                    Take away what connect-chat added. Then restart the Hermes gateway of the agent yourself.
+        """, example: "printf '%s\\n' '<the invite link>' | coconut team join", flags: nil),
+    Command(name: "version", text: """
+          version [--json]
+                    Print the version of Coconut.app. --json prints the version and the build.
+        """, example: "coconut version", flags: ["--json"]),
+    Command(name: "help", text: """
+          help [<command>]
+                    Print this list, or the forms of one command. coconut <command> --help does the same.
+        """, example: "coconut help team", arguments: 0...1),
+    Command(name: "install-source", text: """
+          install-source [--if-needed] [--set-up]
+                    Install the Coconut source that this app carries. --if-needed skips an install that is current.
+                    The app runs this after each update. --set-up also adds the coconut skill to Hermes (full install
+                    only).
+        """, example: "coconut install-source --if-needed", flags: ["--if-needed", "--set-up"], appOnly: true),
+    Command(name: "migrate", text: """
+          migrate   Stop the service of the earlier LaunchAgents and move them aside, so the app's login items run it.
+        """, example: "coconut migrate", appOnly: true),
+    Command(name: "service", text: """
+          service   Run the Coconut service. The login item uses this command.
+        """, example: "coconut service", appOnly: true),
+    Command(name: "sidecar", text: """
+          sidecar   Run the relay sidecar. The login item uses this command.
+        """, example: "coconut sidecar", appOnly: true),
+]
+
+let usage = """
+    Usage: coconut <command>. Run coconut help <command> to see one command.
+
+    \(commands.filter { !$0.appOnly }.map(\.text).joined(separator: "\n"))
+
+    For the app only:
+    \(commands.filter(\.appOnly).map(\.text).joined(separator: "\n"))
 
     Coconut.app --set-up sets up Coconut without a click, as Set Up Coconut in the menu does. The install script
     opens the app with it. Coconut.app --set-up --team-only sets up a Mac with no person for a team only: Coconut keeps
@@ -63,6 +128,60 @@ let usage = """
 func fail(_ message: String, code: Int32 = 1) -> Never {
     FileHandle.standardError.write(Data((message + "\n").utf8))
     exit(code)
+}
+
+/// The number of one-letter changes from one word to the other (Levenshtein), for the nearest command.
+func distance(_ one: String, _ other: String) -> Int {
+    let other = Array(other)
+    var row = Array(0...other.count)
+    for (index, letter) in one.enumerated() {
+        var next = [index + 1]
+        for (column, match) in other.enumerated() {
+            next.append(min(row[column + 1] + 1, next[column] + 1, row[column] + (letter == match ? 0 : 1)))
+        }
+        row = next
+    }
+    return row[other.count]
+}
+
+/// One line for a word that is not a command, with the nearest command when one is near.
+func unknownCommand(_ word: String) -> Never {
+    let near = commands.map(\.name).min { distance(word, $0) < distance(word, $1) }
+    let hint = near.flatMap { distance(word, $0) <= max(2, $0.count / 3) ? " Did you mean \($0)?" : nil } ?? ""
+    fail("coconut: \(TeamTool.shellWord(word)) is not a command.\(hint) Run coconut help.", code: 64)
+}
+
+/// The flags and the arguments of a command. An unknown flag or a wrong number of arguments prints one line and exits
+/// with 64, so a typo such as --wiat never runs the command without its flag.
+func check(_ command: Command, _ words: [String]) -> (flags: Set<String>, arguments: [String]) {
+    guard let allowed = command.flags else { return ([], words) }
+    var flags = Set<String>(), arguments: [String] = []
+    for word in words {
+        if word.hasPrefix("-") {
+            guard allowed.contains(word), flags.insert(word).inserted else {
+                fail("coconut \(command.name): \(TeamTool.shellWord(word)) is not an option here. Run coconut help "
+                     + "\(command.name).", code: 64)
+            }
+        } else {
+            arguments.append(word)
+        }
+    }
+    guard command.arguments.contains(arguments.count) else {
+        fail("coconut \(command.name): too \(arguments.count > command.arguments.upperBound ? "many" : "few") arguments. "
+             + "Run coconut help \(command.name).", code: 64)
+    }
+    return (flags, arguments)
+}
+
+/// Print a value as JSON. A value that cannot be written prints one line, not a crash.
+func printJSON<Value: Encodable>(_ value: Value) {
+    let encoder = JSONEncoder()
+    encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
+    do {
+        print(String(decoding: try encoder.encode(value), as: UTF8.self))
+    } catch {
+        fail("Coconut could not write the answer as JSON: \(error.localizedDescription)")
+    }
 }
 
 /// The folder of this executable: Contents/Helpers in the bundle.
@@ -113,18 +232,44 @@ func run(_ launch: Launch) -> Never {
     fail("Coconut could not start \(launch.executable.path): \(String(cString: strerror(errno)))")
 }
 
-/// The version of the app around this tool, read again each time: Sparkle can replace the app while the tool runs.
-func appVersion() -> String {
+/// The version and the build of the app around this tool, read again each time: Sparkle can replace the app while the
+/// tool runs.
+func appInfo() -> (version: String, build: String) {
     // The tool lives in Contents/Helpers. Its app's Info.plist is in Contents.
     let info = NSDictionary(contentsOf: helpers.deletingLastPathComponent().appendingPathComponent("Info.plist"))
-    return "\(info?["CFBundleShortVersionString"] as? String ?? "unknown") (\(info?["CFBundleVersion"] as? String ?? "unknown"))"
+    return (info?["CFBundleShortVersionString"] as? String ?? "unknown", info?["CFBundleVersion"] as? String ?? "unknown")
 }
 
-/// `coconut update`: ask the app to check now, wait for its result, and wait for the new version to serve.
-func checkForUpdates() -> Int32 {
+func appVersion() -> String {
+    let info = appInfo()
+    return "\(info.version) (\(info.build))"
+}
+
+/// What `coconut update --json` prints: the outcome (up_to_date, installing, installed, failed, no_answer or timeout),
+/// the version, the version before the check, and the message of a failure.
+struct UpdateReport: Encodable {
+    var outcome: String
+    var version: String?
+    var before: String
+    var message: String?
+}
+
+/// `coconut update`: ask the app to check now, wait for its result, and wait for the new version to serve. A failure
+/// goes to standard error. With `json`, only the result is printed, as one JSON object on standard output.
+func checkForUpdates(wait: Bool, json: Bool) -> Int32 {
     let preferences = UpdatePreferences()
     let start = Date()
     let before = appVersion()
+    func finish(_ outcome: String, _ code: Int32, version: String? = nil, message: String? = nil, line: String) -> Int32 {
+        if json {
+            printJSON(UpdateReport(outcome: outcome, version: version, before: before, message: message))
+        } else if code == 0 {
+            print(line)
+        } else {
+            FileHandle.standardError.write(Data((line + "\n").utf8))
+        }
+        return code
+    }
     preferences.requestCheck(at: start)
     DistributedNotificationCenter.default().postNotificationName(.init(UpdatePreferences.checkRequested), object: nil,
                                                                  userInfo: nil, deliverImmediately: true)
@@ -136,29 +281,36 @@ func checkForUpdates() -> Int32 {
     open.standardError = FileHandle.nullDevice
     try? open.run()
     open.waitUntilExit()
-    print("Checking for updates.")
+    if !json {
+        print("Checking for updates.")
+        fflush(stdout)
+    }
     guard let result = waitForResult(preferences, after: start, seconds: 300) else {
-        print("Coconut.app did not answer within five minutes. Open the Coconut menu, then run coconut update again.")
-        return 1
+        return finish("no_answer", 1, line: "Coconut.app did not answer within five minutes. Open the Coconut menu, then "
+                      + "run coconut update again.")
     }
     switch result.outcome {
     case .upToDate:
-        print("Coconut.app \(before) is up to date.")
-        return 0
+        return finish("up_to_date", 0, version: before, line: "Coconut.app \(before) is up to date.")
     case .failed:
-        print("The update check failed: \(result.message ?? "unknown error")")
-        return 1
+        return finish("failed", 1, message: result.message,
+                      line: "The update check failed: \(result.message ?? "unknown error")")
     case .installed:
-        print("Coconut.app \(result.version ?? before) is installed.")
-        return 0
+        return finish("installed", 0, version: result.version ?? before,
+                      line: "Coconut.app \(result.version ?? before) is installed.")
     case .installing:
-        print("Installing Coconut \(result.version ?? "") now. The app restarts. The service updates after its running agent work finishes.")
-    }
-    // A bot turn that waits here would wait for itself: the service update waits for all running turns. So the command
-    // returns now, unless a person asks to wait.
-    guard CommandLine.arguments.contains("--wait") else {
-        print("Run coconut status later. \"Last update result\" says \"installed\" when the service runs the new version.")
-        return 0
+        // A bot turn that waits here would wait for itself: the service update waits for all running turns. So the
+        // command returns now, unless a person asks to wait.
+        let line = "Installing Coconut \(result.version ?? "") now. The app restarts. The service updates after its "
+            + "running agent work finishes."
+        guard wait else {
+            return finish("installing", 0, version: result.version, line: line + "\nRun coconut status later. \"Last "
+                          + "update result\" says \"installed\" when the service runs the new version.")
+        }
+        if !json {
+            print(line)
+            fflush(stdout)
+        }
     }
     let deadline = Date().addingTimeInterval(1800)
     while Date() < deadline {
@@ -166,17 +318,16 @@ func checkForUpdates() -> Int32 {
         guard let latest = preferences.lastResult, latest.time > result.time else { continue }
         switch latest.outcome {
         case .installed:
-            print("Coconut.app \(latest.version ?? appVersion()) runs, and the service has its source.")
-            return 0
+            return finish("installed", 0, version: latest.version ?? appVersion(),
+                          line: "Coconut.app \(latest.version ?? appVersion()) runs, and the service has its source.")
         case .failed:
-            print("The update failed: \(latest.message ?? "unknown error")")
-            return 1
+            return finish("failed", 1, message: latest.message,
+                          line: "The update failed: \(latest.message ?? "unknown error")")
         case .upToDate, .installing:
             continue
         }
     }
-    print("The update did not finish within 30 minutes. Run coconut status to see the last error.")
-    return 1
+    return finish("timeout", 1, line: "The update did not finish within 30 minutes. Run coconut status to see the last error.")
 }
 
 func waitForResult(_ preferences: UpdatePreferences, after start: Date, seconds: TimeInterval) -> UpdateResult? {
@@ -273,6 +424,21 @@ func pairPhone(code: PairingCode, launch: Launch) -> Never {
     return String(cString: buffer)
 }
 
+/// Run a command of the service and print its output: status 0 to standard output, any other to standard error.
+func serve(_ work: @escaping @Sendable () async -> TeamOutput) -> Never {
+    let semaphore = DispatchSemaphore(value: 0)
+    var output = TeamOutput(lines: [])
+    // Detached: this top-level code runs on the main thread, which waits below.
+    Task.detached {
+        output = await work()
+        semaphore.signal()
+    }
+    semaphore.wait()
+    guard output.status == 0 else { fail(output.lines.joined(separator: "\n"), code: output.status) }
+    output.lines.forEach { print($0) }
+    exit(0)
+}
+
 /// `coconut team`: see TeamTool in CoconutKit.
 func team(_ arguments: [String]) -> Never {
     let command: TeamCommand
@@ -281,7 +447,7 @@ func team(_ arguments: [String]) -> Never {
     } catch let failure as TeamFailure {
         fail(failure.lines.joined(separator: "\n"), code: failure.status)
     } catch {
-        fail(TeamCommand.usage, code: 64)
+        fail(TeamFailure.usage.lines.joined(separator: "\n"), code: 64)
     }
     if let arguments = command.chatArguments {
         // The change of a Hermes home runs in Python (scripts/team_chat.py). It refuses on a Mac with a person.
@@ -292,17 +458,20 @@ func team(_ arguments: [String]) -> Never {
         run(.teamChat(install: install, python: python, environment: environment, arguments: arguments))
     }
     let tool = TeamTool(transport: BridgeTransport(install: install, timeout: command.timeout), readLink: readInviteLink)
-    let semaphore = DispatchSemaphore(value: 0)
-    var output = TeamOutput(lines: [])
-    // Detached: this top-level code runs on the main thread, which waits below.
-    Task.detached {
-        output = await tool.run(command)
-        semaphore.signal()
+    serve { await tool.run(command) }
+}
+
+/// `coconut agent`: see AgentTool in CoconutKit.
+func agent(_ arguments: [String]) -> Never {
+    let command: AgentCommand
+    do {
+        command = try AgentCommand.parse(arguments)
+    } catch {
+        fail(AgentCommand.usage, code: 64)
     }
-    semaphore.wait()
-    guard output.status == 0 else { fail(output.lines.joined(separator: "\n"), code: output.status) }
-    output.lines.forEach { print($0) }
-    exit(0)
+    // A delete waits for the lock of the service, which a busy Mac holds for some seconds at a time.
+    let tool = AgentTool(transport: BridgeTransport(install: install, timeout: 60))
+    serve { await tool.run(command) }
 }
 
 /// The environment of a command that starts Python. A team-only Mac takes no saved Hermes setting.
@@ -314,11 +483,30 @@ func commandEnvironment(loginPath: String?) -> [String: String] {
 /// What the tool says when it finds no Python. A team-only Mac takes no Python of Hermes.
 var noPython: String { PythonLocator.missingLine(mode: mode) }
 
-let command = CommandLine.arguments.dropFirst().first ?? ""
-if let line = TeamOnlyRefusal.line(Array(CommandLine.arguments.dropFirst()), mode: mode) {
+let words = Array(CommandLine.arguments.dropFirst())
+let name = words.first ?? ""
+let rest = Array(words.dropFirst())
+if ["", "-h", "--help"].contains(name) {
+    print(usage)
+    exit(0)
+}
+guard let command = commands.first(where: { $0.name == name }) else { unknownCommand(name) }
+if rest.contains("--help") || rest.contains("-h") {
+    print("Usage:\n\(command.text)\n\nExample: \(command.example)")
+    exit(0)
+}
+let (flags, arguments) = check(command, rest)
+if let line = TeamOnlyRefusal.line(words, mode: mode) {
     fail(line)
 }
-switch command {
+switch name {
+case "help":
+    guard let wanted = arguments.first else {
+        print(usage)
+        exit(0)
+    }
+    guard let command = commands.first(where: { $0.name == wanted }) else { unknownCommand(wanted) }
+    print("Usage:\n\(command.text)\n\nExample: \(command.example)")
 case "service":
     // An update replaces the source now. launchd started this tool again after the update stopped the service.
     while install.isHeld() {
@@ -340,8 +528,8 @@ case "pair":
     guard let python = PythonLocator(environment: environment).locate() else {
         fail("Coconut found no Python 3.11 or later.")
     }
-    guard CommandLine.arguments.count > 2 else { run(.pairingLink(install: install, python: python, environment: environment)) }
-    guard let code = PairingCode(CommandLine.arguments[2]) else {
+    guard let word = arguments.first else { run(.pairingLink(install: install, python: python, environment: environment)) }
+    guard let code = PairingCode(word) else {
         fail("This is not a Coconut pairing code. Copy the message from the iPhone again.")
     }
     pairPhone(code: code, launch: .pairingSetup(install: install, python: python, environment: environment))
@@ -353,20 +541,20 @@ case "install-source":
     }
     if install.isCheckout() {
         print("\(install.root.path) is a Git checkout. Update its source with git pull.")
-        exit(CommandLine.arguments.contains("--if-needed") ? 0 : 1)
+        exit(flags.contains("--if-needed") ? 0 : 1)
     }
-    if CommandLine.arguments.contains("--if-needed") && !source.isNewer(than: install) {
+    if flags.contains("--if-needed") && !source.isNewer(than: install) {
         print("Coconut is up to date.")
         exit(0)
     }
     takeModeFromFolder()
-    if let line = TeamOnlyRefusal.line(Array(CommandLine.arguments.dropFirst()), mode: mode) { fail(line) }
+    if let line = TeamOnlyRefusal.line(words, mode: mode) { fail(line) }
     let environment = commandEnvironment(loginPath: LoginEnvironment.loginPath())
     guard let python = PythonLocator(environment: environment, mode: mode).locate() else { fail(noPython) }
     let launch = Launch.update(install: install, source: source, directory: directory, python: python,
                                sidecar: helpers.appendingPathComponent("tunnel-sidecar"),
                                teamHelper: helpers.appendingPathComponent("team-helper"), environment: environment,
-                               setUp: CommandLine.arguments.contains("--set-up"), mode: mode)
+                               setUp: flags.contains("--set-up"), mode: mode)
     let process = Process()
     process.executableURL = launch.executable
     process.arguments = Array(launch.arguments.dropFirst())
@@ -391,51 +579,61 @@ case "status" where mode == .team:
     let status = readStatus()
     // A stopped service has no listener to ask.
     let team = status.service == .stopped || status.service == .notInstalled ? .failure(.noAnswer) : readTeamStatus()
-    if CommandLine.arguments.contains("--json") {
-        print(try TeamOnlyReport(status: status, team: team).json())
+    if flags.contains("--json") {
+        do {
+            print(try TeamOnlyReport(status: status, team: team).json())
+        } catch {
+            fail("Coconut could not write the answer as JSON: \(error.localizedDescription)")
+        }
     } else {
         StatusText.teamLines(version: appVersion(), preferences: UpdatePreferences(), status: status, team: team)
             .forEach { print($0) }
     }
 case "status":
-    if CommandLine.arguments.contains("--json") {
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
-        print(String(decoding: try encoder.encode(readStatus()), as: UTF8.self))
+    if flags.contains("--json") {
+        printJSON(readStatus())
     } else {
         StatusText.lines(version: appVersion(), preferences: UpdatePreferences(), status: readStatus()).forEach { print($0) }
     }
 case "update":
-    exit(checkForUpdates())
+    exit(checkForUpdates(wait: flags.contains("--wait"), json: flags.contains("--json")))
 case "team":
-    team(Array(CommandLine.arguments.dropFirst(2)))
+    team(rest)
+case "agent":
+    agent(rest)
 case "settings":
-    let arguments = Array(CommandLine.arguments.dropFirst(2))
     let preferences = UpdatePreferences()
     switch (arguments.first, arguments.dropFirst().first) {
-    case ("automatic-updates", "on"?), ("automatic-updates", "off"?):
-        preferences.setAutomaticUpdates(arguments[1] == "on")
     case (nil, nil):
         break
+    case ("automatic-updates"?, let value?) where value == "on" || value == "off":
+        preferences.setAutomaticUpdates(value == "on")
     default:
-        fail(usage, code: 64)
+        fail("coconut settings: the form is coconut settings automatic-updates on|off. Run coconut help settings.",
+             code: 64)
     }
     DistributedNotificationCenter.default().postNotificationName(.init(UpdatePreferences.settingsChanged), object: nil,
                                                                  userInfo: nil, deliverImmediately: true)
-    print("Automatic updates: \(preferences.automaticUpdates ? "on" : "off")")
+    if flags.contains("--json") {
+        printJSON(["automatic_updates": preferences.automaticUpdates])
+    } else {
+        print("Automatic updates: \(preferences.automaticUpdates ? "on" : "off")")
+    }
 case "harness":
     guard install.isInstalled() else { fail("Coconut is not installed in \(install.root.path).") }
     takeModeFromFolder()
-    if let line = TeamOnlyRefusal.line(Array(CommandLine.arguments.dropFirst()), mode: mode) { fail(line) }
+    if let line = TeamOnlyRefusal.line(words, mode: mode) { fail(line) }
     // The login PATH and the saved Hermes settings, as for the service, so the check of a harness finds its command.
     let environment = commandEnvironment(loginPath: LoginEnvironment.loginPath())
     guard let python = PythonLocator(environment: environment, mode: mode).locate() else { fail(noPython) }
-    run(.harness(install: install, python: python, environment: environment,
-                 arguments: Array(CommandLine.arguments.dropFirst(2))))
+    run(.harness(install: install, python: python, environment: environment, arguments: rest))
 case "version":
-    print(appVersion())
-case "", "-h", "--help", "help":
-    print(usage)
+    let info = appInfo()
+    if flags.contains("--json") {
+        printJSON(["version": info.version, "build": info.build])
+    } else {
+        print(appVersion())
+    }
 default:
-    fail(usage, code: 64)
+    unknownCommand(name)
 }

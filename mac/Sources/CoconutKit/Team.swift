@@ -152,7 +152,9 @@ public struct TeamFailure: Error, Equatable {
         self.init(lines: [line])
     }
 
-    public static let usage = TeamFailure(lines: [TeamCommand.usage], status: 64)
+    /// One line, as for each other command of the tool. `coconut help team` prints the forms.
+    public static let usage = TeamFailure(lines: ["This is not a form of coconut team. Run coconut help team."],
+                                          status: 64)
     public static let noHelper = TeamFailure("Coconut on this Mac has no team helper. Run coconut update, then try again.")
     /// A service before the team routes, and a service without Hermes, refuse the token of the bridge with 401.
     public static let oldService = TeamFailure(
@@ -331,7 +333,7 @@ public struct TeamTool: Sendable {
                 return try await leave(team: team, confirm: confirm)
             case .connectChat, .disconnectChat:
                 // The tool runs scripts/team_chat.py for these (TeamCommand.chatArguments).
-                return TeamOutput(lines: [TeamCommand.usage], status: 64)
+                return TeamOutput(lines: TeamFailure.usage.lines, status: 64)
             }
         } catch let failure as TeamFailure {
             return TeamOutput(lines: failure.lines, status: failure.status)
@@ -480,9 +482,11 @@ public struct TeamTool: Sendable {
         if team == nil && answer.rooms.count > 1 {
             // The name after --confirm chooses the team and confirms the leave in one, when exactly one team has it.
             let list = answer.rooms.map { "Team: \($0.name) (ID \($0.room))" }
+            // Without --confirm, the plan goes to standard output with exit 0, and each command stands on a line of
+            // its own: the last line is a command to run.
             guard let confirm else {
-                throw TeamFailure(lines: [Self.leaveNeedsName] + Self.leaveEffects
-                                  + answer.rooms.map { "To leave \($0.name), run: \(leaveCommand($0, in: answer.rooms))" })
+                return TeamOutput(lines: [Self.leaveNeedsName] + Self.leaveEffects
+                                  + answer.rooms.flatMap { ["To leave \($0.name), run:", leaveCommand($0, in: answer.rooms)] })
             }
             let named = answer.rooms.filter { $0.name == confirm }
             guard named.count == 1 else {
@@ -498,8 +502,8 @@ public struct TeamTool: Sendable {
                 + " --confirm \(quoted(room.name))"
         }
         guard let confirm else {
-            throw TeamFailure(lines: [Self.leaveNeedsName, "This Mac leaves the team \(room.name)."] + Self.leaveEffects
-                              + ["To leave, run: \(command)"])
+            return TeamOutput(lines: [Self.leaveNeedsName, "This Mac leaves the team \(room.name)."] + Self.leaveEffects
+                              + ["To leave, run:", command])
         }
         guard confirm == room.name else {
             throw TeamFailure(lines: ["The name after --confirm is not the name of the team \(room.name). Nothing changed.",
