@@ -997,10 +997,9 @@ class NativeOutcomes:
                               and owner.get('_conversation_epoch') == source.get('_conversation_epoch')):
                 # Only a live turn of the current conversation continues a task with no card.
                 raise ServiceError(409, 'This task cannot continue work now.')
-            outside = ('_agent_mail', '_outside_origin')
-            if plain and any(map(source.get, outside)) and not any(map(owner.get, outside)):
-                # Mail of another Mac's agent keeps its trust limits: it continues only work that such mail started.
-                raise ServiceError(403, 'Mail from another Mac continues only work that such mail started.')
+            if plain and self._outside_room(source) and self._outside_room(source) != self._outside_room(owner):
+                # Mail of another Mac's agent keeps its trust limits: it continues only work that mail of its team started.
+                raise ServiceError(403, 'Mail from another Mac continues only work that mail of its team started.')
             if source['bot_id'] not in (owner['bot_id'], owner.get('source_bot_id')):
                 raise ServiceError(403, 'Only the owner or its requesting agent can continue this work.')
             # New input to another agent's work is work that one agent starts for another (AgentFuse). Its delivery row
@@ -1187,6 +1186,11 @@ class NativeOutcomes:
             state, 'Waiting for a result')
         evidence = {'completion_evidence': task.get('summary') or 'Completed.'} if state == 'completed' else {}
         return dict(work_state=state, activity_state=state, activity=activity, **evidence)
+
+    @staticmethod
+    def _outside_room(task):
+        """The team room of the other Mac's mail that started this work, True for work from before rooms were kept."""
+        return (task.get('_agent_mail') or {}).get('room') or task.get('_outside_origin')
 
     @staticmethod
     def _reported_outcome(item, task):

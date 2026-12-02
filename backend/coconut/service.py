@@ -2095,11 +2095,11 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, NativeKanban, Stat
                 task['_requester_reply_task_id'] = source['_relay_callback_owner']
             assignment['_waiting_on'] = list(dict.fromkeys([*assignment.get('_waiting_on', []), task['id']]))
             self._put('tasks', assignment)
-        if not native_return and any(record.get('_agent_mail') or record.get('_outside_origin')
-                                     for record in (source, assignment, owner or {})):
+        room = next(filter(None, map(self._outside_room, (source, assignment, owner or {}))), None)
+        if not native_return and room:
             # Work that a message of another Mac's agent started stays on Hermes, also when it passes to another agent
-            # or returns (gateway_bridge.harness_work_turn).
-            task['_outside_origin'] = True
+            # or returns (gateway_bridge.harness_work_turn). It keeps the team room of that message (continue_native_work).
+            task['_outside_origin'] = room
         self._put('tasks', task)
         returned_message = next((m for m in reversed(self._all('messages'))
                                  if returning and m.get('task_id') == source.get('_result_task_id', source['id'])
