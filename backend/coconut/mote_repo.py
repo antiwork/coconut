@@ -119,6 +119,10 @@ def prepare(profile, found: dict) -> Path:
         if not (clone / '.git').is_dir():
             _clone(clone, found)
         elif _busy(clone):
+            # mote_runtime.prepare writes SOUL.md, with the private USER.md, over a person's text of it in the rebase.
+            if _git(clone, 'ls-files', '--', *_souls(clone, folder)).stdout.strip():
+                raise RuntimeError(f'A rebase or merge with SOUL.md waits in {clone}, so the turn runs on Hermes '
+                                   'until it ends.')
             LOG.warning('A person settles a conflict in %s: Coconut neither commits nor pulls until it ends.', clone)
         else:
             _safe(target, profile)
