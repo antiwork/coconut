@@ -920,11 +920,17 @@ const named = (c: ChatState): ChatState => {
 };
 // A card conversation waits for nothing when its newest message is the agent's, nothing of it is unread, the agent
 // does not work, and no card of a question in it waits in Inbox. Then leaving it closes it (`closeCardChat`).
+// An agent that asks again with the key of its card changes that card, so of the questions with the title of pending
+// cards only the newest ones, one for each card, wait; an older form of the question waits for nothing.
 const settled = (s: State, c: ChatState): boolean => {
   const last = [...c.messages].reverse().find((m) => !m.quiet && m.kind !== 'notice');
-  const waiting = new Set(s.waits.map((w) => cardIn(s, w.ref)?.card).filter((d) => d?.status === 'pending').map((d) => d?.title.trim()));
+  const titles = s.waits.map((w) => cardIn(s, w.ref)?.card).filter((d) => d?.status === 'pending').map((d) => d?.title.trim() ?? '');
+  const asked = [...s.chats.values()].filter((d) => d.kind === 'direct' && d.id.startsWith('dm-t-'))
+    .flatMap((d) => d.messages).filter((m) => m.kind === 'asked').sort((a, b) => b.at - a.at);
+  const waiting = new Set(asked.filter((m, i) => titles.filter((t) => t === m.title.trim()).length
+    > asked.slice(0, i).filter((n) => n.title.trim() === m.title.trim()).length));
   return !!last && !last.mine && c.unread === 0 && !c.run && !(useLive && directOf(c.id)?.typing)
-    && !c.messages.some((m) => m.kind === 'asked' && waiting.has(m.title.trim()));
+    && !c.messages.some((m) => waiting.has(m));
 };
 
 // False while no read of the teams ended. A read ends only after all its requests, so a read that failed, or that a new
