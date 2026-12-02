@@ -232,7 +232,7 @@ def _keep_soul(clone: Path, folder: str) -> None:
     branch, and the exclude keeps it out after that (LOCAL, _commit). A SOUL.md of the branch that a person may have
     changed, because it has no marker line or its last commit is not mote's, is kept on this Mac as SOUL.edited.md (or
     SOUL.edited-2.md, ... and a text already kept is not kept twice), which stays out of git too, and the next turn
-    says so. So is an edit of SOUL.md in the folder that is not committed."""
+    says so. So is an edit of SOUL.md in the folder or in the index that is not committed."""
     from .mote_runtime import MARKER
     path = (_git(clone, 'ls-files', '--', _souls(clone, folder)[0]).stdout.splitlines() or [f'{folder}/SOUL.md'])[0]
     shown = _git(clone, 'show', f':{path}')
@@ -242,9 +242,12 @@ def _keep_soul(clone: Path, folder: str) -> None:
     if file.is_file() and not file.is_symlink() and file.read_text(errors='replace') != text:
         text = file.read_text(errors='replace')
     author = _git(clone, 'log', '-1', '--format=%an', '--', path).stdout.strip()
-    if text != shown.stdout or not text.startswith(MARKER) or author not in ('', 'mote'):
+    head = _git(clone, 'show', f'HEAD:{path}')
+    staged = not head.returncode and head.stdout != shown.stdout
+    if text != shown.stdout or staged or not text.startswith(MARKER) or author not in ('', 'mote'):
         count, kept = 1, 'SOUL.edited.md'
-        while (copy := clone / folder / kept).is_symlink() or copy.exists() and copy.read_text(errors='replace') != text:
+        while ((copy := clone / folder / kept).is_symlink()
+               or copy.exists() and copy.read_text(errors='replace') != text):
             count += 1
             kept = f'SOUL.edited-{count}.md'
         (clone / folder).mkdir(mode=0o700, parents=True, exist_ok=True)
