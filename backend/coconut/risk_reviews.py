@@ -175,7 +175,8 @@ class RiskReviews:
 
     def _account(self, user):
         """The account in the newest published list: a review past SLA, else any account that waits for a review."""
-        data, now = report(self.business, 'risk')['data'], self.clock()
+        # A decision goes to GitHub, so this read never takes a branch of the reports as absent from an earlier read.
+        data, now = report(self.business, 'risk', fresh=True)['data'], self.clock()
         for key in ('pastSla', 'notReviewed'):
             section = data.get(key)
             for row in (section.get('users') or [] if isinstance(section, dict) else []):

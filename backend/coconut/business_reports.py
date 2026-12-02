@@ -69,13 +69,14 @@ def choose(service, value):
     return value
 
 
-def _first(business, read):
+def _first(business, read, fresh=False):
     """The answer of `read(repository, branch, folder)` from the branch of the reports. The earlier place is read only
     when that branch is absent: once it exists, a report that it lacks is missing, and a stale copy of the earlier
-    place (such as an old risk.json, whose accounts RiskReviews._account would still take as waiting) is never read."""
+    place (such as an old risk.json, whose accounts RiskReviews._account would still take as waiting) is never read.
+    `fresh` asks for the branch even while it counts as absent (ABSENT_SECONDS), for a read that decides a write."""
     (repository, branch, folder), legacy = sources(business)
     absent = business.__dict__.setdefault('reports_absent', {})
-    if absent.get((repository, branch), 0) <= time.monotonic():
+    if fresh or absent.get((repository, branch), 0) <= time.monotonic():
         try:
             return read(repository, branch, folder)
         except ServiceError as error:
@@ -120,7 +121,7 @@ def contents(business, repository, path, branch=None):
     return content, result
 
 
-def report(business, name):
+def report(business, name, fresh=False):
     if name not in REPORTS:
         raise ServiceError(404, 'This report is unavailable.')
 
@@ -128,7 +129,7 @@ def report(business, name):
         path = (folder + '/' if folder else '') + REPORTS[name] + '.json'
         return (repository, path) + contents(business, repository, path, branch)
 
-    repository, path, text, source = _first(business, read)
+    repository, path, text, source = _first(business, read, fresh)
     try:
         data = json.loads(text)
         if not isinstance(data, dict):
