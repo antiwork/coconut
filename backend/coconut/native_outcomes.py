@@ -766,6 +766,8 @@ class NativeOutcomes:
                 raise ServiceError(409, 'Choose one existing native outcome from kanban_show.')
             if owner['status'] not in ('completed', 'failed', 'waiting'):
                 raise ServiceError(409, 'Wait for this task and its existing dependencies.')
+            if owner.get('_continued_task_id'):
+                raise ServiceError(409, 'This work continues in a later task. Continue that task.')
             status = {'completed': 'done', 'failed': 'blocked', 'waiting': 'scheduled'}[owner['status']]
             return owner, dict(id=owner['id'], status=status)
         if not self.kanban:
