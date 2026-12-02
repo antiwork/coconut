@@ -511,7 +511,7 @@ component Coconut
   // The symbols of a tab's sheet: SF Symbols that name the kinds of work of a tab.
   derive symbolChoices = ["tray", "bubble.left", "rectangle.3.group", "doc.text", "house", "star", "heart", "bookmark", "flag", "bell", "calendar", "chart.bar", "book", "folder", "person.2", "envelope", "cart", "bag", "lightbulb", "sparkles", "checklist", "list.bullet", "pin", "gearshape"]
   // The stamp of the content: change it in each commit of exact/, so the footnote of You names the content that runs.
-  derive contentStamp = "2026-12-02 i"
+  derive contentStamp = "2026-12-02 j"
   derive buildLine = `Build ${delivery.version != "" ? delivery.version : "?"} (${delivery.buildNumber != "" ? delivery.buildNumber : "?"}) · update ${delivery.seq} · content ${contentStamp}`
   derive keepsText = layout.where == "mac" ? "These choices are yours. They are saved in your own folder on your Mac, and they do not change the app of anyone else." : layout.where == "old" ? "Update Coconut on your Mac to keep your layout there. Until then this phone keeps it." : "In the demo, this phone keeps your choices."
 
@@ -2322,9 +2322,9 @@ component Coconut
                   if not (library.loaded or library.error != "")
                     column flex=1 align-items="center" justify-content="center"
                       CoconutLoader(coconut=12, still=still, label="Loading the page")
-                  else if library.error != ""
+                  else if library.error != "" or (slotOwner != "" and slotRoom == "" and library.teamsError != "")
                     column flex=1 align-items="center" justify-content="center" gap=12 padding=24 testId="page-missing-error"
-                      text library.error font="-exact-body" color="-exact-secondary-label" text-align="center"
+                      text (library.error != "" ? library.error : library.teamsError) font="-exact-body" color="-exact-secondary-label" text-align="center"
                       button press=reloadPages class=PrimaryButton testId="page-missing-retry"
                         text "Try again" font-weight=600 color="light-dark(#ffffff, #1c1c1e)"
                   else if slotOwner != "" and slotRoom == ""
