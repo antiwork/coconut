@@ -6,7 +6,7 @@ import SwiftUI
 import UIKit
 #endif
 
-/// A row of photos that a bot sent one after another. A tap opens the photos full screen.
+/// The album of the photos that a bot sent one after another. A tap opens the photos full screen.
 struct PhotoCarousel: View {
     @Environment(AppStore.self) private var store
     /// The message of each photo, in the same order. Reply and reactions act on it.
@@ -44,14 +44,16 @@ struct PhotoCarousel: View {
     }
 }
 
-/// The tile row of the photos of a message, in the agent chat and the team chats: one tile of 280 by 180 points, or
-/// tiles of 236 by 180 points that scroll sideways. A tap opens the photos full screen on an iPhone, and Quick Look on
-/// a Mac. A hold on an iPhone gives the index to the chat, which shows the held message with its actions. `actions`
-/// are the actions of a photo for VoiceOver, and with `menuOnMac` also the menu of a secondary click on a Mac. `below`
-/// shows under each tile, for example its reactions.
+/// The album of the photos of a message, in the agent chat and the team chats, as Telegram shows one: every photo is
+/// in view at once, with no row to scroll. The first photo takes the whole width, and up to four more share the rows
+/// under it. When more photos came, the last tile shows how many more, “+4”, and opens the viewer there. A tap opens
+/// the photos full screen on an iPhone, and Quick Look on a Mac. A hold on an iPhone gives the index to the chat, which
+/// shows the held message with its actions. `actions` are the actions of a photo for VoiceOver, and with `menuOnMac`
+/// also the menu of a secondary click on a Mac. `below` shows under the album for each photo, for example its
+/// reactions.
 struct PhotoTileRow<Actions: View, Below: View>: View {
     let photos: [MessagePhoto]
-    /// The row of an own message of a team chat stands on the trailing side while it is narrower than the screen.
+    /// The album of an own message stands on the trailing side.
     var trailing = false
     var hold: ((Int) -> Void)? = nil
     /// The start of the accessibility identifier of each tile: "photo-0", "photo-1".
@@ -61,64 +63,59 @@ struct PhotoTileRow<Actions: View, Below: View>: View {
     @ViewBuilder let below: (Int) -> Below
     @State private var viewerOpen = false
     @State private var viewing = 0
-    @State private var scrolled: Int?
     @State private var pressing: Int?
     @State private var lookURL: URL?
     @Namespace private var zoom
-    private var width: CGFloat { photos.count == 1 ? 280 : 236 }
-    private let height: CGFloat = 180
+    /// The widest album. The charts that agents send are 16:9, so a whole-width tile shows them uncropped.
+    static var width: CGFloat { 340 }
+    private let gap: CGFloat = 2
+    private static var shown: Int { 5 }
+    private var visible: Int { min(photos.count, Self.shown) }
+    private var more: Int { photos.count - visible }
+
+    /// The rows of the album: the first photo alone, then one row of the next one to three, or two rows of two.
+    private var rows: [[Int]] {
+        guard visible > 0 else { return [] }
+        let rest = Array(1..<visible)
+        if rest.count == 4 { return [[0], [1, 2], [3, 4]] }
+        return rest.isEmpty ? [[0]] : [[0], rest]
+    }
 
     var body: some View {
-        Group {
-            if trailing {
-                // A row that fits stands on the trailing side and does not scroll. A wider row scrolls as in the
-                // agent chat.
-                ViewThatFits(in: .horizontal) {
-                    HStack(alignment: .top, spacing: BoardStyle.Space.s) { tiles }
-                        .frame(maxWidth: .infinity, alignment: .trailing)
-                    scrollingRow
+        VStack(alignment: trailing ? .trailing : .leading, spacing: BoardStyle.Space.xs) {
+            VStack(spacing: gap) {
+                ForEach(rows, id: \.self) { row in
+                    HStack(spacing: gap) {
+                        ForEach(row, id: \.self) { index in tile(index) }
+                    }
+                    // A row of one or two keeps each photo at 16:9. A row of three is a little taller, so its tiles
+                    // crop only the sides.
+                    .aspectRatio(row.count == 3 ? 3.6 : CGFloat(row.count) * 16 / 9, contentMode: .fit)
                 }
-            } else {
-                scrollingRow
             }
+            .clipShape(RoundedRectangle(cornerRadius: BoardStyle.Radius.small))
+            // A hairline keeps the edge of a light photo on the page, such as a screenshot of the app that a hold sent
+            // (HoldToAsk), which read as a part of the chat without it.
+            .overlay(RoundedRectangle(cornerRadius: BoardStyle.Radius.small).strokeBorder(BoardStyle.line))
+            .frame(maxWidth: Self.width)
+            ForEach(photos.indices.filter { !photos[$0].caption.isEmpty }, id: \.self) { index in
+                Text(photos[index].caption).font(.footnote).foregroundStyle(.secondary).lineLimit(2)
+                    .frame(maxWidth: Self.width, alignment: .leading)
+            }
+            ForEach(photos.indices, id: \.self) { index in below(index) }
         }
-        .accessibilityIdentifier(identifier + "-carousel")
+        .frame(maxWidth: .infinity, alignment: trailing ? .trailing : .leading)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier(identifier + "-album")
         #if os(iOS)
         .fullScreenCover(isPresented: $viewerOpen) {
-            // The viewer closes into the photo it shows, so the row keeps that photo in view.
+            // The viewer closes into the photo it shows, or into the last tile for a photo that the album does not show.
             PhotoViewer(photos: photos, index: $viewing)
-                .navigationTransition(.zoom(sourceID: viewing, in: zoom))
+                .navigationTransition(.zoom(sourceID: min(viewing, max(visible - 1, 0)), in: zoom))
         }
-        .onChange(of: viewing) { _, index in scrolled = index }
         #else
         .quickLookPreview($lookURL)
         #endif
-    }
-
-    private var tiles: some View {
-        ForEach(photos.indices, id: \.self) { index in
-            tile(photos[index], index: index)
-        }
-    }
-
-    private var scrollingRow: some View {
-        ScrollView(.horizontal) {
-            LazyHStack(alignment: .top, spacing: BoardStyle.Space.s) { tiles }
-                .scrollTargetLayout()
-        }
-        .scrollPosition(id: $scrolled, anchor: .leading)
-        .scrollTargetBehavior(.viewAligned)
-        .scrollIndicators(.hidden)
-        // The row of an own message opens at its trailing end: the last photo ends where the own bubbles end, and
-        // the earlier photos are to its left. Each other row opens at its first photo.
-        .defaultScrollAnchor(trailing ? .trailing : nil, for: .initialOffset)
-        // The row reaches the screen edges, so the next photo shows that the row scrolls.
-        .contentMargins(.horizontal, BoardStyle.Space.l, for: .scrollContent)
-        .padding(.horizontal, -BoardStyle.Space.l)
-        // In an own row, other photos make a new row: a reused row, or a message on its way that the Mac saved, opens at
-        // its trailing end again and keeps no old offset. Each other row keeps its offset when a photo joins it, as in
-        // the agent chat.
-        .id(trailing ? photos.map(\.url) : [])
     }
 
     /// A photo whose bytes are not on the Mac yet opens nothing: the tile shows its loading state.
@@ -133,23 +130,23 @@ struct PhotoTileRow<Actions: View, Below: View>: View {
         #endif
     }
 
-    private func tile(_ photo: MessagePhoto, index: Int) -> some View {
-        VStack(alignment: .leading, spacing: BoardStyle.Space.xs) {
-            VStack(alignment: .leading, spacing: BoardStyle.Space.xs) {
-                RemotePhoto(url: photo.url, ready: photo.ready)
-                    .frame(width: width, height: height)
-                    .clipShape(RoundedRectangle(cornerRadius: BoardStyle.Radius.small))
-                    // A hairline keeps the edge of a light photo on the page, such as a screenshot of the app that a
-                    // hold sent (HoldToAsk), which read as a part of the chat without it.
-                    .overlay(RoundedRectangle(cornerRadius: BoardStyle.Radius.small).strokeBorder(BoardStyle.line))
-                    .matchedTransitionSource(id: index, in: zoom)
-                    .scaleEffect(pressing == index ? 0.96 : 1)
-                    .animation(.spring(duration: 0.25), value: pressing)
-                if !photo.caption.isEmpty {
-                    Text(photo.caption).font(.footnote).foregroundStyle(.secondary).lineLimit(2)
-                        .frame(width: width, alignment: .leading)
+    private func tile(_ index: Int) -> some View {
+        let photo = photos[index]
+        let hidden = index == visible - 1 ? more : 0
+        return RemotePhoto(url: photo.url, ready: photo.ready)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .overlay {
+                if hidden > 0 {
+                    ZStack {
+                        Color.black.opacity(0.45)
+                        Text("+\(hidden)").font(.title2.weight(.semibold)).monospacedDigit().foregroundStyle(.white)
+                    }
                 }
             }
+            .clipped()
+            .matchedTransitionSource(id: index, in: zoom)
+            .scaleEffect(pressing == index ? 0.96 : 1)
+            .animation(.spring(duration: 0.25), value: pressing)
             .contentShape(Rectangle())
             .onTapGesture { open(index) }
             #if os(iOS)
@@ -168,13 +165,11 @@ struct PhotoTileRow<Actions: View, Below: View>: View {
             #endif
             .accessibilityElement(children: .ignore)
             .accessibilityAddTraits(.isButton)
-            .accessibilityLabel(photo.label)
+            .accessibilityLabel(hidden > 0 ? "\(photo.label), and \(hidden) more" : photo.label)
             .accessibilityHint("Opens the photo")
             .accessibilityIdentifier("\(identifier)-\(index)")
             .accessibilityAction { open(index) }
             .accessibilityActions { actions(index) }
-            below(index)
-        }
     }
 }
 
@@ -247,8 +242,8 @@ struct PhotoMenuPreview: View {
     }
 }
 
-/// The photos of one carousel, full screen. Swipe sideways to move between them. The zoom transition of the
-/// carousel closes the viewer on a swipe down.
+/// The photos of one album, full screen. Swipe sideways to move between them. The zoom transition of the
+/// album closes the viewer on a swipe down.
 struct PhotoViewer: View {
     let photos: [MessagePhoto]
     @Binding var index: Int
