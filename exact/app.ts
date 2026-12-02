@@ -19,7 +19,7 @@
 import type { Answer, Database, NativeModule, Result, Sources, Storage, StreamEvent, StreamSocket, Store } from './app.contract.d.ts';
 import { attest, resetAttestation } from '@exact/attestation';
 import { noPause, random, type Pause } from './crypto.ts';
-import { registerPush, relayOrDirect, type PushConfig, type PushSubscription } from './push.ts';
+import { registerPush, relayOrDirect, type PushConfig, type PushSubscription, type RelayRoute } from './push.ts';
 import {
   MAX_PAYLOAD, clientToken, connect, fromBase64Url, newBox, newKeys, openBox, pairingPsk, relayTicket, text, toBase64Url, utf8,
   type Box, type Keys, type Link, type Reply, type Setup, type Tunnel,
@@ -68,6 +68,7 @@ type MacFound = Result<'searchMac'>;
 type FoundPages = Result<'searchPages'>;
 type FoundPage = FoundPages['pages'][number];
 type PageList = Result<'loadPages'>;
+type Notify = Result<'loadNotify'>;
 type PageFile = Result<'openPage'>;
 type PageAsk = Result<'readPageAsk'>;
 type Inbox = Result<'loadInbox'>;
@@ -1441,6 +1442,10 @@ const loadPairing = (store: Store): Pairing | null => {
 const forget = (store: Store, storage: Storage): void => {
   pairing = null;
   liveState = undefined;
+  macNotify = undefined;
+  macSchedule = null;
+  lastPush = null;
+  notifyRead = -1;
   latest = null;
   cached = false;
   macCatalog = null;
@@ -1837,8 +1842,9 @@ const readSettings = async (t: Tunnel, at: number): Promise<void> => {
   try {
     const reply = await t.request('GET', '/v1/state/settings', headers('GET', { 'Accept-Encoding': 'gzip' }));
     if (reply.status !== 200) return;
-    const settings = (await jsonOf(reply)) as { bots: Array<{ id: string; model_override: Selection | null; effective_model: Selection | null }>; model_catalog: Catalog | null };
+    const settings = (await jsonOf(reply)) as { bots: Array<{ id: string; model_override: Selection | null; effective_model: Selection | null }>; model_catalog: Catalog | null; notifications?: NotifySettings | null };
     if (settings.model_catalog) macCatalog = settings.model_catalog;
+    macNotify = settings.notifications ?? null;
     macModels.clear();
     for (const bot of settings.bots) if (bot.model_override) macModels.set(bot.id, bot.effective_model ?? bot.model_override);
     version += 1;
@@ -2882,6 +2888,86 @@ const archiveThread = async (s: State, chat: ChatState, on: boolean): Promise<{ 
   return { ok: true, error: '' };
 };
 
+// MARK: Notifications (PushNotificationSettingsView of the Swift app)
+
+// The person's notification settings, the same on each device of the Mac (notification_settings.py), as the last read of
+// GET /v1/state/settings or the last answer of PUT /v1/settings/notifications gave them. Undefined: not read yet. Null:
+// the Mac sent none, so it is older than them.
+type NotifySettings = { paused_until: string | null; people: string; agents: string; github?: string | null; mail?: string | null };
+// The work hours of this iPhone (push_schedule.py), as GET /v1/device/push answers them.
+type Schedule = { enabled: boolean; start: string; end: string; timezone: string; weekdays: number[]; outside: string };
+let macNotify: NotifySettings | null | undefined;
+// GET /v1/device/push and whether the Mac has a GitHub login and a Google connection, read once for each opening of the
+// screen (`notifyRound`).
+let macSchedule: Schedule | null = null;
+let githubConnected: boolean | undefined;
+let googleConnected: boolean | undefined;
+let notifyRead = -1;
+// The last registration of this run (registerPhonePush): a change of the work hours sends it again with them, since
+// PUT /v1/device/push needs the token, and the route of the relay when the Mac keeps one (push.py registration).
+let lastPush: { subscription: PushSubscription; config: PushConfig; environment: 'development' | 'production'; route?: RelayRoute } | null = null;
+// The demo's settings, as the Swift app's demo has them, changed in memory.
+const demoNotify: NotifySettings = { paused_until: null, people: 'all', agents: 'all', github: 'mentions', mail: 'important' };
+const demoSchedule: Schedule = { enabled: true, start: '09:00', end: '18:00', timezone: '', weekdays: [1, 2, 3, 4, 5, 6, 7], outside: 'urgent' };
+const WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+
+// "9:00" for "09:00" (NotificationSentence.time).
+const clockText = (hhmm: string): string => {
+  const [h, m] = hhmm.split(':');
+  return `${Number(h)}:${m ?? '00'}`;
+};
+// "Every day", "Weekdays", "Weekends", "None" or "Mon, Wed" (NotificationSchedule.summary).
+const daysSummary = (days: number[]): string => {
+  const chosen = [...new Set(days)].filter((d) => d >= 1 && d <= 7).sort();
+  if (chosen.length === 7) return 'Every day';
+  if (chosen.join() === '1,2,3,4,5') return 'Weekdays';
+  if (chosen.join() === '6,7') return 'Weekends';
+  if (chosen.length === 0) return 'None';
+  return chosen.map((d) => WEEKDAYS[d - 1].slice(0, 3)).join(', ');
+};
+// "9:00–18:00, every day", with the city of the zone when it is not the phone's (NotificationSentence.workHours).
+const hoursText = (s: Schedule, zone: string): string => {
+  const summary = daysSummary(s.weekdays);
+  const days = summary === 'Every day' ? 'every day' : summary === 'Weekdays' || summary === 'Weekends' ? summary.toLowerCase() : summary;
+  let text = `${clockText(s.start)}–${clockText(s.end)}, ${days}`;
+  if (s.timezone && s.timezone !== zone) text += `, ${(s.timezone.split('/').pop() ?? s.timezone).replaceAll('_', ' ')} time`;
+  return text;
+};
+// "Paused until 14:30", with the day when the pause ends on another day (NotificationSettings.pauseText).
+const pauseTextOf = (end: number, now: number, zone: string, locale: string): string => {
+  try {
+    const day = (t: number) => new Intl.DateTimeFormat(locale, { timeZone: zone, year: 'numeric', month: 'numeric', day: 'numeric' }).format(t);
+    const weekday = day(end) === day(now) ? '' : `${new Intl.DateTimeFormat(locale, { timeZone: zone, weekday: 'long' }).format(end)} `;
+    return `Paused until ${weekday}${new Intl.DateTimeFormat(locale, { timeZone: zone, timeStyle: 'short' }).format(end)}`;
+  } catch {
+    return `Paused until ${new Date(end).toISOString().slice(11, 16)} UTC`;
+  }
+};
+// The end of a pause (NotificationSettings.Pause.end): tomorrow and next week start at 9:00 here, next week on Monday.
+const pauseEndOf = (choice: string, now: number, offset: number): number => {
+  if (choice === '30m') return now + 30 * MINUTE;
+  if (choice === '1h') return now + HOUR;
+  if (choice === '2h') return now + 2 * HOUR;
+  const local = now + offset * MINUTE;
+  const tomorrow = Math.floor(local / DAY) * DAY + DAY;
+  const days = choice === 'week' ? (8 - new Date(tomorrow).getUTCDay()) % 7 : 0;
+  return tomorrow + days * DAY + 9 * HOUR - offset * MINUTE;
+};
+// The times that Start and End offer: each half hour, and the one of the Mac when it is another.
+const timesOf = (s: Schedule): { value: string; title: string; chosen: boolean }[] => {
+  const values = Array.from({ length: 48 }, (_, i) => `${String(Math.floor(i / 2)).padStart(2, '0')}:${i % 2 ? '30' : '00'}`);
+  for (const v of [s.start, s.end]) if (!values.includes(v)) values.push(v);
+  return values.sort().map((value) => ({ value, title: clockText(value), chosen: false }));
+};
+// A read of the Mac for the screen that keeps what it had when it fails.
+const readOr = async <T>(path: string, fallback: T): Promise<T> => {
+  try {
+    return (await write('GET', path, new Uint8Array())) as T;
+  } catch {
+    return fallback;
+  }
+};
+
 const sources: Sources = {
   loadSaved: (_args, store) => {
     const saved = loadPairing(store);
@@ -2904,10 +2990,94 @@ const sources: Sources = {
       get: () => store.get(PUSH), set: (value) => store.set(PUSH, value),
     }, saved.deviceId, token, environment, config);
     const signed = [saved.deviceId, token, environment, route?.route_id ?? '', route?.send_token ?? ''].join(':');
+    lastPush = { subscription: subscription as PushSubscription, config, environment, route };
     if (signed === pushedAs) return { ok: true };
     await registerPush(write, subscription as PushSubscription, config, environment, route);
     pushedAs = signed;
     return { ok: true };
+  },
+
+  // The Notifications screen and the row of You that opens it. The settings of the Mac come with its settings
+  // (readSettings); the work hours of this iPhone, and whether the Mac has GitHub and Gmail, are read once for each
+  // opening (`round`). `minute` is the minute since launch, so a pause that ended shows as ended.
+  loadNotify: async ([live, _version, round, minute, zone, locale, zero]): Promise<Notify> => {
+    const now = zero + minute * MINUTE;
+    let settings: NotifySettings | null | undefined = demoNotify;
+    let schedule: Schedule = { ...demoSchedule, timezone: demoSchedule.timezone || zone };
+    let github = true, mail = false, registered = true, error = '';
+    if (live) {
+      if (round !== notifyRead) {
+        notifyRead = round;
+        if (macNotify === undefined) {
+          const read = await readOr<{ notifications?: NotifySettings | null } | null>('/v1/state/settings', null);
+          if (read) macNotify = read.notifications ?? null;
+        }
+        const status = await readOr<{ schedule?: Schedule } | null>('/v1/device/push', null);
+        if (status?.schedule) macSchedule = status.schedule;
+        githubConnected = (await readOr<{ connected?: boolean } | null>('/v1/settings/github', null))?.connected;
+        googleConnected = (await readOr<{ connected?: boolean } | null>('/v1/settings/google', null))?.connected;
+      }
+      settings = macNotify;
+      if (settings === undefined) error = lastError || 'Your Mac is not connected.';
+      schedule = macSchedule ?? { enabled: false, start: '09:00', end: '18:00', timezone: zone, weekdays: [1, 2, 3, 4, 5, 6, 7], outside: 'urgent' };
+      github = settings?.github != null && githubConnected !== false;
+      mail = settings?.mail != null && googleConnected === true;
+      registered = lastPush !== null;
+    }
+    const pauseEnd = settings?.paused_until ? Date.parse(settings.paused_until) || 0 : 0;
+    const outside = schedule.enabled ? schedule.outside : 'same';
+    const hours = hoursText(schedule, zone);
+    return {
+      ready: settings !== undefined, error, known: settings != null, pauseEnd, pauseText: pauseEnd ? pauseTextOf(pauseEnd, now, zone, locale) : '',
+      people: settings?.people ?? 'all', agents: settings?.agents ?? 'all',
+      github: github ? settings?.github ?? 'mentions' : '', mail: mail ? settings?.mail ?? 'important' : '',
+      registered, outside, start: schedule.start, end: schedule.end, hours, times: timesOf(schedule),
+      days: WEEKDAYS.map((name, i) => ({ value: String(i + 1), title: name, chosen: schedule.weekdays.includes(i + 1) })),
+      detail: outside === 'same' ? 'At any time' : `Work hours ${hours}`,
+    };
+  },
+
+  // A choice of the Notifications screen, at once. What notifies and the pause go to the Mac's settings
+  // (PUT /v1/settings/notifications), which answers all of them. The work hours go with a new registration of this
+  // iPhone (PUT /v1/device/push), in the phone's zone, and are read back. The demo changes its copies.
+  setNotify: async ([key, value, now, offset, zone, live]): Promise<{ ok: boolean; error: string }> => {
+    try {
+      if (key === 'people' || key === 'agents' || key === 'github' || key === 'mail' || key === 'pause' || key === 'resume') {
+        const body = key === 'pause' ? { paused_until: new Date(pauseEndOf(value, now, offset)).toISOString() }
+          : key === 'resume' ? { paused_until: null } : { [key]: value };
+        if (live) macNotify = (await write('PUT', '/v1/settings/notifications', body)) as NotifySettings;
+        else Object.assign(demoNotify, body);
+        version += 1;
+        return { ok: true, error: '' };
+      }
+      const base: Schedule = live ? (macSchedule ?? { enabled: false, start: '09:00', end: '18:00', timezone: zone, weekdays: [1, 2, 3, 4, 5, 6, 7], outside: 'urgent' }) : demoSchedule;
+      const next: Schedule = { ...base, weekdays: [...base.weekdays], timezone: zone };
+      if (key === 'outside') {
+        next.enabled = value !== 'same';
+        next.outside = value === 'nothing' ? 'nothing' : 'urgent';
+      } else if (key === 'start') next.start = value;
+      else if (key === 'end') next.end = value;
+      else if (key === 'day') {
+        const day = Math.abs(Number(value));
+        next.weekdays = value.startsWith('-') ? next.weekdays.filter((d) => d !== day) : [...new Set([...next.weekdays, day])].sort();
+      }
+      if (next.start >= next.end) return { ok: false, error: 'Start must be before end.' };
+      if (next.weekdays.length === 0) return { ok: false, error: 'Choose at least one work day.' };
+      if (!live) {
+        Object.assign(demoSchedule, next);
+        version += 1;
+        return { ok: true, error: '' };
+      }
+      if (!lastPush) return { ok: false, error: 'Turn on notifications to choose when this iPhone notifies.' };
+      const { outside, ...hours } = next;
+      await registerPush(write, lastPush.subscription, lastPush.config, lastPush.environment, lastPush.route, { schedule: hours, outside_work_hours: outside });
+      const status = await readOr<{ schedule?: Schedule } | null>('/v1/device/push', null);
+      macSchedule = status?.schedule ?? next;
+      version += 1;
+      return { ok: true, error: '' };
+    } catch (error) {
+      return { ok: false, error: failed(error) };
+    }
   },
 
   // A new pairing code and its box on the relay, which keeps it for 10 minutes.

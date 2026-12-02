@@ -4,6 +4,30 @@
 shape Time
   epochAtZero: number
   utcOffset: number
+  timeZone: string
+  formatLocale: string
+
+// The Notifications screen (PushNotificationSettingsView): the person's settings on the Mac, and the work hours of this
+// iPhone. `known` is false for a Mac older than the settings; `github` and `mail` are empty when the Mac has no such
+// inbox; `registered` is whether this run of the app sent its token, which a change of the work hours needs.
+shape Notify
+  ready: bool
+  error: string
+  known: bool
+  pauseEnd: number
+  pauseText: string
+  people: string
+  agents: string
+  github: string
+  mail: string
+  registered: bool
+  outside: string
+  start: string
+  end: string
+  hours: string
+  times: Choosable[]
+  days: Choosable[]
+  detail: string
 
 // What the binary knows of its updates (`exactDelivery()`): the number of the update that runs, and whether a newer one
 // is downloaded and waits to apply.

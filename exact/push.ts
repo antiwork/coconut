@@ -9,9 +9,11 @@ export type PushConfig = { configured: boolean; relay_url?: string; sender_publi
 export type RelayRoute = { route_id: string; send_token: string; public_key: string };
 type Write = (method: string, path: string, body: unknown) => Promise<unknown>;
 
+// `extra` carries the work hours of the Notifications screen (`schedule`, `outside_work_hours`), which the Mac merges
+// over what it kept; a registration without them keeps them as they are (push.py registration).
 // `environment` is the one of the build's profile: @exact/push does not say it, and a token of the other one fails.
 export const registerPush = async (write: Write, subscription: PushSubscription, config: PushConfig,
-  environment: 'development' | 'production', relay?: RelayRoute): Promise<{ registered: boolean; configured: boolean }> => {
+  environment: 'development' | 'production', relay?: RelayRoute, extra: Record<string, unknown> = {}): Promise<{ registered: boolean; configured: boolean }> => {
   const token = subscription.apple?.deviceToken ?? '';
   if (!/^[0-9a-fA-F]{32,512}$/.test(token) || token.length % 2) throw new Error('This iPhone has no notification token.');
   // A Mac without the relay refuses a route (push.py registration), so the route goes only to a Mac that has it.
@@ -19,7 +21,7 @@ export const registerPush = async (write: Write, subscription: PushSubscription,
   // The preferences of the Swift app's first launch: each card notifies, a finished turn and a reply do not. A phone that
   // sends none is an app from before them for the Mac (push.py allows), and gets a notification for each finished turn.
   return (await write('PUT', '/v1/device/push', { token: token.toLowerCase(), environment, enabled: true,
-    preferences: { level: 'every', messages: false }, ...route })) as
+    preferences: { level: 'every', messages: false }, ...route, ...extra })) as
     { registered: boolean; configured: boolean };
 };
 
