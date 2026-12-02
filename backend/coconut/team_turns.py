@@ -93,6 +93,10 @@ KEY_LINE = ("SELECT d.member, d.thread, d.ask, d.entry, EXISTS (SELECT 1 FROM te
             "a.bot=d.bot AND a.writer=d.member AND a.reply_to=d.entry) FROM team_directs d JOIN team_rooms r ON "
             "r.room=d.room WHERE d.room=? AND d.bot=? AND d.writer=r.member AND json_extract(d.ask,'$.key')=? "
             "AND d.member=? ORDER BY d.first DESC LIMIT 1")
+# The oldest close of a key for a member after a question (its `first`): the answer to that question is stale.
+KEY_CLOSE = ("SELECT json_extract(d.ask,'$.closed') FROM team_directs d JOIN team_rooms r ON r.room=d.room WHERE "
+             "d.room=? AND d.bot=? AND d.writer=r.member AND json_extract(d.ask,'$.key')=? AND d.member=? AND d.first>? "
+             "AND json_extract(d.ask,'$.closed') IS NOT NULL ORDER BY d.first LIMIT 1")
 # The members that the bot asked a question of a key. Each member has a card of its own for the key.
 KEY_MEMBERS = ("SELECT DISTINCT d.member FROM team_directs d JOIN team_rooms r ON r.room=d.room WHERE d.room=? AND "
                "d.bot=? AND d.writer=r.member AND json_extract(d.ask,'$.key')=?")
@@ -513,8 +517,8 @@ class TeamTurns:
 
     def _team_stale_answer(self, room: str, share: str, answered: dict, own: str, person: str) -> str | None:
         """The rule for an answer of `person` to an older question of a key of the bot (`answered`, a direct message),
-        or None: STALE_CLOSED when the newest line of the key to that person closed it, STALE_ASKED when the bot asked
-        again. The person's Mac answers the newest question of a key, so only an older Mac or an answer sent before the
+        or None: STALE_CLOSED when a line of the key to that person closed it since, even when the bot asked again
+        after the close, else STALE_ASKED when the bot asked again. The person's Mac answers the newest question of a key, so only an older Mac or an answer sent before the
         change is stale."""
         try:
             key = (json.loads(answered['ask'] or 'null') or {}).get('key')
@@ -525,11 +529,11 @@ class TeamTurns:
             return None
         with self.lock:
             last = self.db.execute(KEY_LINE, (room, share, key, person)).fetchone()
+            closed = self.db.execute(KEY_CLOSE, (room, share, key, person, answered['first'])).fetchone()
         if last is None or last[3] == answered['entry']:
             return None
-        newest = json.loads(last[2])
-        if 'closed' in newest:
-            return STALE_CLOSED.replace('{key}', key).replace('{reason}', str(newest['closed']))
+        if closed:
+            return STALE_CLOSED.replace('{key}', key).replace('{reason}', str(closed[0]))
         return STALE_ASKED.replace('{key}', key)
 
     def _team_turn_shown(self, turn_id: str) -> bool:
