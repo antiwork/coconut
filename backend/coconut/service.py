@@ -2178,10 +2178,11 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, NativeKanban, Stat
             return
         if result_key:
             task['_native_return_prepared'] = list(result_key)
-        elif result_status == 'completed' and not (task.get('_kanban_claim') or task.get('_native_outcome_id')
-                                                   or task.get('_chat_session')):
-            # The stamp of a completed turn with no card, the proof of _completed_peer_continuation.
-            task['_native_return_prepared'] = [task['id'], str(task.get('_native_turn_id') or task['id'])]
+        elif result_status == 'completed' and not (task.get('_native_outcome_id') or task.get('_chat_session')):
+            # The stamp of a completed turn with no card, the proof of _completed_peer_continuation. A person's follow-up
+            # on the Work item runs on a card, and its item is done too.
+            if not task.get('_kanban_claim'):
+                task['_native_return_prepared'] = [task['id'], str(task.get('_native_turn_id') or task['id'])]
             for row in self.db.execute("SELECT data FROM artifacts WHERE json_extract(data,'$._follows_task_id')=? "
                                        "AND json_extract(data,'$.kind')='work' AND json_extract(data,'$.external_wait') IS NULL",
                                        (task['id'],)).fetchall():
