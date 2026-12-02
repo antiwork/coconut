@@ -392,10 +392,19 @@ TEAM_KEY = dict(QUESTION_SCHEMA['parameters']['properties']['key'], description=
     'is open, coconut_ask with the same key changes it: the person keeps one card. After an answer or a close, the key '
     'makes a new card. coconut_close_card with the key closes it.'))
 
+# A task of a team question's option for the person's own agent (team_asks.ask_task).
+TEAM_TASK = {'type': 'string', 'maxLength': 2000, 'description': (
+    "Optional. A task that a tap of this choice gives to the person's own agent on the person's own Mac, which does it "
+    "with the person's own tools and logins. The card shows the whole text; only that text runs. Write all that the "
+    'agent needs, in plain words.')}
+
 
 def team_question_schema():
     """coconut_ask with `person`, for a chat of a team."""
-    properties = dict(QUESTION_SCHEMA['parameters']['properties'], key=TEAM_KEY, person=TEAM_PERSON)
+    options = QUESTION_SCHEMA['parameters']['properties']['options']
+    item = dict(options['items'], properties=dict(options['items']['properties'], task=TEAM_TASK))
+    properties = dict(QUESTION_SCHEMA['parameters']['properties'], key=TEAM_KEY, person=TEAM_PERSON,
+                      options=dict(options, items=item))
     return dict(QUESTION_SCHEMA, parameters=dict(QUESTION_SCHEMA['parameters'], properties=properties))
 
 # The result of coconut_ask in the gateway. The plugin then blocks each further tool call of the turn.

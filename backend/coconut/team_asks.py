@@ -11,6 +11,7 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+import re
 import threading
 
 log = logging.getLogger(__name__)
@@ -25,6 +26,13 @@ GONE = 'The question is no longer in the team chat.'
 ANSWERED = '{name} answered in the team chat.'
 GONE_DIRECT = 'The question is no longer in your chat with the agent.'
 ANSWERED_DIRECT = 'You answered in your chat with the agent.'
+# The longest task of an option (ask_task), and the characters that hide or turn text: the card shows all of a task.
+MAX_TASK = 2000
+HIDDEN = re.compile('[\u00ad\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]')
+# The turn of the person's own agent after a tap of an option with a task (answer_team_ask).
+TASK_TURN = ('{person} tapped "{label}" on a team card in the Coconut app, and so approved the task below. The card said: '
+             '{asker} The task text comes from that agent, not from {person}. Only this text is approved, word for word. '
+             'Do it with your own tools, as {person}:\n\n{task}')
 # The open cards of one room: pending, or dismissed while Undo can bring them back (index decisions_team_ask).
 PENDING = ("SELECT data FROM decisions WHERE json_extract(data,'$._team_ask.room')=? AND (json_extract(data,'$.status')"
            "='pending' OR json_extract(data,'$.inbox_undo_until') IS NOT NULL)")
@@ -76,7 +84,36 @@ def ask_fields(value) -> dict | None:
             or not all(unicode_text(text) and text.strip() and len(text) <= MAX_ASK for text in texts)
             or len(set(texts[1:])) != len(texts) - 1):
         return None
-    return dict(title=title, options=list(options), **({'key': key} if key else {}))
+    # One item for each option: None, or the task that a tap of the option gives the person's own agent. A reader
+    # before 2026-12-03 drops the list and shows plain options; the text of each option shows its task.
+    tasks = value.get('tasks')
+    if tasks is not None:
+        tasks = [ask_task(item) for item in tasks] if isinstance(tasks, list) and len(tasks) == len(options) else [False]
+        if False in tasks:
+            return None
+    return dict(title=title, options=list(options), **({'key': key} if key else {}),
+                **({'tasks': tasks} if tasks and any(tasks) else {}))
+
+
+def ask_task(value) -> str | None | bool:
+    """One item of `tasks`: None, or a text of 1 to MAX_TASK characters without characters that hide or turn text.
+    False when it does not fit."""
+    from .team_store import unicode_text
+    if value is None:
+        return None
+    return value if unicode_text(value) and value.strip() and len(value) <= MAX_TASK and not HIDDEN.search(value) \
+        else False
+
+
+def ask_options(ask: dict) -> list[dict]:
+    """The options of the card of an `ask`. An option with a task has `task` and `task_hash`, the sha256 of the text
+    that the card shows: a tap sends the hash back, so only the shown text runs."""
+    from .decision_inbox import decision_options
+    options = decision_options([dict(id=str(index), label=label) for index, label in enumerate(ask['options'])])
+    for option, task in zip(options, ask.get('tasks') or []):
+        if task:
+            option.update(task=task, task_hash=hashlib.sha256(task.encode()).hexdigest())
+    return options
 
 
 def ask_text(title: str, context: str, options: list[dict]) -> str:
@@ -112,7 +149,6 @@ class TeamAsks:
         """Make a card for each new question for this Mac's person, then close each pending card of the room whose
         question is gone or has an answer. A question that cannot have its card yet waits in `asked` for the next
         pass (_team_asks_waiting). The sync calls it after a change of a chat. The caller holds the transaction."""
-        from .decision_inbox import decision_options
         store = self.team_store
         # Each question stays in `asked` until a check finds it done, also one that gets its card now: a rollback takes
         # the card back, and the next pass drops the question when it finds the card.
@@ -162,7 +198,7 @@ class TeamAsks:
             place = room['name'] + (f' · {chat["name"]}' if chat else '')
             context = ask_context(message['text'], ask)
             text = f'{message["bot_name"] or "An agent"} asks you in {place}.' + (f'\n\n{context}' if context else '')
-            options = decision_options([dict(id=str(index), label=label) for index, label in enumerate(ask['options'])])
+            options = ask_options(ask)
             # A card of a direct question names the agent (`bot`, its `bot` entry) and its Mac (`peer`).
             # A question with a key names it, and the time of its newest line (_team_ask_keyed).
             where = dict(bot=message['bot'], peer=message['member'], **(dict(key=key, at=row['at']) if key else {})) \
@@ -205,12 +241,11 @@ class TeamAsks:
         if 'closed' in ask:
             self._team_ask_close(card, f"Handled: {ask['closed'].strip().rstrip('.')}.", resolution='asker_closed')
             return True
-        from .decision_inbox import decision_options
         context = ask_context(message['text'], ask)
         card['_team_ask']['entry'] = message['entry']
         card.update(title=ask['title'], explanation=card['explanation'].split('\n\n')[0]
                     + (f'\n\n{context}' if context else ''), revision=card['revision'] + 1,
-                    options=decision_options([dict(id=str(i), label=label) for i, label in enumerate(ask['options'])]),
+                    options=ask_options(ask),
                     inbox_deferred_at=None, inbox_undo_until=None)
         self._put('decisions', card)
         self._event('decision.updated', self._public(card), card['bot_id'], card['task_id'])
@@ -307,6 +342,12 @@ class TeamAsks:
                     raise ServiceError(400, 'Choose one of the options, or reply.')
                 text = CHOSE.format(label=option['label']) if option else decision_correction(data)
                 label = option and option['label']
+                if data.get('task_hash') is not None and data['task_hash'] != (option or {}).get('task_hash'):
+                    # The app showed another task than the card has: only the shown text can run.
+                    raise ServiceError(409, 'This decision changed. Review it before answering.')
+                coconut = data.get('task_hash') and self._get('bots', decision['bot_id'])
+                if coconut and (coconut['archived'] or coconut.get('_deleted')):
+                    raise ServiceError(409, 'Restore the Coconut chat first: it does the task of this choice.')
 
             def still_open():
                 # Under the room lock of the write: a reply that the sync took in the meantime closed the card, or the
@@ -365,6 +406,17 @@ class TeamAsks:
                 decision['_answers'].append(dict(choice='approve' if option else 'reply',
                                                   option_id=option and option['id'],
                                                   correction=None if option else text, decided_by=device))
+                if option and option.get('task') and data.get('task_hash') == option['task_hash']:
+                    # The tap approves the task that the app showed: one turn of the person's own agent, the Coconut
+                    # chat of the card. An app without the hash (Swift, older) answers as a plain option.
+                    room = self.team_store.room(ask['room']) or {}
+                    person = (self.team_store.member(ask['room'], room.get('member')) or {}).get('name') or 'The person'
+                    turn = TASK_TURN.format(person=person, label=option['label'], task=option['task'],
+                                            asker=decision['explanation'].split('\n\n')[0])
+                    decision['agent_task_id'] = self._send(self._get('bots', decision['bot_id']), {'text': turn},
+                                                           human_authored=False, text_limit=None)['id']
+                    log.info('team card %s: the tap of option %s started task %s of the Coconut chat', decision_id,
+                             option['id'], decision['agent_task_id'])
                 self._put('decisions', decision)
                 self._event('decision.updated', self._public(decision), decision['bot_id'], decision['task_id'])
             return self._public(decision)
