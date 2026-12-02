@@ -259,7 +259,7 @@ def _keep_soul(clone: Path, folder: str) -> None:
     work = file.read_text(errors='replace') if file.is_file() and not file.is_symlink() else shown.stdout
     author = _git(clone, 'log', '-1', '--format=%an', '--', path).stdout.strip()
     head = _git(clone, 'show', f'HEAD:{path}')
-    staged = not head.returncode and head.stdout != shown.stdout
+    staged = bool(head.returncode) or head.stdout != shown.stdout  # a SOUL.md that HEAD lacks is staged too
     person = staged or not shown.stdout.startswith(MARKER) or author not in ('', 'mote')
     # A staged edit and a different edit in the folder are two texts: each is kept.
     texts = [shown.stdout] if staged or person and work == shown.stdout else []
