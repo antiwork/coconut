@@ -27,7 +27,8 @@ ANSWERED = '{name} answered in the team chat.'
 GONE_DIRECT = 'The question is no longer in your chat with the agent.'
 ANSWERED_DIRECT = 'You answered in your chat with the agent.'
 UPDATE_APP = 'Update the app to post this comment.'
-COMMENT_POSTED = 'The comment of your earlier choice is on GitHub. Choose it again, or reply.'
+POSTED_CHANGED = 'Your comment is on GitHub, but the card changed since. Open the card again.'
+COMMENT_POSTED = 'Your comment is on GitHub. Choose the same comment, or reply.'
 # The open cards of one room: pending, or dismissed while Undo can bring them back (index decisions_team_ask).
 PENDING = ("SELECT data FROM decisions WHERE json_extract(data,'$._team_ask.room')=? AND (json_extract(data,'$.status')"
            "='pending' OR json_extract(data,'$.inbox_undo_until') IS NOT NULL)")
@@ -369,9 +370,10 @@ class TeamAsks:
                     # An app that cannot show the comment sends no hash: the person never saw what it posts.
                     raise ServiceError(409, 'This decision changed. Review it before answering.'
                                        if data.get('comment_hash') else UPDATE_APP)
+                # [first entry, option, hash] of the comment kept for this card, also after a keyed ask replaced it.
                 earlier = decision.get('_team_comment')
-                if option and earlier and earlier[0] == ask['entry'] and earlier[1] != option['id']:
-                    # The comment of another choice is on GitHub already: an answer must not contradict it.
+                if option and earlier and (comment or {}).get('hash') != earlier[2]:
+                    # A comment is on GitHub already: an answer must not contradict it.
                     raise ServiceError(409, COMMENT_POSTED)
 
             def still_open():
@@ -402,11 +404,12 @@ class TeamAsks:
                             current = self._get('decisions', decision_id)
                             current['_team_comment'] = value
                             self._put('decisions', current)
-                    keep([ask['entry'], option['id']])
+                    marker = (earlier or [ask['entry']])[0]
+                    keep([marker, option['id'], comment['hash']])
                     try:
                         stamp = '%Y-%m-%dT%H:%M:%SZ'
                         self.github_items.comment(comment['repository'], comment['number'], {'body': comment['body']},
-                                                  f"team-card:{ask['entry']}", since=since.strftime(stamp),
+                                                  f'team-card:{marker}', since=since.strftime(stamp),
                                                   shown=shown.astimezone(timezone.utc).strftime(stamp))
                     except ServiceError as error:
                         if error.status < 500:
@@ -424,7 +427,7 @@ class TeamAsks:
                 else:
                     posted = self.team_send(ask['room'], {'text': text, 'reply_to': ask['entry'], 'chat': ask['chat']},
                                             repeat=repeat, answer=label, check=still_open)['message']['id']
-            except ServiceError:
+            except ServiceError as error:
                 with self.transaction():
                     decision = self._get('decisions', decision_id)
                     room = self.team_store.room(ask['room'])
@@ -435,6 +438,8 @@ class TeamAsks:
                         question = None
                     if decision['status'] == 'pending' and (room is None or room['state'] != 'active' or question is None):
                         self._team_ask_close(decision, GONE_DIRECT if direct else GONE)
+                if not sent and comment and error.status == 409:
+                    raise ServiceError(409, POSTED_CHANGED) from error
                 raise
             # The receipt follows the stored reply: a send returns the earlier write of a repeat.
             with self.lock:
@@ -451,7 +456,8 @@ class TeamAsks:
                 # A send that found its reply stored did not run still_open, and the sync can have asked the key again
                 # since the send: the answer is to the question of this request, also when its reply is gone.
                 if decision['_team_ask']['entry'] != ask['entry']:
-                    raise ServiceError(409, 'This decision changed. Review it before answering.')
+                    raise ServiceError(409, POSTED_CHANGED if not sent and comment else
+                                       'This decision changed. Review it before answering.')
                 decision.update(status='approved' if option else 'replied', resolution=None, decided_at=now(),
                                 decided_by=device, decided_by_name=self._actor_name(device), _team_answer_key=key,
                                 selected_option_id=option and option['id'],
