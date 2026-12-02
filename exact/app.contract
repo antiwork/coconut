@@ -1927,8 +1927,8 @@ component Coconut
                                 else
                                   column gap=8
                                     for o in it.card.options.slice(0, it.card.options.length > 4 ? 3 : 4) key=o.id
-                                      // The summary cuts the text of a comment: its tap opens the whole card first.
-                                      if o.comment != ""
+                                      // The summary cuts the text of a task: its tap opens the whole card first.
+                                      if o.task != ""
                                         ChoiceRow(option=o, disabled=(o.approve and not it.card.previewsReady), pick=openCardSheet)
                                       else
                                         ChoiceRow(option=o, disabled=(o.approve and not it.card.previewsReady), pick=inboxPick(it.chat, it.ref, o.id, it.card.revision))

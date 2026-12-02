@@ -114,11 +114,8 @@ shape Choice
   risk: string
   reason: string
   approve: bool
-  // A team card: "Comments as @login on owner/repo#12" and the exact text that a tap posts, or empty.
-  comment: string
-  quote: string
-  // The summary's line of a team card option with a comment: "Comments on owner/repo#12", or empty.
-  commentOn: string
+  // A team card: the whole task that a tap gives the person's own agent, or empty.
+  task: string
 
 // The message that a draft card sends once the person chooses Send (MessageDraftContent). An empty field shows no row.
 shape Draft
@@ -158,7 +155,7 @@ shape Card
   receipt: string
   mark: string
   dim: bool
-  // Where the comment of the chosen option went ("Commented on owner/repo#12"), or empty.
+  // The status of the turn of the chosen option's task ("Your agent: done"), or empty.
   note: string
   outcome: string
   earlier: string

@@ -590,7 +590,7 @@ component ChoiceButton
     disabled: bool
     pick: action
   view
-    button press=pick disabled=disabled appearance="none" display="flex" flex-direction="row" align-items="flex-start" gap=10 padding="12px 14px" min-height=44 width="100%" box-sizing="border-box" text-align="start" border-radius=14 background-color="light-dark(#ffffff, #3a3a3c)" opacity=(disabled ? 0.5 : 1) aria-label=`${option.label}${option.recommended ? ", Recommended" : ""}${option.comment != "" ? `. ${option.comment}: ${option.quote}` : ""}` testId=`option-${option.id}`
+    button press=pick disabled=disabled appearance="none" display="flex" flex-direction="row" align-items="flex-start" gap=10 padding="12px 14px" min-height=44 width="100%" box-sizing="border-box" text-align="start" border-radius=14 background-color="light-dark(#ffffff, #3a3a3c)" opacity=(disabled ? 0.5 : 1) aria-label=`${option.label}${option.recommended ? ", Recommended" : ""}${option.task != "" ? `. Task for your agent: ${option.task}` : ""}` testId=`option-${option.id}`
       if letter != ""
         column width=22 height=22 border-radius=11 flex-shrink=0 align-items="center" justify-content="center" background-color="light-dark(#e9e9eb, #48484a)" margin-top=1 aria-hidden=true
           text letter font="-exact-caption1" font-weight=500 color="-exact-secondary-label"
@@ -601,10 +601,8 @@ component ChoiceButton
             text "Recommended" font="-exact-footnote" font-weight=500 flex-shrink=0
         if option.explanation != ""
           text option.explanation font="-exact-subheadline" color="-exact-secondary-label" class=Breaks
-        if option.comment != ""
-          column gap=4 padding-top=4
-            text option.comment font="-exact-footnote" color="-exact-secondary-label" class=Breaks
-            text option.quote font="-exact-subheadline" white-space="pre-wrap" class=Breaks
+        if option.task != ""
+          text option.task font="-exact-subheadline" white-space="pre-wrap" padding-top=4 class=Breaks
         if option.reason != ""
           column gap=4 padding-top=4
             text option.risk font="-exact-subheadline" font-weight=500 class=Breaks
@@ -619,13 +617,13 @@ component ChoiceRow
     disabled: bool
     pick: action
   view
-    button press=pick disabled=disabled appearance="none" display="flex" flex-direction="column" align-items="stretch" gap=1 padding="9px 14px" min-height=44 width="100%" box-sizing="border-box" text-align="start" border-radius=14 background-color=page() opacity=(disabled ? 0.5 : 1) aria-label=`${option.label}${option.recommended ? ", Recommended" : ""}${option.commentOn != "" ? `. ${option.commentOn}` : ""}` testId=`option-${option.id}`
+    button press=pick disabled=disabled appearance="none" display="flex" flex-direction="column" align-items="stretch" gap=1 padding="9px 14px" min-height=44 width="100%" box-sizing="border-box" text-align="start" border-radius=14 background-color=page() opacity=(disabled ? 0.5 : 1) aria-label=`${option.label}${option.recommended ? ", Recommended" : ""}${option.task != "" ? `. Task for your agent: ${option.task}` : ""}` testId=`option-${option.id}`
       row align-items="baseline" gap=8
         text option.label font="-exact-body" font-weight=500 flex=1 min-width=0 class=Breaks
         if option.recommended
           text "Recommended" font="-exact-footnote" font-weight=500 flex-shrink=0
-      if option.commentOn != ""
-        text option.commentOn font="-exact-subheadline" color="-exact-secondary-label" class=Breaks
+      if option.task != ""
+        text option.task font="-exact-subheadline" line-clamp=2 class=Breaks
       if option.explanation != ""
         text option.explanation font="-exact-subheadline" color="-exact-secondary-label" line-clamp=2 class=Breaks
 

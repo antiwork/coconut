@@ -82,9 +82,8 @@ type Told = Result<'tellAnswer'>;
 type InboxItem = Inbox['items'][number];
 
 // The parts of the fixture that are read here.
-// `comment`: the GitHub comment that a tap of the option posts with the Mac's GitHub login (a team card, team_asks.py).
-interface FxComment { repository: string; number: number; body: string; hash: string }
-interface FxOption { id: string; label: string; explanation: string; answer?: string; risk?: string | null; risk_level?: string | null; comment?: FxComment | null }
+// `task`: the task that a tap of the option gives the person's own agent, and `task_hash` its hash (a team card, team_asks.py).
+interface FxOption { id: string; label: string; explanation: string; answer?: string; risk?: string | null; risk_level?: string | null; task?: string | null; task_hash?: string | null }
 interface FxDecision {
   id: string; bot_id: string; task_id: string; title: string; explanation: string; consequences: string; proposal_preview: string;
   status: string; created_at: string; options: FxOption[]; action_type?: string; resource?: string; context?: string; risk?: string;
@@ -161,12 +160,12 @@ interface PhotoRef { key: string; file: string; url: string; caption: string; wi
 interface Source { kind: string; title: string; url?: string | null }
 interface RawDraft { channel: string; recipient: string; body: string; sender?: string | null; subject?: string | null; reply_to?: string | null }
 interface RawPreview { artifact_id: string; caption: string; width: number; height: number }
-interface Opt { id: string; label: string; explanation: string; recommended: boolean; risk: string; reason: string; answer: string; comment?: FxComment | null }
+interface Opt { id: string; label: string; explanation: string; recommended: boolean; risk: string; reason: string; answer: string; task?: string; taskHash?: string }
 // A card as a chat shows it, before the answer that the phone holds for it (`answers`).
 interface CardData {
   ref: string; title: string; sources: string[]; diff: string; context: string[]; risk: string; reason: string; stale: boolean;
   previews: PhotoRef[]; draft: Draft | null; options: Opt[]; status: string; refreshing: boolean; decidedBy: string; selected: string;
-  outcome: string; earlier: string; revised: boolean; revision: number; draftHash: string; previewsHash: string;
+  outcome: string; earlier: string; revised: boolean; revision: number; draftHash: string; previewsHash: string; agentTask?: string;
 }
 // A row of a chat. `from` joins the photos that one agent sent one after another into one row (Message.photoSender).
 // `reads` marks words that the person wrote in the chat, which read it (`unread.mark_read`): not a file, a photo or the
@@ -274,7 +273,7 @@ interface RawDecision {
   action_type?: string; resource?: string | null; recommended_option_id?: string | null; sources?: Source[] | null;
   merge_pr_url?: string | null; merge_pr_diff?: { additions: number; deletions: number; changed_files: number } | null;
   draft?: RawDraft | null; draft_hash?: string | null; previews?: RawPreview[] | null; previews_hash?: string | null;
-  selected_option_id?: string | null; selected_option_label?: string | null; outcome?: string | null; decided_by?: string | null;
+  agent_task_id?: string | null; selected_option_id?: string | null; selected_option_label?: string | null; outcome?: string | null; decided_by?: string | null;
   previous_decision_id?: string | null; replaced_by_decision_id?: string | null; source_refreshing?: boolean | null;
 }
 
@@ -333,7 +332,7 @@ const optionsOf = (d: RawDecision): Opt[] => {
   const options = raw.map((o): Opt => ({
     id: o.id, label: o.label, explanation: o.explanation ?? '', recommended: o.id === d.recommended_option_id,
     risk: !stale && said(o.risk) !== '' ? riskLabel(o.risk_level) : '', reason: stale ? '' : said(o.risk), answer: o.answer ?? 'approve',
-    comment: o.comment ?? null,
+    task: o.task ?? '', taskHash: o.task_hash ?? '',
   }));
   const first = options.findIndex((o) => o.recommended);
   return first > 0 ? [options[first], ...options.slice(0, first), ...options.slice(first + 1)] : options;
@@ -357,7 +356,7 @@ const cardOf = (d: RawDecision, all: Map<string, RawDecision>): CardData => {
     draft, options: optionsOf(d), status: d.status, refreshing: d.status === 'refreshing' || (d.status === 'pending' && d.source_refreshing === true),
     decidedBy: d.decided_by ?? '', selected: d.selected_option_label ?? '', outcome: said(d.outcome),
     earlier: previous && previous.status !== 'replied' && previous.selected_option_label ? `Earlier choice: ${previous.selected_option_label}` : '',
-    revised: !!d.replaced_by_decision_id, revision: d.revision ?? 0, draftHash: d.draft_hash ?? '', previewsHash: d.previews_hash ?? '',
+    revised: !!d.replaced_by_decision_id, revision: d.revision ?? 0, draftHash: d.draft_hash ?? '', previewsHash: d.previews_hash ?? '', agentTask: d.agent_task_id ?? '',
   };
 };
 
@@ -367,7 +366,7 @@ const cardOf = (d: RawDecision, all: Map<string, RawDecision>): CardData => {
 // dismissed until the Mac says so.
 interface Answering {
   id: string; option: string; label: string; answer: string; optionId: string | null; revision: number; draftHash: string; previewsHash: string;
-  commentHash: string; commentLogin: string; sending: boolean; undone: boolean;
+  taskHash: string; sending: boolean; undone: boolean;
 }
 const answers = new Map<string, Answering>();
 let choices = 0;
@@ -379,6 +378,8 @@ const UNDO_WAIT = 10000;
 // DecisionSelection: the receipt of a card that is not pending, its mark, and whether it is dimmed.
 const SERVICE_DECIDERS = new Set(['cancellation', 'archive', 'workflow_permission']);
 const CHOICES = new Set(['approved', 'executed', 'rejected', 'modified', 'replied']);
+// The status of the turn of an option's task, as the receipt names it.
+const AGENT_TASK: Record<string, string> = { completed: 'done', failed: 'failed', cancelled: 'stopped', needs_you: 'asks you' };
 const receiptOf = (c: CardData, gone: boolean, choosing: string): { label: string; mark: string; dim: boolean; note: string } => {
   const byService = SERVICE_DECIDERS.has(c.decidedBy);
   const pending = c.status === 'pending' && !c.refreshing;
@@ -395,10 +396,11 @@ const receiptOf = (c: CardData, gone: boolean, choosing: string): { label: strin
   else if (c.status === 'resolved' && told !== '') label = told;
   else label = c.status.slice(0, 1).toUpperCase() + c.status.slice(1);
   const mark = gone ? 'symbol:close' : c.status === 'failed' ? 'symbol:alert' : pending ? 'symbol:sf/arrow.up' : check ? 'symbol:checkmark' : '';
-  // A chosen option with a comment was posted before the answer (team_asks.py): the line under the receipt says where.
-  const posted = !gone && check && label === c.selected ? c.options.find((o) => o.label === c.selected)?.comment : null;
+  // The tap of an option with a task started a turn of the person's own agent (team_asks.py): the line under the receipt
+  // gives the status of that turn, never the agent's words.
+  const turn = !c.agentTask ? undefined : latest?.tasks.find((t) => t.id === c.agentTask);
   return { label, mark, dim: !gone && c.status !== 'pending' && c.status !== 'failed' && !check,
-    note: posted ? `Commented on ${posted.repository}#${posted.number}` : '' };
+    note: turn ? `Your agent: ${AGENT_TASK[turn.status] ?? 'working'}` : '' };
 };
 
 // MARK: Photos
@@ -777,7 +779,7 @@ const ordered = (s: State): Project[] => {
 // MARK: The Mac's state
 
 // The parts of the Mac's state (`GET /v1/state` with recent content) that are read here.
-interface LvOption { id: string; label: string; explanation: string; answer: string; risk?: string | null; risk_level?: string | null; comment?: FxComment | null }
+interface LvOption { id: string; label: string; explanation: string; answer: string; risk?: string | null; risk_level?: string | null; task?: string | null; task_hash?: string | null }
 interface LvBot {
   id: string; name: string; avatar: string; archived: boolean; pinned: boolean; project?: boolean; profile: string; status: string;
   unread_count: number; chat_of?: string | null; chat_title?: string | null; last_read_message_id?: string | null; notifications?: boolean;
@@ -1884,11 +1886,6 @@ const readSettings = async (t: Tunnel, at: number): Promise<void> => {
     macNotify = settings.notifications ?? null;
     macModels.clear();
     for (const bot of settings.bots) if (bot.model_override) macModels.set(bot.id, bot.effective_model ?? bot.model_override);
-    // The login that a comment of a card posts as, read only while a card has one: "as you" when the read fails.
-    if ([...decisions.values()].some((d) => d.options.some((o) => o.comment))) {
-      const github = await t.request('GET', '/v1/settings/github', headers('GET', {}));
-      githubLogin = github.status === 200 ? ((await jsonOf(github)) as { login?: string | null }).login ?? '' : '';
-    }
     version += 1;
   } catch {
     // Kept as it was.
@@ -2179,8 +2176,7 @@ const cardView = (c: CardData): Card => {
     ref: c.ref, title: c.title, sources: c.sources, diff: c.diff, context: c.context, risk: c.risk, reason: c.reason, stale: c.stale, previews,
     previewsReady: previews.every((p) => p.state === 'ready'), drafts: c.draft ? [c.draft] : [],
     options: c.options.map((o) => ({ id: o.id, label: o.label, explanation: o.explanation, recommended: o.recommended, risk: o.risk, reason: o.reason, approve: o.answer === 'approve',
-      comment: o.comment ? `Comments as ${githubLogin ? `@${githubLogin}` : 'you'} on ${o.comment.repository}#${o.comment.number}` : '',
-      quote: o.comment?.body ?? '', commentOn: o.comment ? `Comments on ${o.comment.repository}#${o.comment.number}` : '' })),
+      task: o.task ?? '' })),
     pending: open, refreshing: c.refreshing && !gone, dismissible: open && !holding, chosen: holding?.option ?? '', chosenLabel: holding?.label ?? '',
     waiting: !!holding && !holding.sending, sending: !!holding?.sending, receipt: receipt.label, mark: receipt.mark, dim: receipt.dim, note: receipt.note,
     outcome: c.status === 'failed' ? c.outcome : '', earlier: c.earlier, revised: c.revised, error: failures.get(c.ref) ?? '',
@@ -3219,7 +3215,6 @@ let macNotify: NotifySettings | null | undefined;
 // screen (`notifyRound`).
 let macSchedule: Schedule | null = null;
 let githubConnected: boolean | undefined;
-let githubLogin = '';
 let googleConnected: boolean | undefined;
 let notifyRead = -1;
 // The last registration of this run (registerPhonePush): a change of the work hours sends it again with them, since
@@ -3780,8 +3775,8 @@ const sources: Sources = {
         const card = cardIn(s, ref);
         const choice = (query.get('answer') ?? '').trim().toLowerCase();
         const option = card?.card.options.find((o) => o.id.toLowerCase() === choice || o.label.toLowerCase() === choice);
-        // A link shows no comment: only a tap on the card posts one.
-        if (option?.comment) return { ok: false, error: 'Open the card to post this comment.' };
+        // A link shows no task: only a tap on the card that shows it gives it to the agent.
+        if (option?.task) return { ok: false, error: 'Open the card to approve this task.' };
         const pick = card && option ? await sources.chooseOption([card.chat.id, ref, option.id, card.card.revision], store, storage, native) : { id: '' };
         if (pick.id === '') return { ok: useLive ? false : true, error: useLive ? 'This to-do no longer takes that answer.' : '' };
         const sent = await sources.answerCard([card?.chat.id ?? '', pick.id], store, storage, native);
@@ -4467,13 +4462,11 @@ const sources: Sources = {
     const same = found.card.revision === seen;
     const draftHash = same ? found.card.draftHash : '';
     const previewsHash = same ? found.card.previewsHash : '';
-    // The hash of the comment that the option showed: the Mac posts it only for this text (team_asks.py).
-    const commentHash = same ? option.comment?.hash ?? '' : '';
-    // The login that the option showed ("as you" sends none): the Mac refuses a post with another one.
-    const commentLogin = commentHash ? githubLogin : '';
+    // The hash of the task that the option showed: the Mac gives the agent only this text (team_asks.py).
+    const taskHash = same ? option.taskHash ?? '' : '';
     // A card without options of its own takes an answer that names none.
     const named = (decisions.get(ref)?.options.length ?? 0) > 0 ? option.id : null;
-    answers.set(ref, { id, option: option.id, label: option.label, answer: option.answer, optionId: named, revision: seen, draftHash, previewsHash, commentHash, commentLogin, sending: false, undone: false });
+    answers.set(ref, { id, option: option.id, label: option.label, answer: option.answer, optionId: named, revision: seen, draftHash, previewsHash, taskHash, sending: false, undone: false });
     return { id };
   },
 
@@ -4506,8 +4499,7 @@ const sources: Sources = {
     const body: Record<string, unknown> = { choice: holding.answer, revision: holding.revision, option_id: holding.optionId };
     if (holding.draftHash) body.draft_hash = holding.draftHash;
     if (holding.previewsHash) body.previews_hash = holding.previewsHash;
-    if (holding.commentHash) body.comment_hash = holding.commentHash;
-    if (holding.commentLogin) body.comment_login = holding.commentLogin;
+    if (holding.taskHash) body.task_hash = holding.taskHash;
     try {
       await write('POST', `/v1/decisions/${ref}/answer`, body);
     } catch (error) {
