@@ -17,7 +17,9 @@ What stays on this Mac never reaches git: the transcripts (sessions/), spill/, t
 connectors/ and mcp.json, the files of Coconut and its skills (place_skills), and the stock skills of Hermes, which the
 profile's skills/.bundled_manifest names. The clone's .git/info/exclude lists them (EXCLUDE), so the folder holds no
 ignore file of Coconut. Coconut's routines of such an agent are the files of the folder's calendar/ (routines_home);
-the first turn moves the routines of the profile there, with their marks.
+the first turn moves the routines of the profile there, with their marks. A new folder also takes a copy of the
+agent's earlier mote home (`<profile>/mote`), so the agent keeps its memory, skills and the sessions of its chats; the
+earlier home stays as it was.
 """
 from __future__ import annotations
 
@@ -35,6 +37,8 @@ LOG = logging.getLogger(__name__)
 
 REPO_FILE = 'mote-home.json'
 CLONE = 'mote-repo'
+# The mote home of a profile without REPO_FILE (mote_runtime.HOME), which a new folder adopts (_adopt).
+EARLIER = 'mote'
 BRANCH = 'main'
 URL = 'https://github.com/{repository}.git'
 PULL_SECONDS = 60
@@ -109,6 +113,7 @@ def prepare(profile, found: dict) -> Path:
         # A commit can put a link in the path. Coconut writes nothing through one (profiles._safe raises).
         _safe(target, profile)
         target.mkdir(mode=0o700, parents=True, exist_ok=True)
+        _adopt(profile, target)
         _exclude(profile, clone, folder)
         _move_routines(profile, target)
     return target
@@ -210,6 +215,26 @@ def _exclude(profile: Path, clone: Path, folder: str) -> None:
         pass
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text)
+
+
+def _adopt(profile: Path, target: Path) -> None:
+    """Copy the agent's earlier mote home (EARLIER) into a folder that has no config.json yet: each file that the
+    folder lacks, so its memory, skills and the sessions of its chats go on. The exclude keeps what stays on this Mac
+    out of git, and the earlier home stays as it was."""
+    from .profiles import _safe
+    earlier = profile / EARLIER
+    if (target / 'config.json').exists() or earlier.is_symlink() or not (earlier / 'config.json').is_file():
+        return
+    for path in sorted(earlier.rglob('*')):
+        if path.is_symlink() or not path.is_file():
+            continue
+        into = target / path.relative_to(earlier)
+        if into.exists():
+            continue
+        _safe(into, profile)
+        into.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(path, into)
+    LOG.info('The mote home %s took the files of %s.', target, earlier)
 
 
 def _routine_files(folder: Path) -> list[Path]:
