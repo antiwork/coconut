@@ -1,6 +1,7 @@
 """Save and read the limits of parallel work. Hermes config holds each one (work_limits)."""
 import hmac
 import json
+import time
 
 from .work_limits import board_limits, validate_limit
 
@@ -15,7 +16,16 @@ class ParallelWorkUpdates:
         return getattr(self.kanban, 'limits', None) or board_limits({})
 
     def _work_limit_state(self):
-        return {'agent_limit': self._work_limits()['per_agent'], 'queues': getattr(self.kanban, 'queues', None) or {}}
+        """The limit, and each agent's queue: its cards on the board and its card follow-ups, which have no card."""
+        queues = {agent: dict(lanes) for agent, lanes in (getattr(self.kanban, 'queues', None) or {}).items()}
+        midnight = time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime(time.mktime(time.localtime()[:3] + (0,) * 5 + (-1,))))
+        for agent, lane, count in self.db.execute(
+                "SELECT json_extract(data,'$.bot_id'),json_extract(data,'$.status'),COUNT(*) FROM contexts WHERE "
+                "json_extract(data,'$.status') IN ('queued','working') OR json_extract(data,'$.status')='completed' "
+                "AND json_extract(data,'$._finished_at')>=? GROUP BY 1,2", (midnight,)) if self.kanban else ():
+            lanes = queues.setdefault(agent, dict.fromkeys(('running', 'waiting', 'needs_you', 'done_today'), 0))
+            lanes[{'queued': 'waiting', 'working': 'running'}.get(lane, 'done_today')] += count
+        return {'agent_limit': self._work_limits()['per_agent'], 'queues': queues}
 
     def mutate_board_limit(self, name, data, key, fingerprint):
         """Save the per-agent limit in the Hermes config of Coconut's board."""
