@@ -46,13 +46,9 @@ PUSH_TABLES = ('push_devices', 'push_routes', 'push_preferences', 'push_schedule
 PREVIEWS_FILE = 'push-previews.json'
 PREVIEW_TIMES = ('failing_since', 'failed_at', 'worked_at')
 URGENT_DECISION = "json_extract(data,'$.needs_attention_now') IS 1"
-# The text of a team message for a phone without a relay route. That phone gets no text of a message.
-TEAM_BODY = 'Your team has a new message.'
-# The text of a direct message for a phone without a relay route.
+# The text of a direct message whose chat no longer shows it. Every other alert has the real sender and text, with or
+# without a relay route.
 DIRECT_BODY = 'You have a new direct message.'
-NOTICE_BODY = 'Your team has a new notice.'
-GITHUB_BODY = 'GitHub has a new notification.'
-MAIL_BODY = 'You have new mail.'
 # The kinds of the items of the chats of a team: no bot, task or turn.
 CHAT_KINDS = ('team', 'direct', 'notice')
 # A phone reaches the Mac only through the relay tunnel, which needs the phone's static key. A device without one is an
@@ -773,11 +769,9 @@ class PushDelivery:
             github = item['kind'] == 'github'
             target = ({key: data[key] for key in ('url', 'repository', 'number') if data.get(key)} if github
                       else {key: data[key] for key in ('thread',) if data.get(key)})
-            payload = {'aps': {'alert': {'title': 'Coconut', 'body': GITHUB_BODY if github else MAIL_BODY}, 'sound': 'default',
+            payload = {'aps': {'alert': source_alert(data), 'sound': 'default',
                                'thread-id': 'github-' + data.get('repository', '') if github else 'mail'},
                        'coconut': {'version': 1, 'device_id': device_id, 'kind': item['kind'], **target}}
-            if sealed:
-                payload['aps']['alert'] = source_alert(data)
             # A newer notification of a GitHub thread takes the place of the older one on the iPhone.
             return payload, 'github:' + data['thread'] if github and data.get('thread') else item['event_key']
         if item['kind'] == 'direct':
@@ -786,28 +780,24 @@ class PushDelivery:
                                'thread-id': direct_thread(room, chat)},
                        'coconut': {'version': 1, 'device_id': device_id, 'kind': 'direct',
                                    'direct': direct_target(room, chat)}}
-            if sealed and chat:
+            if chat:
                 payload['aps']['alert'] = direct_alert(service.team_store, room, item['message_id'])
             return payload, item['message_id']
         if item['kind'] == 'notice':
             # A tap opens the notice board of the team. An app from before notices opens itself only.
-            payload = {'aps': {'alert': {'title': 'Coconut', 'body': NOTICE_BODY}, 'sound': 'default',
+            payload = {'aps': {'alert': notice_alert(service.team_store, item['team'], item['message_id']), 'sound': 'default',
                                'thread-id': 'notices-' + item['team']},
                        'coconut': {'version': 1, 'device_id': device_id, 'kind': 'notice', 'team': item['team'],
                                    'notice': item['message_id']}}
-            if sealed:
-                payload['aps']['alert'] = notice_alert(service.team_store, item['team'], item['message_id'])
             return payload, item['message_id']
         if item['kind'] == 'team':
             # A message of a named chat carries its chat, so a tap opens that chat. An older app opens the Team chat.
             # A message of an inbox chat carries its thread too, so a tap opens that notice. An older app ignores it.
             chat, thread = self.named_chat(item), self.notice_thread(item)
-            payload = {'aps': {'alert': {'title': 'Coconut', 'body': TEAM_BODY}, 'sound': 'default',
+            payload = {'aps': {'alert': team_alert(service.team_store, item['team'], item['message_id']), 'sound': 'default',
                                'thread-id': team_thread(item['team'], chat)},
                        'coconut': {'version': 1, 'device_id': device_id, 'kind': 'team', 'team': item['team'],
                                    **({'chat': chat} if chat else {}), **({'thread': thread} if thread else {})}}
-            if sealed:
-                payload['aps']['alert'] = team_alert(service.team_store, item['team'], item['message_id'])
             return payload, item['message_id']
         task = service._get('tasks', item['task_id'])
         bot = service._get('bots', item['bot_id'])
