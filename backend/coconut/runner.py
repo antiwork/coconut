@@ -128,8 +128,10 @@ def answer_parts(service, chat: str, text: str, running) -> list[str]:
     to an assigning agent and a card follow-up read, so it keeps the whole text. A path that is no photo file of at
     most 4 MB stays in the text as written, and so does each line once `running()` says that the turn stopped: the
     bridge then takes no message of it, so no photo is kept. An answer keeps at most 10 photos, and a line of a path
-    that is already a photo of it is dropped. An answer without such a line is one message, as written."""
-    if '![' not in text:
+    that is already a photo of it is dropped. An answer without such a line, or that is silence by the rule of the
+    bridge (silent_responses.is_silence_reply), is one message, as written."""
+    from .silent_responses import is_silence_reply
+    if '![' not in text or is_silence_reply(text):
         return [text]
     from .gateway_chat import chat_bot
     photos, words, fence, seen = [], [], '', set()
