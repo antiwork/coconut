@@ -2180,7 +2180,7 @@ const cardView = (c: CardData): Card => {
     previewsReady: previews.every((p) => p.state === 'ready'), drafts: c.draft ? [c.draft] : [],
     options: c.options.map((o) => ({ id: o.id, label: o.label, explanation: o.explanation, recommended: o.recommended, risk: o.risk, reason: o.reason, approve: o.answer === 'approve',
       comment: o.comment ? `Comments as ${githubLogin ? `@${githubLogin}` : 'you'} on ${o.comment.repository}#${o.comment.number}` : '',
-      quote: o.comment?.body ?? '' })),
+      quote: o.comment?.body ?? '', commentOn: o.comment ? `Comments on ${o.comment.repository}#${o.comment.number}` : '' })),
     pending: open, refreshing: c.refreshing && !gone, dismissible: open && !holding, chosen: holding?.option ?? '', chosenLabel: holding?.label ?? '',
     waiting: !!holding && !holding.sending, sending: !!holding?.sending, receipt: receipt.label, mark: receipt.mark, dim: receipt.dim, note: receipt.note,
     outcome: c.status === 'failed' ? c.outcome : '', earlier: c.earlier, revised: c.revised, error: failures.get(c.ref) ?? '',

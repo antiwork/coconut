@@ -117,6 +117,8 @@ shape Choice
   // A team card: "Comments as @login on owner/repo#12" and the exact text that a tap posts, or empty.
   comment: string
   quote: string
+  // The summary's line of a team card option with a comment: "Comments on owner/repo#12", or empty.
+  commentOn: string
 
 // The message that a draft card sends once the person chooses Send (MessageDraftContent). An empty field shows no row.
 shape Draft
