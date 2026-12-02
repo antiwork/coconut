@@ -511,7 +511,7 @@ component Coconut
   // The symbols of a tab's sheet: SF Symbols that name the kinds of work of a tab.
   derive symbolChoices = ["tray", "bubble.left", "rectangle.3.group", "doc.text", "house", "star", "heart", "bookmark", "flag", "bell", "calendar", "chart.bar", "book", "folder", "person.2", "envelope", "cart", "bag", "lightbulb", "sparkles", "checklist", "list.bullet", "pin", "gearshape"]
   // The stamp of the content: change it in each commit of exact/, so the footnote of You names the content that runs.
-  derive contentStamp = "2026-12-02 g"
+  derive contentStamp = "2026-12-02 h"
   derive buildLine = `Build ${delivery.version != "" ? delivery.version : "?"} (${delivery.buildNumber != "" ? delivery.buildNumber : "?"}) · update ${delivery.seq} · content ${contentStamp}`
   derive keepsText = layout.where == "mac" ? "These choices are yours. They are saved in your own folder on your Mac, and they do not change the app of anyone else." : layout.where == "old" ? "Update Coconut on your Mac to keep your layout there. Until then this phone keeps it." : "In the demo, this phone keeps your choices."
 
@@ -720,6 +720,10 @@ component Coconut
     after(1, madePage)
   action madePage
     makingPage = ""
+  // Coconut's answer is in its conversation; back on the tab, a page that is still not there offers Make this page again.
+  action openMaking
+    makingPage = ""
+    openChat(home.main.id)
   action sharePage(id: string)
     send pageText = pageWords(id)
   action sharePageText
@@ -2323,7 +2327,7 @@ component Coconut
                           text "Remove tab" font-weight=600 color="light-dark(#ffffff, #1c1c1e)"
                   else if slotGuide != "" and makingPage == slotKey
                     EmptyState(symbol="symbol:document", title="Coconut is making this page.", message="It shows here when it is ready.")
-                      button press=openChat(home.main.id) class=PrimaryButton testId="page-missing-chat"
+                      button press=openMaking class=PrimaryButton testId="page-missing-chat"
                         text "Open conversation" font-weight=600 color="light-dark(#ffffff, #1c1c1e)"
                   else if slotGuide != ""
                     EmptyState(symbol="symbol:document", title="Coconut makes this page.", message=`Your ${slotGuide} page, from your own data.`)
