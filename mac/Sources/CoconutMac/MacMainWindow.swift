@@ -496,19 +496,21 @@ struct DetailColumnBottomInset: NSViewRepresentable {
 /// chats in the sections of Chats on the iPhone (ChatSections): Pinned, Unread, a section for each project, Coconut
 /// first, then Team chats, Other agents, Personal at the bottom, and Archived. The person chose on a card to split the
 /// sidebar by project as Chats is (2026-11-25), after asking for Chats "more like slack" with "almost everything ...
-/// archived / hidden to focus on real work". A section of a project, Team chats and Other agents start folded and fold
-/// as a section of Slack: a folded section still shows the open chat and the chats that work or wait for the person
-/// (stays), and its unread chats are in Unread. The Mac keeps the sections that the person opened. Archived starts
-/// folded too. No section counts its chats, as on the iPhone: the person found the counts stressful (2026-11-26).
-/// The iPhone opens them on a page of their own, but the Mac keeps Archived folding in place: the person chose that on
-/// a card (2026-11-25), so do not make it a row that opens a page or offer that again. Show unreads only, in the View
-/// menu with Shift-Command-A (the shortcut of Unreads in Slack) and in the menu of each section title, leaves Pinned
-/// and Unread alone, as "Unreads only" of the sidebar of Slack along with everything the person pinned (the person,
-/// 2026-11-27: "Starred and only show unread option. Mirror slack almost exactly"); Unread then says when no chat is
-/// unread, and the last row, Show all chats, turns it off. It is Unreads of the filter of Chats on the iPhone
-/// (ChatsFilterMenu), and each device keeps its own. The iPhone's Ship tab (Product until 2026-12-01) has no row here:
-/// the person chose on a card to leave the sidebar as it is (2026-11-24), so Home keeps the cards and Support keeps the
-/// queue of the product issues. Do not add the row or offer it again.
+/// archived / hidden to focus on real work". The sidebar has one level, as Chats on the iPhone: each section shows
+/// all its chats under its title, and nothing folds but Archived (the person, from the iPhone, 2026-12-02: "remove
+/// the nesting folders hides too much by default", then "Unfold the Mac sidebar" on a card). Until then a section of
+/// a project, Team chats and Other agents started folded and kept only its active chats in sight, and Pinned and
+/// Unread folded natively; do not fold them again. A plain Section of a sidebar does not fold on macOS 14 and later.
+/// An unread chat is in Unread. No section counts its chats, as on the iPhone: the person found the counts stressful
+/// (2026-11-26). Archived starts folded and folds in place, while the iPhone opens it on a page of its own: the
+/// person chose that on a card (2026-11-25), so do not make it a row that opens a page or offer that again. Show
+/// unreads only, in the View menu with Shift-Command-A (the shortcut of Unreads in Slack) and in the menu of each
+/// section title, leaves Pinned and Unread alone, as "Unreads only" of the sidebar of Slack along with everything the
+/// person pinned (the person, 2026-11-27: "Starred and only show unread option. Mirror slack almost exactly"); Unread
+/// then says when no chat is unread, and the last row, Show all chats, turns it off. It is Unreads of the filter of
+/// Chats on the iPhone (ChatsFilterMenu), and each device keeps its own. The iPhone's Ship tab (Product until
+/// 2026-12-01) has no row here: the person chose on a card to leave the sidebar as it is (2026-11-24), so Home keeps
+/// the cards and Support keeps the queue of the product issues. Do not add the row or offer it again.
 struct MacSidebar: View {
     @Environment(AppStore.self) private var store
     @Environment(\.showChatDeck) private var showChatDeck
@@ -516,22 +518,14 @@ struct MacSidebar: View {
     /// Opens the search over the window (MacOmnibar).
     let search: () -> Void
     @State private var deleting: Bot?
-    @AppStorage("sidebar-unreads-open") private var unreadsOpen = true
-    /// The key keeps the name that Pinned had before, so the Mac keeps the fold that the person chose.
-    @AppStorage("sidebar-starred-open") private var pinnedOpen = true
     /// Show unreads only: the sidebar hides every section but Pinned and Unread. The Mac keeps it.
     static let unreadsOnlyKey = "sidebar-unreads-only"
     @AppStorage(MacSidebar.unreadsOnlyKey) private var unreadsOnly = false
-    /// The sections of the projects, Team chats and Other agents that the person opened (ChatListSection.open). Every
-    /// such section starts folded.
-    @AppStorage("sidebar-sections-open") private var openSections = ""
+    /// Archived, the one section that folds. It starts folded.
     @State private var archivedOpen = false
     /// The row of "Unread" that the person opened (ChatSections.make, `keeping`). It keeps its place while it is open,
     /// so the read does not move the row away from under the pointer.
     @State private var keptUnread: String?
-    /// The chat that a Send of the message box made last. A folded section keeps it in sight, so the person sees where
-    /// the new chat went, as Chats on the iPhone does (NewChatReveal).
-    @State private var keptChat: String?
 
     var body: some View {
         // The store keeps the newest activity of each bot (ChatSummaries), so the sidebar reads no message. A pass
@@ -543,8 +537,6 @@ struct MacSidebar: View {
                                          keeping: keptUnread)
         let pins = SidebarPins(pinnedBots: sections.pinned, documents: store.documents ?? [], bots: store.bots,
                                teamBots: store.teamBots)
-        let open = ChatListSection.open(openSections)
-        let now = Date.now
         // The cards are a page of Home, so Home stays marked while they show.
         let marked = Binding<MacSelection?>(get: { selection == .inbox ? .home : selection }, set: { selection = $0 })
         return List(selection: marked) {
@@ -594,11 +586,11 @@ struct MacSidebar: View {
             MacSidebarLabel(title: "You", symbol: "person.crop.circle")
                 .tag(MacSelection.profile)
                 .accessibilityIdentifier("sidebar-profile")
-            // The chats, in the sections of Slack: each one folds with its header, and the Mac keeps the choice. A
-            // section without rows does not show. Pinned comes first. A pinned chat, a project or one of its further
-            // chats, is here and in no other section, as on the iPhone, and names its project.
+            // The chats, in the sections of Slack, each with all its chats under its title. A section without rows
+            // does not show. Pinned comes first. A pinned chat, a project or one of its further chats, is here and in
+            // no other section, as on the iPhone, and names its project.
             if !pins.isEmpty || !sections.pinnedChats.isEmpty {
-                Section(isExpanded: $pinnedOpen) {
+                Section {
                     ForEach(pins.bots) { bot in botRow(bot, name: bot.listName) }
                     // The pinned chats of the teams, as the same rows that they have in "Team chats".
                     ForEach(sections.pinnedChats) { item in itemRow(item) }
@@ -608,7 +600,7 @@ struct MacSidebar: View {
                 }
             }
             if !sections.unread.isEmpty {
-                Section(isExpanded: $unreadsOpen) {
+                Section {
                     ForEach(sections.unread) { item in itemRow(item) }
                 } header: {
                     // A right click on the header reads every chat, as Shift-Esc does.
@@ -619,8 +611,8 @@ struct MacSidebar: View {
                 }
             } else if unreadsOnly {
                 // Every chat is read: the sidebar says so, so it does not read as a sidebar that lost its chats. The
-                // line stands where the name of a chat stands, with no face, and folds with Unread.
-                Section(isExpanded: $unreadsOpen) {
+                // line stands where the name of a chat stands, with no face.
+                Section {
                     MacSidebarRow(name: "All caught up.", unread: 0) { Color.clear }
                         .accessibilityIdentifier("sidebar-unreads-empty")
                 } header: {
@@ -628,20 +620,18 @@ struct MacSidebar: View {
                 }
             }
             // A section for each project, Coconut first, then Team chats, Other agents and Personal at the bottom, as
-            // the sections of Chats on the iPhone. A folded section keeps the real work in sight (stays).
+            // the sections of Chats on the iPhone, each with all its chats.
             ForEach(unreadsOnly ? [] : sections.groups) { section in
-                let isOpen = open.contains(section.id)
                 Section {
-                    ForEach(section.shown(all: isOpen) { stays($0, at: now) }) { item in itemRow(item, in: section) }
+                    ForEach(section.items) { item in itemRow(item, in: section) }
                 } header: {
-                    MacFoldHeader(title: section.title, open: isOpen) {
-                        withAnimation(.snappy) { openSections = ChatListSection.toggle(section.id, openSections) }
-                    }
-                    .contextMenu { unreadsOnlyToggle }
-                    .accessibilityIdentifier("sidebar-section-" + section.id)
+                    Text(section.title)
+                        .contextMenu { unreadsOnlyToggle }
+                        .accessibilityIdentifier("sidebar-section-" + section.id)
                 }
             }
-            // The archived chats, newest first and folded until the person opens the section. The title has no count.
+            // The archived chats, newest first and folded until the person opens the section, the one section that
+            // folds. The title has no count.
             // An archived chat stays readable. The iPhone has them on a page behind one row (ArchivedChatsRow), and the person chose on a card
             // to keep them folding in place here.
             if !unreadsOnly && !sections.archived.isEmpty {
@@ -681,12 +671,6 @@ struct MacSidebar: View {
         .onChange(of: selection) { _, selected in
             keptUnread = sections.unread.first { Self.item($0, is: selected) }?.id
         }
-        // A Send of the message box leaves the new chat closed (AppStore.sendNewChat). Its section keeps it in sight,
-        // also when it is folded.
-        .onChange(of: store.newChatSend) { _, send in
-            guard let send, let bot = store.bots.first(where: { $0.id == send.chat }) else { return }
-            keptChat = ChatListItem.bot(bot).id
-        }
         // A deleted bot leaves the list. Its chat closes, and Home shows instead.
         .onChange(of: store.bots.map(\.id)) { _, ids in
             if case .bot(let id) = selection, !ids.contains(id) { selection = .home }
@@ -716,13 +700,6 @@ struct MacSidebar: View {
                 Button("Unpin") { Task { await store.pinDocument(page, pinned: false) } }
             }
             .accessibilityIdentifier("sidebar-page-\(page.key)")
-    }
-
-    /// A row that a folded section keeps in sight, as a folded section of Slack keeps the open conversation and the
-    /// ones with activity: the open chat, the chat that a Send of the message box made last, and a chat that works or
-    /// whose card waits (AppStore.chatWorks). An unread chat is in Unread.
-    private func stays(_ item: ChatListItem, at date: Date) -> Bool {
-        Self.item(item, is: selection) || item.id == keptChat || store.chatWorks(item, at: date)
     }
 
     /// Shows the deck of all chats with the chat of a row in the middle. A card that the person opens shows in the window.
@@ -826,15 +803,13 @@ struct MacSidebar: View {
     }
 }
 
-/// The title of a section of the sidebar that folds as a section of Slack: a folded section keeps the open chat and
-/// the chats that work or wait for the person in sight (MacSidebar.stays), and its unread chats are in Unread. A click
-/// on the title folds or opens it. The chevron shows while the pointer is over the title, at the place where the
-/// sidebar shows the chevron of Pinned and Unread. No title counts its chats.
+/// The title of Archived, the one section of the sidebar that folds, as a section of Slack: a click on the title opens
+/// or folds it. Its chevron shows at all times, gray as the chevron of Archived on the iPhone, because a bare title
+/// under sections that show their chats read as an empty section (Tastelint on #640). No title counts its chats.
 private struct MacFoldHeader: View {
     let title: String
     let open: Bool
     let toggle: () -> Void
-    @State private var hovering = false
 
     var body: some View {
         Button(action: toggle) {
@@ -843,15 +818,13 @@ private struct MacFoldHeader: View {
                 Spacer(minLength: 0)
                 Image(systemName: "chevron.right")
                     .font(.caption.weight(.semibold))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.tertiary)
                     .rotationEffect(.degrees(open ? 90 : 0))
-                    .opacity(hovering ? 1 : 0)
                     .accessibilityHidden(true)
             }
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .onHover { hovering = $0 }
         .accessibilityAddTraits(.isHeader)
         .accessibilityValue(open ? "Expanded" : "Collapsed")
     }
