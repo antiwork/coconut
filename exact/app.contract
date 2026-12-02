@@ -164,7 +164,7 @@ component Coconut
   derive notifyDetail = notifyPaused ? notify.pauseText : notify.detail
   derive notifyOk = match notifyChanged { case some(a) => a.ok, case none => false }
   derive notifyFailure = match notifyChanged { case some(a) => a.error, case none => "" }
-  // The person's arrangement as the phone keeps it (JSON of arrangement.json), the tab that its sheet changes, the words
+  // The person's arrangement as the phone keeps it (JSON of layout.json), the tab that its sheet changes, the words
   // of its name, why the last change did not happen, and whether the tab that opens first was selected at launch.
   state arrangementJson = "" persist
   state editTab = ""
@@ -281,7 +281,7 @@ component Coconut
   // Pages: every page of the Library, from the same read of the list as the search. It waits for the Mac's connection,
   // and its rows show only for the pairing that read them (`pairs`).
   resource library = loadPages(mode == "live", libraryOpens, pairsRead) with time.epochAtZero when (onPages or youShown or onPageTab or nav.tab == "search" or pageId != "") and mode != "pair" as shape PageList else empty()
-  // The arrangement: the Mac's arrangement.json, read again for each round of the connection, or the phone's copy.
+  // The arrangement: the Mac's layout.json (arrangement.json before), read again for each round of the connection, or the phone's copy.
   resource layout = loadArrangement(mode == "live", round, arrangementJson) when mode != "pair" as shape Layout else empty()
   // The three pages of the business (Grow, Support, Ship): the to-dos, the figures and the lines of the reports. Only an
   // arrangement with one of them reads it; the badges of their tabs read it too.
@@ -511,7 +511,7 @@ component Coconut
   // The stamp of the content: change it in each commit of exact/, so the footnote of You names the content that runs.
   derive contentStamp = "2026-12-02 c"
   derive buildLine = `Build ${delivery.version != "" ? delivery.version : "?"} (${delivery.buildNumber != "" ? delivery.buildNumber : "?"}) · update ${delivery.seq} · content ${contentStamp}`
-  derive keepsText = layout.where == "mac" ? "These choices are yours. They are saved in your own folder on your Mac, and they do not change the app of anyone else." : layout.where == "old" ? "Update Coconut on your Mac to keep your arrangement there. Until then this phone keeps it." : "In the demo, this phone keeps your choices."
+  derive keepsText = layout.where == "mac" ? "These choices are yours. They are saved in your own folder on your Mac, and they do not change the app of anyone else." : layout.where == "old" ? "Update Coconut on your Mac to keep your layout there. Until then this phone keeps it." : "In the demo, this phone keeps your choices."
 
   derive chatHasText = chatDraft.trim() != ""
   // Mentions in a Team chat, as Messages: the word before the caret, from 2 letters and with or without "@", shows each
@@ -1662,7 +1662,7 @@ component Coconut
             row
               text (editedKind == "inbox" ? "“Show my to-dos as a list.”" : `“Rename ${editedName} to Work.”`)
             footer
-              text (layout.where == "mac" ? "Coconut changes the same file." : "Coconut changes the file on your Mac once it keeps your arrangement.")
+              text (layout.where == "mac" ? "Coconut changes the same file." : "Coconut changes the file on your Mac once it keeps your layout.")
       // The plus of the composer: a file, or a photo (ComposerAttachments).
       column id="plus-menu" popover="auto" role="menu" aria-label="More options"
         button press=pickFile popovertarget="plus-menu" popovertargetaction="hide" testId="attach-file-item"
@@ -2709,7 +2709,7 @@ component Coconut
       // The first start (the person, 2026-12-02: "me and shaco's are the 2 options when you first start and then can
       // customize it to your liking"): with no arrangement yet the app asks for one of the two, Manager or Maker, over the
       // tabs of Maker. A tap makes it the arrangement, on the Mac or, for the demo and a Mac without the route, on the
-      // phone. After that the person changes the tabs in You or by asking Coconut, which edits arrangement.json.
+      // phone. After that the person changes the tabs in You or by asking Coconut, which edits layout.json.
       if layout.ask and mode != "pair"
         column position="absolute" inset=0 z-index=10 display="flex" flex-direction="column" background-color="-exact-background" testId="preset-sheet"
           scroll flex=1 min-height=0
