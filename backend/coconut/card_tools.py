@@ -113,6 +113,14 @@ QUESTION_SCHEMA['parameters']['properties']['key'] = {
                     'pr:antiwork/gumroad#9319. While your card with this key is open, coconut_ask with the same key '
                     'replaces its content: still one card, and your turn continues. After an answer or a close, the '
                     'key makes a new card. Only you can change or close a card with your key (coconut_close_card).')}
+CLOSE_SCHEMA = {'name': 'coconut_close_card', 'description': (
+    'Close your open card of this key when its matter ended without an answer, for example: the PR merged, or the '
+    'person did it by hand. The card leaves Inbox. The chat keeps one quiet line: Handled: <reason>. The task that '
+    'waited for the card ends. Only the agent that asked can close the card.'),
+    'parameters': {'type': 'object', 'required': ['key', 'reason'], 'properties': {
+        'key': {'type': 'string', 'description': 'The key that you gave in coconut_ask.'},
+        'reason': {'type': 'string', 'maxLength': 70, 'description': 'What ended it, in one short line. Example: '
+                                                                    'merged by you at 3 PM.'}}}}
 
 # coconut_wait. Hermes starts and watches the background processes of a gateway turn, and Coconut has no record of
 # them. The turn waits for a process with Hermes's own process tool, and Hermes delivers the result of a process started

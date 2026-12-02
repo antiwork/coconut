@@ -354,7 +354,8 @@ LANE_QUESTION = ('Independent technical work cannot ask the person or get an app
                  'Stay within the authorized local scope, and record what needs the person with kanban_comment.')
 # The Coconut tools of a gateway turn and the service events that they are. In a technical lane, the service refuses
 # these events as it refuses them for the worker (technical_lane.REFUSED_EVENTS). The other tools emit their event.
-LANE_EVENTS = {'ask': 'native_question', 'suggest': 'native_proposal', 'resolve_reply': 'decision_response',
+LANE_EVENTS = {'ask': 'native_question', 'close_card': 'native_question', 'suggest': 'native_proposal',
+               'resolve_reply': 'decision_response',
                'wait': 'work_wait', 'correct_withdrawal': 'withdrawal_correction',
                'delete_bot': 'bot_delete', 'continue_work': 'work_continue', 'track_work': 'artifact'}
 # coconut_track_work tracks the work of a work session. A turn of the bot's chat records an outcome on Coconut's board,
@@ -1100,6 +1101,8 @@ class GatewayChat:
             runtime = home_runtime(self, self.gateway_bridge.home_of(data.get('turn_id')))
             return self.native_event(task_id, 'native_question' if tool == 'ask' else 'native_proposal', arguments,
                                      runtime=runtime)
+        if tool == 'close_card':
+            return self.close_card(task_id, arguments)
         if tool == 'resolve_reply':
             return self._turn_reply(data, self.resolve_chat_decision(task_id, arguments))
         if tool == 'wait':

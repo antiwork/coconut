@@ -119,7 +119,8 @@ def require_recommended_first(options, recommended_id):
 def closed_reason(decision, text):
     """The text of a refusal for a card that is no longer pending. For a card that Coconut closed because its GitHub
     source ended, the outcome follows, so that the bot and the person learn why. The first sentence stays as it is."""
-    if decision.get('status') == 'resolved' and decision.get('resolution') == 'source_changed' and decision.get('outcome'):
+    if decision.get('status') == 'resolved' and decision.get('resolution') in ('source_changed', 'asker_closed') \
+            and decision.get('outcome'):
         return text + ' ' + decision['outcome']
     return text
 
@@ -129,6 +130,8 @@ OPEN_CARD = ("SELECT data FROM decisions WHERE json_extract(data,'$.status')='pe
              "AND json_extract(data,'$._card_key')=? AND json_extract(data,'$._card_agent')=? LIMIT 1")
 # The result of coconut_ask that changed the open card of its key. The turn continues.
 ASKED_AGAIN = 'Coconut changed your open card with this key. It is still one card. Continue your turn.'
+# The party that waited for a card that its agent closed gets this response.
+CLOSED_RESPONSE = 'The agent that asked closed this card: {reason}. No answer was sent. Do not act on the card.'
 
 
 def card_key(value):
@@ -159,6 +162,28 @@ class DecisionInbox:
                                   'Asked again with the same key.')
         return {'status': 'updated', 'decision_id': decision['id'], 'revision': decision['revision'],
                 'instruction': ASKED_AGAIN}
+
+    def close_card(self, task_id, arguments):
+        """coconut_close_card: the agent that asked closes its open card of a key, with one line of reason. The card
+        is resolved with the outcome "Handled: <reason>", which both apps show as a quiet line. The task that waited
+        ends without a turn, as for a dismissal. Another agent has no open card of the key, so it gets a refusal."""
+        from .service import ServiceError, now
+        key, reason = card_key(arguments.get('key')), arguments.get('reason')
+        reason = reason.strip().rstrip('.') if isinstance(reason, str) else ''
+        if not 1 <= len(reason) <= 70 or '\n' in reason:
+            raise ServiceError(400, 'Give one line of reason, at most 70 characters.')
+        with self.transaction():
+            decision = self._open_card(self._agent_id(self._get('tasks', task_id)['bot_id']), key)
+            if decision is None:
+                raise ServiceError(404, 'You have no open card with this key. Only the agent that asked can close it.')
+            outcome = f'Handled: {reason}.'
+            decision.update(status='resolved', resolution='asker_closed', resolved_at=now(), outcome=outcome,
+                            revision=decision['revision'] + 1, inbox_undo_until=None)
+            self._end_waiting_card(decision, self._get('tasks', decision['task_id']), outcome,
+                                   CLOSED_RESPONSE.format(reason=reason), 'asker_closed')
+            self._put('decisions', decision)
+            self._event('decision.updated', self._public(decision), decision['bot_id'], decision['task_id'])
+        return {'status': 'closed', 'decision_id': decision['id']}
 
     def _lone_card(self, bot, title, text, options, action, **marks):
         """A pending card in the chat of `bot` that no agent turn waits for, with its own finished task, so it never
@@ -324,18 +349,23 @@ class DecisionInbox:
         - A task that only waited for this card ends without a turn. A bot that assigned the task gets its result.
         A dismissed card about a source covers that source until the source changes (work_sources.coverage).
         """
-        from .service import now, encoded
         decision['outcome'] = DISMISSED_OUTCOME
         if decision.get('_gateway_question'):
             self.dismiss_gateway_question(decision)
             return
+        self._end_waiting_card(decision, task, DISMISSED_OUTCOME, DISMISSED_RESPONSE, 'dismissed')
+
+    def _end_waiting_card(self, decision, task, outcome, response, resolution):
+        """End what waited for a card that closed without an answer: its tool call and its task. The caller holds the
+        transaction and saves the card."""
+        from .service import now, encoded
         if decision.get('_receipt_id'):
             record = self._get('native_receipts', decision['_receipt_id'])
             if record['state'] in ('awaiting_answer', 'awaiting_approval'):
                 # A dismissed approval never runs its tool.
-                result = ({'response': DISMISSED_RESPONSE} if record['state'] == 'awaiting_answer'
-                          else {'error': DISMISSED_RESPONSE + ' The tool did not run.'})
-                record.update(state='completed', completed_at=now(), result=encoded(dict(result, resolution='dismissed')))
+                result = ({'response': response} if record['state'] == 'awaiting_answer'
+                          else {'error': response + ' The tool did not run.'})
+                record.update(state='completed', completed_at=now(), result=encoded(dict(result, resolution=resolution)))
                 self._put('native_receipts', record)
         # Another required card keeps the task open while it is pending, and while its own Undo window is open:
         # Undo can still return it to pending. Its own window end then closes the task.
@@ -344,8 +374,8 @@ class DecisionInbox:
                 and (d['status'] == 'pending' or (d['status'] == 'dismissed' and d.get('inbox_undo_until')))
                 for d in self._all('decisions')):
             return
-        task.update(status='completed', summary=DISMISSED_OUTCOME, updated_at=now())
-        self._finish_assignment_turn(task, DISMISSED_RESPONSE, 'completed')
+        task.update(status='completed', summary=outcome, updated_at=now())
+        self._finish_assignment_turn(task, response, 'completed')
         self._put('tasks', task)
         self._event('task.updated', self._public(task), task['bot_id'], task['id'])
         self._refresh_bot(task['bot_id'])
