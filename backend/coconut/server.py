@@ -388,8 +388,8 @@ class Handler(BaseHTTPRequestHandler):
                 elif url.path == '/v1/risk/reviews':
                     self._json(200, service.risk_reviews.list(fresh=parse_qs(url.query).get('fresh') == ['1']))
                 elif url.path == '/v1/support/csat':
-                    from .support_csat import csat
-                    self._json(200, csat())
+                    from .support_csat import read as read_csat
+                    self._json(200, read_csat(service.root))
                 elif url.path == '/v1/support/handoffs':
                     self._json(200, service.support_handoffs.list(fresh=parse_qs(url.query).get('fresh') == ['1']))
                 elif url.path == '/v1/business':
