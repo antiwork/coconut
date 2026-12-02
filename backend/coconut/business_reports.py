@@ -8,6 +8,7 @@ No financial calculation or customer operation is duplicated in the client.
 """
 import base64
 import binascii
+import hashlib
 import json
 import os
 import time
@@ -80,13 +81,15 @@ def _first(business, read, fresh=False):
     `fresh` asks for the branch even while it counts as absent (ABSENT_SECONDS), for a read that decides a write."""
     (repository, branch, folder), legacy = sources(business)
     absent = business.__dict__.setdefault('reports_absent', {})
-    if fresh or absent.get((repository, branch), 0) <= time.monotonic():
+    # GitHub answers 404 for a repository that the login cannot read, so an absence holds only for that login.
+    seen = (hashlib.sha256(business._token().encode()).hexdigest(), repository, branch)
+    if fresh or absent.get(seen, 0) <= time.monotonic():
         try:
             return read(repository, branch, folder)
         except ServiceError as error:
             if error.status != 404 or _has_branch(business, repository, branch):
                 raise
-        absent[(repository, branch)] = time.monotonic() + ABSENT_SECONDS
+        absent[seen] = time.monotonic() + ABSENT_SECONDS
     if legacy is None:
         raise ServiceError(404, UNSET.format(repository=repository, branch=branch))
     return read(*legacy)
