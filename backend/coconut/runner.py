@@ -187,6 +187,11 @@ class Runner:
         """Keep what a turn changed in its home, after the turn and its usage, for example in git. By default
         nothing."""
 
+    def notice(self, home: Path) -> str:
+        """A note for the agent at the start of the text of a turn, which it passes on to the person, for example a
+        conflict that waits in git. By default none."""
+        return ''
+
     def usage_source(self, home: Path, session: str | None) -> dict:
         """The model and the provider of a turn, from the files of the harness, where its output does not name them.
         By default none."""
@@ -361,6 +366,13 @@ class Runner:
         # (hooks.guard_tool). The service refuses the Coconut tools that such a turn may not call, and the note says
         # what the turn may do.
         text = self.mode_text.get(turn.get('mode'), '') + str(turn.get('text') or '')
+        try:
+            notice = self.notice(home)
+        except Exception:
+            LOG.exception('%s could not read the notice of %s.', self.name, home)
+            notice = ''
+        if notice:
+            text = notice + '\n\n' + text
         folder = turn.get('folder')
         folder = folder if isinstance(folder, str) and os.path.isdir(folder) else None
         if folder and self.folder_text:

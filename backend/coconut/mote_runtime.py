@@ -352,6 +352,11 @@ class MoteRuntime(Runner):
         from . import mote_repo
         mote_repo.sync(profile_of(home))
 
+    def notice(self, home: Path) -> str:
+        """The pull of a home in a git repository that stopped on a conflict (mote_repo.notice)."""
+        from . import mote_repo
+        return mote_repo.notice(profile_of(home))
+
     def _model_env(self, turn: dict) -> dict:
         """The variables of `<data>/mote/mote.env` for mote. With a Bedrock key and no Anthropic key, mote calls the
         relay of this service, which holds the Bedrock key (bedrock_relay.py)."""

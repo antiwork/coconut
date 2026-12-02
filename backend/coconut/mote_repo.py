@@ -10,8 +10,9 @@ Before a turn Coconut commits what the folder still has from an earlier turn and
 each PULL_SECONDS (prepare). After the turn it commits what changed in the folder and pushes it (sync), so each turn
 that changes the home is one commit, as with `mote git`, and a person's change on GitHub reaches the agent at its next
 turn. A commit names the files it changes and carries [skip ci], so it starts no build. A conflict with a newer commit
-keeps the agent's version of the conflicting lines (a rebase with -X theirs). A pull or a push that fails leaves the
-commit on this Mac, and the next turn tries again; a clone that fails runs the turn on Hermes (runtimes.turn_home).
+is never settled by Coconut: the pull stops, this Mac keeps its commits and the branch keeps the other ones, and each
+turn starts with a note that asks the agent to tell the person (CONFLICT, notice). A pull or a push that fails leaves
+the commit on this Mac, and the next turn tries again; a clone that fails runs the turn on Hermes (runtimes.turn_home).
 
 What stays on this Mac never reaches git: the transcripts (sessions/), spill/, the secrets of skills (.env), mote's
 connectors/ and mcp.json, the files of Coconut and its skills (place_skills), and the stock skills of Hermes, which the
@@ -52,6 +53,8 @@ LOCAL = ('sessions/', 'spill/', 'connectors/', 'mcp.json', 'coconut-sessions.jso
 # Git settings that run no program of the repository and sign nothing, as mote's own git (mote/home.py, INERT).
 INERT = ('-c', 'core.fsmonitor=false', '-c', 'core.hooksPath=/dev/null', '-c', 'commit.gpgSign=false',
          '-c', 'user.name=mote', '-c', 'user.email=mote@localhost')
+# The note of a pull that stopped on a conflict, in the clone's .git folder, so it never reaches the repository.
+CONFLICT = 'coconut-conflict'
 _LOCKS: dict[str, threading.Lock] = {}
 _LOCKS_LOCK = threading.Lock()
 _PULLED: dict[str, float] = {}
@@ -177,12 +180,39 @@ def _clone(clone: Path, found: dict) -> None:
 
 
 def _pull(clone: Path, found: dict) -> None:
-    done = _git(clone, 'pull', '--quiet', '--rebase', '--autostash', '-X', 'theirs', 'origin', found['branch'])
+    """Take the newest commits of the branch. A conflict stops the rebase and keeps both sides: the commits of this
+    Mac here, the others on the branch. The note CONFLICT names the files until a pull works again."""
+    done = _git(clone, 'pull', '--quiet', '--rebase', '--autostash', 'origin', found['branch'])
+    note = clone / '.git' / CONFLICT
     if done.returncode:
+        files = _git(clone, 'diff', '--name-only', '--diff-filter=U').stdout.split()
         _git(clone, 'rebase', '--abort')
         LOG.warning('The mote home in %s did not take the newest commits of %s: %s', clone, found['repository'],
                     done.stderr.strip()[-300:])
+        # A pull that fails for the network is tried again at the next turn, with no note.
+        if files or 'would be overwritten' in done.stderr:
+            note.write_text(', '.join(files) or done.stderr.strip().splitlines()[-1][-300:])
+    else:
+        note.unlink(missing_ok=True)
     _PULLED[str(clone)] = time.monotonic()
+
+
+def notice(profile) -> str:
+    """The note for the agent at the start of each turn while a pull of its home stopped on a conflict, else ''."""
+    found = config(profile)
+    clone = Path(profile) / CLONE
+    try:
+        what = (clone / '.git' / CONFLICT).read_text().strip() if found else ''
+    except OSError:
+        return ''
+    if not what:
+        return ''
+    branch = found['branch']
+    return (f'[Coconut] The newest commits of {found["repository"]} ({branch}) conflict with the commits of this '
+            f'Mac in {clone}: {what}. Coconut settled nothing. Both versions are kept: this Mac\'s in its commits, '
+            f'which wait and are not pushed, and the other on {branch}. Tell the person this first, and ask which '
+            f'version to keep. Only when they choose: in {clone}, run `git pull --rebase origin {branch}`, keep the '
+            f'lines they chose, `git add` the files, `git rebase --continue`, and `git push origin HEAD:{branch}`.')
 
 
 def _commit(clone: Path, folder: str) -> None:

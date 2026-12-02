@@ -770,8 +770,9 @@ files of the agent in its profile folder and everything between turns.
   keeps a sparse, partial clone with no history in `<profile>/mote-repo`, inside the profile, so no link is needed, and
   the home is the folder in it (`mote_runtime.home_of`; `profile_of` maps the home back). Before a turn Coconut commits
   what the folder still has and pulls, at most once a minute; after the turn it commits what changed in the folder,
-  with a message that names the files and carries `[skip ci]`, and pushes (`Runner.after_turn`). A conflict keeps the
-  agent's lines (a rebase with `-X theirs`); a failed push keeps the commit for the next turn; a failed clone runs the
+  with a message that names the files and carries `[skip ci]`, and pushes (`Runner.after_turn`). A conflict is never
+  settled by Coconut: the pull stops with both sides kept, and each turn starts with a note that asks the agent to
+  tell the person (`mote_repo.notice`); a failed push keeps the commit for the next turn; a failed clone runs the
   turn on Hermes. The transcripts, `spill/`, the `.env` files, `connectors/`, `mcp.json`, the files of Coconut and its
   skills, and the stock skills of Hermes (the profile's `skills/.bundled_manifest`) stay on the Mac: the clone's
   `.git/info/exclude` lists them. The routines of such an agent are the files of the folder's `calendar/`
