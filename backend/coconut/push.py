@@ -20,6 +20,7 @@ import subprocess
 import tempfile
 import threading
 import time
+from urllib.parse import quote, urlencode
 from uuid import NAMESPACE_URL, uuid5
 from . import app_badge, unread
 from .home_screen import HomeScreenPush
@@ -76,6 +77,24 @@ def direct_target(room, chat):
     team bot ID of a chat with a bot. The second has no `member`, so an older app opens the app and nothing more."""
     member, bot = chat or (None, None)
     return {'team': room, 'bot': f't-{room}-{bot}'} if bot else {'team': room, 'member': member}
+
+
+def chat_location(chat, **params):
+    """The `navigate` of a payload for the Exact app: its chat screen `/chat/<id>` with the chat ID of exact/app.ts, and
+    `from=push`, `card` and `row`, which the app reads to mark the chat read and show the card or reply of the tap."""
+    return '/chat/' + quote(chat, safe='') + '?' + urlencode({'from': 'push', **{k: v for k, v in params.items() if v}})
+
+
+def direct_location(store, room, chat, entry):
+    """The chat screen of a direct message in the Exact app: `dm-<room>-<member>` with a person, `dm-t-<room>-<bot>`
+    with a team agent, and `-<thread>` after it for a further conversation with that agent (directChatId and
+    threadChatId of exact/app.ts)."""
+    member, bot = chat
+    if not bot:
+        return chat_location(f'dm-{room}-{member}')
+    message = store.direct(room, entry)
+    thread = message.get('thread') if message else None
+    return chat_location(f'dm-t-{room}-{bot}' + (f'-{thread}' if thread and thread != 'main' else ''))
 
 
 def iso(stamp):
@@ -782,6 +801,8 @@ class PushDelivery:
                                    'direct': direct_target(room, chat)}}
             if chat:
                 payload['aps']['alert'] = direct_alert(service.team_store, room, item['message_id'])
+            if chat and not sealed:
+                payload['navigate'] = direct_location(service.team_store, room, chat, item['message_id'])
             return payload, item['message_id']
         if item['kind'] == 'notice':
             # A tap opens the notice board of the team. An app from before notices opens itself only.
@@ -798,6 +819,9 @@ class PushDelivery:
                                'thread-id': team_thread(item['team'], chat)},
                        'coconut': {'version': 1, 'device_id': device_id, 'kind': 'team', 'team': item['team'],
                                    **({'chat': chat} if chat else {}), **({'thread': thread} if thread else {})}}
+            if not sealed and not chat:
+                # The Exact app has the Team chat of a team only, so a message of a named or inbox chat opens the app.
+                payload['navigate'] = chat_location('team-' + item['team'])
             return payload, item['message_id']
         task = service._get('tasks', item['task_id'])
         bot = service._get('bots', item['bot_id'])
@@ -816,8 +840,10 @@ class PushDelivery:
                    'coconut': {'version': 1, 'device_id': device_id, 'bot_id': task['bot_id'] if task.get('source_bot_id') else conversation['id'],
                                'task_id': task['id'], 'decision_id': item['decision_id'], 'message_id': message_id, 'kind': item['kind']}}
         if not sealed:
-            # The Exact app reads this one key (docs/reference.md of Exact, "navigate"): a tap opens the conversation.
-            payload['navigate'] = '/chat/' + payload['coconut']['bot_id']
+            # The Exact app reads this one key (docs/reference.md of Exact, "navigate"): a tap opens the conversation at
+            # the card of a decision, or at the reply.
+            payload['navigate'] = chat_location(payload['coconut']['bot_id'], card=item['decision_id'],
+                                                row=None if item['decision_id'] else message_id)
         return payload, item['decision_id'] or item['message_id'] or task['id']
 
     def _group_alert(self, device_id, items, alert):
