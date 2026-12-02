@@ -804,12 +804,12 @@ struct MacSidebar: View {
 }
 
 /// The title of Archived, the one section of the sidebar that folds, as a section of Slack: a click on the title opens
-/// or folds it. The chevron shows while the pointer is over the title. No title counts its chats.
+/// or folds it. Its chevron shows at all times, gray as the chevron of Archived on the iPhone, because a bare title
+/// under sections that show their chats read as an empty section (Tastelint on #640). No title counts its chats.
 private struct MacFoldHeader: View {
     let title: String
     let open: Bool
     let toggle: () -> Void
-    @State private var hovering = false
 
     var body: some View {
         Button(action: toggle) {
@@ -818,15 +818,13 @@ private struct MacFoldHeader: View {
                 Spacer(minLength: 0)
                 Image(systemName: "chevron.right")
                     .font(.caption.weight(.semibold))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.tertiary)
                     .rotationEffect(.degrees(open ? 90 : 0))
-                    .opacity(hovering ? 1 : 0)
                     .accessibilityHidden(true)
             }
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .onHover { hovering = $0 }
         .accessibilityAddTraits(.isHeader)
         .accessibilityValue(open ? "Expanded" : "Collapsed")
     }
