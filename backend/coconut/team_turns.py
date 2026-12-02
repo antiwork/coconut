@@ -85,6 +85,14 @@ ASK_CARD = ('Coconut gave {name} a card with your question, and your direct chat
             'now and write nothing more. The answer of {name} starts a new turn in that chat.')
 ASK_REFUSED = ('Coconut did not send your question: {reason} Call coconut_ask again with person set to the name of '
                'one member, or ask in your reply.')
+# The result of coconut_close_card of a team turn.
+CLOSED = 'Coconut closed your card. The person sees "Handled: <reason>." in your direct chat. Continue your turn.'
+# The newest line of a key of a bot (its `bot` entry) of this Mac: the member of its chat, its conversation, its `ask`,
+# its entry, and whether the member answered it (a reply to it).
+KEY_LINE = ("SELECT d.member, d.thread, d.ask, d.entry, EXISTS (SELECT 1 FROM team_directs a WHERE a.room=d.room AND "
+            "a.bot=d.bot AND a.writer=d.member AND a.reply_to=d.entry) FROM team_directs d JOIN team_rooms r ON "
+            "r.room=d.room WHERE d.room=? AND d.bot=? AND d.writer=r.member AND json_extract(d.ask,'$.key')=? "
+            "ORDER BY d.first DESC LIMIT 1")
 NO_PERSON = 'person names no member.'
 NOT_MEMBER = 'not exactly one member of this team has the name "{person}". The members: {names}.'
 NO_DIRECT = '{name} cannot get direct messages yet: the Coconut app of {name} needs an update.'
@@ -148,18 +156,21 @@ def reply_entry(room: str, trigger: str, bot: str, part) -> str:
     return hashlib.sha256(f'{room}:{trigger}:{bot}:{part}'.encode()).hexdigest()[:32]
 
 
-def question(service, room_id: str, direct: str | None, title, context, options: list[dict], person):
+def question(service, room_id: str, direct: str | None, title, context, options: list[dict], person, key=None):
     """The question of a bot for one member, from a turn (Reply.ask) or from a send outside a turn (gateway_message):
     its text, its `ask`, the member ID and the name of the member, and the reason why Coconut sends no question, or
     None. The question goes into the direct chat with the member that `person` names, or without `person` with the
     person of the direct chat `direct` (a member ID). A name that no person or two people have, no name outside a
     direct chat, a member that cannot get a direct message, and an `ask` that a reader would refuse
-    (team_asks.ask_fields) give a reason."""
+    (team_asks.ask_fields) give a reason. A `key` goes into `ask`: the person's Mac keeps one card for each key of
+    the bot, so an ask again changes that card (team_asks._team_ask_keyed)."""
+    from .decision_inbox import card_key
     from .service_base import ServiceError
     from .team_asks import MAX_ASK, ask_fields, ask_text
     from .team_store import same_name
     if not isinstance(title, str) or not title.strip() or not isinstance(context or '', str):
         raise ServiceError(400, 'Give the question a title.')
+    keyed = {'key': card_key(key)} if key is not None else {}
     text = ask_text(title, context or '', options)
     if len(text) > MAX_TEXT:
         raise ServiceError(400, f'Keep the question under {MAX_TEXT:,} characters.')
@@ -171,7 +182,7 @@ def question(service, room_id: str, direct: str | None, title, context, options:
     # Two people with the name: nobody can say which one, so nobody gets the card.
     matches = [member for member in members if same_name(member['name'], person.strip())] if named else [
         member for member in members if direct and member['member'] == direct]
-    ask = ask_fields(dict(title=title.strip(), options=[option['label'] for option in options]))
+    ask = ask_fields(dict(title=title.strip(), options=[option['label'] for option in options], **keyed))
     if ask is None:
         reason = BAD_CHOICES.format(limit=MAX_ASK)
     elif len(matches) != 1:
@@ -485,9 +496,10 @@ class TeamTurns:
         reply = self._turns_replies.get(data.get('turn_id'))
         if reply is None:
             raise ServiceError(409, 'This Coconut turn no longer runs.')
-        if data.get('tool') != 'ask':
-            raise ServiceError(409, 'In a team chat, the only tool of Coconut is coconut_ask.')
-        return reply.ask(data.get('arguments') if isinstance(data.get('arguments'), dict) else {})
+        if data.get('tool') not in ('ask', 'close_card'):
+            raise ServiceError(409, 'In a team chat, the only tools of Coconut are coconut_ask and coconut_close_card.')
+        arguments = data.get('arguments') if isinstance(data.get('arguments'), dict) else {}
+        return reply.ask(arguments) if data['tool'] == 'ask' else reply.close_card(arguments)
 
     def _team_turn_shown(self, turn_id: str) -> bool:
         """True when the adapter of the gateway shows the turn: it runs in the gateway now."""
@@ -764,7 +776,7 @@ class Reply:
         # question decides whether the choices fit a card, as for a send of a job.
         text, ask, member, name, reason = question(self.service, self.turn['room'], self.turn.get('direct'),
                                                    arguments.get('title'), arguments.get('context'), options,
-                                                   arguments.get('person'))
+                                                   arguments.get('person'), arguments.get('key'))
         if reason:
             return {'status': 'refused', 'card': False, 'instruction': ASK_REFUSED.format(reason=reason)}
         with self.lock:
@@ -777,6 +789,31 @@ class Reply:
         if result != SAID:
             raise ServiceError(503, 'Coconut could not send your question. Ask in your reply.')
         return {'status': 'asked', 'card': True, 'person': name, 'instruction': ASK_CARD.format(name=name)}
+
+    def close_card(self, arguments: dict) -> dict:
+        """coconut_close_card in a turn: a new direct message of the bot, "Handled: <reason>.", with `ask` {key,
+        closed} in the chat of the newest question of the key. The person's Mac resolves its card of the key
+        (team_asks._team_ask_keyed); an older Mac shows the text. Only an open question of this bot can close."""
+        from .decision_inbox import card_key
+        from .service_base import ServiceError
+        key, reason = card_key(arguments.get('key')), arguments.get('reason')
+        reason = reason.strip().rstrip('.') if isinstance(reason, str) else ''
+        if not 1 <= len(reason) <= 70 or '\n' in reason:
+            raise ServiceError(400, 'Give one line of reason, at most 70 characters.')
+        with self.service.lock:
+            share = dict(self.service.team_store.answering(self.turn['room'])).get(self.turn['bot'])
+            last = self.service.db.execute(KEY_LINE, (self.turn['room'], share, key)).fetchone() if share else None
+        if last is None or 'closed' in json.loads(last[2]) or last[4]:
+            raise ServiceError(404, 'You have no open card with this key. Only the agent that asked can close it.')
+        with self.lock:
+            result = self.service._team_say(self.turn['room'], self.turn['bot'], self.turn['entry'], self.count,
+                                            f'Handled: {reason}.', direct=last[0],
+                                            ask={'key': key, 'closed': reason},
+                                            request_direct=self.turn.get('direct'), thread=last[1])
+            self.count += 1
+        if result != SAID:
+            raise ServiceError(503, 'Coconut could not close your card. Say it in your reply.')
+        return {'status': 'closed', 'instruction': CLOSED}
 
     def flush(self) -> None:
         text, self.segment = self.segment, ''

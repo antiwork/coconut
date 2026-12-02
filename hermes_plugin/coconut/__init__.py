@@ -5,7 +5,7 @@ creates it, and the tools and hooks act only in a Coconut chat of the gateway.
 
 `gateway.platforms.coconut.extra.mode: team` in the profile is the mode of the team chat of a Mac that runs Coconut
 for a team only (team.py). In that mode the plugin registers the guard of the direct chats (privacy.py), the platform
-and its adapter, and coconut_ask with `person` (a card for one member, backend/coconut/team_asks.py), and nothing else. A fault in that mode turns the channel off with one log line, and the gateway and
+and its adapter, and coconut_ask with `person` (a card for one member, backend/coconut/team_asks.py) and coconut_close_card, and nothing else. A fault in that mode turns the channel off with one log line, and the gateway and
 its other channels go on. Only in that mode does the plugin register a sender for a cron run without a gateway
 (team.send_standalone).
 """
@@ -114,6 +114,8 @@ def register_team(ctx):
         # The service makes the question a message for the team, with a card for the member (team_turns.Reply.ask).
         ctx.register_tool(name='coconut_ask', toolset=tools.TOOLSET, schema=tools.cards().team_question_schema(),
                           handler=tools._service_tool('ask'), emoji='🥥')
+        ctx.register_tool(name='coconut_close_card', toolset=tools.TOOLSET, schema=tools.cards().CLOSE_SCHEMA,
+                          handler=tools._service_tool('close_card'), emoji='🥥')
     except Exception as error:
         LOG.warning('Coconut: the team chat stays off, because the plugin cannot work with this Hermes (%s).',
                     type(error).__name__)

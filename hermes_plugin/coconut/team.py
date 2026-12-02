@@ -2,7 +2,7 @@
 
 `gateway.platforms.coconut.extra.mode: team` in the profile turns this mode on. Only the operator's command
 `coconut team connect-chat` writes it (scripts/team_chat.py). In this mode the plugin registers the platform, this
-adapter, the guard of the direct chats (privacy.py) and coconut_ask, and nothing else: no other tool, no hook, no skill
+adapter, the guard of the direct chats (privacy.py), coconut_ask and coconut_close_card, and nothing else: no other tool, no hook, no skill
 and no change of cron. See backend/coconut/team_turns.py for the service side.
 
 The service gives a turn for each message of the team chat that names the bot, and for each direct message of a person
