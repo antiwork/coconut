@@ -25,13 +25,15 @@ TestFlight and Sparkle. The Python service in `backend/` is unchanged.
 | `app.forma` | Black and white, not the Swift app's `Theme.swift`: the colours without a platform role (the soft black of a control, near white in dark mode, and the ink on it; the gray bubble; the red of a failure; the three grays of the faces); the contracts name the roles |
 | `app.json`, `assets/` | Manifest (iOS and web hosts, the update channel and its signing key), the icon of the Swift app, and the two charts of the demo (`assets/demo`) |
 
-The app has four tabs in the system tab bar (`UITabBarController`, iOS 26's glass): Grow, Support, Ship and Chat,
-the four of the Swift app (`HomeTab`), in the order of the default arrangement. The owner approved the first shape on
-2026-11-30 (the sketches Inbox, People, NewMenu, NewChat, Tell, Sent, Coconut, You, TabMenu and InboxSet). Sahil chose on
-2026-12-01 to keep the four tabs of the Swift app instead (December 2026, below). Inbox and a pinned page stay as
-optional tab kinds of the arrangement; Pages is no longer a tab, and the Library opens from You and from the menu of an
-agent's chat. That is the port of #634: since 91c93c20 (2026-12-01) the code on main has Inbox, Chats, Pages and Search
-again, where any tab can be a pinned page (6e2f729d), until Gianfranco and Sahil decide (December 2026, below).
+The tab bar (`UITabBarController`, iOS 26's glass) is the person's arrangement (`arrangement.json`,
+`skills/coconut/references/arrangement.md`), and the app starts from one of two (Sahil, 2026-12-02: "it’ll come with a
+manager and maker config defaults so me and shaco’s are the 2 options when you first start and then can customize it to
+your liking. 100% of the pixels on screen should be customizable."). **Manager** is the tab bar of the Swift app
+(`HomeTab`): Grow, Support, Ship and Chat, Grow first, with the search under Chat's title, Chat in sections, and the
+Library from You and from the menu of an agent's chat. **Maker** is Gianfranco's of 2026-11-30 (the sketches Inbox,
+People, NewMenu, NewChat, Tell, Sent, Coconut, You, TabMenu and InboxSet): Inbox, Chats, Pages and the search tab. With
+no arrangement yet the app asks which one to start from (`preset-sheet`), and the person changes the tabs after that in
+You or by asking Coconut, which edits the file. Every kind of tab, a pinned page among them, can stand in either one.
 A chat, a page, the photos and the editor of a draft open on
 the stack of the tab they were opened from: `push` puts a route on the selected tab's stack, whatever tab declares
 it, so the routes are declared once, under the first tab. The tab bar hides under a chat, a new conversation, a page and the
@@ -808,9 +810,9 @@ a `push --watch` update.
   (`@ScaledMetric`). It stands 6 points from the phase, as the phase does from the rest of the line; Swift's row spaces
   its parts by 8. While the agent writes, the line is about 2.8 points taller, as in Swift: the coconut is 22.8 points
   tall.
-- Not ported: the tabs of the Swift app (`HomeTab`, phase 4 of December 2026). Ship's rocket is not an SF Symbol
-  but the Swift app's own (`rocket.fill` in `ios/Coconut/Symbols.xcassets`, drawn by `scripts/rocket-symbol.py`), so
-  its port needs the drawing as a picture of `exact/assets`. Until then this app keeps Inbox, Chat and Pages.
+- Ported: the tabs of the Swift app (`HomeTab`), as the Manager preset (December 2026, below). Ship's rocket is not an
+  SF Symbol but the Swift app's own (`rocket.fill` in `ios/Coconut/Symbols.xcassets`, drawn by
+  `scripts/rocket-symbol.py`), so Ship keeps `hammer.fill` until the drawing ships as a picture of `exact/assets`.
 - Not ported: the slash commands (new, compact, stop, mute, archive, help; model and effort are the Model and Effort of the + menu), mentions, the access menu, link and GitHub previews,
   the schedule of a message, a pasted image in the message box or a composer (`AttachmentPaste`: Paste in the menu of
   the field on an iPhone, Command-V on a Mac), the fifth rule of `Attention.swift` (stale data, which a preview has none of). Of the chat:
@@ -875,20 +877,20 @@ sooner once its parts are ready, and the Mac keeps December 31.
 | Dec 17–31 | Phase 5, the Mac, then its part of phase 6: the Swift Mac app stops shipping |
 
 The tabs (Sahil, 2026-12-01, on a card after he asked why the iPhone app had not moved to Exact and AppDrop): the
-Exact app keeps the four tabs of the Swift app, Grow, Support, Ship and Chat, in that order (`HomeTab`), over
-the Inbox, Chats, Pages and Search of 2026-11-30, and it replaces the Swift app only once it has them, ported from the
-Swift app. The card named the tabs Finance, Support, Product and Chats; the same morning Sahil renamed Finance Grow ("Turn Finance
+Exact app keeps the four tabs of the Swift app, Grow, Support, Ship and Chat, in that order (`HomeTab`), and it replaces
+the Swift app only once it has them, ported from the Swift app. The card named the tabs Finance, Support, Product and Chats; the same morning Sahil renamed Finance Grow ("Turn Finance
 into Grow"), Product Ship ("Rename Product to Ship and make a rocket") and Chats Chat ("And chats to Chat"), and the
 labels and code names stay `finance`, `product` and `chats`. Ship's rocket is not an SF Symbol and the Exact SDK shows
 none, so the tab keeps the hammer here until a drawing of it can ship as a picture. So the cards that wait show on Ship,
 the search sits under the title of Chat, and
 the pages of the Library open from an agent's page and from You, as in the Swift app. Gianfranco has the decision in
 issue #628. The same day 91c93c20 took the port below out of `exact/` again at Gianfranco's request, until he and Sahil
-decide, so it is not on main; #634, #636 and #637 hold it. On 2026-12-02 Sahil chose to leave it out until he talks with
-Gianfranco, so the switch of December 16 waits for that talk. He added: "It’s a choice. I want that set of tabs as a
-manager, he may want his set as a maker."
+decide, so it was not on main; #634, #636 and #637 held it. On 2026-12-02 Sahil first chose to leave it out until he
+talked with Gianfranco ("It’s a choice. I want that set of tabs as a manager, he may want his set as a maker."), then
+settled it the same day: the app keeps both, as the starting arrangements Manager and Maker (the tab bar, above). The
+port below is back as the kinds of the Manager preset, on top of the later work of `exact/`.
 
-Done in the first port of the four tabs (issue #628, part of it):
+Done in the port of the four tabs (issue #628, part of it; #634, #636 and #637, then the presets):
 
 - Grow, Support and Ship are pages of `exact/app.contract`, each with a small title in the bar (#625), the You
   button, and one inner scroll for the to-dos (the page itself does not scroll). The data comes from the same routes of
@@ -903,8 +905,12 @@ Done in the first port of the four tabs (issue #628, part of it):
   decides the page, and an issue with none is Ship.
 - The composer opens with Gumclaw on the first three tabs (#627) and with the agent of the chat elsewhere. The demo
   has no Gumclaw among its people, so it shows "Ask Coconut".
-- Chat has the search field under its title; its results replace the list, and its list has one level of sections: Working, Pinned, Unread and Chats (no section for each project yet). The Library opens from a "Library" row of
-  You and from the menu of an agent's chat. There is no Brainstorm (#626).
+- Manager's Chat has the search field under its title (`search: chats`); its results replace the list, and its list
+  has one level of sections (`sections: true`): Working, Pinned, Unread and Chats (no section for each project yet).
+  Without a Pages tab the Library opens on the stack (`library`) from a "Library" row of You and from the menu of an
+  agent's chat. Grow, Support and Ship read the Mac only in an arrangement that has one of them, again when an update
+  says the business changed (`business_changed`), after a new pairing, and every ten minutes. There
+  is no Brainstorm (#626).
 
 - The tiles of Support open the detail pages of the Swift `SupportDetailView`: Volume, Open and Unassigned open the
   conversations (the volume of each of the last 7 days, the open and unassigned counts, and the open conversations with

@@ -66,6 +66,11 @@ shape ChatRow
   unread: number
   at: number
   step: number
+  // The section of Chat that shows it when the chats tab has sections (the Manager preset), one level as in the Swift
+  // app (ChatList.sections): Working while it works, else Pinned, else Unread until it is read, else Chats. `pinned` is
+  // the choice of the person.
+  section: string
+  pinned: bool
   // The person can delete it (archive it on the Mac): a chat or an agent of this Mac, not the Coconut conversation.
   canDelete: bool
 
@@ -283,9 +288,71 @@ shape Inbox
   items: InboxItem[]
   loaded: bool
 
+// A to-do of the Mac: an issue of the to-do repository (GET /v1/todos), in its list (`finance`, `support`, `product`).
+// `tags` is the line under its title (Urgent, Working, Awaiting x), and `mine` says it is the person's.
+shape Todo
+  number: number
+  title: string
+  list: string
+  tags: string
+  urgent: bool
+  working: bool
+  mine: bool
+  url: string
+
+// One figure of a page of the business (a tile of Grow or Support): what it counts, its value, a short note, and the
+// detail that a tap opens (`to`, empty for none).
+shape Tile
+  id: string
+  label: string
+  value: string
+  note: string
+  to: string
+
+// One bar of a chart of the support details: its label, the short label of the axis, its count, its share of the
+// largest bar (0 to 100), and whether it is past the limit.
+shape Bar
+  id: string
+  label: string
+  short: string
+  count: number
+  share: number
+  late: bool
+
+// A line of a page of the business: a conversation that waits (Support) or a pull request that is open (Ship). `at`
+// is the time that it waited from, in milliseconds, and `limited` says a limit of 8 hours counts for it (a conversation
+// of Support), so the row shows red once it waited longer.
+shape Row
+  id: string
+  title: string
+  detail: string
+  at: number
+  limited: bool
+
+// What the three pages of the business (Grow, Support, Ship) show. `financeLate` and `supportLate` count the lines past
+// their limit, which the badge of the tab adds to its to-dos; `error` says why the Mac did not answer; `loaded` is false
+// until it did.
+shape Business
+  todos: Todo[]
+  finance: Tile[]
+  support: Tile[]
+  waiting: Row[]
+  queue: Row[]
+  volume: Bar[]
+  buckets: Bar[]
+  closers: Bar[]
+  resolved: number
+  median: string
+  p90: string
+  prs: Row[]
+  financeLate: number
+  supportLate: number
+  error: string
+  loaded: bool
+
 // A tab of the person's arrangement (skills/coconut/references/arrangement.md): `id` is its kind, or `page:<key>` for a
 // pinned page; `symbol` an SF Symbol name; `page` the key of a pinned page; `slot` the tab of the routes that shows it
-// (inbox, chats, pages, or page1 to page4).
+// (finance, support, product, inbox, chats, pages, or page1 to page4).
 shape TabSpec
   id: string
   kind: string
@@ -296,7 +363,11 @@ shape TabSpec
 
 // The person's arrangement: the tabs in order, the one that opens first, Inbox's settings (`inboxAs` stack or list,
 // `inboxFrom` the names of the agents it shows, empty for all), the file as JSON, and where it is kept: `mac`, `phone`
-// (the demo) or `old` (a Mac without the route, so the phone keeps it).
+// (the demo) or `old` (a Mac without the route, so the phone keeps it). `search` is `tab` (the system search tab at
+// the end of the bar) or `chats` (a field under the title of the chats tab, and no search tab); `sections` says the
+// chats tab shows Working, Pinned, Unread and Chats under their titles, with the count of unread chats on its tab.
+// `preset` is the starting arrangement that the file came from (`manager` or `maker`), and `ask` is true while there
+// is no file yet, so the app asks which one to start from.
 shape Layout
   tabs: TabSpec[]
   opens: string
@@ -304,6 +375,10 @@ shape Layout
   inboxFrom: string[]
   json: string
   where: string
+  search: string
+  sections: bool
+  preset: string
+  ask: bool
 
 // What happened to the words of Ask Coconut: the line that the bar shows (empty until an answer comes), the
 // conversation that a tap on it opens, and whether the turn ended.
@@ -390,6 +465,8 @@ shape Live
   quick: bool
   // Each update of the Mac that says a page changed.
   pages: number
+  // Each update of the Mac that says the to-dos, the reports or the support mail changed (business_watch.py).
+  business: number
 
 // What the phone finds for the words of the search field of Home (OmniSearch): `q` is the search it answers, `chats`
 // the chats whose names have its words, `cards` the cards that wait whose titles have them, and `messages` the text
