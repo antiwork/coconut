@@ -666,29 +666,11 @@ struct ChatListSection: Identifiable, Equatable {
         }
     }
 
-    /// The rows of a section that keeps its active chats in sight: every chat when `all`, else the chats that `stays`
-    /// keeps. A folded section of the Mac sidebar keeps them (MacSidebar.stays).
-    func shown(all: Bool, stays: (ChatListItem) -> Bool) -> [ChatListItem] {
-        all ? items : items.filter(stays)
-    }
-
     /// The name of the row of a chat. The title of a project's section names the project, so its own chat shows the
     /// name and a further chat its title. Elsewhere a chat names its agent too (Bot.listName).
     func title(of bot: Bot) -> String {
         if case .project = kind { return bot.isChat ? bot.chatLabel : bot.name }
         return bot.listName
-    }
-
-    /// The sections of the Mac sidebar that the person opened, from the kept value.
-    static func open(_ kept: String) -> Set<String> {
-        Set(kept.split(separator: "\n").map(String.init))
-    }
-
-    /// The kept value with the section `id` opened or folded.
-    static func toggle(_ id: String, _ kept: String) -> String {
-        var lines = kept.split(separator: "\n").map(String.init).filter { $0 != id }
-        if !open(kept).contains(id) { lines.append(id) }
-        return lines.joined(separator: "\n")
     }
 }
 

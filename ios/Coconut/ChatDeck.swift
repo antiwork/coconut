@@ -33,7 +33,7 @@ extension AppStore {
 
     /// A row of a chat list works: an agent chat that works or whose card waits (botWorks), or a direct chat with a bot
     /// of a team while the bot types in it. Every other chat is idle, also a chat with people. Chats on the iPhone lists
-    /// such a row in Working at its top (ChatList.tree), and a folded section of the Mac sidebar keeps it in sight.
+    /// such a row in Working at its top (ChatList.tree).
     func chatWorks(_ item: ChatListItem, at date: Date) -> Bool {
         switch item {
         case .bot(let bot): botWorks(bot)
