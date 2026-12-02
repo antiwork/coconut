@@ -149,6 +149,11 @@ def sync(profile) -> None:
         if _busy(clone):
             return
         _commit(clone, found['folder'])
+        held = _held(clone, found['folder'], found['branch'])
+        if held:
+            LOG.warning('Coconut does not push the mote home %s: commits that wait hold SOUL.md (%s).',
+                        clone / found['folder'], ', '.join(held[:3]))
+            return
         ahead = _git(clone, 'rev-list', '--count', f'origin/{found["branch"]}..HEAD')
         if ahead.returncode or not int(ahead.stdout.strip() or 0):
             return
@@ -239,6 +244,14 @@ def _keep_soul(clone: Path, folder: str) -> None:
     _git(clone, 'rm', '--cached', '--quiet', '--', path)
 
 
+def _held(clone: Path, folder: str, branch: str) -> list[str]:
+    """The commits of this Mac that wait for a push and write SOUL.md or a kept copy of it, as a build before _keep_soul
+    did when its push failed: they hold the private USER.md, so sync pushes nothing until a person removes them
+    (notice). Coconut does not rewrite them, as a person's commits can wait among them."""
+    paths = [f'{folder}/{name}' for name in SOULS]
+    return _git(clone, 'log', '--format=%h', '--diff-filter=ACMRT', f'origin/{branch}..HEAD', '--', *paths).stdout.split()
+
+
 def notice(profile) -> str:
     """The note for the agent at the start of a turn: while a pull of its home stopped on a conflict, and once after a
     person's SOUL.md became SOUL.edited.md (_keep_soul). Else ''."""
@@ -260,6 +273,13 @@ def notice(profile) -> str:
         what = (clone / '.git' / CONFLICT).read_text().strip()
     except OSError:
         what = ''
+    held = _held(clone, found['folder'], branch)
+    if held:
+        lines.append(f'[Coconut] Commits of this Mac in {clone} wait for a push and hold SOUL.md, which Coconut builds '
+                     f'with the private USER.md ({", ".join(held[:3])}). Coconut pushes nothing of this home until '
+                     f'they are gone. Tell the person this first. Only when they choose: in {clone}, `git reset --soft '
+                     f'origin/{branch}` and `git commit -m "<what changed>"` make one commit of what they changed, '
+                     'without SOUL.md, and the next turn pushes it.')
     if _busy(clone):
         lines.append(f'[Coconut] A rebase or merge waits in {clone}: Coconut does not commit, pull or push this home '
                      'until it ends. Tell the person, and help them finish it only when they choose.')
