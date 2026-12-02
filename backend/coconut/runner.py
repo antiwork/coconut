@@ -120,14 +120,16 @@ FENCE = re.compile(r' {0,3}(`{3,}|~{3,})(.*)')
 
 
 def answer_parts(service, chat: str, text: str) -> list[str]:
-    """The messages of one answer of a harness, in its order. Each line that is one Markdown image of a photo file on
-    the Mac becomes `![caption](coconut-file://<id>)`, with the bytes kept as an attachment of the agent
-    (gateway_chat.keep_bot_file). Each such line is a message of its own, and the text between them is one message
-    each. A path that is no photo file of at most 4 MB stays in the text as written. An answer without such a line is one message, as written."""
+    """The messages of one answer of a harness. Each line that is one Markdown image of a photo file on the Mac becomes
+    a message of its own, `![caption](coconut-file://<id>)`, with the bytes kept as an attachment of the agent
+    (gateway_chat.keep_bot_file). The photos come first, in the order of the answer, and the rest of the text is the
+    last message: the last message of a turn is its final reply, which the notification, the task result, the return
+    to an assigning agent and a card follow-up read, so it keeps the whole text. A path that is no photo file of at
+    most 4 MB stays in the text as written. An answer without such a line is one message, as written."""
     if '![' not in text:
         return [text]
     from .gateway_chat import chat_bot
-    parts, words, fence, found = [], [], '', False
+    photos, words, fence = [], [], ''
     for line in text.splitlines(keepends=True):
         bare = line.rstrip('\r\n')
         marker = FENCE.fullmatch(bare)
@@ -149,13 +151,12 @@ def answer_parts(service, chat: str, text: str) -> list[str]:
                 pass
         if photo is None:
             words.append(line)
-            continue
-        found = True
-        parts += [''.join(words).strip(), photo]
-        words = []
-    if not found:
+        else:
+            photos.append(photo)
+    if not photos:
         return [text]
-    return [part for part in parts + [''.join(words).strip()] if part]
+    rest = ''.join(words).strip()
+    return photos + [rest] if rest else photos
 
 
 class Feed:

@@ -164,7 +164,7 @@ A team is people who share pages and talk in one chat. A person makes a team and
 On mote, Claude Code and Codex:
 
 - Each Coconut tool is the shell command `coconut <tool>` (skill `coconut-tools`). `coconut tools` lists them. `coconut_workspace` does not exist there.
-- To show a picture in the chat, put `![caption](/absolute/path/picture.png)` on a line of its own in your answer. Coconut sends it as a photo, with the caption under it, between the text before and the text after it. Several such lines in a row show as one row of photos. The file must be a PNG, JPEG, GIF, WebP or HEIC of at most 4 MB; otherwise the line stays text.
+- To show a picture in the chat, put `![caption](/absolute/path/picture.png)` on a line of its own in your answer. Coconut sends the photos first, with the caption under each, in one row, and then the rest of your answer as one message. The file must be a PNG, JPEG, GIF, WebP or HEIC of at most 4 MB; otherwise the line stays text.
 - A bare `coconut` is that command, not the command of the app. Run the app's command by its full path.
 - The agent asks for no approval before a command.
 - This guide is a copy in the agent's harness folder, which Coconut rebuilds before each turn. An edit of the copy does not last.
