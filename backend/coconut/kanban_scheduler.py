@@ -180,12 +180,59 @@ class NativeKanban(NativeOutcomes):
         # A Kanban runtime of the person's Hermes runs the board (HermesProvider.native_board). Fixture mode has none.
         self.kanban = KanbanScheduler(self.provider, self.root) if getattr(self.provider, 'native_board', False) else None
 
-    def _kanban_rows(self):
+    def _start_contexts(self):
+        """Start queued card follow-ups and checks as plain turns, with no card. One turn per conversation, one check at
+        a time, and the per-agent limit over cards and follow-ups. Return the held conversations and the running
+        follow-ups of each agent."""
+        from collections import Counter
+        from .work_capacity import execution_key
+        self.context_threads = {k: v for k, v in self.context_threads.items() if v.is_alive()}
+        live = {identity: self._get('contexts', identity) for identity in self.context_threads}
+        held = {execution_key(self._get('tasks', identity)) for identity in self.running}
+        held.update(execution_key(self._get('tasks', c['task_id'])) for c in live.values())
+        refresh_active = any(c.get('_decision_refresh') for c in live.values())
+        limit = self._work_limits()['per_agent']['effective_limit']
+        plain = Counter(c['bot_id'] for c in live.values())
+        busy = plain + Counter(t.get('tenant') for t in (self.kanban.tasks.values() if self.kanban else ())
+                               if t['status'] == 'running')
+        for context in (json.loads(row[0]) for row in self.db.execute(
+                "SELECT data FROM contexts WHERE json_extract(data,'$.status')='queued' ORDER BY rowid")):
+            task = self._get('tasks', context['task_id'])
+            if (context['id'] in self.context_threads or context.get('_decision_refresh') and refresh_active
+                    or self._task_paused(task) or self._store_held(task) or task['status'] == 'cancelled'):
+                continue
+            self._ensure_execution_session(task)
+            key = execution_key(task)
+            if key in held:
+                continue
+            held.add(key)
+            if busy[task['bot_id']] >= limit:
+                continue
+            busy[task['bot_id']] += 1
+            plain[task['bot_id']] += 1
+            refresh_active = refresh_active or bool(context.get('_decision_refresh'))
+            self._start_context(context['id'], completed=self._kanban_finished)
+        return held, dict(plain)
+
+    def _archive_context_cards(self):
+        """Archive the open cards of follow-ups that an older build made. _start_contexts then runs each one once."""
+        open_cards = {identity: native['id'] for identity, native in self.kanban.tasks.items()
+                      if native['status'] not in ('done', 'archived') and not native.get('unbound')}
+        if not open_cards:
+            return
+        with self.lock:
+            contexts = [row[0] for row in self.db.execute(
+                'SELECT id FROM contexts WHERE id IN (SELECT value FROM json_each(?))', (json.dumps(sorted(open_cards)),))]
+        for identity in contexts:
+            self.kanban.call({'op': 'archive', 'id': open_cards[identity]})
+
+    def _kanban_rows(self, held):
         # The pause checks of many tasks read the same tables. One shared read decodes each table once.
         with self._shared_reads():
-            return self._kanban_rows_shared()
+            return self._kanban_rows_shared(held)
 
-    def _kanban_rows_shared(self):
+    def _kanban_rows_shared(self, held):
+        """The board rows of the tasks. A task of a `held` conversation (_start_contexts) waits."""
         from .work_capacity import chat_turn, execution_key
         known = self.kanban.tasks
         retained = json.dumps([i for i, task in known.items() if task.get('status') not in ('done', 'archived')])
@@ -193,31 +240,9 @@ class NativeKanban(NativeOutcomes):
             "SELECT data FROM tasks WHERE rowid IN ("
             "SELECT rowid FROM tasks WHERE json_extract(data,'$.status') IN (SELECT value FROM json_each(?)) "
             "UNION SELECT rowid FROM tasks WHERE id IN (SELECT value FROM json_each(?))) ORDER BY rowid", (json.dumps(sorted(self.ACTIVE)), retained))]
-        active_keys = {execution_key(self._get('tasks', identity)) for identity in self.running}
-        active_keys.update(execution_key(self._get('tasks', self._get('contexts', identity)['task_id']))
-                           for identity in self.context_threads)
-        selected = set(active_keys)
-        refresh_active = any(self._get('contexts', i).get('_decision_refresh') for i in self.context_threads)
+        selected = set(held)
         cards = []  # One card index per pass, built when an outcome first needs it (see _owed_helper_return).
         rows = []
-        for context in (json.loads(row[0]) for row in self.db.execute(
-                "SELECT data FROM contexts WHERE rowid IN ("
-                "SELECT rowid FROM contexts WHERE json_extract(data,'$.status') IN ('queued','working') "
-                "UNION SELECT rowid FROM contexts WHERE id IN (SELECT value FROM json_each(?))) ORDER BY rowid", (retained,))):
-            if context['status'] not in ('queued', 'working') and known.get(context['id'], {}).get('status', 'done') in ('done', 'archived'):
-                continue
-            task = self._get('tasks', context['task_id'])
-            self._ensure_execution_session(task)
-            key = execution_key(task)
-            state = native_state(context['status'])
-            if context['status'] == 'queued':
-                available = not (context.get('_decision_refresh') and refresh_active)
-                state = ('ready' if available and key not in selected and not self._task_paused(task) and not self._store_held(task)
-                         and task['status'] != 'cancelled' else 'scheduled')
-                if state == 'ready':
-                    selected.add(key)
-                    refresh_active |= bool(context.get('_decision_refresh'))
-            rows.append(self._kanban_row(context, task, state, priority=30))
         for task in self._dispatch_order(tasks):
             if task.get('_work_status_only') or chat_turn(task):
                 continue
@@ -242,7 +267,7 @@ class NativeKanban(NativeOutcomes):
             if assignment.get('_source_audit_prompt') and priority < 20:
                 from .work_sources import audit_priority
                 priority = audit_priority(assignment)
-            rows.append(self._kanban_row(task, task, state, priority))
+            rows.append(self._kanban_row(task, state, priority))
         return rows
 
     def _owed_helper_return(self, task, known, index=None):
@@ -322,7 +347,9 @@ class NativeKanban(NativeOutcomes):
             worker.start()
             return
 
-    def _kanban_row(self, source, task, state, priority):
+    def _turn_folder(self, task):
+        """The folder of a turn of this task: the folder of its outcome card, or the folder of its conversation. Return
+        the folder, whether the conversation moved to another folder, and the card."""
         from .work_capacity import execution_key
         from .work_workspace import preferred
         # Read a path hint here. The provider verifies Git outside the service lock before execution.
@@ -332,19 +359,24 @@ class NativeKanban(NativeOutcomes):
             if n['id'] == task.get('_native_outcome_id')), {})
         if task.get('_native_outcome_id') and native.get('workspace_path') and not changed:
             workspace = Path(native['workspace_path'])
-        claim = source.get('_kanban_claim') or {}
-        return dict(id=source['id'], bot_id=task['bot_id'], title=task['title'], state=state,
-                    input=str(source.get('_native_turn_id') or source.get('_message_id') or source['id']),
+        return workspace, changed, native
+
+    def _kanban_row(self, task, state, priority):
+        from .work_capacity import execution_key
+        workspace, changed, native = self._turn_folder(task)
+        claim = task.get('_kanban_claim') or {}
+        return dict(id=task['id'], bot_id=task['bot_id'], title=task['title'], state=state,
+                    input=str(task.get('_native_turn_id') or task.get('_message_id') or task['id']),
                     previous_input=claim.get('input'),
-                    recovering=bool(source['id'] == task['id'] and task.get('_native_outcome_id')
+                    recovering=bool(task.get('_native_outcome_id')
                                     and (task.get('_self_recovery') or interrupted_claim(claim, native))),
                     # The board task of a claim whose run ended without a result, for each task that the board runs:
                     # an adopted outcome or a task that Coconut put on the board. Its next run recovers the same input.
-                    interrupted=claim.get('native_id') if source['id'] == task['id'] and interrupted_claim(claim, native) else None,
+                    interrupted=claim.get('native_id') if interrupted_claim(claim, native) else None,
                     interrupted_run=claim.get('run_id'),
-                    workspace=str(workspace), workspace_changed=changed, priority=priority, summary=source.get('summary', ''),
-                    execution_id=execution_key(task), native_id=task.get('_native_outcome_id') if source['id'] == task['id'] else None,
-                    created_at=source.get('created_at', task.get('created_at', '')))
+                    workspace=str(workspace), workspace_changed=changed, priority=priority, summary=task.get('summary', ''),
+                    execution_id=execution_key(task), native_id=task.get('_native_outcome_id'),
+                    created_at=task.get('created_at', ''))
 
     def _dispatch_kanban(self):
         from .work_capacity import execution_key
@@ -365,21 +397,18 @@ class NativeKanban(NativeOutcomes):
             self._migrate_native_work()
         self._adopt_native_outcomes()
         self._reconcile_kanban()
+        self._archive_context_cards()
         with self.changed:
             self._kanban_dispatch_uncertain = False
             if self.restart_pending or self.stopping.is_set():
                 return
             self._cancel_stale_decision_refreshes()
             self.running = {k: v for k, v in self.running.items() if v.is_alive()}
-            self.context_threads = {k: v for k, v in self.context_threads.items() if v.is_alive()}
             self._dispatch_status_request()
             self._dispatch_chat()
-            rows = self._kanban_rows()
+            held, busy = self._start_contexts()
+            rows = self._kanban_rows(held)
             by_id = {r['id']: r for r in rows}
-            # Only a ready row can spawn. Read the contexts of those rows by ID, not the whole table.
-            contexts = {row[0]: json.loads(row[1]) for row in self.db.execute(
-                'SELECT id, data FROM contexts WHERE id IN (SELECT value FROM json_each(?))',
-                (json.dumps([row['id'] for row in rows if row['state'] == 'ready']),))}
             # READY continuation must not change input between row capture and
             # native claim/spawn. Never wait for the adapter under the service lock.
             self._kanban_claiming += 1
@@ -393,24 +422,20 @@ class NativeKanban(NativeOutcomes):
             if row is None or row['state'] != 'ready':
                 raise ValueError('This request is no longer ready.')
             with self.lock:
-                context = contexts.get(row['id'])
-                task = self._get('tasks', context['task_id'] if context else row['id'])
-                if (self._task_paused(task) or self._store_held(task) or self.restart_pending or self.stopping.is_set() or task['status'] == 'cancelled'
-                        or (context and self._get('contexts', context['id'])['status'] != 'queued')
-                        or (not context and task['status'] not in ('queued', 'scheduled'))
-                        or row['id'] in self.running or row['id'] in self.context_threads):
+                task = self._get('tasks', row['id'])
+                if (self._task_paused(task) or self._store_held(task) or self.restart_pending or self.stopping.is_set()
+                        or task['status'] not in ('queued', 'scheduled') or row['id'] in self.running):
                     raise ValueError('This request stopped before dispatch.')
                 bot = self._get('bots', task['bot_id'])
             # The claim holds a placeholder process. The gateway runs the turn, or the provider in fixture mode.
             pid = self.kanban_worker_pid(row['id'], execution_key(task))
             with self.transaction():
-                table = 'contexts' if context else 'tasks'
-                item = self._get(table, row['id'])
+                item = self._get('tasks', row['id'])
                 item['_kanban_claim'] = dict(claim, pid=pid, input=row['input'], generation=self.generation)
-                self._put(table, item)
+                self._put('tasks', item)
             return pid
         try:
-            self.kanban.call({'op': 'tick', 'rows': rows}, spawn)
+            self.kanban.call({'op': 'tick', 'rows': rows, 'busy': busy}, spawn)
             self._reconcile_kanban()
             self._note_respawn_guards()
             with self.lock:
@@ -505,110 +530,104 @@ class NativeKanban(NativeOutcomes):
         from .service import now
         finishes = []
         with self.changed:
-            for table, workers in (('tasks', self.running), ('contexts', self.context_threads)):
-                records = {item['id']: item for item in (json.loads(row[0]) for row in self.db.execute(
-                    'SELECT data FROM ' + table + ' WHERE id IN (SELECT value FROM json_each(?))',
-                    (json.dumps(list(self.kanban.tasks)),)))}
-                for identity, native in self.kanban.tasks.items():
-                    if identity in workers and workers[identity].is_alive():
+            records = {item['id']: item for item in (json.loads(row[0]) for row in self.db.execute(
+                'SELECT data FROM tasks WHERE id IN (SELECT value FROM json_each(?))',
+                (json.dumps(list(self.kanban.tasks)),)))}
+            for identity, native in self.kanban.tasks.items():
+                if identity in self.running and self.running[identity].is_alive():
+                    continue
+                item = records.get(identity)
+                if item is None:
+                    continue
+                claim = item.get('_kanban_claim')
+                if self.restart_pending:
+                    # Only finish our own already-started, completed turn.
+                    # Do not reclaim preparations/orphans during maintenance.
+                    if (not claim or claim.get('generation') != self.generation
+                            or item.get('_kanban_started') != claim.get('run_id')
+                            or item['status'] == 'working'):
                         continue
-                    item = records.get(identity)
-                    if item is None:
-                        continue
-                    claim = item.get('_kanban_claim')
-                    if self.restart_pending:
-                        # Only finish our own already-started, completed turn.
-                        # Do not reclaim preparations/orphans during maintenance.
-                        if (not claim or claim.get('generation') != self.generation
-                                or item.get('_kanban_started') != claim.get('run_id')
-                                or item['status'] == 'working'):
-                            continue
-                    if item.get('_native_outcome_id'):
-                        if item['_native_outcome_id'] != native['id']:
-                            lane = item.get('_technical_lane')
-                            if lane and lane.get('native_task_id') == item['_native_outcome_id']:
-                                # New input on a done card owns its linked successor. The lane's own task follows it
-                                # before the lane turn starts, so its notes land on the card that the turn runs.
-                                lane['native_task_id'] = native['id']
-                            item['_native_outcome_id'] = native['id']
-                            self._put(table, item)
-                            for artifact in self._all('artifacts'):
-                                if artifact.get('_native_outcome_id') and artifact.get('task_id') == identity:
-                                    artifact['_native_outcome_id'] = native['id']
-                                    self._put('artifacts', artifact)
-                                    self._event('artifact.updated', self._public(artifact), artifact['bot_id'], identity)
-                        accepted = str(item.get('_native_turn_id') or item.get('_message_id') or item['id'])
-                        # The settle pass archives a failed request too. A settled routine failure is not a Stop.
-                        if (native['status'] in ('done', 'archived') and native.get('input_id') == accepted
-                                and item['status'] not in ('completed', 'cancelled')
-                                and not (table == 'tasks' and self.keeps_settled_failure(item, native))):
-                            if native['status'] == 'done' and item.get('_steering'):
-                                self._advance_input(item)
-                                item.update(status='queued', summary='Applying your follow-up')
-                            else:
-                                item.update(status='completed' if native['status'] == 'done' else 'cancelled',
-                                    summary=native.get('outcome_summary') or 'Completed')
-                            item['updated_at'] = now()
-                            self._put(table, item)
-                            self._event('task.updated', self._public(item), item['bot_id'], identity)
-                            self._refresh_bot(item['bot_id'])
-                        if (native['status'] == 'done' and native.get('input_id') == accepted
-                                and item['status'] == 'completed' and not item.get('_steering')):
-                            self._prepare_return(item, native.get('outcome_summary') or item['summary'], 'completed')
-                            self._put(table, item)
-                        self._native_retry(item, native)
-                        if table == 'tasks':
-                            self._native_block_check(item, native)
-                    refused = native.get('dispatch_blocker') == 'blocker_auth'
-                    failed = native['status'] in ('blocked', 'triage') and native.get('consecutive_failures', 0)
-                    if not item.get('_native_outcome_id') and (refused or failed) and item['status'] in ('queued', 'scheduled'):
-                        item.update(status='failed', summary='The worker could not start. Coconut will check the saved task before retrying.', error_code='native_dispatch_failed')
-                        if table == 'tasks':
-                            self._finish_assignment_turn(item, 'Task failed: ' + item['summary'], 'failed')
-                        self._put(table, item)
-                        self._event('task.updated' if table == 'tasks' else 'context.failed', self._public(item), item.get('bot_id'), item.get('task_id', identity))
-                        self._refresh_bot(item['bot_id'])
-                    if native.get('claim_source_status') == 'review':
-                        continue
-                    if (native['status'] == 'running' and not native.get('worker_pid')
-                            and item['status'] != 'working'):
-                        # No turn starts before the native PID commit. Reclaim an interrupted claim.
-                        self.stop_gateway_holder(identity)
-                        finishes.append(dict(op='finish', id=native['id'], run_id=native['current_run_id'],
-                                             state=self._technical_native_state(item) or native_state(item['status']),
-                                             summary='Worker preparation stopped before dispatch.'))
-                        continue
-                    if not claim or native['current_run_id'] != claim['run_id'] or native['status'] != 'running':
-                        continue
-                    same_process = claim.get('generation') == self.generation
-                    pending_start = (item.get('_kanban_started') != claim['run_id'] and same_process
-                                     and native.get('worker_pid') == claim.get('pid'))
-                    status = item['status']
-                    if pending_start and self._store_held(item):
-                        # A store rewrite holds the bot. The claim starts its turn on a later tick, after the hold.
-                        continue
-                    if pending_start and status in ('queued', 'scheduled') and not self.stopping.is_set() and not self.restart_pending:
-                        item['_kanban_started'] = claim['run_id']
-                        self._put(table, item)
-                        if table == 'contexts':
-                            self._start_context(identity, completed=self._kanban_finished)
+                if item.get('_native_outcome_id'):
+                    if item['_native_outcome_id'] != native['id']:
+                        lane = item.get('_technical_lane')
+                        if lane and lane.get('native_task_id') == item['_native_outcome_id']:
+                            # New input on a done card owns its linked successor. The lane's own task follows it
+                            # before the lane turn starts, so its notes land on the card that the turn runs.
+                            lane['native_task_id'] = native['id']
+                        item['_native_outcome_id'] = native['id']
+                        self._put('tasks', item)
+                        for artifact in self._all('artifacts'):
+                            if artifact.get('_native_outcome_id') and artifact.get('task_id') == identity:
+                                artifact['_native_outcome_id'] = native['id']
+                                self._put('artifacts', artifact)
+                                self._event('artifact.updated', self._public(artifact), artifact['bot_id'], identity)
+                    accepted = str(item.get('_native_turn_id') or item.get('_message_id') or item['id'])
+                    # The settle pass archives a failed request too. A settled routine failure is not a Stop.
+                    if (native['status'] in ('done', 'archived') and native.get('input_id') == accepted
+                            and item['status'] not in ('completed', 'cancelled')
+                            and not self.keeps_settled_failure(item, native)):
+                        if native['status'] == 'done' and item.get('_steering'):
+                            self._advance_input(item)
+                            item.update(status='queued', summary='Applying your follow-up')
                         else:
-                            def run(identity=identity):
-                                try:
-                                    self._run_task(identity)
-                                finally:
-                                    self._kanban_finished()
-                            worker = threading.Thread(target=run, daemon=True, name='kanban-task-' + identity[:8])
-                            workers[identity] = worker
-                            worker.start()
-                    else:
-                        self.stop_gateway_holder(identity)
-                        # A finished declined-merge lane turn parks its card. See technical_lane.py.
-                        state = self._technical_native_state(item) or native_state(status)
-                        if state == 'running':
-                            state = 'blocked'
-                        finishes.append(dict(op='finish', id=claim['native_id'], run_id=claim['run_id'], state=state,
-                                             summary=item.get('summary') or 'The turn stopped.', error_code=item.get('error_code')))
+                            item.update(status='completed' if native['status'] == 'done' else 'cancelled',
+                                summary=native.get('outcome_summary') or 'Completed')
+                        item['updated_at'] = now()
+                        self._put('tasks', item)
+                        self._event('task.updated', self._public(item), item['bot_id'], identity)
+                        self._refresh_bot(item['bot_id'])
+                    if (native['status'] == 'done' and native.get('input_id') == accepted
+                            and item['status'] == 'completed' and not item.get('_steering')):
+                        self._prepare_return(item, native.get('outcome_summary') or item['summary'], 'completed')
+                        self._put('tasks', item)
+                    self._native_retry(item, native)
+                    self._native_block_check(item, native)
+                refused = native.get('dispatch_blocker') == 'blocker_auth'
+                failed = native['status'] in ('blocked', 'triage') and native.get('consecutive_failures', 0)
+                if not item.get('_native_outcome_id') and (refused or failed) and item['status'] in ('queued', 'scheduled'):
+                    item.update(status='failed', summary='The worker could not start. Coconut will check the saved task before retrying.', error_code='native_dispatch_failed')
+                    self._finish_assignment_turn(item, 'Task failed: ' + item['summary'], 'failed')
+                    self._put('tasks', item)
+                    self._event('task.updated', self._public(item), item['bot_id'], identity)
+                    self._refresh_bot(item['bot_id'])
+                if native.get('claim_source_status') == 'review':
+                    continue
+                if (native['status'] == 'running' and not native.get('worker_pid')
+                        and item['status'] != 'working'):
+                    # No turn starts before the native PID commit. Reclaim an interrupted claim.
+                    self.stop_gateway_holder(identity)
+                    finishes.append(dict(op='finish', id=native['id'], run_id=native['current_run_id'],
+                                         state=self._technical_native_state(item) or native_state(item['status']),
+                                         summary='Worker preparation stopped before dispatch.'))
+                    continue
+                if not claim or native['current_run_id'] != claim['run_id'] or native['status'] != 'running':
+                    continue
+                same_process = claim.get('generation') == self.generation
+                pending_start = (item.get('_kanban_started') != claim['run_id'] and same_process
+                                 and native.get('worker_pid') == claim.get('pid'))
+                status = item['status']
+                if pending_start and self._store_held(item):
+                    # A store rewrite holds the bot. The claim starts its turn on a later tick, after the hold.
+                    continue
+                if pending_start and status in ('queued', 'scheduled') and not self.stopping.is_set() and not self.restart_pending:
+                    item['_kanban_started'] = claim['run_id']
+                    self._put('tasks', item)
+                    def run(identity=identity):
+                        try:
+                            self._run_task(identity)
+                        finally:
+                            self._kanban_finished()
+                    worker = threading.Thread(target=run, daemon=True, name='kanban-task-' + identity[:8])
+                    self.running[identity] = worker
+                    worker.start()
+                else:
+                    self.stop_gateway_holder(identity)
+                    # A finished declined-merge lane turn parks its card. See technical_lane.py.
+                    state = self._technical_native_state(item) or native_state(status)
+                    if state == 'running':
+                        state = 'blocked'
+                    finishes.append(dict(op='finish', id=claim['native_id'], run_id=claim['run_id'], state=state,
+                                         summary=item.get('summary') or 'The turn stopped.', error_code=item.get('error_code')))
         # The durable Coconut result is the outbox. Retry a lost finish acknowledgement on the next tick.
         for request in finishes:
             self.kanban.call(request)
@@ -627,9 +646,9 @@ class NativeKanban(NativeOutcomes):
     def _native_orphans(self, slack=0):
         """Return the native tasks of finished requests that still wait, each with its native task.
 
-        A request is finished when it is completed, cancelled or failed. A decision context that ended counts too. On the
-        mini, 1,807 failed decision contexts and 311 failed tasks kept a blocked native task for good, and the snapshot of
-        every dispatcher pass read each of them.
+        A request is finished when it is completed, cancelled or failed. On the mini, 311 failed tasks kept a blocked
+        native task for good, and the snapshot of every dispatcher pass read each of them. (A card follow-up has no card
+        any more: _archive_context_cards.)
 
         This is the one rule that the settle pass and the disagreement report both read. `slack` moves the due time
         back, so the report names only the tasks that the settle pass should already have archived.
@@ -659,24 +678,17 @@ class NativeKanban(NativeOutcomes):
         with self.lock:
             rows = [json.loads(row[0]) for row in self.db.execute(
                 'SELECT data FROM tasks WHERE id IN (SELECT value FROM json_each(?))', (json.dumps(list(waiting)),))]
-            # A decision context has its own native task, and no outcome, retry or block check.
-            rows += [dict(json.loads(row[0]), _context=True) for row in self.db.execute(
-                'SELECT data FROM contexts WHERE id IN (SELECT value FROM json_each(?))', (json.dumps(list(waiting)),))]
         now = datetime.now(timezone.utc).timestamp()
         cutoff, plain_cutoff = now - SETTLE_SECONDS - slack, now - SETTLE_PLAIN_SECONDS - slack
         candidates = []
         for task in rows:
             if (task['status'] not in ('completed', 'cancelled', 'failed') or task['id'] in self.running
-                    or task['id'] in self.context_threads or task.get('_block_check')
+                    or task.get('_block_check')
                     or (task.get('_native_outcome_id') and waiting[task['id']]['status'] == 'ready')
                     or (held_block(waiting[task['id']]) and not self._rekinded_callback(task, waiting[task['id']]))):
                 continue
             try:
-                # A context has no dates. Its native task was made when the turn was queued, and a running turn beats
-                # every few seconds, so the newer of the two times is close to the end of the turn.
-                native = waiting[task['id']]
-                finished = (float(max(native['created_at'], native.get('last_heartbeat_at') or 0)) if task.get('_context')
-                            else datetime.fromisoformat((task.get('updated_at') or task['created_at']).replace('Z', '+00:00')).timestamp())
+                finished = datetime.fromisoformat((task.get('updated_at') or task['created_at']).replace('Z', '+00:00')).timestamp()
             except (KeyError, TypeError, AttributeError, ValueError):
                 continue
             if finished <= (plain_cutoff if not task.get('_native_outcome_id') else cutoff):
@@ -696,14 +708,14 @@ class NativeKanban(NativeOutcomes):
                     "SELECT json_extract(data,'$.task_id') FROM native_receipts WHERE json_extract(data,'$.state')='executing' "
                     "AND json_extract(data,'$.task_id') IN (SELECT value FROM json_each(?))", (json.dumps(blocked),))}
             return [(task, waiting[task['id']]) for task in candidates if task['id'] not in held
-                    and (task.get('_context') or not (self._task_paused(task) or self._automatic_work_is_paused(task)))]
+                    and not (self._task_paused(task) or self._automatic_work_is_paused(task))]
 
     @staticmethod
     def _rekinded_callback(task, native):
         """A completed return callback whose own claimed run filed the dependency block that Hermes re-kinded."""
         proof = native.get('block_rekind') or {}
         claim = task.get('_kanban_claim') or {}
-        return bool(task['status'] == 'completed' and task.get('_is_return') and not task.get('_context')
+        return bool(task['status'] == 'completed' and task.get('_is_return')
                     and not task.get('_native_outcome_id') and native.get('status') == 'blocked'
                     and native.get('block_kind') == 'needs_input' and proof.get('event_id')
                     and proof.get('requested_kind') == 'dependency' and proof.get('rekind_reason') == 'no_open_parent'

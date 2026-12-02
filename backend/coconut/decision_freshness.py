@@ -509,14 +509,11 @@ class DecisionFreshness:
                 return False
             return native_runnable(item['id'])
 
-        def context_runnable(context, owner):
-            # Contexts are independently dispatchable native rows. A decision owner
-            # normally remains needs_you while its queued human reply is ready.
-            return (owner['status'] != 'cancelled' and not self._task_paused(owner)
-                    and native_runnable(context['id']))
-
+        # A queued follow-up of a person starts as a plain turn (kanban_scheduler._start_contexts). Its task normally
+        # stays needs_you while the follow-up waits.
         return (any(not context.get('_decision_refresh') and context['status'] == 'queued'
-                    and owns(tasks[context['task_id']]) and context_runnable(context, tasks[context['task_id']])
+                    and owns(tasks[context['task_id']]) and tasks[context['task_id']]['status'] != 'cancelled'
+                    and not self._task_paused(tasks[context['task_id']])
                     for context in self._all_shared('contexts'))
                 or any(item['status'] in ('queued', 'scheduled') and owns(item) and task_runnable(item) for item in tasks.values()))
 

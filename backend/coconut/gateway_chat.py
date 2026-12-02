@@ -287,7 +287,7 @@ UNSUPPORTED = ('Coconut no longer runs this kind of turn: it needed Coconut\'s w
 
 def gateway_context_turn(task: dict) -> bool:
     """Whether the gateway answers a follow-up on a card of this task: a task of the bot's conversation or a task that
-    a Kanban claim starts (run_gateway_context). The Kanban claim of such a follow-up holds a placeholder."""
+    a Kanban claim starts (run_gateway_context)."""
     return plain_chat_turn(task) or gateway_claim_turn(task)
 
 
@@ -632,7 +632,7 @@ class GatewayChat:
         (run_gateway_resume). `route` goes to _run_in_gateway: the input of a mail turn on another harness (`mail`), or
         the harness of the card that the turn answers (card_route)."""
         chat, root = self.work_chat(bot, task) if gateway_work_turn(task) else (None, None)
-        holder, ended, lost = self._watch_claim(task['id'], task['id'])
+        holder, ended, lost = self._watch_claim(task['id'])
 
         def wanted():
             # A lost claim also ends the wait for an adapter, so the work never starts later.
@@ -660,10 +660,9 @@ class GatewayChat:
             raise RuntimeError('Hermes ended the Kanban claim of this work before the turn finished.')
         return True
 
-    def _watch_claim(self, identity: str, task_id: str):
-        """Watch the placeholder of the Kanban claim `identity` (a task or a follow-up on its card) while a gateway turn
-        of task `task_id` runs. When Hermes ends the placeholder, for example after its run limit, the watcher stops the
-        turn. Return the placeholder (or None), the event that the caller sets when the turn ends, and the event of a
+    def _watch_claim(self, identity: str):
+        """Watch the placeholder of the Kanban claim of task `identity` while its gateway turn runs. When Hermes ends the
+        placeholder, for example after its run limit, the watcher stops the turn. Return the placeholder (or None), the event that the caller sets when the turn ends, and the event of a
         lost claim. A stop after a board tool that ended the run is no lost claim (claim_finished)."""
         holder = self.gateway_holders.get(identity)
         ended, lost = threading.Event(), threading.Event()
@@ -674,7 +673,7 @@ class GatewayChat:
                         LOG.warning('The Kanban claim of gateway turn %s ended. The turn stops.', identity)
                     lost.set()
                     # Until the run ends: a turn that registers after an earlier cancel stops too.
-                    self.gateway_bridge.cancel(task_id)
+                    self.gateway_bridge.cancel(identity)
         threading.Thread(target=watch, daemon=True, name='coconut-work-claim').start()
         return holder, ended, lost
 
@@ -801,22 +800,16 @@ class GatewayChat:
                 raise ServiceError(409, 'A follow-up on a card cannot ask the person.')
             return emit(kind, payload)
 
-        # The placeholder of the follow-up's Kanban claim, if it has one (kanban_scheduler). When Hermes ends it, the
-        # follow-up stops and fails, as a work turn does.
-        holder, ended, lost = self._watch_claim(context['id'], task['id'])
-
         def wanted():
-            # A lost claim also ends the wait for an adapter, so the follow-up never starts later.
-            return ((holder is None or holder.poll() is None)
-                    and self._get('contexts', context['id'])['status'] == 'working')
+            return self._get('contexts', context['id'])['status'] == 'working'
         # A check that finds nothing to change ends without a reply, as REFRESH_INSTRUCTIONS asks.
         check = bool(context.get('_decision_refresh'))
         chat = root = None
         if gateway_work_turn(task):
             chat, root = self.work_chat(bot, task)
-        # The terminal of a follow-up with a Kanban claim runs in the workspace of that claim, as the worker's
-        # TERMINAL_CWD. This also applies in the bot's chat, for a card of a conversation turn that owns an outcome.
-        folder = (context.get('_kanban_claim') or {}).get('workspace')
+        # The terminal of a follow-up runs in the folder of its task's turns (kanban_scheduler._turn_folder), also in
+        # the bot's chat, for a card of a conversation turn that owns an outcome.
+        folder = str(self._turn_folder(task)[0]) if self.kanban else None
         # A check reads the conversation that made the card. A card of a turn on another harness, such as mote, in the
         # bot's chat has its check in the session of that chat on that harness, while that harness is the setting.
         # Another card keeps its check on Hermes.
@@ -831,18 +824,10 @@ class GatewayChat:
             route = {}
         else:
             route = {'check_runtime': check_runtime}
-        try:
-            self._run_in_gateway(task, bot, text, follow_up, context_id=context['id'], wanted=wanted,
-                                 mode='refresh' if check else None, silent=check, commentary=not check,
-                                 session=root, chat=chat, images=turn_images(request_task.get('attachments', [])),
-                                 folder=folder if folder and os.path.isdir(folder) else None, **route)
-        finally:
-            ended.set()
-            if holder is not None and holder.poll() is not None:
-                lost.set()
-            self.stop_gateway_holder(context['id'])
-        if lost.is_set():
-            raise RuntimeError('Hermes ended the Kanban claim of this follow-up before it finished.')
+        self._run_in_gateway(task, bot, text, follow_up, context_id=context['id'], wanted=wanted,
+                             mode='refresh' if check else None, silent=check, commentary=not check,
+                             session=root, chat=chat, images=turn_images(request_task.get('attachments', [])),
+                             folder=folder if folder and os.path.isdir(folder) else None, **route)
         return True
 
     def _run_in_gateway(self, task: dict, bot: dict, text: str, emit, *, silent: bool = False,

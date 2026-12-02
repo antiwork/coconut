@@ -1245,7 +1245,7 @@ class NativeOutcomes:
             self._ensure_execution_session(owner)
             if not owner.get('_native_turn_id'):
                 self._advance_input(owner)
-            row = self._kanban_row(owner, owner, state, priority=10)
+            row = self._kanban_row(owner, state, priority=10)
             row.update(title=item['title'], work_id=item['id'], body=json.dumps(dict(
                 outcome=item['title'], acceptance=item.get('completion_condition'),
                 last_report=item.get('activity'), request=owner.get('title'),

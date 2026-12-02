@@ -3498,26 +3498,8 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, NativeKanban, Stat
                 return
             self._cancel_stale_decision_refreshes()
             self.running = {k: v for k, v in self.running.items() if v.is_alive()}
-            self.context_threads = {k: v for k, v in self.context_threads.items() if v.is_alive()}
-            active = {execution_key(self._get('tasks', identity)) for identity in self.running}
-            active.update(execution_key(self._get('tasks', self._get('contexts', identity)['task_id']))
-                          for identity in self.context_threads)
             status_running = sum(bool(self._get('tasks', identity).get('_work_status_only')) for identity in self.running)
-            refresh_active = any(self._get('contexts', identity).get('_decision_refresh') for identity in self.context_threads)
-            for context in self._all('contexts'):
-                task = self._get('tasks', context['task_id'])
-                if context.get('_decision_refresh') and refresh_active:
-                    continue
-                if (context['status'] != 'queued' or context['id'] in self.context_threads or self._task_paused(task)
-                        or self._store_held(task)):
-                    continue
-                self._ensure_execution_session(task)
-                key = execution_key(task)
-                if key in active:
-                    continue
-                self._start_context(context['id'])
-                refresh_active = refresh_active or bool(context.get('_decision_refresh'))
-                active.add(key)
+            active = self._start_contexts()[0]
             for task in self._dispatch_order(self._all('tasks')):
                 bot = self._get('bots', task['bot_id'])
                 if bot['archived'] or bot.get('_deleted') or task['id'] in self.running:
@@ -4633,9 +4615,7 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, NativeKanban, Stat
                     self._refresh_bot(bot['id'])
                     history = self._history(bot['id'])
                     decision = self._get('decisions', context['decision_id'])
-                    provider_task = self._public(task) | {'_execution_session_id': task.get('_execution_session_id'),
-                                                           '_kanban_external_id': context.get('_kanban_claim', {}).get('external_id'),
-                                                           '_kanban_workspace': context.get('_kanban_claim', {}).get('workspace')}
+                    provider_task = self._public(task) | {'_execution_session_id': task.get('_execution_session_id')}
                     provider_task['_conversation_epoch'] = context.get('_conversation_epoch', task.get('_conversation_epoch', self._setting('conversation_epoch')))
                     if task.get('_execution_session_id'):
                         provider_task['_execution_task_ids'] = self._execution_task_ids(task)

@@ -515,12 +515,12 @@ class Board:
             task['parent_ids'] = [parent['id'] for parent in graph[task['id']]['parents']]
         return result
 
-    def tick(self, rows, spawn):
+    def tick(self, rows, spawn, busy=None):
         self.sync(rows)
-        result = self._dispatch_ready(rows, spawn)
+        result = self._dispatch_ready(rows, spawn, busy or {})
         return {'tasks': self.snapshot(), 'dispatch': asdict(result), 'limits': self.limits(), 'queues': self.queues()}
 
-    def _dispatch_ready(self, rows, spawn):
+    def _dispatch_ready(self, rows, spawn, busy):
         from hermes_cli.kanban_db_connect import _dispatch_tick_lock
         result = self.dispatch.DispatchResult()
         candidates = {row['id']: row for row in rows if row['state'] == 'ready'}
@@ -549,6 +549,9 @@ class Board:
             per_agent = self.limits()['per_agent']['effective_limit']
             running = dict(self.conn.execute("SELECT tenant,COUNT(*) FROM tasks WHERE status='running' "
                                              'AND tenant IS NOT NULL GROUP BY tenant').fetchall())
+            # Coconut runs the card follow-ups of an agent without a card (`busy`), and they count here too.
+            for agent, count in busy.items():
+                running[agent] = running.get(agent, 0) + count
             pending = self.conn.execute('SELECT t.*,b.external_id,f.input_id AS followup_input FROM tasks t JOIN coconut_bindings b '
                 'ON b.native_id=t.id LEFT JOIN coconut_pr_followups f ON f.native_id=t.id '
                 "WHERE t.status='ready' ORDER BY t.priority DESC,t.created_at,t.rowid").fetchall()
@@ -706,12 +709,14 @@ def main():
             request = json.loads(line)
             with contextlib.redirect_stdout(sys.stderr):
                 if request['op'] == 'tick':
-                    result = board.tick(request['rows'], spawn)
+                    result = board.tick(request['rows'], spawn, request.get('busy'))
                 elif request['op'] == 'finish':
                     result = {'ok': board.finish(request['id'], request['run_id'], request['state'], request['summary'],
                                                  request.get('error_code'))}
                 elif request['op'] == 'archive_stale':
                     result = {'archived': board.archive_stale(request['cards'], request['note'], request['idle_age'])}
+                elif request['op'] == 'archive':
+                    result = {'ok': board.kb.archive_task(board.conn, request['id'])}
                 elif request['op'] == 'archive_settled':
                     result = {'ok': board.archive_settled(request['id'], request.get('summary'), request.get('rekind_event'))}
                 elif request['op'] == 'promote':

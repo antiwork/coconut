@@ -41,7 +41,8 @@ no new work while the memory of the Mac is under critical pressure. The limit pe
 lives in the config of Coconut's board home. Automatic per agent is 2. Hermes caps each assignee, but every task of the
 board has the assignee `default` and the agent as its tenant, so the board adapter applies the Hermes cap to each tenant.
 Helpers per task (`PUT /v1/settings/parallel-work`) is `delegation.max_concurrent_children`; Automatic is the Hermes default.
-The phone reads each agent's queue (running, waiting, needs you, done today) from the board.
+The phone reads each agent's queue (running, waiting, needs you, done today) from the board, plus its card follow-ups.
+Work with no native outcome runs from the plain queue, not from the board. Slice 1 moves card follow-ups and card checks (`_start_contexts`): they run in the order queued, one per conversation, one check at a time, and within the per-agent limit, which counts them with the agent's running cards. The first pass after an update archives their old cards (`_archive_context_cards`), and each runs once.
 The fallback chain of the default profile is `fallback_providers`, then the legacy `fallback_model`. Only the model and the provider of each entry leave the Mac. The Coconut chat changes the chain (`coconut_settings` `fallback_models`), from the same list as the default model. `PUT /v1/settings/fallback` replaces the whole chain: an entry that the chain has keeps its other keys, and a new entry gets only its provider and model.
 
 ## Business
@@ -473,7 +474,6 @@ What the guard does not cover:
 
 - A follow-up on a card of a task with its own work session (a native outcome, an audit, agent traffic) runs in the gateway, in the chat of that work session, as the worker answers it in that session (`gateway_chat.gateway_context_turn`, `run_gateway_context`). Before, only a follow-up on a card of the agent's conversation ran there.
 - The results of background research that returned to a follow-up continue it in the gateway too, with the worker's text for them (`context_prompt`).
-- The Kanban claim of such a follow-up holds the gateway's placeholder, not a prepared worker (`kanban_worker_pid`). The turn stops the placeholder when it ends.
 - A status question about a Work item already runs in the gateway, without tools (`run_gateway_status`).
 
 ### Agent traffic stays out of the person's chat
@@ -530,7 +530,7 @@ What the guard does not cover:
 ### No worker with the gateway
 
 - With the gateway on, Coconut starts no worker. Each Kanban claim holds the gateway's placeholder process (`kanban_worker_pid`), also for a task that the gateway does not run.
-- A turn of the agent's conversation that owns a native outcome (`gateway_bridge.conversation_outcome_turn`) runs in the gateway, in the agent's chat, as the worker ran it in the agent's conversation. It has the outcome rules, the workspace of its claim and the board tools of its claim, but no worktree, as in the worker. Its card answers and follow-ups run there too. A follow-up with a Kanban claim runs in the workspace of that claim, in any chat (`run_gateway_context`).
+- A turn of the agent's conversation that owns a native outcome (`gateway_bridge.conversation_outcome_turn`) runs in the gateway, in the agent's chat, as the worker ran it in the agent's conversation. It has the outcome rules, the workspace of its claim and the board tools of its claim, but no worktree, as in the worker. Its card answers and follow-ups run there too. A follow-up runs in the folder of its task's turns, in any chat (`run_gateway_context`).
 - A turn that the gateway does not run, a continuation after its card answer, and a follow-up on its card fail at once with the reason (`gateway_chat.gateway_unsupported`, `UNSUPPORTED`). Examples: a task from an earlier version that waits for a worker (`_native_job`), and a command approval that a worker recorded. Before, such a turn went to the worker.
 - A run of a routine that the person starts ("Run now") is a trigger in Hermes (`jobs.trigger_job`, `native_routines` operation `routine_trigger`). The gateway's cron runs the job at its next tick. Until then, the routine's task waits (`_gateway_trigger`), and the cron run of the gateway takes that task as its turn (`gateway_chat.gateway_cron`). A task that no run takes in 5 minutes fails with the reason (`routine_coordinator._expire_routine_triggers`). Coconut no longer claims a scheduled routine: the gateway fires it.
 - Fixture mode has no gateway, so its provider still runs every turn. It runs no routine: only the gateway runs one, and Coconut refuses a run that the person starts there (`ROUTINES_NEED_GATEWAY`).
