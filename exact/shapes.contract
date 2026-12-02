@@ -191,9 +191,10 @@ shape Message
   card: Card[]
   receipt: string
   held: bool
-  // The person's reactions on the message (👍, 👎), and whether its menu offers them: a saved text of a chat with an
-  // agent, as the Swift app's.
+  // The reactions on the message, whether its menu offers them (a saved text), and the person's own among them, which
+  // the menu shows selected. In a chat with an agent all of them are the person's.
   reactions: string[]
+  chosen: string[]
   react: bool
   // The body of a text message in blocks, for the compact Markdown of a bubble (Para).
   paras: Para[]

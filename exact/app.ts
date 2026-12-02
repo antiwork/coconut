@@ -173,6 +173,8 @@ interface Msg {
   id: string; kind: string; mine: boolean; author: string; at: number; title: string; body: string; detail: string; failed: boolean;
   sender: string; quote: string; quoteAuthor: string; photos: PhotoRef[]; card: CardData | null; from: string; reads: boolean;
   reactions: string[];
+  // The person's own reactions among `reactions`, in a team chat or a direct chat (absent: all of them).
+  chosen?: string[];
   // A question of a card or the tap answer of one (`quiet`): it counts only in Inbox, never in the row of its chat.
   // `entry` is the ID of a message of a team chat.
   quiet?: boolean;
@@ -836,8 +838,13 @@ interface Page {
 // notices that agents deliver alerts to, does not show here.
 interface LvTeamMessage {
   id: string; first: number; member_name: string; this_mac: boolean; bot: string | null; bot_name: string | null; text: string;
-  chat: string | null; alert: unknown; created_at: string; mentions?: string[]; files?: LvTeamFile[] | null;
+  chat: string | null; alert: unknown; created_at: string; mentions?: string[]; files?: LvTeamFile[] | null; reactions?: LvReaction[] | null;
 }
+// The reactions on a message of a team chat or a direct chat: one item for each emoji, `mine` when the person has it.
+interface LvReaction { emoji: string; mine: boolean }
+const reactionView = (r?: LvReaction[] | null): { reactions: string[]; chosen: string[] } => ({
+  reactions: (r ?? []).map((x) => x.emoji), chosen: (r ?? []).filter((x) => x.mine).map((x) => x.emoji),
+});
 // A file of a message of a Team chat (docs/team-log.md, "Files"). `complete` is false while pieces of it are on the way.
 interface LvTeamFile { id: string; name: string; type?: string | null; size: number; width?: number | null; height?: number | null; complete?: boolean }
 interface LvMember { member: string; name: string; this_mac: boolean; bot_only: boolean; direct?: boolean }
@@ -857,6 +864,7 @@ interface LiveTeam { room: string; name: string; unread: number; messages: LvTea
 // `card` is `ask` for the question of a card and `answer` for the option that the person tapped (only with `thread`).
 interface LvDirectMessage {
   id: string; first: number; this_mac: boolean; text: string; created_at: string; card?: string | null; reply?: { this_mac: boolean; text: string } | null;
+  reactions?: LvReaction[] | null;
 }
 // A conversation with a team agent of `GET <chat>/threads`, newest first.
 interface LvThread { id: string; title: string | null; unread: number }
@@ -897,7 +905,7 @@ const teamRows = (chatId: string, room: string, m: LvTeamMessage, at: number, na
   }
   for (const { f, key } of files.filter((x) => !x.picture)) rows.push(message(`${chatId}-${m.id}-${f.id}`, 'file', mine, at, sizeText(f.size), { ...base, title: f.name, detail: key }));
   if (m.text.trim() !== '' || rows.length === 0) {
-    rows.push(message(`${chatId}-${m.id}`, 'text', mine, at, boldMentions(m.text, (m.mentions ?? []).map((who) => names.find((n) => n.id === who)?.name ?? '')), base));
+    rows.push(message(`${chatId}-${m.id}`, 'text', mine, at, boldMentions(m.text, (m.mentions ?? []).map((who) => names.find((n) => n.id === who)?.name ?? '')), { ...base, entry: m.id, ...reactionView(m.reactions) }));
   }
   return rows;
 };
@@ -1055,7 +1063,7 @@ const directRow = (d: LiveDirect, m: LvDirectMessage, at: number): Msg => {
   }
   if (m.card === 'answer') return message(id, 'chose', true, at, m.text.startsWith(CHOSE) ? m.text.slice(CHOSE.length) : m.text, { quiet: true, entry: m.id });
   // A message that answers another one quotes its first line, as a reply to a card does.
-  const quote = m.reply ? { quote: m.reply.text.split('\n')[0], quoteAuthor: m.reply.this_mac ? 'You' : d.name } : {};
+  const quote = { ...(m.reply ? { quote: m.reply.text.split('\n')[0], quoteAuthor: m.reply.this_mac ? 'You' : d.name } : {}), ...reactionView(m.reactions) };
   // A message that the Coconut agent wrote for the person (team_directs.team_seat) names it over the bubble.
   const seat = m.this_mac ? SEAT.exec(m.text) : null;
   if (seat) return message(id, 'text', true, at, m.text.slice(seat[0].length), { author: seat[1], entry: m.id, ...quote });
@@ -1955,7 +1963,7 @@ const emptyChat: Chat = {
 };
 const rowDefaults: Message = {
   id: '', kind: 'text', mine: false, author: '', at: 0, title: '', body: '', detail: '', failed: false, startsDay: false, stamped: false, follows: false, newLine: false, sender: '',
-  quote: '', quoteAuthor: '', photos: [], card: [], receipt: '', held: false, reactions: [], react: false, paras: [], bubbles: [],
+  quote: '', quoteAuthor: '', photos: [], card: [], receipt: '', held: false, reactions: [], chosen: [], react: false, paras: [], bubbles: [],
 };
 
 // MARK: Markdown in a bubble
@@ -2079,6 +2087,37 @@ const reactionsOf = (m: Msg): string[] => {
 // chat with an agent, Thumbs up and Thumbs down. A change shows at once and stays until the Mac's state has it.
 const REACTIONS = ['👍', '👎', '❤️', '😄', '🎉', '👀'];
 const reacted = new Map<string, string[]>();
+
+// The one reaction of the person on a message of a team chat or a direct chat (docs/team-log.md, "Reactions"): a new
+// emoji replaces it, and the same emoji again takes it back (PUT <chat>/messages/<entry>/reaction, as
+// AppStore.reactToTeamMessage). A tap on the reaction of another person under the bubble changes nothing.
+const TEAM_REACTIONS = ['👍', '❤️', '😂', '😮', '😢', '🙏'];
+const reactInTeam = async (chat: ChatState, m: Msg, emoji: string, on: boolean): Promise<{ ok: boolean; error: string }> => {
+  const before = m.chosen?.[0] ?? '';
+  const after = on ? emoji : before === emoji ? '' : before;
+  if (!TEAM_REACTIONS.includes(emoji) || after === before) return { ok: true, error: '' };
+  if (!useLive) {
+    const all = [...m.reactions.filter((e) => e !== before), after];
+    Object.assign(m, { reactions: TEAM_REACTIONS.filter((e) => all.includes(e)), chosen: after === '' ? [] : [after] });
+    return { ok: true, error: '' };
+  }
+  const team = liveTeams.find((t) => teamChatId(t.room) === chat.id);
+  const direct = team ? undefined : directOf(chat.id);
+  const entry = encodeURIComponent(m.entry ?? '');
+  const base = team ? `/v1/team/rooms/${encodeURIComponent(team.room)}` : direct ? `/v1/team/rooms/${encodeURIComponent(direct.room)}/directs/${encodeURIComponent(direct.other)}` : '';
+  if (base === '' || entry === '') return { ok: false, error: '' };
+  try {
+    const answer = (await write('PUT', `${base}/messages/${entry}/reaction`, { emoji: after })) as { message?: { reactions?: LvReaction[] | null } };
+    const views = answer.message?.reactions ?? [];
+    Object.assign(m, reactionView(views));
+    // The next read of the state builds the chat again from what the Mac sent.
+    const source = team ? team.messages.find((x) => x.id === m.entry) : direct?.messages.find((x) => x.id === m.entry);
+    if (source) source.reactions = views;
+    return { ok: true, error: '' };
+  } catch (error) {
+    return { ok: false, error: (error as Error).message || 'The reaction was not confirmed. Try again.' };
+  }
+};
 
 const failed = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
@@ -3817,8 +3856,10 @@ const sources: Sources = {
   // A reaction on a message, or its removal (POST /v1/messages/<id>/reactions with `emoji` and `active`, as
   // AppStore.react). A Thumbs up or down that the person adds goes to the agent as feedback, on the Mac's side.
   reactMessage: async ([chatId, id, emoji, on]): Promise<{ ok: boolean; error: string }> => {
+    const chat = ensure().chats.get(chatId);
+    const m = chat?.messages.find((x) => x.id === id);
+    if (chat && m && chat.kind !== 'agent') return reactInTeam(chat, m, emoji, on);
     if (!REACTIONS.includes(emoji)) return { ok: false, error: '' };
-    const m = ensure().chats.get(chatId)?.messages.find((x) => x.id === id);
     const before = m ? reactionsOf(m) : [];
     const after = on ? [...before.filter((e) => e !== emoji), emoji] : before.filter((e) => e !== emoji);
     reacted.set(id, after);
@@ -3880,8 +3921,9 @@ const sources: Sources = {
           id: m.id, kind: m.kind, mine: m.mine, author, at: time, title: m.title, body: failedFile ? COULD_NOT_LOAD : m.body, detail: m.detail,
           failed: m.failed || failedFile, startsDay: day !== lastDay, stamped, follows, newLine: read && !m.mine,
           sender: m.from.startsWith('team ') && m.kind !== 'text' ? author : m.sender, quote: m.quote, quoteAuthor: m.quoteAuthor, photos, card,
-          receipt: '', held: editable.has(m.id), reactions: reactionsOf(m),
-          react: agent && m.kind === 'text' && !m.failed && !editable.has(m.id) && !m.id.startsWith('out-'),
+          receipt: '', held: editable.has(m.id), reactions: reactionsOf(m), chosen: m.chosen ?? reactionsOf(m),
+          // A saved text: in a team chat or a direct chat one that the Mac has (`entry`), or one of the demo.
+          react: m.kind === 'text' && !m.failed && !m.id.startsWith('out-') && (agent ? !editable.has(m.id) : !m.quiet && (!useLive || !!m.entry)),
           paras: m.kind === 'text' ? parasOf(m.body) : [],
           bubbles: m.kind !== 'text' ? [] : m.mine ? [{ key: '0', paras: parasOf(m.body) }] : bubblesOf(parasOf(m.body)),
         });

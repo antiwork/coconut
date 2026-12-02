@@ -462,8 +462,8 @@ component Coconut
   // The pages that are tabs, and whether the tab bar takes one more (four tabs in all).
   derive tabPages = layout.tabs.map(t => t.page).filter(k => k != "")
   derive tabRoom = layout.tabs.length < 4
-  // The lifted message and what it offers: reactions on a saved message of an agent's chat, Edit and Delete on one
-  // that a task holds.
+  // The lifted message and what it offers: reactions on a saved message, Edit and Delete on one that a task holds. A
+  // team chat and a direct chat take the six reactions of the service (docs/team-log.md, "Reactions").
   derive heldMessage = chat.messages.filter(x => x.id == holdId)
   // The blocks of the one bubble of the stack that the person holds.
   derive heldParas = match heldMessage.at(0) { case some(x) => (match x.bubbles.filter(g => g.key == holdKey).at(0) { case some(g) => g.paras, case none => [] }), case none => [] }
@@ -471,8 +471,8 @@ component Coconut
   derive heldMine = match heldMessage.at(0) { case some(x) => x.mine, case none => false }
   derive heldReacts = match heldMessage.at(0) { case some(x) => x.react, case none => false }
   derive heldWaits = match heldMessage.at(0) { case some(x) => x.held, case none => false }
-  derive heldReactions = match heldMessage.at(0) { case some(x) => x.reactions, case none => [] }
-  derive reactionChoices = ["👍", "👎", "❤️", "😄", "🎉", "👀"]
+  derive heldReactions = match heldMessage.at(0) { case some(x) => x.chosen, case none => [] }
+  derive reactionChoices = chat.kind == "agent" ? ["👍", "👎", "❤️", "😄", "🎉", "👀"] : ["👍", "❤️", "😂", "😮", "😢", "🙏"]
   // The lifted group in place: the capsule 8 points above the bubble, the menu 8 points under it; moved only as far as
   // it must to stay on the screen, as Messages moves it.
   derive holdCapH = heldReacts ? 72 : 0
@@ -500,7 +500,7 @@ component Coconut
   // The symbols of a tab's sheet: SF Symbols that name the kinds of work of a tab.
   derive symbolChoices = ["tray", "bubble.left", "rectangle.3.group", "doc.text", "house", "star", "heart", "bookmark", "flag", "bell", "calendar", "chart.bar", "book", "folder", "person.2", "envelope", "cart", "bag", "lightbulb", "sparkles", "checklist", "list.bullet", "pin", "gearshape"]
   // The stamp of the content: change it in each commit of exact/, so the footnote of You names the content that runs.
-  derive contentStamp = "2026-12-02 presets"
+  derive contentStamp = "2026-12-02 b"
   derive buildLine = `Build ${delivery.version != "" ? delivery.version : "?"} (${delivery.buildNumber != "" ? delivery.buildNumber : "?"}) · update ${delivery.seq} · content ${contentStamp}`
   derive keepsText = layout.where == "mac" ? "These choices are yours. They are saved in your own folder on your Mac, and they do not change the app of anyone else." : layout.where == "old" ? "Update Coconut on your Mac to keep your arrangement there. Until then this phone keeps it." : "In the demo, this phone keeps your choices."
 
