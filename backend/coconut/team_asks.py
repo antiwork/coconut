@@ -47,23 +47,36 @@ STORED_DIRECT = ("SELECT d.entry FROM team_directs d JOIN team_entries e ON e.ro
                  "JOIN team_members w ON w.room=d.room AND w.member=d.writer WHERE d.room=? AND d.writer<>? "
                  "AND d.bot IS NOT NULL AND d.ask IS NOT NULL AND e.kind='direct' AND e.rev=1 AND e.at>=? AND "
                  + NO_CARD.format('d.entry') + " ORDER BY d.first")
+# The newest card of a key of one agent (its `bot` entry) in a room, in any state.
+KEYED = ("SELECT data FROM decisions WHERE json_extract(data,'$._team_ask.room')=? AND json_extract(data,'$._team_ask') "
+         "IS NOT NULL AND json_extract(data,'$._team_ask.bot')=? AND json_extract(data,'$._team_ask.key')=? "
+         "ORDER BY json_extract(data,'$._team_ask.at') DESC LIMIT 1")
 INDEX = ("CREATE INDEX IF NOT EXISTS decisions_team_ask ON decisions (json_extract(data,'$._team_ask.room')) "
          "WHERE json_extract(data,'$._team_ask') IS NOT NULL")
 
 
 def ask_fields(value) -> dict | None:
     """The `ask` of a message payload, or None: a title and 1 to MAX_OPTIONS different options, each a valid text of
-    1 to MAX_ASK characters. A reader ignores each other key."""
+    1 to MAX_ASK characters, and `key` when the box has a valid one (1 to 100 characters on one line). With a key and
+    `closed` (a valid text of 1 to MAX_ASK characters) instead, it is the close of the card of that key:
+    {key, closed}. A reader ignores each other key. A reader before 2026-12-02 knows no `key` and no close: it makes a
+    card of each question, and shows a close as a plain message."""
     from .team_store import unicode_text
     if not isinstance(value, dict):
         return None
+    key = value.get('key')
+    key = key.strip() if isinstance(key, str) and unicode_text(key) and 0 < len(key.strip()) <= 100 \
+        and '\n' not in key else None
+    closed = value.get('closed')
+    if key and 'title' not in value and unicode_text(closed) and closed.strip() and len(closed) <= MAX_ASK:
+        return dict(key=key, closed=closed)
     title, options = value.get('title'), value.get('options')
     texts = [title, *(options if isinstance(options, list) else [None])]
     if (not 1 <= len(texts) - 1 <= MAX_OPTIONS
             or not all(unicode_text(text) and text.strip() and len(text) <= MAX_ASK for text in texts)
             or len(set(texts[1:])) != len(texts) - 1):
         return None
-    return dict(title=title, options=list(options))
+    return dict(title=title, options=list(options), **({'key': key} if key else {}))
 
 
 def ask_text(title: str, context: str, options: list[dict]) -> str:
@@ -115,7 +128,8 @@ class TeamAsks:
         for entry in dict.fromkeys(entries) if own else []:
             ask, row, message = self._team_ask_of(room_id, entry)
             # A question that is gone, erased, too old, of a member who left, or with its card already makes none.
-            if (ask is None or store.erased(room_id, entry) or store.clock() * 1000 - row['at'] >= ASK_SECONDS * 1000
+            if (ask is None or 'closed' in ask and row['kind'] != 'direct' or store.erased(room_id, entry)
+                    or store.clock() * 1000 - row['at'] >= ASK_SECONDS * 1000
                     or store.member(room_id, row['member']) is None
                     or self.db.execute(CARD, (room_id, entry)).fetchone()):
                 queue.remove(entry)
@@ -133,6 +147,13 @@ class TeamAsks:
             if room['member'] not in members or self._team_ask_answer(room_id, message, members, direct) is not None:
                 queue.remove(entry)
                 continue
+            key = ask.get('key') if direct else None
+            if key and self._team_ask_keyed(room_id, message['bot'], key, ask, row, message):
+                queue.remove(entry)
+                continue
+            if 'closed' in ask:
+                queue.remove(entry)
+                continue
             if bot is None:
                 # A Mac without its Coconut chat has no place for the card. It waits for the chat.
                 continue
@@ -142,7 +163,9 @@ class TeamAsks:
             text = f'{message["bot_name"] or "An agent"} asks you in {place}.' + (f'\n\n{context}' if context else '')
             options = decision_options([dict(id=str(index), label=label) for index, label in enumerate(ask['options'])])
             # A card of a direct question names the agent (`bot`, its `bot` entry) and its Mac (`peer`).
-            where = dict(bot=message['bot'], peer=message['member']) if direct else {}
+            # A question with a key names it, and the time of its newest line (_team_ask_keyed).
+            where = dict(bot=message['bot'], peer=message['member'], **(dict(key=key, at=row['at']) if key else {})) \
+                if direct else {}
             self._lone_card(bot, ask['title'], text, options, {'type': 'team_ask'},
                             _team_ask=dict(room=room_id, entry=entry, chat=None if direct else message['chat'],
                                            members=members, **where))
@@ -162,6 +185,35 @@ class TeamAsks:
                         (store.member(room_id, answer) or {}).get('name') or 'A member')
                     outcome = GONE if message is None else ANSWERED.format(name=name)
                 self._team_ask_close(decision, outcome, bump=answer is None or answer != (room or {}).get('member'))
+
+    def _team_ask_keyed(self, room_id: str, bot: str, key: str, ask: dict, row: dict, message: dict) -> bool:
+        """A direct question or close with a key of the agent of the `bot` entry: one card for each room, `bot` entry
+        and key. True when the line needs no new card: the card of the key has this line or a newer one, a question
+        changed the open card in place (its answer replies to the newest question), or a close resolved it with
+        "Handled: <reason>.". A close without an open card does nothing. The caller holds the transaction."""
+        found = self.db.execute(KEYED, (room_id, bot, key)).fetchone()
+        card = json.loads(found[0]) if found else None
+        if card is None or card['_team_ask']['at'] >= row['at']:
+            return card is not None
+        card['_team_ask'].update(at=row['at'])
+        if card['status'] != 'pending':
+            # The card of the key ended: a question makes a new card, a close finds nothing to close.
+            if 'closed' in ask:
+                self._put('decisions', card)
+            return 'closed' in ask
+        if 'closed' in ask:
+            self._team_ask_close(card, f"Handled: {ask['closed'].strip().rstrip('.')}.", resolution='asker_closed')
+            return True
+        from .decision_inbox import decision_options
+        context = ask_context(message['text'], ask)
+        card['_team_ask']['entry'] = message['entry']
+        card.update(title=ask['title'], explanation=card['explanation'].split('\n\n')[0]
+                    + (f'\n\n{context}' if context else ''), revision=card['revision'] + 1,
+                    options=decision_options([dict(id=str(i), label=label) for i, label in enumerate(ask['options'])]),
+                    inbox_deferred_at=None, inbox_undo_until=None)
+        self._put('decisions', card)
+        self._event('decision.updated', self._public(card), card['bot_id'], card['task_id'])
+        return True
 
     def _team_asks_waiting(self, room_id: str, start: bool = False) -> bool:
         """Each pass of the sync: try again the questions of the room that wait for their card. After the first read
@@ -205,11 +257,12 @@ class TeamAsks:
                                   (room_id, message['chat'], message['first'], message['entry'], *members)).fetchone()
         return row[0] if row else None
 
-    def _team_ask_close(self, decision: dict, outcome: str, bump: bool = True) -> None:
+    def _team_ask_close(self, decision: dict, outcome: str, bump: bool = True, resolution: str = 'source_changed'
+                        ) -> None:
         """Close a card whose question ended. An answer of this Mac's person keeps the revision (`bump` false), so the
         app still sends a retry of that answer. The caller holds the transaction."""
         from .service_base import now
-        decision.update(status='resolved', resolution='source_changed', resolved_at=now(), outcome=outcome,
+        decision.update(status='resolved', resolution=resolution, resolved_at=now(), outcome=outcome,
                         revision=decision['revision'] + int(bump), inbox_undo_until=None)
         self._put('decisions', decision)
         self._event('decision.updated', self._public(decision), decision['bot_id'], decision['task_id'])

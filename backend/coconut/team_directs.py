@@ -73,8 +73,9 @@ def thread_field(thread: str | None) -> dict:
 
 
 def card_kind(row: dict) -> str | None:
-    """`ask` for a question of a card, `answer` for the option that the person chose on a card, else None."""
-    return 'ask' if row['ask'] else 'answer' if row['answer'] else None
+    """`ask` for a question of a card, `answer` for the option that the person chose on a card, else None. The close
+    of a card (team_asks.ask_fields) is a plain message: "Handled: <reason>."."""
+    return 'ask' if row['ask'] and 'closed' not in json.loads(row['ask']) else 'answer' if row['answer'] else None
 
 
 class TeamDirects:
@@ -319,7 +320,7 @@ class TeamDirects:
                 rows = self.team_store.directs(room_id, member, None, PAGE, bot, thread)
                 if not rows or archived is not None and rows[0]['first'] <= archived:
                     continue
-                last = next((row for row in rows if not (row['ask'] or row['answer'])), rows[0])
+                last = next((row for row in rows if not card_kind(row)), rows[0])
                 oldest = self.team_store.direct_thread_first(room_id, member, bot, thread) if thread else None
                 items.append({'id': thread or MAIN,
                               'title': oldest and (oldest['text'].strip().splitlines() or [''])[0][:PREVIEW],
