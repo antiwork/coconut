@@ -1,0 +1,247 @@
+"""The mote home of an agent in a folder of a git repository, so that its instructions, memory, skills and routines are
+files that the people of that repository read, change and revert (mote_runtime.home_of).
+
+A profile folder with the file REPO_FILE names the repository and its folder, for example
+{"repository": "antiwork/gumroad-private", "folder": "agents/gumroad"}, with an optional "branch" (BRANCH). Coconut
+keeps a sparse clone of the repository in the profile folder (CLONE), with only that folder and the files at the top,
+so the home stays inside the profile and needs no link (profiles._safe). The home is the folder in that clone.
+
+Before a turn Coconut commits what the folder still has from an earlier turn and pulls the newest commits, at most once
+each PULL_SECONDS (prepare). After the turn it commits what changed in the folder and pushes it (sync), so each turn
+that changes the home is one commit, as with `mote git`, and a person's change on GitHub reaches the agent at its next
+turn. A commit names the files it changes and carries [skip ci], so it starts no build. A conflict with a newer commit
+keeps the agent's version of the conflicting lines (a rebase with -X theirs). A pull or a push that fails leaves the
+commit on this Mac, and the next turn tries again; a clone that fails runs the turn on Hermes (runtimes.turn_home).
+
+What stays on this Mac never reaches git: the transcripts (sessions/), spill/, the secrets of skills (.env), mote's
+connectors/ and mcp.json, the files of Coconut and its skills (place_skills), and the stock skills of Hermes, which the
+profile's skills/.bundled_manifest names. The clone's .git/info/exclude lists them (EXCLUDE), so the folder holds no
+ignore file of Coconut. Coconut's routines of such an agent are the files of the folder's calendar/ (routines_home);
+the first turn moves the routines of the profile there, with their marks.
+"""
+from __future__ import annotations
+
+import json
+import logging
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import threading
+import time
+
+LOG = logging.getLogger(__name__)
+
+REPO_FILE = 'mote-home.json'
+CLONE = 'mote-repo'
+BRANCH = 'main'
+URL = 'https://github.com/{repository}.git'
+PULL_SECONDS = 60
+TIMEOUT = 60
+CLONE_TIMEOUT = 300
+REPOSITORY = re.compile(r'[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+')
+PART = re.compile(r'[A-Za-z0-9_][A-Za-z0-9_.-]*')
+# What stays on this Mac, as paths in the home (EXCLUDE).
+LOCAL = ('sessions/', 'spill/', 'connectors/', 'mcp.json', 'coconut-sessions.json', 'SOUL.before-one-copy.md',
+         'calendar/.ran/')
+# Git settings that run no program of the repository and sign nothing, as mote's own git (mote/home.py, INERT).
+INERT = ('-c', 'core.fsmonitor=false', '-c', 'core.hooksPath=/dev/null', '-c', 'commit.gpgSign=false',
+         '-c', 'user.name=mote', '-c', 'user.email=mote@localhost')
+_LOCKS: dict[str, threading.Lock] = {}
+_LOCKS_LOCK = threading.Lock()
+_PULLED: dict[str, float] = {}
+
+
+def config(profile) -> dict | None:
+    """The repository, folder and branch of the mote home of a profile folder (REPO_FILE), or None without the file.
+    A file that names no valid repository or folder raises ValueError, so the turn runs on Hermes and the log says
+    why."""
+    path = Path(profile) / REPO_FILE
+    if not path.is_file() or path.is_symlink():
+        return None
+    data = json.loads(path.read_text())
+    repository, folder = data.get('repository'), str(data.get('folder') or '').strip('/')
+    branch = data.get('branch') or BRANCH
+    parts = folder.split('/')
+    if not isinstance(repository, str) or not REPOSITORY.fullmatch(repository):
+        raise ValueError(f'{path} names no repository such as "owner/name".')
+    if not folder or not all(PART.fullmatch(part) for part in parts) or parts[0] == '.git':
+        raise ValueError(f'{path} names no folder such as "agents/name".')
+    if not isinstance(branch, str) or not re.fullmatch(r'[A-Za-z0-9_./-]+', branch) or '..' in branch:
+        raise ValueError(f'{path} names no branch such as "main".')
+    return {'repository': repository, 'folder': folder, 'branch': branch}
+
+
+def home(profile) -> Path | None:
+    """The mote home of a profile folder when REPO_FILE names one: the folder in the clone. None without the file."""
+    found = config(profile)
+    return Path(profile) / CLONE / found['folder'] if found else None
+
+
+def routines_home(profile) -> Path | None:
+    """The folder whose calendar/ holds the routines of a profile (calendar_routines._folders): the mote home in a
+    repository once its calendar/ exists and the profile's own calendar/ has no routine left to move (prepare), else
+    None for the profile folder."""
+    try:
+        found = home(profile)
+    except (OSError, ValueError):
+        return None
+    if found is None or not (found / 'calendar').is_dir():
+        return None
+    return None if _left(Path(profile) / 'calendar', found / 'calendar') else found
+
+
+def prepare(profile, found: dict) -> Path:
+    """The home of a profile folder in its repository, ready for a turn: the clone, made at the first call; what the
+    folder still has from an earlier turn, committed; the newest commits, pulled; the files that stay on this Mac,
+    excluded; and the routines of the profile, moved into the folder."""
+    from .profiles import _safe
+    profile = Path(profile)
+    clone, folder = profile / CLONE, found['folder']
+    with _lock(clone):
+        if not (clone / '.git').is_dir():
+            _clone(clone, found)
+        elif time.monotonic() - _PULLED.get(str(clone), -PULL_SECONDS) >= PULL_SECONDS:
+            _commit(clone, folder)
+            _pull(clone, found)
+        target = clone / folder
+        # A commit can put a link in the path. Coconut writes nothing through one (profiles._safe raises).
+        _safe(target, profile)
+        target.mkdir(mode=0o700, parents=True, exist_ok=True)
+        _exclude(profile, clone, folder)
+        _move_routines(profile, target)
+    return target
+
+
+def sync(profile) -> None:
+    """Commit what a turn changed in the home of a profile folder and push it. Nothing for a profile without a home in
+    a repository, or when nothing changed. A failure leaves the commit for the next turn."""
+    found = config(profile)
+    if not found:
+        return
+    clone = Path(profile) / CLONE
+    if not (clone / '.git').is_dir():
+        return
+    with _lock(clone):
+        _commit(clone, found['folder'])
+        ahead = _git(clone, 'rev-list', '--count', f'origin/{found["branch"]}..HEAD')
+        if ahead.returncode or not int(ahead.stdout.strip() or 0):
+            return
+        for _ in range(2):
+            if not _git(clone, 'push', '--quiet', 'origin', f'HEAD:{found["branch"]}').returncode:
+                return
+            # The branch moved since the pull: take the new commits and push once more.
+            _pull(clone, found)
+        LOG.warning('The commits of the mote home %s wait on this Mac: the push to %s failed.', clone / found['folder'],
+                    found['repository'])
+
+
+def _lock(clone: Path) -> threading.Lock:
+    with _LOCKS_LOCK:
+        return _LOCKS.setdefault(str(clone), threading.Lock())
+
+
+def _git(clone: Path, *args, timeout=TIMEOUT) -> subprocess.CompletedProcess:
+    env = {key: value for key, value in os.environ.items() if not key.startswith('GIT_')}
+    try:
+        return subprocess.run(['git', '-C', str(clone), *INERT, *args], capture_output=True, text=True,
+                              timeout=timeout, env=dict(env, GIT_TERMINAL_PROMPT='0'))
+    except (OSError, subprocess.TimeoutExpired) as error:
+        return subprocess.CompletedProcess(args, 1, '', str(error))
+
+
+def _clone(clone: Path, found: dict) -> None:
+    """A clone of only the folder, with no history and the files of the folder alone (a sparse, partial clone)."""
+    shutil.rmtree(clone, ignore_errors=True)
+    clone.parent.mkdir(parents=True, exist_ok=True)
+    done = _git(clone.parent, 'clone', '--quiet', '--depth', '1', '--filter=blob:none', '--sparse', '--branch',
+                found['branch'], URL.format(repository=found['repository']), str(clone), timeout=CLONE_TIMEOUT)
+    if not done.returncode:
+        done = _git(clone, 'sparse-checkout', 'set', found['folder'], timeout=CLONE_TIMEOUT)
+    if done.returncode:
+        shutil.rmtree(clone, ignore_errors=True)
+        raise RuntimeError(f'Coconut could not clone {found["repository"]}: {done.stderr.strip()[-300:]}')
+    _PULLED[str(clone)] = time.monotonic()
+
+
+def _pull(clone: Path, found: dict) -> None:
+    done = _git(clone, 'pull', '--quiet', '--rebase', '--autostash', '-X', 'theirs', 'origin', found['branch'])
+    if done.returncode:
+        _git(clone, 'rebase', '--abort')
+        LOG.warning('The mote home in %s did not take the newest commits of %s: %s', clone, found['repository'],
+                    done.stderr.strip()[-300:])
+    _PULLED[str(clone)] = time.monotonic()
+
+
+def _commit(clone: Path, folder: str) -> None:
+    """One commit of what changed in the folder, which names its files."""
+    _git(clone, 'add', '--all', '--', folder)
+    names = _git(clone, 'diff', '--cached', '--name-only', '--', folder).stdout.split()
+    if not names:
+        return
+    names = [name[len(folder) + 1:] if name.startswith(folder + '/') else name for name in names]
+    shown = ', '.join(names[:3]) + (f' and {len(names) - 3} more' if len(names) > 3 else '')
+    done = _git(clone, 'commit', '--quiet', '-m', f'{folder}: {shown} [skip ci]', '--', folder)
+    if done.returncode:
+        LOG.warning('The mote home %s could not commit: %s', clone / folder, done.stderr.strip()[-300:])
+
+
+def _exclude(profile: Path, clone: Path, folder: str) -> None:
+    """Write the clone's .git/info/exclude: what stays on this Mac (LOCAL), the skills of Coconut and the stock skills
+    of Hermes, by their path in the folder."""
+    from .runtimes import SKILL, coconut_skills
+    stock = []
+    try:
+        manifest = (profile / 'skills' / '.bundled_manifest').read_text()
+        stock = [line.split(':', 1)[0].strip() for line in manifest.splitlines() if line.strip()]
+    except OSError:
+        pass
+    skills = sorted({SKILL, *coconut_skills(), *(name for name in stock if PART.fullmatch(name))})
+    lines = ['# Written by Coconut before each turn (mote_repo.py): what stays on this Mac.', '.env', '*.env',
+             '__pycache__/', '.DS_Store', *(f'/{folder}/{path}' for path in LOCAL),
+             *(f'/{folder}/skills/{name}/' for name in skills)]
+    path = clone / '.git' / 'info' / 'exclude'
+    text = '\n'.join(lines) + '\n'
+    try:
+        if path.read_text() == text:
+            return
+    except OSError:
+        pass
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text)
+
+
+def _routine_files(folder: Path) -> list[Path]:
+    from .calendar_routines import PAUSED
+    return [path for base in (folder, folder / PAUSED) if base.is_dir() for path in base.glob('*.md')
+            if path.is_file() and not path.is_symlink()]
+
+
+def _left(source: Path, into: Path) -> list[Path]:
+    """The routines of the profile's calendar/ that the folder's calendar/ lacks. A routine of the same name in both
+    stays in the folder, and the profile's copy no longer runs."""
+    return [path for path in _routine_files(source) if not (into / path.relative_to(source)).exists()]
+
+
+def _move_routines(profile: Path, target: Path) -> None:
+    """Move the routines of the profile's calendar/ into the folder's, a routine that the folder lacks: its mark of the
+    last start first, then the file, so a moved routine keeps its schedule. A rename keeps the time of each file."""
+    from .calendar_routines import FOLDER, RAN
+    from .profiles import _safe
+    source, into = profile / FOLDER, target / FOLDER
+    routines = _left(source, into)
+    if not routines:
+        return
+    marks = source / RAN
+    for path in routines:
+        rest = path.relative_to(source)
+        _safe(into / rest, profile)
+        _safe(into / RAN / path.stem, profile)
+        mark = marks / path.stem
+        if mark.is_file() and not mark.is_symlink() and not (into / RAN / path.stem).exists():
+            (into / RAN).mkdir(parents=True, exist_ok=True)
+            os.replace(mark, into / RAN / path.stem)
+        (into / rest).parent.mkdir(parents=True, exist_ok=True)
+        os.replace(path, into / rest)
+    LOG.info('The routines of %s are in %s now.', profile, into)

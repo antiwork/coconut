@@ -1,6 +1,6 @@
 # Routines that spend model tokens only when there is work
 
-A Coconut routine is a file `<name>.md` in the folder `calendar` of the agent's profile folder, in the format of mote's calendar. Coconut's clock runs it on its schedule as one turn in the agent's chat, on any harness. Each run costs model tokens, also when it finds nothing to do. Coconut never runs a program for a routine.
+A Coconut routine is a file `<name>.md` in the folder `calendar` of the agent's profile folder, in the format of mote's calendar. An agent whose mote home is a folder of a git repository (`mote-home.json`) keeps its routines in that folder's `calendar` instead. Coconut's clock runs it on its schedule as one turn in the agent's chat, on any harness. Each run costs model tokens, also when it finds nothing to do. Coconut never runs a program for a routine.
 
 ```
 ---
