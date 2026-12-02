@@ -92,7 +92,10 @@ CLOSED = 'Coconut closed your card. The person sees "Handled: <reason>." in your
 KEY_LINE = ("SELECT d.member, d.thread, d.ask, d.entry, EXISTS (SELECT 1 FROM team_directs a WHERE a.room=d.room AND "
             "a.bot=d.bot AND a.writer=d.member AND a.reply_to=d.entry) FROM team_directs d JOIN team_rooms r ON "
             "r.room=d.room WHERE d.room=? AND d.bot=? AND d.writer=r.member AND json_extract(d.ask,'$.key')=? "
-            "ORDER BY d.first DESC LIMIT 1")
+            "AND d.member=? ORDER BY d.first DESC LIMIT 1")
+# The members that the bot asked a question of a key. Each member has a card of its own for the key.
+KEY_MEMBERS = ("SELECT DISTINCT d.member FROM team_directs d JOIN team_rooms r ON r.room=d.room WHERE d.room=? AND "
+               "d.bot=? AND d.writer=r.member AND json_extract(d.ask,'$.key')=?")
 # The rule of a turn whose message answers an older question of a key: the agent asked again or closed it since.
 STALE_CLOSED = ('The message of {name} answers your question with the key "{key}", which you closed since: '
                 'Handled: {reason}. Tell {name} that it was handled. Do not act on the answer.')
@@ -392,7 +395,7 @@ class TeamTurns:
             rules = RULES.format(where=where)
         else:
             chat_name, rules = f'{name} · {room_row["name"]}', RULES_DIRECT.format(name=name, team=room_row['name'])
-            stale = answered and self._team_stale_answer(room, share, answered, room_row['member'])
+            stale = answered and self._team_stale_answer(room, share, answered, room_row['member'], person)
             if stale:
                 rules += '\n\n' + stale.replace('{name}', name)
             if (room, row['entry']) in self.team_store.seated:
@@ -509,18 +512,20 @@ class TeamTurns:
         arguments = data.get('arguments') if isinstance(data.get('arguments'), dict) else {}
         return reply.ask(arguments) if data['tool'] == 'ask' else reply.close_card(arguments)
 
-    def _team_stale_answer(self, room: str, share: str, answered: dict, own: str) -> str | None:
-        """The rule for an answer to an older question of a key of the bot (`answered`, a direct message), or None:
-        STALE_CLOSED when the newest line of the key closed it, STALE_ASKED when the bot asked again. The person's
-        Mac answers the newest question of a key, so only an older Mac or an answer sent before the change is stale."""
+    def _team_stale_answer(self, room: str, share: str, answered: dict, own: str, person: str) -> str | None:
+        """The rule for an answer of `person` to an older question of a key of the bot (`answered`, a direct message),
+        or None: STALE_CLOSED when the newest line of the key to that person closed it, STALE_ASKED when the bot asked
+        again. The person's Mac answers the newest question of a key, so only an older Mac or an answer sent before the
+        change is stale."""
         try:
             key = (json.loads(answered['ask'] or 'null') or {}).get('key')
         except (TypeError, ValueError, AttributeError):
             return None
-        if answered['writer'] != own or answered['bot'] != share or not isinstance(key, str):
+        if (answered['writer'] != own or answered['bot'] != share or answered['member'] != person
+                or not isinstance(key, str)):
             return None
         with self.lock:
-            last = self.db.execute(KEY_LINE, (room, share, key)).fetchone()
+            last = self.db.execute(KEY_LINE, (room, share, key, person)).fetchone()
         if last is None or last[3] == answered['entry']:
             return None
         newest = json.loads(last[2])
@@ -820,18 +825,27 @@ class Reply:
     def close_card(self, arguments: dict) -> dict:
         """coconut_close_card in a turn: a new direct message of the bot, "Handled: <reason>.", with `ask` {key,
         closed} in the chat of the newest question of the key. The person's Mac resolves its card of the key
-        (team_asks._team_ask_keyed); an older Mac shows the text. Only an open question of this bot can close."""
+        (team_asks._team_ask_keyed); an older Mac shows the text. Only an open question of this bot can close. In a
+        direct chat it is the card of that person. In the team chat it is the one open card of the key: when two
+        members have one, Coconut closes neither, as a wrong close would tell a person that their card was handled."""
         from .decision_inbox import card_key
         from .service_base import ServiceError
         key, reason = card_key(arguments.get('key')), arguments.get('reason')
         reason = reason.strip().rstrip('.') if isinstance(reason, str) else ''
         if not 1 <= len(reason) <= 70 or '\n' in reason:
             raise ServiceError(400, 'Give one line of reason, at most 70 characters.')
+        room, db = self.turn['room'], self.service.db
         with self.service.lock:
-            share = dict(self.service.team_store.answering(self.turn['room'])).get(self.turn['bot'])
-            last = self.service.db.execute(KEY_LINE, (self.turn['room'], share, key)).fetchone() if share else None
-        if last is None or 'closed' in json.loads(last[2]) or last[4]:
+            share = dict(self.service.team_store.answering(room)).get(self.turn['bot'])
+            members = [] if not share else [self.turn['direct']] if self.turn.get('direct') else [
+                member for (member,) in db.execute(KEY_MEMBERS, (room, share, key))]
+            lines = (db.execute(KEY_LINE, (room, share, key, member)).fetchone() for member in members)
+            open_lines = [line for line in lines if line and 'closed' not in json.loads(line[2]) and not line[4]]
+        if not open_lines:
             raise ServiceError(404, 'You have no open card with this key. Only the agent that asked can close it.')
+        if len(open_lines) > 1:
+            raise ServiceError(409, 'More than one member has an open card with this key. Say it in your reply.')
+        last = open_lines[0]
         with self.lock:
             result = self.service._team_say(self.turn['room'], self.turn['bot'], self.turn['entry'], self.count,
                                             f'Handled: {reason}.', direct=last[0],
