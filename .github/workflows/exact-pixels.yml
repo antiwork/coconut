@@ -1,0 +1,127 @@
+name: Exact pixels
+
+# Shoots Grow, Support and Ship of the Swift app and of the Exact app (its Manager tabs) on one iPhone simulator, in dark
+# and in light, and compares each pair with Exact's own `screenshot … compare`: a side-by-side image, a diff image, and
+# the differences node by node in the log. The Swift app is the spec of those pages (the person, 2026-12-02: "The exact
+# app pages for ship support and grow should be pixel identical to the swift app"), and a Mac without Xcode 27 cannot
+# build the Exact app for an iPhone, so the comparison runs here. Both apps show their demo, which holds the same
+# figures. It publishes nothing: the artifact exact-pixels holds the images.
+#
+# It runs on a push to a branch named exact-pixel-*, and by hand on any branch.
+on:
+  push:
+    branches: ['exact-pixel-*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: exact-pixels-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # The same Exact as .github/workflows/exact-updates.yml. Change them together.
+  EXACT_COMMIT: 88fa1f1818895e776f6268caa9503b89ddf2e97b
+  BUN_VERSION: 1.4.4
+
+jobs:
+  pixels:
+    runs-on: xcode-27
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Check out Exact at the pinned commit
+        run: |
+          set -euo pipefail
+          git clone --quiet --filter=blob:none https://github.com/expo/exact.git "$RUNNER_TEMP/exact"
+          git -C "$RUNNER_TEMP/exact" checkout --quiet "$EXACT_COMMIT"
+          echo "EXACT=$RUNNER_TEMP/exact" >> "$GITHUB_ENV"
+
+      - name: Install Bun, rustup and XcodeGen
+        run: |
+          set -euo pipefail
+          curl -fsSL https://bun.sh/install | bash -s "bun-v$BUN_VERSION"
+          command -v rustup >/dev/null || curl -sSf https://sh.rustup.rs | sh -s -- -y --no-modify-path --default-toolchain none --profile minimal
+          echo "BUN=$HOME/.bun/bin/bun" >> "$GITHUB_ENV"
+          echo "$HOME/.bun/bin" >> "$GITHUB_PATH"
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+          brew install xcodegen
+          xcodebuild -version
+
+      - name: Set up Exact for the simulator
+        working-directory: ${{ runner.temp }}/exact
+        run: |
+          set -euo pipefail
+          bun install
+          bun scripts/exact.mjs setup
+          bun scripts/exact.mjs setup --check --platform ios
+
+      - name: Boot an iPhone 17 Pro
+        run: |
+          set -euo pipefail
+          runtime=$(xcrun simctl list runtimes --json | jq -r '[.runtimes[] | select(.platform == "iOS" and .isAvailable)] | last | .identifier')
+          echo "Runtime: $runtime"
+          sim=$(xcrun simctl create pixels "iPhone 17 Pro" "$runtime")
+          xcrun simctl boot "$sim"
+          xcrun simctl bootstatus "$sim" -b
+          # The status bar of the screenshots of the App Store, so both apps show the same one.
+          xcrun simctl status_bar "$sim" override --time 9:41 --batteryState charged --batteryLevel 100 \
+            --wifiBars 3 --cellularMode active --cellularBars 4 --operatorName ""
+          echo "SIM=$sim" >> "$GITHUB_ENV"
+
+      - name: Build the Swift app for the simulator
+        run: |
+          set -euo pipefail
+          xcodegen generate --spec ios/project.yml
+          xcodebuild -project ios/Coconut.xcodeproj -scheme Coconut -configuration Debug \
+            -destination "platform=iOS Simulator,id=$SIM" -derivedDataPath "$RUNNER_TEMP/dd" \
+            CODE_SIGNING_ALLOWED=NO build -quiet
+          xcrun simctl install "$SIM" "$RUNNER_TEMP/dd/Build/Products/Debug-iphonesimulator/Coconut.app"
+
+      - name: Shoot the Swift app
+        run: |
+          set -euo pipefail
+          mkdir -p pixels/swift
+          # The first launch after an install can show its first screens: one launch first that nobody shoots.
+          xcrun simctl launch "$SIM" com.gumroad.coconut --demo --open finance
+          sleep 15
+          for look in dark light; do
+            xcrun simctl ui "$SIM" appearance "$look"
+            for place in finance support product; do
+              xcrun simctl terminate "$SIM" com.gumroad.coconut || true
+              xcrun simctl launch "$SIM" com.gumroad.coconut --demo --open "$place"
+              sleep 12
+              xcrun simctl io "$SIM" screenshot "pixels/swift/$place-$look.png"
+            done
+          done
+          xcrun simctl terminate "$SIM" com.gumroad.coconut || true
+
+      - name: Shoot the Exact app and compare
+        working-directory: exact
+        run: |
+          set -euo pipefail
+          mkdir -p ../pixels/exact
+          for look in dark light; do
+            xcrun simctl ui "$SIM" appearance "$look"
+            # Each run starts with empty storage, so the app asks which tabs to start from: Manager has Grow, Support and Ship.
+            bun exact.mjs agent ios --sim "$SIM" --scale 3 \
+              "prefer prefers-color-scheme $look" "tap pair-demo" "clock data" "tap preset-manager" "clock data" "clock settle" \
+              "screenshot ../pixels/exact/finance-$look.png window compare ../pixels/swift/finance-$look.png" \
+              "tap tab-support" "clock data" "clock settle" \
+              "screenshot ../pixels/exact/support-$look.png window compare ../pixels/swift/support-$look.png" \
+              "tap tab-product" "clock data" "clock settle" \
+              "screenshot ../pixels/exact/product-$look.png window compare ../pixels/swift/product-$look.png" \
+              2>&1 | tee -a ../pixels/compare.txt
+          done
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: exact-pixels
+          path: pixels
+          retention-days: 14
+          if-no-files-found: warn
