@@ -1,2 +1,35 @@
 // The app boots and its data lands; add this app's own assertions.
 test "the app opens"
+
+// Notifications in the demo: the row of You says the work hours, the screen shows the demo's choices, and a choice and
+// a pause go at once, with no Save.
+test "Notifications show the demo's settings and a pause goes at once"
+  tap "pair-demo"
+  clock data
+  tap "you"
+  clock settle
+  clock data
+  expect text "you-notifications-detail" == "Work hours 9:00–18:00, every day"
+  tap "you-notifications"
+  clock settle
+  clock data
+  expect tree has "notify-agents"
+  expect tree has "notify-github"
+  expect tree has "notify-start"
+  expect text "notify-when-footer" == "Work hours 9:00–18:00, every day"
+  type "notify-outside" "Same as work hours"
+  clock data
+  expect text "notify-when-footer" == "This iPhone notifies at any time."
+  type "notify-outside" "Only urgent"
+  clock data
+  type "notify-start" "10:00"
+  clock data
+  expect text "notify-when-footer" == "Work hours 10:00–18:00, every day"
+  tap "notify-pause"
+  clock settle
+  tap "pause-1h"
+  clock data
+  expect tree has "notify-resume"
+  tap "notify-resume"
+  clock data
+  expect tree has "notify-pause"
