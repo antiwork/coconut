@@ -2597,6 +2597,8 @@ let pageListOpens = -1;
 // The teams of this Mac (GET /v1/team/rooms), read with the list, for the share items of a page. A Mac without teams,
 // or without the route, has none.
 let teamRooms: { room: string; name: string; state: string }[] = [];
+// Why the teams were not read: a Mac without the route has none, any other failure leaves them unknown.
+let teamRoomsError = '';
 let pageListRead: Promise<string> = Promise.resolve('');
 
 const readPageList = async (): Promise<LvDocument[]> => {
@@ -2607,6 +2609,7 @@ const readPageList = async (): Promise<LvDocument[]> => {
   pageBots = listed.team_bots ?? [];
   const rooms = await (tunnel as Tunnel).request('GET', '/v1/team/rooms', headers('GET')).catch(() => null);
   teamRooms = rooms && rooms.status === 200 ? ((await jsonOf(rooms)) as { rooms?: typeof teamRooms }).rooms ?? [] : [];
+  teamRoomsError = !rooms ? lastError || 'Your Mac is not connected.' : [200, 404].includes(rooms.status) ? '' : failureOf(rooms);
   return pageList;
 };
 
@@ -3704,13 +3707,13 @@ const sources: Sources = {
     const s = ensure();
     // The teams of the person, for a page tab of a team (its `owner`).
     const teams = () => roomsNow().filter((r) => r.state === 'active').map((r) => ({ room: r.room, name: r.name, shared: true }));
-    if (!live) return { pages: demoPages.map((d) => foundPage(s, d, parse(d.updated_at) + zero - parse(fx.server_time))), error: '', loaded: true, pairs, teams: teams() };
+    if (!live) return { pages: demoPages.map((d) => foundPage(s, d, parse(d.updated_at) + zero - parse(fx.server_time))), error: '', loaded: true, pairs, teams: teams(), teamsError: '' };
     for (let waited = 0; opens !== pageListOpens && !connected(); waited += CONNECT_LOOK) {
-      if (waited >= CONNECT_WAIT) return { pages: [], error: lastError || 'Your Mac is not connected.', loaded: true, pairs, teams: [] };
+      if (waited >= CONNECT_WAIT) return { pages: [], error: lastError || 'Your Mac is not connected.', loaded: true, pairs, teams: [], teamsError: '' };
       await new Promise<void>((resolve) => setTimeout(resolve, CONNECT_LOOK));
     }
     const error = await pageListFor(opens);
-    return { pages: error ? [] : pageList.map((d) => foundPage(s, d, parse(d.updated_at))), error, loaded: true, pairs, teams: error ? [] : teams() };
+    return { pages: error ? [] : pageList.map((d) => foundPage(s, d, parse(d.updated_at))), error, loaded: true, pairs, teams: error ? [] : teams(), teamsError: error ? '' : teamRoomsError };
   },
 
   // A message of the open page's web view (`message=` of its iframe): what it asks, or nothing.

@@ -559,6 +559,8 @@ shape PageList
   pairs: number
   // The teams that the person is in, for a page tab of a team.
   teams: PageShare[]
+  // Why the teams were not read, so a team's tab does not say that the person left it.
+  teamsError: string
 
 // A page of the Library as one HTML file for the web view (GET /v1/documents/<id>/page): `path` is an app file, or a
 // page of the demo under assets/. `error` says why it did not open, and `old` is a Mac whose Coconut has no such route.
