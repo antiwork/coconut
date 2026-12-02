@@ -2963,7 +2963,7 @@ const layoutOf = (a: RawArrangement, where: string, ask = false): Layout => {
     tabs: a.tabs.map((t, i) => ({
       id: tabId(t), kind: t.blocks[0].kind, name: shortName(t.name), symbol: t.symbol, page: t.blocks[0].page ?? '',
       // Coconut makes the person's own page from a guide, never a team's.
-      owner: t.blocks[0].owner ?? '', guide: t.blocks[0].owner ? '' : GUIDES[t.blocks[0].page ?? ''] ?? '',
+      owner: t.blocks[0].owner ?? '', guide: t.blocks[0].owner || !Object.hasOwn(GUIDES, t.blocks[0].page ?? '') ? '' : GUIDES[t.blocks[0].page ?? ''],
       slot: t.blocks[0].kind !== 'page' ? t.blocks[0].kind : `page${a.tabs.slice(0, i + 1).filter((o) => o.blocks[0].kind === 'page').length}`,
     })),
     opens: a.opens, inboxAs: inbox?.as ?? 'stack', inboxFrom: Array.isArray(inbox?.from) ? inbox.from : [],
