@@ -117,7 +117,7 @@ Use HTML only when no block can show the thing, for example a game or a custom d
 
 ## The notes of a save
 
-A save of a Markdown page always works. When the page breaks one of four rules, the answer has `notes`: at most three fixed sentences, each with one thing to do. The four rules are a callout with a list or with more than 300 characters, a column header of more than 16 characters, the same first cell in each row of a table of four columns and three rows or more, and a table cell or a list item with two em dashes or more. A note names no place: look for the fault on the page. The notes skip a complete fenced block, such as a chart. They stop at code in a callout or in a list item, and at a fence without its end. The other rules have no note. Follow the notes in the next save of the same key.
+A save of a Markdown page always works. When the page breaks one of five rules, the answer has `notes`: at most three fixed sentences, each with one thing to do. The five rules are a callout with a list or with more than 300 characters, a callout title of more than 40 characters, a column header of more than 16 characters, the same first cell in each row of a table of four columns and three rows or more, and a table cell or a list item with two em dashes or more. A note names no place: look for the fault on the page. The notes skip a complete fenced block, such as a chart. They stop at code in a callout or in a list item, and at a fence without its end. The other rules have no note. Follow the notes in the next save of the same key.
 
 ## Pages as files
 
