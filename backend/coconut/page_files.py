@@ -344,9 +344,12 @@ class FilePages:
         except ServiceError:
             return bot_id, None
         agent, home = bot.get('chat_of') or bot_id, self.home(bot)
-        # One folder has one agent (_agents). A deleted agent keeps a folder that no live agent has.
+        # One folder has one agent (_agents). A further agent of the folder, as Coconut on the Hermes home, reads and
+        # saves the pages of that agent, as a chat does. A deleted agent keeps a folder that no live agent has.
         owner = dict((_identity(folder), found) for found, folder in self._agents()).get(_identity(home)) if home else None
-        return agent, home if owner in (None, agent) else None
+        if bot.get('_deleted') and owner not in (None, agent):
+            return agent, None
+        return owner or agent, home
 
     def all(self) -> list[dict]:
         """Every page. `failed` keeps the agents with a page that Coconut cannot read, so the team sync keeps the
