@@ -2597,6 +2597,7 @@ let demoPages: LvDocument[] = [
 let picFirst = true;
 let picSlow = false;
 let picPages: string[] = [];
+let picReads = 0;
 const picLayout = () => arrangementOf({ version: 1, opens: 'inbox', search: 'tab', tabs: [
   { name: 'Inbox', symbol: 'tray', blocks: [{ kind: 'inbox', as: 'stack', from: 'all', later: 'end' }] },
   { name: 'Month close', blocks: [{ kind: 'page', page: 'month-close' }] },
@@ -3725,7 +3726,9 @@ const sources: Sources = {
       picSlow = true;
       await new Promise<void>((resolve) => setTimeout(resolve, 4000));
     }
-    if (!live && picPages.length > 0 && !picPages.includes('month-close')) return { pages: [], error: 'Your Mac is not connected.', loaded: true, pairs };
+    // PICTURES ONLY, main has no Remove tab: the second read of a launch fails.
+    if (!live) picReads += 1;
+    if (!live && picReads >= 2) return { pages: [], error: 'Your Mac is not connected.', loaded: true, pairs };
     if (!live) return { pages: demoPages.map((d) => foundPage(s, d, parse(d.updated_at) + zero - parse(fx.server_time))), error: '', loaded: true, pairs };
     for (let waited = 0; opens !== pageListOpens && !connected(); waited += CONNECT_LOOK) {
       if (waited >= CONNECT_WAIT) return { pages: [], error: lastError || 'Your Mac is not connected.', loaded: true, pairs };
