@@ -59,6 +59,7 @@ If the app is in `~/Applications`, use `~/Applications/Coconut.app/Contents/Help
 | Print a one-time setup link | `coconut pair` |
 | Turn automatic updates on or off | `coconut settings automatic-updates on` or `off` |
 | Show or choose the harness of every agent | `coconut harness`, `coconut harness <name>` |
+| Try a second harness on a share of the chats | setting `harness_split` of `coconut_settings`, `{"harness": "mote", "share": 50}`; `coconut harness <name>` ends it |
 | Show the teams of this Mac, their members and their agents | `coconut team` |
 | Join a team with an invite link | pipe the link to `coconut team join` |
 | On a Mac for a team only: add an agent to the team, or remove it | `coconut team add-agent <agent>`, `coconut team remove-agent <agent>` |

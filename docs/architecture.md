@@ -597,7 +597,8 @@ A task that a guard holds for more than an hour shows: Coconut logs a warning on
 ### The agents on another harness
 
 The agents of a Mac can run their chats on another agent harness instead of Hermes: mote, Claude Code or Codex. One
-harness runs every agent; it is never a choice for each agent. The harness owns one run of a turn. Coconut owns the
+harness runs every agent; it is never a choice for each agent, except for a trial (below). The harness owns one run of a
+turn. Coconut owns the
 files of the agent in its profile folder and everything between turns.
 
 - The setting is the row `harness` of the settings table (`runtimes.current`). Without the row it is `hermes`, so an
@@ -605,6 +606,18 @@ files of the agent in its profile folder and everything between turns.
   `coconut harness <name>` in Terminal, which writes the row directly and so works while the service is stopped or the
   chats fail: `coconut harness hermes` is the way back. Both refuse a harness that is not ready: its command is
   missing, or mote finds no model key (`runtimes.unready`). The Coconut chat moves with the setting too.
+- A trial runs a share of the chats on a second harness beside the setting, so the two can be compared on the same
+  work: the row `harness_split`, `{"harness": "mote", "share": 50}` (`runtimes.split`). Each chat has a place from 0 to
+  99 from a hash of its ID (`runtimes.bucket`), and a chat whose place is under the share runs on the second harness
+  (`runtimes.bot_harness`), so it keeps its harness while the share stays, also after a restart. Every place that
+  routes a chat asks `bot_harness`: the home of a turn (`turn_home`), the harness of a task (`task_harness`), the mail
+  of a turn, the check of a card (`card_runtime`) and the model that the app shows (`mote_runtime.chat_model`). The
+  setting `harness_split` of `coconut_settings` starts, changes and ends it (null or a share of 0), with the readiness
+  check of `harness`. A choice of `harness`, in the chat or with `coconut harness <name>`, ends the trial, so
+  `coconut harness hermes` stays the way back; `coconut harness` prints the trial. `coconut_read_usage` gives the spend
+  of each harness (`harnesses`): the turns of the runners from `turn_usage` with their tokens by kind, and Hermes for
+  the rest of the total. A turn on Bedrock through the relay has the list prices of Anthropic (the `bedrock` rows of
+  `prices.json`), as Hermes prices it, so both sides of a trial cost the same for the same tokens.
 - An earlier Coconut kept a choice for each agent in the files `runtime` and `mote.on` of its profile folder. They stay
   on disk for a rollback, and nothing reads them now.
 - The model can differ for each agent. It is in the home of the harness in the profile folder: `mote/config.json` for

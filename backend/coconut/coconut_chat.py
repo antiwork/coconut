@@ -53,7 +53,8 @@ SETTINGS_SCHEMA = {
             'action': {'type': 'string', 'enum': ['read', 'change']},
             'setting': {'type': 'string', 'enum': [
                 'default_model', 'fallback_models', 'default_access', 'agent_notifications', 'agent_name', 'harness',
-                'work_sessions_per_agent', 'helpers_per_task', 'auto_archive_hours', 'notifications', 'mode']},
+                'harness_split', 'work_sessions_per_agent', 'helpers_per_task', 'auto_archive_hours', 'notifications',
+                'mode']},
             'agent': {'type': 'string', 'description': 'The name or ID of the project, for an agent_* setting.'},
             'model': {'type': 'string', 'description': 'A model ID from the catalog that "read" lists.'},
             'provider': {'type': 'string', 'description': 'The provider of that model, from the catalog.'},
@@ -153,6 +154,7 @@ def read(service) -> dict:
             'access_modes': {mode: ACCESS_TEXT[mode] for mode in ACCESS}, 'access_applies': _access_applies(service),
             'agents': agents,
             'harness': runtimes.current(service), 'harnesses': runtimes.choices(service),
+            'harness_split': runtimes.split(service), 'harness_split_about': runtimes.SPLIT_TEXT,
             'harness_way_back': runtimes.WAY_BACK,
             'parallel_work': {**_limits(service), 'total': 'No limit: every agent works at once.'},
             'auto_archive_hours': service.auto_archive_hours(),
@@ -278,6 +280,12 @@ def change(service, arguments: dict) -> dict:
         after = runtimes.choose(service, arguments.get('value'))
         return {'setting': setting, 'before': before, 'after': after, 'changed': after != before,
                 'note': runtimes.SWITCH_NOTE}
+    if setting == 'harness_split':
+        from . import runtimes
+        before = runtimes.split(service)
+        after = runtimes.choose_split(service, arguments.get('value'))
+        return {'setting': setting, 'before': before, 'after': after, 'changed': after != before,
+                'note': runtimes.SPLIT_TEXT}
     raise ServiceError(400, 'Choose a setting that "read" lists.')
 
 
@@ -296,7 +304,8 @@ def settings_tool(service, task_id: str, arguments: dict) -> dict:
     if arguments.get('action') == 'read':
         return read(service)
     if arguments.get('action') == 'change':
-        if arguments.get('setting') == 'harness' and (task.get('_agent_mail') or task.get('_outside_origin')):
+        if arguments.get('setting') in ('harness', 'harness_split') and (task.get('_agent_mail')
+                                                                         or task.get('_outside_origin')):
             # The harness runs every agent of this Mac, and Claude Code and Codex run each command without approval. So
             # an agent of another Mac, or work that its message started, never chooses it.
             raise ServiceError(403, "Only the person or this Mac's own agents change the harness. Ask the person.")

@@ -49,8 +49,8 @@ import time
 
 from .bedrock_relay import KEY as BEDROCK_KEY
 from .runner import Runner, read_file, turn_images, write_file
-from .runtimes import (SKILL, SKILL_TEMPLATE, base_env, coconut_skills, current, find_command, harness_texts, hint,
-                       key_env, memory_text, place_skills, skill_files)
+from .runtimes import (SKILL, SKILL_TEMPLATE, base_env, bot_harness, coconut_skills, find_command, harness_texts,
+                       hint, key_env, memory_text, place_skills, skill_files)
 from .usage import TOKEN_FIELDS
 
 
@@ -121,14 +121,20 @@ def steers() -> bool:
         return _STEERS[1]
 
 
-def chat_model(service, profile) -> dict | None:
-    """The model of the chat turns of the agent of a profile folder while they run on mote, as turn_home routes them:
-    the setting is mote and the mote command exists. It comes from `<profile>/mote/config.json`, so each agent can have
-    its own model. None on another harness, and for a config that is absent or unreadable. The bot view calls it for
-    every bot, so on another harness it costs only the read of the setting (runtimes.current)."""
-    profile = Path(profile)
-    if current(service) != 'mote' or command() is None:
+def chat_model(service, profile, bot_id=None) -> dict | None:
+    """The model of the chat turns of the chat `bot_id` of the agent of a profile folder while they run on mote, as
+    turn_home routes them: the harness of the chat is mote (runtimes.bot_harness) and the mote command exists. It comes
+    from `<profile>/mote/config.json` (home_model), so each agent can have its own model. None on another harness. The
+    bot view calls it for every bot, so on another harness it costs only the read of the settings."""
+    if bot_harness(service, bot_id) != 'mote' or command() is None:
         return None
+    return home_model(profile)
+
+
+def home_model(profile) -> dict | None:
+    """The model of the mote home of a profile folder, from its config.json. None for a config that is absent or
+    unreadable."""
+    profile = Path(profile)
     from .profiles import ProfileError, read_regular
     try:
         # The bot view reads this on each state read: only a regular, small file, so a pipe cannot hold a state read.
@@ -308,8 +314,8 @@ class MoteRuntime(Runner):
         return home / 'sessions' / f'{session}.jsonl'
 
     def usage_source(self, home: Path, session: str | None) -> dict:
-        """The provider of the agent's model, from mote's config.json (chat_model)."""
-        return {'provider': (chat_model(self.service, home.parent) or {}).get('provider', '')}
+        """The provider of the agent's model, from mote's config.json (home_model)."""
+        return {'provider': (home_model(home.parent) or {}).get('provider', '')}
 
     def _model_env(self, turn: dict) -> dict:
         """The variables of `<data>/mote/mote.env` for mote. With a Bedrock key and no Anthropic key, mote calls the

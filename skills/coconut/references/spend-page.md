@@ -9,7 +9,7 @@ The Spend page shows the person what the agents of this Mac cost: the total, eac
 3. Save one page with `coconut_save_document`: key `spend`, title `Spend`, format `markdown`. The same key replaces the page at each run.
 4. For each morning, write the routine file `calendar/spend-page.md` (`references/routines.md`) with `when: 0 7 * * *` and the prompt "Update the Spend page. Follow references/spend-page.md of the coconut skill."
 
-The answer of the tool: `start` and `end` (the dates of the period), `total` (`cost_usd`, `before_usd`, `change`, `turns`, `cost`, `tokens`, `no_cost_tokens`, `no_cost_share`), `agents` (`agent`, `cost_usd`, `before_usd`, `change`, `turns`, `turn_cost_usd`, `cost`, `tokens`, `no_cost_tokens`), `models` (`model`, `cost_usd`, `tokens`, `no_cost_tokens`, `cost`), `daily` (`day`, `agent`, `cost_usd`) and `price_file`. Each agent and model has `small`: true when it is under 1¢ and under 1% of the tokens. Each list is in the order to show.
+The answer of the tool: `start` and `end` (the dates of the period), `total` (`cost_usd`, `before_usd`, `change`, `turns`, `cost`, `tokens`, `no_cost_tokens`, `no_cost_share`), `agents` (`agent`, `cost_usd`, `before_usd`, `change`, `turns`, `turn_cost_usd`, `cost`, `tokens`, `no_cost_tokens`), `models` (`model`, `cost_usd`, `tokens`, `no_cost_tokens`, `cost`), `daily` (`day`, `agent`, `cost_usd`), `harnesses` (`harness`, `cost_usd`, `turns`, `turn_cost_usd`, `tokens`, `turn_tokens`; for a harness other than Hermes also `no_cost_turns`, `turn_seconds` and its tokens by kind: `input_tokens`, `output_tokens`, `cache_read_tokens`, `cache_write_tokens`) and `price_file`. Each agent and model has `small`: true when it is under 1¢ and under 1% of the tokens. Each list is in the order to show.
 
 A `cost` is `exact`, `estimate` (from list prices), `plan`, `partial` or `unknown`. `plan` is usage included in a plan, such as a sign-in subscription: it has no cost for each turn. A partial cost is only the known part: some tokens are on a plan or have no price. A plan or an unknown cost has `cost_usd` and `before_usd` null: never write $0.00 for it. `daily` has no rows for it. `change` is a percent against the period before. It is null when a period has tokens with no cost.
 
@@ -20,8 +20,9 @@ A `cost` is `exact`, `estimate` (from list prices), `plan`, `partial` or `unknow
 3. `## Spend by day`: a bar chart with `x` `day`, `y` `cost_usd`, `series` `agent`. Put the rows of `daily` in `data`, except the rows of an agent with `small` true or with no cost in the period. Leave out the chart when no row is left.
 4. `## Agents`: a table with the columns Agent, Spend, Turns, Per turn. Leave out Per turn when the total `cost` is `partial`, or when each value in it is under 1¢.
 5. `## Models`: a table with the columns Model, Spend, Tokens.
-6. Do not show a row with `small` true. Under its table, write one plain line with the count: "2 models under 1¢ are not shown."
-7. At most one callout, about the most important fact, in this order:
+6. `## Harnesses`, only when `harnesses` has more than one row (a trial of a second harness, the setting `harness_split`): a table with the columns Harness, Spend, Turns, Per turn, Tokens per turn (`turn_tokens`). Under it, one plain line with the share of the trial from `coconut_settings` when the page is written in the Coconut chat. A harness with `no_cost_turns` has turns without a price: say so in the line.
+7. Do not show a row with `small` true. Under its table, write one plain line with the count: "2 models under 1¢ are not shown."
+8. At most one callout, about the most important fact, in this order:
    - `no_cost_share` of 50 or more: name the models with `cost` `plan`, and say that the spend does not include their tokens. Without such a model, name the model with the most `no_cost_tokens`.
    - An unknown or partial cost: name the model. With a `price_file`, its price goes in that file. Without it, Hermes prices that model.
    - An agent with a `change` of 100 or more: name it with both amounts.

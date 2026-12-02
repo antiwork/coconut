@@ -962,7 +962,7 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, NativeKanban, Stat
         # other work.
         try:
             from .mote_runtime import chat_model
-            model = chat_model(self, self.profiles.home(bot))
+            model = chat_model(self, self.profiles.home(bot), bot['id'])
         except (ProfileError, OSError):
             model = None
         if model is not None:
