@@ -370,7 +370,7 @@ class TeamAsks:
                     # An app that cannot show the comment sends no hash: the person never saw what it posts.
                     raise ServiceError(409, 'This decision changed. Review it before answering.'
                                        if data.get('comment_hash') else UPDATE_APP)
-                # [first entry, option, hash] of the comment kept for this card, also after a keyed ask replaced it.
+                # [first entry, option, hash, login] of the comment kept for this card, also after a keyed ask.
                 earlier = decision.get('_team_comment')
                 if option and earlier and (comment or {}).get('hash') != earlier[2]:
                     # A comment is on GitHub already: an answer must not contradict it.
@@ -397,23 +397,25 @@ class TeamAsks:
                     self._team_writable(ask['room'])
                     with self.lock:
                         still_open()
-                    # The choice is kept before the post: GitHub can take a comment whose answer is lost. Only a
-                    # refusal of GitHub (4xx) frees the card for another choice.
+                    # The choice and the login are kept just before the POST: GitHub can take a comment whose answer is
+                    # lost. Only a refusal of GitHub (4xx) frees the card for another choice.
                     def keep(value):
                         with self.transaction():
                             current = self._get('decisions', decision_id)
                             current['_team_comment'] = value
                             self._put('decisions', current)
-                    marker = (earlier or [ask['entry']])[0]
-                    keep([marker, option['id'], comment['hash']])
+                    marker, held = (earlier or [ask['entry']])[0], []
+                    def hold(login):
+                        held.append(keep([marker, option['id'], comment['hash'], login]))
                     try:
                         stamp = '%Y-%m-%dT%H:%M:%SZ'
                         self.github_items.comment(comment['repository'], comment['number'], {'body': comment['body']},
                                                   f'team-card:{marker}', since=since.strftime(stamp),
                                                   shown=shown.astimezone(timezone.utc).strftime(stamp),
-                                                  account=str(data.get('comment_login') or ''))
+                                                  account=str(data.get('comment_login') or ''),
+                                                  authors=(earlier or [])[3:], hold=hold)
                     except ServiceError as error:
-                        if error.status < 500:
+                        if held and error.status < 500:
                             keep(earlier)
                         raise
             try:
