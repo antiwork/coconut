@@ -247,9 +247,11 @@ def _keep_soul(clone: Path, folder: str) -> None:
 def _held(clone: Path, folder: str, branch: str) -> list[str]:
     """The commits of this Mac that wait for a push and write SOUL.md or a kept copy of it, as a build before _keep_soul
     did when its push failed: they hold the private USER.md, so sync pushes nothing until a person removes them
-    (notice). Coconut does not rewrite them, as a person's commits can wait among them."""
+    (notice). Coconut does not rewrite them, as a person's commits can wait among them. --full-history also finds
+    them on a merged branch that deleted SOUL.md again."""
     paths = [f'{folder}/{name}' for name in SOULS]
-    return _git(clone, 'log', '--format=%h', '--diff-filter=ACMRT', f'origin/{branch}..HEAD', '--', *paths).stdout.split()
+    return _git(clone, 'log', '--format=%h', '--full-history', '--diff-filter=ACMRT', f'origin/{branch}..HEAD', '--',
+                *paths).stdout.split()
 
 
 def notice(profile) -> str:
