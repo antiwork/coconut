@@ -288,11 +288,15 @@ class TeamAsks:
                 entry = hashlib.sha256(seed.encode()).hexdigest()[:32]
                 sent = self.team_store.entry(ask['room'], entry) if repeat else None
                 sent_direct = self.team_store.direct(ask['room'], entry) if sent and direct else None
+                sent_row = (sent_direct if direct else self.team_store.message(ask['room'], entry)) if sent else None
             if key and decision.get('_team_answer_key') == key:
                 return self._public(decision)
             if decision['status'] != 'pending' and not sent:
                 raise ServiceError(409, closed_reason(decision, 'This decision is no longer pending.'))
             if data.get('revision') != decision['revision'] and not sent:
+                raise ServiceError(409, 'This decision changed. Review it before answering.')
+            if sent_row and sent_row['reply_to'] != ask['entry']:
+                # The reply that reached the relay answers an older question: the agent asked the key again since.
                 raise ServiceError(409, 'This decision changed. Review it before answering.')
             if sent:
                 # The reply that reached the relay decides, not the body of the retry.
