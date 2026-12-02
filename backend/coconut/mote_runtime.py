@@ -121,10 +121,29 @@ def steers() -> bool:
         return _STEERS[1]
 
 
+# The profile of each home that prepare made: a home in a repository has another parent (profile_of).
+_PROFILES: dict[str, Path] = {}
+
+
+def home_of(profile) -> Path:
+    """The mote home of a profile folder: a folder of a git repository that the profile's mote-home.json names
+    (mote_repo), else `<profile>/mote`, also for a mote-home.json that cannot be read, which prepare refuses."""
+    from . import mote_repo
+    try:
+        return mote_repo.home(profile) or Path(profile) / HOME
+    except (OSError, ValueError):
+        return Path(profile) / HOME
+
+
+def profile_of(home) -> Path:
+    """The profile folder of a home of a harness: the one that prepare made it for, else its parent folder."""
+    return _PROFILES.get(os.path.realpath(home)) or Path(home).parent
+
+
 def chat_model(service, profile, bot_id=None) -> dict | None:
     """The model of the chat turns of the chat `bot_id` of the agent of a profile folder while they run on mote, as
     turn_home routes them: the harness of the chat is mote (runtimes.bot_harness) and the mote command exists. It comes
-    from `<profile>/mote/config.json` (home_model), so each agent can have its own model. None on another harness. The
+    from config.json of its home (home_model), so each agent can have its own model. None on another harness. The
     bot view calls it for every bot, so on another harness it costs only the read of the settings."""
     if bot_harness(service, bot_id) != 'mote' or command() is None:
         return None
@@ -132,13 +151,17 @@ def chat_model(service, profile, bot_id=None) -> dict | None:
 
 
 def home_model(profile) -> dict | None:
-    """The model of the mote home of a profile folder, from its config.json. None for a config that is absent or
-    unreadable."""
-    profile = Path(profile)
+    """The model of the mote home of a profile folder (home_of), from its config.json. None for a config that is absent
+    or unreadable."""
+    return config_model(home_of(profile))
+
+
+def config_model(home) -> dict | None:
+    """The model of a mote home, from its config.json. None for a config that is absent or unreadable."""
     from .profiles import ProfileError, read_regular
     try:
         # The bot view reads this on each state read: only a regular, small file, so a pipe cannot hold a state read.
-        config = json.loads(read_regular(profile / HOME / 'config.json', 'config.json', limit=65536,
+        config = json.loads(read_regular(Path(home) / 'config.json', 'config.json', limit=65536,
                                          kind='The mote config'))
     except (OSError, ValueError, ProfileError, RecursionError):
         return None
@@ -197,11 +220,18 @@ def write_soul(profile: Path, home: Path) -> None:
 def prepare(profile) -> Path:
     """The mote home of a profile folder, ready for a turn. The first call runs `mote --json`, which writes mote's own
     files, and seeds BODY.md with the profile's MEMORY.md. Each call builds SOUL.md and brings the profile's skills and
-    Coconut's (place_skills)."""
+    Coconut's (place_skills). A home in a git repository (mote_repo) is cloned, pulled and given the routines of the
+    profile first; a link in its path raises, as in the profile."""
+    from . import mote_repo
     from .profiles import _safe
     profile = Path(profile).expanduser().absolute()
-    home = profile / HOME
+    repo = mote_repo.config(profile)
+    home = home_of(profile)
     _safe(home, profile)
+    if repo:
+        mote_repo.prepare(profile, repo)
+        _safe(home, profile)
+    _PROFILES[os.path.realpath(home)] = profile
     created = not (home / 'config.json').is_file()
     seed = created and not (home / 'BODY.md').exists()
     if created:
@@ -314,8 +344,13 @@ class MoteRuntime(Runner):
         return home / 'sessions' / f'{session}.jsonl'
 
     def usage_source(self, home: Path, session: str | None) -> dict:
-        """The provider of the agent's model, from mote's config.json (home_model)."""
-        return {'provider': (home_model(home.parent) or {}).get('provider', '')}
+        """The provider of the agent's model, from mote's config.json in the home (config_model)."""
+        return {'provider': (config_model(home) or {}).get('provider', '')}
+
+    def after_turn(self, home: Path) -> None:
+        """Commit and push what the turn changed in a home in a git repository (mote_repo.sync)."""
+        from . import mote_repo
+        mote_repo.sync(profile_of(home))
 
     def _model_env(self, turn: dict) -> dict:
         """The variables of `<data>/mote/mote.env` for mote. With a Bedrock key and no Anthropic key, mote calls the

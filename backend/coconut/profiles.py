@@ -169,7 +169,10 @@ class HermesProfiles:
             # limit: the reader allows MAX_PROMPT_FILE_BYTES (1 MiB) for each file, and that file holds SOUL.md and the
             # memory together, so a profile of more than about 1 MiB in all fails when a card is made.
             module = harness(runtime)
-            return prompt_revision(home / module.HOME, boundary=self.boundary(home), names=module.PROMPT_FILES)
+            # A harness can keep its home elsewhere in the profile, as mote in a git repository (mote_runtime.home_of).
+            place = getattr(module, 'home_of', None)
+            folder = place(home) if place else home / module.HOME
+            return prompt_revision(folder, boundary=self.boundary(home), names=module.PROMPT_FILES)
         return prompt_revision(home, boundary=self.boundary(home))
 
     def soul_revision(self, bot: dict) -> tuple[str, float] | None:

@@ -1179,15 +1179,16 @@ class GatewayChat:
 
     def _turn_reply(self, data: dict, reply: dict) -> dict:
         """The answer of resolve_reply for its turn. On another harness, the note of an answered card (decision_inbox)
-        names the files of the instructions there. The home of such a turn is a folder of the profile."""
+        names the files of the instructions there. The home of such a turn is a folder of the profile
+        (mote_runtime.profile_of)."""
         home = self.gateway_bridge.home_of(data.get('turn_id'))
         from .runtimes import home_runtime
         runtime = home_runtime(self, home)
         if isinstance(reply, dict) and reply.get('instruction') and runtime:
             from .native_conversation import harness_instructions
+            from .mote_runtime import profile_of
             from .runtimes import instruction_files
-            reply['instruction'] = harness_instructions(reply['instruction'],
-                                                        instruction_files(Path(home).parent))
+            reply['instruction'] = harness_instructions(reply['instruction'], instruction_files(profile_of(home)))
         return reply
 
     def gateway_workspace(self, task_id: str, context_id: str | None = None) -> dict:

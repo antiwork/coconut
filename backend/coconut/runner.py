@@ -183,6 +183,10 @@ class Runner:
     def finish(self, turn: dict) -> None:
         """Remove what the harness made for one turn, at the end of the turn. By default nothing."""
 
+    def after_turn(self, home: Path) -> None:
+        """Keep what a turn changed in its home, after the turn and its usage, for example in git. By default
+        nothing."""
+
     def usage_source(self, home: Path, session: str | None) -> dict:
         """The model and the provider of a turn, from the files of the harness, where its output does not name them.
         By default none."""
@@ -302,6 +306,10 @@ class Runner:
             except Exception:
                 LOG.exception('%s did not name the model of a turn.', self.name)
             self.service.record_turn_usage(turn_id, str(turn['chat_id']), self.name, spent, started)
+        try:
+            self.after_turn(home)
+        except Exception:
+            LOG.exception('%s could not keep what a turn changed in %s.', self.name, home)
         with self.lock:
             self.active.pop(turn_id, None)
             self.starting.pop(turn_id, None)

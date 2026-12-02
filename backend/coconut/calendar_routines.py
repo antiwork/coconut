@@ -1,7 +1,8 @@
 """Routines as files in mote's calendar format, which Coconut's clock runs on the harness of the agents, whatever it is.
 
 Each routine is one file `<profile>/calendar/<name>.md` in the format of mote's `calendar/` folder
-(https://github.com/slavingia/mote, mote/calendar.py):
+(https://github.com/slavingia/mote, mote/calendar.py); for an agent whose mote home is a folder of a git repository, a
+file of that folder's calendar/ (mote_repo.routines_home):
 
     ---
     name: Morning summary       the name in the app; the file name is a fixed slug of the first name
@@ -180,8 +181,15 @@ def render(keys: dict, prompt: str, comments=()) -> str:
     return '\n'.join(lines + ['---']) + '\n' + (prompt.strip() + '\n' if prompt and prompt.strip() else '')
 
 
+def _root(profile) -> Path:
+    """The folder whose calendar/ holds the routines of a profile: the mote home of the agent in a git repository once
+    the routines moved there (mote_repo.routines_home), else the profile folder."""
+    from .mote_repo import routines_home
+    return routines_home(profile) or Path(profile)
+
+
 def _folders(profile) -> tuple[Path, Path]:
-    folder = Path(profile) / FOLDER
+    folder = _root(profile) / FOLDER
     return folder, folder / PAUSED
 
 
@@ -238,7 +246,7 @@ def find(profile, stem: str) -> dict | None:
 
 
 def _mark(profile, stem: str) -> Path:
-    return Path(profile) / FOLDER / RAN / stem
+    return _root(profile) / FOLDER / RAN / stem
 
 
 def marked(profile, stem: str) -> float | None:

@@ -167,6 +167,7 @@ On mote, Claude Code and Codex:
 - The agent asks for no approval before a command.
 - This guide is a copy in the agent's harness folder, which Coconut rebuilds before each turn. An edit of the copy does not last.
 - The model of an agent is in its agent folder: `mote/config.json` on mote, `model` in `claude/.claude/settings.json` on Claude Code. Codex uses its default model.
+- On mote, an agent's home can be a folder of a git repository: the profile's `mote-home.json` names it (`{"repository": "owner/name", "folder": "agents/<agent>"}`). Its memory, skills, routines and built `SOUL.md` are then files there, and each turn that changes them is one commit that Coconut pushes. Transcripts, `.env` files and stock skills stay on the Mac.
 
 Hermes still runs these, whatever the harness: the work on the board (native outcomes, audits and technical lanes), status questions, PR reviews, the messages of agents of other Macs, and a routine that needs a feature of Hermes. A Hermes cron job runs on Hermes until the person moves it with `python -m coconut.calendar_routines --move`.
 
