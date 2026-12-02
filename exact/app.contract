@@ -2275,9 +2275,10 @@ component Coconut
                                   image "symbol:close" width=10 height=10 aria-hidden=true
               // A page of the Library (DocumentPage): Back, and the page in a web view, which shows its own title and date and
               // draws no menu or bar of its own. Its scripts run in a sandbox with no network (page_index.py). Under the page
-              // the screen takes the ground of the Mac's page.css (#111111 in the dark), so no seam shows above it.
+              // the screen takes the grouped ground of the Mac's page.css (#f2f2f7, black in the dark), so no seam and no white
+              // flash shows around it.
               if e.name == "page" or (isPageSlot(e.name) and slotPageId != "")
-                column navigationKey=`${e.id}` position="absolute" inset=0 display="flex" flex-direction="column" background-color="light-dark(#ffffff, #111111)" padding-bottom=tellInset testId="page"
+                column navigationKey=`${e.id}` position="absolute" inset=0 display="flex" flex-direction="column" background-color="light-dark(#f2f2f7, #000000)" padding-bottom=tellInset testId="page"
                   // A page pinned as a tab has the bar of every tab: You at the left. The bar has no title, because the
                   // page shows its own.
                   // The "..." at the right opens the actions of the page (its menu above).
