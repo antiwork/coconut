@@ -127,11 +127,12 @@ def answer_parts(service, chat: str, text: str, running) -> list[str]:
     last message: the last message of a turn is its final reply, which the notification, the task result, the return
     to an assigning agent and a card follow-up read, so it keeps the whole text. A path that is no photo file of at
     most 4 MB stays in the text as written, and so does each line once `running()` says that the turn stopped: the
-    bridge then takes no message of it, so no photo is kept. An answer without such a line is one message, as written."""
+    bridge then takes no message of it, so no photo is kept. An answer keeps at most 10 photos, and a line of a path
+    that is already a photo of it is dropped. An answer without such a line is one message, as written."""
     if '![' not in text:
         return [text]
     from .gateway_chat import chat_bot
-    photos, words, fence = [], [], ''
+    photos, words, fence, seen = [], [], '', set()
     for line in text.splitlines(keepends=True):
         bare = line.rstrip('\r\n')
         marker = FENCE.fullmatch(bare)
@@ -142,7 +143,9 @@ def answer_parts(service, chat: str, text: str, running) -> list[str]:
         match = None if fence or marker else IMAGE_LINE.fullmatch(bare)
         address = match and (match[2] or match[3])
         photo = None
-        if address and address.startswith('/') and os.path.isfile(address) and running():
+        if address in seen:
+            continue
+        if address and address.startswith('/') and os.path.isfile(address) and len(photos) < 10 and running():
             try:
                 # Opened without a wait and checked as opened: a path that turned into a pipe or a device after the
                 # check, or a file of more than 4 MB, is not read.
@@ -160,6 +163,7 @@ def answer_parts(service, chat: str, text: str, running) -> list[str]:
             words.append(line)
         else:
             photos.append(photo)
+            seen.add(address)
     if not photos:
         return [text]
     rest = ''.join(words).strip()
