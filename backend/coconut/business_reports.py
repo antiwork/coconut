@@ -28,20 +28,31 @@ LEGACY = ('dashboards', None, 'docs/0825')
 def sources():
     """Where the reports are, in order, as (repository, branch, folder): the data branch of antiwork/gumroad-private, or
     of the repository that COCONUT_BUSINESS_REPORTS_REPO names, then the folder they had before the move."""
-    return [(key(os.environ.get('COCONUT_BUSINESS_REPORTS_REPO', 'gumroad-private')), DATA_BRANCH, ''), LEGACY]
+    return (key(os.environ.get('COCONUT_BUSINESS_REPORTS_REPO', 'gumroad-private')), DATA_BRANCH, ''), LEGACY
 
 
 def _first(business, read):
-    """The answer of `read(repository, branch, folder)` for the first source that answers. A 404, a branch that does not
-    exist yet, passes to the next source; the last source's error stands."""
-    places = sources()
-    for index, place in enumerate(places):
-        try:
-            return read(*place)
-        except ServiceError as error:
-            if error.status != 404 or index + 1 == len(places):
-                raise
-    raise ServiceError(404, 'This report is unavailable.')
+    """The answer of `read(repository, branch, folder)` from the branch of the reports. The earlier place is read only
+    when that branch is absent: once it exists, a report that it lacks is missing, and a stale copy of the earlier
+    place (such as an old risk.json, whose accounts RiskReviews._account would still take as waiting) is never read."""
+    (repository, branch, folder), legacy = sources()
+    try:
+        return read(repository, branch, folder)
+    except ServiceError as error:
+        if error.status != 404 or _has_branch(business, repository, branch):
+            raise
+    return read(*legacy)
+
+
+def _has_branch(business, repository, branch):
+    """Whether the repository has the branch: GitHub answers 404 for a branch, or a repository, that is not there."""
+    try:
+        business._call('GET', business._repo_path(repository) + '/git/ref/heads/' + quote(branch, safe=''))
+    except ServiceError as error:
+        if error.status != 404:
+            raise
+        return False
+    return True
 
 
 def mark(business):
