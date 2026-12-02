@@ -68,7 +68,7 @@ The dashboards are built on the ops machine (`dashboards/` of `antiwork/gumroad-
 the one commit of the branch `dashboards-data` there with their JSON (`business_reports.py`). Until that branch exists,
 the reports come from `docs/0825` of `antiwork/dashboards`, where they were before the move; its public site is offline,
 because the data holds customer emails and the risk notes of sellers. `COCONUT_BUSINESS_REPORTS_REPO` selects another
-repository with the same branch. These are company reports, not project-specific allocations. Accounting charts
+repository with the same branch, and until it has that branch, its own `docs/0825`. These are company reports, not project-specific allocations. Accounting charts
 use the existing Beancount aggregates without reproducing financial calculations. `/v1/business/ledger` lists canonical
 `.beancount` files and reads a selected file directly from Accounting. Missing amounts stay unknown instead of becoming zero.
 

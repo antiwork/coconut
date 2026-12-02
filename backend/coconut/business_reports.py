@@ -21,14 +21,19 @@ REPORTS = {'overview': 'home', 'accounting': 'home', 'support': 'support', 'risk
            'periods': 'periods'}
 # The branch of the published reports, with each report at its root. A publish replaces its commit (business_watch.py).
 DATA_BRANCH = 'dashboards-data'
-# Where the reports were before the move, as (repository, branch, folder): main of antiwork/dashboards.
-LEGACY = ('dashboards', None, 'docs/0825')
+# The folder of the reports on the default branch, where they were before the move (LEGACY: of antiwork/dashboards).
+FOLDER = 'docs/0825'
+LEGACY = ('dashboards', None, FOLDER)
 
 
 def sources():
-    """Where the reports are, in order, as (repository, branch, folder): the data branch of antiwork/gumroad-private, or
-    of the repository that COCONUT_BUSINESS_REPORTS_REPO names, then the folder they had before the move."""
-    return (key(os.environ.get('COCONUT_BUSINESS_REPORTS_REPO', 'gumroad-private')), DATA_BRANCH, ''), LEGACY
+    """Where the reports are, as (repository, branch, folder): their data branch, then the place before the move. The
+    repository that COCONUT_BUSINESS_REPORTS_REPO names keeps its own earlier place, FOLDER on its default branch, as
+    before #647; without it, the data branch of antiwork/gumroad-private, then LEGACY."""
+    chosen = os.environ.get('COCONUT_BUSINESS_REPORTS_REPO')
+    if chosen:
+        return (key(chosen), DATA_BRANCH, ''), (key(chosen), None, FOLDER)
+    return ('gumroad-private', DATA_BRANCH, ''), LEGACY
 
 
 def _first(business, read):
