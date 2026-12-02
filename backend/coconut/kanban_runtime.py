@@ -357,6 +357,14 @@ class Board:
             return None
         return dict(event_id=event[0], run_id=event[1], requested_kind='dependency', rekind_reason='no_open_parent')
 
+    def archive(self, identity):
+        """Archive a card that Coconut no longer runs from the board, such as the card of a follow-up of an older build.
+        Its binding forgets its intent. After a rollback, sync of the older build then makes a new card for the same row,
+        instead of leaving the row on the archived card."""
+        with self.kb.write_txn(self.conn):
+            self.conn.execute("UPDATE coconut_bindings SET intent='' WHERE native_id=?", (identity,))
+        return self.kb.archive_task(self.conn, identity)
+
     def archive_settled(self, identity, summary=None, rekind_event=None):
         """Close a native task that waits while Coconut has finished its request, so its dependents can start.
 
@@ -716,7 +724,7 @@ def main():
                 elif request['op'] == 'archive_stale':
                     result = {'archived': board.archive_stale(request['cards'], request['note'], request['idle_age'])}
                 elif request['op'] == 'archive':
-                    result = {'ok': board.kb.archive_task(board.conn, request['id'])}
+                    result = {'ok': board.archive(request['id'])}
                 elif request['op'] == 'archive_settled':
                     result = {'ok': board.archive_settled(request['id'], request.get('summary'), request.get('rekind_event'))}
                 elif request['op'] == 'promote':
