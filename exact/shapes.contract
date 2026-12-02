@@ -360,7 +360,8 @@ shape Business
 
 // A tab of the person's arrangement (skills/coconut/references/arrangement.md): `id` is its kind, or `page:<key>` for a
 // pinned page; `symbol` an SF Symbol name; `page` the key of a pinned page; `slot` the tab of the routes that shows it
-// (finance, support, product, inbox, chats, pages, or page1 to page4).
+// (finance, support, product, inbox, chats, pages, or page1 to page4). `owner` is the team of a pinned page, by its name
+// or ID, empty for the person's own; `guide` the name of a page that Coconut makes from a guide (Spend), or empty.
 shape TabSpec
   id: string
   kind: string
@@ -368,6 +369,8 @@ shape TabSpec
   symbol: string
   page: string
   slot: string
+  owner: string
+  guide: string
 
 // The person's arrangement: the tabs in order, the one that opens first, Inbox's settings (`inboxAs` stack or list,
 // `inboxFrom` the names of the agents it shows, empty for all), the file as JSON, and where it is kept: `mac`, `phone`
@@ -527,6 +530,8 @@ shape FoundPage
   pinned: bool
   // A page that a bot of another Mac shares: only that Mac can delete it, and it has no share items.
   team: bool
+  // The team of that page, by its ID; empty for a page of this Mac.
+  room: string
   // The person shares this page of this Mac with at least one team.
   shared: bool
   shares: PageShare[]
@@ -559,6 +564,8 @@ shape PageList
   error: string
   loaded: bool
   pairs: number
+  // The teams that the person is in, for a page tab of a team.
+  teams: PageShare[]
 
 // A page of the Library as one HTML file for the web view (GET /v1/documents/<id>/page): `path` is an app file, or a
 // page of the demo under assets/. `error` says why it did not open, and `old` is a Mac whose Coconut has no such route.
