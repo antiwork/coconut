@@ -1187,6 +1187,7 @@ class NativeOutcomes:
         candidates = [json.loads(row[0]) for row in self.db.execute(
             "SELECT data FROM artifacts WHERE json_extract(data,'$.kind')='work' "
             "AND json_extract(data,'$.status')='completed' AND json_extract(data,'$._native_outcome_id') IS NULL "
+            "AND json_extract(data,'$._follows_task_id') IS NULL "
             "AND json_extract(data,'$._same_outcome_as') IS NULL AND NOT coalesce(json_extract(data,'$._hidden'),0)")]
         candidates = [a for a in candidates if not self._retained_terminal_work(a)]
         if not candidates:
@@ -1241,7 +1242,7 @@ class NativeOutcomes:
         self._import_completed_work_history()
         candidates = [json.loads(row[0]) for row in self.db.execute(
             "SELECT data FROM artifacts WHERE json_extract(data,'$.kind')='work' "
-            "AND json_extract(data,'$._native_outcome_id') IS NULL "
+            "AND json_extract(data,'$._native_outcome_id') IS NULL AND json_extract(data,'$._follows_task_id') IS NULL "
             "AND json_extract(data,'$.status')!='cancelled' "
             "AND json_extract(data,'$._same_outcome_as') IS NULL "
             "AND coalesce(json_extract(data,'$._hidden'),0)=0")]
