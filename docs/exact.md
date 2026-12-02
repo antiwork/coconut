@@ -115,8 +115,17 @@ whether the app reads it now, the tabs (Inbox opens first), the main agent, Peop
 agent is a pop-up of the person's agents; the choice stays on this phone (`mainPick`, kept with `persist`), and the
 pencil starts with it. People and agents and Spend open the pages of the Library with the keys `people` and `spend`
 (`key` of `GET /v1/documents`); without one, the row is dimmed and the footer says "Ask Coconut to write the … page."
-The app has no notifications and no second pairing yet, so You has neither row. The person's own name and face are
-not in the Mac's state, so the sheet shows the Mac.
+The row Notifications says the pause while it lasts, else the work hours of this iPhone, and opens the Notifications
+screen on the stack (`/you/notifications`, PushNotificationSettingsView's words). What notifies and the pause are
+the person's, on the Mac: `notifications` of `GET /v1/state/settings`, changed with `PUT /v1/settings/notifications`,
+which answers all of them. GitHub shows when the Mac has the setting and `GET /v1/settings/github` does not say
+`connected: false`; Gmail only when `GET /v1/settings/google` says `connected: true`. The work hours are this
+iPhone's, in its zone (no picker): a change sends the last registration again with `schedule` and
+`outside_work_hours` (`PUT /v1/device/push`), and `GET /v1/device/push` reads them back; a registration without
+them keeps them. Before the phone sent its token, the When rows say "Turn on notifications to choose when this iPhone
+notifies." A Mac without the settings gets "Update Coconut on your Mac to change what notifies you." Keywords, the
+"Notify my iPhone" delay, Delivery and "What counts as urgent?" are not in this app yet. There is no second pairing
+yet. The person's own name and face are not in the Mac's state, so the sheet shows the Mac.
 
 Search copies the search of Messages (iOS 26). The tab opens its field at once with the keyboard up (`autofocus`,
 UIKit's `automaticallyActivatesSearch`, which also keeps Search apart at the end of the tab bar); the field is the
