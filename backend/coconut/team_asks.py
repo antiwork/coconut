@@ -304,10 +304,13 @@ class TeamAsks:
                 label = option and option['label']
 
             def still_open():
-                # Under the room lock of the write: a reply that the sync took in the meantime closed the card.
-                if not sent and self._get('decisions', decision_id)['status'] != 'pending':
-                    raise ServiceError(409, closed_reason(self._get('decisions', decision_id),
-                                                          'This decision is no longer pending.'))
+                # Under the room lock of the write: a reply that the sync took in the meantime closed the card, or the
+                # agent asked the key again, so the card shows another question.
+                current = self._get('decisions', decision_id)
+                if not sent and current['status'] != 'pending':
+                    raise ServiceError(409, closed_reason(current, 'This decision is no longer pending.'))
+                if not sent and current['revision'] != decision['revision']:
+                    raise ServiceError(409, 'This decision changed. Review it before answering.')
             try:
                 if direct:
                     # The answer goes into the conversation of the question, so the agent answers in that session.
