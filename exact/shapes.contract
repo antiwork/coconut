@@ -455,6 +455,7 @@ shape PageList
 // page of the demo under assets/. `error` says why it did not open, and `old` is a Mac whose Coconut has no such route.
 shape PageFile
   id: string
+  key: string
   title: string
   path: string
   error: string

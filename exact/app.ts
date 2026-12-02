@@ -243,7 +243,7 @@ const message = (id: string, kind: string, mine: boolean, at: number, body: stri
 // It names a page by its title, key and agent, or a card by its question and agent.
 const ABOUT = '(The person was looking at ';
 const aboutLine = (kind: string, title: string, key: string, agent: string): string => (kind === 'page'
-  ? `${ABOUT}the page "${title}", key ${key}, written by ${agent}.)`
+  ? `${ABOUT}the page "${title}", key ${key}${agent === '' ? '' : `, written by ${agent}`}.)`
   : `${ABOUT}the to-do "${title}" of ${agent}.)`);
 const aboutOf = (text: string): { words: string; title: string } | null => {
   const at = text.lastIndexOf(`\n\n${ABOUT}`);
@@ -2763,7 +2763,7 @@ const appLink = (url: string, pageId: string): PageAsk => {
 };
 
 // A page that did not open, and why. `old` is a Mac whose service has no route for pages.
-const pageFailed = (id: string, title: string, error: string, old = false): PageFile => ({ id, title, path: '', error, old });
+const pageFailed = (id: string, title: string, error: string, old = false): PageFile => ({ id, key: '', title, path: '', error, old });
 // The open page reads the Mac again when a page changed, at most once in PAGE_EVERY, so a page that its agent saves
 // every few seconds does not reload at each save. The last read of a page wins: a change in the wait is not lost.
 const PAGE_EVERY = 4000;
@@ -3267,7 +3267,7 @@ const sources: Sources = {
     useLive = live;
     if (!live) {
       const page = demoPages.find((d) => d.id === id);
-      return page ? { id, title: page.title, path: `assets/demo/pages/${id}.html`, error: '', old: false } : pageFailed(id, '', 'This page is not in the demo.');
+      return page ? { id, key: '', title: page.title, path: `assets/demo/pages/${id}.html`, error: '', old: false } : pageFailed(id, '', 'This page is not in the demo.');
     }
     if (!connected()) return pageFailed(id, '', lastError || 'Your Mac is not connected.');
     if (pageGate.id === id) await pageGate.open;
@@ -3296,7 +3296,7 @@ const sources: Sources = {
         await storage.fs.atomicWriteFile(path, gzipped ? await gunzip(reply.body) : reply.body);
         await tidyPages(storage, id, path);
       }
-      return { id, title, path, error: '', old: false };
+      return { id, key: page.key ?? '', title, path, error: '', old: false };
     } catch (error) {
       return pageFailed(id, title, (error as Error).message || 'The page did not open.');
     }

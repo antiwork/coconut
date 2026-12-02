@@ -378,9 +378,12 @@ component Coconut
   derive firstPageId = match stack(nav).filter(x => x.name == "page" or isPageSlot(x.name)).at(0) { case some(x) => x.name == "page" ? x.params.id : slotPageId, case none => "" }
   derive pageDepth = stack(nav).filter(x => x.name == "page" or isPageSlot(x.name)).length
   derive shownPage = top(nav).name == "page" ? top(nav).params.id : (onPageTab and stack(nav).length == 1 ? slotPageId : "")
-  derive aboutPages = library.pages.filter(p => p.id == shownPage and shownPage != "")
-  derive aboutPageTitle = match aboutPages.at(0) { case some(p) => p.title, case none => "" }
-  derive aboutPageKey = match aboutPages.at(0) { case some(p) => p.key, case none => "" }
+  // A link opens a page by its key, and the list of the Library can be older than a new page (the owner, 2026-12-01: a
+  // page that an agent made minutes before, opened from its chat): then the open page names itself.
+  derive aboutPages = library.pages.filter(p => shownPage != "" and (p.id == shownPage or p.key == shownPage))
+  derive openPageTitle = shownPage != "" and pageFile.id == shownPage ? pageFile.title : ""
+  derive aboutPageTitle = match aboutPages.at(0) { case some(p) => p.title, case none => openPageTitle }
+  derive aboutPageKey = match aboutPages.at(0) { case some(p) => p.key, case none => (openPageTitle != "" ? (pageFile.key != "" ? pageFile.key : shownPage) : "") }
   derive aboutPageOwner = match aboutPages.at(0) { case some(p) => p.owner, case none => "" }
   derive aboutKind = tellAboutOff ? "" : (aboutPageTitle != "" ? "page" : (nav.tab == "inbox" and stack(nav).length == 1 and inboxItems.length > 0 ? "todo" : ""))
   derive aboutTitle = aboutKind == "page" ? aboutPageTitle : (aboutKind == "todo" ? (match inboxItems.at(0) { case some(i) => i.card.title, case none => "" }) : "")
@@ -439,7 +442,7 @@ component Coconut
   // The symbols of a tab's sheet: SF Symbols that name the kinds of work of a tab.
   derive symbolChoices = ["tray", "bubble.left", "rectangle.3.group", "doc.text", "house", "star", "heart", "bookmark", "flag", "bell", "calendar", "chart.bar", "book", "folder", "person.2", "envelope", "cart", "bag", "lightbulb", "sparkles", "checklist", "list.bullet", "pin", "gearshape"]
   // The stamp of the content: change it in each commit of exact/, so the footnote of You names the content that runs.
-  derive contentStamp = "2026-12-01 n"
+  derive contentStamp = "2026-12-01 o"
   derive buildLine = `Build ${delivery.version != "" ? delivery.version : "?"} (${delivery.buildNumber != "" ? delivery.buildNumber : "?"}) · update ${delivery.seq} · content ${contentStamp}`
   derive keepsText = layout.where == "mac" ? "These choices are yours. They are saved in your own folder on your Mac, and they do not change the app of anyone else." : layout.where == "old" ? "Update Coconut on your Mac to keep your arrangement there. Until then this phone keeps it." : "In the demo, this phone keeps your choices."
 
