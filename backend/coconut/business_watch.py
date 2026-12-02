@@ -8,7 +8,7 @@ see changes on GitHub Gmail finance chat and others"). While an app reads the up
 asks every few seconds whether one of these changed:
 
     issues   the issues and pull requests of the work repository (business.work_repository), by the newest change
-    reports  the reports that the dashboards repository publishes for Grow, Support and Product (business_reports)
+    reports  the reports of the dashboards for Grow, Support and Product, in antiwork/gumroad-private (business_reports)
     mail     the mailbox that support conversations read, when this Mac has one (support_threads): its history ID
 
 GitHub answers an unchanged read with 304 Not Modified, which costs nothing of its rate limit (GitHubBusiness._read).
@@ -25,7 +25,7 @@ import time
 from urllib.parse import urlencode
 
 from .business import work_repository
-from .business_reports import FOLDER, reports_repository
+from .business_reports import mark as reports_mark
 from .service_base import ServiceError
 
 # How often the watch asks while an app reads the updates.
@@ -101,12 +101,8 @@ class BusinessWatch:
         return [newest.get('id'), newest.get('updated_at')]
 
     def _reports(self):
-        """The newest commit of the folder of the reports: the publisher writes each publish as one."""
-        business = self.service.business
-        values = business._call('GET', f'repos/{business.owner}/{reports_repository()}/commits?' + urlencode(
-            dict(path=FOLDER, per_page=1)))
-        newest = values[0] if isinstance(values, list) and values and isinstance(values[0], dict) else {}
-        return newest.get('sha') or ''
+        """The newest commit of the reports: each publish replaces the commit of their branch (business_reports.mark)."""
+        return reports_mark(self.service.business)
 
     def _mail(self):
         """The history ID of the mailbox: Gmail raises it with each message and each change of a label."""

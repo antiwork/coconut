@@ -1,6 +1,10 @@
 """Read published business reports and canonical Beancount files from GitHub only.
 
-The dashboards repository remains the publisher until ingestion and visual parity are verified.
+The dashboards are built on the ops machine every 15 minutes (`dashboards/` of antiwork/gumroad-private), and each
+publish replaces the one commit of the branch DATA_BRANCH there with the JSON of every dashboard (publish-data.sh).
+Until that branch exists, the reports come from where the dashboards published before they moved (LEGACY): `docs/0825`
+on main of antiwork/dashboards. Nothing serves the data on the web: it holds customer emails and the risk notes of
+sellers, and the public site of antiwork/dashboards went offline on 2026-12-02.
 No financial calculation or customer operation is duplicated in the client.
 """
 import base64
@@ -8,24 +12,51 @@ import binascii
 import json
 import os
 from pathlib import PurePosixPath
-from urllib.parse import quote
+from urllib.parse import quote, urlencode
 
 from .business import key
 from .service_base import ServiceError
 
 REPORTS = {'overview': 'home', 'accounting': 'home', 'support': 'support', 'risk': 'risk', 'engineering': 'prs',
            'periods': 'periods'}
-# The folder of the published reports in their repository. A new publish is a new commit there (business_watch.py).
-FOLDER = 'docs/0825'
+# The branch of the published reports, with each report at its root. A publish replaces its commit (business_watch.py).
+DATA_BRANCH = 'dashboards-data'
+# Where the reports were before the move, as (repository, branch, folder): main of antiwork/dashboards.
+LEGACY = ('dashboards', None, 'docs/0825')
 
 
-def reports_repository():
-    """The repository that publishes the reports: dashboards, or COCONUT_BUSINESS_REPORTS_REPO."""
-    return key(os.environ.get('COCONUT_BUSINESS_REPORTS_REPO', 'dashboards'))
+def sources():
+    """Where the reports are, in order, as (repository, branch, folder): the data branch of antiwork/gumroad-private, or
+    of the repository that COCONUT_BUSINESS_REPORTS_REPO names, then the folder they had before the move."""
+    return [(key(os.environ.get('COCONUT_BUSINESS_REPORTS_REPO', 'gumroad-private')), DATA_BRANCH, ''), LEGACY]
 
 
-def contents(business, repository, path):
-    result = business._call('GET', business._repo_path(repository) + '/contents/' + quote(path, safe='/'))
+def _first(business, read):
+    """The answer of `read(repository, branch, folder)` for the first source that answers. A 404, a branch that does not
+    exist yet, passes to the next source; the last source's error stands."""
+    places = sources()
+    for index, place in enumerate(places):
+        try:
+            return read(*place)
+        except ServiceError as error:
+            if error.status != 404 or index + 1 == len(places):
+                raise
+    raise ServiceError(404, 'This report is unavailable.')
+
+
+def mark(business):
+    """The newest commit of the reports, which each publish changes: business_watch.py compares it."""
+    def read(repository, branch, folder):
+        query = dict(per_page=1, **({'sha': branch} if branch else {}), **({'path': folder} if folder else {}))
+        values = business._call('GET', business._repo_path(repository) + '/commits?' + urlencode(query))
+        newest = values[0] if isinstance(values, list) and values and isinstance(values[0], dict) else {}
+        return newest.get('sha') or ''
+    return _first(business, read)
+
+
+def contents(business, repository, path, branch=None):
+    ref = '?ref=' + quote(branch, safe='') if branch else ''
+    result = business._call('GET', business._repo_path(repository) + '/contents/' + quote(path, safe='/') + ref)
     if not isinstance(result, dict) or result.get('encoding') != 'base64' or not result.get('sha'):
         raise ServiceError(502, 'GitHub did not return this report. Refresh and try again.')
     try:
@@ -38,9 +69,12 @@ def contents(business, repository, path):
 def report(business, name):
     if name not in REPORTS:
         raise ServiceError(404, 'This report is unavailable.')
-    repository = reports_repository()
-    path = FOLDER + '/' + REPORTS[name] + '.json'
-    text, source = contents(business, repository, path)
+
+    def read(repository, branch, folder):
+        path = (folder + '/' if folder else '') + REPORTS[name] + '.json'
+        return (repository, path) + contents(business, repository, path, branch)
+
+    repository, path, text, source = _first(business, read)
     try:
         data = json.loads(text)
         if not isinstance(data, dict):

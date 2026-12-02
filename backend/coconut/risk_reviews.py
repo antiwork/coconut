@@ -3,7 +3,7 @@
 An account that nobody reviewed waits with its unpaid balance until a risk review: Gumroad pays a seller only after a
 review marks the account compliant. The review is past SLA when the oldest unpaid balance of an account that holds over
 $100 is older than 7 calendar days (Sahil, 2026-07-12). The dashboards publisher reads the accounts from the audited prod
-console of the ops machine: it lists the reviews past SLA in risk.json (`pastSla`, antiwork/dashboards risk-dashboard.sh)
+console of the ops machine: it lists the reviews past SLA in risk.json (`pastSla`, dashboards/risk-dashboard.sh of antiwork/gumroad-private)
 and counts them in home.json (`risk.past_sla`), the count of the badge of Grow.
 
 The person decides each review here. A decision goes to Gumclaw, the agent of the Gumroad project, which holds the audited

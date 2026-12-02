@@ -64,14 +64,17 @@ recovers an accepted write after a lost response. Coconut's local request receip
 business records.
 
 `/v1/business/reports/{overview,accounting,support,risk,engineering}` reads complete published JSON snapshots.
-The temporary publisher is `antiwork/dashboards`, `docs/0825/*.json`; `COCONUT_BUSINESS_REPORTS_REPO` selects another
-repository with the same contract. These are company reports, not project-specific allocations. Accounting charts
+The dashboards are built on the ops machine (`dashboards/` of `antiwork/gumroad-private`), and each publish replaces
+the one commit of the branch `dashboards-data` there with their JSON (`business_reports.py`). Until that branch exists,
+the reports come from `docs/0825` of `antiwork/dashboards`, where they were before the move; its public site is offline,
+because the data holds customer emails and the risk notes of sellers. `COCONUT_BUSINESS_REPORTS_REPO` selects another
+repository with the same branch. These are company reports, not project-specific allocations. Accounting charts
 use the existing Beancount aggregates without reproducing financial calculations. `/v1/business/ledger` lists canonical
 `.beancount` files and reads a selected file directly from Accounting. Missing amounts stay unknown instead of becoming zero.
 
 A team member never connects Gmail (or another service) in the app: Gumclaw holds the credentials, and the app reads
 and acts through it. Gumclaw publishes each open conversation of the support queue as a team page `support-<thread>`
-(`coconut-pages.py` of `antiwork/dashboards`), and a Mac without a support mailbox reads that copy
+(`dashboards/coconut-pages.py` of `antiwork/gumroad-private`), and a Mac without a support mailbox reads that copy
 (`support_threads._shared`). The Library leaves these pages out. Each choice on a conversation, Close too, goes to
 Gumclaw as an issue (`support_handoffs.py`). A Mac that connected the support mailbox in an earlier version still
 reads, answers and closes with it. The customer satisfaction of the Support dashboard comes the same way: only Gumclaw's
@@ -80,7 +83,7 @@ Mac has the files of its CSAT job, so the same publish saves their newest days a
 
 The business pages stay live. While an app reads `GET /v1/updates`, the Mac asks every 5 seconds whether the issues of
 the work repository, the published reports or the support mailbox changed (`business_watch.py`): the newest updated
-issue, the newest commit of `docs/0825`, the history ID of the mailbox. A change drops the lists that the Mac keeps for
+issue, the commit of the dashboards data, the history ID of the mailbox. A change drops the lists that the Mac keeps for
 a few seconds and adds a `business.updated` event, which the updates carry as `business_changed`, so the to-dos, their
 counts, the reports and the GitHub cards of the chats read again at once. An open issue, pull request or support
 conversation also reads again every 10 seconds (`LiveReload`), for the repositories that the Mac does not watch. Every
@@ -175,7 +178,7 @@ Coconut scopes Codex, GitHub CLI, and XDG settings through their native environm
 Nobody connects GitHub in Coconut (the person, 2026-11-28). The app reads and writes GitHub with the gh login of the Mac
 account (`github_access.py`): the GitHub notifications, the Business pages, the GitHub previews and pages, and the to-do
 lists, so a comment or a move keeps the person's name. A Mac without a gh login reads the to-do lists from Gumclaw's team
-page `todos-gumroad-private` (`github_todos.py`), which `coconut-pages.py` of the dashboards repository shares at each
+page `todos-gumroad-private` (`github_todos.py`), which `dashboards/coconut-pages.py` of that repository shares at each
 publish, and has no GitHub notifications.
 A Mac that connected GitHub in Coconut in an earlier version, through the Antiwork-owned Coconut OAuth app, keeps that
 login while it works. Coconut keeps its access and refresh tokens in private files under `<data-dir>/connections/github`,
