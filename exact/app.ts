@@ -2592,6 +2592,17 @@ let demoPages: LvDocument[] = [
   { id: 'preview-revenue', key: 'revenue', bot_id: '00000000-0000-4000-8000-000000000003', title: 'Revenue by category', summary: '$95,000 this month, up 6%', version: 14, updated_at: '2026-09-08T11:00:00Z', teams: [] },
   { id: 'preview-summary', key: 'weekly-summary', bot_id: '00000000-0000-4000-8000-000000000002', title: 'Weekly summary', summary: null, version: 3, updated_at: '2026-09-07T06:00:00Z', teams: [] },
 ];
+// PICTURES ONLY, not for main: each launch of the demo starts from a layout with the empty states of a page tab: a page
+// that is not in the Library, a team the person is not in, and a page that Coconut makes from a guide (Spend).
+let picFirst = true;
+let picSlow = false;
+let picPages: string[] = [];
+const picLayout = () => arrangementOf({ version: 1, opens: 'inbox', search: 'tab', tabs: [
+  { name: 'Inbox', symbol: 'tray', blocks: [{ kind: 'inbox', as: 'stack', from: 'all', later: 'end' }] },
+  { name: 'Month close', blocks: [{ kind: 'page', page: 'month-close' }] },
+  { name: 'Northwind', blocks: [{ kind: 'page', page: 'team-report', owner: 'Northwind' }] },
+  { name: 'Spend', blocks: [{ kind: 'page', page: 'spend' }] },
+] });
 // The HTML files of the pages that the phone opened, one for each version (`<id>-<version>-a2.html`: a2 is the page file
 // whose links ask the app, so a copy from an earlier app is read again). Past PAGE_FILES the folder keeps only the page
 // that opens.
@@ -3708,6 +3719,13 @@ const sources: Sources = {
   loadPages: async ([live, opens, pairs, zero]): Promise<PageList> => {
     useLive = live;
     const s = ensure();
+    // PICTURES ONLY: the first read of a launch takes 4 s (the loader); once the tab of the missing page is removed, the
+    // read fails as with a Mac that is not connected.
+    if (!live && !picSlow) {
+      picSlow = true;
+      await new Promise<void>((resolve) => setTimeout(resolve, 4000));
+    }
+    if (!live && picPages.length > 0 && !picPages.includes('month-close')) return { pages: [], error: 'Your Mac is not connected.', loaded: true, pairs };
     if (!live) return { pages: demoPages.map((d) => foundPage(s, d, parse(d.updated_at) + zero - parse(fx.server_time))), error: '', loaded: true, pairs };
     for (let waited = 0; opens !== pageListOpens && !connected(); waited += CONNECT_LOOK) {
       if (waited >= CONNECT_WAIT) return { pages: [], error: lastError || 'Your Mac is not connected.', loaded: true, pairs };
@@ -4698,6 +4716,14 @@ const sources: Sources = {
   loadArrangement: async ([live, _round, local]): Promise<Layout> => {
     useLive = live;
     const kept = (where: string, ask: boolean): Layout => (ask ? layoutOf(defaultArrangement(), where, true) : layoutOf(parsedOf(local), where));
+    // PICTURES ONLY: the first read of a launch gives the layout of the pictures; later reads the phone's copy.
+    if (!live && picFirst) {
+      picFirst = false;
+      const pic = picLayout();
+      picPages = pic.tabs.map((t) => t.blocks[0].page ?? '');
+      return layoutOf(pic, 'phone');
+    }
+    if (!live) picPages = parsedOf(local).tabs.map((t) => t.blocks[0].page ?? '');
     if (!live) return kept('phone', !filedJson(local));
     for (let waited = 0; !connected(); waited += CONNECT_LOOK) {
       if (waited >= CONNECT_WAIT) return kept(macArranges ? 'mac' : 'old', false);
