@@ -66,9 +66,9 @@ OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR
    1. One column. It is at most 680 px wide and sits in the center of a wide window. On a phone the side margin
       is 16 px, the margin of the app: the text of the page then starts under the left edge of the back button.
    2. One typeface: the system font, rounded for the number of a tile. The sizes are the iOS text styles: footnote
-      13, subheadline 15, body 17, title 2 22, title 1 28 and large title 34 (--size-1 to --size-6). On an iPhone
-      they follow the text size of the person (Dynamic Type). The title of the page and a section heading are bold;
-      running text is regular or semibold.
+      13, subheadline 15, body 17, title 2 22 and title 1 28 (--size-1 to --size-5). On an iPhone they follow the
+      text size of the person (Dynamic Type). The title of the page (title 1: the person wants no large title) and a
+      section heading are bold; running text is regular or semibold.
    3. Two text colors: text and quiet. One link color, the blue of the system. Each other color shows only in a
       chart, a diagram and the tone of a callout.
    4. One group: --surface on --bg with a radius of 16 px, as an inset grouped list. A table, a record list, a
@@ -87,7 +87,6 @@ OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR
   --c1: #1d9e75; --c2: #378add; --c3: #d85a30; --c4: #7f77dd; --c5: #ba7517; --c6: #888780;
   --on-color: #ffffff;
   --size-1: 0.765rem; --size-2: 0.882rem; --size-3: 1rem; --size-4: 1.294rem; --size-5: 1.647rem;
-  --size-6: 2rem;
   --space: 8px; --radius: 16px;
 }
 @media (prefers-color-scheme: dark) {
@@ -112,7 +111,7 @@ body { margin: 0 auto; max-width: 712px; padding: 8px 16px 32px; background: var
 header { margin-bottom: 24px; }
 /* The header shows the title. A page that starts with its own title heading would show it twice. */
 main > h1:first-child { display: none; }
-h1 { font-size: var(--size-6); font-weight: 700; line-height: 1.2; letter-spacing: 0.01em; margin: 0 0 4px; }
+h1 { font-size: var(--size-5); font-weight: 700; line-height: 1.2; letter-spacing: 0.01em; margin: 0 0 4px; }
 main h1 { font-size: var(--size-4); font-weight: 700; letter-spacing: 0; margin: 32px 0 8px; }
 h2 { font-size: var(--size-4); font-weight: 700; line-height: 1.25; margin: 32px 0 8px; }
 h3 { font-size: var(--size-3); font-weight: 600; margin: 24px 0 8px; }
@@ -124,7 +123,8 @@ li:has(> input[type=checkbox]) { list-style: none; margin-left: -24px; }
 input[type=checkbox] { margin: 0 8px 0 0; accent-color: var(--link); }
 hr { border: 0; border-top: 0.5px solid var(--line); margin: 32px 0; }
 /* Only running text can be selected, as in Notes. A title, a group and a button are a screen of the app. */
-header, table, .metrics, a.action, .callout .kicker, figure.chart .legend { -webkit-user-select: none; user-select: none; }
+header, table, .metrics, a.action, .callout .kicker, figure.chart .legend { -webkit-user-select: none;
+  user-select: none; }
 a { -webkit-touch-callout: none; }
 .meta, .note, small, figcaption { color: var(--text-2); font-size: var(--size-2); }
 .meta { margin: 0; }
@@ -157,7 +157,8 @@ table { width: 100%; border-collapse: separate; border-spacing: 0; background: v
         border-radius: var(--radius); clip-path: inset(0 round var(--radius)); }
 th, td { padding: 11px 16px 11px 0; vertical-align: top; background: linear-gradient(var(--line), var(--line))
          no-repeat 0 100% / 100% 0.5px; }
-:is(th, td):first-child { padding-left: 16px; background-position: 16px 100%; background-size: calc(100% - 16px) 0.5px; }
+:is(th, td):first-child { padding-left: 16px; background-position: 16px 100%;
+                          background-size: calc(100% - 16px) 0.5px; }
 table > :last-child > tr:last-child > :is(th, td) { background-image: none; }
 th { color: var(--text-2); font-weight: 400; font-size: var(--size-1); padding-top: 12px; padding-bottom: 8px; }
 th:last-child, td:last-child { padding-right: 16px; }
@@ -173,7 +174,8 @@ table.records thead, table.records tr.head { display: none; }
 table.records tr { position: relative; padding: 11px 16px; background: linear-gradient(var(--line), var(--line))
                    no-repeat 16px 100% / calc(100% - 16px) 0.5px; }
 table.records > :last-child > tr:last-child { background-image: none; }
-table.records :is(td, th) { display: inline; min-width: 0; padding: 0; border: 0; background: none; font-size: var(--size-2);
+table.records :is(td, th) { display: inline; min-width: 0; padding: 0; border: 0; background: none;
+                            font-size: var(--size-2);
                             font-weight: inherit; white-space: normal; color: var(--text-2); }
 table.records :is(td, th):not(.name):not([data-label]) { display: none; }
 table.records :is(td, th)::before { content: attr(data-label); color: var(--text-2); }
@@ -193,10 +195,13 @@ table:not(.fitted) { display: block; overflow-x: auto; }
    numbers do not fit in a row at 28 px, they get 22 px (compact) before the row gets fewer tiles. */
 .metrics { display: flex; flex-wrap: wrap; gap: var(--space); --columns: 2; }
 .metrics > :is(div, a) { flex: 1 1 calc((100% - (var(--columns) - 1) * var(--space)) / var(--columns)); min-width: 0;
-                 background: var(--surface); border-radius: var(--radius); padding: 12px 16px; }
+                 display: flex; flex-direction: column; background: var(--surface); border-radius: var(--radius);
+                 padding: 12px 16px; }
 .metrics p { margin: 0; }
 .metrics .label { font-size: var(--size-2); font-weight: 600; color: var(--text-2); }
-.metrics .value { margin-top: 4px; font: 600 var(--size-5)/1.2 ui-rounded, -apple-system, system-ui, sans-serif;
+/* The numbers of a row of tiles share a baseline, also when a label takes two lines. */
+.metrics .value { margin-top: auto; padding-top: 4px;
+                  font: 600 var(--size-5)/1.2 ui-rounded, -apple-system, system-ui, sans-serif;
                   white-space: nowrap; }
 .metrics.compact .value { font-size: var(--size-4); }
 .metrics .unit { font-family: -apple-system, system-ui, sans-serif; font-size: var(--size-2); font-weight: 400;
@@ -232,7 +237,7 @@ table.records tr.tap:has(> .trail) > .name { padding-right: calc(var(--trail) + 
 table.records tr.tap::after, .metrics > a.action::after {
   content: ""; position: absolute; right: 18px; top: 50%; width: 8px; height: 8px; margin-top: -5px;
   border: solid var(--text-3); border-width: 2px 2px 0 0; transform: rotate(45deg); }
-.metrics > a.action { position: relative; display: block; text-align: start; color: var(--text); font-weight: 400;
+.metrics > a.action { position: relative; text-align: start; color: var(--text); font-weight: 400;
                       padding-right: 32px; }
 .metrics > a.action::after { right: 16px; }
 input:not([type=checkbox]), textarea { font: inherit; color: var(--text); background: var(--surface); width: 100%;
