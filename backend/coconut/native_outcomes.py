@@ -97,16 +97,25 @@ class NativeOutcomes:
             current = requester
         return execution == execution_key(requester)
 
+    def _live_turn(self, task):
+        """The task's current turn in the current conversation of a live bot."""
+        bot = self._get('bots', task['bot_id'])
+        return not (task['status'] != 'working' or not task.get('_native_turn_id')
+                    or bot.get('archived') or bot.get('_deleted')
+                    or task.get('session_id') != bot.get('session_id')
+                    or task.get('_conversation_epoch') != self._setting('conversation_epoch'))
+
     def _calling_native_turn(self, caller, snapshots):
-        """The caller's current turn in the current conversation, running on its own native claim."""
-        bot = self._get('bots', caller['bot_id'])
-        if (caller['status'] != 'working' or not caller.get('_native_turn_id')
-                or bot.get('archived') or bot.get('_deleted')
-                or caller.get('session_id') != bot.get('session_id')
-                or caller.get('_conversation_epoch') != self._setting('conversation_epoch')):
+        """The caller's current turn in the current conversation, running on its own native claim, or a turn with no
+        card (a mail turn of the plain queue) that runs in its live worker."""
+        from .work_capacity import chat_turn
+        if not self._live_turn(caller):
             return False
         claim = caller.get('_kanban_claim') or {}
         card = snapshots.get(caller['id'], {})
+        if not (claim or card or caller.get('_native_outcome_id')):
+            worker = self.running.get(caller['id'])
+            return bool(worker and worker.is_alive()) and not chat_turn(caller)
         # A different native run (including a reviewer) is never our foreground.
         # Hermes gives context only to the claim of a retained outcome. That claim must be the caller's own outcome,
         # holding the caller's current input.
