@@ -328,7 +328,9 @@ class TeamAsks:
                 with self.transaction():
                     decision = self._get('decisions', decision_id)
                     room = self.team_store.room(ask['room'])
-                    question = (self.team_store.direct if direct else self.team_store.message)(ask['room'], ask['entry'])
+                    # An ask again moved the card to its newest question: that one decides.
+                    newest = decision['_team_ask']['entry']
+                    question = (self.team_store.direct if direct else self.team_store.message)(ask['room'], newest)
                     if direct and self.team_store.member(ask['room'], ask['peer']) is None:
                         question = None
                     if decision['status'] == 'pending' and (room is None or room['state'] != 'active' or question is None):
