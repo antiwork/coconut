@@ -229,8 +229,8 @@ def _keep_soul(clone: Path, folder: str) -> None:
     """Take SOUL.md out of git once, so the private USER.md in it stays on this Mac: the next push deletes it from the
     branch, and the exclude keeps it out after that (LOCAL, _commit). A SOUL.md of the branch that a person may have
     changed, because it has no marker line or its last commit is not mote's, is kept on this Mac as SOUL.edited.md (or
-    SOUL.edited-2.md, ...), which stays out of git too, and the next turn says so. So is an edit of SOUL.md in the
-    folder that is not committed."""
+    SOUL.edited-2.md, ... and a text already kept is not kept twice), which stays out of git too, and the next turn
+    says so. So is an edit of SOUL.md in the folder that is not committed."""
     from .mote_runtime import MARKER
     path = (_git(clone, 'ls-files', '--', _souls(clone, folder)[0]).stdout.splitlines() or [f'{folder}/SOUL.md'])[0]
     shown = _git(clone, 'show', f':{path}')
@@ -242,7 +242,7 @@ def _keep_soul(clone: Path, folder: str) -> None:
     author = _git(clone, 'log', '-1', '--format=%an', '--', path).stdout.strip()
     if text != shown.stdout or not text.startswith(MARKER) or author not in ('', 'mote'):
         count, kept = 1, 'SOUL.edited.md'
-        while (clone / folder / kept).exists():
+        while (clone / folder / kept).exists() and (clone / folder / kept).read_text(errors='replace') != text:
             count += 1
             kept = f'SOUL.edited-{count}.md'
         (clone / folder).mkdir(mode=0o700, parents=True, exist_ok=True)
