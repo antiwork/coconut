@@ -567,7 +567,7 @@ class RowPages:
         row = self.db.execute('SELECT data FROM documents WHERE id=?', (document_id,)).fetchone()
         return json.loads(row[0]) if row else None
 
-    def of_bot(self, bot_id: str) -> list[dict]:
+    def of_bot(self, bot_id: str, reader: bool = False) -> list[dict]:
         rows = self.db.execute("SELECT data FROM documents WHERE json_extract(data,'$.bot_id')=?", (bot_id,))
         return [json.loads(row[0]) for row in rows.fetchall()]
 
@@ -723,7 +723,8 @@ class Documents:
         key = arguments.get('key')
         if not key:
             current = self._now()
-            documents = sorted((document for document in self._pages.of_bot(bot_id) if not expired(document, current)),
+            pages = self._pages.of_bot(bot_id, reader=True)
+            documents = sorted((document for document in pages if not expired(document, current)),
                                key=lambda document: document['updated_at'], reverse=True)
             return {'documents': [self._page_summary(document) for document in documents]}
         document = self._pages.of_key(bot_id, key) if isinstance(key, str) else None

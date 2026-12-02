@@ -372,10 +372,11 @@ class FilePages:
                     return dict(sorted(dict(page, bot_id=bot_id).items()))
         return None
 
-    def of_bot(self, bot_id: str) -> list[dict]:
-        """The pages of an agent. A chat has none: its pages are those of its agent."""
+    def of_bot(self, bot_id: str, reader: bool = False) -> list[dict]:
+        """The pages of an agent. A chat has none: its pages are those of its agent. A `reader`, as the tool read of
+        a further agent of the folder, gets the pages of the folder's agent, as of_key does."""
         agent, home = self._folder(bot_id)
-        if home is None or agent != bot_id:
+        if home is None or agent != bot_id and not reader:
             return []
         pages, problems = scan(home, self._adopt(), self._index(agent))
         self.failed = {agent} if problems else set()
