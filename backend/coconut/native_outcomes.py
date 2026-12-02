@@ -108,12 +108,13 @@ class NativeOutcomes:
     def _calling_native_turn(self, caller, snapshots):
         """The caller's current turn in the current conversation, running on its own native claim, or a turn with no
         card (a mail turn of the plain queue) that runs in its live worker."""
-        from .work_capacity import chat_turn
+        from .work_capacity import chat_turn, mail_turn
         if not self._live_turn(caller):
             return False
         claim = caller.get('_kanban_claim') or {}
         card = snapshots.get(caller['id'], {})
-        if not (claim or card or caller.get('_native_outcome_id')):
+        # Mail runs with no card. A card of mail in the snapshot is one of an older build (_archive_context_cards).
+        if not claim and (mail_turn(caller) or not (card or caller.get('_native_outcome_id'))):
             worker = self.running.get(caller['id'])
             return bool(worker and worker.is_alive()) and not chat_turn(caller)
         # A different native run (including a reviewer) is never our foreground.
