@@ -814,6 +814,7 @@ interface Page {
   team_messages_changed?: string[];
   team_directs_changed?: unknown[];
   team_bot_directs_changed?: unknown[];
+  team_typing_changed?: string[];
 }
 
 // MARK: Teams
@@ -829,8 +830,10 @@ interface LvTeamMessage {
 interface LvTeamFile { id: string; name: string; type?: string | null; size: number; width?: number | null; height?: number | null; complete?: boolean }
 interface LvMember { member: string; name: string; this_mac: boolean; bot_only: boolean; direct?: boolean }
 interface LvTeamBot { id: string; name: string; open: boolean; this_mac?: boolean; direct?: boolean }
-// A direct chat of the list of the rooms (`directs`, `bot_directs`): one with a message that shows.
-interface LvDirectSummary { member: string; member_name: string; bot?: string; bot_name?: string; unread: number }
+// A direct chat of the list of the rooms (`directs`, `bot_directs`): one with a message that shows. `typing` of a chat with
+// an agent is the seconds left of the agent's typing sign, which its Mac writes while a turn runs (docs/team-log.md, rule
+// 12 of "The Mac for a team only"), or null.
+interface LvDirectSummary { member: string; member_name: string; bot?: string; bot_name?: string; unread: number; typing?: number | null }
 interface LvRoom {
   room: string; name: string; state: string; unread?: number; members?: LvMember[]; bots?: LvTeamBot[];
   directs?: LvDirectSummary[]; bot_directs?: LvDirectSummary[];
@@ -849,6 +852,7 @@ interface LvThread { id: string; title: string | null; unread: number }
 // (`thread`: `main` or the ID that the person started, `title` its first line); an older Mac has one ('').
 interface LiveDirect {
   id: string; room: string; other: string; name: string; agent: boolean; unread: number; messages: LvDirectMessage[]; thread: string; title: string;
+  typing: boolean;
 }
 let liveTeams: LiveTeam[] = [];
 const TEAM_PAGE = 50;
@@ -955,14 +959,14 @@ const boldMentions = (text: string, names: string[]): string => {
 // and each chat that has messages, with the newest page of those messages.
 const directsOf = async (mac: Tunnel, r: LvRoom): Promise<LiveDirect[]> => {
   const found = new Map<string, LiveDirect>();
-  const add = (other: string, name: string, agent: boolean, unread: number): void => {
+  const add = (other: string, name: string, agent: boolean, unread: number, typing = false): void => {
     const known = found.get(other);
-    if (known) known.unread = unread;
-    else found.set(other, { id: directChatId(r.room, other), room: r.room, other, name, agent, unread, messages: [], thread: '', title: '' });
+    if (known) Object.assign(known, { unread, typing });
+    else found.set(other, { id: directChatId(r.room, other), room: r.room, other, name, agent, unread, messages: [], thread: '', title: '', typing });
   };
   for (const b of (r.bots ?? []).filter((b) => b.direct === true && !b.this_mac).sort((a, b) => a.name.localeCompare(b.name))) add(b.id, b.name, true, 0);
   for (const m of (r.members ?? []).filter((m) => m.direct === true && !m.this_mac && !m.bot_only).sort((a, b) => a.name.localeCompare(b.name))) add(m.member, m.name, false, 0);
-  for (const d of r.bot_directs ?? []) if (d.bot) add(d.bot, d.bot_name ?? d.member_name, true, d.unread ?? 0);
+  for (const d of r.bot_directs ?? []) if (d.bot) add(d.bot, d.bot_name ?? d.member_name, true, d.unread ?? 0, (d.typing ?? 0) > 0);
   for (const d of r.directs ?? []) add(d.member, d.member_name, false, d.unread ?? 0);
   const talked = new Set([...(r.bot_directs ?? []).map((d) => d.bot ?? ''), ...(r.directs ?? []).map((d) => d.member)]);
   const more: LiveDirect[] = [];
@@ -1364,9 +1368,13 @@ const fromSnapshot = (snap: Snapshot): State => {
   for (const kept of archivedThreads.values()) if (!directs.some((d) => d.id === kept.id && d.messages.length > 0)) directs.push(kept);
   for (const d of directs) {
     const label = d.title || d.name;
+    // A team agent of another Mac works while its typing sign shows. The sign names the agent, not one conversation, so
+    // the line shows in each conversation of it whose newest message is the person's, timed from that message.
+    const newest = [...d.messages].sort((a, b) => b.first - a.first)[0];
+    const run = d.typing && newest?.this_mac ? { startedAt: rel(newest.created_at), phase: PHASES.working, detail: '' } : null;
     chats.set(d.id, {
       id: d.id, kind: 'direct', project: '', projectName: d.name, title: label, label, letter: letterOf('', d.name),
-      face: PERSON_TONE, circle: !d.agent, run: null, unread: d.unread, readMark: '', queue: [], coconut: false,
+      face: PERSON_TONE, circle: !d.agent, run, unread: d.unread, readMark: '', queue: [], coconut: false,
       messages: [...d.messages].sort((a, b) => a.first - b.first).map((m) => directRow(d, m, rel(m.created_at))),
       archived: archivedThreads.has(d.id), bot: d.agent ? d.other : undefined, thread: d.thread,
     });
@@ -3069,7 +3077,8 @@ const sources: Sources = {
       polled = key;
       if (next && page?.documents_changed) pagesChanged += 1;
       const teamsChanged = !page || !!page.reset || !!page.team_changed || (page.team_messages_changed ?? []).length > 0
-        || (page.team_directs_changed ?? []).length > 0 || (page.team_bot_directs_changed ?? []).length > 0;
+        || (page.team_directs_changed ?? []).length > 0 || (page.team_bot_directs_changed ?? []).length > 0
+        || (page.team_typing_changed ?? []).length > 0;
       if (next && teamsChanged) await readTeams(mac).catch(() => undefined);
       if (next && (!page || page.reset || page.cursor !== page.after || teamsChanged)) {
         liveState = fromSnapshot(next);

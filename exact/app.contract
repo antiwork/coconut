@@ -442,7 +442,7 @@ component Coconut
   // The symbols of a tab's sheet: SF Symbols that name the kinds of work of a tab.
   derive symbolChoices = ["tray", "bubble.left", "rectangle.3.group", "doc.text", "house", "star", "heart", "bookmark", "flag", "bell", "calendar", "chart.bar", "book", "folder", "person.2", "envelope", "cart", "bag", "lightbulb", "sparkles", "checklist", "list.bullet", "pin", "gearshape"]
   // The stamp of the content: change it in each commit of exact/, so the footnote of You names the content that runs.
-  derive contentStamp = "2026-12-01 o"
+  derive contentStamp = "2026-12-01 p"
   derive buildLine = `Build ${delivery.version != "" ? delivery.version : "?"} (${delivery.buildNumber != "" ? delivery.buildNumber : "?"}) · update ${delivery.seq} · content ${contentStamp}`
   derive keepsText = layout.where == "mac" ? "These choices are yours. They are saved in your own folder on your Mac, and they do not change the app of anyone else." : layout.where == "old" ? "Update Coconut on your Mac to keep your arrangement there. Until then this phone keeps it." : "In the demo, this phone keeps your choices."
 
@@ -465,6 +465,8 @@ component Coconut
   // Reply in chat of a card of a team agent: the new conversation with that agent shows the About line while the card
   // waits in Inbox, and its first Send answers the card.
   derive replyNewOpen = replyRef != "" and replyAgent != "" and replyAgent == newAgentId and inbox.items.filter(i => i.ref == replyRef).length > 0
+  // The words under the question of that card, as Inbox shows them: who asks, then what the agent added.
+  derive replyContext = match inbox.items.filter(i => i.ref == replyRef).at(0) { case some(i) => i.card.context.join("\n"), case none => "" }
   derive replyOpen = replyRef != "" and chat.messages.filter(m => m.kind == "decision" and m.card.filter(c => c.ref == replyRef and c.pending and c.chosen == "").length > 0).length > 0
   derive sending = pending(queued) or pending(sent)
 
@@ -1784,168 +1786,179 @@ component Coconut
                             SearchHeader(title="To-dos", first=(found.chats.length == 0 and hits.length == 0 and (pages.q != query or pages.pages.length == 0)), more=(found.cards.length > 3), open=(searchMore == "todos"), toggle=showMore("todos"))
                             for k in (searchMore == "todos" ? found.cards : found.cards.slice(0, 3)) key=k.id
                               SearchCardRow(card=k, choose=openAt(k.chat, k.row))
-              // A new conversation (NewChat.dc.html): empty, with the field focused. The first Send makes it.
-              if e.name == "newChat"
-                column navigationKey=`${e.id}` position="absolute" inset=0 display="flex" flex-direction="column" background-color="-exact-background" testId="new-conversation"
-                  header display="flex" align-items="center" padding="8px 16px"
-                    row align-items="center" gap=8 flex=1 min-width=0
-                      Face(letter=newAgent.letter, face=newAgent.face, size=30, circle=false)
-                      text newAgent.name role="heading" aria-level=2 line-clamp=1 testId="new-title"
-                  column flex=1 align-items="center" justify-content="center" gap=6 padding="0px 32px"
-                    text "New conversation" font="-exact-headline" text-align="center"
-                    text (newIsTeam ? `${newAgent.name} starts fresh here. It still knows its own memory.` : `${newAgent.name} starts fresh here. It still knows your notes and its own memory.`) font="-exact-subheadline" color="-exact-secondary-label" text-align="center" testId="new-hint"
-                  column flex-shrink=0 padding=(viewport.keyboardHeight > 0 ? "6px 28px 16px" : "6px 28px 0px") margin-bottom=(viewport.keyboardHeight > 0 ? 0 : -6)
-                    Composer(field=`new-input-${e.id}`, value=newDraft, edit=editNew, placeholder="Message", about=replyNewOpen, canSend=(newDraft.trim() != ""), send=sendNew(e.params.agent), busy=pending(started), running=false, stop=sendNew(e.params.agent), focus=true, boxTest="new-box", inputTest="new-input", sendTest="new-send", names=[], named=false)
-                      if replyNewOpen
-                        AboutLine(title=replyTitle, drop=dropReply, test="new-about")
-              if e.name == "chat"
-                column navigationKey=`${e.id}` navigationScroll="transcript" position="absolute" inset=0 display="flex" flex-direction="column" background-color="-exact-background"
-                  // The face of the agent before its name, as Messages shows a contact (the bar is UIKit's, in glass).
-                  header display="flex" align-items="center" padding="8px 16px"
-                    row align-items="center" gap=8 flex=1 min-width=0
-                      Face(letter=chat.letter, face=chat.face, size=30, circle=chat.circle)
-                      text chat.title role="heading" aria-level=2 line-clamp=1 testId="chat-title"
-                    if chat.canDelete or chat.canRename
-                      button popovertarget="agent-menu" aria-label=(chat.canDelete ? "Agent actions" : "Chat actions") testId="agent-actions"
-                        image "symbol:ellipsis"
-                  list id="transcript" appearance="none" virtualized=true scroll-start="end" scrollFollowEnd=true keyboardDismissMode="interactive" flex=1 min-height=0 testId="transcript"
-                    for m in chat.messages key=m.id
-                      // Rows of one side sit 2 points apart; a new side, a card or a time opens 8 points (Message.follows),
-                      // 16 points from the edges of the screen, as Messages (exact-look/metrics.md).
-                      column padding=(m.follows ? "1px 16px" : "4px 16px")
-                        if m.stamped
-                          DayPill(at=m.at, now=now, offset=time.utcOffset, day=m.startsDay)
-                        if m.newLine
-                          NewLine()
-                        if m.kind == "text"
-                          // The reactions sit on the top corner of the bubble that faces the middle, as a tapback of
-                          // Messages: a small capsule with a line around it. A tap on one removes it.
-                          Bubble(m=m, hold=holdMessage(m.id), still=still)
-                            if m.reactions.length > 0
-                              row position="absolute" top=-14 left=(m.mine ? -10 : "auto") right=(m.mine ? "auto" : -10) gap=2 padding="2px 6px" border-radius=14 background-color="light-dark(#ffffff, #2c2c2e)" border-width=1 border-style="solid" border-color="-exact-separator" testId=`reactions-${m.id}`
-                                for r in m.reactions key=r
-                                  button press=react(m.id, r, false) appearance="none" aria-label=`Remove ${r}` min-width=24 min-height=24 display="flex" align-items="center" justify-content="center" testId=`reaction-${m.id}-${r}`
-                                    text r font="-exact-footnote"
-                        else if m.kind == "photos"
-                          // One photo stands on its side of the chat; more scroll sideways (PhotoTileRow).
-                          column gap=2 align-items=(m.mine ? "flex-end" : "flex-start") testId=`entry-${m.id}`
-                            if m.sender != ""
-                              SenderLine(sender=m.sender, mine=m.mine)
-                            if m.photos.length == 1
-                              for p in m.photos key=p.key
-                                PhotoTile(photo=p, wide=true, still=still, open=openPhotos(m.photos, 0), retry=retryPhoto(p.key))
-                            else
-                              scroll width="100%" overflow-x="auto" overflow-y="hidden" scrollbar-width="none" testId=`photos-${m.id}`
-                                row gap=8
-                                  for p, i in m.photos key=p.key
-                                    PhotoTile(photo=p, wide=false, still=still, open=openPhotos(m.photos, i), retry=retryPhoto(p.key))
-                        else if m.kind == "file"
-                          // A file of a Team chat on its side of the chat, under the name of who sent it.
-                          column gap=2 width="87%" align-self=(m.mine ? "flex-end" : "flex-start") testId=`entry-${m.id}`
-                            if m.sender != ""
-                              SenderLine(sender=m.sender, mine=m.mine)
-                            FileChip(m=m, busy=(pending(fileCopy) and openingFile == m.detail), open=openFileOf(m.detail))
-                        else if m.kind == "activity"
-                          text m.body font="-exact-footnote" color="-exact-secondary-label" padding="2px 12px" testId=`activity-${m.id}`
-                        else if m.kind == "notice"
-                          NoticeCard(m=m)
-                        else if m.kind == "artifact" or m.kind == "document" or m.kind == "process"
-                          column gap=2 max-width="87%" testId=`entry-${m.id}`
-                            if m.sender != ""
-                              SenderLine(sender=m.sender, mine=m.mine)
-                            if m.kind == "artifact"
-                              ArtifactCard(m=m)
-                            else if m.kind == "document"
-                              DocumentCard(m=m, open=openPage(m.detail))
-                            else
-                              ProcessRow(m=m)
-                        else if m.kind == "handoff"
-                          HandoffRow(m=m, open=openChat(m.detail))
-                        // The question of a card of a team agent: a quiet card with a line around it and no fill, because
-                        // its card waits in Inbox; the option that the person tapped is one small line under it.
-                        else if m.kind == "asked"
-                          column gap=4 max-width="87%" padding="10px 14px" border-radius=18 border-width=1 border-style="solid" border-color="-exact-separator" box-sizing="border-box" testId=`asked-${m.id}`
-                            text m.title font="-exact-subheadline" font-weight=600 class=Breaks
-                            if m.body != ""
-                              text m.body markup="markdown" font="-exact-footnote" color="-exact-secondary-label" class=Breaks
-                        else if m.kind == "chose"
-                          text `You chose: ${m.body}` font="-exact-footnote" color="-exact-secondary-label" padding="0px 14px" class=Breaks testId=`chose-${m.id}`
-                        else if m.kind == "decision"
-                          // A card: its previews, its draft, then Send and Discard of a draft or the options of the rest.
-                          // The options show while the card waits and no choice is held for it.
-                          column gap=2 max-width="87%" testId=`entry-${m.id}`
-                            if m.sender != ""
-                              SenderLine(sender=m.sender, mine=m.mine)
-                            for c in m.card key=c.ref
-                              CardView(card=c, dismiss=closeCard(c.ref, c.revision), undo=takeBack(c.ref), inbox=false)
-                                if c.previews.length == 1
-                                  for p in c.previews key=p.key
-                                    PhotoTile(photo=p, wide=true, still=still, open=openPhotos(c.previews, 0), retry=retryPhoto(p.key))
-                                else if c.previews.length > 1
-                                  scroll width="100%" overflow-x="auto" overflow-y="hidden" scrollbar-width="none" testId=`previews-${c.ref}`
-                                    row gap=8
-                                      for p, i in c.previews key=p.key
-                                        PhotoTile(photo=p, wide=false, still=still, open=openPhotos(c.previews, i), retry=retryPhoto(p.key))
-                                for d in c.drafts key=d.to
-                                  DraftBox(draft=d)
-                                if c.pending and c.chosen == ""
-                                  if c.drafts.length > 0
-                                    row gap=8 align-items="center" flex-wrap="wrap"
-                                      // Send, Edit and Discard (MessageDraftActions): Edit opens the message in a sheet.
-                                      for o in c.options.slice(0, 1) key=o.id
-                                        DraftButton(label=o.label, primary=true, pick=pickOption(chat.id, c.ref, o.id, c.revision))
-                                      for d in c.drafts key=d.to
-                                        DraftEdit(edit=openDraftOf(chat.id, c.ref, d, c.revision))
-                                      for o in c.options.slice(1) key=o.id
-                                        DraftButton(label=o.label, primary=false, pick=pickOption(chat.id, c.ref, o.id, c.revision))
-                                  else
-                                    column gap=8
-                                      for o, i in c.options key=o.id
-                                        ChoiceButton(option=o, letter="ABCDEFGHIJ".slice(i, i + 1), disabled=(o.approve and not c.previewsReady), pick=pickOption(chat.id, c.ref, o.id, c.revision))
-                        else
-                          WorkingLine(turn=chat.turn, now=now, still=still)
-                    // The space under the last message that the fade above the field lies over.
-                    view height=16 aria-hidden=true testId="transcript-end"
-                  // As Ask Coconut and Messages: the transcript fades to the ground over the 16 points above the field, so no
-                  // words read through the glass behind the placeholder. The fade lies over the end of the transcript, which
-                  // keeps 16 points of space there, so the last message still scrolls fully above the field.
-                  column flex-shrink=0 margin-top=-16 padding=(viewport.keyboardHeight > 0 ? "22px 28px 16px" : "22px 28px 0px") margin-bottom=(viewport.keyboardHeight > 0 ? 0 : -6) background-image="linear-gradient(light-dark(rgba(255,255,255,0), rgba(0,0,0,0)), light-dark(#ffffff, #000000) 16px)" testId="composer-bar"
-                    // Why the Mac kept the old name of the chat, for 6 seconds. Else the one state of the chat that is not the
-                    // working line: a card of this chat waits for the person. A tap brings the card into view.
-                    if renameLine != ""
-                      row padding="10px 16px" margin-bottom=10 border-radius=14 background-color="light-dark(#1c1c1e, #f2f2f7)" testId="rename-line"
-                        text renameLine font="-exact-subheadline" font-weight=600 color="light-dark(#ffffff, #1c1c1e)" line-clamp=3 flex=1 min-width=0
-                    else if chat.waiting != ""
-                      row justify-content="center" padding-bottom=10
-                        button press=showWaiting appearance="none" display="flex" padding=0 aria-label="Waiting for you. Show the question." testId="waiting-pill"
-                          row align-items="center" padding="8px 16px" min-height=36 box-sizing="border-box" border-radius=18 backgroundMaterial="glass" aria-hidden=true
-                            text "Waiting for you" font="-exact-subheadline" font-weight=600 color="-exact-label"
-                    // The names that fit the word before the caret, in a Team chat: one glass capsule each, with the face.
-                    row gap=8 padding-bottom=10 flex-wrap="wrap" display=(nameHints.length > 0 ? "flex" : "none") testId="name-hints"
-                      for n in nameHints key=n.id
-                        button press=pickName(n) retainFocus=true appearance="none" display="flex" padding=0 aria-label=`Mention ${n.name}` testId=`name-hint-${n.name}`
-                          row align-items="center" gap=8 padding="6px 14px 6px 6px" min-height=40 box-sizing="border-box" border-radius=20 backgroundMaterial="glass" aria-hidden=true
-                            Face(letter=n.letter, face=n.face, size=28, circle=n.circle)
-                            text n.name font="-exact-subheadline" font-weight=600 color="-exact-label" line-clamp=1
-                    // The composer of Messages (iOS 26, measured: exact-look/metrics.md): a glass circle of 40 points with the
-                    // plus, 12 points to its left, and a glass field 40 points high, round at 20, its words 16 points in.
-                    // Send and Stop sit inside the field at its right edge (sendControls): Stop while the agent works, quiet
-                    // when there is a draft and filled when there is none; Send when there is a draft.
-                    row align-items="flex-end" gap=12
-                      // The plus: a file, a photo of the library, the model and the effort (ComposerAttachments, ModelChoice).
-                      // A glass circle of 40 points, as Messages' plus, in a tap area of 44.
-                      button appearance="none" popovertarget="plus-menu" retainFocus=true aria-label="More options" width=44 height=44 margin="-2px" display="flex" align-items="center" justify-content="center" flex-shrink=0 testId="composer-plus"
-                        column width=40 height=40 border-radius=20 backgroundMaterial="glass" align-items="center" justify-content="center" aria-hidden=true
-                          image "symbol:add" font-size=19 font-weight=400 color="-exact-label"
-                      Composer(field=`chat-input-${e.id}`, value=chatDraft, edit=editChat, placeholder=`Message ${chat.project}`, about=replyOpen, canSend=canSend, send=sendChat, busy=sending, running=chat.turn.running, stop=stopChat, focus=false, boxTest="composer-box", inputTest="chat-input", sendTest="composer-send", names=nameFaces, named=(chat.kind == "team"))
-                        if replyOpen
-                          AboutLine(title=replyTitle, drop=dropReply, test="chat-about")
-                        if attached.length > 0
-                          row flex-wrap="wrap" gap=6 padding="10px 12px 0px 12px" testId="attachments"
-                            for n in attached key=n.path
-                              button appearance="none" press=detach(n.path) aria-label=`Remove ${n.name}` display="flex" flex-direction="row" align-items="center" gap=4 padding="4px 10px" border-radius=12 background-color="-exact-fill" testId=`attached-${n.name}`
-                                text n.name font="-exact-footnote" line-clamp=1 max-width=160
-                                image "symbol:close" width=10 height=10 aria-hidden=true
+              // A new conversation (NewChat.dc.html), empty with the field focused, and a chat are one element: the first
+              // Send replaces the newChat route with the chat in place (afterStart), and the host keeps a screen only while
+              // its element stays, so a second element pushed a second screen with the message on it.
+              if e.name == "chat" or e.name == "newChat"
+                column navigationKey=`${e.id}` navigationScroll=(e.name == "chat" ? "transcript" : "") position="absolute" inset=0 display="flex" flex-direction="column" background-color="-exact-background" testId=(e.name == "chat" ? "chat-screen" : "new-conversation")
+                  if e.name == "newChat"
+                    header display="flex" align-items="center" padding="8px 16px"
+                      row align-items="center" gap=8 flex=1 min-width=0
+                        Face(letter=newAgent.letter, face=newAgent.face, size=30, circle=false)
+                        text newAgent.name role="heading" aria-level=2 line-clamp=1 testId="new-title"
+                    // Reply in chat: the question that the person answers comes first, as the transcript shows the
+                    // question of a team agent: a quiet card with a line around it.
+                    if replyNewOpen
+                      column flex=1 padding="12px 16px"
+                        column gap=4 max-width="87%" padding="10px 14px" border-radius=18 border-width=1 border-style="solid" border-color="-exact-separator" box-sizing="border-box" testId="new-question"
+                          text replyTitle font="-exact-subheadline" font-weight=600 class=Breaks
+                          if replyContext != ""
+                            text replyContext font="-exact-footnote" color="-exact-secondary-label" class=Breaks
+                    else
+                      column flex=1 align-items="center" justify-content="center" gap=6 padding="0px 32px"
+                        text "New conversation" font="-exact-headline" text-align="center"
+                        text (newIsTeam ? `${newAgent.name} starts fresh here. It still knows its own memory.` : `${newAgent.name} starts fresh here. It still knows your notes and its own memory.`) font="-exact-subheadline" color="-exact-secondary-label" text-align="center" testId="new-hint"
+                    column flex-shrink=0 padding=(viewport.keyboardHeight > 0 ? "6px 28px 16px" : "6px 28px 0px") margin-bottom=(viewport.keyboardHeight > 0 ? 0 : -6)
+                      Composer(field=`new-input-${e.id}`, value=newDraft, edit=editNew, placeholder="Message", about=replyNewOpen, canSend=(newDraft.trim() != ""), send=sendNew(e.params.agent), busy=pending(started), running=false, stop=sendNew(e.params.agent), focus=true, boxTest="new-box", inputTest="new-input", sendTest="new-send", names=[], named=false)
+                        if replyNewOpen
+                          AboutLine(title=replyTitle, drop=dropReply, test="new-about")
+                  else
+                    // The face of the agent before its name, as Messages shows a contact (the bar is UIKit's, in glass).
+                    header display="flex" align-items="center" padding="8px 16px"
+                      row align-items="center" gap=8 flex=1 min-width=0
+                        Face(letter=chat.letter, face=chat.face, size=30, circle=chat.circle)
+                        text chat.title role="heading" aria-level=2 line-clamp=1 testId="chat-title"
+                      if chat.canDelete or chat.canRename
+                        button popovertarget="agent-menu" aria-label=(chat.canDelete ? "Agent actions" : "Chat actions") testId="agent-actions"
+                          image "symbol:ellipsis"
+                    list id="transcript" appearance="none" virtualized=true scroll-start="end" scrollFollowEnd=true keyboardDismissMode="interactive" flex=1 min-height=0 testId="transcript"
+                      for m in chat.messages key=m.id
+                        // Rows of one side sit 2 points apart; a new side, a card or a time opens 8 points (Message.follows),
+                        // 16 points from the edges of the screen, as Messages (exact-look/metrics.md).
+                        column padding=(m.follows ? "1px 16px" : "4px 16px")
+                          if m.stamped
+                            DayPill(at=m.at, now=now, offset=time.utcOffset, day=m.startsDay)
+                          if m.newLine
+                            NewLine()
+                          if m.kind == "text"
+                            // The reactions sit on the top corner of the bubble that faces the middle, as a tapback of
+                            // Messages: a small capsule with a line around it. A tap on one removes it.
+                            Bubble(m=m, hold=holdMessage(m.id), still=still)
+                              if m.reactions.length > 0
+                                row position="absolute" top=-14 left=(m.mine ? -10 : "auto") right=(m.mine ? "auto" : -10) gap=2 padding="2px 6px" border-radius=14 background-color="light-dark(#ffffff, #2c2c2e)" border-width=1 border-style="solid" border-color="-exact-separator" testId=`reactions-${m.id}`
+                                  for r in m.reactions key=r
+                                    button press=react(m.id, r, false) appearance="none" aria-label=`Remove ${r}` min-width=24 min-height=24 display="flex" align-items="center" justify-content="center" testId=`reaction-${m.id}-${r}`
+                                      text r font="-exact-footnote"
+                          else if m.kind == "photos"
+                            // One photo stands on its side of the chat; more scroll sideways (PhotoTileRow).
+                            column gap=2 align-items=(m.mine ? "flex-end" : "flex-start") testId=`entry-${m.id}`
+                              if m.sender != ""
+                                SenderLine(sender=m.sender, mine=m.mine)
+                              if m.photos.length == 1
+                                for p in m.photos key=p.key
+                                  PhotoTile(photo=p, wide=true, still=still, open=openPhotos(m.photos, 0), retry=retryPhoto(p.key))
+                              else
+                                scroll width="100%" overflow-x="auto" overflow-y="hidden" scrollbar-width="none" testId=`photos-${m.id}`
+                                  row gap=8
+                                    for p, i in m.photos key=p.key
+                                      PhotoTile(photo=p, wide=false, still=still, open=openPhotos(m.photos, i), retry=retryPhoto(p.key))
+                          else if m.kind == "file"
+                            // A file of a Team chat on its side of the chat, under the name of who sent it.
+                            column gap=2 width="87%" align-self=(m.mine ? "flex-end" : "flex-start") testId=`entry-${m.id}`
+                              if m.sender != ""
+                                SenderLine(sender=m.sender, mine=m.mine)
+                              FileChip(m=m, busy=(pending(fileCopy) and openingFile == m.detail), open=openFileOf(m.detail))
+                          else if m.kind == "activity"
+                            text m.body font="-exact-footnote" color="-exact-secondary-label" padding="2px 12px" testId=`activity-${m.id}`
+                          else if m.kind == "notice"
+                            NoticeCard(m=m)
+                          else if m.kind == "artifact" or m.kind == "document" or m.kind == "process"
+                            column gap=2 max-width="87%" testId=`entry-${m.id}`
+                              if m.sender != ""
+                                SenderLine(sender=m.sender, mine=m.mine)
+                              if m.kind == "artifact"
+                                ArtifactCard(m=m)
+                              else if m.kind == "document"
+                                DocumentCard(m=m, open=openPage(m.detail))
+                              else
+                                ProcessRow(m=m)
+                          else if m.kind == "handoff"
+                            HandoffRow(m=m, open=openChat(m.detail))
+                          // The question of a card of a team agent: a quiet card with a line around it and no fill, because
+                          // its card waits in Inbox; the option that the person tapped is one small line under it.
+                          else if m.kind == "asked"
+                            column gap=4 max-width="87%" padding="10px 14px" border-radius=18 border-width=1 border-style="solid" border-color="-exact-separator" box-sizing="border-box" testId=`asked-${m.id}`
+                              text m.title font="-exact-subheadline" font-weight=600 class=Breaks
+                              if m.body != ""
+                                text m.body markup="markdown" font="-exact-footnote" color="-exact-secondary-label" class=Breaks
+                          else if m.kind == "chose"
+                            text `You chose: ${m.body}` font="-exact-footnote" color="-exact-secondary-label" padding="0px 14px" class=Breaks testId=`chose-${m.id}`
+                          else if m.kind == "decision"
+                            // A card: its previews, its draft, then Send and Discard of a draft or the options of the rest.
+                            // The options show while the card waits and no choice is held for it.
+                            column gap=2 max-width="87%" testId=`entry-${m.id}`
+                              if m.sender != ""
+                                SenderLine(sender=m.sender, mine=m.mine)
+                              for c in m.card key=c.ref
+                                CardView(card=c, dismiss=closeCard(c.ref, c.revision), undo=takeBack(c.ref), inbox=false)
+                                  if c.previews.length == 1
+                                    for p in c.previews key=p.key
+                                      PhotoTile(photo=p, wide=true, still=still, open=openPhotos(c.previews, 0), retry=retryPhoto(p.key))
+                                  else if c.previews.length > 1
+                                    scroll width="100%" overflow-x="auto" overflow-y="hidden" scrollbar-width="none" testId=`previews-${c.ref}`
+                                      row gap=8
+                                        for p, i in c.previews key=p.key
+                                          PhotoTile(photo=p, wide=false, still=still, open=openPhotos(c.previews, i), retry=retryPhoto(p.key))
+                                  for d in c.drafts key=d.to
+                                    DraftBox(draft=d)
+                                  if c.pending and c.chosen == ""
+                                    if c.drafts.length > 0
+                                      row gap=8 align-items="center" flex-wrap="wrap"
+                                        // Send, Edit and Discard (MessageDraftActions): Edit opens the message in a sheet.
+                                        for o in c.options.slice(0, 1) key=o.id
+                                          DraftButton(label=o.label, primary=true, pick=pickOption(chat.id, c.ref, o.id, c.revision))
+                                        for d in c.drafts key=d.to
+                                          DraftEdit(edit=openDraftOf(chat.id, c.ref, d, c.revision))
+                                        for o in c.options.slice(1) key=o.id
+                                          DraftButton(label=o.label, primary=false, pick=pickOption(chat.id, c.ref, o.id, c.revision))
+                                    else
+                                      column gap=8
+                                        for o, i in c.options key=o.id
+                                          ChoiceButton(option=o, letter="ABCDEFGHIJ".slice(i, i + 1), disabled=(o.approve and not c.previewsReady), pick=pickOption(chat.id, c.ref, o.id, c.revision))
+                          else
+                            WorkingLine(turn=chat.turn, now=now, still=still)
+                      // The space under the last message that the fade above the field lies over.
+                      view height=16 aria-hidden=true testId="transcript-end"
+                    // As Ask Coconut and Messages: the transcript fades to the ground over the 16 points above the field, so no
+                    // words read through the glass behind the placeholder. The fade lies over the end of the transcript, which
+                    // keeps 16 points of space there, so the last message still scrolls fully above the field.
+                    column flex-shrink=0 margin-top=-16 padding=(viewport.keyboardHeight > 0 ? "22px 28px 16px" : "22px 28px 0px") margin-bottom=(viewport.keyboardHeight > 0 ? 0 : -6) background-image="linear-gradient(light-dark(rgba(255,255,255,0), rgba(0,0,0,0)), light-dark(#ffffff, #000000) 16px)" testId="composer-bar"
+                      // Why the Mac kept the old name of the chat, for 6 seconds. Else the one state of the chat that is not the
+                      // working line: a card of this chat waits for the person. A tap brings the card into view.
+                      if renameLine != ""
+                        row padding="10px 16px" margin-bottom=10 border-radius=14 background-color="light-dark(#1c1c1e, #f2f2f7)" testId="rename-line"
+                          text renameLine font="-exact-subheadline" font-weight=600 color="light-dark(#ffffff, #1c1c1e)" line-clamp=3 flex=1 min-width=0
+                      else if chat.waiting != ""
+                        row justify-content="center" padding-bottom=10
+                          button press=showWaiting appearance="none" display="flex" padding=0 aria-label="Waiting for you. Show the question." testId="waiting-pill"
+                            row align-items="center" padding="8px 16px" min-height=36 box-sizing="border-box" border-radius=18 backgroundMaterial="glass" aria-hidden=true
+                              text "Waiting for you" font="-exact-subheadline" font-weight=600 color="-exact-label"
+                      // The names that fit the word before the caret, in a Team chat: one glass capsule each, with the face.
+                      row gap=8 padding-bottom=10 flex-wrap="wrap" display=(nameHints.length > 0 ? "flex" : "none") testId="name-hints"
+                        for n in nameHints key=n.id
+                          button press=pickName(n) retainFocus=true appearance="none" display="flex" padding=0 aria-label=`Mention ${n.name}` testId=`name-hint-${n.name}`
+                            row align-items="center" gap=8 padding="6px 14px 6px 6px" min-height=40 box-sizing="border-box" border-radius=20 backgroundMaterial="glass" aria-hidden=true
+                              Face(letter=n.letter, face=n.face, size=28, circle=n.circle)
+                              text n.name font="-exact-subheadline" font-weight=600 color="-exact-label" line-clamp=1
+                      // The composer of Messages (iOS 26, measured: exact-look/metrics.md): a glass circle of 40 points with the
+                      // plus, 12 points to its left, and a glass field 40 points high, round at 20, its words 16 points in.
+                      // Send and Stop sit inside the field at its right edge (sendControls): Stop while the agent works, quiet
+                      // when there is a draft and filled when there is none; Send when there is a draft.
+                      row align-items="flex-end" gap=12
+                        // The plus: a file, a photo of the library, the model and the effort (ComposerAttachments, ModelChoice).
+                        // A glass circle of 40 points, as Messages' plus, in a tap area of 44.
+                        button appearance="none" popovertarget="plus-menu" retainFocus=true aria-label="More options" width=44 height=44 margin="-2px" display="flex" align-items="center" justify-content="center" flex-shrink=0 testId="composer-plus"
+                          column width=40 height=40 border-radius=20 backgroundMaterial="glass" align-items="center" justify-content="center" aria-hidden=true
+                            image "symbol:add" font-size=19 font-weight=400 color="-exact-label"
+                        Composer(field=`chat-input-${e.id}`, value=chatDraft, edit=editChat, placeholder=`Message ${chat.project}`, about=replyOpen, canSend=canSend, send=sendChat, busy=sending, running=(chat.turn.running and chat.kind != "direct"), stop=stopChat, focus=false, boxTest="composer-box", inputTest="chat-input", sendTest="composer-send", names=nameFaces, named=(chat.kind == "team"))
+                          if replyOpen
+                            AboutLine(title=replyTitle, drop=dropReply, test="chat-about")
+                          if attached.length > 0
+                            row flex-wrap="wrap" gap=6 padding="10px 12px 0px 12px" testId="attachments"
+                              for n in attached key=n.path
+                                button appearance="none" press=detach(n.path) aria-label=`Remove ${n.name}` display="flex" flex-direction="row" align-items="center" gap=4 padding="4px 10px" border-radius=12 background-color="-exact-fill" testId=`attached-${n.name}`
+                                  text n.name font="-exact-footnote" line-clamp=1 max-width=160
+                                  image "symbol:close" width=10 height=10 aria-hidden=true
               // A page of the Library (DocumentPage): Back, and the page in a web view, which shows its own title and date and
               // draws no menu or bar of its own. Its scripts run in a sandbox with no network (page_index.py). Under the page
               // the screen takes the ground of the Mac's page.css (#111111 in the dark), so no seam shows above it.
