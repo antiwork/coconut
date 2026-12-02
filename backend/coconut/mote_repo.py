@@ -309,8 +309,8 @@ def notice(profile) -> str:
                      f'this Mac in {clone}: {what}. Coconut settled nothing. Both versions are kept: this Mac\'s in '
                      f'its commits, which wait and are not pushed, and the other on {branch}. Tell the person this '
                      f'first, and ask which version to keep. Only when they choose: in {clone}, run `git pull '
-                     f'--rebase origin {branch}`, keep the lines they chose, `git add` the files, `git rebase '
-                     f'--continue`, and `git push origin HEAD:{branch}`.')
+                     f'--rebase origin {branch}`, keep the lines they chose, `git add` the files and `git rebase '
+                     '--continue`. The next turn pushes the commits, after a check for SOUL.md.')
     return '\n\n'.join(lines)
 
 
