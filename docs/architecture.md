@@ -775,9 +775,12 @@ files of the agent in its profile folder and everything between turns.
   (`mote_repo.notice`); a failed push keeps the commit for the next turn; a failed clone runs the turn on Hermes. The
   transcripts, `spill/`, the `.env` files, `connectors/`, `mcp.json`, the files of Coconut and its skills, the stock
   skills of Hermes (the profile's `skills/.bundled_manifest`) and the built `SOUL.md`, which holds the private
-  `USER.md`, stay on the Mac: the clone's `.git/info/exclude` lists them. A `SOUL.md` that an earlier Coconut pushed
-  leaves the branch at the next push; one that a person changed there becomes `SOUL.edited.md`, and the next turn says
-  so (`mote_repo._keep_soul`). The routines of such an agent are the files of the folder's `calendar/`
+  `USER.md`, stay on the Mac: the clone's `.git/info/exclude` lists them, and `_commit` unstages `SOUL.md` even when a
+  `.gitignore` brings it back. A `SOUL.md` that an earlier Coconut pushed leaves the branch at the next push; one that a
+  person may have changed there is also kept as `SOUL.edited.md`, on the Mac only, and the next turn says so
+  (`mote_repo._keep_soul`). While a commit that waits holds `SOUL.md`, Coconut pushes nothing and each turn says how
+  to remove it (`_held`); while a person has a rebase or merge in the clone, or a file outside the folder staged,
+  Coconut commits nothing. The routines of such an agent are the files of the folder's `calendar/`
   (`calendar_routines._folders`); the first turn moves the profile's routines and their marks there. A new folder also
   takes a copy of each file of the agent's earlier `<profile>/mote` that it lacks, so the agent keeps its memory, skills
   and the sessions of its chats; the earlier home stays as it was. A link that a commit puts in the path stops the turn
