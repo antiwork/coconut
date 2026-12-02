@@ -398,7 +398,8 @@ const receiptOf = (c: CardData, gone: boolean, choosing: string): { label: strin
   const mark = gone ? 'symbol:close' : c.status === 'failed' ? 'symbol:alert' : pending ? 'symbol:sf/arrow.up' : check ? 'symbol:checkmark' : '';
   // The tap of an option with a task started a turn of the person's own agent (team_asks.py): the line under the receipt
   // gives the status of that turn, never the agent's words.
-  const turn = !c.agentTask ? undefined : latest?.tasks.find((t) => t.id === c.agentTask);
+  // PICTURES ONLY: the demo has no service state, so its answered card names a turn that works.
+  const turn = !c.agentTask ? undefined : latest?.tasks.find((t) => t.id === c.agentTask) ?? (c.agentTask === 'demo-agent-turn' ? { status: 'running' } : undefined);
   return { label, mark, dim: !gone && c.status !== 'pending' && c.status !== 'failed' && !check,
     note: turn ? `Your agent: ${AGENT_TASK[turn.status] ?? 'working'}` : '' };
 };
@@ -513,22 +514,50 @@ const build = (): State => {
       message('demo-main-4', 'text', false, -49 * MINUTE, 'Passed to Support. It is matching the refunds to their sellers now.'),
       message('demo-main-5', 'handoff', false, -49 * MINUTE, 'Support', { title: 'Which sellers did the Friday refunds touch?', detail: SUPPORT }),
       message('demo-main-6', 'document', false, -48 * MINUTE, '', { title: 'Revenue by category', detail: 'preview-revenue' }),
-      // The card of a question of the team agent Gumclaw, as the Mac makes it in the Coconut conversation.
-      message('demo-main-7', 'decision', false, -12 * MINUTE, '', {
+      // PICTURES ONLY: an answered team card whose task started a turn of the person's own agent (the receipt's note).
+      message('demo-main-6a', 'decision', false, -40 * MINUTE, '', {
         quiet: true,
         card: {
-          ref: 'demo-team-ask', title: 'Refund the two orders of Lee Studio?', sources: [], diff: '', context: ['Gumclaw asks you in Gumroad.', 'Two refunds wait. Both are under $50.'],
+          ref: 'demo-team-done', title: 'Approve the fix of the payout job?', sources: [], diff: '', context: ['Gumclaw asks you in Gumroad.'],
+          risk: '', reason: '', stale: false, previews: [], draft: null, status: 'approved', refreshing: false, decidedBy: '', selected: 'Post the reply', outcome: '', earlier: '',
+          revised: false, revision: 1, draftHash: '', previewsHash: '', agentTask: 'demo-agent-turn',
+          options: [
+            { id: '0', label: 'Post the reply', explanation: '', recommended: false, risk: '', reason: '', answer: 'approve', task: 'Post this comment on antiwork/gumroad#1019, as me, word for word:\n\n"Approved."', taskHash: 'demo-hash-done' },
+            { id: '1', label: 'Not yet', explanation: '', recommended: false, risk: '', reason: '', answer: 'approve' },
+          ],
+        },
+      }),
+      // PICTURES ONLY: a team card whose task is long (about 1,200 characters, several paragraphs).
+      message('demo-main-6b', 'decision', false, -30 * MINUTE, '', {
+        quiet: true,
+        card: {
+          ref: 'demo-team-long', title: 'Send the refund notes to the sellers?', sources: [], diff: '', context: ['Gumclaw asks you in Gumroad.', 'Three sellers had a refund twice.'],
           risk: '', reason: '', stale: false, previews: [], draft: null, status: 'pending', refreshing: false, decidedBy: '', selected: '', outcome: '', earlier: '',
           revised: false, revision: 1, draftHash: '', previewsHash: '',
           options: [
-            { id: '0', label: 'Refund both', explanation: '', recommended: false, risk: '', reason: '', answer: 'approve' },
-            { id: '1', label: 'Wait for Monday', explanation: '', recommended: false, risk: '', reason: '', answer: 'approve' },
+            { id: '0', label: 'Send the notes', explanation: '', recommended: false, risk: '', reason: '', answer: 'approve', task: "Write to the three sellers whose orders were refunded twice on Friday. Send each one an email from my address, with the subject \"About your Friday refunds\", and use the text below word for word. Change only the name and the amount.\n\n\"Hi {name},\n\nOn Friday a fault in our payout job refunded some of your orders twice. We found it the same evening and reversed the second refund of each order, so you keep {amount}. Your buyers got exactly one refund each, and nothing else in your account changed.\n\nYou do not need to do anything. Your next payout on Monday will show the corrected sum, and the payout page lists each reversed refund with its date.\n\nWe are sorry for the worry this caused. If a number looks wrong to you, reply to this email and I will check it myself the same day.\n\nGianfranco\"\n\nThe three sellers are Lee Studio ($41.80), Paper Owl ($18.00) and North Type ($27.50). Send nothing else, to no one else. When the three emails are sent, tell me which addresses they went to.\n\nIf an email bounces, do not try another address and do not write to the buyer: tell me which seller it was and stop there. Keep a copy of each email in the Support notes of its seller, so the team sees it.", taskHash: 'demo-hash-long' },
+            { id: '1', label: 'Not yet', explanation: '', recommended: false, risk: '', reason: '', answer: 'approve' },
+          ],
+        },
+      }),
+      // The card of a question of the team agent Gumclaw, as the Mac makes it in the Coconut conversation.
+      // PICTURES ONLY: option 1 holds a task for the person's own agent, option 2 none.
+      message('demo-main-7', 'decision', false, -12 * MINUTE, '', {
+        quiet: true,
+        card: {
+          ref: 'demo-team-ask', title: 'Reply on the payout fix?', sources: [], diff: '', context: ['Gumclaw asks you in Gumroad.', 'The fix of the payout job waits for your review.'],
+          risk: '', reason: '', stale: false, previews: [], draft: null, status: 'pending', refreshing: false, decidedBy: '', selected: '', outcome: '', earlier: '',
+          revised: false, revision: 1, draftHash: '', previewsHash: '',
+          options: [
+            { id: '0', label: 'Post the reply', explanation: '', recommended: false, risk: '', reason: '', answer: 'approve', task: 'Post this comment on antiwork/gumroad#1021, as me, word for word:\n\n"Looks good to me. Ship it after the payout test passes."', taskHash: 'demo-hash-1021' },
+            { id: '1', label: 'Not yet', explanation: '', recommended: false, risk: '', reason: '', answer: 'approve' },
           ],
         },
       }),
     ],
   });
   waits.push({ ref: 'demo-team-ask', chat: DEMO_MAIN, at: -12 * MINUTE, later: 0 });
+  waits.push({ ref: 'demo-team-long', chat: DEMO_MAIN, at: -30 * MINUTE, later: 0 });
 
   // A task that works is the running turn of its agent, with its newest step: the phase, its detail and its start, as
   // AppStore.runningPhase reads them. A task without a step yet starts at its last update and thinks.
