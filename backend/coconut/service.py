@@ -342,6 +342,8 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, NativeKanban, Stat
         self.github_access = GitHubAccess(self.github)
         from .business import GitHubBusiness
         self.business = GitHubBusiness(self.github_access)
+        # Where the owner's reports are, a setting of the owner (business_reports.SETTING).
+        self.business.reports_setting = lambda: self._setting('business_reports')
         from .github_preview import GitHubPreviews
         self.github_previews = GitHubPreviews(lambda: self.business)
         from .github_items import GitHubItems

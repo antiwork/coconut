@@ -147,7 +147,7 @@ def read(service) -> dict:
         shown = view(service, bot, dict(bot))
         agents.append({'id': bot['id'], 'name': shown['name'], 'coconut': bool(shown.get('coconut')),
                        'archived': bool(bot.get('archived')), 'notifications': bot.get('notifications', True)})
-    from . import runtimes
+    from . import business_reports, runtimes
     return {'mode': 'local', 'modes': {'local': 'available', 'cloud': 'coming soon'},
             'default_model': {key: default.get(key) for key in ('model', 'provider', 'reasoning_effort')},
             'fallback_models': _fallback(service), 'models': models, 'default_access': approvals.get('default'),
@@ -156,6 +156,10 @@ def read(service) -> dict:
             'harness': runtimes.current(service), 'harnesses': runtimes.choices(service),
             'harness_split': runtimes.split(service), 'harness_split_about': runtimes.SPLIT_TEXT,
             'harness_way_back': runtimes.WAY_BACK,
+            'business_reports': service._setting(business_reports.SETTING),
+            'business_reports_about': ('The repository of the business owner whose branch dashboards-data holds the '
+                                       'reports, and the repository of their earlier place (its docs/0825), or null. '
+                                       'Null for both: the repository of the to-dos.'),
             'parallel_work': {**_limits(service), 'total': 'No limit: every agent works at once.'},
             'auto_archive_hours': service.auto_archive_hours(),
             'auto_archive': 'A chat without activity for this many hours archives itself. 0 means never.',
@@ -286,6 +290,11 @@ def change(service, arguments: dict) -> dict:
         after = runtimes.choose_split(service, arguments.get('value'))
         return {'setting': setting, 'before': before, 'after': after, 'changed': after != before,
                 'note': runtimes.SPLIT_TEXT}
+    if setting == 'business_reports':
+        from . import business_reports
+        before = service._setting(business_reports.SETTING)
+        after = business_reports.choose(service, arguments.get('value'))
+        return {'setting': setting, 'before': before, 'after': after, 'changed': after != before}
     raise ServiceError(400, 'Choose a setting that "read" lists.')
 
 

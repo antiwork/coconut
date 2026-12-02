@@ -1,10 +1,9 @@
 """Read published business reports and canonical Beancount files from GitHub only.
 
-The dashboards are built on the ops machine every 15 minutes (`dashboards/` of antiwork/gumroad-private), and each
-publish replaces the one commit of the branch DATA_BRANCH there with the JSON of every dashboard (publish-data.sh).
-Until that branch exists, the reports come from where the dashboards published before they moved (LEGACY): `docs/0825`
-on main of antiwork/dashboards. Nothing serves the data on the web: it holds customer emails and the risk notes of
-sellers, and the public site of antiwork/dashboards went offline on 2026-12-02.
+The owner's publisher builds the reports and replaces the one commit of the branch DATA_BRANCH of a repository with the
+JSON of every report. Which repository is a setting of the owner (SETTING), never a name in the code. A publisher that
+moved keeps its earlier place too: FOLDER on the default branch of another repository, read only while the branch is
+absent. Nothing serves the data on the web: it holds customer emails and the risk notes of sellers.
 No financial calculation or customer operation is duplicated in the client.
 """
 import base64
@@ -15,45 +14,76 @@ import time
 from pathlib import PurePosixPath
 from urllib.parse import quote, urlencode
 
-from .business import key
+from .business import key, work_repository
 from .service_base import ServiceError
 
 REPORTS = {'overview': 'home', 'accounting': 'home', 'support': 'support', 'risk': 'risk', 'engineering': 'prs',
            'periods': 'periods'}
 # The branch of the published reports, with each report at its root. A publish replaces its commit (business_watch.py).
 DATA_BRANCH = 'dashboards-data'
-# The folder of the reports on the default branch, where they were before the move (LEGACY: of antiwork/dashboards).
+# The folder of the reports on the default branch of their earlier place, where publishers wrote before the branch.
 FOLDER = 'docs/0825'
-LEGACY = ('dashboards', None, FOLDER)
+# The setting of the owner, which the Coconut chat changes (coconut_settings): {"repository": <name>, "earlier": <name
+# or null>}, the repository of DATA_BRANCH and the repository of the earlier place, both of the business owner.
+SETTING = 'business_reports'
+UNSET = ('No business reports: {repository} has no branch {branch}. Ask the Coconut chat to set business_reports to '
+         'the repository that publishes them.')
 # How long a branch that GitHub said is absent counts as absent. The watch asks every 5 seconds (business_watch.py), and
 # a failed read costs the shared rate limit of the login, where a read that GitHub answers 304 costs nothing.
 ABSENT_SECONDS = 300
 
 
-def sources():
-    """Where the reports are, as (repository, branch, folder): their data branch, then the place before the move. The
-    repository that COCONUT_BUSINESS_REPORTS_REPO names keeps its own earlier place, FOLDER on its default branch, as
-    before #647; without it, the data branch of antiwork/gumroad-private, then LEGACY."""
+def sources(business):
+    """Where the reports are, as (repository, branch, folder): their data branch, then the earlier place or None.
+
+    COCONUT_BUSINESS_REPORTS_REPO, as before #647, names the repository, which keeps its own earlier place. Else the
+    setting of the owner (SETTING). A Mac with neither reads the branch in the repository of the to-dos
+    (business.work_repository): where the reports were on every Mac that had them when the setting came, so such a Mac
+    keeps them without a setting. A Mac whose repository of the to-dos lacks the branch has no reports (UNSET)."""
     chosen = os.environ.get('COCONUT_BUSINESS_REPORTS_REPO')
     if chosen:
         return (key(chosen), DATA_BRANCH, ''), (key(chosen), None, FOLDER)
-    return ('gumroad-private', DATA_BRANCH, ''), LEGACY
+    setting = getattr(business, 'reports_setting', None)
+    setting = (setting() if setting else None) or {}
+    if setting.get('repository'):
+        earlier = setting.get('earlier')
+        return (key(setting['repository']), DATA_BRANCH, ''), (key(earlier), None, FOLDER) if earlier else None
+    return (work_repository(), DATA_BRANCH, ''), None
+
+
+def choose(service, value):
+    """Store SETTING: {"repository": <name>, "earlier": <name or null>}, or None to remove it. Answers it."""
+    if value is not None:
+        if not isinstance(value, dict) or not value.get('repository') or set(value) - {'repository', 'earlier'}:
+            raise ServiceError(400, 'Give {"repository": <name>, "earlier": <name or null>}, or null.')
+        earlier = value.get('earlier')
+        value = dict(repository=key(value['repository']), earlier=key(earlier) if earlier else None)
+    with service.transaction():
+        if value is None:
+            service.db.execute('DELETE FROM settings WHERE key=?', (SETTING,))
+        else:
+            service.db.execute('INSERT INTO settings(key,value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET '
+                               'value=excluded.value', (SETTING, json.dumps(value)))
+    # A new place is read at once, even where an absent branch waited (ABSENT_SECONDS).
+    service.business.__dict__.get('reports_absent', {}).clear()
+    return value
 
 
 def _first(business, read):
     """The answer of `read(repository, branch, folder)` from the branch of the reports. The earlier place is read only
     when that branch is absent: once it exists, a report that it lacks is missing, and a stale copy of the earlier
     place (such as an old risk.json, whose accounts RiskReviews._account would still take as waiting) is never read."""
-    (repository, branch, folder), legacy = sources()
+    (repository, branch, folder), legacy = sources(business)
     absent = business.__dict__.setdefault('reports_absent', {})
-    if absent.get((repository, branch), 0) > time.monotonic():
-        return read(*legacy)
-    try:
-        return read(repository, branch, folder)
-    except ServiceError as error:
-        if error.status != 404 or _has_branch(business, repository, branch):
-            raise
-    absent[(repository, branch)] = time.monotonic() + ABSENT_SECONDS
+    if absent.get((repository, branch), 0) <= time.monotonic():
+        try:
+            return read(repository, branch, folder)
+        except ServiceError as error:
+            if error.status != 404 or _has_branch(business, repository, branch):
+                raise
+        absent[(repository, branch)] = time.monotonic() + ABSENT_SECONDS
+    if legacy is None:
+        raise ServiceError(404, UNSET.format(repository=repository, branch=branch))
     return read(*legacy)
 
 

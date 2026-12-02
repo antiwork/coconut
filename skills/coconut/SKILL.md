@@ -60,6 +60,7 @@ If the app is in `~/Applications`, use `~/Applications/Coconut.app/Contents/Help
 | Turn automatic updates on or off | `coconut settings automatic-updates on` or `off` |
 | Show or choose the harness of every agent | `coconut harness`, `coconut harness <name>` |
 | Try a second harness on a share of the chats | setting `harness_split` of `coconut_settings`, `{"harness": "mote", "share": 50}`; `coconut harness <name>` ends it |
+| Say where the business reports are (the branch `dashboards-data` of a repository of the business owner) | setting `business_reports` of `coconut_settings`, `{"repository": "<name>", "earlier": null}`; null reads the repository of the to-dos |
 | Show the teams of this Mac, their members and their agents | `coconut team` |
 | Join a team with an invite link | pipe the link to `coconut team join` |
 | On a Mac for a team only: add an agent to the team, or remove it | `coconut team add-agent <agent>`, `coconut team remove-agent <agent>` |
