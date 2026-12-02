@@ -1171,8 +1171,9 @@ class NativeOutcomes:
         return None
 
     def _plain_work_state(self, item):
-        """The Work item of a task with no card follows that task (_retain_native_work). None for any other item."""
-        row = item.get('_follows_task_id') and self.db.execute(
+        """The Work item of a task with no card follows that task (_retain_native_work). None for any other item.
+        An item that waits for an outside job keeps its own state until that job's check reports."""
+        row = item.get('_follows_task_id') and not item.get('external_wait') and self.db.execute(
             'SELECT data FROM tasks WHERE id=?', (item['_follows_task_id'],)).fetchone()
         if not row:
             return None

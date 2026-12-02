@@ -2181,7 +2181,8 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, NativeKanban, Stat
             # The stamp of a completed turn with no card, the proof of _completed_peer_continuation.
             task['_native_return_prepared'] = [task['id'], str(task.get('_native_turn_id') or task['id'])]
             for row in self.db.execute("SELECT data FROM artifacts WHERE json_extract(data,'$._follows_task_id')=? "
-                                       "AND json_extract(data,'$.kind')='work'", (task['id'],)).fetchall():
+                                       "AND json_extract(data,'$.kind')='work' AND json_extract(data,'$.external_wait') IS NULL",
+                                       (task['id'],)).fetchall():
                 # The stored row is done too, so an older build does not migrate it as unfinished (_plain_work_state).
                 item = dict(json.loads(row[0]), status='completed', activity='Completed')
                 self._put('artifacts', item)
