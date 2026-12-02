@@ -306,6 +306,9 @@ class GitHubItems(GitHubPreviews):
             if not re.fullmatch(rf'https://github\.com/{re.escape(owner)}/{re.escape(name)}/(issues|pull)/{number}',
                                 str(issue.get('html_url')), re.I):
                 raise ServiceError(409, 'This issue moved on GitHub. Nothing was posted.')
+            # An issue closed since the card (or a pull request merged) closes the card (decision_freshness).
+            if issue.get('state') == 'closed' and str(issue.get('closed_at') or '') >= since:
+                raise ServiceError(409, 'This issue closed on GitHub. Nothing was posted.')
             # Only a comment of this login counts: another person on the issue could write the marker.
             login = str(self.business().connection.account().get('login') or '').lower()
             entry = next((_comment_entry(item) for item in self.business()._pages(

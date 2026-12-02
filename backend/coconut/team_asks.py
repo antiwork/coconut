@@ -391,12 +391,21 @@ class TeamAsks:
                     self._team_writable(ask['room'])
                     with self.lock:
                         still_open()
-                    self.github_items.comment(comment['repository'], comment['number'], {'body': comment['body']},
-                                              f"team-card:{ask['entry']}", since=since.strftime('%Y-%m-%dT%H:%M:%SZ'))
-                    with self.transaction():
-                        current = self._get('decisions', decision_id)
-                        current['_team_comment'] = [ask['entry'], option['id']]
-                        self._put('decisions', current)
+                    # The choice is kept before the post: GitHub can take a comment whose answer is lost. Only a
+                    # refusal of GitHub (4xx) frees the card for another choice.
+                    def keep(value):
+                        with self.transaction():
+                            current = self._get('decisions', decision_id)
+                            current['_team_comment'] = value
+                            self._put('decisions', current)
+                    keep([ask['entry'], option['id']])
+                    try:
+                        self.github_items.comment(comment['repository'], comment['number'], {'body': comment['body']},
+                                                  f"team-card:{ask['entry']}", since=since.strftime('%Y-%m-%dT%H:%M:%SZ'))
+                    except ServiceError as error:
+                        if error.status < 500:
+                            keep(earlier)
+                        raise
             try:
                 if direct:
                     # The answer goes into the conversation of the question, so the agent answers in that session.
