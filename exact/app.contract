@@ -713,6 +713,11 @@ component Coconut
       tellLine = "Sent to Coconut."
       tellChat = home.main.id
       tellAgent = home.main.id
+  // The page that Coconut made is in the Library: a later loss of it offers Make this page again.
+  task pageMade when makingPage != "" and library.pages.filter(p => p.key == makingPage and not p.team).length > 0 key=makingPage
+    after(1, madePage)
+  action madePage
+    makingPage = ""
   action sharePage(id: string)
     send pageText = pageWords(id)
   action sharePageText
@@ -1165,6 +1170,8 @@ component Coconut
     close("tell-sheet")
   // Only while the bar still shows the confirmation of a send: a tap on it before the Mac answered ends the line.
   action afterTell
+    if toldId == ""
+      makingPage = ""
     if tellLine == "Sent to Coconut."
       if toldId == ""
         tellLine = "Not sent. Open the conversation to try again."
@@ -2308,6 +2315,8 @@ component Coconut
                           text "Remove tab" font-weight=600 color="light-dark(#ffffff, #1c1c1e)"
                   else if slotGuide != "" and makingPage == slotKey
                     EmptyState(symbol="symbol:document", title="Coconut is making this page.", message="It shows here when it is ready.")
+                      button press=openChat(home.main.id) class=PrimaryButton testId="page-missing-chat"
+                        text "Open conversation" font-weight=600 color="light-dark(#ffffff, #1c1c1e)"
                   else if slotGuide != ""
                     EmptyState(symbol="symbol:document", title="Coconut makes this page.", message=`Your ${slotGuide} page, from your own data.`)
                       button press=makePage(slotKey, slotGuide) class=PrimaryButton testId="page-missing-make"
