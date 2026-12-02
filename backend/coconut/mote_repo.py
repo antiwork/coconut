@@ -50,8 +50,9 @@ REPOSITORY = re.compile(r'[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+')
 PART = re.compile(r'[A-Za-z0-9_][A-Za-z0-9_.-]*')
 # What stays on this Mac, as paths in the home (EXCLUDE).
 # SOUL.md is local because Coconut builds it with the member's private USER.md (mote_runtime.write_soul).
-LOCAL = ('sessions/', 'spill/', 'connectors/', 'mcp.json', 'coconut-sessions.json', 'SOUL.md', 'SOUL.edited*.md',
-         'SOUL.before-one-copy.md', 'calendar/.ran/')
+SOULS = ('SOUL.md', 'SOUL.edited*.md')
+LOCAL = ('sessions/', 'spill/', 'connectors/', 'mcp.json', 'coconut-sessions.json', *SOULS, 'SOUL.before-one-copy.md',
+         'calendar/.ran/')
 # The files of a git command that a person runs in the clone, as for a conflict: Coconut leaves git alone (_busy).
 BUSY = ('rebase-merge', 'rebase-apply', 'MERGE_HEAD', 'CHERRY_PICK_HEAD')
 # Git settings that run no program of the repository and sign nothing, as mote's own git (mote/home.py, INERT).
@@ -276,6 +277,12 @@ def _commit(clone: Path, folder: str) -> None:
     """One commit of what changed in the folder, which names its files. The commit takes the index as it is, with no
     path: a path would take SOUL.md back from the folder, which _keep_soul took out of the index."""
     _git(clone, 'add', '--all', '--', folder)
+    # A .gitignore of the repository can bring back what the exclude keeps out: SOUL.md and its kept copies are never
+    # staged with a text.
+    souls = _git(clone, 'diff', '--cached', '--name-only', '--diff-filter=ACMRT', '--',
+                 *(f'{folder}/{name}' for name in SOULS)).stdout.split()
+    if souls:
+        _git(clone, 'rm', '--cached', '--quiet', '--', *souls)
     names = _git(clone, 'diff', '--cached', '--name-only', '--', folder).stdout.split()
     if not names:
         return
