@@ -185,7 +185,7 @@ class NativeKanban(NativeOutcomes):
         per conversation, one check at a time, and the per-agent limit over cards, follow-ups and mail. Return the held
         conversations and the running plain turns of each agent."""
         from collections import Counter
-        from .work_capacity import execution_key, mail_turn
+        from .work_capacity import chat_turn, execution_key, mail_turn
         self.context_threads = {k: v for k, v in self.context_threads.items() if v.is_alive()}
         live = {identity: self._get('contexts', identity) for identity in self.context_threads}
         held = {execution_key(self._get('tasks', identity)) for identity in self.running}
@@ -214,10 +214,19 @@ class NativeKanban(NativeOutcomes):
             self._start_context(context['id'], completed=self._kanban_finished)
         mail = [json.loads(row[0]) for row in self.db.execute(
             "SELECT data FROM tasks WHERE json_extract(data,'$.status') IN ('queued','scheduled') AND "
-            "(json_extract(data,'$.source_task_id') IS NOT NULL OR json_extract(data,'$._is_return')) ORDER BY rowid")]
-        for task in self._dispatch_order([t for t in mail if mail_turn(t) and t['id'] not in self.running]):
+            "(json_extract(data,'$.source_task_id') IS NOT NULL OR json_extract(data,'$._is_return') OR "
+            "json_extract(data,'$._resume_decision') IS NOT NULL OR "
+            "json_extract(data,'$._background_completion[0]') IS NOT NULL) ORDER BY rowid")]
+        first = Counter()  # The approved decisions and background results of each agent that wait on the board.
+        for task in self._dispatch_order([t for t in mail if t['id'] not in self.running]):
             bot = self._get('bots', task['bot_id'])
             if bot['archived'] or bot.get('_deleted') or not self._dispatch_eligible(task, time.time()):
+                continue
+            if not mail_turn(task):
+                if not (chat_turn(task) or task.get('_work_status_only')):
+                    first[task['bot_id']] += 1  # Its board row goes before a request, 20 to 10 (_kanban_rows_shared).
+                continue
+            if busy[task['bot_id']] + (0 if task.get('_is_return') else first[task['bot_id']]) >= limit:
                 continue
             self._ensure_execution_session(task)
             if execution_key(task) in held:
