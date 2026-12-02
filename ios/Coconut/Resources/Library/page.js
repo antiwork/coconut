@@ -45,9 +45,18 @@
     title.className = "kicker";
     // The title comes from HTML, so "Costs &amp; limits" is read as text first.
     const titleText = new DOMParser().parseFromString(match[2], "text/html").body.textContent.trim();
-    title.textContent = titleText || ({ note: "Note", tip: "Tip", important: "Important", warning: "Warning",
-      caution: "Caution" })[kind];
-    callout.append(title, ...quote.childNodes);
+    const name = ({ note: "Note", tip: "Tip", important: "Important", warning: "Warning", caution: "Caution" })[kind];
+    // A callout of only a long title is a sentence: the name of its kind is the title, and the sentence its text.
+    const bare = ![...quote.childNodes].some((node) => node.textContent.trim());
+    if (bare && titleText.length > 40) {
+      const sentence = document.createElement("p");
+      sentence.textContent = titleText;
+      title.textContent = name;
+      callout.append(title, sentence);
+    } else {
+      title.textContent = titleText || name;
+      callout.append(title, ...quote.childNodes);
+    }
     quote.replaceWith(callout);
   }
 
