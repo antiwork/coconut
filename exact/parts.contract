@@ -594,14 +594,14 @@ component ChoiceButton
           text letter font="-exact-caption1" font-weight=500 color="-exact-secondary-label"
       column flex=1 min-width=0 gap=2
         row align-items="baseline" gap=8
-          text option.label font="-exact-body" flex=1 min-width=0 class=Breaks
+          text option.label font="-exact-body" font-weight=500 flex=1 min-width=0 class=Breaks
           if option.recommended
             text "Recommended" font="-exact-footnote" font-weight=500 flex-shrink=0
         if option.explanation != ""
           text option.explanation font="-exact-subheadline" color="-exact-secondary-label" class=Breaks
         if option.comment != ""
           column gap=4 padding-top=4
-            text option.comment font="-exact-subheadline" font-weight=500 class=Breaks
+            text option.comment font="-exact-footnote" color="-exact-secondary-label" class=Breaks
             text option.quote font="-exact-subheadline" color="-exact-secondary-label" class=Breaks
         if option.reason != ""
           column gap=4 padding-top=4
