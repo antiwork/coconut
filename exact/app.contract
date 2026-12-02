@@ -1714,7 +1714,7 @@ component Coconut
                   else
                     if business.error != ""
                       text business.error font="-exact-footnote" color="-exact-secondary-label" padding="0px 16px 6px" testId="finance-error"
-                    row flex-wrap="wrap" gap=10 padding="4px 16px 8px" testId="finance-tiles"
+                    row flex-wrap="wrap" gap=10 padding="10px 16px 8px" testId="finance-tiles"
                       for t in business.finance key=t.id
                         TileView(tile=t, open=openDetail(t.to))
                     scroll id="finance-scroll" flex=1 min-height=0 testId="finance-todos"
@@ -1739,7 +1739,7 @@ component Coconut
                   else
                     if business.error != ""
                       text business.error font="-exact-footnote" color="-exact-secondary-label" padding="0px 16px 6px" testId="support-error"
-                    row flex-wrap="wrap" gap=10 padding="4px 16px 8px" testId="support-tiles"
+                    row flex-wrap="wrap" gap=10 padding="10px 16px 8px" testId="support-tiles"
                       for t in business.support key=t.id
                         TileView(tile=t, open=openDetail(t.to))
                     scroll id="support-scroll" flex=1 min-height=0 testId="support-todos"

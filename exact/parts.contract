@@ -719,7 +719,8 @@ component WorkingLine
 fn waited(at: number, now: number): string = now - at < 3600000 ? `${max(floor((now - at) / 60000), 0)} min` : now - at < 86400000 ? `${floor((now - at) / 3600000)} hr` : `${floor((now - at) / 86400000)} ${floor((now - at) / 86400000) == 1 ? "day" : "days"}`
 
 // One figure of a page of the business (a tile of Grow or Support, BentoTile): what it counts, the value large, and a
-// note. A tile with a detail is a button that opens it; one without is no button, so its figure does not look disabled.
+// note of up to two lines, so a comparison is not cut. A tile with a detail is a button that opens it; one without is
+// no button, so its figure does not look disabled.
 component TileView
   props
     tile: Tile
@@ -730,13 +731,13 @@ component TileView
         text tile.label font="-exact-footnote" color="-exact-secondary-label" line-clamp=1
         text tile.value font="-exact-title2" font-weight=700 font-variant-numeric="tabular-nums" line-clamp=1
         if tile.note != ""
-          text tile.note font="-exact-footnote" color="-exact-secondary-label" line-clamp=1
+          text tile.note font="-exact-footnote" color="-exact-secondary-label" line-clamp=2
     else
       column display="flex" flex-direction="column" align-items="flex-start" flex="1 1 9rem" min-width=0 gap=2 padding="12px 14px" border-radius=14 background-color=surface() testId=`tile-${tile.id}`
         text tile.label font="-exact-footnote" color="-exact-secondary-label" line-clamp=1
         text tile.value font="-exact-title2" font-weight=700 font-variant-numeric="tabular-nums" line-clamp=1
         if tile.note != ""
-          text tile.note font="-exact-footnote" color="-exact-secondary-label" line-clamp=1
+          text tile.note font="-exact-footnote" color="-exact-secondary-label" line-clamp=2
 
 // A chart of bars (the incoming volume, the time to resolution): a row for each, its label and count over a bar. A bar
 // past its limit is red. Rows fit the largest text size, where a column chart does not.
