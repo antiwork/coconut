@@ -2261,8 +2261,8 @@ component Coconut
                             else
                               WorkingLine(turn=chat.turn, now=now, still=still)
                             if m.kind != "status"
-                              column position="absolute" top=0 bottom=0 right=-70 width=54 display="flex" justify-content="center" opacity=(timeShown * timeShown) translate=`${0 - timeTravel * 0.178571}px 0px` transition=(timeDragging or still ? "none" : "translate -exact-spring(150, 24.5, 1), opacity 220ms ease-out") pointer-events="none" aria-hidden=true testId=`time-${m.id}`
-                                text formatTime(m.at, time.utcOffset, "short") font-size=11 line-height="13px" color="-exact-secondary-label" text-align="right" white-space="nowrap" font-variant-numeric="tabular-nums"
+                              column position="absolute" top=0 bottom=0 right=-70 display="flex" justify-content="center" opacity=(timeShown * timeShown) translate=`${0 - timeTravel * 0.178571}px 0px` transition=(timeDragging or still ? "none" : "translate -exact-spring(150, 24.5, 1), opacity 220ms ease-out") pointer-events="none" aria-hidden=true testId=`time-${m.id}`
+                                text formatTime(m.at, time.utcOffset, "short") font="-exact-caption2" color="-exact-secondary-label" text-align="right" white-space="nowrap" font-variant-numeric="tabular-nums"
                       // The space under the last message that the fade above the field lies over.
                       view height=16 aria-hidden=true testId="transcript-end"
                     // As Ask Coconut and Messages: the transcript fades to the ground over the 16 points above the field, so no
