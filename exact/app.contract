@@ -739,6 +739,12 @@ component Coconut
   action readTapped
     send read = markRead(openId, opened + 1)
     opened = opened + 1
+  // An older Mac (before badb3497) still sends the Team chat (`team-<room>`) or a chat of two people (`dm-<room>-<member>`)
+  // in a notification. Neither has a screen here, so the chat goes back to where the person was. A timer, not a change:
+  // the back moves `openId`, the key of the task (analyze-change-cycle).
+  derive goneChat = openId.startsWith("team-") or (openId.startsWith("dm-") and not openId.startsWith("dm-t-"))
+  task leaveGone when goneChat key=openId
+    after(1, back)
   action showWaiting
     scrollIntoView("transcript", chat.waiting, block="center")
   // A page of the Library full screen (DocumentPage), from its card in a chat or a search.

@@ -145,9 +145,9 @@ A tap on a notification opens the place it names. Exact's host reads one key of 
 and opens it as a location (warm through `goTo`, cold as the launch location). The Mac adds it only when it sends to
 Apple itself (no relay route): `/chat/<id>?from=push` with the chat ID of `app.ts`, plus `card=<decision>` for a card
 or `row=<message>` for a reply of an agent (push.py, `chat_location`). An agent chat is the bot ID, a chat with a team
-agent `dm-t-<room>-<entry>`, and `-<thread>` for a further conversation with it. A Team chat, a chat of two people, a
-named or inbox chat, a notice, GitHub and Gmail have no screen here, so they open
-the app only. With `from=push` on top, once the chat has loaded, `tapFocus` shows the row or the card and `tapRead`
+agent `dm-t-<room>-<entry>`, and `-<thread>` for a further conversation with it. A named or inbox chat, a notice,
+GitHub and Gmail have no screen here, so they open the app only. An older Mac (before badb3497) still sends the Team
+chat `team-<room>` or a chat of two people `dm-<room>-<member>`: the chat goes back at once (`goneChat`). With `from=push` on top, once the chat has loaded, `tapFocus` shows the row or the card and `tapRead`
 marks the chat read, as `openAt` and `openChat` do, and the first tab of the arrangement does not take its place at
 launch. The relay's
 sealed notification has no `navigate`: the relay writes the outer payload, and this app has no notification service
