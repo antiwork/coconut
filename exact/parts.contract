@@ -353,7 +353,7 @@ component ReplyLine
     drop: action
   view
     row align-items="center" gap=4 padding="2px 0px 0px 16px" min-height=28 flex-shrink=0 min-width=0 testId="chat-reply"
-      image "symbol:icon.reply" width=12 height=12 color="-exact-secondary-label" flex-shrink=0 aria-hidden=true
+      image "symbol:icon.reply" width="0.75rem" height="0.75rem" color="-exact-secondary-label" flex-shrink=0 aria-hidden=true
       text (who != "" ? `${who}: ${words}` : words) font="-exact-footnote" color="-exact-secondary-label" line-clamp=1 flex=1 min-width=0
       button press=drop appearance="none" aria-label="Cancel reply" width=44 height=44 margin="-8px 0px" display="flex" align-items="center" justify-content="center" flex-shrink=0 testId="chat-reply-drop"
         image "symbol:close" width=10 height=10 color="-exact-secondary-label"
