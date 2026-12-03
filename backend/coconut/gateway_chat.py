@@ -716,17 +716,17 @@ class GatewayChat:
         the chat (Runner._process)."""
         from .native_conversation import session_root
         from .runtimes import capable, home_runtime
-        from .mote_provider import NO_HERMES, on_mote
+        from .mote_provider import NO_RUNNER, on_mote
         home = profile = self.profiles.home(bot)
         if on_mote(self):
             # Each turn runs on mote. A turn that only Hermes can take has no runner here.
             if hermes or (mode is not None and not check_runtime) or (gateway_claim_turn(task) and not harness_work_turn(task)):
-                raise RuntimeError(NO_HERMES)
+                raise RuntimeError(NO_RUNNER)
             from .runtimes import runner
             home = runner(self, 'mote').home_for(Path(home))
             if Path(home) == Path(profile):
                 from .runtimes import unready
-                raise RuntimeError(unready(self.root, 'mote') or NO_HERMES)
+                raise RuntimeError(unready(self.root, 'mote') or NO_RUNNER)
         elif (mode is None or check_runtime) and not hermes and (not gateway_claim_turn(task) or harness_work_turn(task)):
             # On another harness, such as mote, an agent takes the turns of its chats and its mail from other agents in
             # the home of that harness, which no Hermes gateway serves (harness_work_turn). Other work with a Kanban

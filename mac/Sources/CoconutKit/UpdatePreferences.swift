@@ -65,7 +65,7 @@ public struct UpdateResult: Equatable {
     }
 }
 
-/// The update settings and state that Hermes reads and changes with the `coconut` tool, and the menu shows.
+/// The update settings and state that an agent reads and changes with the `coconut` tool, and the menu shows.
 public struct UpdatePreferences {
     /// Sparkle's own keys. Info.plist sets both to true, so Sparkle never asks at the first start whether to check.
     public static let automaticChecksKey = "SUEnableAutomaticChecks"
@@ -158,7 +158,7 @@ public enum UpdateRequestAction: Equatable {
     }
 }
 
-/// The plain text of `coconut status`, for a person or a Hermes agent.
+/// The plain text of `coconut status`, for a person or an agent.
 public enum StatusText {
     public static func lines(version: String, preferences: UpdatePreferences, status: Status,
                              now: Date = Date()) -> [String] {
@@ -171,7 +171,6 @@ public enum StatusText {
             if let reconnects = status.relayReconnects { line += "; \(reconnects) reconnects since the sidecar started" }
             lines.append(line)
         }
-        lines.append("Hermes: \(status.hermes == "ok" ? status.hermesVersion ?? "ok" : status.hermesReason ?? status.hermes)")
         for phone in status.previews ?? [] {
             lines.append("Notification previews (\(phone.name)): \(phone.line)")
         }

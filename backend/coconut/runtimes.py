@@ -58,7 +58,11 @@ LOG = logging.getLogger(__name__)
 # - MISSING, command(), prepare(profile) and RUNNER, the class of its runner (runner.py);
 # - CAPABILITIES, what it can do (HERMES names each one).
 MODULES = {'mote': 'mote_runtime', 'claude-code': 'claude_runtime', 'codex': 'codex_runtime'}
-RUNTIMES = ('hermes', *MODULES)
+# The value of a service whose provider runs the turns itself (the fixtures and the Agent SDK). The stores of earlier
+# versions hold this word, so it stays. No person can choose it (CHOICES).
+OWN = 'hermes'
+RUNTIMES = (OWN, *MODULES)
+CHOICES = tuple(MODULES)
 # The harness of a Mac whose person never chose one, when it can take the turns there (current).
 DEFAULT = 'mote'
 # What a harness can do, as data. The service reads a capability (capable), never the name of a harness:
@@ -74,14 +78,9 @@ DEFAULT = 'mote'
 HERMES = {'steer': True, 'resume': True, 'usage': True, 'stop': True, 'approvals': True, 'plugin': True}
 # The row of the settings table that names the harness of every agent (current).
 SETTING = 'harness'
-STAYS = ("The chats of every agent, their mail from your other agents and their routines run there. Routines that need "
-         "a feature of Hermes, audits of work sources, status questions, the checks of cards from Hermes and the "
-         "messages of other Macs' agents stay on Hermes.")
-HERMES_TEXT = 'Hermes Agent: every tool, routines and helpers.'
-WAY_BACK = ('If the chats stop working, `coconut harness hermes` in Terminal on this Mac moves every agent back to '
-            'Hermes.')
+STAYS = 'The chats of every agent, their mail from your other agents and their routines run there.'
 SWITCH_NOTE = ('The next turn of each chat of every agent runs there, also of this chat, and so do the checks of the '
-               'cards that they make there. ' + STAYS + ' ' + WAY_BACK)
+               'cards that they make there. ' + STAYS)
 # The variables of this service's environment that a Claude Code or Codex process inherits, with each LC_* variable
 # (agent_env): the account, the shell, the locale, the terminal and the time zone; the temporary folder; the SSH agent
 # and the TLS certificates, so git and the model calls work as for Hermes (hermes_runtime.ENVIRONMENT_KEYS); the encoding
@@ -251,11 +250,6 @@ def current(service) -> str:
         return 'hermes'
 
 
-def _known(value) -> str:
-    """A stored value of the setting `harness`, or hermes when it names no harness."""
-    return value if value in RUNTIMES else 'hermes'
-
-
 def bot_harness(service, bot_id) -> str:
     """The harness of the chat turns of the chat `bot_id`: the harness of the setting (current). Each chat runs on the
     same harness."""
@@ -279,10 +273,8 @@ def key_env(root, name: str) -> dict:
 def unready(root, name) -> str | None:
     """Why the harness `name` cannot take the turns of the service with the data folder `root`, or None when it can:
     its command is missing, or it needs a key (KEYS) that it does not get (key_env)."""
-    if name not in RUNTIMES:
-        return f'Choose {", ".join(RUNTIMES[:-1])} or {RUNTIMES[-1]}.'
-    if capable(name, 'plugin'):
-        return None
+    if name not in CHOICES:
+        return f'Choose {", ".join(CHOICES[:-1])} or {CHOICES[-1]}.'
     module = harness(name)
     if module.command() is None:
         return module.MISSING
@@ -308,7 +300,7 @@ def choose(service, value) -> str:
     from .service_base import ServiceError
     problem = unready(service.root, value)
     if problem:
-        raise ServiceError(409 if value in RUNTIMES else 400, problem)
+        raise ServiceError(409 if value in CHOICES else 400, problem)
     with service.transaction():
         write_choice(service.db, value)
         service._event('settings.updated', {SETTING: value})
@@ -317,7 +309,7 @@ def choose(service, value) -> str:
 
 def choices(service) -> dict:
     """What each harness is, with the reason why this Mac cannot use it yet (unready)."""
-    text = {'hermes': HERMES_TEXT}
+    text = {}
     for name in MODULES:
         module, problem = harness(name), unready(service.root, name)
         text[name] = f'{module.LABEL}: {module.ABOUT} {STAYS}' + (f' {problem}' if problem else '')
@@ -524,8 +516,7 @@ def place_skills(profile: Path, folder: Path) -> None:
 def main(arguments: list[str]) -> int:
     """`coconut harness [<name>]` in Terminal (mac/Sources/CoconutTool): print the harness of every agent, or choose
     one. It writes the store as the service writes it (choose): the setting and its event, in one transaction, so it
-    works while the service runs or is stopped, and while the chats fail on a harness: `coconut harness hermes` is the
-    way back. A running service takes the new value at the next turn, and the apps get the event."""
+    works while the service runs or is stopped. A running service takes the new value at the next turn, and the apps get the event."""
     from .service_base import encoded, now
     parser = argparse.ArgumentParser(prog='coconut harness')
     parser.add_argument('--data-dir', required=True)
@@ -544,10 +535,11 @@ def main(arguments: list[str]) -> int:
         os.environ.pop(variable, None)
     with contextlib.closing(sqlite3.connect(path, timeout=10, isolation_level=None)) as db:
         row = db.execute('SELECT value FROM settings WHERE key=?', (SETTING,)).fetchone()
-        before = _known(json.loads(row[0]) if row else 'hermes')
+        before = json.loads(row[0]) if row else None
+        before = before if before in CHOICES else DEFAULT
         if args.name is None:
-            print(json.dumps(dict(harness=before, choices=list(RUNTIMES))) if args.json
-                  else f'Harness: {before}\nChoices: {", ".join(RUNTIMES)}')
+            print(json.dumps(dict(harness=before, choices=list(CHOICES))) if args.json
+                  else f'Harness: {before}\nChoices: {", ".join(CHOICES)}')
             return 0
         problem = unready(path.parent, args.name)
         if problem:

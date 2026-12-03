@@ -10,12 +10,12 @@ What it gives the service:
   folder (mote_runtime.home_of).
 - The turns: each turn goes to the bridge of the mote home of its agent, which the runner of this service takes
   (gateway_chat._run_in_gateway, runner.py). No turn can run on Hermes, so a turn that only Hermes can take fails with
-  NO_HERMES.
+  NO_RUNNER.
 - The models: the default is the model of config.json of the settings home (MoteCatalog), and the list is its `models`.
   mote reads its key from the file of the harness (runtimes.env_file) or from the environment of the service.
 - The routines: the calendar files of the profile folders, which Coconut's clock runs (calendar_routines.py).
 - The settings that only Hermes has (approval modes, fallback models, helpers of a task, MCP servers, budgets) are
-  empty, and a change of one is refused with NOT_ON_MOTE.
+  empty, and a change of one is refused with NO_SETTING.
 
 It has no native outcomes: an agent on mote does the work in its turn, and what it cannot finish is a blocker file
 (blockers.py).
@@ -32,9 +32,8 @@ from uuid import UUID
 from .providers import FixtureProvider
 
 NAME = 'mote'
-NO_HERMES = ('This service runs its agents on mote and has no Hermes, so it cannot run this turn. '
-             'Ask in the chat of the agent instead.')
-NOT_ON_MOTE = 'This setting belongs to Hermes. A service on mote does not have it.'
+NO_RUNNER = 'This service runs its agents on mote, which cannot run this turn. Ask in the chat of the agent instead.'
+NO_SETTING = 'A service on mote does not have this setting.'
 MODEL_FIELDS = ('model', 'provider', 'reasoning_effort')
 # mote takes these efforts (`effort` of config.json).
 EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max']
@@ -262,7 +261,7 @@ class MoteProvider(FixtureProvider):
                     'approvals': {'default': 'off', 'modes': [dict(
                         id='off', label='Full access', description='mote asks for no approval.')]},
                     'parallel_work': {'limit': None}, 'mcp_servers': []}
-        raise RuntimeError(NOT_ON_MOTE)
+        raise RuntimeError(NO_SETTING)
 
     def with_calendar(self, routines, bots):
         from .calendar_routines import merge
@@ -318,13 +317,13 @@ class MoteProvider(FixtureProvider):
         return env, root / 'workspace'
 
     def start_task(self, task, bot, history, emit):
-        raise RuntimeError(NO_HERMES)
+        raise RuntimeError(NO_RUNNER)
 
     def resume_task(self, task, bot, history, decision, emit):
-        raise RuntimeError(NO_HERMES)
+        raise RuntimeError(NO_RUNNER)
 
     def answer_context(self, task, bot, history, question, emit):
-        raise RuntimeError(NO_HERMES)
+        raise RuntimeError(NO_RUNNER)
 
     def cancel_task(self, task_id):
         pass

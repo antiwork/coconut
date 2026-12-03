@@ -41,9 +41,9 @@ let commands = [
           harness [--json]
                     Print the harness that runs the chats of every agent, and the choices.
           harness <name> [--json]
-                    Move every agent to hermes, mote, claude-code or codex. The next turn of each chat runs there. Works
-                    while the service runs or is stopped: coconut harness hermes is the way back when the chats fail.
-        """, example: "coconut harness hermes", flags: ["--json"], arguments: 0...1),
+                    Move every agent to mote, claude-code or codex. The next turn of each chat runs there. Works
+                    while the service runs or is stopped.
+        """, example: "coconut harness mote", flags: ["--json"], arguments: 0...1),
     Command(name: "pair", text: """
           pair      Print a one-time iPhone setup link. Not on a Mac that runs Coconut for a team only.
           pair <code>

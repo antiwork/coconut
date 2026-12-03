@@ -1,7 +1,7 @@
 import Foundation
 
 /// What the menu bar shows about this Mac. The service writes the files that this reads; see backend/coconut/server.py
-/// (process.json), backend/coconut/hermes_runtime.py (hermes.json) and scripts/tunnel-sidecar.swift (status.json).
+/// (process.json), and scripts/tunnel-sidecar.swift (status.json).
 public struct Status: Codable, Equatable {
     public enum Service: String, Codable {
         /// No Coconut folder at the install path.
@@ -14,10 +14,6 @@ public struct Status: Codable, Equatable {
 
     public var install: String
     public var service: Service
-    /// "ok", "missing", "failed" and the other states of hermes_runtime.status.
-    public var hermes: String
-    public var hermesVersion: String?
-    public var hermesReason: String?
     /// The state of the relay sidecar, for example "connected", or "not_installed" without a route.
     public var relay: String
     /// The end of the last connected relay socket, from status.json. The sidecar forgets it when it restarts.
@@ -42,9 +38,7 @@ public struct Status: Codable, Equatable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case install, service, hermes, relay
-        case hermesVersion = "hermes_version"
-        case hermesReason = "hermes_reason"
+        case install, service, relay
         case relayLastDisconnect = "relay_last_disconnect"
         case relayReconnects = "relay_reconnects"
         case previews
@@ -65,10 +59,7 @@ public struct StatusReader {
 
     /// Read the status files. `isAlive` checks a process ID, and `healthy` says whether `/health` answered.
     public func read(isAlive: (Int32) -> Bool = StatusReader.isAlive, healthy: Bool) -> Status {
-        let hermes = object(at: install.data.appendingPathComponent("hermes.json"))
         var status = Status(install: install.root.path, service: service(isAlive: isAlive, healthy: healthy),
-                            hermes: hermes?["status"] as? String ?? "missing",
-                            hermesVersion: hermes?["version"] as? String, hermesReason: hermes?["reason"] as? String,
                             relay: relay(isAlive: isAlive))
         // A stopped sidecar leaves its last disconnect behind, and that can explain why it stopped.
         if status.relay != "not_installed", let tunnel = object(at: install.tunnel.appendingPathComponent("status.json")) {

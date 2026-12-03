@@ -157,7 +157,6 @@ def read(service) -> dict:
             'access_modes': {mode: ACCESS_TEXT[mode] for mode in ACCESS}, 'access_applies': _access_applies(service),
             'agents': agents,
             'harness': runtimes.current(service), 'harnesses': runtimes.choices(service),
-            'harness_way_back': runtimes.WAY_BACK,
             'business_reports': service._setting(business_reports.SETTING),
             'business_reports_about': ('The repository of the business owner whose branch dashboards-data holds the '
                                        'reports, and the repository of their earlier place (its docs/0825), or null. '
@@ -183,17 +182,16 @@ def read(service) -> dict:
 
 def _access_applies(service) -> str:
     """Where the access mode applies: everywhere on a harness that holds a flagged command for approval
-    (runtimes.HERMES, `approvals`), else only on the work that stays on Hermes."""
+    (`approvals`), else nowhere."""
     from . import runtimes
     name = runtimes.current(service)
     if runtimes.capable(name, 'approvals'):
-        return 'Every turn of each agent whose Hermes profile has no access mode of its own (approval_override).'
-    return (f'Only the work that stays on Hermes, for each agent without an access mode of its own. '
-            f'{runtimes.harness(name).LABEL} runs the chats, and it runs every command without asking.')
+        return 'Every turn of each agent without an access mode of its own.'
+    return f'No turn: {runtimes.harness(name).LABEL} runs the chats, and it runs every command without asking.'
 
 
 def _fallback(service):
-    """The models that Hermes tries, in order, when the default model fails. None when Hermes does not say."""
+    """The models that the harness tries, in order, when the default model fails. None when it does not say."""
     try:
         return service.provider.native_settings()['fallback']['models']
     except Exception:
