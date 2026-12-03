@@ -25,9 +25,9 @@ on the harness (calendar_routines.py). The person moves the Hermes jobs to the f
 
 What a harness lacks stays on Hermes: a routine that needs a feature that only Hermes has, the status questions, the
 work on the board (native outcomes, audits and technical lanes), questions about a Work item, PR reviews, the checks of
-the other cards, the messages of other Macs' agents (only Hermes holds a flagged command for approval) and the turns of
-the team chat of a team-only Mac. A turn that the harness cannot take, for example on a Mac without its command, runs on
-Hermes.
+the other cards and the messages of other Macs' agents (only Hermes holds a flagged command for approval). The team
+chat of a team-only Mac runs on the harness in an existing home of it (team_only.TeamOnlyService.harness_home). A
+turn that the harness cannot take, for example on a Mac without its command, runs on Hermes.
 
 This module also holds what the harnesses share: the hint of the Coconut platform, the skill coconut-tools, the texts of
 a turn, the environment and the files of instructions.
@@ -613,6 +613,10 @@ def main(arguments: list[str]) -> int:
             key for name in MODULES for key in harness(name).KEYS]:
         os.environ.pop(variable, None)
     with contextlib.closing(sqlite3.connect(path, timeout=10, isolation_level=None)) as db:
+        # The store of a team-only service before this choice may lack the table, and it has no events table: no
+        # app reads an event there (team_only.TeamOnlyService).
+        db.execute('CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)')
+        events = db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='events'").fetchone()
         row = db.execute('SELECT value FROM settings WHERE key=?', (SETTING,)).fetchone()
         before = _known(json.loads(row[0]) if row else 'hermes')
         row = db.execute('SELECT value FROM settings WHERE key=?', (SPLIT,)).fetchone()
@@ -629,8 +633,9 @@ def main(arguments: list[str]) -> int:
         db.execute('BEGIN IMMEDIATE')
         write_choice(db, args.name)
         write_split(db, None)
-        db.execute('INSERT INTO events(type,bot_id,task_id,data,created_at) VALUES (?,?,?,?,?)',
-                   ('settings.updated', None, None, encoded({SETTING: args.name, SPLIT: None}), now()))
+        if events:
+            db.execute('INSERT INTO events(type,bot_id,task_id,data,created_at) VALUES (?,?,?,?,?)',
+                       ('settings.updated', None, None, encoded({SETTING: args.name, SPLIT: None}), now()))
         db.execute('COMMIT')
     print(json.dumps(dict(harness=args.name, before=before)) if args.json
           else f'Harness: {args.name} (before: {before}). The next turn of each chat of every agent runs there.')
