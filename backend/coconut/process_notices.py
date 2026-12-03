@@ -18,7 +18,7 @@ output and a rerun hint. Each fixed part is a lookup in the message catalog of H
 
 `notice` reads a whole message of exactly this shape. The message keeps its text, which an older app shows, and gets
 `process_notice` with the parts. Any other text, such as a reply that quotes the notice, gets no notice.
-`readable_text` writes a notice with the raw names in the English words of Hermes, as hermes_notices does for other
+`readable_text` writes a notice with the raw names in the English words of Hermes, as gateway_notices does for other
 raw names.
 
 The English words come from locales/en.yaml of Hermes 0.22.4. Coconut reads no YAML, so a notice in another language

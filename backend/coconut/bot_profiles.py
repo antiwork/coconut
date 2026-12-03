@@ -32,10 +32,10 @@ PROFILE_FIELDS = ('instructions', 'approval_override', 'worker_limit')
 
 
 class BotProfiles:
-    def _init_profiles(self, hermes_home) -> None:
+    def _init_profiles(self, agents_home) -> None:
         # Without a Hermes home (fixture mode), the one profile lives in <data>/hermes.
-        self.uses_hermes = hermes_home is not None
-        self.hermes_home = Path(hermes_home).expanduser().absolute() if hermes_home else self.root / 'hermes'
+        self.has_agents_home = agents_home is not None
+        self.agents_home = Path(agents_home).expanduser().absolute() if agents_home else self.root / 'agents'
         profile_registry.ensure_table(self.db)
         # One dict, shared with the provider and the model catalog, holds the table in this process.
         self.profiles.rows = profile_registry.rows(self.db)
@@ -46,9 +46,9 @@ class BotProfiles:
                     target.profile_rows = self.profiles.rows
                 except AttributeError:
                     pass
-        if self.uses_hermes and hasattr(catalog, 'use_hermes_home'):
+        if self.has_agents_home and hasattr(catalog, 'use_agents_home'):
             # The settings are those of the one profile, `<Hermes home>/config.yaml`.
-            catalog.use_hermes_home(self.hermes_home)
+            catalog.use_agents_home(self.agents_home)
 
     def _reload_profile_rows(self) -> None:
         """Follow the table after a rolled back transaction. Other threads read the dict, so it never becomes empty."""
@@ -107,8 +107,8 @@ class BotProfiles:
         """The first profile of a project that exists: (name, folder). Without Hermes (fixture mode), the
         last profile, the one that a fresh install has, lives in <data>/hermes."""
         for name in names:
-            home = self.hermes_home if name == profile_registry.DEFAULT else self.hermes_home / 'profiles' / name
-            if not self.uses_hermes and name == names[-1]:
+            home = self.agents_home if name == profile_registry.DEFAULT else self.agents_home / 'profiles' / name
+            if not self.has_agents_home and name == names[-1]:
                 home.mkdir(parents=True, exist_ok=True, mode=0o700)
             if home.is_dir():
                 return name, home
@@ -199,7 +199,6 @@ class BotProfiles:
         """Each agent of this Mac (a bot without `chat_of`): what a delete archives, stops and holds."""
         from .coconut_chat import view as named
         from .profiles import ProfileError
-        hermes_job = lambda routine: not str(routine.get('_native_id') or 'calendar:').startswith('calendar:')
         with self._read_view() as view, view._read_transaction():
             projects = view._project_ids()
             routines, tasks = view._all('routines'), view._all('tasks')
@@ -221,9 +220,8 @@ class BotProfiles:
                     state='deleted' if bot.get('archived') else 'active',
                     stays=None if stays is None else ('The Coconut agent stays: it is where you change Coconut.'
                                                       if stays == 'coconut' else PROJECTS_STAY),
-                    # Coconut's clock skips the routines of an archived agent. Hermes runs its own jobs all the same.
-                    routines=[routine['name'] for routine in own(bot) if not hermes_job(routine)],
-                    hermes_jobs=[routine['name'] for routine in own(bot) if hermes_job(routine)],
+                    # Coconut's clock skips the routines of an archived agent.
+                    routines=[routine['name'] for routine in own(bot)],
                     # A turn that runs now goes to its end. The dispatch starts no other work of an archived agent.
                     waiting=[task.get('title') or task['id'] for task in mine(bot) if task['status'] != 'working'],
                     running=[task.get('title') or task['id'] for task in mine(bot) if task['status'] == 'working']))

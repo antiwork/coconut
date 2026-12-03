@@ -2783,68 +2783,6 @@ def restore(binding, checked, *, retry_duplicates=False, keep_archive=False, res
                      'holds its commits. Ask the operator to restore it.')
 
 
-def acquire(root, outcome, repository, existing_worktree=None):
-    root = Path(root)
-    repository = Path(repository).expanduser()
-    if not repository.is_absolute():
-        raise ValueError('Use an absolute repository path.')
-    common = Path(git(repository, 'rev-parse', '--path-format=absolute', '--git-common-dir')).resolve()
-    if common.name != '.git':
-        raise ValueError('Use a checkout of a non-bare Git repository.')
-    repository = common.parent
-    key = hashlib.sha256(str(repository).encode()).hexdigest()[:16]
-    identity = outcome + '-' + key
-    if '/' in outcome or outcome in ('', '.', '..'):
-        raise ValueError('Invalid work identity.')
-    root.mkdir(parents=True, exist_ok=True, mode=0o700)
-    checked = compare_checkouts([unlocked_registry(root).get(identity)])
-    with (root / '.workspace.lock').open('a') as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
-        manifest = root / 'worktrees.json'
-        saved = json.loads(manifest.read_text()) if manifest.exists() else {}
-        binding = saved.get(identity)
-        if binding:
-            if binding.get('outcome') != outcome or binding.get('repository') != str(repository):
-                raise ValueError('The saved workspace belongs to another owner or repository.')
-            previous = dict(binding)
-            try:
-                if binding.get('retired'):
-                    restore(binding, checked, retry_duplicates=True, residue_root=root,
-                            persist=lambda: save_bindings(manifest, saved))
-                else:
-                    validate_binding(binding, allow_rename=True)
-            finally:
-                # Save a restore or its failure mark. The bot then gets the archive path in the error.
-                if binding != previous:
-                    save_bindings(manifest, saved)
-            return binding
-        branch = 'wt/' + identity
-        target = repository
-        if existing_worktree:
-            target = Path(existing_worktree).expanduser().resolve()
-            if target == repository or not (target / '.git').is_file():
-                raise ValueError('Only a linked worktree can be adopted.')
-            if Path(git(target, 'rev-parse', '--path-format=absolute', '--git-common-dir')).resolve() != common:
-                raise ValueError('The worktree belongs to another repository.')
-            branch = git(target, 'branch', '--show-current')
-            if not branch:
-                raise ValueError('The worktree must have a branch.')
-        if any(Path(item['path']).resolve() == target.resolve() for item in saved.values()):
-            raise ValueError('Another outcome owns this worktree. Use its existing work item to continue it.')
-        from hermes_cli.kanban_db_workspace import resolve_workspace
-        task = SimpleNamespace(id=identity, workspace_kind='worktree', workspace_path=str(target), branch_name=branch)
-        path = resolve_workspace(task).resolve()
-        if path == repository or git(path, 'branch', '--show-current') != branch:
-            raise ValueError('Hermes did not resolve the expected isolated branch.')
-        if any(Path(item['path']).resolve() == path for item in saved.values()):
-            raise ValueError('Another outcome owns this worktree. Use its existing work item to continue it.')
-        binding = dict(path=str(path), branch=branch, repository=str(repository), outcome=outcome)
-        validate_binding(binding)
-        saved[identity] = binding
-        save_bindings(manifest, saved)
-        return binding
-
-
 def chosen(root, outcome, bindings):
     # A path hint does not restore a retired worktree. It names the path that a restore uses.
     retired = len(bindings) == 1 and bindings[0].get('retired') or {}

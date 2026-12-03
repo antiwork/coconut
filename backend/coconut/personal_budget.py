@@ -167,7 +167,7 @@ class PersonalBudget:
             return False
         bot = self._personal_bot()
         row = self.profiles.rows.get(bot['id']) if bot else None
-        return bool(row) and Path(row['home']) == Path(self.hermes_home)
+        return bool(row) and Path(row['home']) == Path(self.agents_home)
 
     def mutate_personal_budget(self, method, data):
         from .service_base import ServiceError

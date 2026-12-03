@@ -14,6 +14,8 @@ import stat
 import tempfile
 from uuid import UUID
 
+from .runtimes import OWN
+
 if __package__:
     from . import profile_registry
 else:
@@ -117,7 +119,7 @@ def prompt_revision(home: str | Path, *, boundary: str | Path | None = None, nam
 EMPTY_REVISION = hashlib.sha256(json.dumps(dict.fromkeys(PROMPT_FILES), sort_keys=True).encode()).hexdigest()
 
 
-class HermesProfiles:
+class AgentProfiles:
     """Hermes files own behavior. Coconut records identity and phone presentation."""
 
     def __init__(self, data_dir: str | Path, rows: dict | None = None):
@@ -156,7 +158,7 @@ class HermesProfiles:
         _safe(path, self.boundary(home))
         return path.read_text() if path.exists() else bot.get('instructions', '')
 
-    def prompt_revision(self, bot: dict, runtime: str = 'hermes') -> str:
+    def prompt_revision(self, bot: dict, runtime: str = OWN) -> str:
         """The revision of the instructions of the bot's agent in `runtime`: its Hermes profile, or for another harness the
         file of instructions that Coconut built from the profile at the start of its last turn (runtimes.card_runtime):
         SOUL.md of mote, CLAUDE.md of Claude Code or AGENTS.md of Codex. mote's memory in BODY.md is not part of it."""

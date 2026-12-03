@@ -56,7 +56,7 @@ LOG = logging.getLogger(__name__)
 # - PROMPT_FILES, the files of its home that Coconut builds from the profile, whose hash is the instruction revision
 #   of its cards;
 # - MISSING, command(), prepare(profile) and RUNNER, the class of its runner (runner.py);
-# - CAPABILITIES, what it can do (HERMES names each one).
+# - CAPABILITIES, what it can do (OWN_CAPABILITIES names each one).
 MODULES = {'mote': 'mote_runtime', 'claude-code': 'claude_runtime', 'codex': 'codex_runtime'}
 # The value of a service whose provider runs the turns itself (the fixtures and the Agent SDK). The stores of earlier
 # versions hold this word, so it stays. No person can choose it (CHOICES).
@@ -75,7 +75,7 @@ DEFAULT = 'mote'
 # - plugin: the Coconut plugin runs inside the harness, the Hermes gateway of the profile folder. It adds the records of
 #   a turn, holds the tools of a turn with a mode, and keeps the system prompt of a session. A harness without it runs
 #   in a runner of this service (runner.py), in a home of its own, and has a command to find (unready).
-HERMES = {'steer': True, 'resume': True, 'usage': True, 'stop': True, 'approvals': True, 'plugin': True}
+OWN_CAPABILITIES = {'steer': True, 'resume': True, 'usage': True, 'stop': True, 'approvals': True, 'plugin': True}
 # The row of the settings table that names the harness of every agent (current).
 SETTING = 'harness'
 STAYS = 'The chats of every agent, their mail from your other agents and their routines run there.'
@@ -134,16 +134,16 @@ def harness(name: str):
 
 
 def capable(name, capability: str) -> bool:
-    """Whether the harness `name` can do `capability` (HERMES). A name that is no harness is Hermes, as for current. A
+    """Whether the harness `name` can do `capability` (OWN_CAPABILITIES). A name that is no harness is Hermes, as for current. A
     function in place of a value asks the installed command (mote_runtime.steers)."""
-    value = (harness(name).CAPABILITIES if name in MODULES else HERMES)[capability]
+    value = (harness(name).CAPABILITIES if name in MODULES else OWN_CAPABILITIES)[capability]
     return bool(value()) if callable(value) else value
 
 
 def state(service) -> dict:
     """The harness of every agent and what it can do, for the state of the apps (Service.snapshot)."""
     name = current(service)
-    return {'name': name, 'capabilities': {key: capable(name, key) for key in HERMES}}
+    return {'name': name, 'capabilities': {key: capable(name, key) for key in OWN_CAPABILITIES}}
 
 
 def task_harness(service, task: dict) -> str:
@@ -156,8 +156,8 @@ def task_harness(service, task: dict) -> str:
         return task['_harness']
     name = bot_harness(service, task.get('bot_id'))
     if capable(name, 'plugin') or not (plain_chat_turn(task) or harness_work_turn(task)):
-        return 'hermes'
-    return name if harness(name).command() is not None else 'hermes'
+        return OWN
+    return name if harness(name).command() is not None else OWN
 
 
 def find_command(variable: str, name: str, *fallbacks: Path) -> str | None:
@@ -245,9 +245,9 @@ def current(service) -> str:
     if stored in RUNTIMES:
         return stored
     try:
-        return DEFAULT if unready(service.root, DEFAULT) is None else 'hermes'
+        return DEFAULT if unready(service.root, DEFAULT) is None else OWN
     except Exception:
-        return 'hermes'
+        return OWN
 
 
 def bot_harness(service, bot_id) -> str:
@@ -377,16 +377,16 @@ def card_runtime(service, decision: dict) -> str:
     check records the revision of the harness."""
     name = decision.get('_runtime')
     if capable(name, 'plugin') or name != current(service):
-        return 'hermes'
+        return OWN
     from .gateway_bridge import harness_work_turn, plain_chat_turn
     from .service_base import ServiceError
     try:
         task = service._get('tasks', decision['task_id'])
     except ServiceError:  # a card whose task is gone must not stop a card pass
-        return 'hermes'
+        return OWN
     if not (plain_chat_turn(task) or harness_work_turn(task)) or harness(name).command() is None \
             or name != bot_harness(service, task.get('bot_id')):
-        return 'hermes'
+        return OWN
     return name
 
 

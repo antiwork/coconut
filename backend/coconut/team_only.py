@@ -55,7 +55,7 @@ import time
 
 from .documents import SCHEMA as DOCUMENTS_SCHEMA, Documents
 from .gateway_bridge import GatewayBridge
-from .hermes_notices import readable_text
+from .gateway_notices import readable_text
 from .service_base import (MODE_MARK, TEAM_MODE, ServiceError, check_data_folder, encoded, now, open_store,
                            release_data_folder, take_data_folder, uid)
 from .service_restart import ServiceRestart

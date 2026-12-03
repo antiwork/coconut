@@ -60,7 +60,7 @@ SETTINGS_SCHEMA = {
             'provider': {'type': 'string', 'description': 'The provider of that model, from the catalog.'},
             'reasoning_effort': {'type': 'string'},
             'value': {'description': 'The new value: an access mode (off, smart, manual), true or false for '
-                                     'notifications and for streaming, a name, hermes, mote, claude-code or codex for harness (the '
+                                     'notifications and for streaming, a name, mote, claude-code or codex for harness (the '
                                      'agent harness that runs the chats of every agent), local or cloud for mode, a '
                                      'number from 1 to 64 (null for '
                                      'Automatic) for helpers_per_task, the hours '

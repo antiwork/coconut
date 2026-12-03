@@ -574,7 +574,7 @@ def main(argv=None):
             from .service import Service
             home = agents_home(args.data_dir)
             service = Service(args.data_dir, MoteProvider(args.data_dir, home=home), start_workers=False,
-                              hermes_home=home)
+                              agents_home=home)
     except ServiceError as error:
         parser.error(str(error))
     server = tunnel = None
@@ -613,7 +613,7 @@ def main(argv=None):
         elif args.provider == 'agent-sdk':
             print('Claude\'s Agent SDK runs each turn.', flush=True)
         elif args.provider == 'mote':
-            print(f'mote runs each turn. The folders of the agents are in {service.hermes_home}.',
+            print(f'mote runs each turn. The folders of the agents are in {service.agents_home}.',
                   flush=True)
     def stop(signum, frame):
         raise KeyboardInterrupt

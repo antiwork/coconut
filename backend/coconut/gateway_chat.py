@@ -37,7 +37,8 @@ from .gateway_bridge import (OTHER_PATHS, WORK_MESSAGE_FIELDS, WORK_SESSION_INPU
                              GatewayUnavailable, gateway_claim_turn, gateway_work_turn, harness_work_turn,
                              plain_chat_turn)
 from .coconut_chat import view as named
-from .hermes_notices import readable_text
+from .gateway_notices import readable_text
+from .runtimes import OWN
 from .native_conversation import current_messages, reaction_only_turn
 from .work_capacity import bot_input_turn
 
@@ -548,7 +549,7 @@ class GatewayChat:
             return self._run_work_turn(task, bot, text, emit, own=own, **self.card_route(task, decision))
         # The card of a routine run continues the Hermes session of that run, which mote does not have.
         return self._run_in_gateway(task, bot, text, emit, session=cron_session or None, own=own,
-                                    hermes=bool(cron_session))
+                                    adapter=bool(cron_session))
 
     def card_route(self, task: dict, decision: dict) -> dict:
         """The harness of a turn that answers a card of mail between agents (harness_work_turn), or that follows up on
@@ -559,7 +560,7 @@ class GatewayChat:
         from .runtimes import capable, card_runtime
         with self.lock:
             name = card_runtime(self, decision)
-        return {'hermes': True} if capable(name, 'plugin') else {'check_runtime': name}
+        return {'adapter': True} if capable(name, 'plugin') else {'check_runtime': name}
 
     def run_gateway_context(self, task: dict, request_task: dict, bot: dict, history: list, context: dict,
                             emit) -> bool:
@@ -606,7 +607,7 @@ class GatewayChat:
         from .runtimes import capable, card_runtime
         with self.lock:
             decision = self._get('decisions', context['decision_id'])
-            check_runtime = card_runtime(self, decision) if check else 'hermes'
+            check_runtime = card_runtime(self, decision) if check else OWN
         if not check:
             route = self.card_route(task, decision)
         elif capable(check_runtime, 'plugin'):
@@ -622,7 +623,7 @@ class GatewayChat:
                         commentary: bool = True, context_id: str | None = None, wanted=None, session: str | None = None,
                         chat: str | None = None, mode: str | None = None, own: str | None = None,
                         folder: str | None = None, images: list | None = None,
-                        check_runtime: str | None = None, hermes: bool = False, mail: dict | None = None,
+                        check_runtime: str | None = None, adapter: bool = False, mail: dict | None = None,
                         handoff=None) -> bool:
         """Give a turn to the adapter of the bot's profile. Wait for one, at most GATEWAY_WAIT_SECONDS.
 
@@ -637,14 +638,14 @@ class GatewayChat:
         home = profile = self.profiles.home(bot)
         if on_mote(self):
             # Each turn runs on mote. A turn that only Hermes can take has no runner here.
-            if hermes or (mode is not None and not check_runtime) or (gateway_claim_turn(task) and not harness_work_turn(task)):
+            if adapter or (mode is not None and not check_runtime) or (gateway_claim_turn(task) and not harness_work_turn(task)):
                 raise RuntimeError(NO_RUNNER)
             from .runtimes import runner
             home = runner(self, 'mote').home_for(Path(home))
             if Path(home) == Path(profile):
                 from .runtimes import unready
                 raise RuntimeError(unready(self.root, 'mote') or NO_RUNNER)
-        elif (mode is None or check_runtime) and not hermes and (not gateway_claim_turn(task) or harness_work_turn(task)):
+        elif (mode is None or check_runtime) and not adapter and (not gateway_claim_turn(task) or harness_work_turn(task)):
             # On another harness, such as mote, an agent takes the turns of its chats and its mail from other agents in
             # the home of that harness, which no Hermes gateway serves (harness_work_turn). Other work with a Kanban
             # claim and a turn with a mode of its own, such as a status question, stay on Hermes (runtimes.py). A check
@@ -652,7 +653,7 @@ class GatewayChat:
             # and so does an answer or a follow-up on a card of mail between agents (card_route).
             from .runtimes import turn_home
             home = turn_home(self, bot, home, check_runtime)
-        runtime = 'hermes' if Path(home) == Path(profile) else home_runtime(self, home) or 'hermes'
+        runtime = OWN if Path(home) == Path(profile) else home_runtime(self, home) or OWN
         # A harness with the Coconut plugin keeps the records and the instructions of a session itself.
         plugin = capable(runtime, 'plugin')
         with self.transaction():
@@ -738,7 +739,7 @@ class GatewayChat:
         finally:
             self._gateway_wait_summary(task['id'], None)
 
-    def _instructions_record(self, bot: dict, own: str, runtime: str = 'hermes') -> list[dict]:
+    def _instructions_record(self, bot: dict, own: str, runtime: str = OWN) -> list[dict]:
         """The record of the bot's SOUL.md, as a list of one record, or none without a readable SOUL.md. A continuing
         Hermes session keeps its first system prompt, which holds SOUL.md. The plugin gives a running session the note
         once for each change of `revision` (hooks.add_records). A session without a revision on record gets it only
@@ -1113,7 +1114,7 @@ class GatewayChat:
         chat_id, message_id = require_text(data, 'chat_id', 200), require_text(data, 'message_id', 200)
         # The chat of a work session or of a status question belongs to its bot. The message goes to the bot's chat.
         # The Hermes chat stays on the message, so a message ID belongs to one Hermes chat.
-        hermes_chat, chat_id = chat_id, chat_bot(chat_id)
+        turn_chat, chat_id = chat_id, chat_bot(chat_id)
         if not self._gateway_serves(home, chat_id):
             raise ServiceError(404, 'This chat is not the agent of this Hermes profile.')
         with self.transaction():
@@ -1125,7 +1126,7 @@ class GatewayChat:
                 "AND json_extract(data,'$._gateway_message_id')=? "
                 "AND coalesce(json_extract(data,'$._gateway_chat_id'), json_extract(data,'$.bot_id'))=? "
                 "ORDER BY rowid DESC LIMIT 1",
-                (chat_id, message_id, hermes_chat)).fetchone()
+                (chat_id, message_id, turn_chat)).fetchone()
             message = json.loads(row[0]) if row else None
             if kind != 'send':
                 if message is None:
@@ -1138,7 +1139,7 @@ class GatewayChat:
             task = self._gateway_outside_task(bot, text)
             # Hermes streams no partial text to the platform, so each send is a complete message.
             message = self._message(bot['id'], text, task_id=task['id'])
-            message['_gateway_message_id'], message['_gateway_chat_id'] = message_id, hermes_chat
+            message['_gateway_message_id'], message['_gateway_chat_id'] = message_id, turn_chat
             self._put('messages', message)
             self._refresh_bot(bot['id'])
         LOG.info('The Hermes gateway sent a message to bot %s outside a Coconut turn (task %s).', chat_id, task['id'])

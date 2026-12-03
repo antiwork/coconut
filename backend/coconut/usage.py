@@ -22,6 +22,7 @@ import threading
 import time
 
 from .profiles import ProfileError, read_regular
+from .runtimes import OWN
 from .team_usage import USAGE_DAYS, person_days
 
 DEFAULT_DAYS = 30
@@ -695,10 +696,10 @@ class Usage:
                 item['no_cost_turns'] += 1
             else:
                 item['cost_usd'] += run['cost_usd']
-        hermes = dict(harness='hermes', cost_usd=max(0.0, cost - sum(item['cost_usd'] for item in found.values())),
+        other = dict(harness=OWN, cost_usd=max(0.0, cost - sum(item['cost_usd'] for item in found.values())),
                       turns=max(0, turns - sum(item['turns'] for item in found.values())),
                       tokens=max(0, tokens - sum(item['tokens'] for item in found.values())))
-        result = [hermes] + sorted(found.values(), key=lambda item: -item['turns'])
+        result = [other] + sorted(found.values(), key=lambda item: -item['turns'])
         for item in result:
             # A harness whose turns have no price has an unknown cost, never $0 (price_file).
             known = item['turns'] - item.get('no_cost_turns', 0)

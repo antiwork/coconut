@@ -426,11 +426,11 @@ class FilePages:
 
 def _homes(root: Path, db) -> tuple[dict, callable, bool]:
     """The bots of the store, the folder of a bot, and whether the store is of a team-only Mac."""
-    from .profiles import HermesProfiles
+    from .profiles import AgentProfiles
     from .service_base import TEAM_MODE, folder_mode
     team = folder_mode(db) == TEAM_MODE
     bots = {identity: json.loads(data) for identity, data in db.execute('SELECT id, data FROM bots ORDER BY rowid')}
-    profiles = HermesProfiles(root)
+    profiles = AgentProfiles(root)
 
     def home(bot: dict) -> Path | None:
         try:

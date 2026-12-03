@@ -38,7 +38,7 @@ import threading
 import time
 import uuid
 
-from .hermes_notices import readable_text, sign_in_failure
+from .gateway_notices import readable_text, sign_in_failure
 from .native_failure import usage_limit
 from .silent_responses import is_silence_reply
 

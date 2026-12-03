@@ -13,7 +13,7 @@ def profile_environment(profile):
     account = pwd.getpwuid(os.getuid())
     # Claude Code uses USER to select the macOS Keychain account. Codex, gh and XDG tools use their normal folders.
     # A profile that needs its own folders sets CODEX_HOME, GH_CONFIG_DIR or XDG_* in its .env file.
-    return dict(HOME=account.pw_dir, HERMES_REAL_HOME=account.pw_dir, USER=account.pw_name)
+    return dict(HOME=account.pw_dir, USER=account.pw_name)
 
 
 _REFERENCE = re.compile(r'\$\{([A-Za-z_][A-Za-z0-9_]*)(?::-([^}]*))?\}')

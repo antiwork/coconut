@@ -5,7 +5,7 @@ gateway and no Hermes Python. It is the provider of a Mac without Hermes (server
 
 What it gives the service:
 
-- The folder of each agent: the profile folder of its row (profiles.HermesProfiles), which holds SOUL.md, the memory,
+- The folder of each agent: the profile folder of its row (profiles.AgentProfiles), which holds SOUL.md, the memory,
   the skills, the routines (`calendar/`) and the blocker files (`blockers/`). The mote home of the agent is in that
   folder (mote_runtime.home_of).
 - The turns: each turn goes to the bridge of the mote home of its agent, which the runner of this service takes
@@ -84,10 +84,10 @@ class MoteCatalog:
 
     def __init__(self, data_dir, home=None):
         self.data_dir = Path(data_dir)
-        # The folder of the shared settings: the home of the default profile (use_hermes_home sets it).
-        self.home = Path(home) if home else self.data_dir / 'hermes'
+        # The folder of the shared settings: the home of the default profile (use_agents_home sets it).
+        self.home = Path(home) if home else self.data_dir / 'agents'
 
-    def use_hermes_home(self, home) -> None:
+    def use_agents_home(self, home) -> None:
         self.home = Path(home)
 
     def _settings(self) -> Path:
@@ -97,8 +97,8 @@ class MoteCatalog:
     def _profile_home(self, bot_id, *, write=False):
         if not isinstance(bot_id, str) or str(UUID(bot_id)) != bot_id:
             raise MoteCatalogError('The profile ID of the agent is invalid.')
-        from .profiles import HermesProfiles, ProfileError
-        profiles = HermesProfiles(self.data_dir, self.profile_rows)
+        from .profiles import AgentProfiles, ProfileError
+        profiles = AgentProfiles(self.data_dir, self.profile_rows)
         try:
             return profiles.existing_home({'id': bot_id}) if write else profiles.home({'id': bot_id})
         except ProfileError as error:
@@ -186,7 +186,6 @@ class MoteProvider(FixtureProvider):
     steers_live = True
     # The Python that runs the scripts of the service, such as the `coconut` command of an agent.
     python = sys.executable
-    hermes_root = None
 
     def __init__(self, data_dir, *, home=None):
         super().__init__(data_dir)

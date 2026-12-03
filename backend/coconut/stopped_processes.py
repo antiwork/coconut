@@ -218,7 +218,7 @@ class StoppedProcesses:
         rows = {bot_id: row for bot_id, row in list((self.profiles.rows or {}).items()) if row.get('state') == 'active'}
         # The sweep of a shutdown writes its receipts in the home of the gateway, the default home. A process that ends
         # by itself writes into the home of its profile. So every home is read.
-        homes = {os.path.realpath(self.hermes_home), *(os.path.realpath(row['home']) for row in rows.values())}
+        homes = {os.path.realpath(self.agents_home), *(os.path.realpath(row['home']) for row in rows.values())}
         seen = self.__dict__.setdefault('_stopped_seen', {})
         chats: dict[str, list] = {}
         for receipt in stopped_receipts(homes, current, set(self._setting(REPORTED, []) or []), seen):

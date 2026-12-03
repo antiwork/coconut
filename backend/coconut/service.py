@@ -23,7 +23,7 @@ from uuid import UUID, uuid5
 from .pr_tracking import REVIEW_CHECK_NAMES, GitHubPRTracker, PRTrackingError, parse_pr_url
 from .routines import validate_schedule, next_run
 from .native_conversation import reaction_only_turn
-from .profiles import HermesProfiles, ProfileError, profile_id
+from .profiles import AgentProfiles, ProfileError, profile_id
 from .state_sync import CONFIRMED_REQUESTS, READ_INDEXES, StateSync, index_exchange_audience
 from .commit_signal import CommitSignal
 from . import unread
@@ -204,14 +204,14 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
     BOT_CHANGE_LIMIT = 8
 
     def __init__(self, data_dir: str | Path, provider: Any, *, start_workers: bool = True, pr_tracker: Any = None,
-                 hermes_home: str | Path | None = None):
-        """hermes_home is the person's Hermes home. Its default profile runs every chat (bot_profiles)."""
+                 agents_home: str | Path | None = None):
+        """agents_home is the person's Hermes home. Its default profile runs every chat (bot_profiles)."""
         self.root, self.process_lock = take_data_folder(data_dir)
         check_data_folder(self.root, self.process_lock, FULL_MODE)
         self.files = self.root / 'artifacts'
         self.files.mkdir(exist_ok=True, mode=0o700)
         self.provider = provider
-        self.profiles = HermesProfiles(self.root)
+        self.profiles = AgentProfiles(self.root)
         self.pr_tracker = pr_tracker
         self._profile_trackers = {}
         # The task of a live turn, by the turn id that the gateway knows (`gateway_steering`). A turn runs many model
@@ -282,7 +282,7 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
         CREATE TABLE IF NOT EXISTS receipts (decision_id TEXT PRIMARY KEY, state TEXT NOT NULL, artifact_id TEXT NOT NULL, content_hash TEXT NOT NULL, detail TEXT NOT NULL);
         ''')
         migrate_device_peers(self.db)
-        self._init_profiles(hermes_home)
+        self._init_profiles(agents_home)
         self._init_personal_budget()
         self.db.execute('CREATE INDEX IF NOT EXISTS native_receipts_pending_wait ON native_receipts (id) WHERE ' + PENDING_COMPLETIONS)
         for field in MARKS:
@@ -1091,7 +1091,7 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
                 state.update(cursor=self._cursor(), server_time=now(), provider=getattr(self.provider, 'name', 'unknown'), push_configured=self.push.configured,
                              auto_archive_hours=self.auto_archive_hours(), notifications=self.notification_settings())
                 state['personal_budget'] = self.personal_budget_state()
-                # The harness of every agent and what it can do (runtimes.HERMES), so an app offers only what it does.
+                # The harness of every agent and what it can do (runtimes.OWN_CAPABILITIES), so an app offers only what it does.
                 from .runtimes import state as harness_state
                 state['harness'] = harness_state(self)
                 if catalog is not None:
