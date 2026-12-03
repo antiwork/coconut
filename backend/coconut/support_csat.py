@@ -1,7 +1,7 @@
 """How Support's customers felt, on the Support dashboard instead of in a message.
 
 Gumclaw's CSAT lane (the `csat` cron of the Mac) measures every closed conversation of the support mailbox and keeps
-one row per day in the Mac's Hermes home, and writes the day's read of that measurement beside it. This reads both,
+one row per day in the Mac's agent folder, and writes the day's read of that measurement beside it. This reads both,
 so the dashboard shows the score, its move and the reasons, and the person asks for the work from the same page.
 
     GET /v1/support/csat
@@ -23,9 +23,8 @@ import re
 from datetime import date, datetime
 from pathlib import Path
 
-from .hermes_runtime import hermes_home
 
-# The two files of the CSAT lane, in the Hermes home of the Mac.
+# The two files of the CSAT lane, in the agent folder of the Mac.
 HISTORY = 'cache/csat_sentiment_history.json'
 DIGEST = 'cache/csat_digest.json'
 # The key of the team page of Gumclaw's copy of the two files (see the top of this file).
@@ -39,7 +38,8 @@ STALE_DAYS = 1
 
 
 def _home() -> Path:
-    return hermes_home()
+    # The CSAT lane of Gumclaw still writes its files in this folder.
+    return Path(os.environ.get('HERMES_HOME') or Path.home() / '.hermes').expanduser()
 
 
 def history_path() -> Path:

@@ -1,28 +1,25 @@
-"""Coconut has three projects, Coconut, Gumroad and Personal, and each is served by its own Hermes profile.
+"""Coconut has three projects, Coconut, Gumroad and Personal, and each is served by its own agent folder.
 
-A project is a bot without `chat_of`. Its chats are bots with `chat_of` (agent_chats.py), each a Hermes session of its
+A project is a bot without `chat_of`. Its chats are bots with `chat_of` (agent_chats.py), each a session of its
 own on the project's profile. Nobody creates a project: the service makes the bot of a project once, when one of its profile
 folders exists and no bot runs on it (`_ensure_projects`). Personal and Coconut are on every Mac with a person: without a
-profile of their own they run on the Hermes home, the `default` profile, which every Coconut has. Coconut creates no
+profile of their own they run on the agent folder, the `default` profile, which every Coconut has. Coconut creates no
 profile, scans no profile folder, and deletes no profile.
 
-The `profiles` table (profile_registry) maps each bot to the Hermes home that runs it. A bot of an earlier release that
+The `profiles` table (profile_registry) maps each bot to the agent folder that runs it. A bot of an earlier release that
 is no project keeps its row and its chats, and the Swift apps list it under no project. It takes new chats as a project
 does (agent_chats._new_chat), but only the Exact app offers them.
 """
 from __future__ import annotations
 
 import logging
-import os
 from pathlib import Path
-import subprocess
 
 from . import profile_registry
-from .profiles import SKILLS
 
 LOG = logging.getLogger(__name__)
 COMMAND_SECONDS = 300
-# The projects: a key, the name, and the Hermes profiles that can serve it, first match wins. `default` is the Hermes
+# The projects: a key, the name, and the agent folders that can serve it, first match wins. `default` is the harness
 # home. The Coconut project is the Coconut chat (coconut_chat.py). Personal ran on `home` in earlier releases.
 PROJECTS = (('coconut', 'Coconut', ('coconut',)), ('gumroad', 'Gumroad', ('gumroad',)),
             ('personal', 'Personal', ('personal', 'home', profile_registry.DEFAULT)))
@@ -35,10 +32,10 @@ PROFILE_FIELDS = ('instructions', 'approval_override', 'worker_limit')
 
 
 class BotProfiles:
-    def _init_profiles(self, hermes_home) -> None:
-        # Without a Hermes home (fixture mode), the one profile lives in <data>/hermes.
-        self.uses_hermes = hermes_home is not None
-        self.hermes_home = Path(hermes_home).expanduser().absolute() if hermes_home else self.root / 'hermes'
+    def _init_profiles(self, agents_home) -> None:
+        # Without an agent folder (fixture mode), the one profile lives in <data>/agents.
+        self.has_agents_home = agents_home is not None
+        self.agents_home = Path(agents_home).expanduser().absolute() if agents_home else self.root / 'agents'
         profile_registry.ensure_table(self.db)
         # One dict, shared with the provider and the model catalog, holds the table in this process.
         self.profiles.rows = profile_registry.rows(self.db)
@@ -49,9 +46,9 @@ class BotProfiles:
                     target.profile_rows = self.profiles.rows
                 except AttributeError:
                     pass
-        if self.uses_hermes and hasattr(catalog, 'use_hermes_home'):
-            # The settings are those of the one profile, `<Hermes home>/config.yaml`.
-            catalog.use_hermes_home(self.hermes_home)
+        if self.has_agents_home and hasattr(catalog, 'use_agents_home'):
+            # The settings are those of the one profile, `<agents folder>/config.yaml`.
+            catalog.use_agents_home(self.agents_home)
 
     def _reload_profile_rows(self) -> None:
         """Follow the table after a rolled back transaction. Other threads read the dict, so it never becomes empty."""
@@ -70,7 +67,7 @@ class BotProfiles:
         bot.update(profile=profile['name'], profile_state='active')
 
     def _remove_profile_row(self, bot_id: str) -> None:
-        """Remove from Coconut: the row stays `removed`. Hermes keeps the sessions of the chat."""
+        """Remove from Coconut: the row stays `removed`. The harness keeps the sessions of the chat."""
         row = self.profiles.rows.get(bot_id)
         if row is not None and row['state'] != 'removed':
             self._write_profile_row(dict(row, state='removed', seen_at=profile_registry.now()))
@@ -90,7 +87,7 @@ class BotProfiles:
         bots = sorted((bot for bot in self._all('bots') if not bot.get('chat_of') and not bot.get('_deleted')
                        and (row := self.profiles.rows.get(bot['id'])) and row['state'] == 'active'),
                       key=lambda bot: bot.get('created_at') or '')
-        # The Coconut agent can run on the Hermes home (_ensure_projects), so its mark finds it, not its profile.
+        # The Coconut agent can run on the agent folder (_ensure_projects), so its mark finds it, not its profile.
         found = next(({bot['id']: 'coconut'} for bot in bots if bot.get('coconut_chat')), {})
         for key, _, names in PROJECTS:
             if key in found.values():
@@ -107,11 +104,11 @@ class BotProfiles:
         return bot_id in self._project_ids()
 
     def _project_home(self, names) -> tuple[str, Path] | None:
-        """The first profile of a project that exists: (name, folder). Without Hermes (fixture mode), the
-        last profile, the one that a fresh install has, lives in <data>/hermes."""
+        """The first profile of a project that exists: (name, folder). Without the harness (fixture mode), the
+        last profile, the one that a fresh install has, lives in <data>/agents."""
         for name in names:
-            home = self.hermes_home if name == profile_registry.DEFAULT else self.hermes_home / 'profiles' / name
-            if not self.uses_hermes and name == names[-1]:
+            home = self.agents_home if name == profile_registry.DEFAULT else self.agents_home / 'profiles' / name
+            if not self.has_agents_home and name == names[-1]:
                 home.mkdir(parents=True, exist_ok=True, mode=0o700)
             if home.is_dir():
                 return name, home
@@ -122,7 +119,7 @@ class BotProfiles:
         chat. The caller holds the transaction."""
         from .service_base import now, uid
         projects = {key: bot_id for bot_id, key in self._project_ids().items()}
-        # The Coconut agent is on every Mac with a person: without its profile it runs on the Hermes home, as Personal
+        # The Coconut agent is on every Mac with a person: without its profile it runs on the agent folder, as Personal
         # can. Its mark keeps it the Coconut agent after that (_project_ids). It comes after Personal, so the oldest
         # row of the home stays Personal's, which answers a request that names only the home (_gateway_profile).
         for key, title, names in PROJECTS + (('coconut', 'Coconut', (profile_registry.DEFAULT,)),):
@@ -132,7 +129,7 @@ class BotProfiles:
             if found is None and key == 'coconut' and names != (profile_registry.DEFAULT,):
                 continue
             if found is None:
-                LOG.warning('No Hermes profile serves the project %s.', title)
+                LOG.warning('No profile folder serves the project %s.', title)
                 continue
             # Older apps read `avatar` and `color`. A project has no face, so both stay empty.
             bot = dict(id=uid(), session_id=uid(), name=title, role='', avatar='', color='', instructions='',
@@ -202,7 +199,6 @@ class BotProfiles:
         """Each agent of this Mac (a bot without `chat_of`): what a delete archives, stops and holds."""
         from .coconut_chat import view as named
         from .profiles import ProfileError
-        hermes_job = lambda routine: not str(routine.get('_native_id') or 'calendar:').startswith('calendar:')
         with self._read_view() as view, view._read_transaction():
             projects = view._project_ids()
             routines, tasks = view._all('routines'), view._all('tasks')
@@ -224,9 +220,8 @@ class BotProfiles:
                     state='deleted' if bot.get('archived') else 'active',
                     stays=None if stays is None else ('The Coconut agent stays: it is where you change Coconut.'
                                                       if stays == 'coconut' else PROJECTS_STAY),
-                    # Coconut's clock skips the routines of an archived agent. Hermes runs its own jobs all the same.
-                    routines=[routine['name'] for routine in own(bot) if not hermes_job(routine)],
-                    hermes_jobs=[routine['name'] for routine in own(bot) if hermes_job(routine)],
+                    # Coconut's clock skips the routines of an archived agent.
+                    routines=[routine['name'] for routine in own(bot)],
                     # A turn that runs now goes to its end. The dispatch starts no other work of an archived agent.
                     waiting=[task.get('title') or task['id'] for task in mine(bot) if task['status'] != 'working'],
                     running=[task.get('title') or task['id'] for task in mine(bot) if task['status'] == 'working']))
@@ -250,7 +245,7 @@ class BotProfiles:
         with self._read_view() as view, view._read_transaction():
             bots = [bot for bot in view._all('bots') if not bot.get('_deleted')]
             agent_of = {bot['id']: bot.get('chat_of') or bot['id'] for bot in bots}
-            # A one-time routine that ran stays in Hermes for some days. The app does not show it.
+            # A one-time routine that ran stays in the harness for some days. The app does not show it.
             routines = [routine for routine in view._all('routines')
                         if not routine.get('_deleted') and routine.get('state') != 'completed']
             for bot in (bot for bot in bots if not bot.get('chat_of')):
@@ -291,40 +286,3 @@ class BotProfiles:
                       team_agents=len({(agent['member'], agent['name']) for team in teams for agent in team['agents']
                                        if not agent['this_mac']}))
         return dict(harness=runtimes.current(self), days=30, totals=totals, agents=agents, teams=teams)
-
-    def _start_hermes_entries(self) -> None:
-        """Set Coconut's own entries in the Hermes home again, in the background, at each start.
-
-        The entries are the skills folder in `skills.external_dirs` and the `coconut` gateway platform (skill_dirs.py,
-        gateway_plugin.py), and the provider keys that the `.env` lacks (model_keys.py). Only these keys change. A
-        failure is a warning: the service starts all the same.
-        """
-        python, source = getattr(self.provider, 'python', None), getattr(self.provider, 'hermes_root', None)
-        if self.uses_hermes and python and source:
-            import threading
-            self.hermes_entries = threading.Thread(target=self._set_hermes_entries, args=(python, source),
-                                                   name='coconut-hermes-entries', daemon=True)
-            self.hermes_entries.start()
-
-    def _set_hermes_entries(self, python, source) -> bool:
-        from .hermes_runtime import NO_LAZY_INSTALLS
-        environment = {key: os.environ[key] for key in ('PATH', 'HOME', 'USER', 'LOGNAME', 'LANG', 'LC_ALL', 'TMPDIR')
-                       if key in os.environ}
-        environment.update(NO_LAZY_INSTALLS, HERMES_HOME=str(self.hermes_home), HERMES_DISABLE_TELEMETRY='1',
-                           # Earlier versions saved model keys here. The edit moves them into the Hermes profiles.
-                           COCONUT_SAVED_MODEL_KEYS=str(self.root / 'credentials.json'))
-        try:
-            result = subprocess.run([str(python), '-I', '-B', str(Path(__file__).with_name('skill_dirs.py')), 'add',
-                                     str(source), str(SKILLS), str(self.hermes_home)], env=environment,
-                                    stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=COMMAND_SECONDS)
-        except (OSError, subprocess.TimeoutExpired) as error:
-            LOG.warning('Coconut could not set its entries in the Hermes profiles: %s', error)
-            return False
-        if result.returncode:
-            LOG.warning('Coconut could not set all its entries in the Hermes profiles: %s',
-                        (result.stdout + result.stderr)[-2000:])
-            return False
-        changed = [line for line in result.stdout.splitlines() if not line.endswith('unchanged')]
-        if changed:
-            LOG.info('Coconut set its entries in the Hermes profiles again: %s', '; '.join(changed))
-        return True

@@ -3,7 +3,7 @@ import Foundation
 // A version 2 setup from `scripts/pairing.py`, in a version 3 link: coconut://pair/<token>
 // The token is lowercase base32 of the link version 3, the route (32 bytes), the Mac key (32 bytes), the one-time
 // code (32 bytes), the expiry (4 bytes, big-endian Unix seconds), the relay length (2 bytes, big-endian), the relay, and the Mac
-// name. Hermes masks base64url JSON as a JSON Web Token, but no Hermes rule matches this token.
+// name. The harness masks base64url JSON as a JSON Web Token, but no harness rule matches this token.
 // The rendezvous box of a pairing code holds the setup as JSON: {version:2, relay, route, mac_key, secret, expires, name}.
 /// True for 64 lowercase hex characters: the route of a pairing, and the room ID of a team (team_keys.ROOM_ID).
 func isLowercaseHex64(_ text: String) -> Bool {
@@ -135,11 +135,11 @@ enum PairingSetupError: LocalizedError, Equatable {
 
     var errorDescription: String? {
         switch self {
-        case .invalidPayload: "This is not a Coconut pairing link. Ask your Hermes for a new pairing link."
+        case .invalidPayload: "This is not a Coconut pairing link. Ask your agent for a new pairing link."
         case .unsupportedVersion: "This pairing link needs a different Coconut version. Update the app and try again."
-        case .invalidRelay: "The pairing link has an invalid relay address. Ask your Hermes for a new pairing link."
-        case .damagedLink, .invalidRoute, .invalidKey: "The pairing link is damaged. Ask your Hermes for a new pairing link."
-        case .invalidName: "The pairing link has an invalid Mac name. Ask your Hermes for a new pairing link."
+        case .invalidRelay: "The pairing link has an invalid relay address. Ask your agent for a new pairing link."
+        case .damagedLink, .invalidRoute, .invalidKey: "The pairing link is damaged. Ask your agent for a new pairing link."
+        case .invalidName: "The pairing link has an invalid Mac name. Ask your agent for a new pairing link."
         }
     }
 }

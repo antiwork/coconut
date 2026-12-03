@@ -23,7 +23,7 @@ struct PairingScannerView: View {
                     }
                     .ignoresSafeArea(edges: .bottom)
                     .safeAreaInset(edge: .bottom) {
-                        Text("Scan the pairing QR code that Hermes sent.")
+                        Text("Scan the pairing QR code that your agent sent.")
                             .font(.subheadline).padding().frame(maxWidth: .infinity).background(.regularMaterial)
                     }
                 } else if let error {

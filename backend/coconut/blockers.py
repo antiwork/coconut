@@ -19,7 +19,7 @@ The dispatch thread of the service reads the folders (sync_blockers), at most on
 also asks for a read at once (blocker_turn_ended), and a new file of that read is a card of the chat of the turn. A
 read that fails changes nothing. Each read first moves the open cards of the time before blockers into files
 (_move_cards): a card that an agent asked with coconut_ask or coconut_suggest becomes a file, and the file gets its card
-at once. On a service without Hermes, each read also moves the open tasks that only Hermes runs into files
+at once. On a service without the harness, each read also moves the open tasks that only the harness runs into files
 (_move_board_tasks).
 """
 from __future__ import annotations
@@ -52,7 +52,7 @@ MOVE = ("SELECT data FROM decisions WHERE json_extract(data,'$.status')='pending
 MOVED = 'Moved to the blocker file {name}.'
 MOVED_RESPONSE = ('Coconut has no cards now. This question is the blocker file {path}, and the person answers there. '
                   'Do not ask again.')
-# The rule of each harness (hermes_plugin HINT has its short form; write_soul and write_instructions add this one).
+# The rule of each harness (write_soul and write_instructions add this one).
 RULE = """## Do the work, or write a blocker
 
 Do the work. Keep no to-do list, no card, no ask and no board: a thing is either done or it is a blocker. Coconut has no \
@@ -370,16 +370,16 @@ class Blockers:
         return moved
 
     def _move_board_tasks(self, bots: dict, callbacks: list) -> set:
-        """On a service without Hermes, write each open task that only Hermes runs as a blocker file, and end the
-        task. Such a task (gateway_chat._run_in_gateway raises NO_HERMES for its turn) has no runner on mote: the work
-        of gateway_bridge.HERMES_WORK, such as a native outcome of the board of an older build, and a turn of the bot's
+        """On a service without the harness, write each open task that only the harness runs as a blocker file, and end the
+        task. Such a task (gateway_chat._run_in_gateway raises NO_RUNNER for its turn) has no runner on mote: the work
+        of gateway_bridge.UNSERVED_WORK, such as a native outcome of the board of an older build, and a turn of the bot's
         conversation that owns one. The file asks the person to start the work again in the chat or to drop it. The
         tasks of the chats and of the work sessions that run on mote (gateway_bridge.harness_work_turn), such as a
-        question about a Work item or a PR review, stay, unless the turn answers a card that only Hermes continues
+        question about a Work item or a PR review, stay, unless the turn answers a card that only the harness continues
         (gateway_chat.card_route). The task ends as cancelled, so the next read does not see it. The bots whose folder
         got a file."""
         from .gateway_bridge import gateway_claim_turn, harness_work_turn
-        from .mote_provider import NO_HERMES, on_mote
+        from .mote_provider import NO_RUNNER, on_mote
         from .service_base import now
         if not on_mote(self):
             return set()
@@ -387,18 +387,18 @@ class Blockers:
         for row in self.db.execute("SELECT data FROM tasks WHERE json_extract(data,'$.status') IN "
                                    "('queued','working','scheduled','needs_you','paused','waiting','failed')").fetchall():
             task = json.loads(row[0])
-            # A queued task that started before this read has failed with NO_HERMES: it moves too.
+            # A queued task that started before this read has failed with NO_RUNNER: it moves too.
             stopped = task['status'] == 'failed'
-            if stopped and NO_HERMES not in (task.get('summary') or ''):
+            if stopped and NO_RUNNER not in (task.get('summary') or ''):
                 continue
             if task.get('_work_status_only') or task['id'] in self.running or not gateway_claim_turn(task):
                 continue
             if harness_work_turn(task):
-                # It runs on mote, unless it answers a card of Hermes (gateway_chat.run_gateway_resume).
+                # It runs on mote, unless it answers a card of the harness (gateway_chat.run_gateway_resume).
                 found = self.db.execute('SELECT data FROM decisions WHERE id=?',
                                         (task.get('_resume_decision') or '',)).fetchone()
                 card = json.loads(found[0]) if found else None
-                if not card or card.get('status') == 'dismissed' or not self.card_route(task, card).get('hermes'):
+                if not card or card.get('status') == 'dismissed' or not self.card_route(task, card).get('adapter'):
                     continue
             bot = bots.get(task['bot_id'])
             folder = self._blocker_home(bot) if bot else None

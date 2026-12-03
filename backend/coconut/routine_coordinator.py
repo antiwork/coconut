@@ -1,8 +1,7 @@
 """Dispatch native schedules while Coconut owns their durable conversation tasks."""
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 import logging
 import os
-from pathlib import Path
 import time
 import json
 from uuid import UUID, uuid5
@@ -27,37 +26,16 @@ CREATION_DELIVERY = "SELECT data FROM deliveries WHERE json_extract(data,'$.rece
 # Open intake of a waiting occurrence. Any of these means that the occurrence still works or has input to take.
 OPEN_INTAKE = ('_steering', '_live_messages', '_blocked_followup', '_return_pending',
                '_resume_decision', '_background_completion', '_pr_review', '_work_resume', '_routine_pending_bot_result')
-# A waiting card without a Hermes event for this long was idle, and the board of an older build archived it.
+# A waiting card without a harness event for this long was idle, and the board of an older build archived it.
 IDLE_AGE = 7 * 86400
-# Hermes outcomes of a run that ended without success. A completed run, or one that an archive reclaimed, is not one.
+# The harness outcomes of a run that ended without success. A completed run, or one that an archive reclaimed, is not one.
 # An archive reclaims only the current run, so an earlier reclaimed run comes from a restart.
 FAILED_RUN_OUTCOMES = ('blocked', 'crashed', 'gave_up', 'spawn_failed', 'stale', 'timed_out', 'worker_failed')
 # Inputs that a failed turn selected but may never have received. continue_native_work hands them to the retry.
 FAILED_TURN_INPUT = ('_background_completion', '_pr_review')
-# The reason of a routine that does not run, because no Hermes gateway serves the bot's profile
-# (RoutineCoordinator._pause_unserved_routines). The phone shows it with the routine, as a chat shows its refusal.
-ROUTINES_PARKED = ('The Hermes profile of this agent is parked ({path}), so no Hermes gateway runs its routines. Remove '
-                   'that file to run them again on their schedule.')
-# A run that the person starts waits for the next tick of the gateway's cron (RoutineCoordinator._trigger_routine).
-TRIGGER_SECONDS = 5 * 60
-TRIGGER_WAITING = 'Waiting for the Hermes gateway to run this routine.'
-# The results of a run that started no agent turn (_expire_routine_triggers).
-TRIGGER_QUIET = 'Hermes ran the script check of this routine. It found no work, so the agent did not run.'
-TRIGGER_NO_AGENT = 'Hermes ran the script of this routine.'
-TRIGGER_SCRIPT_FAILED = 'Hermes ran this routine, and it failed: {error}'
-TRIGGER_EXPIRED = ('The Hermes gateway did not run this routine within 5 minutes. Check that the gateway runs, then run '
-                   'the routine again.')
-ROUTINES_UNSERVED = ('No Hermes gateway serves the profile of this agent now, so its routines are paused. They run again on '
-                     'their schedule when the gateway serves the profile.')
-# Earlier versions wrote these reasons with "bot" in place of "agent", and a routine keeps its reason. The pause
-# recognizes both texts (_pause_unserved_routines).
-EARLIER_UNSERVED = ('No Hermes gateway serves the profile of this bot now, so its routines are paused. They run again on '
-                    'their schedule when the gateway serves the profile.')
-EARLIER_PARKED = 'The Hermes profile of this bot is parked ('
-UNSERVED_REASONS = (ROUTINES_UNSERVED, EARLIER_UNSERVED)
-PARKED_PREFIXES = (ROUTINES_PARKED.split('{', 1)[0], EARLIER_PARKED)
-# Without a Hermes gateway (fixture mode), nothing runs a routine.
-ROUTINES_NEED_GATEWAY = 'Only the Hermes gateway runs routines, and this Mac has none.'
+# A routine is a calendar file of the agent's folder (calendar_routines.py). A routine of an earlier version that has
+# no file does not run.
+ROUTINE_NEEDS_FILE = 'This routine has no calendar file, so it does not run. Create it again.'
 # Records that only a routine occurrence has. A request that has any of them, even an empty one, follows the routine
 # rules alone. Only the routine code writes them, so an ordinary request never has one.
 ROUTINE_PROVENANCE = ('routine_id', 'routine_occurrence_id', '_native_job', '_native_job_finished', '_native_finish_unconfirmed',
@@ -148,7 +126,7 @@ class NativeRoutines:
         """Whether Coconut's own settle pass archived the native task of this failed routine occurrence.
 
         The settle pass of an older build archived the waiting task of a failed request after a few minutes. A person's
-        Stop cancels the request instead, and an old idle archive takes only a task that waited for IDLE_AGE. Hermes
+        Stop cancels the request instead, and an old idle archive takes only a task that waited for IDLE_AGE. The harness
         must have confirmed the failure of this exact job and owner, and the occurrence must hold no input, decision, or
         tool call. The archived task must be the one that Coconut created for this request, ended by the run of its
         claim without success, with no run or worker left. completion() reads that card from the adapter. A continuation
@@ -171,9 +149,9 @@ class NativeRoutines:
         """Whether Coconut's settle pass archived the scheduled card of a continuation that a finished request still owns.
 
         A continuation of a finished request runs in a successor card. Its worker can park that card with
-        kanban_schedule to check again later. Hermes then ends the run as scheduled, nothing re-gates the card, the task
+        kanban_schedule to check again later. The harness then ends the run as scheduled, nothing re-gates the card, the task
         completes, and the settle pass archives the card a day later. The work is unfinished, though.
-        For a routine, Hermes must have confirmed the success of this exact job and owner, and the original card of the
+        For a routine, the harness must have confirmed the success of this exact job and owner, and the original card of the
         occurrence stays as it is. An ordinary request has no routine record at all; its completed input proves nothing
         more. Either way the archived card must be the successor that Board.sync made for an authenticated
         continuation of this task, holding the current input, also authenticated. The worker of an ordinary request
@@ -218,7 +196,7 @@ class NativeRoutines:
 
         The settle pass of an older build archived the triage or blocked task of a failed request after a few minutes.
         Before that archive, the owner or its requesting bot could continue the request. This keeps that continuation,
-        and nothing else. The checks of _settled_request_failure hold. Hermes must also report the same task: no run or
+        and nothing else. The checks of _settled_request_failure hold. The harness must also report the same task: no run or
         worker left, no completed run, and the last run is the claim's run, ended without success. completion() reads
         that card from the adapter. A continuation that failed again has its successor archived the same way, and that
         successor continues the same way.
@@ -243,7 +221,7 @@ class NativeRoutines:
         native outcome, and the model provider stopped that input's turn for a while.
 
         Board.sync gives new input to such a request a card under the key coconut:<id>:<input>. When the provider stops a
-        turn for a while (TRANSIENT_ERROR_CODES), Hermes retries a card that Coconut owns (Board.finish). This card is
+        turn for a while (TRANSIENT_ERROR_CODES), the harness retries a card that Coconut owns (Board.finish). This card is
         not owned, so the stop blocked it, the request failed, and the settle pass archived the card. Only that stop
         continues. Any other failure of such a card stays final.
         """
@@ -306,7 +284,7 @@ class NativeRoutines:
         or routine touched it, and its last cancellation came after that archive. Every source that links the card or
         the request is still closed, left before the archive, and has no open card. Anything else stays final.
 
-        The worker can also park the card with kanban_schedule. Hermes then ends the claim's run as scheduled and the
+        The worker can also park the card with kanban_schedule. The harness then ends the claim's run as scheduled and the
         request completes, so the reconciler has nothing to cancel after the archive. The work is unfinished, though
         (see settled_scheduled_continuation). That completed request continues the same way: its claim's run ended as
         scheduled, and no person or routine touched it, nothing cancelled it, and it completed before the archive.
@@ -428,7 +406,7 @@ class NativeRoutines:
     def _settled_occurrence(self, task, card, success):
         """Whether the settle pass archived the card of this finished occurrence, from Coconut's records and the snapshot.
 
-        Hermes confirmed the outcome of this job and owner, and no person stopped the occurrence. See _settled_card.
+        The harness confirmed the outcome of this job and owner, and no person stopped the occurrence. See _settled_card.
         """
         job = task.get('_native_job') or {}
         owner = (job.get('fire_claim') or {}).get('by')
@@ -468,7 +446,7 @@ class NativeRoutines:
         that bot's envelope). That bot's message comes first.
         Coconut created the task once, and its first delivery is that message, from the requesting task to this bot.
         A return callback is no such request. The current input has its own proof: in this turn, while the task worked,
-        the bridge saved a completed kanban_schedule call on this card, and Hermes reported that the run of the claim
+        the bridge saved a completed kanban_schedule call on this card, and the harness reported that the run of the claim
         scheduled it. A card that someone else scheduled has no such receipt.
         """
         source = task.get('source_task_id')
@@ -673,9 +651,6 @@ class NativeRoutines:
             previous = {r['id']: r for r in map(json.loads, stored)}
             for routine in native:
                 routine['last_task_id'] = previous.get(routine['id'], {}).get('last_task_id')
-            # Before the comparison, so that a pause that holds writes nothing. A change of the pause is an event, so
-            # the phone shows it at once.
-            self._pause_unserved_routines(native)
             for routine in native:
                 if routine.get('error') != previous.get(routine['id'], {}).get('error') and routine['id'] in previous:
                     self._event('routine.updated', self._public(routine), routine['bot_id'])
@@ -685,45 +660,6 @@ class NativeRoutines:
                 for routine in native:
                     self._put('routines', routine)
 
-
-    def _pause_unserved_routines(self, routines, served=None):
-        """Mark each routine of a bot whose profile no gateway serves as paused, with the reason, and return the
-        routines that changed. The caller holds the service lock.
-
-        With the gateway on, only the gateway fires routines: Hermes runs an agent job of a profile only in that
-        profile's gateway. A routine of a profile that no gateway serves, for example a profile that the person parked
-        in Hermes, does not run. It runs again on its schedule when a gateway serves the profile, without a catch-up.
-        The reason is the routine's `error`, which the phone shows and which keeps Coconut from a claim. A service
-        without a gateway (fixture mode) runs routines with its provider, as before."""
-        if not (hasattr(self, 'gateway_enabled') and self.gateway_enabled()):
-            return []
-        if served is None:
-            served = self.gateway_served_bots()
-        changed = []
-        for routine in routines:
-            if routine.get('_calendar'):
-                # Coconut's clock runs the routines of the calendar files, without a gateway.
-                continue
-            reason = self._routine_pause(routine['bot_id'], served)
-            paused = (routine.get('error') in UNSERVED_REASONS
-                      or str(routine.get('error') or '').startswith(PARKED_PREFIXES))
-            if reason and not routine.get('error'):
-                routine['error'] = reason
-                changed.append(routine)
-            elif paused and routine.get('error') != reason:
-                # The gateway serves the profile again, or the profile's state changed.
-                routine['error'] = reason
-                changed.append(routine)
-        return changed
-
-    def _routine_pause(self, bot_id, served=None):
-        """The reason why the routines of this bot do not run now, or None (_pause_unserved_routines)."""
-        if not (hasattr(self, 'gateway_enabled') and self.gateway_enabled()):
-            return None
-        if bot_id in (self.gateway_served_bots() if served is None else served):
-            return None
-        parked = self.profiles.home(self._get('bots', bot_id)) / 'gateway.parked'
-        return ROUTINES_PARKED.format(path=parked) if parked.exists() else ROUTINES_UNSERVED
 
     def mutate_native_routine(self, method, parts, data, key):
         from .service import ServiceError
@@ -753,10 +689,7 @@ class NativeRoutines:
             if routine.get('_calendar'):
                 return self._calendar_write(method, parts, routine, bot, data)
             if parts[3:] == ['run']:
-                active = self._active_routine_task(routine['id'])
-                if active:
-                    return self._public(active)
-                return self.run_native_routine(routine)
+                raise ServiceError(409, ROUTINE_NEEDS_FILE)
             operation = 'routine_delete' if method == 'DELETE' else 'routine_update'
             result = self.provider.native_settings(operation, [bot], bot_id=bot['id'], native_id=routine['_native_id'], changes=data)
         if method == 'DELETE':
@@ -766,107 +699,18 @@ class NativeRoutines:
         self._event('routine.updated', self._public(result), bot['id'])
         return self._public(result)
 
-    def run_native_routine(self, routine):
-        """Run a routine now for the person or a bot. The gateway's cron runs it (_trigger_routine)."""
-        from .service import ServiceError
-        bot = self._get('bots', routine['bot_id'])
-        if bot['archived'] or bot.get('_deleted'):
-            raise ServiceError(409, 'Restore the agent before running this routine.')
-        if routine.get('error'):
-            raise ServiceError(409, routine['error'])
-        pause = self._routine_pause(bot['id'])
-        if pause:
-            raise ServiceError(409, pause)
-        if not (hasattr(self, 'gateway_enabled') and self.gateway_enabled()):
-            raise ServiceError(409, ROUTINES_NEED_GATEWAY)
-        # Only the gateway runs routines (_pause_unserved_routines). It fires a scheduled routine itself, and a run that
-        # the person starts is a trigger in Hermes, which the gateway's cron runs at its next tick.
-        return self._trigger_routine(routine, bot)
-
-    def _trigger_routine(self, routine, bot):
-        """Ask Hermes to run the routine now, and return the routine task that waits for the run. The caller holds the
-        transaction.
-
-        The gateway's cron runs the job at its next tick, and its cron run takes this task as its Coconut turn
-        (gateway_chat.gateway_cron). A task that no run takes in TRIGGER_SECONDS fails with the reason
-        (_expire_routine_triggers)."""
-        from .service import now
-        waiting = next((t for t in self._waiting_triggers() if t.get('routine_id') == routine['id']), None)
-        if waiting:
-            return self._public(waiting)
-        job = self.provider.native_settings('routine_trigger', [bot], bot_id=bot['id'], native_id=routine['_native_id'])
-        task = self._send(bot, {'text': routine['name'], 'mode': 'queue'}, record_message=False, human_authored=False)
-        task = self._get('tasks', task['id'])
-        task.update(routine_id=routine['id'], status='waiting', summary=TRIGGER_WAITING, updated_at=now(),
-                    _native_job_finished=True, _gateway_trigger=dict(job_id=routine['_native_id'], at=now()))
-        self._put('tasks', task)
-        routine.update(last_task_id=task['id'], next_run_at=job.get('next_run_at') or routine.get('next_run_at'))
-        self._put('routines', routine)
-        self._event('task.updated', self._public(task), bot['id'], task['id'])
-        self._event('routine.triggered', {'routine_id': routine['id'], 'task_id': task['id']}, bot['id'], task['id'])
-        return self._public(task)
-
-    def _waiting_triggers(self):
-        """The routine tasks that wait for a run of the gateway (_trigger_routine). The status index finds them.
-
-        A task that a gateway cron run took (`_gateway_cron`) no longer waits for a run. It can wait for its own work,
-        for example for another bot, and its run ends it."""
-        return [json.loads(row[0]) for row in self.db.execute(
-            "SELECT data FROM tasks WHERE json_extract(data,'$.status')='waiting' "
-            "AND json_extract(data,'$._gateway_trigger') IS NOT NULL "
-            "AND json_extract(data,'$._gateway_cron') IS NULL ORDER BY rowid")]
-
-    def _expire_routine_triggers(self):
-        """End each routine task that waits for a run of the gateway. The caller holds the transaction.
-
-        A run without an agent turn never takes the task: a script check that found no work ({"wakeAgent": false}),
-        or a script-only routine. When Hermes ran the job after the trigger, the task ends with that run's result.
-        A task that no run took in TRIGGER_SECONDS fails."""
-        from .service import now
-        limit = datetime.now(timezone.utc) - timedelta(seconds=TRIGGER_SECONDS)
-        routines = {r['id']: r for r in self._all('routines')}
-        for task in self._waiting_triggers():
-            triggered = datetime.fromisoformat(task['_gateway_trigger']['at'].replace('Z', '+00:00'))
-            job = routines.get(task.get('routine_id'), {}).get('_job') or {}
-            ran = instant(job.get('last_run_at'))
-            if ran is not None and ran >= triggered:
-                failed = job.get('last_status') == 'error'
-                task.update(status='failed' if failed else 'completed', updated_at=now(), summary=(
-                    TRIGGER_SCRIPT_FAILED.format(error=str(job.get('last_error') or 'unknown')[:300]) if failed
-                    else TRIGGER_NO_AGENT if job.get('no_agent') else TRIGGER_QUIET))
-                self._put('tasks', task)
-                self._event('task.updated', self._public(task), task['bot_id'], task['id'])
-                continue
-            if triggered > limit:
-                continue
-            task.update(status='failed', summary=TRIGGER_EXPIRED, updated_at=now())
-            self._put('tasks', task)
-            self._event('task.updated', self._public(task), task['bot_id'], task['id'])
-
     def tick_native_routines(self):
-        """Read the routines, keep the pause of each Hermes routine that no gateway serves, and start each routine of a
-        calendar file that is due.
-
-        Legacy path: a gateway that serves a bot's profile fires its Hermes cron jobs, and its runs reach Coconut as turns
-        (hermes_plugin/coconut/cron.py). The Hermes cron mirror (the refresh of the jobs, gateway_cron, _trigger_routine,
-        _expire_routine_triggers, _pause_unserved_routines) is deleted once every Mac has moved its jobs to calendar
-        files (`python -m coconut.calendar_routines --move`). Coconut's clock runs the files, on every harness."""
+        """Read the routines and start each routine of a calendar file that is due (calendar_routines.py)."""
         if time.monotonic() < getattr(self, '_native_cron_next', 0):
             return
         self._native_cron_next = time.monotonic() + 15
         try:
             self.refresh_native_routines()
-            served = self.gateway_served_bots() if hasattr(self, 'gateway_served_bots') else set()
             with self.transaction():
-                self._expire_routine_triggers()
-                # A change of the gateway since the last read of Hermes shows here.
-                for routine in self._pause_unserved_routines(self._all('routines'), served):
-                    self._put('routines', routine)
-                    self._event('routine.updated', self._public(routine), routine['bot_id'])
                 marks = self._tick_calendar()
         except Exception:
             with self.transaction():
-                self._event('routines.unavailable', {'message': 'Hermes routines could not synchronize. The Mac will retry.'})
+                self._event('routines.unavailable', {'message': 'The routines could not be read. The Mac will retry.'})
             return
         # After the commit: no mark for a start that a stop of the service rolled back. One failed mark stops no other.
         for mark in marks:
@@ -966,7 +810,7 @@ class NativeRoutines:
                                              human_authored=False)['id'])
         task.update(title=routine['name'][:72], routine_id=routine['id'], routine_occurrence_id=occurrence,
                     _native_job_finished=True, _chat_session=True, _routine_text=text, updated_at=now())
-        # The working folder of the turn, as Hermes's workdir of the job (gateway_chat.run_gateway_chat).
+        # The working folder of the turn, as the harness's workdir of the job (gateway_chat.run_gateway_chat).
         if folder:
             task['_routine_folder'] = folder
         self._put('tasks', task)
@@ -978,7 +822,7 @@ class NativeRoutines:
 
     def _calendar_context(self, home, stems):
         """[(name, text)]: the latest answer of a finished run of each routine of the profile folder `home` that `stems`
-        names (Hermes's context_from). The caller holds the lock."""
+        names (the harness's context_from). The caller holds the lock."""
         home, found = os.path.realpath(home), []
         for routine in self._all('routines'):
             if routine.get('_calendar') not in stems:
@@ -1063,14 +907,6 @@ class NativeRoutines:
         if len(parts) != 3:
             raise ServiceError(404, 'This routine route was not found.')
         if method == 'DELETE':
-            if routine.get('_hermes_job'):
-                # The paused Hermes job of this routine goes first, so `--back` does not bring it back. When Hermes
-                # refuses, the file stays.
-                try:
-                    self.provider.native_settings('routine_delete', [bot], bot_id=bot['id'],
-                                                  native_id=routine['_hermes_job'])
-                except Exception as error:
-                    raise ServiceError(409, f'Hermes could not delete the job of this routine: {error}') from None
             calendar.delete(home, stem)
             self.db.execute('DELETE FROM routines WHERE id=?', (routine['id'],))
             self._event('routine.deleted', {'id': routine['id']}, bot['id'])

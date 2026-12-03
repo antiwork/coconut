@@ -189,7 +189,7 @@ struct AgentsView: View {
             #endif
             if projects.isEmpty {
                 QuietEmptyState(symbol: "folder", title: "No projects yet",
-                                message: "Coconut, Gumroad and Personal show here when this Mac finds their Hermes profiles.")
+                                message: "Coconut, Gumroad and Personal show here when this Mac finds their folders.")
             } else {
                 // The bar of the iPhone and the title of the Mac page name the list, and the projects are always three.
                 BoardSection {
@@ -367,7 +367,7 @@ struct AgentProjectView: View {
                         }
                 }
             }
-            // The agent's queue on the Hermes board of the Mac.
+            // The agent's queue on the board of the Mac.
             let queue = store.queues[bot.id] ?? AgentQueue()
             // Four counts and nothing to open, so they share one row of numbers.
             BoardSection("Queue") {

@@ -23,7 +23,7 @@ from uuid import UUID, uuid5
 from .pr_tracking import REVIEW_CHECK_NAMES, GitHubPRTracker, PRTrackingError, parse_pr_url
 from .routines import validate_schedule, next_run
 from .native_conversation import reaction_only_turn
-from .profiles import HermesProfiles, ProfileError, profile_id
+from .profiles import AgentProfiles, ProfileError, profile_id
 from .state_sync import CONFIRMED_REQUESTS, READ_INDEXES, StateSync, index_exchange_audience
 from .commit_signal import CommitSignal
 from . import unread
@@ -69,7 +69,7 @@ def issue_pairing_code(db, lifetime: float, tunnel: bool = False) -> tuple[str, 
     return code, expires
 
 
-# A version 2 link is valid for ten minutes, because the person may get it from Hermes in a chat.
+# A version 2 link is valid for ten minutes, because the person may get it from the harness in a chat.
 TUNNEL_PAIRING_LIFETIME = 600
 # How long a stop waits for the running step of worktree retirement and maintenance. A step that runs longer keeps the
 # database open: the process exits without closing it, as after a turn that does not stop.
@@ -127,7 +127,6 @@ def decision_correction(data: dict) -> str:
 from .work_sources import WorkSources, card_answer_steps
 from .work_status import PROPOSAL_EXECUTION, WorkStatus
 from .background_processes import BackgroundProcesses, PENDING_COMPLETIONS
-from .stopped_processes import StoppedProcesses
 from .native_execution import NativeExecution
 from .decision_inbox import DecisionInbox, migrate_notification_importance
 from .pull_request_reviews import PENDING_CARDS, PR_ARTIFACTS, PR_URL_INDEX, PullRequestReviews
@@ -152,7 +151,6 @@ from .plain_turns import PlainTurns
 from .service_restart import ServiceRestart
 from .workspace_recovery import WorkspaceRecovery
 from .worktree_retirement import WorktreeRetirement
-from .session_maintenance import SessionMaintenance
 from .usage import TURN_USAGE, Usage
 from .database_maintenance import DatabaseMaintenance
 from .tracked_work import TrackedWork
@@ -161,7 +159,6 @@ from .decision_freshness import HUMAN_MESSAGE, DecisionFreshness
 from .withdrawal_corrections import WithdrawalCorrections
 from .silent_responses import SilentResponses, is_silent_message, is_silent_response
 from .technical_lane import TechnicalLane
-from .hermes_setup import HermesSetup
 from .bot_profiles import ONLY_PROJECTS, BotProfiles
 from .agent_chats import ARCHIVE_PASS_SECONDS, AgentChats
 from .gateway_chat import GatewayChat
@@ -183,7 +180,7 @@ BOT_WORKING_CONTEXT = ("SELECT 1 FROM contexts WHERE json_extract(data,'$.status
 MARKS = ('_return_pending', '_work_status_only', '_respawn_guard')
 # Indexes that Coconut no longer reads: the reply of a worker's relay (_native_reply_pending), the receipts that a
 # worker's process or relay completed (native_receipts_pending_wait replaces it), and the routine tasks whose claim
-# Coconut held in Hermes.
+# Coconut held in the harness.
 RETIRED_INDEXES = ('tasks_native_reply_pending', 'native_receipts_pending_completion', 'tasks_native_job_open')
 
 
@@ -199,20 +196,20 @@ def marked(field):
     return f"json_type(data,'$.{field}') IN ('object','true')"
 
 
-class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateSync, DecisionFreshness, WithdrawalCorrections, WorkRecovery, WorkSources, SilentResponses, TrackedWork, WorkStatus, WorkProgress, PullRequestReviews, DecisionInbox, BackgroundProcesses, StoppedProcesses, NativeExecution, NativeRoutines, ApprovalUpdates, ParallelWorkUpdates, PersonalBudget, ServiceRestart, WorkspaceRecovery, WorktreeRetirement, SessionMaintenance, DatabaseMaintenance, TechnicalLane, HermesSetup, BotProfiles, AgentChats, GatewayChat, Documents, Team, Usage, TurnActivity, MessageQueue, NotificationSettings, AgentFuse, Blockers):
+class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateSync, DecisionFreshness, WithdrawalCorrections, WorkRecovery, WorkSources, SilentResponses, TrackedWork, WorkStatus, WorkProgress, PullRequestReviews, DecisionInbox, BackgroundProcesses, NativeExecution, NativeRoutines, ApprovalUpdates, ParallelWorkUpdates, PersonalBudget, ServiceRestart, WorkspaceRecovery, WorktreeRetirement, DatabaseMaintenance, TechnicalLane, BotProfiles, AgentChats, GatewayChat, Documents, Team, Usage, TurnActivity, MessageQueue, NotificationSettings, AgentFuse, Blockers):
     ACTIVE = {'queued', 'working', 'scheduled', 'needs_you', 'paused', 'waiting'}
     TABLES = ('bots', 'tasks', 'messages', 'decisions', 'artifacts', 'routines')
     BOT_CHANGE_LIMIT = 8
 
     def __init__(self, data_dir: str | Path, provider: Any, *, start_workers: bool = True, pr_tracker: Any = None,
-                 hermes_home: str | Path | None = None):
-        """hermes_home is the person's Hermes home. Its default profile runs every chat (bot_profiles)."""
+                 agents_home: str | Path | None = None):
+        """agents_home is the person's agent folder. Its default profile runs every chat (bot_profiles)."""
         self.root, self.process_lock = take_data_folder(data_dir)
         check_data_folder(self.root, self.process_lock, FULL_MODE)
         self.files = self.root / 'artifacts'
         self.files.mkdir(exist_ok=True, mode=0o700)
         self.provider = provider
-        self.profiles = HermesProfiles(self.root)
+        self.profiles = AgentProfiles(self.root)
         self.pr_tracker = pr_tracker
         self._profile_trackers = {}
         # The task of a live turn, by the turn id that the gateway knows (`gateway_steering`). A turn runs many model
@@ -283,7 +280,7 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
         CREATE TABLE IF NOT EXISTS receipts (decision_id TEXT PRIMARY KEY, state TEXT NOT NULL, artifact_id TEXT NOT NULL, content_hash TEXT NOT NULL, detail TEXT NOT NULL);
         ''')
         migrate_device_peers(self.db)
-        self._init_profiles(hermes_home)
+        self._init_profiles(agents_home)
         self._init_personal_budget()
         self.db.execute('CREATE INDEX IF NOT EXISTS native_receipts_pending_wait ON native_receipts (id) WHERE ' + PENDING_COMPLETIONS)
         for field in MARKS:
@@ -303,8 +300,7 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
                         "WHERE NOT coalesce(json_extract(data,'$._work_status_only'),0)")
         self.db.execute("CREATE INDEX IF NOT EXISTS tasks_status_only ON tasks (json_extract(data,'$.bot_id'), "
                         "json_extract(data,'$.session_id')) WHERE json_extract(data,'$._work_status_only')=1")
-        self.db.execute("CREATE INDEX IF NOT EXISTS tasks_gateway_cron ON tasks (json_extract(data,'$._gateway_cron.execution_id')) "
-                        "WHERE json_extract(data,'$._gateway_cron.execution_id') IS NOT NULL")
+        self.db.execute('DROP INDEX IF EXISTS tasks_gateway_cron')
         self.db.execute('CREATE INDEX IF NOT EXISTS decisions_proposal_execution ON decisions (id) WHERE ' + PROPOSAL_EXECUTION)
         self.db.executescript(READ_INDEXES + PR_URL_INDEX)
         self._request_device_id = None
@@ -444,7 +440,7 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
                 try:
                     self.profiles.sync(bot)
                 except (ProfileError, OSError) as error:
-                    raise ServiceError(503, 'The agent settings were saved, but its Hermes profile could not sync.') from error
+                    raise ServiceError(503, 'The agent settings were saved, but its agent folder could not sync.') from error
 
     def _migrate_activity_notices(self):
         if self._setting('activity_notices_migrated'):
@@ -631,7 +627,7 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
             # The messages that wait for the next turn of the task (message_queue.py).
             self._show_queue(obj)
         if table == 'messages':
-            # A background-process notice of Hermes shows as its own row (process_notices.py). An edit can end it.
+            # A background-process notice of the harness shows as its own row (process_notices.py). An edit can end it.
             from .process_notices import notice
             parts = notice(obj.get('text')) if obj.get('role') == 'assistant' and obj.get('kind') == 'text' else None
             if parts is None:
@@ -754,7 +750,7 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
         except ProfileError as error:
             raise ServiceError(409, str(error)) from error
         except OSError as error:
-            raise ServiceError(503, 'The agent settings were saved, but its Hermes profile could not sync.') from error
+            raise ServiceError(503, 'The agent settings were saved, but its agent folder could not sync.') from error
 
 
     def _human_source(self, task: dict, source_id: str, binding: dict, purpose: str) -> dict:
@@ -962,11 +958,11 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
         if value is None:
             return None
         if catalog is None:
-            raise ServiceError(400, 'Model overrides require a configured Hermes catalog.')
+            raise ServiceError(400, 'Model overrides require a configured model catalog.')
         if (not isinstance(value, dict) or set(value) - {'model', 'provider', 'reasoning_effort'}
                 or not all(isinstance(value.get(key), str) and value[key].strip() for key in ('model', 'provider'))
                 or (value.get('reasoning_effort') is not None and not isinstance(value['reasoning_effort'], str))):
-            raise ServiceError(400, 'Choose a model, provider, and optional effort from the Hermes catalog.')
+            raise ServiceError(400, 'Choose a model, provider, and optional effort from the model catalog.')
         selection = {key: value.get(key) for key in ('model', 'provider', 'reasoning_effort')}
         try:
             self.provider.resolve_model({'model_override': selection}, catalog)
@@ -1093,7 +1089,7 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
                 state.update(cursor=self._cursor(), server_time=now(), provider=getattr(self.provider, 'name', 'unknown'), push_configured=self.push.configured,
                              auto_archive_hours=self.auto_archive_hours(), notifications=self.notification_settings())
                 state['personal_budget'] = self.personal_budget_state()
-                # The harness of every agent and what it can do (runtimes.HERMES), so an app offers only what it does.
+                # The harness of every agent and what it can do (runtimes.OWN_CAPABILITIES), so an app offers only what it does.
                 from .runtimes import state as harness_state
                 state['harness'] = harness_state(self)
                 if catalog is not None:
@@ -1154,7 +1150,7 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
 
     def _chat_sessions(self) -> bool:
         """Whether a message of the person is a turn of the conversation of the agent, which a harness runs through the
-        bridge (gateway_chat.run_gateway_chat): on Hermes and on mote (mote_provider.py)."""
+        bridge (gateway_chat.run_gateway_chat): on the harness and on mote (mote_provider.py)."""
         return bool(getattr(self.provider, 'supports_native_outcomes', False)
                     or getattr(self.provider, 'chat_sessions', False))
 
@@ -1346,7 +1342,7 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
             else:
                 actual = {field: catalog['default'].get(field) for field in ('model', 'provider', 'reasoning_effort')} if catalog else None
                 matches = actual == intent['expected']
-            message = None if matches else 'The Mac could not confirm that settings change. Check the current Hermes settings before trying again.'
+            message = None if matches else 'The Mac could not confirm that settings change. Check the current agent settings before trying again.'
             self._finish_model_update(key, catalog, error=message, intent=intent)
 
     @staticmethod
@@ -1375,9 +1371,9 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
 
     def mutate_mcp(self, data: dict, key: str, fingerprint: str) -> dict:
         if not hasattr(self.provider, 'native_settings'):
-            raise ServiceError(503, 'Hermes is not available.')
+            raise ServiceError(503, 'the harness is not available.')
         payload = {name: data[name] for name in ('action', 'name', 'url', 'token') if isinstance(data, dict) and name in data}
-        # Other writes to the default Hermes config take this lock, so one save cannot erase another.
+        # Other writes to the default the harness config take this lock, so one save cannot erase another.
         # The lock also covers the replay check, so a retry cannot repeat a write that still runs.
         with self.model_settings_lock:
             previous = self._previous_request(key, fingerprint)
@@ -1442,7 +1438,7 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
                 # The team sync replaces the entries of the bot with `delete` entries (team_pages.py).
                 self.team_wake()
             self._remove_bot_documents(bot['id'])
-            # Remove from Coconut keeps the Hermes profile and its sessions.
+            # Remove from Coconut keeps the agent folder and its sessions.
             self._remove_profile_row(bot['id'])
             self._event('bot.deleted', {'id': bot['id']} | (audit or {}), bot['id'], (audit or {}).get('source_task_id'))
             # A deleted bot publishes no more rows, so its record has no use. Forget it when the transaction commits.
@@ -1589,7 +1585,7 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
                     bot['chat_title'] = data['chat_title'].strip()
                 self._check_shared_settings(data)
                 if 'profile_id' in data and data['profile_id'] != bot['profile_id']:
-                    raise ServiceError(409, 'An agent keeps its original Hermes profile ID.')
+                    raise ServiceError(409, 'An agent keeps its original agent folder ID.')
                 # `avatar` and `color` from an older app are ignored: a project has no face.
                 if 'name' in data:
                     bot['name'] = require_text(data, 'name', 160)
@@ -1680,9 +1676,9 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
             return self.set_notification_settings(data)
         if parts == ['v1', 'settings', 'approvals'] and method == 'PUT':
             if not hasattr(self.provider, 'native_settings'):
-                raise ServiceError(503, 'Hermes is not available.')
+                raise ServiceError(503, 'the harness is not available.')
             if data.get('mode') not in ('off', 'smart', 'manual'):
-                raise ServiceError(400, 'Choose an approval mode from Hermes settings.')
+                raise ServiceError(400, 'Choose an approval mode from agent settings.')
             result = self.provider.native_settings('set_default_approval', mode=data['mode'])
             self._event('settings.updated', {'approvals': result})
             return result
@@ -1899,7 +1895,7 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
     def _continued_context(self, previous):
         """The context of a failed turn of the bot's conversation that a bot asks to continue.
 
-        Such a turn ran in the person's chat, in the Hermes session of that chat. Its retry is bot traffic and runs in a
+        Such a turn ran in the person's chat, in the session of that chat. Its retry is bot traffic and runs in a
         work session of the bot, which has none of that history. So the retry gets the request of the person, the last
         reply of the bot, and why the turn stopped (native_conversation.exchange_note)."""
         messages = self._task_messages(previous['id'])
@@ -2093,7 +2089,7 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
             self._put('tasks', assignment)
         room = next(filter(None, map(self._outside_room, (source, assignment, owner or {}))), None)
         if not native_return and room:
-            # Work that a message of another Mac's agent started stays on Hermes, also when it passes to another agent
+            # Work that a message of another Mac's agent started stays on the harness, also when it passes to another agent
             # or returns (gateway_bridge.harness_work_turn). It keeps the team room of that message (continue_native_work).
             task['_outside_origin'] = room
         self._put('tasks', task)
@@ -2573,7 +2569,7 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
     def gateway_steering(self, data: dict, peek: bool = False) -> dict:
         """The live messages of a running turn, for the gateway to give to the turn itself.
 
-        The Hermes gateway cannot be pushed into a turn that it runs, so the turn asks here at each safe point
+        The agent runner cannot be pushed into a turn that it runs, so the turn asks here at each safe point
         (hooks.steer_live_message, an `llm_request` middleware after a tool result). A turn of the gateway names its
         bridge turn, as the tools of a turn do (gateway_bridge.task_of), not the native turn ID of its task. The bridge
         takes no `steering_consumed` event (gateway_bridge.KINDS), so the messages count as taken here, when the turn
@@ -2946,9 +2942,6 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
         return message['id']
 
     def _answer(self, decision: dict, task: dict, data: dict, device: str) -> dict:
-        if decision.get('_gateway_question'):
-            # The answer or a reply goes to the waiting gateway turn. A dismissal goes there too (dismiss_gateway_question).
-            return self.answer_gateway_question(decision, task, data, device)
         if decision.get('_agent_fuse_card'):
             return self.answer_agent_fuse(decision, data, device)
         if decision.get('_blocker'):
@@ -3138,8 +3131,6 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
         self.process_poller.start()
         self.source_poller = threading.Thread(target=self._poll_work_sources, name='coconut-source-poll', daemon=True)
         self.source_poller.start()
-        self._start_hermes_entries()
-        self._start_gateway_supervisor()
         self._start_mote_homes()
         # The poller also asks the relay whether it offers the budget, so it runs before anyone signs in.
         self._start_budget_poller()
@@ -3454,7 +3445,6 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
 
     def _dispatch_pending(self):
         self.poll_service_drain()
-        self.poll_hermes_change()
         with self.dispatch_gate:
             if getattr(self, '_workspace_recovery_hold', False):
                 return
@@ -3734,10 +3724,6 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
                     # The cards of this task that Coconut closed for their source. A turn that continues a card gets them
                     # as data (native_conversation.decision_context).
                     closed_cards = self._closed_cards(task, task['_resume_decision']) if task.get('_resume_decision') else []
-                    if task.get('_gateway_cron'):
-                        # A turn of Coconut continues the routine, for example after an answered card. A restart
-                        # queues it again like any other turn (_recover).
-                        task['_gateway_cron'] = dict(task['_gateway_cron'], continued=True)
                     self._put('tasks', task)
                     self._event('task.updated', self._public(task), bot['id'], task_id)
                     self._refresh_bot(bot['id'])
@@ -3764,8 +3750,8 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
                                                        '_kanban_claim': task.get('_kanban_claim'),
                                                        '_kanban_external_id': task.get('_kanban_claim', {}).get('external_id'),
                                                        '_kanban_workspace': task.get('_kanban_claim', {}).get('workspace')}
-                # `_agent_mail` and `_outside_origin` keep the turn of another Mac's message on Hermes, and
-                # `_gateway_cron` the turn of a cron run of Hermes (gateway_bridge.HERMES_WORK).
+                # `_agent_mail` and `_outside_origin` keep the turn of another Mac's message on the harness, and
+                # `_gateway_cron` the turn of a cron run of the harness (gateway_bridge.UNSERVED_WORK).
                 for field in ('_work_todos', '_work_resume', '_source_audit_prompt', '_self_recovery', '_chat_session',
                               '_native_intake', '_native_outcome_id', '_work_context_id', '_direct_reply_message_id',
                               '_outside_origin', '_agent_mail', '_gateway_cron', '_routine_text', '_routine_folder',
@@ -4100,8 +4086,6 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
             elif kind == 'interim_seal':
                 from .interim_messages import seal
                 seal(self, task)
-            elif kind == 'gateway_question':
-                self.record_gateway_question(task, payload)
             elif kind == 'activity':
                 self._message(bot_id, str(payload.get('text', payload.get('summary', 'Working')))[:500], task_id=task_id, kind='activity')
             elif kind == 'decision':
@@ -4204,7 +4188,7 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
                     execution_task = decision.get('_execution_task_id') if decision.get('inbox_kind') == 'proposal' else decision['task_id']
                     if execution_task == task_id and decision.get('action_type') == 'question' and decision['status'] == 'approved':
                         decision.update(status='executed' if kind == 'completed' else 'failed',
-                                        outcome='Hermes continued with your answer.' if kind == 'completed' else task['summary'])
+                                        outcome='the harness continued with your answer.' if kind == 'completed' else task['summary'])
                         self._put('decisions', decision)
                         self._event('decision.updated', self._public(decision), bot_id, task_id)
                 if has_followup:
@@ -4473,16 +4457,6 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
             if task['status'] == 'working':
                 self._withdraw_stream(task['id'])
                 uncertain = self._has_uncertain_receipt(task['id'], task.get('_native_turn_id'))
-                if task.get('_gateway_cron') and not task['_gateway_cron'].get('continued'):
-                    # Hermes runs a routine, and its turn ended with the old service. Coconut never continues a
-                    # routine itself: a queued routine task would run its name as a chat turn. Its next run starts
-                    # at its next time.
-                    task.update(status='failed', updated_at=now(), summary=(
-                        'A tool stopped without a receipt. Check its result before starting new work.' if uncertain
-                        else 'The routine stopped when the Mac service restarted. It runs again at its next time.'))
-                    self._put('tasks', task)
-                    self._event('task.updated', self._public(task), task['bot_id'], task['id'])
-                    continue
                 task.update(status='failed' if uncertain else 'queued', summary='A tool stopped without a receipt. Check its result before starting new work.' if uncertain else 'Resuming after the Mac service restarted.', updated_at=now())
                 # A lane turn returns to its pending decision without a result. The executing receipt stays unknown,
                 # so the next continuation is refused until someone checks it.
@@ -4688,11 +4662,11 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
             self.provider.cancel_task(task_id)
         if hasattr(self.provider, 'close'):
             self.provider.close()
-        for thread in [*self.running.values(), *self.context_threads.values(), *self.gateway_cron_threads.values()]:
+        for thread in [*self.running.values(), *self.context_threads.values()]:
             thread.join(timeout=3)
         # A provider must honor cancellation before its connection can close.
         if not any(thread.is_alive() for thread in [*self.running.values(), *self.context_threads.values(),
-                                                    *self.gateway_cron_threads.values(), *filter(None, [retirement])]):
+                                                    *filter(None, [retirement])]):
             with self.lock:
                 self.db.close()
                 release_data_folder(self.process_lock)

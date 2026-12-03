@@ -3,7 +3,7 @@ import json
 import re
 import threading
 
-# How to review a PR, and when to merge without a card, is the person's workflow. It lives in the bot's own Hermes skills.
+# How to review a PR, and when to merge without a card, is the person's workflow. It lives in the bot's own harness skills.
 # Coconut keeps the merge card contract and the permission rails (card_tools.PR_MERGE_INSTRUCTIONS).
 
 # The cards that name one PR as their merge. The index decisions_merge_url finds them.

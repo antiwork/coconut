@@ -41,7 +41,7 @@ struct CoconutApp: App {
                 .tint(BoardStyle.control)
                 .task { store.start() }
                 .onOpenURL { url in
-                    // A Hermes agent sends this link. Coconut shows the Mac address before it pairs.
+                    // an agent sends this link. Coconut shows the Mac address before it pairs.
                     if PairingSetup.isLink(url) { store.setupLink = url.absoluteString }
                     // An invite link of a team opens the join sheet. The link stays in memory only.
                     if TeamLinkCheck.isLink(url) { store.teamJoin = TeamJoinRequest(link: url.absoluteString) }

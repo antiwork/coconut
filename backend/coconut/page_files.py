@@ -10,7 +10,7 @@ Coconut also writes index.html, the page for a browser (page_index.py). It is de
 not a version, and the stamp ignores it. A save, an adopted edit and `--move` write it, a read writes it again when it is
 missing or older than the kit, and `--back` and a delete remove it. A team-only Mac writes none.
 
-The agent folder is the Hermes profile folder of the agent (profiles.home) on a full Mac, and the declared home of the
+The agent folder is the agent folder folder of the agent (profiles.home) on a full Mac, and the declared home of the
 bot (`bot['home']`) on a Mac that runs Coconut for a team only (team_only.py). There are no old versions: nothing read
 them. A save writes the content file first, then page.json, each whole (runner.write_file). Coconut finds a page by
 its ID with a read of each `pages/*/page.json`, cached by the change time and the size of the file.
@@ -344,7 +344,7 @@ class FilePages:
         except ServiceError:
             return bot_id, None
         agent, home = bot.get('chat_of') or bot_id, self.home(bot)
-        # One folder has one agent (_agents). A further agent of the folder, as Coconut on the Hermes home, reads and
+        # One folder has one agent (_agents). A further agent of the folder, as Coconut on the agent folder, reads and
         # saves the pages of that agent, as a chat does. A deleted agent keeps a folder that no live agent has.
         owner = dict((_identity(folder), found) for found, folder in self._agents()).get(_identity(home)) if home else None
         if bot.get('_deleted') and owner not in (None, agent):
@@ -399,7 +399,7 @@ class FilePages:
         from .service_base import ServiceError
         agent, home = self._folder(document['bot_id'])
         if home is None:
-            raise ServiceError(409, 'The agent has no folder for its pages. Restore its Hermes profile.')
+            raise ServiceError(409, 'The agent has no folder for its pages. Restore its agent folder.')
         try:
             write(home, document, content, self._index(agent))
         except (OSError, PageError) as error:
@@ -426,11 +426,11 @@ class FilePages:
 
 def _homes(root: Path, db) -> tuple[dict, callable, bool]:
     """The bots of the store, the folder of a bot, and whether the store is of a team-only Mac."""
-    from .profiles import HermesProfiles
+    from .profiles import AgentProfiles
     from .service_base import TEAM_MODE, folder_mode
     team = folder_mode(db) == TEAM_MODE
     bots = {identity: json.loads(data) for identity, data in db.execute('SELECT id, data FROM bots ORDER BY rowid')}
-    profiles = HermesProfiles(root)
+    profiles = AgentProfiles(root)
 
     def home(bot: dict) -> Path | None:
         try:

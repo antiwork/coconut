@@ -7,7 +7,6 @@ import argparse
 from contextlib import contextmanager
 import fcntl
 import ipaddress
-import contextlib
 import json
 import os
 from pathlib import Path
@@ -72,35 +71,9 @@ def backend_module(name: str):
     return module
 
 
-def hermes_runtime():
-    return backend_module("hermes_runtime")
-
-
 def service_path(value: str) -> str:
-    """Return the PATH of the service. host.py serve sets it before the service searches for Hermes."""
+    """Return the PATH of the service. host.py serve sets it before the service starts."""
     return backend_module("terminal_setup").command_path(value)
-
-
-def service_environment() -> dict:
-    """Return the environment in which the login service searches for Hermes. An update checks Hermes with it.
-
-    The updater runs in another environment, for example over SSH. Its PATH or settings can find another Hermes.
-    """
-    environment = dict(os.environ)
-    path = Path.home() / "Library/LaunchAgents" / f"{LABEL}.plist"
-    try:
-        payload = plistlib.loads(path.read_bytes()) if path.is_file() and not path.is_symlink() else {}
-    except (OSError, ValueError, plistlib.InvalidFileException):
-        payload = {}
-    service = payload.get("EnvironmentVariables") if isinstance(payload, dict) else None
-    if isinstance(service, dict):
-        for name in ("PATH", "COCONUT_HERMES_PYTHON", "COCONUT_HERMES_ROOT", "HERMES_HOME"):
-            environment.pop(name, None)
-        environment.update({name: value for name, value in service.items() if isinstance(value, str)})
-        # launchd gives a job without PATH this default.
-        environment.setdefault("PATH", "/usr/bin:/bin:/usr/sbin:/sbin")
-    environment["PATH"] = service_path(environment.get("PATH", ""))
-    return environment
 
 
 def service_args(args: argparse.Namespace) -> list[str]:
@@ -142,13 +115,6 @@ def start(args: argparse.Namespace) -> None:
     command = [sys.executable, str(Path(__file__).resolve()), "serve", "--data-dir", str(args.data_dir),
                "--port", str(args.port), "--provider", args.provider]
     environment = dict(os.environ, PATH=service_path(os.environ.get("PATH", "")))
-    if args.provider == "hermes":
-        # Check Hermes before the service starts, so the wait below covers only the start. The service takes this result.
-        # The search uses the PATH that host.py serve gives the service.
-        status = hermes_runtime().status(args.data_dir, environ=environment)
-        environment["COCONUT_HERMES_STATUS"] = json.dumps(status)
-        if status["status"] != "ok":
-            print(f"Coconut runs no agents until Hermes works: {status['reason']}")
     with (args.data_dir / "service.log").open('ab') as log:
         process = subprocess.Popen(command, cwd=ROOT, stdin=subprocess.DEVNULL, env=environment,
                                    stdout=log, stderr=log, start_new_session=True)
@@ -251,7 +217,7 @@ def owned_process(verified: tuple[int, str] | None = None) -> tuple[int, dict] |
         return None
     pattern = (
         r"(?P<python>.+?) -m coconut --data-dir " + re.escape(str(DEFAULT_DATA))
-        + r" --port (?P<port>\d+) --provider (?P<provider>hermes|fixture) --tunnel-port " + str(TUNNEL_PORT)
+        + r" --port (?P<port>\d+) --provider (?P<provider>mote|hermes|fixture) --tunnel-port " + str(TUNNEL_PORT)
     )
     match = re.fullmatch(pattern, state[1])
     if not match or not re.fullmatch(r"python[0-9.]*", Path(match["python"]).name, re.IGNORECASE):
@@ -295,34 +261,17 @@ def owned_agent(data_dir: Path | None = None) -> tuple[Path, bool]:
 # Coconut.app runs the service as this login item (mac/LaunchAgents). Its tool names the label in COCONUT_LOGIN_ITEM.
 LOGIN_ITEM_LABEL = "com.gumroad.coconut.service"
 # Coconut.app keeps the mode of its install in its preferences, next to InstallDirectory (mac/Sources/CoconutKit,
-# InstallMode). "team": the Mac runs Coconut for a team only, and Coconut adds nothing to its Hermes.
+# InstallMode). "team": the Mac runs Coconut for a team only.
 APP_DOMAIN = "com.gumroad.coconut.mac"
 TEAM_MODE = "team"
 
 
 def team_folder_refusal(data: Path | None = None) -> str | None:
-    """The refusal of a Hermes step when the data folder belongs to a team-only service, else None.
+    """The refusal of a step of a full install when the data folder belongs to a team-only service, else None.
 
-    service_base.team_folder decides, so a lost preference of Coconut.app never lets a step reach Hermes."""
+    service_base.team_folder decides, so a lost preference of Coconut.app never lets such a step run."""
     base = backend_module("service_base")
-    return base.HERMES_REFUSAL if base.team_folder(data if data is not None else DEFAULT_DATA) else None
-
-
-def connected_chats(data: Path | None = None) -> list[str]:
-    """The names of the bots of a team-only Mac whose Hermes home has, or may have, the team chat. Only
-    `coconut team disconnect-chat` takes that change away, so a removal of Coconut waits for it. The store opens
-    read-only."""
-    import sqlite3
-    path = (data if data is not None else DEFAULT_DATA) / "coconut.sqlite3"
-    if not path.is_file():
-        return []
-    with contextlib.closing(sqlite3.connect(f"{path.resolve().as_uri()}?mode=ro", uri=True, timeout=10)) as db:
-        try:
-            rows = db.execute("SELECT json_extract(data, '$.name') FROM bots WHERE json_extract(data, '$.chat')=1 "
-                              "OR json_extract(data, '$.plugin')=1 ORDER BY rowid").fetchall()
-        except sqlite3.OperationalError:
-            return []
-    return [row[0] for row in rows]
+    return base.TEAM_REFUSAL if base.team_folder(data if data is not None else DEFAULT_DATA) else None
 
 
 def install_mode() -> str:
@@ -357,7 +306,7 @@ def managed_current_process(data_dir: Path | None = None) -> bool:
     return launchd_pid(LABEL) == os.getpid()
 
 
-# The service stops its Hermes gateway, the placeholders of its Kanban claims and its Kanban runtime before it exits
+# The service stops its agent runner, the placeholders of its Kanban claims and its Kanban runtime before it exits
 # (Service.close). Each one can take many seconds, so a stop waits this long for a clean exit. Then it sends SIGKILL.
 # An update drains the turns first, so little work is lost.
 STOP_GRACE_SECONDS = 120
@@ -403,7 +352,7 @@ def record_descendants(known: dict[int, tuple[str, str]], table: dict) -> None:
     """Add to `known` the processes that provably belong to the service, with their start time and command.
 
     A process belongs when its parent is a known process that still runs as itself, or when it is in the process group
-    that such a process leads. `known` starts with the service. The service starts its Hermes gateway and the Kanban
+    that such a process leads. `known` starts with the service. The service starts its agent runner and the Kanban
     dispatcher in sessions of their own, and a turn of the gateway starts its background commands in further
     sessions, so a signal to the service reaches none of them. A process ID that now runs another process proves nothing,
     so its children and its group are never added. Only processes of the same session can join a group, so a member of a
@@ -434,7 +383,7 @@ def stop_descendants(service: int, known: dict[int, tuple[str, str]]) -> None:
     """Stop the processes of an ended service that are still alive: SIGTERM, then SIGKILL. Check each one before each
     signal, and add the processes that they started meanwhile.
 
-    A Hermes gateway of the old source that keeps running blocks the gateway of the new source. A background command of
+    A agent runner of the old source that keeps running blocks the gateway of the new source. A background command of
     the old source can change the files of the new one. So the update waits until each one has ended.
     """
     def remaining(table):
@@ -597,19 +546,6 @@ def release_login_item() -> None:
     (DEFAULT_DATA / UPDATE_HOLD).unlink(missing_ok=True)
 
 
-def inspect_for_update() -> dict:
-    """The mode that stop_for_update will return. "app": the login item of Coconut.app runs the service."""
-    if app_runs_service():
-        return {"mode": "app", "project": str(ROOT), "data_dir": str(DEFAULT_DATA)}
-    _, loaded = owned_agent()
-    process = owned_process()
-    state = {"mode": "managed" if loaded else "manual" if process else "stopped",
-             "project": str(ROOT), "data_dir": str(DEFAULT_DATA)}
-    if state["mode"] == "manual":
-        state["options"] = process[1]
-    return state
-
-
 def stop_for_app_update() -> dict:
     """Stop a service of the login item. launchd starts the tool again at once, and the tool waits for the hold."""
     private_directory(DEFAULT_DATA)
@@ -715,7 +651,7 @@ def restore_after_update(state: dict) -> None:
         return
     options = state.get("options")
     if (not isinstance(options, dict) or set(options) != {"port", "provider"}
-            or type(options["port"]) is not int or options["provider"] not in {"hermes", "fixture"}):
+            or type(options["port"]) is not int or options["provider"] not in {"mote", "hermes", "fixture"}):
         raise SystemExit("The saved manual launch options are invalid.")
     if loaded or (current and current[1] != options):
         raise SystemExit("A different Coconut service is running. Coconut did not start another process.")
@@ -743,12 +679,8 @@ def install(args: argparse.Namespace) -> None:
     plist = agents / f"{LABEL}.plist"
     if plist.exists():
         raise SystemExit(f"A service already exists at {plist}. Use launchctl to manage it.")
-    # host.py serve finds the person's Hermes at each start: `hermes` on this PATH, then ~/.hermes/hermes-agent.
-    # Explicit settings select another Hermes. Credentials stay in the host environment file.
+    # Credentials stay in the host environment file.
     environment = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "PYTHONUNBUFFERED": "1"}
-    for name in ("COCONUT_HERMES_PYTHON", "COCONUT_HERMES_ROOT", "HERMES_HOME"):
-        if os.environ.get(name):
-            environment[name] = os.environ[name]
     payload = {
         "Label": LABEL, "ProgramArguments": command, "WorkingDirectory": str(ROOT / "backend"),
         "EnvironmentVariables": environment, "RunAtLoad": True, "KeepAlive": True,
@@ -768,10 +700,11 @@ def main() -> None:
     os.umask(0o077)
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("command", choices=["serve", "start", "stop", "restart", "pair", "save-model-access",
-                                            "install-service", "status", "hermes-status", "migrate-to-app"])
+                                            "install-service", "status", "migrate-to-app"])
     parser.add_argument("--data-dir", type=Path, default=DEFAULT_DATA)
     parser.add_argument("--port", type=int, default=PORT, help="The port of the main listener on 127.0.0.1.")
-    parser.add_argument("--provider", choices=["hermes", "fixture"], default="hermes")
+    # An earlier version named the provider of the agents `hermes`. The service runs them on mote (server.main).
+    parser.add_argument("--provider", choices=["mote", "hermes", "fixture"], default="mote")
     args = parser.parse_args()
     args.data_dir = args.data_dir.expanduser().resolve()
     load_credentials(args.data_dir)
@@ -794,10 +727,6 @@ def main() -> None:
         if args.data_dir != DEFAULT_DATA:
             raise SystemExit("Use the default data directory to move Coconut to Coconut.app.")
         print(f"Moved the earlier LaunchAgents to {migrate_to_app()}.")
-    elif args.command == "hermes-status":
-        # Find and check the person's Hermes with this code. The saved status stays the one of the running service.
-        status = hermes_runtime().status(args.data_dir, environ=service_environment(), save=False)
-        print("COCONUT_HERMES_STATUS=" + json.dumps(status))
     elif args.command in {"stop", "restart", "status"}:
         if args.data_dir != DEFAULT_DATA:
             raise SystemExit("Use the default data directory for status, stop, and restart.")

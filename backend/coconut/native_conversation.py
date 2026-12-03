@@ -1,4 +1,4 @@
-"""Resume each bot through native Hermes history and compression lineage."""
+"""Resume each bot through native history and compression lineage."""
 import base64
 import os
 import json
@@ -35,7 +35,7 @@ def reaction_only_turn(request):
 
 
 REACTION_SILENCE = '\nIf this reaction needs no useful reply, return exactly [SILENT]. Do not explain the silence.'
-BACKGROUND_RESULTS = ('Continue your existing work from these Hermes process results. Do not repeat the completed command. '
+BACKGROUND_RESULTS = ('Continue your existing work from these process results. Do not repeat the completed command. '
                       'Verify the result and continue any remaining work.\n')
 
 
@@ -60,7 +60,7 @@ def reaction_feedback_context(feedback):
                           for item in feedback], ensure_ascii=False))
 
 
-# The images that the gateway gives the model as images (turn_images). Hermes checks the bytes again before it keeps them.
+# The images that the gateway gives the model as images (turn_images). The harness checks the bytes again before it keeps them.
 IMAGE_TYPES = {'.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp'}
 
 
@@ -72,8 +72,8 @@ def image_type(attachment) -> str | None:
 
 
 def turn_images(attachments) -> list[dict]:
-    """The attached images of a turn for the adapter, which gives them to Hermes as images of the message
-    (hermes_plugin/coconut/adapter.py). A pasted screenshot is one."""
+    """The attached images of a turn for the adapter, which gives them to the harness as images of the message
+. A pasted screenshot is one."""
     return [{'title': attachment['title'], 'type': kind, 'content_base64': attachment['content_base64']}
             for attachment in attachments or [] if (kind := image_type(attachment))]
 
@@ -160,15 +160,15 @@ def decision_context(request, decision):
 WORK_RESUME = ('Continue the unfinished assignment from its saved task list. Do not repeat verified work. '
                'Record a real dependency or decision if blocked.\n')
 # The person answered a card after the bot's instructions changed (native_execution.answer_native). The answer stands,
-# and the bot checks it against its current instructions. A continuing Hermes session keeps its first system prompt,
+# and the bot checks it against its current instructions. A continuing session keeps its first system prompt,
 # so the note tells the bot to read the files again.
 INSTRUCTIONS_CHANGED = ('Your instructions or your saved memory changed after you made this card. This conversation can '
                         'still show the earlier text. Read SOUL.md, memories/MEMORY.md and memories/USER.md in your '
-                        'Hermes home again. Check this answer against them before you act. If it no longer fits them, '
+                        'agent folder again. Check this answer against them before you act. If it no longer fits them, '
                         'say so and ask again.\n')
 # The note for a running session after SOUL.md changed (gateway_chat._instructions_record, hooks.add_records).
 SESSION_INSTRUCTIONS_CHANGED = ('Your instructions in SOUL.md changed after this conversation started. This conversation '
-                                'can still show the earlier text. Read SOUL.md in your Hermes home again, and follow it '
+                                'can still show the earlier text. Read SOUL.md in your agent folder again, and follow it '
                                 'from now on.\n')
 # The same notes for a turn in another harness, which name the files of its instructions (runtimes.instruction_files):
 # SOUL.md and the memory of the profile.
@@ -181,7 +181,7 @@ HARNESS_SESSION_INSTRUCTIONS_CHANGED = ('Your instructions in SOUL.md changed af
 
 
 def harness_instructions(text: str, files: list) -> str:
-    """`text` for a turn in a harness other than Hermes: the note of an answered card names `files`, the files of the
+    """`text` for a turn in a harness without the Coconut plugin: the note of an answered card names `files`, the files of the
     instructions of the agent there."""
     names = [str(path) for path in files]
     listed = ', '.join(names[:-1]) + ' and ' + names[-1] if len(names) > 1 else ''.join(names)
@@ -266,11 +266,11 @@ def message_record_id(index, message):
 
 
 def turn_records(task):
-    """The records of a gateway turn that its Hermes session keeps once: the comments of its native task, the messages
+    """The records of a gateway turn that its session keeps once: the comments of its native task, the messages
     of other bots that the service delivered to it, and the messages that it sent. Each record has a stable ID.
 
     The plugin of the gateway adds to the turn's own text only the records that the session of the chat does not hold
-    yet (hooks.add_records). Hermes saves that text, so a later turn of the same session gets only new records. A
+    yet (hooks.add_records). The harness saves that text, so a later turn of the same session gets only new records. A
     session holds a record only while a user message of the session still has its text. The first turn of a session,
     for example after /new or a reset, gets every record. After a compression, the next turn gets each record again
     that the session lost. A record that changes, for example a sent message whose task finished, is a new record."""
@@ -570,27 +570,17 @@ def chat_message_content(request, message):
     reference = task.get('_visible_reply_contexts', {}).get(message['id'])
     if not reference:
         return content
-    # Parallel work replies reach the phone without entering the foreground Hermes session.
+    # Parallel work replies reach the phone without entering the foreground session.
     return ('This was the last completed reply in this chat when Coconut received the following message. '
             'It may come from another task. Use it to interpret references. '
             'It does not confirm current state or authorize an action.\n'
             + json.dumps(reference) + '\n\nCurrent message:\n' + content)
 
 
-# Hermes stores these in its own state_meta table. The tip key names the newest session of a conversation.
+# The harness stores these in its own state_meta table. The tip key names the newest session of a conversation.
 TIP_KEY = 'coconut.session-tip.'
-# Coconut ends the native session of an idle outcome with this reason, so Hermes can prune it later.
+# Coconut ends the native session of an idle outcome with this reason, so the harness can prune it later.
 IDLE_END_REASON = 'coconut_idle'
-
-
-def resume_session(db, root):
-    """Return the session that holds the current messages of the conversation that starts at root.
-
-    Coconut remembers the newest session after each turn. Hermes prunes old ended sessions, which can break the
-    compression chain from the root, so resolution starts from the remembered session when it still exists.
-    """
-    tip = db.get_meta(TIP_KEY + root)
-    return db.resolve_resume_session_id(tip if tip and db.get_session(tip) else root)
 
 
 def session_root(bot, *, execution=None, epoch=None):

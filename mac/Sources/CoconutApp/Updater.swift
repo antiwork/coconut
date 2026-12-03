@@ -11,7 +11,7 @@ import Sparkle
 /// Sparkle replaces only the app. The service runs from the install folder, so it keeps running. After the relaunch,
 /// AppModel.start runs `coconut install-source --if-needed`, which lets the running turns finish before it changes the
 /// service. The `coconut` tool changes the settings and asks for checks through the preferences and distributed
-/// notifications, so a Hermes agent can manage the updates of a Mac that nobody watches.
+/// notifications, so an agent can manage the updates of a Mac that nobody watches.
 @MainActor
 final class Updater: NSObject, ObservableObject, SPUUpdaterDelegate {
     @Published private(set) var canCheckForUpdates = false

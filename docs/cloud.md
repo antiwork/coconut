@@ -1,6 +1,6 @@
 # Coconut in the cloud
 
-Coconut can run on a Linux host without Hermes. Nothing uses this by default: every Mac runs its turns in its harness
+Coconut can run on a Linux host without the harness. Nothing uses this by default: every Mac runs its turns in its harness
 (`backend/coconut/runtimes.py`). A check on AWS on 2026-11-23 ran it end to end with the iPhone app (What the check showed, below).
 
 ## The parts

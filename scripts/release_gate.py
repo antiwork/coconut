@@ -15,7 +15,7 @@ CHANNELS = {
 }
 IPHONE_INPUTS = ('ios/', 'scripts/iphone.py', 'scripts/push-envelope.swift', 'scripts/testflight.py',
                  'scripts/release_gate.py', '.github/workflows/testflight.yml')
-MAC_INPUTS = ('backend/', 'hermes_plugin/', 'ios/', 'mac/', 'scripts/', 'skills/', 'updates/',
+MAC_INPUTS = ('backend/', 'ios/', 'mac/', 'scripts/', 'skills/', 'updates/',
               '.github/workflows/mac-release.yml')
 
 

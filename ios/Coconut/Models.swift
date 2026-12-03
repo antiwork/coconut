@@ -17,7 +17,7 @@ struct Bot: Codable, Identifiable, Equatable, Sendable {
     var preferences: [BotPreference] = []
     var modelOverride: ModelOverride? = nil
     var effectiveModel: ModelOverride? = nil
-    /// The model of the chat turns of an agent whose chats run on mote. Nil on Hermes: then effectiveModel runs them.
+    /// The model of the chat turns of an agent whose chats run on mote. Nil on the harness: then effectiveModel runs them.
     /// effectiveModel stays the model of the agent's other work.
     var chatModel: ModelOverride? = nil
     var notifications: Bool = true
@@ -36,7 +36,7 @@ struct Bot: Codable, Identifiable, Equatable, Sendable {
     /// renames the project. The Chats list puts the sections of the projects in that order, Personal at the bottom. An
     /// older Mac sends none.
     var projectKey: String? = nil
-    /// The ID of the project, for a further chat of that project: a fresh conversation. Every chat runs on the one Hermes
+    /// The ID of the project, for a further chat of that project: a fresh conversation. Every chat runs on the one harness
     /// profile of the Mac.
     var chatOf: String? = nil
     /// The title of a further chat: the first message of the person. Empty before it.
@@ -268,7 +268,7 @@ struct Message: Codable, Identifiable, Equatable, Sendable {
     var workContext: WorkReference? = nil
     var reactions: [String]? = nil
     var reactionEvent: MessageReactionEvent? = nil
-    /// A background process of Hermes that ended. The row shows it in place of the bubble (ProcessNoticeRow).
+    /// A background process of the harness that ended. The row shows it in place of the bubble (ProcessNoticeRow).
     var processNotice: ProcessNotice? = nil
     /// The chat that the person merged into this one. The row shows it in place of the bubble (MergedChatRow).
     var mergedChat: MergedChat? = nil
@@ -519,14 +519,14 @@ struct Routine: Codable, Identifiable, Equatable, Sendable {
     var createdAt: String
     var updatedAt: String
     var script: String? = nil
-    /// The script that Hermes runs before the agent of this routine. It can skip the run. Older Macs do not send it.
+    /// The script that the harness runs before the agent of this routine. It can skip the run. Older Macs do not send it.
     var scriptCheck: String? = nil
     var error: String? = nil
-    /// True for a Hermes job that runs one time. Older Macs do not send it.
+    /// True for a job that runs one time. Older Macs do not send it.
     var oneTime: Bool? = nil
-    /// The Hermes job state, for example "scheduled", "paused", or "completed". Older Macs do not send it.
+    /// The job state, for example "scheduled", "paused", or "completed". Older Macs do not send it.
     var state: String? = nil
-    /// The time of a one-time job. Hermes keeps it when it clears `nextRunAt`.
+    /// The time of a one-time job. The harness keeps it when it clears `nextRunAt`.
     var runAt: String? = nil
     var scheduleLabel: String { enabled ? cron : "Paused · " + cron }
 }
@@ -572,7 +572,7 @@ struct StateSnapshot: Codable, Sendable {
     var baseUrl: String? = nil
     var routines: [Routine]? = nil
     var modelCatalog: ModelCatalog? = nil
-    /// Each agent's queue on the Hermes board, by agent ID.
+    /// Each agent's queue on the board, by agent ID.
     var queues: [String: AgentQueue]? = nil
     var mcpServers: [MCPServer]? = nil
     var pushConfigured: Bool? = nil
@@ -647,7 +647,7 @@ enum ConnectionState: String, Sendable {
         case .disconnected: "Coconut cannot reach your Mac. It tries again on its own."
         case .macOffline: "Your Mac is offline. Coconut shows the last known state."
         case .relayUnreachable: "Coconut cannot reach the relay. It tries again on its own."
-        case .needsRepair: "This iPhone needs a new pairing link from your Hermes."
+        case .needsRepair: "This iPhone needs a new pairing link from your agent."
         default: nil
         }
     }
@@ -662,22 +662,6 @@ enum ConnectionState: String, Sendable {
 struct ConnectionNotice: Equatable, Sendable {
     let message: String
     let offersPairing: Bool
-}
-
-// GET /v1/setup. The app reads only the state of the Mac's Hermes. A Mac before this field sends no status.
-struct HermesSetup: Codable, Equatable, Sendable {
-    var hermes: HermesRuntimeStatus? = nil
-}
-
-struct HermesRuntimeStatus: Codable, Equatable, Sendable {
-    var version: String?
-    // False when Coconut has not tested this Hermes version. Nil when the Mac does not know.
-    var tested: Bool?
-
-    var untestedWarning: String? {
-        guard tested == false else { return nil }
-        return "Hermes \(version ?? "on this Mac") is not tested with Coconut. Some features can fail."
-    }
 }
 
 enum APIJSON {
@@ -731,7 +715,7 @@ final class TextCache<Value: Sendable>: Sendable {
     }
 }
 
-/// An agent's queue on the Hermes board of the Mac.
+/// An agent's queue on the board of the Mac.
 struct AgentQueue: Codable, Equatable, Sendable {
     var running = 0
     var waiting = 0

@@ -8,10 +8,10 @@ import Foundation
 ///
 /// The invite link lets a Mac into a team, so `join` reads it from standard input. No output of the tool has it.
 ///
-/// A Mac that runs Coconut for a team only (backend/coconut/team_only.py) takes no bot from Hermes: `new-agent` declares
-/// one for the Hermes home that it stands for, and `add-agent` and `remove-agent` give it to a team or take it back. On a
+/// A Mac that runs Coconut for a team only (backend/coconut/team_only.py) takes no bot from the harness: `new-agent` declares
+/// one for the agent folder that it stands for, and `add-agent` and `remove-agent` give it to a team or take it back. On a
 /// person's Mac the bots stay the person's: the person shares a page in the Library, so these commands print how.
-/// `connect-chat` and `disconnect-chat` change the Hermes home of a bot, so scripts/team_chat.py runs them under
+/// `connect-chat` and `disconnect-chat` change the agent folder of a bot, so scripts/team_chat.py runs them under
 /// Python (`chatArguments`), not this tool.
 public enum TeamCommand: Equatable, Sendable {
     case show(json: Bool)
@@ -38,7 +38,7 @@ public enum TeamCommand: Equatable, Sendable {
     public static let linkArgument = "The invite link is a secret, so coconut team join reads it from standard input. "
         + "Pipe the link to the command, and do not put it in the command."
 
-    /// The arguments of scripts/team_chat.py for a command that changes the Hermes home of a bot, or nil.
+    /// The arguments of scripts/team_chat.py for a command that changes the agent folder of a bot, or nil.
     public var chatArguments: [String]? {
         switch self {
         case .connectChat(let bot, let confirm): return ["connect", bot] + (confirm ? ["--confirm"] : [])
@@ -156,7 +156,7 @@ public struct TeamFailure: Error, Equatable {
     public static let usage = TeamFailure(lines: ["This is not a form of coconut team. Run coconut help team."],
                                           status: 64)
     public static let noHelper = TeamFailure("Coconut on this Mac has no team helper. Run coconut update, then try again.")
-    /// A service before the team routes, and a service without Hermes, refuse the token of the bridge with 401.
+    /// A service before the team routes, and a service without the harness, refuse the token of the bridge with 401.
     public static let oldService = TeamFailure(
         "The Coconut service on this Mac does not take team commands. Run coconut update, then coconut status, then try again.")
     public static let noAnswer = TeamFailure("The Coconut service does not answer. Run coconut status, then try again.")
@@ -165,7 +165,7 @@ public struct TeamFailure: Error, Equatable {
     public static let noLink = TeamFailure(
         "Give the invite link on standard input: pipe it to coconut team join. Do not put the link in the command.")
     public static let fullMac = TeamFailure(
-        "This Mac takes its agents from its Hermes profiles, so it declares no agent. To share a page with a team, open it "
+        "This Mac has its own agents, so it declares no agent. To share a page with a team, open it "
         + "in the Library of the Coconut app.")
     /// The text of the service for the bot routes on a person's Mac (backend/coconut/team_pages.py, PERSONAL_BOTS).
     public static let personalBots = TeamFailure(
@@ -412,7 +412,7 @@ public struct TeamTool: Sendable {
     }
 
     /// Declare a bot on a Mac that runs Coconut for a team only. The service checks the name and the home, and
-    /// takes its own Hermes home when the command gives none.
+    /// takes its own agent folder when the command gives none.
     func newBot(_ name: String, home: String?) async throws -> TeamOutput {
         guard try decode(try await call("GET", "/v1/team/rooms")).teamOnly else { throw TeamFailure.fullMac }
         var body: [String: Any] = ["name": name]
@@ -421,7 +421,7 @@ public struct TeamTool: Sendable {
             body["home"] = URL(fileURLWithPath: NSString(string: home).expandingTildeInPath).standardizedFileURL.path
         }
         let bot = try JSONDecoder.team.decode(Declared.self, from: try await call("POST", "/v1/team/bots", body)).bot
-        return TeamOutput(lines: ["This Mac declared the agent \(bot.name) for the Hermes home \(bot.home).",
+        return TeamOutput(lines: ["This Mac declared the agent \(bot.name) for the agent folder \(bot.home).",
                                   "To add it to a team, run: coconut team add-agent \(quoted(bot.name))"])
     }
 
@@ -569,7 +569,7 @@ public struct TeamTool: Sendable {
         let found = byID.isEmpty ? bots.filter { $0.name.caseInsensitiveCompare(argument) == .orderedSame } : byID
         if found.isEmpty && declare {
             throw TeamFailure("This Mac has no agent with the name or ID \"\(argument)\". Declare it first: coconut team "
-                              + "new-agent \(quoted(argument)) --home <the Hermes home of the agent>")
+                              + "new-agent \(quoted(argument)) --home <the agent folder of the agent>")
         }
         let list = bots.isEmpty ? ["This Mac has no agents that a team can take."] : bots.map { "Agent: \($0.name) (ID \($0.id))" }
         switch found.count {

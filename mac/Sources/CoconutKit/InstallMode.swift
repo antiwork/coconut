@@ -3,14 +3,14 @@ import SQLite3
 
 /// The mode of the install of Coconut.app on this Mac.
 ///
-/// A full install serves the iPhone and the Mac client, runs the bots of the person's Hermes and adds Coconut's entries
-/// to the Hermes config. A team-only install is for a Mac with no person at it (docs/install-and-update.md, "A Mac without
+/// A full install serves the iPhone and the Mac client, runs the bots of the person's agents and adds Coconut's entries
+/// to the agent settings. A team-only install is for a Mac with no person at it (docs/install-and-update.md, "A Mac without
 /// a person"): its service keeps its teams in step and saves the pages of the bots that the Mac declares
-/// (backend/coconut/team_only.py). It touches nothing of Hermes, registers no relay sidecar and pairs no phone.
+/// (backend/coconut/team_only.py). It touches nothing of the harness, registers no relay sidecar and pairs no phone.
 ///
 /// The install keeps its mode in the preferences of the app, next to `InstallDirectory`, so the app, the tool, the login
 /// item and each update read one value. Only `Coconut.app --set-up --team-only` writes "team". The store of the service
-/// has its own mark (service_base.MODE_MARK). Before a step that can reach Hermes, the app and the tool read that mark
+/// has its own mark (service_base.MODE_MARK). Before a step that can reach the harness, the app and the tool read that mark
 /// too (TeamFolderMark), so a lost preference never makes a team-only Mac a full install.
 public enum InstallMode: String, Sendable, Equatable {
     case full
@@ -71,7 +71,7 @@ public enum SetUpRequest {
     }
 
     /// Whether a set-up of `requested` may run. A mode does not change in place: the service would refuse the data
-    /// folder of the other mode, and a full install would keep its entries in Hermes. Without an install, the request
+    /// folder of the other mode, and a full install would keep its entries in the harness. Without an install, the request
     /// chooses the mode.
     public static func check(requested: InstallMode, recorded: InstallMode, installed: Bool) -> String? {
         guard installed, requested != recorded else { return nil }
@@ -84,7 +84,7 @@ public enum SetUpRequest {
     }
 
     /// The arguments of `coconut install-source` that the app runs. Only a full setup that the person asked for adds the
-    /// coconut skill to Hermes.
+    /// coconut skill to the harness.
     public static func installSourceArguments(ifNeeded: Bool, setUp: Bool, mode: InstallMode) -> [String] {
         if ifNeeded { return ["install-source", "--if-needed"] }
         return ["install-source"] + (setUp && mode == .full ? ["--set-up"] : [])
@@ -109,7 +109,7 @@ public enum RemoveRequest {
     public static let restored = " Coconut added its login items again, so the service runs as before."
 
     /// The line that stops a removal before it changes anything, or nil. A bot whose record has `chat` or `plugin`
-    /// has (or may have) the team chat of Coconut in its Hermes home, and only `coconut team disconnect-chat` takes
+    /// has (or may have) the team chat of Coconut in its agent folder, and only `coconut team disconnect-chat` takes
     /// that away (scripts/team_chat.py). The question works also when the service is down. A store that does not read
     /// gives a refusal too: the removal cannot know.
     public static func refusal(install: Install) -> String? {
@@ -124,7 +124,7 @@ public enum RemoveRequest {
             switch chatBots(path: path, flags: flags) {
             case .success(let names):
                 guard !names.isEmpty else { return nil }
-                return "The Hermes home of \(names.joined(separator: ", ")) has the team chat of Coconut. For each agent, "
+                return "The agent folder of \(names.joined(separator: ", ")) has the team chat of Coconut. For each agent, "
                     + "run coconut team disconnect-chat <agent>, then remove Coconut."
             case .failure:
                 continue
@@ -222,7 +222,7 @@ public enum RemoveRequest {
 }
 
 /// The mark of a team-only service in the store of an install (backend/coconut/service_base.py, MODE_MARK). It decides
-/// with the preference: if the preference is lost on a team-only Mac, the mark keeps every Hermes step away.
+/// with the preference: if the preference is lost on a team-only Mac, the mark keeps every harness step away.
 public enum TeamFolderMark {
     /// True when the store of the install has the mark. The store is opened read-only, with no wait for a lock: in WAL
     /// mode a reader does not wait for the writer, and a store that is busy for another reason counts as no mark. A
@@ -241,15 +241,15 @@ public enum TeamFolderMark {
     }
 }
 
-/// The commands of the `coconut` tool that are for a phone or for Hermes. On a team-only Mac each one prints one line
+/// The commands of the `coconut` tool that are for a phone or for the harness. On a team-only Mac each one prints one line
 /// and exits with 1.
 public enum TeamOnlyRefusal {
     public static let pair = "This Mac runs Coconut for a team only, so it pairs no iPhone. Run coconut team to see its teams."
     public static let migrate = "This Mac runs Coconut for a team only, so it has no LaunchAgents of a full install to move."
-    public static let setUpSkill = "This Mac runs Coconut for a team only, so Coconut adds nothing to Hermes. Run coconut "
+    public static let setUpSkill = "This Mac runs Coconut for a team only, so it has no setup for a phone. Run coconut "
         + "install-source without --set-up."
     public static let sidecar = "This Mac runs Coconut for a team only, so it runs no relay sidecar."
-    public static let harness = "This Mac runs Coconut for a team only, so its agents run on Hermes."
+    public static let harness = "This Mac runs Coconut for a team only, so it has no harness to choose."
     public static let agent = "This Mac runs Coconut for a team only, so it has no agents of a person. Run coconut team "
         + "to see the agents of its teams."
 

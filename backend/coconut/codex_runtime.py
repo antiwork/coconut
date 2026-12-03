@@ -1,4 +1,4 @@
-"""Chat turns on Codex instead of Hermes, while the setting `harness` says codex (runtimes.py).
+"""Chat turns on Codex instead of the harness, while the setting `harness` says codex (runtimes.py).
 
 A chat turn of an agent goes to the gateway bridge under the home `<profile>/codex`, and the runner (runner.py)
 runs it in `codex exec --json`, with one Codex session for each chat and session root (`codex exec resume` continues
@@ -53,7 +53,7 @@ ENV_FILE = 'codex.env'
 KEYS = ()
 INSTRUCTIONS = 'AGENTS.md'
 # Coconut writes AGENTS.md from the profile before each turn, and its hash is the instruction revision of the cards.
-# What it can do (runtimes.HERMES): no message reaches a running turn, and every command runs without approval.
+# What it can do (runtimes.OWN_CAPABILITIES): no message reaches a running turn, and every command runs without approval.
 CAPABILITIES = {'steer': False, 'resume': True, 'usage': True, 'stop': True, 'approvals': False, 'plugin': False}
 PROMPT_FILES = (INSTRUCTIONS,)
 MISSING = ('Codex is not installed on this Mac. Install it with `brew install --cask codex`, sign in once with '

@@ -146,7 +146,7 @@ struct SpendSummary: Equatable, Sendable {
         return named + (totals[other] == nil ? [] : [other])
     }
 
-    /// "$12.40", or the tokens when Hermes has no price for the models.
+    /// "$12.40", or the tokens when the Mac has no price for the models.
     func value(_ slice: SpendSlice) -> String { costKnown ? UsageMath.cost(slice.cost) : UsageMath.count(slice.tokens) }
 }
 

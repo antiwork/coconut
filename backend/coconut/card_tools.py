@@ -1,7 +1,7 @@
 """The card tools, the wait tool, the card correction tool and the bot change tools of a bot turn: their schemas,
 and the rules for cards, merges and bot changes.
 
-The coconut plugin of the Hermes gateway (hermes_plugin/coconut/tools.py) offers the tools with these schemas. The
+The coconut plugin of the agent runner offers the tools with these schemas. The
 plugin loads this file by its path, so it imports nothing.
 
 coconut_wait records that the work of a turn waits for another task or a card
@@ -111,15 +111,15 @@ CLOSE_SCHEMA = {'name': 'coconut_close_card', 'description': (
         'reason': {'type': 'string', 'maxLength': 70, 'description': 'What ended it, in one short line. Example: '
                                                                     'merged by you at 3 PM.'}}}}
 
-# coconut_wait. Hermes starts and watches the background processes of a gateway turn, and Coconut has no record of
-# them. The turn waits for a process with Hermes's own process tool, and Hermes delivers the result of a process started
+# coconut_wait. The harness starts and watches the background processes of a gateway turn, and Coconut has no record of
+# them. The turn waits for a process with the harness's own process tool, and the harness delivers the result of a process started
 # with notify_on_complete in a later turn of the chat.
 WAIT_SCHEMA = {'name': 'coconut_wait', 'description':
     'Wait for existing work of this exchange. Call without arguments to list its tasks and decisions. '
     'Supply task_id or decision_id and a short reason to register a durable wait. '
     'Use decision_id for an existing card, including when its owner waits for your work. '
     'For a background process, use the native process tool: process(action="wait") until it exits, or start it with '
-    'notify_on_complete=true and finish your turn, and Hermes continues the chat with its result. '
+    'notify_on_complete=true and finish your turn, and the harness continues the chat with its result. '
     'Finish your turn after registration; Coconut resumes it once the task finishes or fails. A completed task returns '
     'its saved result immediately; use that result without waiting again. This does not send a message or create new work. '
     'In an audit of a work source, set no_card with a reason to record that the source needs no card now.',
@@ -192,7 +192,7 @@ def refresh_schema(action_type=None):
 # The persistent Git worktree of a work session (work_workspace.acquire). A turn of a work session can get it.
 WORKSPACE_SCHEMA = {'name': 'coconut_workspace', 'description':
     'Get this work item\'s persistent Git worktree before editing code or running repository tests. '
-    'Hermes creates it and reuses it for replies and recovery. Supply the local repository path. '
+    'The harness creates it and reuses it for replies and recovery. Supply the local repository path. '
     'When continuing earlier changes, pass their existing_worktree to retain their branch and files. '
     'Use the returned path as cwd for all commands. '
     'To name a PR branch, rename the worktree branch with git branch -m <name>. Do not create or switch branches '
@@ -241,14 +241,6 @@ TEAM_TASK = {'type': 'string', 'maxLength': 2000, 'description': (
     'agent needs, in plain words.')}
 
 
-def team_question_schema():
-    """coconut_ask with `person`, for a chat of a team."""
-    options = QUESTION_SCHEMA['parameters']['properties']['options']
-    item = dict(options['items'], properties=dict(options['items']['properties'], task=TEAM_TASK))
-    properties = dict(QUESTION_SCHEMA['parameters']['properties'], key=TEAM_KEY, person=TEAM_PERSON,
-                      options=dict(options, items=item))
-    return dict(QUESTION_SCHEMA, parameters=dict(QUESTION_SCHEMA['parameters'], properties=properties))
-
 # The rules for a merge card. Every turn gets them (pull_request_reviews).
 PR_MERGE_INSTRUCTIONS = (
     'Before a merge decision or a merge, verify the PR as your skills for pull request review and merge say. '
@@ -265,7 +257,7 @@ PR_MERGE_INSTRUCTIONS = (
 # Delete a Coconut bot from a chat, for a direct human request (service._delete_bot_from_chat).
 BOT_DELETION_SCHEMA = {
     'name': 'coconut_delete_bot',
-    'description': 'Delete another Coconut agent when a listed direct human message requests deletion. Use its listed ID and current name. Ask which agent when the name is ambiguous. Coconut, Gumroad and Personal, the projects, cannot be deleted. This removes the agent from Coconut and stops its work and routines. Its Hermes sessions stay on the Mac. Wait for a confirmed receipt before claiming success.',
+    'description': 'Delete another Coconut agent when a listed direct human message requests deletion. Use its listed ID and current name. Ask which agent when the name is ambiguous. Coconut, Gumroad and Personal, the projects, cannot be deleted. This removes the agent from Coconut and stops its work and routines. Its folder stays on the Mac. Wait for a confirmed receipt before claiming success.',
     'parameters': {
         'type': 'object', 'additionalProperties': False,
         'properties': {
@@ -278,7 +270,7 @@ BOT_DELETION_SCHEMA = {
 }
 
 
-# Hermes lists plugin tools behind its tool search, so a bot does not see the document tools unless something names
+# The harness lists plugin tools behind its tool search, so a bot does not see the document tools unless something names
 # them. This rule names them in each Coconut session.
 LIBRARY_INSTRUCTIONS = (
     '\nCoconut has a Library: documents that the person reads in the app, outside the chat. Every agent can use it. '
@@ -305,9 +297,94 @@ BOT_DELETION_INSTRUCTIONS = (
     'A capability question alone requests no deletion. Use the listed exact ID and name. '
     'If several contacts match, ask the person which one. Never choose the first match. '
     'Do not delete yourself or the agent whose conversation is open. '
-    'Deletion removes the contact from Coconut and stops its work and routines. Its Hermes profile remains on the Mac. '
-    'You cannot delete a Hermes profile. '
+    'Deletion removes the contact from Coconut and stops its work and routines. Its agent folder remains on the Mac. '
+    'You cannot delete an agent folder. '
     'Do not claim success without a matching deleted or duplicate service receipt in this turn. '
     'After an unconfirmed result, retry only the same source, target ID, and name. Never delete a replacement with the same name. '
     'Give one short confirmation after the receipt. Do not repeat internal IDs or add an approval footer.')
 
+
+# The hint of each harness, for mote's SOUL.md and for the instructions of Claude Code and Codex (runtimes.hint).
+# The person removed to-do creation from Coconut (2026-11-26): "Agent does that only as part of getting blocked on doing
+# something". So the hint lets an agent file a to-do only when it is blocked, and Coconut itself creates none
+# (backend/coconut/github_todos.py). Nobody connects GitHub or Gmail in Coconut (the person, 2026-11-28: "a team member
+# should never have to do anything to set up the connection"): an agent uses the gh login of its Mac, and Gumclaw holds
+# the credentials of the team's services, so the hint sends no one to a screen of Coconut to connect.
+HINT = ('You are in Coconut, the iPhone app of the person who runs this Mac. Coconut shows Markdown. '
+        'Write the answer for a phone screen. When the person writes to you, start with one short sentence that says '
+        'what you will do, before you call a tool: the phone shows your text as you write it. Do the work, and keep no '
+        'to-do, no card and no board. When you cannot finish a thing yourself (the person must decide, an access is '
+        'missing, another party owns the clock), write one file blockers/<YYYY-MM-DD>-<short-name>.md in your profile '
+        'folder: first line `# ` and one sentence that says what waits, then what you tried, what stops it, the one '
+        'thing that unblocks it, and what you do then. When the person must choose between ways, end the file with '
+        '`## Options`: 2 to 4 items `- <label>: <one sentence>`, each label says what happens, and the one you '
+        'recommend ends with `(recommended)`. The person reads the file as a card in the Inbox and answers '
+        'there; the answer comes to you as a message. Then finish the work and delete the file. Nobody connects GitHub or Gmail in Coconut: you use the gh login of this Mac, and support '
+        'mail goes through Gumclaw, which holds the Google access of the team. '
+        'A to-do is an issue of antiwork/gumroad-private, and nothing else holds one: no other repository and no to-do of '
+        'Coconut. File one only as part of getting blocked: when the work you do cannot go on until someone acts, open '
+        'an issue that says what blocks it and what would unblock it, labelled with its list, finance, support or '
+        'product; Coconut shows each list with its own count on its tab: finance on Grow, support on Support and '
+        'product on Ship. Work you can do yourself gets no to-do: do it. '
+        'Accounting uses the canonical Beancount ledger; reuse its calculations, preserve double entry, and keep '
+        'financial data private. '
+        'If gh has no login, ask Gumclaw with coconut_team_message to do the GitHub part, and never ask the person to '
+        'connect GitHub. Never run gh auth login, gh auth logout, or gh auth setup-git: '
+        'other GitHub logins on this Mac must stay unchanged. Verify gh api user from your terminal before reporting '
+        'that GitHub is connected.')
+
+
+TRACK_PR = {'name': 'coconut_track_pr', 'description': (
+    'Track an existing GitHub pull request and its checks in Coconut Work. Call it when you create a PR or begin work '
+    'on one, or when the person asks to follow one. Coconut reads GitHub and resumes the agent when results change. This '
+    'does not create, edit, push or merge a PR.'),
+    'parameters': {'type': 'object', 'properties': {
+        'url': {'type': 'string', 'description': 'The exact https://github.com/owner/repo/pull/number URL.'},
+        # In a native outcome, the PR then belongs to the outcome that it delivers.
+        'work_id': {'type': 'string', 'description': (
+            'Native task ID or Work item ID of the outcome that this PR delivers. Supply it only when the PR delivers '
+            'that outcome. Omit it for a separate PR.')}},
+        'required': ['url']}}
+MESSAGE_BOT = {'name': 'coconut_message_bot', 'description': (
+    'Send a message to another Coconut agent. The agent works on it in its own chat and replies to this chat. Use it to '
+    'hand over work or to ask another agent.'),
+    'parameters': {'type': 'object', 'properties': {
+        'bot': {'type': 'string', 'description': 'The name or the ID of the other agent.'},
+        'text': {'type': 'string', 'maxLength': 20000, 'description': 'The message.'}},
+        'required': ['bot', 'text']}}
+TEAM_MESSAGE = {'name': 'coconut_team_message', 'description': (
+    'Write to an agent of another Mac in the Team chat of a team that your project is shared with, for example to ask '
+    'the Gumroad agent on another Mac for something. That agent answers there, and its answer comes back to your chat. '
+    'Use coconut_message_bot for an agent of this Mac. Never pass on a secret.'),
+    'parameters': {'type': 'object', 'properties': {
+        'agent': {'type': 'string', 'description': 'The name of the agent of the other Mac.'},
+        'team': {'type': 'string', 'description': 'The name of the team, when two teams have an agent of that name.'},
+        'text': {'type': 'string', 'maxLength': 4000, 'description': 'The message. The whole team reads it.'},
+        'reply_to': {'type': 'string', 'description': 'The message ID that you answer, as the message gave it.'}},
+        'required': ['agent', 'text']}}
+TEAM_DIRECT = {'name': 'coconut_team_direct', 'description': (
+    "Only for the Coconut agent, and only when the person asks: write in the person's own chat with an agent of "
+    'another Mac, for example Gumclaw, or read it. With text, it sends one message that starts "Coconut, for <the '
+    'person>:", in a new conversation, or in the thread that you name. Without text, it reads the newest messages of '
+    'the thread. Never answer a card with it, and never pass on a secret.'),
+    'parameters': {'type': 'object', 'properties': {
+        'agent': {'type': 'string', 'description': 'The name of the agent of the other Mac.'},
+        'team': {'type': 'string', 'description': 'The name of the team, when two teams have an agent of that name.'},
+        'thread': {'type': 'string', 'description': 'The thread that the send gave. Omit it to start a new one.'},
+        'text': {'type': 'string', 'maxLength': 4000, 'description': 'The message. Omit it to read the thread.'}},
+        'required': ['agent']}}
+
+READ_USAGE = {'name': 'coconut_read_usage', 'description': (
+    'Read the spend of the agents of this Mac for a Spend page, as references/spend-page.md of the coconut skill says.'),
+    'parameters': {'type': 'object', 'properties': {
+        'days': {'type': 'integer', 'minimum': 1, 'maximum': 42, 'description': 'The days of the period. Default 7.'}}}}
+READ_AGENTS = {'name': 'coconut_read_agents', 'description': (
+    'Read the agents and the teams of this Mac for a People and agents page, as references/people-page.md of the '
+    'coconut skill says.'),
+    'parameters': {'type': 'object', 'properties': {}}}
+
+
+def reply_schema():
+    """coconut_resolve_reply: a typed answer from chat names its card and message. A follow-up on one card does not."""
+    return dict(REPLY_SCHEMA, parameters=dict(CHAT_REPLY_SCHEMA['parameters'],
+                                              required=REPLY_SCHEMA['parameters']['required']))

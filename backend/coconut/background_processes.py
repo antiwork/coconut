@@ -2,7 +2,7 @@
 
 A turn waits for another task of its exchange or for a card. Coconut records each wait as a receipt of the turn
 (work_progress.wait_for_task). When the result exists, the task continues in a new turn with that result
-(_background_completion). Hermes watches the background processes of a gateway turn itself, and delivers their results
+(_background_completion). The harness watches the background processes of a gateway turn itself, and delivers their results
 in a later turn of the chat.
 """
 from __future__ import annotations
@@ -83,8 +83,6 @@ class BackgroundProcesses:
                     if not self.restart_pending:
                         self._drain_task_completions()
                         self._expire_work_descriptions()
-                        # The background processes that a shutdown of the Hermes gateway stopped (stopped_processes.py).
-                        self.report_stopped_processes()
             except Exception:
                 logging.getLogger(__name__).exception('Could not deliver the result of a wait.')
             self.stopping.wait(1)

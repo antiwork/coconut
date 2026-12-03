@@ -21,7 +21,6 @@ struct MacConnectionSettingsView: View {
     @State private var disconnectOpen = false
     @State private var restartingBots = false
     @State private var restartRequested = false
-    @State private var hermes: HermesRuntimeStatus?
 
     var body: some View {
         Form {
@@ -41,13 +40,6 @@ struct MacConnectionSettingsView: View {
                     Button("Reconnect") { Task { await store.reconnect() } }
                 } else {
                     PairMacButton()
-                }
-            }
-            if let warning = hermes?.untestedWarning {
-                Section {
-                    Label(warning, systemImage: "exclamationmark.triangle")
-                        .font(.subheadline).foregroundStyle(.secondary)
-                        .accessibilityIdentifier("hermes-untested")
                 }
             }
             if store.hasPairing || store.isDemo {
@@ -79,11 +71,6 @@ struct MacConnectionSettingsView: View {
         }
         .settingsBackground()
         .navigationTitle("Your Mac").inlineNavigationTitle()
-        // The check is quiet: a Mac that does not answer shows no warning and no error.
-        .task(id: store.connection == .connected) {
-            guard store.connection == .connected else { return }
-            hermes = await store.loadHermesSetup(reportsErrors: false)?.hermes
-        }
         .confirmationDialog("Unpair this iPhone?", isPresented: $disconnectOpen, titleVisibility: .visible) {
             Button("Unpair", role: .destructive) { store.disconnect() }
         } message: {

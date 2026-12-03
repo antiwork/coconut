@@ -3,10 +3,10 @@
 A person's Mac writes one kept `usage` entry in each team: the numbers of its agents by day (tokens, turns, tool calls,
 time working and spend) for the days of the longest range of the Usage page. Each Mac reads the entries of the other
 members, so `GET /v1/usage` ranks the people of each team (`teams`). The entry has numbers only: no chat, no model, no
-project and no text. A Mac for a team only has no person and opens no Hermes store, so it writes none.
+project and no text. A Mac for a team only has no person and opens no harness store, so it writes none.
 
 The sync of a room calls TeamUsage._team_share_usage after its other steps. It writes at most every USAGE_SECONDS, and
-only when the days changed, so a quiet Mac writes nothing. Its read of the Hermes stores (Usage.usage_report) holds no
+only when the days changed, so a quiet Mac writes nothing. Its read of the harness stores (Usage.usage_report) holds no
 lock of a room.
 """
 from __future__ import annotations
@@ -26,7 +26,7 @@ USAGE_LABEL = b'coconut room usage'
 # reads the same days, so the write and the page share the cache of Usage.usage_report.
 USAGE_DAYS = 84
 # The least time between two checks of the entry of a room, and the wait after a start before the first one, so a
-# start reads no Hermes store before the rooms are in step.
+# start reads no harness store before the rooms are in step.
 USAGE_SECONDS = 30 * 60
 USAGE_START_SECONDS = 60
 
@@ -41,7 +41,7 @@ def usage_entry(token: str, room: str) -> str:
 
 def person_days(report: dict) -> tuple[list[dict], bool]:
     """The days of a usage report of this Mac (Usage.usage_report) as one person: each day summed over the agents, the
-    oldest first, a day with work only, and in each day only the numbers that are not zero. Also whether Hermes knows a
+    oldest first, a day with work only, and in each day only the numbers that are not zero. Also whether the harness knows a
     price for a model of an agent."""
     days: dict[str, dict] = {}
     known = False
@@ -78,7 +78,7 @@ class TeamUsage:
 
     @property
     def _team_shares_usage(self) -> bool:
-        """Only a person's Mac shares its usage: Service reads the Hermes stores of its agents (usage.py). A Mac for a
+        """Only a person's Mac shares its usage: Service reads the harness stores of its agents (usage.py). A Mac for a
         team only opens none."""
         return not self._team_bot_only and callable(getattr(self, 'usage_report', None))
 

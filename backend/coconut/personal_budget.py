@@ -2,13 +2,13 @@
 
 Antiwork trusts people, so the budget has no sign-in. A tap on Use the Antiwork budget in a Personal chat asks this
 Mac to turn it on. The Mac asks the relay for a new account and its budget token (relay/src/budget.js), and points only
-the Personal project's Hermes profile at the relay's budget proxy (budget_native.py). The relay keeps the ledger. This
+the Personal project's agent folder at the relay's budget proxy (budget_native.py). The relay keeps the ledger. This
 Mac keeps the token in `<data>/personal-budget.json` and the public state, without the token, in the setting
 `personal_budget`, which the snapshot shows and a poller keeps current. Turning it off puts the profile's own model
 back and revokes the token. The state keeps the names of the sign-in it once had (`signed_in`, `needs_sign_in`),
 because the apps that are out read them.
 
-While Personal runs on the Hermes home (a fresh Mac without a `personal` profile), the person picks no other model for
+While Personal runs on the agent folder (a fresh Mac without a `personal` profile), the person picks no other model for
 the home in the Coconut chat: the budget holds its model until they turn it off.
 
 The relay offers the budget only once it holds Antiwork's key. Until then the apps show no line and no button: the
@@ -34,9 +34,9 @@ HTTP_SECONDS = 20
 # Cloudflare refuses Python's own user agent with 403 (Error 1010), so each call to the relay names Coconut, as the
 # GitHub calls do.
 HEADERS = {'accept': 'application/json', 'user-agent': 'Coconut'}
-NOT_AVAILABLE = 'The Personal budget needs Hermes on this Mac.'
+NOT_AVAILABLE = 'The Personal budget needs the agents folder on this Mac.'
 NO_PERSONAL = 'This Coconut has no Personal project yet.'
-SHARED_HOME = ('On this Mac, Personal and the Coconut agent share one Hermes home, so the Antiwork budget would pay for '
+SHARED_HOME = ('On this Mac, Personal and the Coconut agent share one agent folder, so the Antiwork budget would pay for '
                'Coconut too. The budget stays off.')
 HOLDS_MODEL = ('Personal uses the Antiwork budget, which sets its model. Turn off the Antiwork budget in Personal to '
                'choose another model.')
@@ -162,12 +162,12 @@ class PersonalBudget:
         return self.personal_budget_state()
 
     def personal_budget_holds_default_model(self) -> bool:
-        """Personal on the Hermes home with the budget on: the home's model belongs to the budget."""
+        """Personal on the agent folder with the budget on: the home's model belongs to the budget."""
         if not self.personal_budget_state().get('signed_in'):
             return False
         bot = self._personal_bot()
         row = self.profiles.rows.get(bot['id']) if bot else None
-        return bool(row) and Path(row['home']) == Path(self.hermes_home)
+        return bool(row) and Path(row['home']) == Path(self.agents_home)
 
     def mutate_personal_budget(self, method, data):
         from .service_base import ServiceError
@@ -192,7 +192,7 @@ class PersonalBudget:
         # A budget that is on stays on: a second tap or a retry opens no second account.
         if self._budget_token() and state.get('signed_in') and not state.get('needs_sign_in'):
             return state
-        # The Coconut agent can run on the Hermes home too (bot_profiles._ensure_projects). The budget pays only for
+        # The Coconut agent can run on the agent folder too (bot_profiles._ensure_projects). The budget pays only for
         # Personal, so it needs a profile that serves Personal alone.
         home = (self.profiles.rows.get(bot['id']) or {}).get('home')
         if any(key != 'personal' and (self.profiles.rows.get(other) or {}).get('home') == home
@@ -238,7 +238,7 @@ class PersonalBudget:
     def refresh_budget_offer(self):
         """Ask the relay whether it offers the budget. When the answer changed, the apps read the whole state again."""
         from .service_base import encoded
-        # Without Hermes the budget cannot work (NOT_AVAILABLE), so the apps keep it hidden and the relay is not asked.
+        # Without the harness the budget cannot work (NOT_AVAILABLE), so the apps keep it hidden and the relay is not asked.
         if not hasattr(self.provider, 'native_settings'):
             return
         offered = self.budget_relay.offered()

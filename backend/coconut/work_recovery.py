@@ -11,7 +11,7 @@ _RECOVERY_START = (
     'Use coconut_wait when another task or process owns the next step. '
     'Call coconut_wait without arguments to find owners from this Work item. '
     'For a process owned by another agent, wait for its owning task instead of its process. '
-    'If an external source has no native task or process, schedule a bounded read-only recheck with native Hermes scheduling. '
+    'If an external source has no native task or process, schedule a bounded read-only recheck with native scheduling. '
     'Reuse an existing scheduled check and preserve rejected contact or escalation requests. '
     'Do not ask permission to retry, recover, plan tests, or repair routine local setup. '
 )
@@ -42,7 +42,7 @@ BLOCKED_WORK_INSTRUCTIONS = (
     'Read the latest block reason with kanban_show. Check whether the block still holds, for example free disk space, provider credits, access, or a service. '
     'If the block cleared, continue the approved work. '
     'If a person can clear it, call coconut_ask once. Name the exact action the person must take, the verified facts, and choices such as "Retry after I free space" and "Stop this work". '
-    'If it will clear without a person, schedule a bounded recheck with native Hermes scheduling and finish. '
+    'If it will clear without a person, schedule a bounded recheck with native scheduling and finish. '
     'The saved decisions can include an answered card of a delegate whose work this outcome waits for. '
     'If a recorded human decision pauses this outcome, or the person already declined the action this block needs, that answer controls this block; do not ask again. '
     'Call coconut_record_pause with that decision ID, then call kanban_block and stop. '

@@ -10,9 +10,9 @@ public struct Launch: Equatable {
     public var standardOutput: URL?
     public var standardError: URL?
 
-    /// The service: `host.py serve`. host.py finds the person's Hermes and starts again under its Python.
+    /// The service: `host.py serve`.
     /// `teamHelper` is the helper of the team log in this bundle, which the service runs (team_helper.py).
-    /// In team-only mode, `COCONUT_MODE=team` makes the service a team-only service (server.py), which finds no Hermes.
+    /// In team-only mode, `COCONUT_MODE=team` makes the service a team-only service (server.py).
     public static func service(install: Install, python: URL, environment: [String: String],
                                teamHelper: URL? = nil, mode: InstallMode = .full) -> Launch {
         var environment = environment
@@ -25,8 +25,7 @@ public struct Launch: Equatable {
         // exits, and launchd starts it again.
         environment["COCONUT_LOGIN_ITEM"] = Agent.service.rawValue
         return Launch(executable: python,
-                      arguments: [python.path, install.hostScript.path, "serve", "--data-dir", install.data.path,
-                                  "--provider", "hermes"],
+                      arguments: [python.path, install.hostScript.path, "serve", "--data-dir", install.data.path],
                       environment: environment, directory: install.backend,
                       standardOutput: install.logs.appendingPathComponent("service.log"),
                       standardError: install.logs.appendingPathComponent("error.log"))
@@ -71,8 +70,8 @@ public struct Launch: Equatable {
                       environment: environment, directory: install.root, standardOutput: nil, standardError: nil)
     }
 
-    /// `coconut team connect-chat` and `disconnect-chat`: scripts/team_chat.py, which changes the Hermes home of a bot
-    /// with the Python of Hermes in a process of its own. The output goes to the terminal.
+    /// `coconut team connect-chat` and `disconnect-chat`: scripts/team_chat.py, which sets whether an agent answers in
+    /// the team chat, in a process of its own. The output goes to the terminal.
     public static func teamChat(install: Install, python: URL, environment: [String: String],
                                 arguments: [String]) -> Launch {
         Launch(executable: python,
@@ -108,22 +107,22 @@ public enum LoginEnvironment {
     public static let fallbackPath = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
     static let mark = "COCONUT-PATH-7f3c"
 
-    /// The Hermes settings that scripts/setup_coconut.py saved in the app's preferences (`ServiceEnvironment`). They
-    /// choose another Hermes, as in a shell. See hermes_runtime.candidates.
-    public static let hermesSettings = ["COCONUT_HERMES_PYTHON", "COCONUT_HERMES_ROOT", "HERMES_HOME"]
+    /// The settings in the app's preferences (`ServiceEnvironment`) that the service and the tool take: the Python of
+    /// the service and the folder of the agents (mote_provider.agents_home).
+    public static let savedKeys = ["COCONUT_PYTHON", "COCONUT_AGENTS_HOME"]
 
     public static func savedSettings(
         _ value: Any? = CFPreferencesCopyAppValue("ServiceEnvironment" as CFString, Install.preferencesDomain as CFString)
     ) -> [String: String] {
         guard let saved = value as? [String: Any] else { return [:] }
         return saved.reduce(into: [:]) { result, entry in
-            if hermesSettings.contains(entry.key), let text = entry.value as? String, !text.isEmpty {
+            if savedKeys.contains(entry.key), let text = entry.value as? String, !text.isEmpty {
                 result[entry.key] = text
             }
         }
     }
 
-    /// The environment of a command: the base, the PATH of the login shell, and the saved Hermes settings.
+    /// The environment of a command: the base, the PATH of the login shell, and the saved settings.
     public static func make(base: [String: String], loginPath: String?,
                             saved: [String: String] = savedSettings()) -> [String: String] {
         var environment = base.merging(saved) { _, saved in saved }

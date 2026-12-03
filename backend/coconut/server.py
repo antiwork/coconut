@@ -34,11 +34,11 @@ PEER_KEY = re.compile(r'[0-9a-f]{64}')
 # The page route of the tooling of the Mac. POST saves a page, and DELETE deletes it.
 PAGE_ROUTE = '/v1/gateway/document'
 # Only the main listener serves these, each with POST. The tunnel listener carries the phone's requests.
-GATEWAY_ROUTES = ('/v1/gateway/poll', '/v1/gateway/events', '/v1/gateway/tools', '/v1/gateway/cron',
-                  '/v1/gateway/wake', '/v1/gateway/messages', '/v1/gateway/files', '/v1/gateway/steering',
+GATEWAY_ROUTES = ('/v1/gateway/poll', '/v1/gateway/events', '/v1/gateway/tools',
+                  '/v1/gateway/messages', '/v1/gateway/files', '/v1/gateway/steering',
                   PAGE_ROUTE)
 # The routes of the adapter that a team-only service serves: the turns of the team chat (team_turns.py), their
-# coconut_ask, and the sends of Hermes outside a turn. No other tool, no cron and no file of a phone.
+# coconut_ask, and the sends of the harness outside a turn. No other tool, no cron and no file of a phone.
 TEAM_GATEWAY_ROUTES = ('/v1/gateway/poll', '/v1/gateway/events', '/v1/gateway/tools', '/v1/gateway/messages',
                        '/v1/gateway/files')
 # The routes of the team rooms (team.py). A paired device calls them on each listener. A tool on this Mac calls them
@@ -92,10 +92,6 @@ class APIServer(ThreadingHTTPServer):
         socketserver.TCPServer.server_bind(self)
         self.server_name, self.server_port = self.server_address[:2]
 
-    def service_actions(self):
-        if self.service is not None and self.service.take_service_restart():
-            raise KeyboardInterrupt
-
     def process_request_thread(self, request, client_address):
         request.settimeout(35)
         super().process_request_thread(request, client_address)
@@ -107,11 +103,6 @@ class TunnelServer(APIServer):
 
     def __init__(self, port: int, service: Service):
         super().__init__(('127.0.0.1', port), service)
-
-    def service_actions(self):
-        # Only the main listener takes a restart request, so the tunnel listener never consumes it.
-        pass
-
 
 def accepts_gzip(header):
     """Return True when Accept-Encoding names gzip with a quality above zero (RFC 9110, section 12.5.3)."""
@@ -215,7 +206,7 @@ class Handler(BaseHTTPRequestHandler):
         return self.headers.get('X-Coconut-Work') == 'recent'
 
     def _gateway(self, bridge, path, method):
-        """The routes of the `coconut` adapter of the Hermes gateway on this Mac, and the page route of the tooling.
+        """The routes of the `coconut` adapter of the agent runner on this Mac, and the page route of the tooling.
         See gateway_bridge."""
         if not bridge.authorized(self.headers.get('Authorization', '')):
             raise ServiceError(401, 'Use the token in <data>/gateway/bridge.json.')
@@ -223,10 +214,6 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if path == '/v1/gateway/tools':
                 self._json(200, self.server.service.gateway_tool(data))
-            elif path == '/v1/gateway/cron':
-                self._json(200, self.server.service.gateway_cron(data))
-            elif path == '/v1/gateway/wake':
-                self._json(200, self.server.service.gateway_hermes_run(data))
             elif path == '/v1/gateway/messages':
                 self._json(200, self.server.service.gateway_message(data))
             elif path == '/v1/gateway/files':
@@ -448,7 +435,7 @@ class Handler(BaseHTTPRequestHandler):
                         raise ServiceError(400, 'days must contain a number.')
                     self._json(200, service.usage(days))
                 elif url.path == '/v1/setup':
-                    self._json(200, service.hermes_setup())
+                    self._json(200, service.setup_state())
                 elif url.path == '/v1/documents':
                     self._json(200, service.documents())
                 elif url.path.startswith('/v1/documents/') and url.path.count('/') == 3:
@@ -566,7 +553,7 @@ def main(argv=None):
             parser.error(str(error))
         return
     if args.provider == 'hermes':
-        # An older app starts the service with `--provider hermes`. The service has no Hermes: it runs on mote.
+        # An older app starts the service with `--provider hermes`. The service runs on mote.
         args.provider = 'mote'
     try:
         if team_only:
@@ -577,17 +564,17 @@ def main(argv=None):
             from .service import Service
             service = Service(args.data_dir, FixtureProvider(args.data_dir), start_workers=False)
         elif args.provider == 'agent-sdk':
-            # Opt-in, off by default: Claude's Agent SDK runs each turn, without Hermes (docs/cloud.md).
+            # Opt-in, off by default: Claude's Agent SDK runs each turn, without the harness (docs/cloud.md).
             from .agent_sdk_provider import AgentSDKProvider
             from .service import Service
             service = Service(args.data_dir, AgentSDKProvider(args.data_dir), start_workers=False)
         elif args.provider == 'mote':
-            # The agents run on mote and the service on the Python of this Mac, without Hermes (mote_provider.py).
+            # The agents run on mote and the service on the Python of this Mac, without the harness (mote_provider.py).
             from .mote_provider import MoteProvider, agents_home
             from .service import Service
             home = agents_home(args.data_dir)
             service = Service(args.data_dir, MoteProvider(args.data_dir, home=home), start_workers=False,
-                              hermes_home=home)
+                              agents_home=home)
     except ServiceError as error:
         parser.error(str(error))
     server = tunnel = None
@@ -602,7 +589,7 @@ def main(argv=None):
         service.close()
         parser.error(f'The service could not listen: {error}')
     if hasattr(service, 'gateway_bridge'):
-        # The `coconut` adapter of the Hermes gateway reads the address and the token of this process here.
+        # The `coconut` adapter of the agent runner reads the address and the token of this process here.
         service.gateway_bridge.publish(f'http://127.0.0.1:{server.server_address[1]}')
     write_process_record(service)
     service.restart_enabled = os.environ.get("COCONUT_MANAGED_SERVICE") == "1"
@@ -611,7 +598,7 @@ def main(argv=None):
         # Sparkle runs only inside Coconut.app, so the service opens the app when it misses a build (app_updates.py).
         AppUpdates(service.root).start()
     if team_only:
-        print(f'Coconut is listening on 127.0.0.1:{args.port} for a team only. It runs no agent and changes no Hermes.',
+        print(f'Coconut is listening on 127.0.0.1:{args.port} for a team only. It runs no agent.',
               flush=True)
         if args.tunnel_port:
             print('A team-only service has no phone, so it opens no tunnel listener.', flush=True)
@@ -622,11 +609,11 @@ def main(argv=None):
                              daemon=True).start()
             print(f'The tunnel sidecar connects to 127.0.0.1:{args.tunnel_port}.', flush=True)
         if args.provider == 'fixture':
-            print('Fixture mode uses scripted responses. It does not execute Hermes.', flush=True)
+            print('Fixture mode uses scripted responses. It runs no agent.', flush=True)
         elif args.provider == 'agent-sdk':
-            print('Claude\'s Agent SDK runs each turn. Hermes is not used.', flush=True)
+            print('Claude\'s Agent SDK runs each turn.', flush=True)
         elif args.provider == 'mote':
-            print(f'mote runs each turn. The folders of the agents are in {service.hermes_home}. Hermes is not used.',
+            print(f'mote runs each turn. The folders of the agents are in {service.agents_home}.',
                   flush=True)
     def stop(signum, frame):
         raise KeyboardInterrupt

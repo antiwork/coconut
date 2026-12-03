@@ -1,9 +1,9 @@
-"""Chat turns in an agent harness other than Hermes: the part that each harness shares. The harnesses are mote
+"""Chat turns in an agent harness other than the harness: the part that each harness shares. The harnesses are mote
 (mote_runtime.py), Claude Code (claude_runtime.py) and Codex (codex_runtime.py), and the setting `harness` chooses one
 for every agent (runtimes.py).
 
-A runner takes the turns of its homes from the gateway bridge (gateway_bridge.py), as the coconut adapter of Hermes
-takes the others (hermes_plugin/coconut/adapter.py). A thread of this service polls the bridge for each home. Each turn
+A runner takes the turns of its homes from the gateway bridge (gateway_bridge.py), as the coconut adapter of the harness
+takes the others. A thread of this service polls the bridge for each home. Each turn
 runs in a thread of its own, which starts one process of the harness and reports what the process does to the bridge:
 typing, tool, send and done.
 
@@ -121,8 +121,8 @@ FENCE = re.compile(r' {0,3}(`{3,}|~{3,})(.*)')
 
 
 def media_path(address: str) -> str | None:
-    """The real path of a file that Hermes delivers as media (gateway.platforms.base.validate_media_delivery_path), or
-    None. Without the Hermes modules, no file is delivered."""
+    """The real path of a file that the harness delivers as media (gateway.platforms.base.validate_media_delivery_path), or
+    None. Without the harness modules, no file is delivered."""
     try:
         from gateway.platforms.base import validate_media_delivery_path
     except ImportError:
@@ -193,7 +193,7 @@ def answer_parts(service, chat: str, text: str, running) -> list[str]:
     (gateway_chat.keep_bot_file). The photos come first, in the order of the answer, and the rest of the text is the
     last message: the last message of a turn is its final reply, which the notification, the task result, the return
     to an assigning agent and a card follow-up read, so it keeps the whole text. A path that is no photo file of at
-    most 4 MB, or that Hermes would not deliver (media_path), stays in the text as written, and so does each line once
+    most 4 MB, or that the harness would not deliver (media_path), stays in the text as written, and so does each line once
     `running()` says that the turn stopped: the bridge then takes no message of it, so no photo is kept. An answer keeps
     at most 10 photos, and a line of a path that is already a photo of it is dropped. An answer without such a line,
     or that is silence by the rule of the bridge (silent_responses.is_silence_reply), is one message, as written."""
@@ -211,7 +211,7 @@ def answer_parts(service, chat: str, text: str, running) -> list[str]:
             fence = ''
         match = None if fence or marker else IMAGE_LINE.fullmatch(bare)
         address = match and (match[2] or match[3])
-        # A path that Hermes would deliver as media from its adapter (validate_media_delivery_path), resolved.
+        # A path that the harness would deliver as media from its adapter (validate_media_delivery_path), resolved.
         path = address and address.startswith('/') and media_path(address)
         photo = None
         if path in seen:
@@ -270,7 +270,7 @@ class Runner:
 
     # The name of the harness: in the names of threads, in logs, and as the folder of the runner in the data folder.
     name = ''
-    # The text of a turn that is a Hermes command, and the detail of a turn that failed or stopped.
+    # The text of a turn that is a harness command, and the detail of a turn that failed or stopped.
     command_text = failed = stopped = ''
     # The start of the text of a turn with a mode (gateway_bridge.submit_turn), for each mode.
     mode_text: dict[str, str] = {}
@@ -299,11 +299,11 @@ class Runner:
 
     def prepare_home(self, profile: Path) -> Path | None:
         """The home of the harness for the agent of a profile folder, ready for a turn (the prepare of its module). None
-        when this Mac lacks the command of the harness, so the turns of the agent run on Hermes."""
+        when this Mac lacks the command of the harness, so the turns of the agent run on the harness."""
         from .runtimes import harness
         module = harness(self.name)
         if module.command() is None:
-            LOG.warning('%s The agent of %s runs on Hermes.', module.MISSING, profile)
+            LOG.warning('%s The agent of %s has no runner.', module.MISSING, profile)
             return None
         return module.prepare(profile)
 
@@ -361,7 +361,7 @@ class Runner:
         - ('note', text): what the harness reports in grey. The last note is the detail of a turn that failed.
         - ('session', id): the session of the chat.
         - ('taken', id): the turn took the live message `id` (steer). ('left', id): it did not.
-        - ('tool', call, tool, args): a tool call, as a tool of Hermes that turn_phase.tool_phase knows.
+        - ('tool', call, tool, args): a tool call, as a tool of the harness that turn_phase.tool_phase knows.
         - ('send', key, text): a complete message.
         - ('usage', fields): what the turn used, as fields of usage.TOKEN_FIELDS, `cost_usd`, `model`, `provider`,
           `models` (the same numbers for each model) and `total` (true when the numbers are the totals of the harness
@@ -386,7 +386,7 @@ class Runner:
 
     def home_for(self, profile: Path) -> Path:
         """The home of the bridge for the turns of the agent of a profile folder, which a thread of this runner polls.
-        The profile folder, the home of Hermes, when the harness cannot take the turns."""
+        The profile folder, the home of the harness, when the harness cannot take the turns."""
         home = self.prepare_home(profile)
         if home is None:
             return profile
@@ -456,9 +456,6 @@ class Runner:
     def _turn(self, home: Path, turn: dict) -> tuple[str, str | None]:
         """Run one turn. Return its outcome and, for a turn that did not succeed, why."""
         turn_id, chat = str(turn['id']), str(turn['chat_id'])
-        if turn.get('command'):
-            self._report(turn_id, 'send', message_id=f'{turn_id}:command', text=self.command_text)
-            return 'success', None
         with self.lock:
             if turn_id in self.cancelled or self.closing:
                 return 'cancelled', self.stopped
@@ -489,13 +486,13 @@ class Runner:
             session, entry = None, {}
         if root:
             entry['root'] = root
-        # The harness keeps each prompt in its session, so a record goes to a session once, as Hermes adds it once
-        # (hermes_plugin/coconut/hooks.py, add_records).
+        # The harness keeps each prompt in its session, so a record goes to a session once, as the harness adds it once
+        #.
         sent = set(entry.get('records') or [])
         records = [record for record in turn.get('records') or [] if isinstance(record, dict)
                    and isinstance(record.get('id'), str) and isinstance(record.get('text'), str)
                    and record.get('kind') not in ('instructions', 'handoff') and record['id'] not in sent]
-        # A harness may have no hook that holds the tools of a turn with a mode, as the Hermes plugin does
+        # A harness may have no hook that holds the tools of a turn with a mode, as the harness plugin does
         # (hooks.guard_tool). The service refuses the Coconut tools that such a turn may not call, and the note says
         # what the turn may do.
         text = self.mode_text.get(turn.get('mode'), '') + str(turn.get('text') or '')
@@ -698,7 +695,7 @@ class Runner:
         return outcome, None
 
     def _note_due(self, home: Path, session: str | None, seen: str | None, record: dict) -> bool:
-        """Whether a session gets the note about changed instructions, by the rule of the Hermes plugin
+        """Whether a session gets the note about changed instructions, by the rule of the harness plugin
         (hooks.instructions_note_due). mote writes the system prompt, with SOUL.md, at the start of a new session and
         reuses it when the session continues. Claude Code and Codex read a changed file of instructions again when a
         session continues, so for them the note only repeats the change. So a new session gets no note, and a continuing

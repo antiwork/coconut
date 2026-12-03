@@ -2,7 +2,7 @@
 
 - Per agent: none. A conversation runs one turn at a time, and the person stops any turn from its chat
   (POST /v1/tasks/<id>/cancel).
-- Helpers per task: `delegation.max_concurrent_children` of the default Hermes profile, which every chat shares (parallel_work).
+- Helpers per task: `delegation.max_concurrent_children` of the default agent folder, which every chat shares (parallel_work).
 """
 
 

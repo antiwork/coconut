@@ -4,7 +4,7 @@
 A person of the team writes a message that names a bot of this Mac or this Mac itself (`mentions`), or answers a
 message of that bot (`reply_to`), or writes to the bot in a direct chat (a `direct` entry with `bot`). TeamStore.accept
 queues the message as a trigger (`team_triggers`). The thread of this module gives each trigger, one at a time for each
-bot and room, to the Hermes gateway of the bot through the gateway bridge, and writes each complete reply into the chat:
+bot and room, to the agent runner of the bot through the gateway bridge, and writes each complete reply into the chat:
 a `message` entry with `bot`, or in a direct chat a `direct` entry with `bot` that only the Mac of the person opens.
 
 Only TeamOnlyService mixes this class in. A full Mac queues no trigger, because its bots are its person's.
@@ -12,13 +12,13 @@ Only TeamOnlyService mixes this class in. A full Mac queues no trigger, because 
 - A trigger runs at most once. Its row gets `started` in the transaction that takes it, and goes when the turn ends.
   A row with `started` at a start of the service is a turn that a stop cut off: the bot posts UNFINISHED and the
   trigger does not run again. A second run could repeat a tool action.
-- The turn gives Hermes the text, the sender, the team as a group chat, and the messages of the same chat since the
-  bot's last message there as quoted context (`team` of GatewayBridge.run_turn, hermes_plugin/coconut/team.py).
+- The turn gives the harness the text, the sender, the team as a group chat, and the messages of the same chat since the
+  bot's last message there as quoted context (`team` of GatewayBridge.run_turn).
 - A bot answers in the chat where a person names it: the Team chat or a named chat (docs/team-log.md, "Chats of a
-  team"), or in the direct chat where a person writes to it. Each chat is its own session in Hermes (chat_id): a
+  team"), or in the direct chat where a person writes to it. Each chat is its own session in the harness (chat_id): a
   direct chat has one for each person and bot. Each message of the reply carries the chat.
 - An approval of a command is denied: nobody can approve in the team chat or in a direct chat. A clarify question goes
-  into the chat, and the answer tells Hermes to end the turn. The reply of a person starts the next turn. No task.
+  into the chat, and the answer tells the harness to end the turn. The reply of a person starts the next turn. No task.
 - coconut_ask (POST /v1/gateway/tools, from any harness) writes the question with `ask` as a direct message to the
   member that `person` names, or in a direct chat without `person` to the person of the chat, so that member's Mac
   makes a card (team_asks.py). The Team chat never gets the question. Without one such member, nothing goes out.
@@ -47,7 +47,7 @@ from .team_typing import BotTyping
 
 log = logging.getLogger(__name__)
 
-# A turn waits this long, from its start, until the adapter of the bot's Hermes gateway takes it. The bridge counts an
+# A turn waits this long, from its start, until the adapter of the bot's agent runner takes it. The bridge counts an
 # adapter as there for 60 seconds after its last poll, and a turn that no adapter takes in 30 seconds goes back
 # (gateway_bridge.ADAPTER_SECONDS, TAKE_SECONDS). So a stopped gateway looks there for up to a minute. Each of these
 # waits ends only at this time: a restart of the gateway takes seconds and gets the turn, and a gateway that is gone
@@ -60,19 +60,19 @@ TURN_SECONDS = 1800
 # The turn gets at most this many messages since the bot's last message.
 CONTEXT_MESSAGES = 20
 # What the chat shows when a turn fails. The bot writes it as its own message.
-UNAVAILABLE = 'Hermes on this Mac does not answer now, so I cannot answer. Write again later.'
+UNAVAILABLE = 'The agent on this Mac does not answer now, so I cannot answer. Write again later.'
 UNFINISHED = 'I could not finish my answer. Write again if you still need it.'
-# The adapter polls, but its Hermes lacks a part of the team chat (gateway_bridge.lacking_of).
-OUTDATED = 'Hermes on this Mac needs an update, so I cannot answer. Ask the person who runs this Mac to update it.'
-# The answers that Hermes gets for a question of a turn, in the team chat and in a direct chat with the person `name`.
+# The adapter polls, but its harness lacks a part of the team chat (gateway_bridge.lacking_of).
+OUTDATED = 'Coconut on this Mac needs an update, so I cannot answer. Ask the person who runs this Mac to update it.'
+# The answers that the harness gets for a question of a turn, in the team chat and in a direct chat with the person `name`.
 DENIED = ('Nobody can approve a command in the team chat, so Coconut denied it. Tell the team that you could not run '
           'it.')
 ASKED = 'Coconut put your question in the team chat. End your turn now. The reply of a person starts a new turn.'
 DENIED_DIRECT = 'Nobody can approve a command in this chat, so Coconut denied it. Tell {name} that you could not run it.'
 ASKED_DIRECT = 'Coconut put your question in this chat. End your turn now. The reply of {name} starts a new turn.'
-# The rules of the team chat for each turn (the channel prompt of Hermes). `where` is the Team chat or a named chat.
-# Hermes gives the bot one memory and lets it search the sessions of each chat, so the rules of each chat tell it to
-# keep a direct chat private. The guard of the plugin (hermes_plugin/coconut/privacy.py) also enforces that for the
+# The rules of the team chat for each turn (the channel prompt of the harness). `where` is the Team chat or a named chat.
+# The harness gives the bot one memory and lets it search the sessions of each chat, so the rules of each chat tell it to
+# keep a direct chat private. The guard of the plugin also enforces that for the
 # search and the memory, but not for the terminal of the agent. A name does not prove a person, so no rule depends on a
 # name.
 RULES = ('You are in {where} in Coconut. Each member of the team can write to you, and the whole team reads your '
@@ -157,7 +157,7 @@ def parse_chat(chat) -> tuple[str, str, str | None, str | None, str | None] | No
 
 
 def chat_place(team: str, chat: str | None) -> tuple[str, str]:
-    """The name of the group chat for Hermes and the words of RULES for the place of a turn: the Team chat of the team,
+    """The name of the group chat for the harness and the words of RULES for the place of a turn: the Team chat of the team,
     or a named chat ("Example Team · Design")."""
     if chat is None:
         return team, f'the team chat of {team}'
@@ -447,7 +447,7 @@ class TeamTurns:
         return '\n'.join(lines)
 
     def _team_turn(self, turn: dict) -> bool:
-        """Run one turn in the Hermes gateway of the bot. False when the service stops in the turn, else True."""
+        """Run one turn in the agent runner of the bot. False when the service stops in the turn, else True."""
         room, bot, home = turn['room'], turn['bot'], turn['home']
         reply = Reply(self, turn)
         deadline = time.monotonic() + ADAPTER_SECONDS
@@ -464,8 +464,8 @@ class TeamTurns:
                     return False
             lacking = self.gateway_bridge.lacking_of(home)
             if lacking:
-                # The adapter takes no turn. A wait does not help: only an update of Hermes does.
-                log.warning('coconut.team_turns room %s: the bot %s cannot answer, because its Hermes lacks %s.',
+                # The adapter takes no turn. A wait does not help: only an update of the harness does.
+                log.warning('coconut.team_turns room %s: the bot %s cannot answer, because its harness lacks %s.',
                             room[:8], bot, lacking)
                 reply.say(OUTDATED)
                 return True
@@ -735,7 +735,7 @@ class TeamTurns:
             drained.write_text('1')
 
     def _team_stop_turns(self, room: str | None = None, bot: str | None = None) -> None:
-        """Stop the running turns of a room or of a bot. The reply that Hermes still sends goes nowhere. The caller
+        """Stop the running turns of a room or of a bot. The reply that the harness still sends goes nowhere. The caller
         changed the state first, so a turn that is not registered yet fails its check (see `_turns_gate`)."""
         with self._turns_lock:
             keys = [key for key in self._turns_running if (room is None or key[0] == room)
@@ -746,7 +746,7 @@ class TeamTurns:
 
     def team_close_turns(self, timeout: float = CLOSE_SECONDS) -> None:
         """Before a clean stop of the service, while its listener still answers: stop each running turn of the team
-        chat, and wait until the adapters collected the stops, at most `timeout`. Hermes then ends each turn, and the
+        chat, and wait until the adapters collected the stops, at most `timeout`. The harness then ends each turn, and the
         next start of the service posts its notice."""
         self.stopping.set()
         self._turns_wake.set()
@@ -876,7 +876,7 @@ class Reply:
         elif kind == 'completed':
             self.flush()
             if self.count == 0 and not self.service._team_file_sent(self.gateway_turn):
-                # Hermes ended the turn without a word. The person asked, so the chat says so.
+                # The harness ended the turn without a word. The person asked, so the chat says so.
                 self.say(UNFINISHED)
         elif kind == 'failed':
             self.flush()

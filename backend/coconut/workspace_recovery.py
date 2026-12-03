@@ -47,7 +47,7 @@ def lifecycle_homes(root):
         return result
     for owner in children(root / 'runtimes'):
         yield from children(owner)
-    # Each bot keeps its state.db and processes.json in its Hermes profile.
+    # Each bot keeps its state.db and processes.json in its agent folder.
     from .profile_registry import homes
     for home in map(Path, homes(root)):
         if home.is_symlink():
@@ -97,7 +97,7 @@ def check_writers(root):
                 raise ValueError('A background writer has ambiguous scope.')
             if alive(entry.get('pid')):
                 raise ValueError('A background writer is active or its PID was reused.')
-            # Hermes starts host commands in a new session. A dead wrapper
+            # The harness starts host commands in a new session. A dead wrapper
             # (even with a saved host_start_time) does not prove its children
             # exited: its process group can outlive it. Probe without signaling.
             try:
@@ -198,13 +198,6 @@ class WorkspaceRecovery:
         if any(self._background_pending(task['id']) for task in self._all('tasks')):
             raise ValueError('A background completion is pending; inspect its writer before recovery.')
         check_writers(self.root)
-
-    def _refuse_workspace_recovery(self, receipt, error):
-        with self.transaction():
-            receipt.update(state='held', error=str(error))
-            self._put('workspace_recoveries', receipt)
-        self._workspace_recovery_hold = True
-        self.restart_pending = True
 
     def _recover_workspace_binding(self):
         """Called with the lifetime lock, before any native recovery or dispatch."""

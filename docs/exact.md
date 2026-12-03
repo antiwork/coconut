@@ -169,12 +169,12 @@ of the search in bold and "You: " before a message of the person; a row under on
 name. On a paired phone, the Mac's `GET /v1/search` adds the messages that the phone does not hold, 200 ms after the
 last key, and No Results waits for it; a hit in a chat that the phone does not show stays out. A row opens its chat.
 The phone reads its messages
-in turns of their own (`SEARCH_TURN` in `app.ts`), and a text of ASCII folds by its case alone: Hermes refuses a turn
+in turns of their own (`SEARCH_TURN` in `app.ts`), and a text of ASCII folds by its case alone: the harness refuses a turn
 over 100 ms of its own time, which the web host does not, and a search in one turn overran on a phone and left Home
 blank (#599).
 
 Chat. The rows of `TranscriptMessageRow`, in the order and with the rules of `TranscriptPresentation`: a message with
-Markdown, a photo, a card, a file, a page of the Library, a background process of Hermes that ended and an activity
+Markdown, a photo, a card, a file, a page of the Library, a background process of the harness that ended and an activity
 line, laid out as Messages (the owner, 2026-11-30: "more like imessage"): the bubble of the person
 is soft black on the right (near white in dark mode), the agent's gray on the left, rows of one side sit 2 points apart
 and 8 between sides, 16 points from the edges, round at 20, and a small grey time in the middle
@@ -283,7 +283,7 @@ an agent row. A long
 press on a bubble that the task holds and no turn has taken yet opens Edit (its words in a sheet) and Delete, through the
 routes of the Mac's queue (`message_queue.py`). Stop stays. The queue box, its rows and menus, Send now, Send to a new
 agent, Move up and Move down, and the overlay that showed their changes at once are gone; a change shows with the Mac's
-next state. The Mac still says `steering` and steers through Hermes's live hook (`steers_live`): this app does not
+next state. The Mac still says `steering` and steers through the harness's live hook (`steers_live`): this app does not
 change that.
 
 Ask Coconut (Tell.dc.html, Sent.dc.html). On iOS 26 a glass bar sits above the tab bar on every tab
@@ -496,7 +496,7 @@ the rendezvous box, a version 3 link, and a rekey. `tunnel.ts` under bun against
 `coconut pair`, IKpsk2, pairing, IK, the state. The web build of the app (`bun exact.mjs web`) in Chromium against the
 live relay: the code, the pairing, Home with the Mac's 17 chats, a chat, and a launch again with the kept pairing.
 Chromium ran without web security for that check, because the relay sends no CORS headers. Not checked: a phone,
-whose Hermes may be slower than this Mac (without a JIT, here: an X25519 in 17 ms, a 60 KB frame in 17 ms), and Send,
+whose harness may be slower than this Mac (without a JIT, here: an X25519 in 17 ms, a 60 KB frame in 17 ms), and Send,
 answers and Stop against the Mac, which would have written in the person's chats.
 
 The requests side by side, under bun against a Mac in memory with real ciphers, so a message opened out of order fails:
@@ -622,7 +622,7 @@ message that the phone does not hold comes from the Mac, and a hit in a chat tha
 The local web host at 390 by 844 points, light and dark: the field under the title, the three groups with the words in
 bold, No Results, the box that leaves while the field has focus and comes back when it is empty, and a message and a
 card that open their chat. The Contract compiles with the pinned Exact, and `app.ts` passes `tsc --strict`.
-On Gianfranco's iPhone, build 35 showed a blank page for a search (#599). The search, run on Exact's Hermes (the
+On Gianfranco's iPhone, build 35 showed a blank page for a search (#599). The search, run on Exact's the harness (the
 pinned VM for macOS with `harden.js`, on an M1 Pro) over 2,233 messages like this Mac's: up to 59 ms in one turn,
 and 364 ms over 6,699 messages with long replies. In turns, the longest turn took 8 and 14 ms, with the same rows as
 before in 24 searches (accents, width, Greek, Japanese), and the demo answers the same under bun.

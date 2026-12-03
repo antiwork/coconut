@@ -1,6 +1,6 @@
-"""Usage of each agent by day, read from the session store that Hermes keeps in the profile of the agent.
+"""Usage of each agent by day, read from the session store that the harness keeps in the profile of the agent.
 
-Hermes records the turns, the model calls and the tool calls as messages with a time. It records the tokens and the
+The harness records the turns, the model calls and the tool calls as messages with a time. It records the tokens and the
 cost only as a total of each session, per model. So a day gets the share of a session's tokens and cost that equals its
 share of the model calls of that session. A turn of a chat (a message of the person up to the next one) gets its share
 in the same way (`chat_turns`). Coconut keeps no copy: each read comes from `state.db`, opened read-only.
@@ -8,7 +8,7 @@ in the same way (`chat_turns`). Coconut keeps no copy: each read comes from `sta
 A turn that a runner runs on another harness (runner.py) is not in `state.db`. At its end the runner writes one row of
 TURN_USAGE with what the harness reported: the tokens, the model, and the cost when the harness gives one (an estimate).
 A row without a cost gets an estimate from the price file (PRICES) when a report reads it. The reports add these rows
-to the sessions of Hermes. A turn is in one of the two places, never in both.
+to the sessions of the harness. A turn is in one of the two places, never in both.
 """
 from __future__ import annotations
 
@@ -22,6 +22,7 @@ import threading
 import time
 
 from .profiles import ProfileError, read_regular
+from .runtimes import OWN
 from .team_usage import USAGE_DAYS, person_days
 
 DEFAULT_DAYS = 30
@@ -146,14 +147,14 @@ def _session_usage(db):
 
 def _usage_row(model, provider, values):
     status, actual, estimated = values.get('cost_status'), values.get('actual_cost_usd') or 0, values.get('estimated_cost_usd')
-    # Hermes stores a cost of 0 for a call without a price: with the status `unknown`, or with no status (an
+    # The harness stores a cost of 0 for a call without a price: with the status `unknown`, or with no status (an
     # auxiliary call, or a row from before the status).
     if not actual and not estimated and status in (None, '', 'unknown'):
         estimated = None
-    # Hermes knows the real cost of a few providers. For the others it estimates from its price list, or knows none.
+    # The harness knows the real cost of a few providers. For the others it estimates from its price list, or knows none.
     cost, known, exact = (actual, True, True) if actual else (estimated or 0, estimated is not None, False)
     tokens = {field: int(values.get(field) or 0) for field in TOKEN_FIELDS}
-    # Usage included in a plan (a sign-in subscription) has no cost for each turn: Hermes stores 0 with `included`.
+    # Usage included in a plan (a sign-in subscription) has no cost for each turn: the harness stores 0 with `included`.
     plan = not cost and status == 'included'
     return dict(model=model or '', provider=provider or '', cost_usd=float(cost), cost_known=known, cost_exact=exact,
                 plan=bool(plan), **tokens)
@@ -205,7 +206,7 @@ def session_chats(db):
 
 
 def _read_store(path, result, chat_id):
-    """The sessions of the Hermes store at `path`, of the chats `chat_id` when it is given, and the counts of each day
+    """The sessions of the harness store at `path`, of the chats `chat_id` when it is given, and the counts of each day
     in `result`. None without a store or without the times of its messages."""
     path = Path(path)
     if not path.is_file() or path.stat().st_size == 0:
@@ -303,7 +304,7 @@ def read_usage(path, days=DEFAULT_DAYS, now=None, chat_id=None, runs=()):
                 entry['cost_usd'] += row['cost_usd'] * share
                 spent = rows_by.setdefault((owners.get(session_id, ''), row['model'], day.isoformat()),
                                            dict(cost_usd=0.0, tokens=0.0, free=0.0, costs=set()))
-                # How the cost of the row is known: exact, estimate, none (Hermes has no price) or runner (no price in
+                # How the cost of the row is known: exact, estimate, none (the harness has no price) or runner (no price in
                 # the price file). A record without tokens and without a cost has no tag.
                 if row['cost_usd'] or any(row[field] for field in TOKEN_FIELDS):
                     spent['costs'].add('plan' if row.get('plan') else ('exact' if row['cost_exact'] else 'estimate') if row['cost_known']
@@ -311,7 +312,7 @@ def read_usage(path, days=DEFAULT_DAYS, now=None, chat_id=None, runs=()):
                 spent['cost_usd'] += row['cost_usd'] * share
                 tokens = sum(row[field] for field in TOKEN_FIELDS if field != 'reasoning_tokens') * share
                 spent['tokens'] += tokens
-                # Tokens without a cost, for example of a sign-in plan of Hermes.
+                # Tokens without a cost, for example of a sign-in plan of the harness.
                 spent['free'] += 0 if row['cost_known'] and not row.get('plan') else tokens
                 cost_known = cost_known or row['cost_known']
                 cost_exact = cost_exact and row['cost_exact']
@@ -580,7 +581,7 @@ class Usage:
                     report = read_usage(bot['home'] / 'state.db', days, current, chat_id=bot['chats'] if shared else None,
                                         runs=bot['runs'])
                 except (OSError, sqlite3.Error, ValueError):
-                    # A store that Hermes rewrites now shows no usage.
+                    # A store that the harness rewrites now shows no usage.
                     continue
                 report.pop('turns', None)
                 report.pop('total', None)
@@ -672,8 +673,8 @@ class Usage:
 
     def _harness_usage(self, first: date, cost: float, tokens: int, turns: int, bots: set) -> list[dict]:
         """The spend of each harness from the day `first` on, for usage_summary: the turns of each harness that a runner
-        ran (TURN_USAGE, priced as the report prices them), with their tokens by kind, and Hermes for the rest of the
-        total, whose tokens Hermes counts only as a total. Only the turns of the chats of the report count."""
+        ran (TURN_USAGE, priced as the report prices them), with their tokens by kind, and the harness for the rest of the
+        total, whose tokens the harness counts only as a total. Only the turns of the chats of the report count."""
         since = datetime.combine(first, datetime.min.time()).timestamp()
         with self._read_view() as view, view._read_transaction():
             cursor = view.db.execute('SELECT * FROM turn_usage WHERE started_at>=?', (since,))
@@ -695,10 +696,10 @@ class Usage:
                 item['no_cost_turns'] += 1
             else:
                 item['cost_usd'] += run['cost_usd']
-        hermes = dict(harness='hermes', cost_usd=max(0.0, cost - sum(item['cost_usd'] for item in found.values())),
+        other = dict(harness=OWN, cost_usd=max(0.0, cost - sum(item['cost_usd'] for item in found.values())),
                       turns=max(0, turns - sum(item['turns'] for item in found.values())),
                       tokens=max(0, tokens - sum(item['tokens'] for item in found.values())))
-        result = [hermes] + sorted(found.values(), key=lambda item: -item['turns'])
+        result = [other] + sorted(found.values(), key=lambda item: -item['turns'])
         for item in result:
             # A harness whose turns have no price has an unknown cost, never $0 (price_file).
             known = item['turns'] - item.get('no_cost_turns', 0)
@@ -712,7 +713,7 @@ class Usage:
 
     def chat_usage(self, bot_id, days=DEFAULT_DAYS, now=None) -> dict:
         """`GET /v1/bots/<id>/usage`: the tokens and the cost of one chat, since its start and by day. A new chat of an
-        agent uses the profile of the agent, and Hermes names the chat in its sessions."""
+        agent uses the profile of the agent, and the harness names the chat in its sessions."""
         days = max(1, min(int(days), MAX_DAYS))
         current = time.time() if now is None else now
         with self._read_view() as view, view._read_transaction():

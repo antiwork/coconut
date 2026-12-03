@@ -17,7 +17,6 @@ import time
 
 from .background_processes import PENDING_COMPLETIONS
 from .log_rotation import rotate_log
-from .session_maintenance import SESSION_RETENTION_DAYS
 from .state_sync import index_exchange_audience
 from .work_capacity import execution_key
 
@@ -44,7 +43,7 @@ KEPT_EVENTS = """
         AND (task_id IS NULL OR task_id NOT IN (SELECT value FROM json_each(:retired))))
 """
 # A task that ended and did not change for this long is retired. Its kept events and its completed receipts go, also
-# when other tasks of its execution session still run. Hermes prunes an idle native session after a quarter of this
+# when other tasks of its execution session still run. The harness prunes an idle native session after a quarter of this
 # time, so no later turn resumes the turns of a retired task.
 HISTORY_DAYS = 30
 # The first pass that retires tasks copies every row that it deletes to <data>/backups/retention-<date>.sqlite3.
@@ -54,9 +53,9 @@ BACKUP_SCHEMA = """
 CREATE TABLE IF NOT EXISTS events (seq INTEGER PRIMARY KEY, type TEXT NOT NULL, bot_id TEXT, task_id TEXT, data TEXT NOT NULL, created_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS native_receipts (id TEXT PRIMARY KEY, data TEXT NOT NULL);
 """
-# Hermes prunes the native session of an idle outcome after this time (SessionMaintenance). The completed
+# The receipts of an idle outcome stay this long. The completed
 # receipts of its tasks go after the same time. A resumed outcome then continues from its visible conversation.
-RECEIPT_RETENTION_DAYS = SESSION_RETENTION_DAYS
+RECEIPT_RETENTION_DAYS = 7
 FINISHED = ('completed', 'failed', 'cancelled')
 # Lookups read these receipts by content at any age: NativeOutcomes adopts a native task by the idempotency key
 # of its kanban_create receipt, and WorkProgress links a manual routine run. Other cronjob_manage calls, such as a

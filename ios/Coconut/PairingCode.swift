@@ -1,7 +1,7 @@
 import CryptoKit
 import Foundation
 
-// A one-time pairing code that this iPhone makes. The person sends it to Hermes in one message, and on the Mac
+// A one-time pairing code that this iPhone makes. The person sends it to the harness in one message, and on the Mac
 // `coconut pair <code>` seals a version 2 setup for this iPhone in a rendezvous box on the relay.
 // docs/relay-transport.md, "Pairing code from the iPhone", describes the protocol.
 struct PairingCode: Equatable, Sendable {
@@ -14,7 +14,7 @@ struct PairingCode: Equatable, Sendable {
         Self(bytes: Data((0..<16).map { _ in UInt8.random(in: .min ... .max) }))
     }
 
-    // 26 characters of unpadded lowercase base32. No redaction rule of Hermes matches it.
+    // 26 characters of unpadded lowercase base32. No redaction rule of the harness matches it.
     var text: String { bytes.base32String }
 
     var boxID: Data { TunnelKeys.derive(bytes, "coconut rendezvous id") }
@@ -25,8 +25,8 @@ struct PairingCode: Equatable, Sendable {
         try ChaChaPoly.open(ChaChaPoly.SealedBox(combined: sealed), using: boxKey, authenticating: boxID)
     }
 
-    // The message that the person sends to Hermes. Resources/hermes-pairing-message.txt holds the text.
-    var hermesMessage: String {
+    // The message that the person sends to the harness. Resources/pairing-message.txt holds the text.
+    var pairingMessage: String {
         Self.template.replacingOccurrences(of: "{code}", with: text).replacingOccurrences(of: "{device}", with: Self.device)
     }
 
@@ -40,7 +40,7 @@ struct PairingCode: Equatable, Sendable {
     }
 
     static let template: String = {
-        guard let url = Bundle.main.url(forResource: "hermes-pairing-message", withExtension: "txt"),
+        guard let url = Bundle.main.url(forResource: "pairing-message", withExtension: "txt"),
               let text = try? String(contentsOf: url, encoding: .utf8) else { return "" }
         return text.trimmingCharacters(in: .whitespacesAndNewlines)
     }()

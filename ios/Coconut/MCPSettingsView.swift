@@ -17,7 +17,7 @@ struct MCPSettingsView: View {
                     NavigationLink { MCPConnectionView(server: server) } label: {
                         VStack(alignment: .leading, spacing: BoardStyle.Space.line) {
                             Text(server.id)
-                            Text(server.url.isEmpty ? "Configured in Hermes" : server.url)
+                            Text(server.url.isEmpty ? "Configured on your Mac" : server.url)
                                 .font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
                         }.padding(.vertical, BoardStyle.Space.xs)
                     }
@@ -30,8 +30,8 @@ struct MCPSettingsView: View {
             } header: {
                 Text("Tools (MCP)")
             } footer: {
-                Text(canEdit ? "All agents can use these tools. Hermes keeps their settings on your Mac."
-                     : "Connect to your Mac first. All agents can use these tools. Hermes keeps their settings on your Mac.")
+                Text(canEdit ? "All agents can use these tools. Their settings stay on your Mac."
+                     : "Connect to your Mac first. All agents can use these tools. Their settings stay on your Mac.")
             }
             if let github {
                 Section {
@@ -81,7 +81,7 @@ struct MCPConnectionView: View {
                     }
                 }
             } footer: {
-                Text(server?.editable == false ? "Manage this connection through Hermes on your Mac." : "Use an HTTP MCP server. The access token stays on your Mac. Coconut never shows it again.")
+                Text(server?.editable == false ? "Manage this connection on your Mac." : "Use an HTTP MCP server. The access token stays on your Mac. Coconut never shows it again.")
             }
             if server?.editable != false {
                 Section {

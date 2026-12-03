@@ -131,7 +131,7 @@
 		4CC0260DE541423B8913E25A /* NewAgentIntent.swift in Sources */ = {isa = PBXBuildFile; fileRef = 01F727E05F3AAE3D30A9B6A6 /* NewAgentIntent.swift */; };
 		4D7A4AAC80F180EA780A819D /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = B08638DC7DBFF79E2F881694 /* Theme.swift */; };
 		4E068C9BD14BF2C83F32AC77 /* ShareSuggestions.swift in Sources */ = {isa = PBXBuildFile; fileRef = C992BA74F5644F9E7AFCFCED /* ShareSuggestions.swift */; };
-		5189900E05C6EB73F4FAC061 /* hermes-pairing-message.txt in Resources */ = {isa = PBXBuildFile; fileRef = BF7C349246F8FA67CFC7F7D9 /* hermes-pairing-message.txt */; };
+		5189900E05C6EB73F4FAC061 /* pairing-message.txt in Resources */ = {isa = PBXBuildFile; fileRef = BF7C349246F8FA67CFC7F7D9 /* pairing-message.txt */; };
 		51C28421D420C0580644F3E8 /* HoldToAsk.swift in Sources */ = {isa = PBXBuildFile; fileRef = 97E379069870B0887D95848C /* HoldToAsk.swift */; };
 		525C5E505B6CA9CF22C241C1 /* Platform.swift in Sources */ = {isa = PBXBuildFile; fileRef = E6BADED5520F6428F59143DF /* Platform.swift */; };
 		52DAA479D853FC2F7738B091 /* ShareHandoff.swift in Sources */ = {isa = PBXBuildFile; fileRef = 86DE86D7E1C4BAEBB67E9284 /* ShareHandoff.swift */; };
@@ -175,7 +175,7 @@
 		6FC0F33B81AAB8C90A26D69D /* MacPairingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 836D39F873118D97FFADE98C /* MacPairingView.swift */; };
 		709F18F7023B3757DCEDF815 /* LiveActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 149AD9F63EA164185C173F81 /* LiveActivity.swift */; };
 		72B9632ECD84E69F42B8799E /* marked.min.js in Resources */ = {isa = PBXBuildFile; fileRef = DFB2E316A71DED8BD963AEC4 /* marked.min.js */; };
-		72D1DDA3CDF3634298717101 /* hermes-pairing-message.txt in Resources */ = {isa = PBXBuildFile; fileRef = BF7C349246F8FA67CFC7F7D9 /* hermes-pairing-message.txt */; };
+		72D1DDA3CDF3634298717101 /* pairing-message.txt in Resources */ = {isa = PBXBuildFile; fileRef = BF7C349246F8FA67CFC7F7D9 /* pairing-message.txt */; };
 		72FDE484D7179448E383E724 /* TunnelFrames.swift in Sources */ = {isa = PBXBuildFile; fileRef = 124BFA46377F786FAC3CB2EE /* TunnelFrames.swift */; };
 		733FBBBE9434A1B07760EE41 /* BotPhase.swift in Sources */ = {isa = PBXBuildFile; fileRef = 66C01B452AF6DE7CA34E741B /* BotPhase.swift */; };
 		73ECEBF3AA3D1531AFF6AC40 /* TranscriptWindow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0C177466512540E1010ADAD1 /* TranscriptWindow.swift */; };
@@ -568,7 +568,7 @@
 		BC1919B082B12DA810621154 /* MessageQueue.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MessageQueue.swift; sourceTree = "<group>"; };
 		BCBA7E17655BED561202EC41 /* BotSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BotSettingsView.swift; sourceTree = "<group>"; };
 		BDEFBD4FEDF5DE66EB20E185 /* SupportConversation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SupportConversation.swift; sourceTree = "<group>"; };
-		BF7C349246F8FA67CFC7F7D9 /* hermes-pairing-message.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "hermes-pairing-message.txt"; sourceTree = "<group>"; };
+		BF7C349246F8FA67CFC7F7D9 /* pairing-message.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "pairing-message.txt"; sourceTree = "<group>"; };
 		C44EF49A1FC16B4DA5221169 /* d3.min.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; path = d3.min.js; sourceTree = "<group>"; };
 		C5F99DD733E95E46E48B7BE0 /* ChatSummaries.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatSummaries.swift; sourceTree = "<group>"; };
 		C77D5CDAA72E7F4867D4E5DA /* TranscriptPresentation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TranscriptPresentation.swift; sourceTree = "<group>"; };
@@ -673,7 +673,7 @@
 			isa = PBXGroup;
 			children = (
 				52DB3E8483A7BFF7DE542101 /* Bloub-LICENSE.txt */,
-				BF7C349246F8FA67CFC7F7D9 /* hermes-pairing-message.txt */,
+				BF7C349246F8FA67CFC7F7D9 /* pairing-message.txt */,
 				F4F636D8682BEB5FD5D49AFB /* Library */,
 			);
 			path = Resources;
@@ -1169,7 +1169,7 @@
 				312E4CE64E3C0963A0812615 /* PreviewState.json in Resources */,
 				38DFE84CE13309A9D1411FCC /* Symbols.xcassets in Resources */,
 				C66E7C7F5C072C2FC63D766B /* d3.min.js in Resources */,
-				5189900E05C6EB73F4FAC061 /* hermes-pairing-message.txt in Resources */,
+				5189900E05C6EB73F4FAC061 /* pairing-message.txt in Resources */,
 				5BD20F988081A56A57D69790 /* marked.min.js in Resources */,
 				EC9731506236390E56953EF1 /* mermaid.min.js in Resources */,
 				7452B1E75134E57F506576A9 /* page.css in Resources */,
@@ -1189,7 +1189,7 @@
 				187856AB98335639528B1073 /* PreviewState.json in Resources */,
 				E032410CCB95C9EBBEE73E02 /* Symbols.xcassets in Resources */,
 				DE3FE5D5FFE0987773996832 /* d3.min.js in Resources */,
-				72D1DDA3CDF3634298717101 /* hermes-pairing-message.txt in Resources */,
+				72D1DDA3CDF3634298717101 /* pairing-message.txt in Resources */,
 				72B9632ECD84E69F42B8799E /* marked.min.js in Resources */,
 				38B4B0E1990EC4B15DD7C879 /* mermaid.min.js in Resources */,
 				87392EF406DC589588A2842D /* page.css in Resources */,

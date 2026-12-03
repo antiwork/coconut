@@ -1,4 +1,4 @@
-"""Keep delegated work distinct from a completed Hermes reply."""
+"""Keep delegated work distinct from a completed the harness reply."""
 import copy
 import json
 import re
@@ -74,7 +74,7 @@ class NativeWork:
     def from_state(self, state, *, inferred_root=False):
         """The saved work of a todo list (a snapshot): the assignment root comes first. {} when nothing to save.
 
-        With `inferred_root`, the list never holds the root: Coconut adds it, as for the gateway, whose Hermes list
+        With `inferred_root`, the list never holds the root: Coconut adds it, as for the gateway, whose model list
         Coconut does not change. The root is then completed when every step is completed or cancelled. The worker
         restores the root into the agent's list, so its list keeps the root.
         """
@@ -90,7 +90,7 @@ class NativeWork:
         if not self.enabled:
             if not state['todos']:
                 return {}
-            # Adopt a checklist Hermes actually created; a reply alone creates no assignment.
+            # Adopt a checklist the harness actually created; a reply alone creates no assignment.
             if not any(t['id'] == ROOT_ID for t in state['todos']):
                 root = self.initial()['todos'][0]
                 if all(t['status'] in ('completed', 'cancelled') for t in state['todos']):

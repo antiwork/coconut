@@ -1,7 +1,7 @@
-"""An agent can have more than one chat. Each chat is a fresh conversation on the same Hermes profile.
+"""An agent can have more than one chat. Each chat is a fresh conversation on the same agent folder.
 
 A chat is a bot of its own with `chat_of`, the ID of its agent: a project, or any other agent of this Mac. It has a new
-ID and a new session, so Hermes starts a new conversation, and it has a row in the `profiles` table with the name and
+ID and a new session, so the harness starts a new conversation, and it has a row in the `profiles` table with the name and
 the folder of the agent's profile (profile_registry). Coconut creates no profile for it and copies no file. The Library
 is that of the agent too (`_agent_id`).
 
@@ -144,13 +144,13 @@ class AgentChats:
         # bot view, Service._bot_view). The Swift apps offer New chat only in a project (Bot.takesNewChat).
         row = self.profiles.rows.get(agent['id'])
         if row is None or row['state'] != 'active':
-            raise ServiceError(409, 'This agent has no Hermes profile to chat with.')
+            raise ServiceError(409, 'This agent has no agent folder to chat with.')
         # Older apps read `avatar` and `color`. A chat has no face, so both stay empty.
         chat = dict(id=uid(), session_id=uid(), chat_of=agent['id'], chat_title='', avatar='', color='', notifications=agent.get('notifications', True),
                     status='idle', last_message='', unread_count=0, last_read_message_id=None, archived=False, pinned=False, created_at=now())
         chat.update({field: agent[field] for field in SHARED if field in agent})
         chat['profile_id'] = chat['id']
-        # The chat runs in the agent's profile. Hermes creates nothing, and no file is copied.
+        # The chat runs in the agent's profile. The harness creates nothing, and no file is copied.
         self._attach_profile(chat, dict(name=row['name'], home=row['home']))
         self._put('bots', chat)
         self._event('bot.created', chat | {'chat_of': agent['id']}, chat['id'])

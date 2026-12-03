@@ -1,6 +1,6 @@
-"""Find the Hermes profile of each Coconut bot.
+"""Find the agent folder of each Coconut bot.
 
-A project and each of its chats run on a Hermes profile of the person. The `profiles` table (profile_registry) names
+A project and each of its chats run on an agent folder of the person. The `profiles` table (profile_registry) names
 its folder. Coconut creates no profile folder. It keeps its own files of a bot in `<data>/bots/<uuid>`.
 """
 
@@ -14,6 +14,8 @@ import stat
 import tempfile
 from uuid import UUID
 
+from .runtimes import OWN
+
 if __package__:
     from . import profile_registry
 else:
@@ -24,27 +26,27 @@ class ProfileError(ValueError):
     pass
 
 
-NO_PROFILE = 'This agent has no Hermes profile.'
+NO_PROFILE = 'This agent has no agent folder.'
 
 
 MAX_PROMPT_FILE_BYTES = 1024 * 1024
-# The skills that Coconut ships with its source, such as `coconut`. Hermes skips the folder when it is missing.
+# The skills that Coconut ships with its source, such as `coconut`. The harness skips the folder when it is missing.
 SKILLS = Path(__file__).resolve().parents[2] / 'skills'
 
 
 def profile_id(bot: dict) -> str:
     value = bot['id']
     if str(UUID(value)) != value or bot.get('profile_id', value) != value:
-        raise ProfileError('The Hermes profile identity does not match this agent.')
+        raise ProfileError('The agent folder identity does not match this agent.')
     return value
 
 
 def _safe(path: Path, boundary: Path) -> None:
     if path != boundary and boundary not in path.parents:
-        raise ProfileError('The Hermes profile must stay inside its data directory.')
+        raise ProfileError('The agent folder must stay inside its data directory.')
     for part in (path, *path.parents):
         if part.is_symlink():
-            raise ProfileError('The Hermes profile contains a symbolic link.')
+            raise ProfileError('The agent folder contains a symbolic link.')
         if part == boundary:
             break
 
@@ -67,7 +69,7 @@ def _write(path: Path, text: str, boundary: Path) -> None:
             temporary.unlink()
 
 
-def read_regular(path: Path, name: str, limit: int = MAX_PROMPT_FILE_BYTES, kind: str = 'The Hermes profile prompt file') -> bytes:
+def read_regular(path: Path, name: str, limit: int = MAX_PROMPT_FILE_BYTES, kind: str = 'The agent folder prompt file') -> bytes:
     """Read one regular file without following a link. Raise ProfileError for any other kind of file."""
     before = path.stat(follow_symlinks=False)
     if not stat.S_ISREG(before.st_mode):
@@ -88,7 +90,7 @@ def read_regular(path: Path, name: str, limit: int = MAX_PROMPT_FILE_BYTES, kind
     return content
 
 
-# The files of a Hermes profile that shape its prompt. Each other harness names its own (runtimes.MODULES,
+# The files of an agent folder that shape its prompt. Each other harness names its own (runtimes.MODULES,
 # PROMPT_FILES).
 PROMPT_FILES = ('SOUL.md', 'memories/MEMORY.md', 'memories/USER.md')
 
@@ -108,7 +110,7 @@ def prompt_revision(home: str | Path, *, boundary: str | Path | None = None, nam
         try:
             content.decode('utf-8')
         except UnicodeDecodeError:
-            raise ProfileError('The Hermes profile prompt file must contain valid UTF-8: ' + name) from None
+            raise ProfileError('The agent folder prompt file must contain valid UTF-8: ' + name) from None
         hashes[name] = hashlib.sha256(content).hexdigest()
     return hashlib.sha256(json.dumps(hashes, sort_keys=True).encode()).hexdigest()
 
@@ -117,8 +119,8 @@ def prompt_revision(home: str | Path, *, boundary: str | Path | None = None, nam
 EMPTY_REVISION = hashlib.sha256(json.dumps(dict.fromkeys(PROMPT_FILES), sort_keys=True).encode()).hexdigest()
 
 
-class HermesProfiles:
-    """Hermes files own behavior. Coconut records identity and phone presentation."""
+class AgentProfiles:
+    """The harness files own behavior. Coconut records identity and phone presentation."""
 
     def __init__(self, data_dir: str | Path, rows: dict | None = None):
         self.root = Path(data_dir).expanduser().absolute()
@@ -141,10 +143,10 @@ class HermesProfiles:
         return path
 
     def existing_home(self, bot: dict) -> Path:
-        """The profile folder, for a write. A missing folder stays missing: only Hermes creates profiles."""
+        """The profile folder, for a write. A missing folder stays missing: only the harness creates profiles."""
         home = self.home(bot)
         if not home.is_dir():
-            raise ProfileError(f'The Hermes profile folder {home} is missing. Restore it, or remove the agent from Coconut.')
+            raise ProfileError(f'The agent folder folder {home} is missing. Restore it, or remove the agent from Coconut.')
         return home
 
     def read_instructions(self, bot: dict) -> str:
@@ -156,8 +158,8 @@ class HermesProfiles:
         _safe(path, self.boundary(home))
         return path.read_text() if path.exists() else bot.get('instructions', '')
 
-    def prompt_revision(self, bot: dict, runtime: str = 'hermes') -> str:
-        """The revision of the instructions of the bot's agent in `runtime`: its Hermes profile, or for another harness the
+    def prompt_revision(self, bot: dict, runtime: str = OWN) -> str:
+        """The revision of the instructions of the bot's agent in `runtime`: its agent folder, or for another harness the
         file of instructions that Coconut built from the profile at the start of its last turn (runtimes.card_runtime):
         SOUL.md of mote, CLAUDE.md of Claude Code or AGENTS.md of Codex. mote's memory in BODY.md is not part of it."""
         if self.row(bot) is None:

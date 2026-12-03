@@ -97,7 +97,7 @@ def info_plist(version: str, build: str) -> dict:
         'LSMinimumSystemVersion': MINIMUM_SYSTEM,
         # The chat window has a Dock icon and a main menu. The menu bar item shows the service of this Mac.
         'LSUIElement': False,
-        # A pairing link from Hermes opens the pairing page of the chat window.
+        # A pairing link from the harness opens the pairing page of the chat window.
         'CFBundleURLTypes': [{'CFBundleURLName': 'Pairing', 'CFBundleURLSchemes': ['coconut']}],
         'NSHighResolutionCapable': True,
         # macOS asks for the microphone and for speech recognition with these words, at the first dictation of a
@@ -162,7 +162,7 @@ def assemble(output: Path, version: str, build: str) -> Path:
         scratch = Path(temporary)
         built = xcode_app()
         shutil.copy2(built / 'Contents/MacOS/Coconut', contents / 'MacOS/Coconut')
-        # The resources of the app target, such as the text of the Hermes pairing message.
+        # The resources of the app target, such as the text of the harness pairing message.
         for resource in sorted((built / 'Contents/Resources').iterdir()):
             copy = shutil.copytree if resource.is_dir() else shutil.copy2
             copy(resource, contents / 'Resources' / resource.name)

@@ -1,16 +1,16 @@
 import SwiftUI
 
-/// The notice of Hermes for a background process that ended, as the Mac reads it (backend process_notices.py).
-/// The message keeps the text of Hermes, which an older app shows as a bubble.
+/// The notice of the harness for a background process that ended, as the Mac reads it (backend process_notices.py).
+/// The message keeps the text of the harness, which an older app shows as a bubble.
 struct ProcessNotice: Codable, Equatable, Sendable {
     var ok: Bool
-    /// The command as Hermes shows it: one line of at most 80 characters.
+    /// The command as the harness shows it: one line of at most 80 characters.
     var command: String? = nil
     /// The command without a leading `cd <path> &&`, or the repository of that path.
     var label: String? = nil
     /// The repository or folder of a leading `cd`.
     var place: String? = nil
-    /// The run time in the words of Hermes, such as "5m 26s".
+    /// The run time in the words of the harness, such as "5m 26s".
     var duration: String? = nil
     var exitCode: Int? = nil
     /// The last lines of output of a failure.

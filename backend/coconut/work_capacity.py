@@ -41,7 +41,7 @@ def person_turn(task):
 
 def bot_input_turn(task):
     """Whether no person waits on a turn: its input is a bot exchange, the return of delegated work, the result of a
-    background process, the processes that a restart of Hermes stopped (stopped_processes.py) or a routine, and not an
+    background process, the processes that a restart of the harness stopped (stopped_processes.py) or a routine, and not an
     answer of the person to a card. Such a turn may end in silence (gateway_chat), and a message of the person stops it
     and runs first."""
     return not task.get('_resume_decision') and bool(

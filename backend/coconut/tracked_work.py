@@ -25,7 +25,7 @@ TRACK_WORK_SCHEMA = {
         'completion_evidence': {'type': 'string', 'maxLength': 2000, 'description': 'Required for completed work. Name the verified result and its evidence. Finishing a reply is not completion.'},
         'paused_by_decision_id': {'type': 'string', 'description': 'With blocked: the answered human decision that pauses this outcome. Preserve this link until later human direction changes the scope.'},
         'external_wait': {'type': 'object', 'additionalProperties': False, 'properties': {
-            'job_id': {'type': 'string', 'description': 'Existing enabled Hermes routine in this agent that checks this source. Use its native job_id.'},
+            'job_id': {'type': 'string', 'description': 'Existing enabled routine in this agent that checks this source. Use its native job_id.'},
             'source': {'type': 'string', 'maxLength': 500, 'description': 'The exact issue, thread, or other source to check for the missing evidence. Read-only checks only.'},
         }, 'required': ['job_id', 'source'], 'description': 'Use with waiting when an external result is pending. Coconut includes this Work item in each run of the existing routine. This grants no new permission.'},
         'next_step': {'type': 'string', 'maxLength': 160, 'description': 'The next concrete step. This description does not queue work or grant permission.'},
@@ -351,7 +351,7 @@ class TrackedWork:
                 external_wait = dict(job_id=require_text(external_wait, 'job_id', 100),
                                      source=require_text(external_wait, 'source', 500))
                 if not self._external_work_routine(dict(bot_id=bot['id'], status=state, external_wait=external_wait)):
-                    raise ServiceError(409, 'Choose an enabled, synchronized Hermes routine with a next run in this agent.')
+                    raise ServiceError(409, 'Choose an enabled, synchronized routine with a next run in this agent.')
             binding = item.get('external_wait') if item else None
             routine_report = bool(binding and
                 (self._assignment(task).get('_native_job') or {}).get('id') == binding['job_id'])

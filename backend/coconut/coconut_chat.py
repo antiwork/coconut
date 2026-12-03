@@ -3,7 +3,7 @@
 Coconut has no settings screens. The Coconut project (bot_profiles.PROJECTS) carries the mark `coconut_chat`
 (bot_profiles._ensure_projects): it is the Coconut chat. It shows as "Coconut",
 it stays at the top of the sidebar and of the Agents list, and nobody archives, deletes or renames it. Every Mac with a
-person has it, also without a Hermes profile `coconut`. It has one tool,
+person has it, also without an agent folder `coconut`. It has one tool,
 `coconut_settings`, that reads every setting and changes one, through the same routes that the app used before
 (Service.mutate), so each rule and each check of a change stays the same.
 
@@ -60,7 +60,7 @@ SETTINGS_SCHEMA = {
             'provider': {'type': 'string', 'description': 'The provider of that model, from the catalog.'},
             'reasoning_effort': {'type': 'string'},
             'value': {'description': 'The new value: an access mode (off, smart, manual), true or false for '
-                                     'notifications and for streaming, a name, hermes, mote, claude-code or codex for harness (the '
+                                     'notifications and for streaming, a name, mote, claude-code or codex for harness (the '
                                      'agent harness that runs the chats of every agent), local or cloud for mode, a '
                                      'number from 1 to 64 (null for '
                                      'Automatic) for helpers_per_task, the hours '
@@ -92,7 +92,7 @@ def is_coconut(service, bot_id) -> bool:
 
 def view(service, bot: dict, result: dict) -> dict:
     """The fields of the Coconut chat in a bot view: `coconut` true, and always the name Coconut. A stored name of an
-    earlier release ("Hermes", "New chat") stays in the record, and a further chat copies it (agent_chats.SHARED)."""
+    earlier release ("the harness", "New chat") stays in the record, and a further chat copies it (agent_chats.SHARED)."""
     if is_coconut(service, bot['id']):
         result['name'] = NAME
         if not bot.get('chat_of'):
@@ -157,7 +157,6 @@ def read(service) -> dict:
             'access_modes': {mode: ACCESS_TEXT[mode] for mode in ACCESS}, 'access_applies': _access_applies(service),
             'agents': agents,
             'harness': runtimes.current(service), 'harnesses': runtimes.choices(service),
-            'harness_way_back': runtimes.WAY_BACK,
             'business_reports': service._setting(business_reports.SETTING),
             'business_reports_about': ('The repository of the business owner whose branch dashboards-data holds the '
                                        'reports, and the repository of their earlier place (its docs/0825), or null. '
@@ -183,17 +182,16 @@ def read(service) -> dict:
 
 def _access_applies(service) -> str:
     """Where the access mode applies: everywhere on a harness that holds a flagged command for approval
-    (runtimes.HERMES, `approvals`), else only on the work that stays on Hermes."""
+    (`approvals`), else nowhere."""
     from . import runtimes
     name = runtimes.current(service)
     if runtimes.capable(name, 'approvals'):
-        return 'Every turn of each agent whose Hermes profile has no access mode of its own (approval_override).'
-    return (f'Only the work that stays on Hermes, for each agent without an access mode of its own. '
-            f'{runtimes.harness(name).LABEL} runs the chats, and it runs every command without asking.')
+        return 'Every turn of each agent without an access mode of its own.'
+    return f'No turn: {runtimes.harness(name).LABEL} runs the chats, and it runs every command without asking.'
 
 
 def _fallback(service):
-    """The models that Hermes tries, in order, when the default model fails. None when Hermes does not say."""
+    """The models that the harness tries, in order, when the default model fails. None when it does not say."""
     try:
         return service.provider.native_settings()['fallback']['models']
     except Exception:

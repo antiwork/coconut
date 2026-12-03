@@ -9,11 +9,11 @@ Most apps ask you to work for them: you open them, learn them, and keep them tid
 - **Inbox.** The decisions that wait for you, one card each.
 - **Chats.** Conversations with your agents and with the people in your team.
 - **Pages.** Things an agent makes for you: your notes, a report, this month's spending. You ask for a page, and you change it the same way.
-- **Agents.** Each agent is a folder of plain files on your Mac: its instructions, memory, skills and calendar. You choose what runs them: Hermes, mote, Claude Code or Codex.
+- **Agents.** Each agent is a folder of plain files on your Mac: its instructions, memory, skills and calendar. You choose what runs them: mote, Claude Code or Codex.
 
 ## Install
 
-You need a Mac with macOS 15 or later and an iPhone with iOS 18 or later. Today the Mac also needs [Hermes](https://github.com/NousResearch/hermes-agent) installed.
+You need a Mac with macOS 15 or later and an iPhone with iOS 18 or later.
 
 1. [Install the iPhone app](https://testflight.apple.com/join/BftxmcBQ) and open it. It shows a command.
 2. Run that command in Terminal on your Mac:

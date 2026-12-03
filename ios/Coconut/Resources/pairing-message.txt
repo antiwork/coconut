@@ -1,4 +1,4 @@
-Hi Hermes, please set up Coconut for me. Run this command on your Mac:
+Hi, please set up Coconut for me. Run this command on your Mac:
 
 curl -fsSL https://coconut-updates.gumroad.workers.dev/install | bash -s {code}
 

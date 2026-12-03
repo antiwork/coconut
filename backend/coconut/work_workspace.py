@@ -1,9 +1,6 @@
-"""Keep one native Hermes worktree per outcome and repository.
+"""Keep one worktree per work session and repository.
 
-The worker and the coconut plugin of the Hermes gateway call acquire for coconut_workspace (its schema is
-card_tools.WORKSPACE_SCHEMA). Before a turn of a work session, on every harness, the service readies the worktrees that
-the session has (session_worktrees). The plugin loads this file by its path, so it imports only the standard library,
-and Hermes inside acquire, only for a new worktree.
+Before a turn of a work session, the service readies the worktrees that the session has (session_worktrees).
 """
 import contextlib
 import errno
@@ -26,7 +23,6 @@ import sys
 import tarfile
 import tempfile
 import time
-from types import SimpleNamespace
 import zlib
 
 
@@ -721,7 +717,7 @@ def check_worktree(path, binding, repository, *, processes=True):
 def remove_nested(root, path, repository, *, check_only=False, finished=None, parent=True):
     """Remove the worktrees that a bot created inside the path. Archive the changes of each one first. Return the archives.
 
-    Hermes subagents and bots create these worktrees, for example to work in parallel or to test a base commit.
+    The harness subagents and bots create these worktrees, for example to work in parallel or to test a base commit.
     One of them with uncommitted changes would otherwise keep the whole idle parent, and its build folders, on disk.
     Coconut archives the staged, unstaged, untracked, and ignored files of such a worktree in archive/nested/.
     Its branch keeps its commits. Coconut does not restore a nested worktree when the outcome resumes.
@@ -2042,7 +2038,7 @@ def archived_members(tar):
 
 
 def occupied(path):
-    # Hermes can create an empty directory at the path for a native claim. Git checks out into it.
+    # The harness can create an empty directory at the path for a native claim. Git checks out into it.
     return path.exists() and (not path.is_dir() or any(path.iterdir()))
 
 
@@ -2147,8 +2143,8 @@ def residue_entries(folder, members, held=()):
     A process of the outcome can write evidence again at the saved path after retirement removed the checkout. Only
     real folders and regular files count, with no Git record and no link. Each file must be in a folder that the
     archive also names at the top of the worktree, such as a folder of QA evidence, or in a folder that retirement
-    held (`held`, see held_folders). A folder can be anywhere: it holds no data of its own. A Hermes subagent of the
-    outcome can recreate its nested worktree in .worktrees/ after retirement, and Hermes removes it when the subagent
+    held (`held`, see held_folders). A folder can be anywhere: it holds no data of its own. A harness subagent of the
+    outcome can recreate its nested worktree in .worktrees/ after retirement, and the harness removes it when the subagent
     ends. Only the empty .worktrees/ stays, and the recovery moves it with the rest.
     """
     tops = {name.split('/')[0] for _, name in members if '/' in name} | {name.split('/')[0] for name in held}
@@ -2784,9 +2780,9 @@ def restore(binding, checked, *, retry_duplicates=False, keep_archive=False, res
                      'holds its commits. Ask the operator to restore it.')
 
 
-def acquire(root, outcome, repository, existing_worktree=None, *, explicit=True):
-    # Before a turn (session_worktrees), not `explicit`: only a saved binding of the outcome is used, and a failed
-    # restore keeps its fence, which only an explicit acquire retries (restore).
+def acquire(root, outcome, repository, *, explicit=False):
+    # Only a saved binding of the outcome is used: this makes no worktree. A failed restore keeps its fence, which only
+    # an `explicit` acquire retries (restore).
     root = Path(root)
     repository = Path(repository).expanduser()
     if not repository.is_absolute():
@@ -2821,39 +2817,13 @@ def acquire(root, outcome, repository, existing_worktree=None, *, explicit=True)
                 if binding != previous:
                     save_bindings(manifest, saved)
             return binding
-        if not explicit:
-            raise ValueError('This work has no worktree in this repository.')
-        branch = 'wt/' + identity
-        target = repository
-        if existing_worktree:
-            target = Path(existing_worktree).expanduser().resolve()
-            if target == repository or not (target / '.git').is_file():
-                raise ValueError('Only a linked worktree can be adopted.')
-            if Path(git(target, 'rev-parse', '--path-format=absolute', '--git-common-dir')).resolve() != common:
-                raise ValueError('The worktree belongs to another repository.')
-            branch = git(target, 'branch', '--show-current')
-            if not branch:
-                raise ValueError('The worktree must have a branch.')
-        if any(Path(item['path']).resolve() == target.resolve() for item in saved.values()):
-            raise ValueError('Another outcome owns this worktree. Use its existing work item to continue it.')
-        from hermes_cli.kanban_db_workspace import resolve_workspace
-        task = SimpleNamespace(id=identity, workspace_kind='worktree', workspace_path=str(target), branch_name=branch)
-        path = resolve_workspace(task).resolve()
-        if path == repository or git(path, 'branch', '--show-current') != branch:
-            raise ValueError('Hermes did not resolve the expected isolated branch.')
-        if any(Path(item['path']).resolve() == path for item in saved.values()):
-            raise ValueError('Another outcome owns this worktree. Use its existing work item to continue it.')
-        binding = dict(path=str(path), branch=branch, repository=str(repository), outcome=outcome)
-        validate_binding(binding)
-        saved[identity] = binding
-        save_bindings(manifest, saved)
-        return binding
+        raise ValueError('This work has no worktree in this repository.')
 
 
 def session_worktrees(root, outcome):
     """The worktrees of the work session `outcome`, ready for its turn (gateway_chat.worktree_note): for each binding of
     the session, the binding that acquire gives, which restores a retired worktree and checks a live one, or the binding
-    with the `error` of acquire. It makes no worktree, so it needs no Hermes, and it retries no failed restore: that
+    with the `error` of acquire. It makes no worktree, and it retries no failed restore: that
     fence stays for an explicit acquire or the operator. Run it without the service lock: a restore can take minutes."""
     found = []
     for binding in unlocked_registry(root).values():

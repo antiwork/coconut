@@ -1,7 +1,7 @@
-"""Map each Coconut bot to the Hermes profile that runs it.
+"""Map each Coconut bot to the agent folder that runs it.
 
-The `profiles` table in coconut.sqlite3 maps a bot UUID to a profile name and its folder. `default` is the Hermes home
-itself ($HERMES_HOME or ~/.hermes). Each other profile is `<Hermes home>/profiles/<name>`. A project and each of its
+The `profiles` table in coconut.sqlite3 maps a bot UUID to a profile name and its folder. `default` is the agent folder
+itself (the agents folder). Each other profile is `<agents folder>/profiles/<name>`. A project and each of its
 chats (bots with `chat_of`) have a row each, with the name and the folder of the project's profile, so several rows
 share a name. Coconut writes no marker file into a profile.
 

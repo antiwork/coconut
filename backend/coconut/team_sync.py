@@ -276,7 +276,7 @@ class TeamSync:
             if not more and not self.stopping.is_set():
                 self._team_clean_pieces(room)
         # The usage of this Mac for the leaderboard of the team (TeamUsage). It takes the lock of the room for its
-        # write only, so its read of the Hermes stores holds up no other step of the room.
+        # write only, so its read of the harness stores holds up no other step of the room.
         if not more and not self.stopping.is_set():
             self._team_share_usage(room)
 

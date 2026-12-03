@@ -1,6 +1,6 @@
 import Foundation
 
-/// The usage of one day, or the sum of some days. The Mac reads it from the session store of Hermes (`GET /v1/usage`).
+/// The usage of one day, or the sum of some days. The Mac reads it from the turns that the Mac records (`GET /v1/usage`).
 struct UsageDay: Codable, Equatable, Sendable, Identifiable {
     /// The day in the time of the Mac, as "2026-11-16". Empty for a sum.
     var day = ""
@@ -61,9 +61,9 @@ struct AgentUsage: Codable, Equatable, Sendable {
     /// Each day of the report, the oldest first.
     var days: [UsageDay]
     var models: [UsageModel] = []
-    /// Hermes has a price for the models of this agent.
+    /// The Mac has a price for the models of this agent.
     var costKnown = false
-    /// The cost comes from the price list of Hermes, not from a bill of the provider.
+    /// The cost comes from the price list of the Mac, not from a bill of the provider.
     var costEstimated = false
     /// The cost by chat, model and day. A Mac before this field sends none.
     var rows: [UsageRow]? = nil
@@ -127,7 +127,7 @@ struct UsageStanding: Identifiable, Equatable, Sendable {
 
 /// The leaderboard of the Usage page: the people of a team ranked by cost, the measure that the team optimizes, with
 /// their tokens second. Usage is about cost first and tokens second (the person's rule, also in the repo's
-/// app-changes.md): each place that shows usage leads with what it cost, and leads with tokens only when Hermes has no
+/// app-changes.md): each place that shows usage leads with what it cost, and leads with tokens only when the harness has no
 /// price for the models.
 enum UsageLeaderboard {
     /// The places of the people of a team in a range, the largest cost first.

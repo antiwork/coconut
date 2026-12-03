@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Set up Coconut on this Mac for a Hermes agent, then print the iPhone setup link.
+"""Set up Coconut on this Mac, then print the iPhone setup link.
 
 Coconut.app runs the service of this folder with its login items. This command installs the app from the update feed
 when it is missing, and moves a service of the earlier LaunchAgents to the app. The iPhone reaches this Mac through the
@@ -42,46 +42,19 @@ def run(arguments: list[str], label: str, *, quiet: bool = True) -> subprocess.C
 
 
 def script(name: str, *arguments: str) -> list[str]:
-    # Any Python runs the project scripts. The service itself starts again under the Python of the Hermes that it finds.
+    # Any Python runs the project scripts.
     return [sys.executable, str(ROOT / "scripts" / name), *arguments]
 
 
 def prerequisites() -> None:
     if sys.platform != "darwin":
-        raise SystemExit("Coconut runs on macOS. Run this command on the Mac that runs Hermes.")
+        raise SystemExit("Coconut runs on macOS. Run this command on the Mac that runs your agents.")
     if sys.version_info < (3, 9):
         raise SystemExit("Run this command with Python 3.9 or newer.")
     tools = subprocess.run(["/usr/bin/xcode-select", "-p"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     if tools.returncode:
         raise SystemExit("Install Xcode Command Line Tools with xcode-select --install. "
                          "Finish the installer, then run this command again.")
-
-
-def use_hermes() -> None:
-    """Find and check the Hermes that the person already uses. Coconut does not install its own copy.
-
-    The service finds the same Hermes again at each start: hermes_runtime looks at COCONUT_HERMES_PYTHON and
-    COCONUT_HERMES_ROOT, then at `hermes` on PATH, then at ~/.hermes/hermes-agent.
-    """
-    status = host.hermes_runtime().status(DATA, save=False)
-    if status["status"] != "ok":
-        raise SystemExit(f"{status['reason']} Then run this command again.")
-    print(f"Coconut uses Hermes {status['version'] or 'of unknown version'} in {status['root']}.")
-    warning = host.hermes_runtime().untested_warning(status["version"])
-    if warning:
-        print(warning)
-
-
-def add_skill() -> None:
-    """Let the person's Hermes load the `coconut` skill of this checkout. See hermes_skills.py. Coconut changes only
-    its own entries in the Hermes config. Each update and each service start set them again. A failure does not stop the setup: Coconut works without the skill."""
-    result = subprocess.run(script("hermes_skills.py", "add"), cwd=ROOT, text=True, capture_output=True)
-    sys.stdout.write(result.stdout)
-    if result.returncode:
-        sys.stderr.write(result.stderr)
-        print("Hermes does not know the coconut skill yet. Run this command again to retry.")
-    else:
-        print(f"Hermes loads the coconut skill from {ROOT / 'skills'}.")
 
 
 def prepare_notifications() -> None:
@@ -94,8 +67,6 @@ APP_NAME = "Coconut.app"
 BUNDLE_ID = "com.gumroad.coconut.mac"
 SERVICE_LABEL = "com.gumroad.coconut.service"
 RELAY_LABEL = "com.gumroad.coconut.relay"
-# The settings that choose another Hermes. See hermes_runtime.candidates.
-HERMES_SETTINGS = ("COCONUT_HERMES_PYTHON", "COCONUT_HERMES_ROOT", "HERMES_HOME")
 
 
 def app_folders() -> list[Path]:
@@ -177,62 +148,15 @@ def use_this_folder() -> Path | None:
     return None if previous.resolve() == ROOT.resolve() else previous
 
 
-def saved_hermes_settings() -> dict:
-    """The Hermes settings in the app's preference ServiceEnvironment."""
-    result = subprocess.run(["defaults", "export", BUNDLE_ID, "-"], capture_output=True)
-    try:
-        saved = plistlib.loads(result.stdout).get("ServiceEnvironment") if result.returncode == 0 else None
-    except (ValueError, plistlib.InvalidFileException):
-        saved = None
-    if not isinstance(saved, dict):
-        return {}
-    return {name: value for name, value in saved.items() if name in HERMES_SETTINGS and isinstance(value, str) and value}
-
-
-def load_hermes_settings(reset: bool) -> bool:
-    """Use the saved Hermes settings where this shell has none, so use_hermes checks the Hermes that the service uses.
-
-    With `reset`, forget them: the service then finds Hermes as this shell does. Return True when it forgot settings.
-    """
-    if reset:
-        forgot = bool(saved_hermes_settings())
-        subprocess.run(["defaults", "delete", BUNDLE_ID, "ServiceEnvironment"], capture_output=True)
-        print("Coconut.app forgot its saved Hermes settings.")
-        return forgot
-    for name, value in saved_hermes_settings().items():
-        os.environ.setdefault(name, value)
-    return False
-
-
-def save_hermes_settings() -> bool:
-    """Keep the Hermes settings that use_hermes checked. The login items start without the environment of this shell,
-    and the earlier LaunchAgent that kept them goes away. The `coconut` tool reads them from the app's preferences.
-
-    The settings come from this shell, which load_hermes_settings filled from the saved ones, else from the earlier
-    LaunchAgent. Without any, the saved preference stays as it is. Return True when the saved settings changed.
-    """
-    service = host.service_environment()
-    settings = {name: os.environ.get(name) or service.get(name) for name in HERMES_SETTINGS}
-    settings = {name: value for name, value in settings.items() if value}
-    if not settings or settings == saved_hermes_settings():
-        return False
-    arguments = ["defaults", "write", BUNDLE_ID, "ServiceEnvironment", "-dict"]
-    for name, value in sorted(settings.items()):
-        arguments += [name, value]
-    run(arguments, "Saving the Hermes settings")
-    print("Coconut.app keeps these Hermes settings: " + ", ".join(sorted(settings)) + ".")
-    return True
-
-
 def login_item_loaded(label: str) -> bool:
     return subprocess.run(["launchctl", "print", f"gui/{os.getuid()}/{label}"], capture_output=True).returncode == 0
 
 
 def restart_login_items(previous: Path) -> None:
-    """The app and its login items read the folder and the Hermes settings only when they start. Let the turns of the
-    service in `previous` finish, then start the login items again, and quit the app, which `start_app` opens again.
+    """The app and its login items read the folder only when they start. Let the turns of the service in `previous`
+    finish, then start the login items again, and quit the app, which `start_app` opens again.
 
-    `previous` is the earlier folder of the app, or this checkout when only the Hermes settings changed."""
+    `previous` is the earlier folder of the app."""
     subprocess.run(["osascript", "-e", f'quit app id "{BUNDLE_ID}"'], capture_output=True)
     if not login_item_loaded(SERVICE_LABEL):
         return
@@ -299,24 +223,17 @@ def share() -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--reset-hermes-settings", action="store_true",
-                        help="Forget the saved COCONUT_HERMES_PYTHON, COCONUT_HERMES_ROOT and HERMES_HOME of Coconut.app.")
-    args = parser.parse_args()
+    parser.parse_args()
     os.umask(0o077)
     step("Checking this Mac")
     if host.install_mode() == host.TEAM_MODE:
-        # This setup changes the Hermes config. A team-only Mac never gets that, and a mode does not change in place.
+        # A mode does not change in place.
         raise SystemExit("This Mac runs Coconut for a team only. Remove Coconut first, then set it up again.")
     # The data folder decides too, also when the preference of the app is lost.
     refusal = host.team_folder_refusal()
     if refusal:
         raise SystemExit(refusal)
     prerequisites()
-    settings_changed = load_hermes_settings(args.reset_hermes_settings)
-    step("Finding Hermes")
-    use_hermes()
-    step("Adding the coconut skill to Hermes")
-    add_skill()
     step("Preparing notifications")
     prepare_notifications()
     step("Installing Coconut.app")
@@ -324,12 +241,11 @@ def main() -> None:
     if app is None:
         app = install_app()
     print(f"Coconut.app is in {app.parent}. It updates itself.")
-    settings_changed = save_hermes_settings() or settings_changed
     previous = use_this_folder()
     step("Starting the Coconut service")
     leave_launch_agents()
-    if previous is not None or settings_changed:
-        restart_login_items(previous or ROOT)
+    if previous is not None:
+        restart_login_items(previous)
     start_app(app)
     step("Starting the relay tunnel")
     start_tunnel(app)

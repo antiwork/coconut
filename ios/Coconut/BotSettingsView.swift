@@ -133,7 +133,7 @@ struct RoutineEditorView: View {
                     .accessibilityIdentifier("routine-schedule")
                 Toggle("Enabled", isOn: $enabled).tint(BoardStyle.green).accessibilityIdentifier("routine-enabled")
             } header: { Text("Schedule") } footer: {
-                Text("Use a Hermes schedule, such as ‘weekdays at 8am’, ‘every 30m’, or a cron expression. Times follow this agent’s Hermes time zone.")
+                Text("Use a schedule, such as ‘weekdays at 8am’, ‘every 30m’, or a cron expression. Times follow this agent’s time zone.")
             }
             if let current {
                 if let error = current.error { Section { InlineError(error) } }

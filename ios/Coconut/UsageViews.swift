@@ -18,7 +18,7 @@ struct UsageSummary: Equatable {
         costKnown = agents.contains(where: \.costKnown)
     }
 
-    /// "$12.40", or a dash when Hermes has no price for the models.
+    /// "$12.40", or a dash when the Mac has no price for the models.
     var cost: String { costKnown ? UsageMath.cost(total.costUsd) : "\u{2014}" }
     /// The one note of the cost: why the number is a dash.
     var costNote: String? { costKnown ? nil : "No price" }
@@ -97,7 +97,7 @@ struct UsageChart: View {
 
 /// The usage of a project on its page: today, then the last 30 days in four numbers and as small bars of spend over
 /// their dates, so the bars say which days they are. The cost comes first and the tokens second; the bars are tokens
-/// only when Hermes has no price for the models. A tap opens the usage page of the project on the same range.
+/// only when the Mac has no price for the models. A tap opens the usage page of the project on the same range.
 struct AgentUsageCard: View {
     @Environment(AppStore.self) private var store
     @Environment(\.pushRoute) private var pushRoute
@@ -185,7 +185,7 @@ struct UsageView: View {
     @Environment(\.pushRoute) private var pushRoute
     var botId: String? = nil
     /// The last 30 days, with no control for another range or another chart: the person found that nobody taps such
-    /// tabs (2026-11-24). The chart shows the spend, or the tokens when Hermes has no price for the models.
+    /// tabs (2026-11-24). The chart shows the spend, or the tokens when the Mac has no price for the models.
     private let range = UsageRange.opening
 
     private var bot: Bot? { store.bots.first { $0.id == botId } }

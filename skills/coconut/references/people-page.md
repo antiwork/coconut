@@ -14,7 +14,7 @@ The Coconut agent keeps this page, so it has one owner and one key. In another c
 
 The answer of the tool:
 
-- `harness`: the harness of every agent of this Mac: `hermes`, `mote`, `claude-code` or `codex`.
+- `harness`: the harness of every agent of this Mac: `mote`, `claude-code` or `codex`.
 - `days`: 30, the period of `turns` and `models`.
 - `totals`: `agents`, `routines` and `pages` of the agents of this Mac that are not archived; `people` (the people of the teams); `team_agents` (the agents of other Macs that a team shares).
 - `agents`: the agents of this Mac, the busiest first. Each has `name`, `archived`, `folder` (null when Coconut cannot find it), `models` (the models of its turns, the most tokens first), `turns` (null when Coconut cannot read the usage of the agent now), `last_turn_days` (0 is today, null is no turn in 30 days), `routines` (`name`, `when`, `paused`) and `pages` (`key`, `title`, `audience`).
@@ -29,7 +29,7 @@ The answer of the tool:
 
 ## The layout, from top to bottom
 
-1. The lead. With a team agent: "You own 3 agents on this Mac, and the Antiwork team owns 2 more. Your agents run on Codex." Name each owner that has team agents. Without one: "You own 3 agents on this Mac. They run on Codex." Write the harness as Hermes, mote, Claude Code or Codex.
+1. The lead. With a team agent: "You own 3 agents on this Mac, and the Antiwork team owns 2 more. Your agents run on Codex." Name each owner that has team agents. Without one: "You own 3 agents on this Mac. They run on Codex." Write the harness as mote, Claude Code or Codex.
 2. A metrics table: People (`totals.people`, or 1 without a team), Agents (`totals.agents` plus `totals.team_agents`), Routines, Pages. Leave out Routines or Pages when it is 0.
 3. `## Who owns what`: a Mermaid `flowchart LR`. Each owner is a round node `p1([Name])` on the left. Each agent is a box `a1[Name]` on the right, with one arrow from its owner. No labels on the arrows, no colors, no subgraphs. Draw it only with 2 to 12 agents in all. With more, leave out the section: the tables below name each owner.
 4. `## Your agents`: a table with the columns Agent, For, Model, Last turn. The name is in bold. Model is the first of `models`. Last turn is `last_turn_days`. Leave a cell empty when it has no value.

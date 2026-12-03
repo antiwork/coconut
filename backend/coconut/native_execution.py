@@ -90,7 +90,7 @@ class NativeExecution:
                         except (ValueError, TypeError):
                             result = {}
                         failed = isinstance(result, dict) and (bool(result.get('error')) or result.get('success') is False or result.get('is_error') is True or result.get('exit_code', 0) not in (0, None))
-                        decision.update(status='failed' if failed else 'executed', outcome='Hermes could not complete this action.' if failed else 'Hermes returned the result of this action.')
+                        decision.update(status='failed' if failed else 'executed', outcome='the harness could not complete this action.' if failed else 'the harness returned the result of this action.')
                         self._put('decisions', decision)
                         self._event('decision.updated', self._public(decision), task['bot_id'], task_id)
                 return {'status': 'recorded'}
@@ -192,7 +192,7 @@ class NativeExecution:
                 # A turn on another harness read the instructions in its home: the SOUL.md, CLAUDE.md or AGENTS.md
                 # that Coconut built at the start of the turn
                 # (profiles.prompt_revision). If the setting changed during the turn, the card can be stale for its
-                # Hermes check (_initialize_decision_freshness).
+                # The harness check (_initialize_decision_freshness).
                 from .profiles import ProfileError
                 try:
                     freshness['profile_revision'] = self.profiles.prompt_revision(self._get('bots', task['bot_id']), runtime)
@@ -228,7 +228,7 @@ class NativeExecution:
         if choice not in ('approve', 'reject', 'modify', 'reply') or (choice == 'approve' and not option):
             raise ServiceError(400, 'Choose one of the current options.')
         # A change of the bot instructions does not block an answer. The person answers the card that the app shows, and
-        # the choice keeps its own scope. A continuing Hermes session keeps its first system prompt, so the turn that
+        # the choice keeps its own scope. A continuing session keeps its first system prompt, so the turn that
         # continues gets a note to read the instructions again (native_conversation.INSTRUCTIONS_CHANGED).
         instructions_changed = (choice == 'approve' and decision['action_type'] in ('question', 'draft_message')
                                 and self._decision_profile_changed(decision))
@@ -244,7 +244,7 @@ class NativeExecution:
         decision.update(status={'approve': 'approved', 'reject': 'rejected', 'modify': 'modified', 'reply': 'replied'}[choice],
                         selected_option_id=option_id, selected_option_label=option['label'] if option else None,
                         correction=correction, decided_at=now(), decided_by=device, decided_by_name=self._actor_name(device),
-                        outcome='Answer recorded. Hermes will continue.')
+                        outcome='Answer recorded. The harness will continue.')
         decision['_answers'].append(dict(choice=choice, option_id=option_id, correction=correction,
                                           predicted_option_id=decision.get('_predicted_option_id'), decided_by=device))
         if instructions_changed:

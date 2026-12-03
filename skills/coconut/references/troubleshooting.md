@@ -1,6 +1,6 @@
 # Find why Coconut does not work
 
-Start with `coconut status`, by the full path of the command (`references/cli.md`). Read the `Service`, `Relay`, and `Hermes` lines. Then use the section for the first line that is not healthy. The menu bar icon of Coconut.app shows the same state.
+Start with `coconut status`, by the full path of the command (`references/cli.md`). Read the `Service` and `Relay` lines. Then use the section for the first line that is not healthy. The menu bar icon of Coconut.app shows the same state.
 
 ## The service
 
@@ -54,40 +54,11 @@ A notification shows "Open Coconut to read this update." when the iPhone cannot 
 
 A reason such as `keychain read -34018` means that the build has the wrong keychain group. Install a new build. The service log has the same lines. An iPhone app or a Mac from before this report shows no line.
 
-## Hermes is unavailable
-
-The `Hermes` line shows the Hermes version when Hermes works. Otherwise it shows the reason.
-
-Without a usable Hermes, the service still runs, but it runs no agents. The iPhone can pair and read the reason. Every other request gets the error `503` with the code `hermes_unavailable`.
-
-Common reasons:
-
-- Coconut found no Hermes. Coconut looks at `COCONUT_HERMES_PYTHON` and `COCONUT_HERMES_ROOT`, then at the first `hermes` on the service's `PATH`, then at `~/.hermes/hermes-agent`.
-- The installed Hermes cannot load a module that Coconut uses, or it fails the contract check. Repair or update Hermes.
-- The Hermes source folder has a `.env` file. Every agent would get those keys, so Coconut refuses it. The keys belong in `~/.hermes/.env`. Tell the person. Do not move keys yourself.
-
-After Hermes changes, the service restarts by itself. If Hermes did not change, but the cause is gone, restart the login item. In this state no agent runs, so a restart stops no work:
-
-```
-launchctl kickstart -k gui/$(id -u)/com.gumroad.coconut.service
-```
-
-## A gateway that the person started
-
-Coconut runs one Hermes gateway for the Hermes home. A `hermes chat` or `hermes gateway run` command can also start a gateway. When a gateway already runs for the Hermes home, Coconut uses it and does not start its own.
-
-A gateway loads the `coconut` plugin when it starts. After a Coconut update, a gateway that the person started keeps the earlier plugin until it restarts. Coconut restarts only the gateway that it started.
-
-To check, run `pgrep -fl "gateway run"`. In `~/.hermes/logs/gateway.log`, each served profile shows a `✓ coconut connected` line at the start of the gateway. For a profile other than `default`, the line ends with `(profile: <name>)`.
-
-After a Coconut update, ask the person before you stop a gateway that they started. When they agree, stop it. Coconut then starts its own gateway within a minute, with the new plugin.
-
 ## An update failed
 
 `coconut status` shows the error on the `Last update error` line. A failed update restores the earlier source, so Coconut keeps running.
 
 - "A managed source file changed": somebody edited a file in the install folder. Tell the person. Do not edit or delete files there.
-- "The new version does not work with the installed Hermes": the new Coconut fails the check against this Hermes. Wait for a newer Coconut, or update Hermes.
 - For other errors, run `coconut update` once more. If it fails again, report the error to the person.
 
 ## Logs and data
@@ -102,9 +73,8 @@ All Coconut data is in the install folder (default `~/Coconut`). Read the files 
 | `.runtime/host/logs/tunnel.log`, `tunnel-error.log` | The relay sidecar. |
 | `.runtime/host/tunnel/events.log`, `events.log.1` | The connection events of the relay sidecar, as JSON lines. |
 | `.runtime/host/tunnel/status.json` | The state of the relay sidecar, with the last disconnect and its cause. |
-| `.runtime/host/hermes.json` | The result of the last Hermes check. |
 | `.runtime/host/coconut.sqlite3` | The Coconut database: agents, conversations, and tasks. |
-| `.runtime/host/bots/<agent ID>` | Coconut's own files of one agent: its workspace, its browser and its temporary files. Its `SOUL.md`, `config.yaml` and memory are in the Hermes profile of its project (`~/.hermes/profiles/<name>`). |
+| `.runtime/host/bots/<agent ID>` | Coconut's own files of one agent: its workspace, its browser and its temporary files. Its `SOUL.md`, `config.yaml` and memory are in the folder of its project (`~/.hermes/profiles/<name>`). |
 | `skills/coconut` | This skill. |
 
 The menu item **Open Logs** opens the logs folder.

@@ -6,15 +6,15 @@ A word that is not a command, an unknown flag, or a wrong number of arguments pr
 
 | Command | What it does |
 |---|---|
-| `coconut status` | Prints the app version, the update settings, the last update check and error, and the state of the service, the relay, and Hermes. |
-| `coconut status --json` | Prints the state of the service, the relay, and Hermes as JSON. |
+| `coconut status` | Prints the app version, the update settings, the last update check and error, and the state of the service and the relay. |
+| `coconut status --json` | Prints the state of the service and the relay as JSON. |
 | `coconut update` | Checks for a newer Coconut.app now and installs it. Returns when the install starts. A failure goes to standard error and exits with 1. See `references/updates.md`. |
 | `coconut update --wait` | Also waits up to 30 minutes for the end. Do not use it inside an agent turn. |
 | `coconut update --json` | Prints only the result as JSON: `outcome` (`up_to_date`, `installing`, `installed`, `failed`, `no_answer` or `timeout`), `version`, `before`, and `message`. |
 | `coconut settings [--json]` | Prints the update settings. With `--json`: `automatic_updates`. |
 | `coconut settings automatic-updates on` or `off` | Turns automatic updates on or off. |
-| `coconut harness [--json]` | Prints the harness that runs the chats of every agent (`hermes`, `mote`, `claude-code` or `codex`), and the choices. With `--json`: `harness` and `choices`. |
-| `coconut harness <name> [--json]` | Moves every agent to that harness. It refuses a harness whose command or model key is missing. It works while the service runs or is stopped, so `coconut harness hermes` is the way back when the chats fail. With `--json`: `harness` and `before`. |
+| `coconut harness [--json]` | Prints the harness that runs the chats of every agent (`mote`, `claude-code` or `codex`), and the choices. With `--json`: `harness` and `choices`. |
+| `coconut harness <name> [--json]` | Moves every agent to that the harness. It refuses a harness whose command or model key is missing. It works while the service runs or is stopped. With `--json`: `harness` and `before`. |
 | `coconut agent [--json]` | Prints the agents of this Mac: the name, the ID, the state (`active` or `deleted`), and the folder. With `--json`: also `stays`, `routines` and `waiting`. |
 | `coconut agent delete <name or ID> [--json]` | Prints what a delete does: the folder, the routines that stop, and the work that waits. Changes nothing. Its last line is the command that deletes. |
 | `coconut agent delete <name or ID> --confirm <name>` | Deletes the agent as Delete in the app does. The folder, the chats and the pages stay. The name after `--confirm` must be the exact name of the agent, or nothing changes. When two agents have the same name, the command asks for the ID. The Coconut agent and the projects stay. |
@@ -48,13 +48,8 @@ Coconut records the usage of each turn that it starts. A run that a script of an
 | `install` | The install folder. |
 | `service` | `running`, `starting`, `stopped`, or `not_installed`. |
 | `relay` | `connected`, `connecting`, `starting`, `offline`, `stopped`, or `not_installed`. |
-| `hermes` | `ok`, or the reason why Hermes cannot run, such as `missing` or `incompatible`. |
-| `hermes_version` | The Hermes version, when known. |
-| `hermes_reason` | The reason text when Hermes cannot run. |
 
 ## Setup and removal
 
 - `Coconut.app --set-up` sets up Coconut without a click, as **Set Up Coconut** in the menu does. The install script opens the app with it.
-- Setup adds `<install folder>/skills` to `skills.external_dirs` in each Hermes profile's `config.yaml`, so Hermes loads this skill. It also installs the `coconut` gateway platform. Coconut changes only these entries of the Hermes config. Each update and each start of the service set them again.
-- If a Hermes profile does not list this skill, a restart of the Coconut service adds it. Do not restart the service inside an agent turn.
-- `Uninstall Coconut.command` in the install folder removes Coconut's data and that `skills.external_dirs` entry. Hermes stays. Run it only when the person asks.
+- `Uninstall Coconut.command` in the install folder removes Coconut's data. Run it only when the person asks.

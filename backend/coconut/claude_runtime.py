@@ -1,4 +1,4 @@
-"""Chat turns on Claude Code instead of Hermes, while the setting `harness` says claude-code (runtimes.py).
+"""Chat turns on Claude Code instead of the harness, while the setting `harness` says claude-code (runtimes.py).
 
 A chat turn of an agent goes to the gateway bridge under the home `<profile>/claude`, and the runner (runner.py)
 runs it in `claude -p` with stream-json input and output, with one Claude Code session for each chat and session
@@ -47,7 +47,7 @@ ENV_FILE = 'claude.env'
 KEYS = ()
 INSTRUCTIONS = 'CLAUDE.md'
 # Coconut writes CLAUDE.md from the profile before each turn, and its hash is the instruction revision of the cards.
-# What it can do (runtimes.HERMES): no message reaches a running turn, and every command runs without approval.
+# What it can do (runtimes.OWN_CAPABILITIES): no message reaches a running turn, and every command runs without approval.
 CAPABILITIES = {'steer': False, 'resume': True, 'usage': True, 'stop': True, 'approvals': False, 'plugin': False}
 PROMPT_FILES = (INSTRUCTIONS,)
 MISSING = ('Claude Code is not installed on this Mac. Install it, sign in once with `claude`, then choose claude-code '
@@ -55,7 +55,7 @@ MISSING = ('Claude Code is not installed on this Mac. Install it, sign in once w
 SKILL_TEXT = SKILL_TEMPLATE.format(label=LABEL)
 # The tools that schedule work for later or notify the person outside Coconut.
 OFF_TOOLS = ('CronCreate', 'CronDelete', 'CronList', 'ScheduleWakeup', 'PushNotification', 'RemoteTrigger')
-# A tool of Claude Code, as a tool of Hermes that turn_phase.tool_phase knows: the tool, its argument, and the field of
+# A tool of Claude Code, as a tool of the harness that turn_phase.tool_phase knows: the tool, its argument, and the field of
 # the input that fills the argument.
 TOOLS = {'Bash': ('terminal', 'command', 'command'), 'Read': ('read_file', 'path', 'file_path'),
          'Edit': ('patch', 'path', 'file_path'), 'MultiEdit': ('patch', 'path', 'file_path'),

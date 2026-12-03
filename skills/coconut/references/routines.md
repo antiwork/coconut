@@ -19,7 +19,6 @@ Otherwise triage the issues that it lists.
 - `skills`, `folder`, `context` (routines, this one too, whose last result the run gets first) and `chat` are optional.
 - A paused routine is in `calendar/paused/`. The person edits, pauses and runs routines in Coconut too.
 
-A job of Hermes cron still runs on Hermes until the person moves it with `python -m coconut.calendar_routines --move`.
 
 ## Spend few tokens
 

@@ -92,7 +92,7 @@ enum TranscriptPresentation {
     }
 
     /// The photo of a message that is one Markdown image line, `![caption](address)`, as the Coconut plugin sends it.
-    /// Older messages have the form that Hermes sends without the plugin: only an image address, or one caption line
+    /// Older messages have the form that the harness sends without the plugin: only an image address, or one caption line
     /// with an image address on the next line. Both forms stay photos.
     static func photo(in text: String) -> MessagePhoto? {
         // A long text is never a photo. The check keeps long replies cheap on every redraw.

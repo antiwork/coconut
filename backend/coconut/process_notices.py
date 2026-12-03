@@ -1,6 +1,6 @@
-"""The notice of Hermes for a background process that ended, as data for its own row in the chat.
+"""The notice of the harness for a background process that ended, as data for its own row in the chat.
 
-When a background process of a gateway turn ends, Hermes sends one line to the chat
+When a background process of a gateway turn ends, the harness sends one line to the chat
 (gateway/run.py, `_format_concise_process_notification`, the default `concise` mode of
 `display.background_process_notifications`):
 
@@ -11,25 +11,25 @@ When a background process of a gateway turn ends, Hermes sends one line to the c
     ```
     Ask me to rerun it or show the full log.
 
-Hermes cuts the command to 80 characters and puts it on one line. A failure adds the exit code, up to five lines of
-output and a rerun hint. Each fixed part is a lookup in the message catalog of Hermes (locales/en.yaml,
+The harness cuts the command to 80 characters and puts it on one line. A failure adds the exit code, up to five lines of
+output and a rerun hint. Each fixed part is a lookup in the message catalog of the harness (locales/en.yaml,
 `gateway.background.*`). When the catalog does not load, the lookup returns the bare name, so the line starts with
 `gateway.background.task_finished`, and the output tail is lost.
 
 `notice` reads a whole message of exactly this shape. The message keeps its text, which an older app shows, and gets
 `process_notice` with the parts. Any other text, such as a reply that quotes the notice, gets no notice.
-`readable_text` writes a notice with the raw names in the English words of Hermes, as hermes_notices does for other
+`readable_text` writes a notice with the raw names in the English words of the harness, as gateway_notices does for other
 raw names.
 
-The English words come from locales/en.yaml of Hermes 0.22.4. Coconut reads no YAML, so a notice in another language
-of Hermes stays a text message.
+The English words come from locales/en.yaml of the harness 0.22.4. Coconut reads no YAML, so a notice in another language
+of the harness stays a text message.
 """
 from __future__ import annotations
 
 import posixpath
 import re
 
-# The catalog keys of Hermes and their English text (locales/en.yaml, gateway.background).
+# The catalog keys of the harness and their English text (locales/en.yaml, gateway.background).
 KEYS = {
     'task_finished': '✅ Background task finished',
     'task_failed': '❌ Background task failed',
@@ -51,9 +51,9 @@ _CD = re.compile(r'cd\s+(?P<path>[^\s&;]+)(?:\s*(?:&&|;)\s*(?P<rest>.*))?')
 
 
 def notice(text) -> dict | None:
-    """The parts of a background-process notice of Hermes, or None for each other text.
+    """The parts of a background-process notice of the harness, or None for each other text.
 
-    The parts: ok, command (as Hermes shows it, at most 80 characters), label (the command without a leading `cd`),
+    The parts: ok, command (as the harness shows it, at most 80 characters), label (the command without a leading `cd`),
     place (the repository or folder of that `cd`), duration ("5m 26s"), exit_code and output (the last lines of a
     failure). A part that the notice does not have is absent.
     """
@@ -103,28 +103,10 @@ def _label(command: str) -> dict:
         return {'label': command}
     path = match['path'].rstrip('…').rstrip('/')
     if '/.worktrees/' in path or path.endswith('/.worktrees'):
-        # A Git worktree of a repository: Coconut and Hermes keep them in <repository>/.worktrees/<id>.
+        # A Git worktree of a repository: Coconut and the harness keep them in <repository>/.worktrees/<id>.
         place = posixpath.basename(path.split('/.worktrees')[0])
     else:
         place = posixpath.basename(path) or path
     rest = (match['rest'] or '').strip()
     return {'label': rest or place or command, **({'place': place} if place and rest else {})}
 
-
-def readable_text(text: str) -> str:
-    """The text of a notice with raw catalog names, in the English words of Hermes. Each other text stays."""
-    if not isinstance(text, str) or not text.startswith(RAW['task_finished'][:-len('finished')]):
-        return text
-    parts = notice(text)
-    if parts is None:
-        return text
-    line = KEYS['task_finished'] if parts['ok'] else KEYS['task_failed']
-    if 'command' in parts:
-        line += f" \u2014 `{parts['command']}`"
-    details = [parts['duration']] if 'duration' in parts else []
-    if not parts['ok']:
-        # With raw names, Hermes writes no exit code and no output, so the English text has none either.
-        details += [KEYS['exit_code'].format(code=parts['exit_code'])] if 'exit_code' in parts else []
-    if details:
-        line += f" ({', '.join(details)})"
-    return line + ('' if parts['ok'] else KEYS['rerun_hint'])

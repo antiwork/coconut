@@ -13,7 +13,7 @@ def store(service, task, text):
 def seal(service, task):
     """Keep the streaming reply of this turn as a complete interim message.
 
-    The Hermes gateway sends a reply in segments (gateway_bridge.TurnEvents). When a new segment starts, the earlier one
+    The agent runner sends a reply in segments (gateway_bridge.TurnEvents). When a new segment starts, the earlier one
     is complete. Without a push: the phone notifies only for the final reply, as for the worker's interim messages.
     """
     message = next((m for m in reversed(service._task_messages(task['id'])) if m['streaming']), None)

@@ -43,7 +43,7 @@ struct CoconutApp: App {
                 .onOpenURL { url in
                     // A team-only Mac pairs no iPhone, and it joins a team with coconut team join.
                     guard model.mode == .full else { return }
-                    // A Hermes agent sends this link. Coconut shows the Mac name before it pairs.
+                    // An agent sends this link. Coconut shows the Mac name before it pairs.
                     if PairingSetup.isLink(url) { store.setupLink = url.absoluteString }
                     // An invite link of a team opens the join sheet. The link stays in memory only.
                     if TeamLinkCheck.isLink(url) { store.teamJoin = TeamJoinRequest(link: url.absoluteString) }
@@ -184,13 +184,12 @@ struct MenuContent: View {
 
     var body: some View {
         if model.mode == .team {
-            // A team-only Mac has no relay, no phone and no Hermes of Coconut.
+            // A team-only Mac has no relay and no phone.
             Text("Mode: team only")
         }
         Text("Mac: \(Self.describe(model.status.service))")
         if model.mode == .full {
             Text("Relay: \(model.status.relay.replacingOccurrences(of: "_", with: " "))")
-            Text("Hermes: \(Self.describe(hermes: model.status))")
         }
         if let activity = model.activity {
             Text(activity)
@@ -268,13 +267,6 @@ struct MenuContent: View {
         case .notFound: return "not found"
         @unknown default: return "unknown"
         }
-    }
-
-    static func describe(hermes status: Status) -> String {
-        if status.hermes == "ok" {
-            return status.hermesVersion ?? "ready"
-        }
-        return status.hermesReason ?? status.hermes
     }
 }
 

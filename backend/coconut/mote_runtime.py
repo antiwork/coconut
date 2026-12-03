@@ -1,13 +1,13 @@
-"""Chat turns on mote instead of Hermes, while the setting `harness` says mote (runtimes.py).
+"""Chat turns on mote instead of the harness, while the setting `harness` says mote (runtimes.py).
 
 mote (https://github.com/slavingia/mote) is a small agent: one loop, four tools and a home of plain files.
 
 A chat turn of an agent goes to the gateway bridge (gateway_bridge.py) under the home `<profile>/mote`, the home of
-mote for that agent, instead of the Hermes home of the profile, so the Hermes gateway never takes it
-(gateway_chat._run_in_gateway). A thread of this service takes the turns of that home as the coconut adapter of Hermes
-takes the others (hermes_plugin/coconut/adapter.py): the runner (runner.py) polls the bridge in this process, runs each
+mote for that agent, instead of the agent folder of the profile, so the agent runner never takes it
+(gateway_chat._run_in_gateway). A thread of this service takes the turns of that home as the coconut adapter of the harness
+takes the others: the runner (runner.py) polls the bridge in this process, runs each
 turn in `mote --json` with one mote session for each chat and session root, and reports what mote does to the bridge.
-From the bridge on, everything is as for Hermes: the phone, a stop, cards and the other Coconut tools, which mote calls
+From the bridge on, everything is as for the harness: the phone, a stop, cards and the other Coconut tools, which mote calls
 with the shell command `coconut` (mote_tool.py). This module holds what is mote's: its command, its home and its
 protocol.
 
@@ -61,7 +61,7 @@ ENV_FILE = 'mote.env'
 # The keys of mote's model providers (mote/secrets.py, PROVIDER), and the Bedrock key of the relay (_model_env).
 KEYS = ('ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'OPENAI_API_KEY', 'MOTE_KEY', BEDROCK_KEY)
 # Coconut writes SOUL.md before each turn, and its hash is the instruction revision of the cards.
-# What it can do (runtimes.HERMES): a message reaches a running turn only on a mote that takes one (steers), and every
+# What it can do (runtimes.OWN_CAPABILITIES): a message reaches a running turn only on a mote that takes one (steers), and every
 # command runs without approval.
 CAPABILITIES = {'steer': lambda: steers(), 'resume': True, 'usage': True, 'stop': True, 'approvals': False,
                 'plugin': False}
@@ -80,7 +80,7 @@ BODY_IN_PROMPT = 6000
 PLACEHOLDER = '(nothing yet)'
 INSTALL = 'uv tool install git+https://github.com/slavingia/mote'
 MISSING = f'mote is not installed on this Mac. Install it with `{INSTALL}`, then choose mote again.'
-# A tool call in mote's state, as a tool of Hermes that turn_phase.tool_phase knows, with the argument it reads.
+# A tool call in mote's state, as a tool of the harness that turn_phase.tool_phase knows, with the argument it reads.
 KINDS = {'execute': ('terminal', 'command'), 'delete': ('terminal', 'command'), 'move': ('terminal', 'command'),
          'read': ('read_file', 'path'), 'edit': ('patch', 'path'), 'search': ('search_files', 'pattern'),
          'fetch': ('web_extract', 'url')}
@@ -181,7 +181,7 @@ def config_model(home) -> dict | None:
 
 def write_skills(profile: Path, home: Path) -> None:
     """Copy each skill file of the profile into the home when the home lacks it or has an older copy. mote reads skills
-    one folder deep, so the skills of Hermes's categories land side by side, and the first skill of a name wins. A skill
+    one folder deep, so the skills of the harness's categories land side by side, and the first skill of a name wins. A skill
     or a file that only the home has stays: mote writes skills when it learns. The skill coconut-tools is Coconut's."""
     from .profiles import ProfileError, _safe
     skills = profile / 'skills'

@@ -1,7 +1,7 @@
 import SwiftUI
 
-// The one onboarding screen, also "Pair a new Mac" in Settings. The person copies one message to their Hermes, for
-// example in Telegram. Hermes installs Coconut on its Mac and runs `coconut pair <code>`, and this iPhone pairs by
+// The one onboarding screen, also "Pair a new Mac" in Settings. The person copies one message to their agent, for
+// example in Telegram. The harness installs Coconut on its Mac and runs `coconut pair <code>`, and this iPhone pairs by
 // itself through the rendezvous box on the relay. Nobody touches the Mac.
 struct OnboardingView: View {
     static let completedKey = "coconut.onboarding.completed"
@@ -82,7 +82,7 @@ struct OnboardingView: View {
                         .font(.system(.title, design: .serif).weight(.medium))
                         .multilineTextAlignment(.center)
                         .accessibilityAddTraits(.isHeader)
-                    Text("Send this message to your Hermes, for example in Telegram.")
+                    Text("Send this message to your agent, for example in Telegram.")
                         .font(.subheadline).foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
                     if store.hasPairing && !firstRun {
@@ -161,7 +161,7 @@ struct OnboardingView: View {
         .accessibilityIdentifier("onboarding")
     }
 
-    private var messageText: String { pending?.pairingCode.hermesMessage ?? PairingCode(bytes: Data(count: 16)).hermesMessage }
+    private var messageText: String { pending?.pairingCode.pairingMessage ?? PairingCode(bytes: Data(count: 16)).pairingMessage }
 
     private var message: some View {
         Text(messageText)
@@ -172,7 +172,7 @@ struct OnboardingView: View {
             .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: BoardStyle.Radius.medium, style: .continuous))
             .redacted(reason: pending == nil ? .placeholder : [])
             .privacySensitive()
-            .accessibilityIdentifier("hermes-message")
+            .accessibilityIdentifier("pairing-message")
     }
 
     @ViewBuilder private var actions: some View {
@@ -180,7 +180,7 @@ struct OnboardingView: View {
         // Standard Mac buttons at their own size. Return copies the message.
         HStack(spacing: BoardStyle.Space.s) {
             ShareLink(item: messageText) { Label("Share…", systemImage: "square.and.arrow.up") }
-                .accessibilityIdentifier("share-hermes-message")
+                .accessibilityIdentifier("share-pairing-message")
             Button {
                 Pasteboard.copy(messageText)
                 copied = true
@@ -189,7 +189,7 @@ struct OnboardingView: View {
             }
             .buttonStyle(.borderedProminent)
             .keyboardShortcut(.defaultAction)
-            .accessibilityIdentifier("copy-hermes-message")
+            .accessibilityIdentifier("copy-pairing-message")
         }
         .controlSize(.large)
         .frame(maxWidth: .infinity, alignment: .trailing)
@@ -208,7 +208,7 @@ struct OnboardingView: View {
                     .background(BoardStyle.control, in: Capsule())
             }
             .buttonStyle(HomePressStyle())
-            .accessibilityIdentifier("copy-hermes-message")
+            .accessibilityIdentifier("copy-pairing-message")
             ShareLink(item: messageText) {
                 Label("Share", systemImage: "square.and.arrow.up")
                     .font(.body.weight(.semibold))
@@ -216,7 +216,7 @@ struct OnboardingView: View {
                     .foregroundStyle(.primary)
                     .background(Color.primary.opacity(0.08), in: Capsule())
             }
-            .accessibilityIdentifier("share-hermes-message")
+            .accessibilityIdentifier("share-pairing-message")
         }
         .disabled(pending == nil)
         .opacity(pending == nil ? 0.4 : 1)
@@ -297,7 +297,7 @@ struct OnboardingView: View {
             guard !pairingNow else { return }
             guard let plaintext = try? current.pairingCode.open(sealed),
                   let setup = try? PairingSetup.parse(String(decoding: plaintext, as: UTF8.self)) else {
-                phase = .failed("The setup from the Mac is damaged. Send a new message to Hermes.")
+                phase = .failed("The setup from the Mac is damaged. Send a new message to your agent.")
                 return
             }
             await pair(setup)
@@ -332,7 +332,7 @@ struct OnboardingView: View {
         } else if Task.isCancelled {
             return
         } else {
-            phase = .failed(store.error ?? "Coconut could not pair with \(setup.name). Send a new message to Hermes.")
+            phase = .failed(store.error ?? "Coconut could not pair with \(setup.name). Send a new message to your agent.")
             // The page shows the failure. The store keeps no second copy for a notice next to the page or after it.
             store.error = nil
         }
@@ -368,7 +368,7 @@ struct OnboardingView: View {
     }
 }
 
-// For a Hermes that cannot run commands: install Coconut.app by hand, then scan its QR code.
+// For a harness that cannot run commands: install Coconut.app by hand, then scan its QR code.
 private struct PairingHelpView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var scannerOpen = false

@@ -11,7 +11,7 @@ can do better, for the rules that Coconut can check exactly (page_notes). A docu
 date the Library no longer shows it. The person can pin a document, and the Library shows the pinned documents first.
 
 This module imports only the standard library at its top, so the gateway plugin can load its schemas
-(hermes_plugin/coconut/tools.py).
+.
 """
 from __future__ import annotations
 
@@ -40,7 +40,7 @@ LONGEST_LIFE = timedelta(days=366)
 AUDIENCES = ('private', 'team')
 BOT_SHARE = 'Only the person can share a page with a team. Save the page without audience.'
 # What a save outside a Coconut chat turn tells the bot. No chat shows a card for the page, so the bot must say where
-# the person finds it (hermes_plugin/coconut/tools.py adds it to the result).
+# the person finds it.
 OUTSIDE_SAVE_NOTE = ('Coconut keeps this page in the Library of the Coconut app. No chat shows a card for it. Tell the '
                      'person that the page is in the Library.')
 

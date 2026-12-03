@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// The pairing page of the Mac client. When this Mac runs the Coconut service, one click pairs the client with it
-/// through the relay, as an iPhone pairs. Any other Mac pairs with a code that the person sends to Hermes, or with a
+/// through the relay, as an iPhone pairs. Any other Mac pairs with a code that the person sends to the harness, or with a
 /// pairing link, as on the iPhone (OnboardingView).
 struct MacPairingView: View {
     @Environment(AppStore.self) private var store

@@ -1,21 +1,21 @@
-"""The provider of a service that runs its agents on mote, without Hermes.
+"""The provider of a service that runs its agents on mote, without the harness.
 
-`--provider mote` starts the service with it, on the Python of the Mac: the service needs no Hermes install, no Hermes
-gateway and no Hermes Python. It is the provider of a Mac without Hermes (server.main).
+`--provider mote` starts the service with it, on the Python of the Mac: the service needs no harness install, no harness
+gateway and no harness Python. It is the provider of a Mac without the harness (server.main).
 
 What it gives the service:
 
-- The folder of each agent: the profile folder of its row (profiles.HermesProfiles), which holds SOUL.md, the memory,
+- The folder of each agent: the profile folder of its row (profiles.AgentProfiles), which holds SOUL.md, the memory,
   the skills, the routines (`calendar/`) and the blocker files (`blockers/`). The mote home of the agent is in that
   folder (mote_runtime.home_of).
 - The turns: each turn goes to the bridge of the mote home of its agent, which the runner of this service takes
-  (gateway_chat._run_in_gateway, runner.py). No turn can run on Hermes, so a turn that only Hermes can take fails with
-  NO_HERMES.
+  (gateway_chat._run_in_gateway, runner.py). No turn can run on the harness, so a turn that only the harness can take fails with
+  NO_RUNNER.
 - The models: the default is the model of config.json of the settings home (MoteCatalog), and the list is its `models`.
   mote reads its key from the file of the harness (runtimes.env_file) or from the environment of the service.
 - The routines: the calendar files of the profile folders, which Coconut's clock runs (calendar_routines.py).
-- The settings that only Hermes has (approval modes, fallback models, helpers of a task, MCP servers, budgets) are
-  empty, and a change of one is refused with NOT_ON_MOTE.
+- The settings that only the harness has (approval modes, fallback models, helpers of a task, MCP servers, budgets) are
+  empty, and a change of one is refused with NO_SETTING.
 
 It has no native outcomes: an agent on mote does the work in its turn, and what it cannot finish is a blocker file
 (blockers.py).
@@ -32,9 +32,8 @@ from uuid import UUID
 from .providers import FixtureProvider
 
 NAME = 'mote'
-NO_HERMES = ('This service runs its agents on mote and has no Hermes, so it cannot run this turn. '
-             'Ask in the chat of the agent instead.')
-NOT_ON_MOTE = 'This setting belongs to Hermes. A service on mote does not have it.'
+NO_RUNNER = 'This service runs its agents on mote, which cannot run this turn. Ask in the chat of the agent instead.'
+NO_SETTING = 'A service on mote does not have this setting.'
 MODEL_FIELDS = ('model', 'provider', 'reasoning_effort')
 # mote takes these efforts (`effort` of config.json).
 EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max']
@@ -85,10 +84,10 @@ class MoteCatalog:
 
     def __init__(self, data_dir, home=None):
         self.data_dir = Path(data_dir)
-        # The folder of the shared settings: the home of the default profile (use_hermes_home sets it).
-        self.home = Path(home) if home else self.data_dir / 'hermes'
+        # The folder of the shared settings: the home of the default profile (use_agents_home sets it).
+        self.home = Path(home) if home else self.data_dir / 'agents'
 
-    def use_hermes_home(self, home) -> None:
+    def use_agents_home(self, home) -> None:
         self.home = Path(home)
 
     def _settings(self) -> Path:
@@ -98,8 +97,8 @@ class MoteCatalog:
     def _profile_home(self, bot_id, *, write=False):
         if not isinstance(bot_id, str) or str(UUID(bot_id)) != bot_id:
             raise MoteCatalogError('The profile ID of the agent is invalid.')
-        from .profiles import HermesProfiles, ProfileError
-        profiles = HermesProfiles(self.data_dir, self.profile_rows)
+        from .profiles import AgentProfiles, ProfileError
+        profiles = AgentProfiles(self.data_dir, self.profile_rows)
         try:
             return profiles.existing_home({'id': bot_id}) if write else profiles.home({'id': bot_id})
         except ProfileError as error:
@@ -117,17 +116,11 @@ class MoteCatalog:
                 'available': bool(default), 'default_configured': bool(default), 'loading': False,
                 **({} if default else {'error': f'mote has no model yet. Set `model` in {self._settings()}.'})}
 
-    def refresh_if_old(self, after) -> None:
-        pass
-
     def get_for_validation(self) -> dict:
         catalog = self.get()
         if catalog.get('error'):
             raise MoteCatalogError(catalog['error'])
         return catalog
-
-    def get_default(self) -> dict:
-        return self.get()['default']
 
     def resolve(self, selection, catalog=None) -> dict:
         catalog = self.get_for_validation() if catalog is None else catalog
@@ -159,9 +152,6 @@ class MoteCatalog:
         if self.on_change:
             self.on_change()
         return self.get()
-
-    def migrate_legacy_default(self, model, base_url=None) -> None:
-        pass
 
     def read_profiles(self, bot_ids) -> dict:
         """The model of each agent: `model` of config.json of its mote home, an override when it is not the default."""
@@ -196,7 +186,6 @@ class MoteProvider(FixtureProvider):
     steers_live = True
     # The Python that runs the scripts of the service, such as the `coconut` command of an agent.
     python = sys.executable
-    hermes_root = None
 
     def __init__(self, data_dir, *, home=None):
         super().__init__(data_dir)
@@ -262,7 +251,7 @@ class MoteProvider(FixtureProvider):
                     'approvals': {'default': 'off', 'modes': [dict(
                         id='off', label='Full access', description='mote asks for no approval.')]},
                     'parallel_work': {'limit': None}, 'mcp_servers': []}
-        raise RuntimeError(NOT_ON_MOTE)
+        raise RuntimeError(NO_SETTING)
 
     def with_calendar(self, routines, bots):
         from .calendar_routines import merge
@@ -271,15 +260,8 @@ class MoteProvider(FixtureProvider):
     def native_routines(self, bots):
         return {'routines': self.with_calendar([], bots)}
 
-    def maintain_sessions(self, bot, conversations, outcomes, retention_days, *, allow_vacuum=False):
-        # mote keeps the files of its sessions itself, and Coconut prunes nothing in a mote home.
-        return {}
-
     def observe_bot(self, bot):
         return self.observe_bots([bot])[bot['id']]
-
-    def forget_profile_settings(self, bots):
-        pass
 
     def observe_state(self, bots):
         settings = self.native_settings('snapshot_read', bots)
@@ -298,9 +280,6 @@ class MoteProvider(FixtureProvider):
             result[bot['id']] = observed
         return result
 
-    def profile_settings(self, bots):
-        return {bot['id']: self._profile(bot['id']) for bot in bots}
-
     def environment(self, bot_id):
         """The environment and the folder of a process of the agent that is not a turn, such as a work source."""
         UUID(bot_id)
@@ -318,13 +297,13 @@ class MoteProvider(FixtureProvider):
         return env, root / 'workspace'
 
     def start_task(self, task, bot, history, emit):
-        raise RuntimeError(NO_HERMES)
+        raise RuntimeError(NO_RUNNER)
 
     def resume_task(self, task, bot, history, decision, emit):
-        raise RuntimeError(NO_HERMES)
+        raise RuntimeError(NO_RUNNER)
 
     def answer_context(self, task, bot, history, question, emit):
-        raise RuntimeError(NO_HERMES)
+        raise RuntimeError(NO_RUNNER)
 
     def cancel_task(self, task_id):
         pass
@@ -332,7 +311,7 @@ class MoteProvider(FixtureProvider):
 
 def agents_home(data_dir) -> Path:
     """The folder of the agents of this Mac: COCONUT_AGENTS_HOME, else ~/.hermes when it exists, so the agents that a
-    person had on Hermes keep their folders (the default profile in it, the others in `profiles/`), else
+    person had on the harness keep their folders (the default profile in it, the others in `profiles/`), else
     `<data>/agents`."""
     chosen = os.environ.get('COCONUT_AGENTS_HOME')
     if chosen:
@@ -346,6 +325,6 @@ def agents_home(data_dir) -> Path:
 
 
 def on_mote(service) -> bool:
-    """Whether the service has no Hermes: its provider is this one."""
+    """Whether the service has no harness: its provider is this one."""
     return getattr(getattr(service, 'provider', None), 'name', None) == NAME
 

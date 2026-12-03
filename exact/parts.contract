@@ -485,7 +485,7 @@ component DocumentCard
         text m.title font="-exact-subheadline" font-weight=500 line-clamp=2
         text "Library page" font="-exact-subheadline" color="-exact-secondary-label" line-clamp=1
 
-// A background process of Hermes that ended (ProcessNoticeRow): a check or a red cross, the words A background job
+// A background process of the harness that ended (ProcessNoticeRow): a check or a red cross, the words A background job
 // finished or failed, where and how long it ran, and an edge in the colour of the outcome. The command is words of the
 // machine, so it shows only behind a tap; a failure shows its last output at once.
 component ProcessRow
