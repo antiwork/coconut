@@ -41,8 +41,7 @@ public struct TeamServiceStatus: Codable, Equatable, Sendable {
         public var bot: String
         /// True after `coconut team connect-chat`. A service before the team chat sends no value.
         public var connected: Bool
-        /// True while the harness that takes the messages of the bot polls the service: the adapter of its Hermes
-        /// gateway, or the runner of `coconut harness` (`harness`).
+        /// True while the adapter of the Hermes gateway of the bot polls the service.
         public var hermes: Bool
         /// True while the Hermes home of the bot has, or may have, the changes of connect-chat. Without `connected`,
         /// a connect-chat or a disconnect-chat did not finish.
@@ -53,9 +52,6 @@ public struct TeamServiceStatus: Codable, Equatable, Sendable {
         /// The fields that the Hermes of the adapter lacks for the team chat, for example "trusted_inbound", or nil.
         /// The adapter then polls, but takes no message.
         public var lacking: String? = nil
-        /// The harness that takes the messages: hermes, or the harness of `coconut harness` that runs the chat in a home
-        /// of its own, for example mote. A service before mote in the team chat sends no value.
-        public var harness: String? = nil
 
         /// What is wrong in the Hermes home of a bot whose chat is on, or nil. Hermes skips a plugin folder without
         /// its manifest without a log line, and a restart does not help, so the status names the path. The check
@@ -98,10 +94,6 @@ public struct TeamServiceStatus: Codable, Equatable, Sendable {
                 return "Team chat of \(bot): on, but this Hermes is too old for it (it lacks \(lacking)). Update Hermes, "
                     + "then restart the Hermes gateway of \(bot)."
             }
-            if let harness, harness != "hermes" {
-                return hermes ? "Team chat of \(bot): on. \(harness) takes the messages."
-                    : "Team chat of \(bot): on, but \(harness) does not take the messages. Restart Coconut."
-            }
             return hermes ? "Team chat of \(bot): on. Hermes takes the messages."
                 : "Team chat of \(bot): on, but Hermes does not take the messages. Restart the Hermes gateway of \(bot)."
         }
@@ -115,7 +107,6 @@ public struct TeamServiceStatus: Codable, Equatable, Sendable {
             var plugin: Bool?
             var home: String?
             var lacking: String?
-            var harness: String?
         }
         var bots: [Bot]
     }
@@ -128,12 +119,9 @@ public struct TeamServiceStatus: Codable, Equatable, Sendable {
         status.botNames = bots.map(\.name)
         status.chats = bots.map { bot in
             let connected = bot.chat ?? false
-            // The Hermes home matters only while Hermes takes the messages.
-            let onHermes = (bot.harness ?? "hermes") == "hermes"
             return Chat(bot: bot.name, connected: connected, hermes: bot.adapter ?? false, plugin: bot.plugin ?? false,
-                        problem: connected && onHermes ? bot.home.flatMap { Chat.homeProblem(bot: bot.name, home: $0) }
-                            : nil,
-                        lacking: bot.lacking, harness: bot.harness)
+                        problem: connected ? bot.home.flatMap { Chat.homeProblem(bot: bot.name, home: $0) } : nil,
+                        lacking: bot.lacking)
         }
         return status
     }

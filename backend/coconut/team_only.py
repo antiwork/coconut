@@ -10,14 +10,11 @@ does four things:
 3. It keeps the bots that this Mac declares for the team, and it saves their pages for the team.
 4. It gives the messages of the team chat that name a bot with its chat connected to the Hermes gateway of that bot,
    and writes the replies into the chat (team_turns.py). The adapter of the `coconut` plugin in the mode `team` takes
-   the turns with the routes poll, events and messages of the bridge (gateway_bridge.py). With `coconut harness mote`
-   (the settings table, runtimes.py) the runner of that harness takes them in this process instead (runner.py), in an
-   existing home of the harness that it uses as it is (harness_home), so the chat works with the gateway stopped.
+   the turns with the routes poll, events and messages of the bridge (gateway_bridge.py).
 
 It imports no Hermes module and none of the full runtime (service.py and what it loads). It reads and changes no file
 under a Hermes home, starts no gateway, loads no plugin, copies no key, runs no scheduler, worker or kanban adapter,
-opens no tunnel listener, pairs no phone and sends no push notification. Its child processes are the team helper and,
-with a harness other than hermes, the process of each turn of that harness.
+opens no tunnel listener, pairs no phone and sends no push notification. Its only child process is the team helper.
 Only the operator's command `coconut team connect-chat` adds the plugin to the Hermes home of a bot
 (scripts/team_chat.py), in a process of its own. It sets `plugin` on the record of the bot before the first change
 of the home, and `chat` after the last one.
@@ -36,11 +33,9 @@ Routes, each with the token of the bridge file:
 - `GET /v1/team/status`: the mode, the version of the code, whether the helper is there, the count of the bots and of
   the bots that answer in the team chat, and the rooms in short form.
 - `GET /v1/team/bots`, `POST /v1/team/bots` with `{name, avatar, color, home}`,
-  `PATCH /v1/team/bots/<bot>` with `{name, avatar, color, chat, plugin, harness_home}`,
-  `DELETE /v1/team/bots/<bot>`. `plugin` is true while the Hermes home of the bot has, or may have, the changes of
-  `coconut team connect-chat`. `harness_home` names the home of the harness for the bot (null: the default, see
-  harness_home). Each bot in `GET` also has `harness`: the harness that takes its messages, and `adapter`: whether
-  that harness polls now.
+  `PATCH /v1/team/bots/<bot>` with `{name, avatar, color, chat, plugin}`, `DELETE /v1/team/bots/<bot>`. `plugin` is
+  true while the Hermes home of the bot has, or may have, the changes of `coconut team connect-chat`. Each bot in `GET`
+  also has `adapter`: whether the adapter of its Hermes gateway polls now.
 
 `chat` says that the bot answers in the team chat. A declared bot starts with false. The step that connects the bot
 to its Hermes agent sets it to true. While it is true, the `bot` entry of the bot has `open: true`, so the app offers
@@ -52,7 +47,6 @@ from __future__ import annotations
 
 import contextlib
 import json
-import logging
 import os
 from pathlib import Path
 import re
@@ -61,7 +55,6 @@ import time
 
 from .documents import SCHEMA as DOCUMENTS_SCHEMA, Documents
 from .gateway_bridge import GatewayBridge
-from .runtimes import close_runners, current, harness, turn_home
 from .hermes_notices import readable_text
 from .service_base import (MODE_MARK, TEAM_MODE, ServiceError, check_data_folder, encoded, now, open_store,
                            release_data_folder, take_data_folder, uid)
@@ -70,8 +63,6 @@ from .team import SCHEMA as TEAM_SCHEMA, Team, member_profile
 from .team_alerts import alert_request, split_target
 from .team_store import ACTIVE, MAX_TEXT, unicode_text
 from .team_turns import SAID, SAY_FAILED, TeamTurns, parse_chat, parts, question, reply_entry
-
-log = logging.getLogger(__name__)
 
 MODE = TEAM_MODE
 REFUSAL = 'This Mac runs Coconut for a team only, so it does not serve this request.'
@@ -103,7 +94,7 @@ def default_home() -> str:
 def code_version(project: Path) -> str | None:
     """The commit of the Coconut checkout, read from its git files, or None for a folder that is not a checkout.
 
-    No git process runs: the child processes of this service are the team helper and the turns of a harness.
+    No git process runs, because the only child process of this service is the team helper.
     """
     try:
         git = project / '.git'
@@ -153,8 +144,6 @@ class TeamOnlyService(TeamTurns, Documents, Team):
             self.db.execute('CREATE TABLE IF NOT EXISTS bots (id TEXT PRIMARY KEY, data TEXT NOT NULL)')
             self.db.executescript(DOCUMENTS_SCHEMA)
             self.db.executescript(TEAM_SCHEMA)
-            # The harness of the chats (`coconut harness`, runtimes.py) and its split, as in Service.
-            self.db.execute('CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)')
         except BaseException:
             self.db.close()
             release_data_folder(self.process_lock)
@@ -165,8 +154,6 @@ class TeamOnlyService(TeamTurns, Documents, Team):
         self.stopping = threading.Event()
         # Handler._team_only serves the poll, the events and the messages of the adapter of the team mode.
         self.gateway_bridge = GatewayBridge(self.root)
-        # The home of the harness that last took a chat turn of a bot, by the Hermes home of the bot (_polled_home).
-        self.harness_homes: dict[str, tuple[str, str]] = {}
         self._init_team()
         self._init_team_turns()
 
@@ -199,63 +186,6 @@ class TeamOnlyService(TeamTurns, Documents, Team):
         self.db.execute(f'INSERT INTO {table}(id,data) VALUES (?,?) ON CONFLICT(id) DO UPDATE SET data=excluded.data',
                         (obj['id'], encoded(obj)))
 
-    def _setting(self, key: str, default=None):
-        """A row of the settings table: only `harness` and `harness_split` (runtimes.py) are set on this Mac."""
-        with self.lock:
-            row = self.db.execute('SELECT value FROM settings WHERE key=?', (key,)).fetchone()
-        return json.loads(row[0]) if row else default
-
-    # What the runner of a harness needs of a service (runner.py, runtimes.runner)
-
-    def harness_home(self, name: str, profile) -> Path | None:
-        """The home of the harness `name` for the bot of the Hermes home `profile`, used as it is (Runner.prepare_home):
-        `harness_home` of the bot, else for the bot of the default Hermes home the default home of the harness
-        (DEFAULT_HOME of its module, for mote ~/.mote). None without such a folder, so the chat stays on Hermes."""
-        profile = os.path.realpath(profile)
-        with self.lock:
-            bot = next((bot for bot in self._all('bots') if bot['home'] == profile), None)
-        found = bot.get('harness_home') if bot else None
-        if not found and profile == default_home():
-            found = getattr(harness(name), 'DEFAULT_HOME', None)
-        if not found or not os.path.isdir(found):
-            log.warning('%s has no home of %s on this Mac, so its chat runs on Hermes.', profile, name)
-            return None
-        return Path(os.path.realpath(found))
-
-    def _polled_home(self, bot: dict) -> tuple[str, str]:
-        """The harness that takes the chat turns of a bot and the home that it polls: the harness of the setting when
-        its runner polls a home for the bot, else hermes and the Hermes home of the bot. It starts nothing."""
-        name, home = self.harness_homes.get(bot['home'], ('hermes', bot['home']))
-        found = (getattr(self, '_runners', None) or {}).get(name)
-        if name == current(self) and found is not None and found.polls(home):
-            return name, home
-        return 'hermes', bot['home']
-
-    def _start_harness(self):
-        """Let the runner of the harness of the setting poll the home of each bot whose chat is on (turn_home)."""
-        for bot in self._all('bots'):
-            if bot.get('chat') is True and not self.stopping.is_set():
-                self.harness_turn_home(bot)
-
-    def harness_turn_home(self, bot: dict) -> str:
-        """The home of the bridge for a chat turn of `bot`: the home of the harness of the setting, which then polls
-        it, else the Hermes home of the bot (runtimes.turn_home)."""
-        name = current(self)
-        home = str(turn_home(self, bot, bot['home'], name))
-        if home != bot['home']:
-            with self.lock:
-                self.harness_homes[bot['home']] = (name, home)
-        return home
-
-    def gateway_steering(self, data: dict, peek: bool = False) -> dict:
-        """No message steers a running turn here: a message of the team chat that names the bot is the next trigger."""
-        return {'messages': []}
-
-    def record_turn_usage(self, turn_id: str, chat_id: str, harness_name: str, spent: dict, started: float) -> None:
-        """No usage table: no person reads the Spend page on this Mac. A log line keeps the count of tokens."""
-        log.info('A turn of %s used %s.', harness_name,
-                 {key: value for key, value in spent.items() if isinstance(value, int)})
-
     def _event(self, event_type: str, data: dict, bot_id: str | None = None, task_id: str | None = None):
         """No event. On a full Mac the events table feeds the phone (GET /v1/updates). This Mac has no phone, so
         nothing reads an event, and a table that only grows would fill the disk of a Mac that runs for months."""
@@ -273,14 +203,10 @@ class TeamOnlyService(TeamTurns, Documents, Team):
     def start(self):
         self._start_team()
         self._start_team_turns()
-        # The runner of the harness polls each home of a bot whose chat is on from the start, so `coconut status`
-        # shows at once who takes the messages, and the first message waits for no start.
-        threading.Thread(target=self._start_harness, name='coconut-team-harness', daemon=True).start()
 
     def close(self):
         self.stopping.set()
         # A running turn ends at once, and the trigger keeps `started`: the next start posts the notice.
-        close_runners(self)
         self.gateway_bridge.close()
         self._close_team_turns()
         self._close_team()
@@ -326,14 +252,12 @@ class TeamOnlyService(TeamTurns, Documents, Team):
             return [self._bot_view(bot) for bot in self._all('bots')]
 
     def _bot_view(self, bot: dict) -> dict:
-        """A bot record with the rooms that it is shared with. The caller holds the service lock. `harness` is the
-        harness that takes the messages of its chat, and `adapter` says whether that harness polls now."""
-        name, home = self._polled_home(bot)
+        """A bot record with the rooms that it is shared with. The caller holds the service lock."""
         return {'id': bot['id'], 'name': bot['name'], 'avatar': bot['avatar'], 'color': bot['color'],
-                'home': bot['home'], 'harness_home': bot.get('harness_home'), 'chat': bot.get('chat') is True,
-                'plugin': bot.get('plugin') is True, 'teams': self.team_store.rooms_of(bot['id']), 'harness': name,
-                'adapter': self.gateway_bridge.connected(home),
-                'lacking': None if name != 'hermes' else self.gateway_bridge.lacking_of(home)}
+                'home': bot['home'], 'chat': bot.get('chat') is True, 'plugin': bot.get('plugin') is True,
+                'teams': self.team_store.rooms_of(bot['id']),
+                'adapter': self.gateway_bridge.connected(bot['home']),
+                'lacking': self.gateway_bridge.lacking_of(bot['home'])}
 
     def team_declare_bot(self, data: dict) -> dict:
         """Declare a bot for the Hermes home that it stands for. One home has one bot, and one name one bot, because
@@ -354,7 +278,6 @@ class TeamOnlyService(TeamTurns, Documents, Team):
         if 'home' in data:
             raise ServiceError(400, 'An agent keeps its Hermes home. Remove the agent, then declare it again with the new '
                                     'home.')
-        harness_home = None if data.get('harness_home') is None else checked_home(data['harness_home'])
         for flag in ('chat', 'plugin'):
             if flag in data and not isinstance(data[flag], bool):
                 raise ServiceError(400, f'Give {flag} as true or false.')
@@ -364,8 +287,6 @@ class TeamOnlyService(TeamTurns, Documents, Team):
             for flag in ('chat', 'plugin'):
                 if flag in data:
                     bot[flag] = data[flag]
-            if 'harness_home' in data:
-                bot['harness_home'] = harness_home
             self._check_bot(bot['name'], bot['home'], bot['id'])
             self._put('bots', bot)
             answer = {'bot': self._bot_view(bot)}

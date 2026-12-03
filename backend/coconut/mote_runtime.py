@@ -58,9 +58,6 @@ LABEL = 'mote'
 ABOUT = 'a small agent with four tools and a home of plain files.'
 HOME = 'mote'
 ENV_FILE = 'mote.env'
-# The home that mote itself takes without MOTE_HOME. A team-only Mac runs the chat of the agent of the default Hermes
-# home there, as it is (team_only.TeamOnlyService.harness_home).
-DEFAULT_HOME = os.path.expanduser('~/.mote')
 # The keys of mote's model providers (mote/secrets.py, PROVIDER), and the Bedrock key of the relay (_model_env).
 KEYS = ('ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'OPENAI_API_KEY', 'MOTE_KEY', BEDROCK_KEY)
 # Coconut writes SOUL.md before each turn, and its hash is the instruction revision of the cards.

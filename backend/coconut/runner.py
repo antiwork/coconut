@@ -139,10 +139,9 @@ def answer_parts(service, chat: str, text: str, running) -> list[str]:
     most 4 MB, or that Hermes would not deliver (media_path), stays in the text as written, and so does each line once
     `running()` says that the turn stopped: the bridge then takes no message of it, so no photo is kept. An answer keeps
     at most 10 photos, and a line of a path that is already a photo of it is dropped. An answer without such a line,
-    or that is silence by the rule of the bridge (silent_responses.is_silence_reply), is one message, as written, and
-    so is each answer for a service without keep_bot_file (team_only.TeamOnlyService keeps no attachment)."""
+    or that is silence by the rule of the bridge (silent_responses.is_silence_reply), is one message, as written."""
     from .silent_responses import is_silence_reply
-    if '![' not in text or is_silence_reply(text) or not hasattr(service, 'keep_bot_file'):
+    if '![' not in text or is_silence_reply(text):
         return [text]
     from .gateway_chat import chat_bot
     photos, words, fence, seen = [], [], '', set()
@@ -238,29 +237,18 @@ class Runner:
         self.cancelled: set[str] = set()
         # True after close() began: the runner starts no process any more.
         self.closing = False
-        # The homes that the service named (prepare_home). The person keeps them, so the runner keeps nothing of a
-        # turn in them (after_turn) and reads no notice there.
-        self.named: set[str] = set()
 
     # The hooks of a harness.
 
     def prepare_home(self, profile: Path) -> Path | None:
         """The home of the harness for the agent of a profile folder, ready for a turn (the prepare of its module). None
-        when this Mac lacks the command of the harness, so the turns of the agent run on Hermes. A service with
-        harness_home (team_only.TeamOnlyService) names an existing home of the harness for the profile, or None; that
-        home is used as it is, and Coconut builds no file in it."""
+        when this Mac lacks the command of the harness, so the turns of the agent run on Hermes."""
         from .runtimes import harness
         module = harness(self.name)
         if module.command() is None:
             LOG.warning('%s The agent of %s runs on Hermes.', module.MISSING, profile)
             return None
-        named = getattr(self.service, 'harness_home', None)
-        if named is None:
-            return module.prepare(profile)
-        home = named(self.name, profile)
-        if home is not None:
-            self.named.add(os.path.realpath(home))
-        return home
+        return module.prepare(profile)
 
     def command_line(self, home: Path, session: str | None, folder: str | None, turn: dict) -> tuple[list[str], dict]:
         """The command line of `turn` in `home` that continues `session` (None for a new session) and works in `folder`
@@ -400,8 +388,7 @@ class Runner:
                 LOG.exception('%s did not name the model of a turn.', self.name)
             self.service.record_turn_usage(turn_id, str(turn['chat_id']), self.name, spent, started)
         try:
-            if os.path.realpath(home) not in self.named:
-                self.after_turn(home)
+            self.after_turn(home)
         except Exception:
             LOG.exception('%s could not keep what a turn changed in %s.', self.name, home)
         with self.lock:
@@ -456,7 +443,7 @@ class Runner:
         # what the turn may do.
         text = self.mode_text.get(turn.get('mode'), '') + str(turn.get('text') or '')
         try:
-            notice = '' if os.path.realpath(home) in self.named else self.notice(home)
+            notice = self.notice(home)
         except Exception:
             LOG.exception('%s could not read the notice of %s.', self.name, home)
             notice = ''

@@ -80,10 +80,6 @@ RULES = ('You are in {where} in Coconut. Each member of the team can write to yo
          'member must choose or give a fact, call coconut_ask with person set to the name of that member: that member '
          'gets a card and the question in your direct chat, and the answer starts your next turn in that chat. Else '
          'ask in your reply.')
-# The tools of the team chat for a harness that runs them as the shell command `coconut` (mote_tool.py).
-HARNESS_TOOLS = ("Here coconut_ask and coconut_close_card are shell commands: coconut ask '<JSON>' and "
-                 "coconut close_card '<JSON>'. coconut schema ask prints the fields; add person, the name of the "
-                 'member. Your final answer is your reply in the chat.')
 # The results of coconut_ask.
 ASK_CARD = ('Coconut gave {name} a card with your question, and your direct chat with {name} shows it. End your turn '
             'now and write nothing more. The answer of {name} starts a new turn in that chat.')
@@ -234,19 +230,6 @@ def file_lines(text: str, files: str | None) -> str:
 def parts(text: str) -> list[str]:
     """The text in parts of at most MAX_TEXT code points, the most that a `message` entry takes."""
     return [text[start:start + MAX_TEXT] for start in range(0, len(text), MAX_TEXT)]
-
-
-def harness_text(turn: dict) -> str:
-    """The text of a team turn for a harness without the team mode of the Hermes plugin: the rules, the tools, the
-    context, the message that the sender answers, and the message, in the order in which the plugin gives them."""
-    team = turn['team']
-    parts = [team['rules'], HARNESS_TOOLS, team.get('context')]
-    if team.get('reply_to'):
-        who = 'your message' if team['reply_to'].get('own') else 'this message'
-        parts.append(f'{team["member_name"]} answers {who}:\n'
-                     + '\n'.join('> ' + line for line in str(team['reply_to']['text']).splitlines() or ['']))
-    parts.append(f'{team["member_name"]} wrote:\n{turn["text"]}')
-    return '\n\n'.join(part for part in parts if part)
 
 
 def quoted(rows: list[dict]) -> str | None:
@@ -471,12 +454,8 @@ class TeamTurns:
         return '\n'.join(lines)
 
     def _team_turn(self, turn: dict) -> bool:
-        """Run one turn in the Hermes gateway of the bot, or with `coconut harness` in the runner of that harness, which
-        polls the home of the harness for the bot (TeamOnlyService.harness_turn_home). Such a harness gets the rules,
-        the context and the sender in the text (harness_text). False when the service stops in the turn, else True."""
-        room, bot = turn['room'], turn['bot']
-        home = self.harness_turn_home({'id': bot, 'home': turn['home']})
-        text = turn['text'] if home == turn['home'] else harness_text(turn)
+        """Run one turn in the Hermes gateway of the bot. False when the service stops in the turn, else True."""
+        room, bot, home = turn['room'], turn['bot'], turn['home']
         reply = Reply(self, turn)
         deadline = time.monotonic() + ADAPTER_SECONDS
         while True:
@@ -503,7 +482,7 @@ class TeamTurns:
                         return True
                     turn_id = self.gateway_bridge.submit_turn(
                         f'team:{room}:{bot}', home, chat_id(room, bot, turn['chat'], turn['direct'], turn['thread']),
-                        text,
+                        turn['text'],
                         chat_name=turn['chat_name'], team=turn['team'], deadline=time.monotonic() + TURN_SECONDS)
                     reply.gateway_turn = turn_id
                 typing = self._turns_typing[(room, bot)] = BotTyping(

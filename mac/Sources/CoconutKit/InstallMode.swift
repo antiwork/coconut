@@ -249,6 +249,7 @@ public enum TeamOnlyRefusal {
     public static let setUpSkill = "This Mac runs Coconut for a team only, so Coconut adds nothing to Hermes. Run coconut "
         + "install-source without --set-up."
     public static let sidecar = "This Mac runs Coconut for a team only, so it runs no relay sidecar."
+    public static let harness = "This Mac runs Coconut for a team only, so its agents run on Hermes."
     public static let agent = "This Mac runs Coconut for a team only, so it has no agents of a person. Run coconut team "
         + "to see the agents of its teams."
 
@@ -260,6 +261,7 @@ public enum TeamOnlyRefusal {
         case "migrate": return migrate
         case "install-source" where arguments.contains(SetUpRequest.argument): return setUpSkill
         case "sidecar": return sidecar
+        case "harness": return harness
         case "agent": return agent
         default: return nil
         }
