@@ -169,28 +169,6 @@ class DecisionInbox:
         return {'status': 'updated', 'decision_id': decision['id'], 'revision': decision['revision'],
                 'instruction': ASKED_AGAIN}
 
-    def close_card(self, task_id, arguments):
-        """coconut_close_card: the agent that asked closes its open card of a key, with one line of reason. The card
-        is resolved with the outcome "Handled: <reason>", which both apps show as a quiet line. The task that waited
-        ends without a turn, as for a dismissal. Another agent has no open card of the key, so it gets a refusal."""
-        from .service import ServiceError, now
-        key, reason = card_key(arguments.get('key')), arguments.get('reason')
-        reason = reason.strip().rstrip('.') if isinstance(reason, str) else ''
-        if not 1 <= len(reason) <= 70 or '\n' in reason:
-            raise ServiceError(400, 'Give one line of reason, at most 70 characters.')
-        with self.transaction():
-            decision = self._open_card(self._agent_id(self._get('tasks', task_id)['bot_id']), key)
-            if decision is None:
-                raise ServiceError(404, 'You have no open card with this key. Only the agent that asked can close it.')
-            outcome = f'Handled: {reason}.'
-            decision.update(status='resolved', resolution='asker_closed', resolved_at=now(), outcome=outcome,
-                            revision=decision['revision'] + 1, inbox_undo_until=None)
-            self._end_waiting_card(decision, self._get('tasks', decision['task_id']), outcome,
-                                   CLOSED_RESPONSE.format(reason=reason), 'asker_closed')
-            self._put('decisions', decision)
-            self._event('decision.updated', self._public(decision), decision['bot_id'], decision['task_id'])
-        return {'status': 'closed', 'decision_id': decision['id']}
-
     def _lone_card(self, bot, title, text, options, action, **marks):
         """A pending card in the chat of `bot` that no agent turn waits for, with its own finished task, so it never
         shares one with a message that the person may answer. `marks` name the card for its own answer path (the fuse,

@@ -70,17 +70,6 @@ def bare(schema):
     return {key: ({name: bare(field) for name, field in value.items()} if key == 'properties' else bare(value))
             for key, value in schema.items() if key != 'description'}
 
-SUGGEST_SCHEMA = {
-    'name': 'coconut_suggest',
-    'description': 'Create an optional proposal card in chat and Inbox while continuing authorized work. Use for offers such as investigating, fixing, or doing something extra instead of offering only in prose. Do not execute the proposal until authorized. Reuse the same key when retrying. Do not recreate a dismissed proposal. The card fields follow the rules of the same fields of coconut_ask.',
-    # The card fields have the rules of coconut_ask. Only the link to an earlier card has a rule of its own for a draft.
-    'parameters': dict(QUESTION_SCHEMA['parameters'],
-                       properties=dict(bare(QUESTION_SCHEMA['parameters']['properties']),
-                                       previous_decision_id=QUESTION_SCHEMA['parameters']['properties']['previous_decision_id'],
-                                       key={'type': 'string'}, draft=DRAFT_SCHEMA),
-                       required=['key', 'title'],
-                       anyOf=[{'required': ['options']}, {'required': ['draft']}]),
-}
 REPLY_SCHEMA = {
     'name': 'coconut_resolve_reply',
     'description': 'Record an unambiguous human answer to the current decision. Questions and uncertain intent must stay pending. Native tool approvals still require a visible choice.',
@@ -221,38 +210,6 @@ WORKSPACE_INSTRUCTIONS = (
 
 # The board tools of Coconut's board, for an audit of a work source in the gateway
 # (gateway_chat.gateway_kanban_tool). The worker offers the Hermes tools themselves, bound to that board.
-KANBAN_CREATE_SCHEMA = {'name': 'coconut_kanban_create', 'description': (
-    'Create a Hermes task on the board of Coconut (kanban_create) for accepted work that no task owns. Coconut adopts '
-    'the task as an outcome of this agent. Put the complete request, scope, approval limits and acceptance criteria in '
-    'body.'),
-    'parameters': {'type': 'object', 'properties': {
-        'title': {'type': 'string', 'description': 'A short title of the outcome.'},
-        'body': {'type': 'string', 'description': 'The request, scope, approval limits and acceptance criteria.'},
-        'parents': {'type': 'array', 'items': {'type': 'string'}, 'description': 'Hermes task IDs that must finish first.'},
-        'priority': {'type': 'integer'},
-        'workspace_kind': {'type': 'string', 'enum': ['scratch', 'dir', 'worktree']},
-        'workspace_path': {'type': 'string', 'description': 'With dir or worktree: the absolute path.'}},
-        'required': ['title', 'body']}}
-KANBAN_LIST_SCHEMA = {'name': 'coconut_kanban_list', 'description': (
-    'List the Hermes tasks of this agent on the board of Coconut (kanban_list), for example to find the task that owns '
-    'an outcome.'),
-    'parameters': {'type': 'object', 'properties': {
-        'status': {'type': 'string', 'description': 'Only tasks with this status, for example blocked or running.'},
-        'include_archived': {'type': 'boolean'},
-        'limit': {'type': 'integer', 'minimum': 1}}}}
-KANBAN_SHOW_SCHEMA = {'name': 'coconut_kanban_show', 'description': (
-    'Show one Hermes task on the board of Coconut (kanban_show), with its comments, runs and events.'),
-    'parameters': {'type': 'object', 'properties': {
-        'task_id': {'type': 'string', 'description': 'The Hermes task ID.'}}, 'required': ['task_id']}}
-KANBAN_COMMENT_SCHEMA = {'name': 'coconut_kanban_comment', 'description': (
-    'Add a comment to a Hermes task on the board of Coconut (kanban_comment), for example the current source revision '
-    'and its facts, or a handoff to another task.'),
-    'parameters': {'type': 'object', 'properties': {
-        'task_id': {'type': 'string', 'description': 'The Hermes task ID.'},
-        'body': {'type': 'string', 'description': 'The comment.'}},
-        'required': ['task_id', 'body']}}
-
-# A typed answer from chat names its card and the human message (decision_inbox.resolve_chat_decision).
 CHAT_REPLY_SCHEMA = dict(REPLY_SCHEMA, parameters=dict(
     REPLY_SCHEMA['parameters'],
     properties=dict(REPLY_SCHEMA['parameters']['properties'],
@@ -417,14 +374,9 @@ PR_MERGE_INSTRUCTIONS = (
     'Use the original human request and standing instructions in your native profile to determine merge permission. '
     'Standing approval applies only to its stated repository, changes, and conditions. Green CI alone does not grant permission. '
     'Preserve explicit human holds, rejected decisions, visual approval requirements, and native tool approval checks. '
-    'If merge permission is missing, ask once. Offer one coconut_ask merge decision yourself when the evidence supports it. '
-    'Coconut preserves the recorded conversation route. Do not wait for the requesting agent to present the card. '
-    'Reuse an existing pending merge decision for this PR. Do not bypass its unanswered choice or duplicate its action. '
-    'Include a Leave open option. Identify the PR and merge scope in each choice. '
-    'To decide after other work ends, offer a choice labeled Wait for <work>, then decide. When that work delivers its '
-    'result, link the card and set fulfilled_wait. Leave open keeps the head closed. '
-    'Set risk_level low, medium, or high and one risk sentence for the merge. '
-    'Set merge_pr_url to the tracked PR URL so an external merge retires the card. '
+    'If merge permission is missing, do not merge: write one blocker file for the merge decision of this PR. Name the PR, '
+    'the merge scope, the risk (low, medium or high) with one sentence, and the exact head. Change the file of the same '
+    'PR, do not write a second one. Delete the file when the PR is merged or closed. '
     'Before an authorized merge, recheck the exact head and use a merge operation that rejects a changed head. '
     'Merge permission does not expand deployment or other external-action permission. '
 )

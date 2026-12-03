@@ -1019,25 +1019,19 @@ class GatewayChat:
 
         A request with `home` and without `turn_id` comes from a conversation that is not a Coconut chat turn
         (gateway_page_tool)."""
-        from .card_tools import PAUSED
+        from .mote_tool import BLOCKED, NO_CARD
         from .service import ServiceError, YieldForDecision
         if data.get('turn_id') is None and 'home' in data:
             return self.gateway_page_tool(data)
+        if data.get('tool') == 'todos':
+            # The plugin of an older install still reports the todo list of Hermes. Nothing keeps it.
+            return {'status': 'ignored'}
+        if data.get('tool') in BLOCKED:
+            # No agent makes a card, a board task or a to-do now: it writes a blocker file (blockers.py).
+            raise ServiceError(410, NO_CARD.format(name='coconut_' + data['tool']))
         try:
             return self._gateway_tool(data)
-        except YieldForDecision as pause:
-            if data.get('tool') == 'ask' and pause.decision_id:
-                # The card is durable and the task waits for its answer, as after a card of the worker. The plugin
-                # blocks each further tool call of the turn, and the answer continues the task in a later turn.
-                # The rest of the turn's text is kept, also when the person answers before the turn ends
-                # (card_followup).
-                task_id = self.gateway_bridge.task_of(data.get('turn_id'))
-                if task_id is not None:
-                    with self.transaction():
-                        task = self._get('tasks', task_id)
-                        task.setdefault('_after_card', '')
-                        self._put('tasks', task)
-                return {'status': 'waiting', 'decision_id': pause.decision_id, 'paused': True, 'instruction': PAUSED}
+        except YieldForDecision:
             raise ServiceError(409, 'This Coconut turn no longer takes tool calls.') from None
 
     def _gateway_tool(self, data: dict) -> dict:
@@ -1069,15 +1063,6 @@ class GatewayChat:
                 # follow-up had coconut_workspace (COCONUT_WORKSPACE_OUTCOME of its prepared worker).
                 return self.gateway_workspace(task_id, context_id=context_id)
             raise ServiceError(409, 'Answer the current question. Its pending decision stays open.')
-        if tool in ('ask', 'suggest'):
-            # A card of a turn on another harness, such as mote, is checked in the session that made it
-            # (run_gateway_context).
-            from .runtimes import home_runtime
-            runtime = home_runtime(self, self.gateway_bridge.home_of(data.get('turn_id')))
-            return self.native_event(task_id, 'native_question' if tool == 'ask' else 'native_proposal', arguments,
-                                     runtime=runtime)
-        if tool == 'close_card':
-            return self.close_card(task_id, arguments)
         if tool == 'resolve_reply':
             return self._turn_reply(data, self.resolve_chat_decision(task_id, arguments))
         if tool == 'wait':
@@ -1086,11 +1071,6 @@ class GatewayChat:
                 from .card_tools import GATEWAY_PROCESS_WAIT
                 raise ServiceError(400, GATEWAY_PROCESS_WAIT)
             return self.gateway_wait(data.get('turn_id'), task_id, arguments)
-        if tool == 'todos':
-            # On another harness, `coconut todos` is the agent's own call (mote_tool.TODOS), not a list of Hermes.
-            from .runtimes import home_runtime
-            harness = bool(home_runtime(self, self.gateway_bridge.home_of(data.get('turn_id'))))
-            return self.gateway_todos(task_id, arguments, harness=harness)
         if tool == 'workspace':
             return self.gateway_workspace(task_id)
         if tool in BOARD_TOOLS:
@@ -1317,32 +1297,6 @@ class GatewayChat:
                 (task_id, task.get('_native_turn_id')))]
             carried = [self._get('native_receipts', identity) for identity in task.get('_continuation_receipt_ids', [])]
         return read_receipts(list({r['id']: r for r in carried + receipts}.values()), arguments)
-
-    def gateway_todos(self, task_id: str, state: dict, harness: bool = False) -> dict:
-        """The todo list of a gateway turn changed (hooks.save_todos). Save it as the work of the task, as the worker
-        saves the todo store of its agent (work_progress.NativeWork).
-
-        NativeWork keeps no todo list that Hermes made in the turn of a request that can create kanban work
-        (`_native_intake`) before it has a list or a Work item. On another harness (`harness`), the agent calls
-        `coconut todos` itself to save its steps, so that list starts the work of the task."""
-        from .service import ServiceError
-        from .work_progress import NativeWork, snapshot
-        try:
-            state = snapshot(state)
-        except (ValueError, TypeError) as error:
-            raise ServiceError(400, str(error)) from None
-        with self.transaction():
-            task = self._get('tasks', task_id)
-            if task['status'] != 'working':
-                raise ServiceError(409, 'This task no longer saves its work.')
-            if task.get('_gateway_cron'):
-                # A cron run keeps its list in its own Hermes session. Coconut does not continue a routine itself.
-                return {'status': 'recorded', 'saved': False}
-            # Hermes's list of the turn never holds the assignment root, so Coconut infers it each time.
-            work = NativeWork(dict(operation='start', task=task), own_list=harness)
-            payload = work.from_state(state, inferred_root=True)
-            self._save_work_progress(task, payload)
-        return {'status': 'recorded', 'saved': bool(payload)}
 
     def gateway_document(self, data: dict) -> dict:
         """POST /v1/gateway/document: a page that the tooling of this Mac keeps for a bot, without a turn.

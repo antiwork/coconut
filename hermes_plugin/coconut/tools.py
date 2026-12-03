@@ -287,19 +287,14 @@ def _workspace(arguments, task_id=None, **_):
 
 def register(ctx):
     module = cards()
-    for schema, handler in ((module.QUESTION_SCHEMA, _service_tool('ask')),
-                            (module.SUGGEST_SCHEMA, _service_tool('suggest')),
-                            (reply_schema(), _service_tool('resolve_reply')),
+    # No coconut_ask, coconut_suggest, coconut_close_card and no board tools: an agent writes a blocker file
+    # (backend/coconut/blockers.py).
+    for schema, handler in ((reply_schema(), _service_tool('resolve_reply')),
                             (module.refresh_schema(), _service_tool('refresh_decision')),
                             (module.WAIT_SCHEMA, _service_tool('wait')),
                             (module.CORRECTION_SCHEMA, _service_tool('correct_withdrawal')),
-                            (module.CLOSE_SCHEMA, _service_tool('close_card')),
                             (module.BOT_DELETION_SCHEMA, _service_tool('delete_bot')),
                             (module.WORKSPACE_SCHEMA, _workspace),
-                            (module.KANBAN_CREATE_SCHEMA, _service_tool('kanban_create')),
-                            (module.KANBAN_COMMENT_SCHEMA, _service_tool('kanban_comment')),
-                            (module.KANBAN_LIST_SCHEMA, _service_tool('kanban_list')),
-                            (module.KANBAN_SHOW_SCHEMA, _service_tool('kanban_show')),
                             (TRACK_PR, _service_tool('track_pr')), (MESSAGE_BOT, _service_tool('message_bot')),
                             (TEAM_MESSAGE, _service_tool('team_message')),
                             (TEAM_DIRECT, _service_tool('team_direct')),

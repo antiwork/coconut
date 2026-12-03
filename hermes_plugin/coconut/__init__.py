@@ -30,9 +30,12 @@ TEAM_HINT = ('You are in a chat of a team in Coconut. The rules of the chat say 
              'your reply.')
 HINT = ('You are in Coconut, the iPhone app of the person who runs this Hermes. Coconut shows Markdown. '
         'Write the answer for a phone screen. When the person writes to you, start with one short sentence that says '
-        'what you will do, before you call a tool: the phone shows your text as you write it. Ask the person with '
-        'coconut_ask when you need a choice or a fact: the card ends your turn, and Coconut continues the conversation '
-        'with the answer. Nobody connects GitHub or Gmail in Coconut: you use the gh login of this Mac, and support '
+        'what you will do, before you call a tool: the phone shows your text as you write it. Do the work, and keep no '
+        'to-do, no card and no board. When you cannot finish a thing yourself (the person must decide, an access is '
+        'missing, another party owns the clock), write one file blockers/<YYYY-MM-DD>-<short-name>.md in your profile '
+        'folder: first line `# ` and one sentence that says what waits, then what you tried, what stops it, the one '
+        'thing that unblocks it, and what you do then. The person reads the file as a card in the Inbox and answers '
+        'there; the answer comes to you as a message. Then finish the work and delete the file. Nobody connects GitHub or Gmail in Coconut: you use the gh login of this Mac, and support '
         'mail goes through Gumclaw, which holds the Google access of the team. '
         'A to-do is an issue of antiwork/gumroad-private, and nothing else holds one: no other repository and no to-do of '
         'Coconut. File one only as part of getting blocked: when the work you do cannot go on until someone acts, open '
@@ -56,15 +59,15 @@ def _adapter(config):
 
 
 def platform_hint():
-    """HINT and the worker's rules for cards, for a merge card, for bot changes and for the Library (card_tools).
+    """HINT and the worker's rules for a merge, for bot changes and for the Library (card_tools).
 
     Hermes puts the hint of the platform into the system prompt of each Coconut session, with no size limit. The prompt
     sections of all plugins share a budget of 8000 characters, and the rules are longer: Hermes skipped two of their
     three parts in each session."""
     from .tools import cards
     module = cards()
-    rules = (module.DECISION_INSTRUCTIONS, module.PR_MERGE_INSTRUCTIONS,
-             module.BOT_DELETION_INSTRUCTIONS, module.LIBRARY_INSTRUCTIONS)
+    # Without DECISION_INSTRUCTIONS: an agent makes no card now, HINT has the rule of the blocker files.
+    rules = (module.PR_MERGE_INSTRUCTIONS, module.BOT_DELETION_INSTRUCTIONS, module.LIBRARY_INSTRUCTIONS)
     return '\n\n'.join([HINT, *(text.strip() for text in rules)])
 
 

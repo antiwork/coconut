@@ -24,9 +24,6 @@ turn, so the chat shows what the agent does now, the files it touches and the im
 (backend/coconut/turn_activity.py). Only short arguments without their secrets and small copies of images leave the
 gateway.
 
-Work. `save_todos` (post_tool_call) reports each todo list of a Coconut turn, and Coconut keeps it as the work of the
-task. An unfinished list continues in a later turn, as with the worker.
-
 Cards. A card of coconut_ask ends its turn, and a follow-up on a pending card cannot make a card. `guard_tool`
 (pre_tool_call) blocks those tool calls. The card rules of the worker go into the system prompt of each Coconut session
 with the hint of the platform (coconut.platform_hint).
@@ -73,7 +70,6 @@ def register(ctx):
     ctx.register_hook('on_session_end', note_stopped_turn)
     ctx.register_hook('pre_tool_call', guard_tool)
     ctx.register_hook('pre_tool_call', report_tool)
-    ctx.register_hook('post_tool_call', save_todos)
     ctx.register_hook('post_tool_call', report_tool_result)
     ctx.register_hook('subagent_start', report_subagent_start)
     ctx.register_hook('subagent_stop', report_subagent_stop)
@@ -131,28 +127,6 @@ LANE_MESSAGE = ('Independent technical work holds this tool while its decision i
 
 # The todo tool of Hermes and its earlier names. Its result holds the whole list.
 TODO_TOOLS = ('todo_list', 'todo')
-
-
-def save_todos(tool_name='', result=None, **_):
-    """post_tool_call: report the todo list of a Coconut turn, so Coconut keeps the work of the task (as the worker)."""
-    if tool_name not in TODO_TOOLS:
-        return None
-    from .adapter import MODES
-    holder, turn = _turn()
-    if turn is None or MODES.get(turn) in ('context', 'refresh'):
-        # A follow-up on a pending card and a check of the card do not change the work of its task.
-        return None
-    try:
-        import json
-        state = json.loads(result) if isinstance(result, str) else result
-        if not isinstance(state, dict) or not isinstance(state.get('todos'), list):
-            return None
-        from .adapter import REQUEST_SECONDS
-        holder._bridge.request('/v1/gateway/tools', {'turn_id': turn, 'tool': 'todos', 'arguments': {
-            'todos': state['todos'], 'revision': state.get('revision', 0)}}, REQUEST_SECONDS)
-    except Exception as error:
-        LOG.warning('Coconut: the Coconut service did not save the todo list of a turn (%s).', type(error).__name__)
-    return None
 
 
 # The arguments that name what a tool call does: a command, a file, a query, a page or an image. Only these reach the

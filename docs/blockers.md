@@ -1,13 +1,15 @@
 # Blockers
 
-An agent on mote does the work. It keeps no to-do, no card, no ask and no board task. What it cannot finish itself is one
-file, `blockers/<YYYY-MM-DD>-<short-name>.md`, in its mote home. The folder is the whole list of what waits for a person.
-The person reads each file as a card in the Inbox of the app.
+An agent does the work. It keeps no to-do, no card, no ask and no board task, on each harness (Hermes, mote, Claude Code,
+Codex). What it cannot finish itself is one file, `blockers/<YYYY-MM-DD>-<short-name>.md`. The folder is the whole list
+of what waits for a person, and each harness reads and writes the same files. The person reads each file as a card in the
+Inbox of the app.
 
 A person has two agents:
 
 - **Personal** runs on the Mac of the person. Its harness is mote when mote is installed and has a key
-  (`runtimes.current`). Its blockers are in the mote home of its profile.
+  (`runtimes.current`). Its blockers are in `blockers/` of its profile folder (`blockers.folder_of`), or in the mote
+  home when that is a folder of a git repository.
 - **Work** is the agent of the team. Each member writes to it in its direct chat. Its blockers are in its own home, on
   the Mac that runs it.
 
@@ -19,7 +21,7 @@ Work agent has a second line `For: <name>`, the one team member who can unblock 
 
 ## Personal: the files of this Mac (`backend/coconut/blockers.py`)
 
-The clock of the service reads `blockers/` of the mote home of each agent, at most once each 15 seconds.
+The clock of the service reads the folder of each agent, at most once each 15 seconds.
 
 - A new file makes a card of the agent, with the one option "Unblocked". The person can also type a reply.
 - A file that changed changes its card.
@@ -27,8 +29,14 @@ The clock of the service reads `blockers/` of the mote home of each agent, at mo
 - An answer is written at the end of the file and sent to the agent as the person's message in its chat. The card stays
   open until the agent deletes the file.
 
-`SOUL.md` of the mote home starts with the rule (`mote_runtime.BLOCKERS`). In a turn on mote, `coconut` has no `ask`,
-`close_card`, `suggest`, `kanban_*` and `todos` (`mote_tool.BLOCKED`): a call answers with the rule.
+The instructions of each harness have the rule with the path of the folder (`blockers.RULE` in SOUL.md of a mote home
+and in CLAUDE.md and AGENTS.md; its short form in the hint of the Hermes plugin). No harness has `ask`, `close_card`,
+`suggest`, `kanban_create`, `kanban_comment`, `kanban_list`, `kanban_show` or `todos` (`mote_tool.BLOCKED`; the plugin
+registers none): a call answers with the rule, and the service refuses it (`gateway_chat.gateway_tool`, 410).
+
+Each read first moves the open cards of the time before blockers into files (`Blockers._move_cards`): the card is
+resolved with "Moved to the blocker file ...", what waited for it ends, and the file gets its card in the same pass.
+The card of the spend fuse and a question of a team agent stay cards. Not moved yet: the open tasks of the board.
 
 ## Work: the files of the team agent
 

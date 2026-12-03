@@ -42,7 +42,7 @@ import signal
 import tempfile
 
 from .runner import FOLDER_TEXT, Runner, turn_images
-from .runtimes import CARDS, SKILL, SKILL_TEMPLATE, TODOS, agent_env, env_file, find_command, harness_texts, make_home
+from .runtimes import SKILL, SKILL_TEMPLATE, agent_env, env_file, find_command, harness_texts, make_home
 from .usage import TOKEN_FIELDS
 
 LABEL = 'Codex'
@@ -58,7 +58,7 @@ CAPABILITIES = {'steer': False, 'resume': True, 'usage': True, 'stop': True, 'ap
 PROMPT_FILES = (INSTRUCTIONS,)
 MISSING = ('Codex is not installed on this Mac. Install it with `brew install --cask codex`, sign in once with '
            '`codex login`, then choose codex again.')
-SKILL_TEXT = SKILL_TEMPLATE.format(label=LABEL, cards=CARDS, todos=TODOS)
+SKILL_TEXT = SKILL_TEMPLATE.format(label=LABEL)
 OFF_FEATURES = ('apps', 'plugins', 'memories', 'hooks')
 # The depth of the search for skills in a folder of the person, as Codex searches (MAX_SCAN_DEPTH), and a limit of
 # folders for each one (MAX_SKILLS_DIRS_PER_ROOT).

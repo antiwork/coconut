@@ -6,7 +6,7 @@ page or as a tab. It is not a chat: nobody answers a line, and a line goes away 
 
 ## What goes where
 
-- A person must act (approve, choose, answer): make a card for that person (`coconut_ask`, `references/cards.md`).
+- A person must act (approve, choose, answer): write a blocker file for it (your instructions say how). The person reads it as a card in the Inbox.
 - An alarm that is open, or a watch or queue state that repeats: one line on the Status page. Only a critical alarm
   also makes a card, for the person who must act on it.
 - A finished piece of work, a summary, other news: say it once a day in the team conversation, in one message.

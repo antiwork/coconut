@@ -16,7 +16,7 @@ Coconut is an iPhone app and a Mac service. The service runs the agents of this 
 
 Each agent has one agent folder: the profile folder of its project. It holds the agent's `SOUL.md`, its memory (`memories/`), its skills, its routines (`calendar/`) and, when pages are files, its pages (`pages/`). Coconut builds the instructions of each harness from these files before each turn.
 
-This guide names the Coconut tools by their Hermes names, such as `coconut_ask`. Before you answer a detail question, read the matching reference:
+This guide names the Coconut tools by their Hermes names, such as `coconut_save_document`. Before you answer a detail question, read the matching reference:
 
 | Question | Reference |
 |---|---|
@@ -28,7 +28,6 @@ This guide names the Coconut tools by their Hermes names, such as `coconut_ask`.
 | A page of the Library, a report page, the notes of a save of `coconut_save_document` | `references/pages.md` |
 | A Spend page: what the agents cost, by agent, model and day (`coconut_read_usage`) | `references/spend-page.md` |
 | A People and agents page: who owns which agent, its model, routines, pages and folder (`coconut_read_agents`) | `references/people-page.md` |
-| A card for the person (`coconut_ask`): the title, the buttons, the context, the pictures | `references/cards.md` |
 | A turn that starts "... tapped ... on a team card": a task that the person approved, a comment on GitHub | `references/agent-tasks.md` |
 | A Status page: the alarms that are open and the states you watch, one line each (`coconut_save_document`) | `references/status-page.md` |
 | The person's layout: their tabs, which tab opens first, Inbox as a list (`layout.json`) | `references/layout.md` |
@@ -82,7 +81,7 @@ To delete an agent, run `coconut agent delete <name>` without `--confirm` first,
 ## What an agent does through Coconut
 
 - A conversation is a chat in the app. Write for a phone screen.
-- A card asks the person for a choice or a fact (`coconut_ask`). It ends your turn. The answer continues the work.
+- You make no card, no board task and no to-do. What you cannot finish yourself is one blocker file in `blockers/` of your profile (your instructions say how). The person reads it as a card in the Inbox, and the answer comes to you as a message.
 - In a team, give `person` the name of the one member who must answer. A question for one person goes in the one-to-one chat with that person, and that person gets the card. The team chat is for talk: it never shows the question. In a direct chat, `person` can be absent. Without a member's name, Coconut sends nothing. A job of a team agent, outside a turn, sends the question to `POST /v1/gateway/messages` of Coconut with `ask` (title and options) and `person`, and the context as `text`.
 - Make a card only when a person must act. Put what stays true for a while on the Status page (`references/status-page.md`). Say the rest once a day in the team conversation.
 - To hand work to another agent of this Mac, use `coconut_message_bot`. To wait for its result, use `coconut_wait`. Do not make a routine that polls for it.
@@ -123,10 +122,10 @@ Coconut has no settings screens. The person changes settings by asking an agent.
 
 This Mac has three projects: Coconut, Gumroad and Personal. The chats of a project share its agent folder. Agents cannot create projects.
 
-1. Find the unit first. "Project" or "queue" usually means a Coconut project, not a GitHub repository. When the word is not clear, ask with `coconut_ask` before you build.
+1. Find the unit first. "Project" or "queue" usually means a Coconut project, not a GitHub repository. When the word is not clear, write a blocker file before you build.
 2. Check what exists before you design: the board (`references/work-queues.md`) and the service code in `~/Coconut/backend/coconut`.
 3. A change to how Coconut queues, shows, or limits work is a change to `antiwork/coconut` (`references/app-changes.md`). It is not a routine, a label, or a rule in another repository. From your chat, hand the build to a work session with `coconut_kanban_create`.
-4. Before a large change, write the design as a page, then ask with `coconut_ask` and name the page. Change topics, labels, routines, or settings only after a yes.
+4. Before a large change, write the design as a page, then write a blocker file that names the page. Change topics, labels, routines, or settings only after a yes.
 5. Before you add labels or a runner to a shared repository, check whether another agent already handles its issues. Reuse the labels that the repository has.
 
 A repository of a business function has the GitHub topic `coconut-project`. Search the organization for it, because an organization repository does not show under the person's own login.

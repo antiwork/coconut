@@ -46,7 +46,7 @@ def work_enabled(operation, task):
 
 class NativeWork:
     def __init__(self, request, own_list=False):
-        """`own_list`: the agent saved the list itself (`coconut todos` on another harness, gateway_chat.gateway_todos),
+        """`own_list`: the agent saved the list itself (no caller sets it now: an agent keeps no to-do, blockers.py),
         so it starts the work of a request that can create kanban work (`_native_intake`) too."""
         task = request['task']
         self.enabled = work_enabled(request['operation'], task)

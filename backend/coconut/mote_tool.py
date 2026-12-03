@@ -8,10 +8,9 @@
 The command acts for the Coconut turn that runs it. The runner (runner.py) gives the harness the ID of the turn (COCONUT_TURN) and the
 file with the address and the token of the bridge (COCONUT_BRIDGE). The service acts for the task of that turn
 (gateway_chat.gateway_tool), as for a tool of the `coconut` toolset of Hermes. The tools and their schemas are those of
-that toolset (hermes_plugin/coconut/tools.py), without coconut_workspace, which needs Hermes, and with coconut_todos
-(TODOS), which stands for the native todo_list tool of Hermes.
+that toolset (hermes_plugin/coconut/tools.py), without coconut_workspace, which needs Hermes.
 
-A card of `coconut ask` and a recorded wait end the turn. The answer says so, and the command writes the file
+A recorded wait ends the turn. The answer says so, and the command writes the file
 COCONUT_PAUSE, so the runner (runner.py) stops the turn.
 
 Each answer is JSON on stdout. The exit code: 0 for an answer, 1 when the service refuses the call, 2 for a wrong call
@@ -31,23 +30,11 @@ import urllib.request
 
 ROOT = Path(__file__).resolve().parents[2]
 SKIPPED = ('workspace',)
-# The tools that a turn on mote does not have (COCONUT_HARNESS of runner.py): an agent on mote makes no card, no board
-# task and no to-do. What it cannot finish is a file in `blockers/` of its home (blockers.py, mote_runtime.BLOCKERS).
+# The tools that no agent has now: an agent makes no card, no board task and no to-do. What it cannot finish is a
+# blocker file (blockers.py). The plugin of Hermes registers none of them either (hermes_plugin/coconut/tools.py).
 BLOCKED = ('ask', 'close_card', 'suggest', 'kanban_create', 'kanban_comment', 'kanban_list', 'kanban_show', 'todos')
-NO_CARD = ('An agent on mote has no coconut {name}: no card, no board and no to-do. Do the work. When you cannot finish it '
-           'yourself, write one file blockers/<YYYY-MM-DD>-<short-name>.md in your home (SOUL.md says how) and go on.')
-# The task list of a turn. On Hermes the plugin reports the list of its native todo_list tool (hooks.save_todos), so the
-# toolset has no such tool. The service saves it as the work of the task (gateway_chat.gateway_todos).
-TODOS = {'name': 'coconut_todos', 'description': (
-    'Save the steps of the assignment of this turn, so the Work view of the app shows them. It is not a to-do of the '
-    'person. Where the rules of Coconut name todo_list, they mean this tool. Send the whole list each time. Coconut '
-    'adds the item coconut-assignment, and completes it when every step is completed or cancelled.'), 'parameters': {
-    'type': 'object', 'required': ['todos'], 'additionalProperties': False, 'properties': {'todos': {
-        'type': 'array', 'maxItems': 255, 'items': {
-            'type': 'object', 'required': ['id', 'content', 'status'], 'additionalProperties': False, 'properties': {
-                'id': {'type': 'string', 'description': 'A short ID that stays the same for the step.'},
-                'content': {'type': 'string', 'maxLength': 4000},
-                'status': {'type': 'string', 'enum': ['pending', 'in_progress', 'completed', 'cancelled']}}}}}}}
+NO_CARD = ('Coconut has no {name} now: no card, no board and no to-do. Do the work. When you cannot finish it yourself, '
+           'write one blocker file (your instructions say where and how) and go on.')
 REQUEST_SECONDS = 180
 # The commands of the Mac helper (mac/Sources/CoconutTool), which has the same name but another path.
 APP_COMMANDS = ('status', 'update', 'pair', 'team', 'harness', 'settings', 'version', 'agent', 'usage')
@@ -71,8 +58,7 @@ def schemas() -> dict:
             found[name] = schema
 
     module.register(Registry())
-    found[TODOS['name']] = TODOS
-    skipped = SKIPPED + (BLOCKED if os.environ.get('COCONUT_HARNESS') == 'mote' else ())
+    skipped = SKIPPED + BLOCKED
     return {name[len('coconut_'):]: schema for name, schema in found.items()
             if name.startswith('coconut_') and name[len('coconut_'):] not in skipped}
 
@@ -116,7 +102,7 @@ def _line(schema: dict) -> str:
 
 def _unknown(name: str, tools: dict) -> dict:
     """The answer for a name that is no tool: the Mac helper for one of its commands, else the nearest tool."""
-    if name in BLOCKED and os.environ.get('COCONUT_HARNESS') == 'mote':
+    if name in BLOCKED:
         return {'error': NO_CARD.format(name=name)}
     if name in APP_COMMANDS:
         return {'error': f'coconut {name} is a command of the Coconut app, not a tool. Run it by its full path: '
