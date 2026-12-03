@@ -941,14 +941,16 @@ Done in the port of the four tabs (issue #628, part of it; #634, #636 and #637, 
   the to-dos. Ship: the cards that wait as rows, then the to-dos, and no pull requests (Sahil, 2026-12-02: "For ship
   it's really a to do list, so remove all references to GitHub in the UI"). A to-do's row is its title over who has it
   and the day it came (`todoOf`, as `TodoIssue.detail`), with no number, label or login: an assignee shows by the name
-  of their GitHub profile from `people` of `/v1/todos`, else by the login with a capital, and the person as You.
+  of their GitHub profile from `people` of `/v1/todos`, else by the login with a capital, and the person as You. A
+  blocker file of an agent without an issue shows the person of its line `For:` (docs/blockers.md).
 - A hold on a to-do of Grow, Support or Ship opens Mark as done and Won't do (the person, 2026-12-02: "Should be able
   to mark as done by tap hold straight from ship"), the two closes of the menu of the page of a to-do in the Swift app
   (`GitHubItemView.menu`). The source `closeTodo` asks the Mac to close the issue as completed or as not planned
-  (`PATCH /v1/github/item`, which forgets the Mac's list of the to-dos). The row and the count of the badge go at
-  once, and a refusal brings the row back, with a line over the list for 6 seconds that names the to-do and gives the
-  Mac's reason. Gumclaw's read-only copy
-  of the list (`source: gumclaw` of `/v1/todos`) opens no menu. Won't do's `slash.circle` is the icon token
+  (`PATCH /v1/github/item`, which forgets the Mac's list of the to-dos). A to-do that is a blocker file of an agent
+  (`file` and `sha` of `/v1/todos`) gets the answer at the end of the file instead (`PATCH /v1/todos {file, sha,
+  reason}`, docs/blockers.md). The row and the count of the badge go at once, and a refusal brings the row back, with
+  a line over the list for 6 seconds that names the to-do and gives the Mac's reason. Gumclaw's read-only copy of the
+  list (`source: gumclaw` of `/v1/todos`) opens no menu. Won't do's `slash.circle` is the icon token
   `icon.slash-circle` (app.forma), so the web draws it too (`assets/icons/slash-circle.svg`). Move to each other list,
   the hold menu of a row in the Swift app (`TodoLists.swift`), is not ported.
 - The badges: the to-dos of the list plus the items past SLA on the first three tabs, and the chats with unread

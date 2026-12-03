@@ -45,3 +45,24 @@ The program that runs the Work agent sends each file to the person of its `For:`
 each key, so a send of a changed file changes that card. When the file is gone, the program sends `close` with the key,
 one line of reason and `person`, which resolves the card. The person answers the card in the direct chat with the Work
 agent, and the answer starts a turn there.
+
+## The team: blocker files as to-dos (`backend/coconut/github_todos.py`)
+
+An agent whose home is in the repository of the to-dos (`agents/<home>/` of antiwork/gumroad-private, the setting
+`COCONUT_TODO_REPOSITORY`) has its files in `agents/<home>/blockers/`, and every Mac with a GitHub login lists them in
+`/v1/todos`, the to-dos of Grow, Support and Ship, beside the issues:
+
+- A file that names an open issue of the repository on a line `Issue: <link or #number>` takes the row of that issue,
+  with its number, list and assignees. A file whose issue is closed is done: the person answered there.
+- A file without an issue is a row of Ship of its own, below zero in number, for the person of its line `For:`, on the
+  day of its name.
+- While the last part of a file is an answer (`## Answer of ...`, `blockers.answered`), it waits for its agent and has
+  no row.
+- The folders of the agents of this Mac are left out (`Blockers.blocker_folders`): their files are its cards.
+
+Mark as done and Won't do, the hold menu of a row, send `PATCH /v1/todos {file, sha, reason}`. The Mac writes the answer
+at the end of the file as a commit of its GitHub login, only while the file is the version that the person read (`sha`,
+409 when the agent changed it), and the agent finishes the work and deletes the file. Until the team moves off GitHub
+issues (Sahil, 2026-12-02: "for now until we move off GitHub issues"), the issue of the file gets the answer too, as a
+comment that names its author, the agent. The files replace the issues of the agents: that move deletes the issues of
+the list and the comment.

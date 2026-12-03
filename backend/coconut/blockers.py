@@ -58,6 +58,9 @@ unblocked. One file for one thing: look in the folder for the same thing first a
 The person reads each file as a card in the Inbox of Coconut and answers there. Coconut writes the answer at the end of \
 the file and sends it to you. Then finish the work and delete the file: a deleted file closes the card."""
 UNBLOCKED = 'I did what this blocker asks. Go on.'
+WONT_DO = "Won't do. Drop this blocker and leave its work undone."
+# The answer of a person at the end of a blocker file, here and in the to-dos of the team (github_todos).
+ANSWER = '\n\n## Answer of {who}, {day}\n\n{text}\n'
 TURN = ('My answer to your blocker {folder}/{name}: {text}\n\n(Coconut wrote this answer at the end of the file. '
         'Finish the work and delete the file, or change the file when something still stops you.)')
 
@@ -74,6 +77,12 @@ def folder_of(profile) -> Path:
 
 def rule(profile) -> str:
     return RULE.replace('{folder}', str(folder_of(profile)))
+
+
+def answered(text: str) -> bool:
+    """Whether the last part of a blocker is the answer of a person (ANSWER), so it waits for its agent now."""
+    headings = [line for line in text.splitlines() if line.startswith('## ')]
+    return bool(headings) and headings[-1].startswith('## Answer of ')
 
 
 def read_blockers(folder) -> dict[str, tuple[str, str]] | None:
@@ -104,6 +113,22 @@ class Blockers:
         except Exception:
             return None
         return folder_of(profile) if profile.is_dir() else None
+
+    def blocker_folders(self, repository: str) -> set[str]:
+        """The blocker folders of the agents of this Mac whose mote home is in `repository`, as paths in it. Their files
+        are cards of this Mac, so the to-dos of the repository leave them out (github_todos)."""
+        from . import mote_repo
+        with self.lock:
+            bots = [bot for bot in self._all('bots') if not bot.get('_deleted')]
+        found = set()
+        for bot in bots:
+            try:
+                home = mote_repo.config(self.provider.catalog._profile_home(bot['id']))
+            except Exception:
+                continue
+            if home and home['repository'].lower() == repository.lower():
+                found.add(f"{home['folder']}/{FOLDER}".lower())
+        return found
 
     def sync_blockers(self, *, force: bool = False) -> None:
         """Make, change and resolve the cards of the blocker files of every agent. The caller holds no transaction."""
@@ -220,7 +245,7 @@ class Blockers:
             raise ServiceError(409, 'The agent removed this blocker. Nothing waits for you here.')
         who = self._actor_name(device) or 'The person'
         with open(path, 'a') as handle:
-            handle.write(f'\n\n## Answer of {who}, {stamp()[:10]}\n\n{text}\n')
+            handle.write(ANSWER.format(who=who, day=stamp()[:10], text=text))
         # The file changed, so the card gets its new text at the next read. The answer goes to the agent now.
         self._bring_back(bot)
         self._message_interaction = dict(reply_to=dict(message_id=decision.get('_message_id'), text=decision['title'],

@@ -352,7 +352,8 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, NativeKanban, Stat
         from .github_items import GitHubItems
         self.github_items = GitHubItems(lambda: self.business)
         from .github_todos import GitHubTodos
-        self.todos = GitHubTodos(self.business, self.root)
+        # The blocker files of the agents of this Mac are cards here, not to-dos (Blockers.blocker_folders).
+        self.todos = GitHubTodos(self.business, self.root, self.blocker_folders)
         from .risk_reviews import RiskReviews
         self.risk_reviews = RiskReviews(self.business)
         from .support_handoffs import SupportHandoffs
