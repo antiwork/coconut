@@ -130,6 +130,63 @@ def media_path(address: str) -> str | None:
     return validate_media_delivery_path(os.path.realpath(address))
 
 
+STREAMING = 'streaming'  # the setting: whether a reply shows while the model writes it. On when the person set nothing.
+DRAFT_SECONDS = 0.3  # the least time between two states of a growing message
+DRAFT_START = 12  # the characters before a text shows: a silence marker is shorter
+
+
+def streaming(service) -> bool:
+    try:
+        return service._setting(STREAMING, True) is not False
+    except Exception:
+        return True
+
+
+def set_streaming(service, value) -> bool:
+    from .service_base import ServiceError
+    if not isinstance(value, bool):
+        raise ServiceError(400, 'Choose true or false.')
+    with service.transaction():
+        service.db.execute('INSERT INTO settings(key,value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET '
+                           'value=excluded.value', (STREAMING, json.dumps(value)))
+    return value
+
+
+class Draft:
+    """The text of the model call that runs now, which a harness gives in pieces (the event `text`). With the setting
+    on, the chat shows it as one message that grows: the first state is a `send`, each later one an `edit` with the
+    whole text so far, at most one each DRAFT_SECONDS. The complete message of the harness ends it, and a turn that fails
+    without it takes the message back (Runner._turn). A text that may still be a silence marker does not show
+    (silent_responses.is_silence_reply), and no text grows after a card."""
+
+    def __init__(self, turn_id: str, on: bool):
+        self.turn_id, self.on = turn_id, on
+        self.count, self.id, self.text, self.at = 0, None, '', 0.0
+
+    def add(self, piece: str, allowed=lambda: True) -> str | None:
+        """Take a piece. The kind of the event to report now (`send` or `edit`), or None. `allowed` is asked only
+        when a state is due."""
+        from .silent_responses import is_silence_reply
+        self.text += piece
+        if not self.on or time.monotonic() - self.at < DRAFT_SECONDS:
+            return None
+        if self.id is None and (len(self.text.strip()) < DRAFT_START or is_silence_reply(self.text)):
+            return None
+        if not allowed():
+            return None
+        self.at = time.monotonic()
+        if self.id is None:
+            self.count += 1
+            self.id = f'{self.turn_id}:draft:{self.count}'
+            return 'send'
+        return 'edit'
+
+    def end(self) -> str | None:
+        """The model call has its complete text. The ID of the message that grew, or None when none showed."""
+        grown, self.id, self.text, self.at = self.id, None, '', 0.0
+        return grown
+
+
 def answer_parts(service, chat: str, text: str, running) -> list[str]:
     """The messages of one answer of a harness. Each line that is one Markdown image of a photo file on the Mac becomes
     a message of its own, `![caption](coconut-file://<id>)`, with the bytes kept as an attachment of the agent
@@ -517,6 +574,8 @@ class Runner:
             threading.Thread(target=self._feed, args=(process, turn_id, feed), daemon=True,
                              name=f'{self.name} steer').start()
         calls, said, outcome, paused, stopped, ended = set(), set(), 'failed', False, False, False
+        # The text that the model writes now (`text` events), shown while it grows when the person's setting says so.
+        draft = Draft(turn_id, streaming(self.service))
         # The usage events of the turn (events), which _run keeps.
         spent = turn.setdefault('_usage', {})
         # What the harness reports in grey. The error that ends a turn comes after the end of the turn.
@@ -564,12 +623,27 @@ class Runner:
                         calls.add(event[1])
                         if not self._report(turn_id, 'tool', tool=event[2], args=event[3]):
                             stopped = self._stop_process(process, stopped)
+                    elif kind == 'text':
+                        # After a card the service keeps the text of the turn as one message: no text grows then.
+                        shown = draft.add(event[1], lambda: not pause.exists())
+                        if shown and not self._report(turn_id, shown, message_id=draft.id, text=draft.text):
+                            stopped = self._stop_process(process, stopped)
                     elif kind == 'send' and event[1] not in said:
                         said.add(event[1])
                         # An empty delta only asks the bridge whether the turn still runs. After a card the
                         # service keeps the text of the turn as one message (card_followup), so a line stays text.
                         running = lambda: not pause.exists() and self._report(turn_id, 'delta')
-                        for index, part in enumerate(answer_parts(self.service, chat, event[2], running)):
+                        parts = answer_parts(self.service, chat, event[2], running)
+                        grown = draft.end()
+                        if grown and len(parts) == 1:
+                            # The message that grew gets its complete text, and stays the same message.
+                            if not self._report(turn_id, 'edit', message_id=grown, text=parts[0]):
+                                stopped = self._stop_process(process, stopped)
+                            continue
+                        if grown:
+                            # An answer with photos is several messages, photos first: the grown text goes.
+                            self._report(turn_id, 'delete', message_id=grown)
+                        for index, part in enumerate(parts):
                             suffix = f':{index}' if index else ''
                             if not self._report(turn_id, 'send', message_id=f'{turn_id}:{event[1]}{suffix}', text=part):
                                 stopped = self._stop_process(process, stopped)
@@ -599,6 +673,11 @@ class Runner:
                 process.kill()
                 process.wait()
             pause.unlink(missing_ok=True)
+        cut = draft.end()
+        if cut:
+            # The turn ended before the complete text of this message came: a text that is cut off does not stay in
+            # the chat. After a stop of the person the bridge has no turn any more, so the text so far stays.
+            self._report(turn_id, 'delete', message_id=cut)
         if ended:
             spent.update(session=entry.get('session'), resumed=bool(session))
         else:

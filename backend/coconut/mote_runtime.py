@@ -295,13 +295,17 @@ class MoteRuntime(Runner):
         return {'type': 'message', 'id': message['id'], 'text': message['text']}
 
     def events(self, line: str, said: set):
-        """The events of one line of `mote --json`: a note, the session, or a patch of the state of the turn with its
+        """The events of one line of `mote --json`: a piece of text, a note, the session, or a patch of the state of the turn with its
         tool calls and its messages. The idle state ends the turn, and its stop reason gives the outcome."""
         try:
             event = json.loads(line)
         except ValueError:
             return
         if not isinstance(event, dict):
+            return
+        if event.get('type') == 'text' and isinstance(event.get('text'), str):
+            # A piece of the text that the model writes now. The whole text comes later as a message of the state.
+            yield 'text', event['text']
             return
         if event.get('type') == 'note' and str(event.get('text') or '').strip():
             yield 'note', ' '.join(str(event['text']).split())

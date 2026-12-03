@@ -54,13 +54,13 @@ SETTINGS_SCHEMA = {
             'setting': {'type': 'string', 'enum': [
                 'default_model', 'fallback_models', 'default_access', 'agent_notifications', 'agent_name', 'harness',
                 'helpers_per_task', 'auto_archive_hours', 'notifications',
-                'mode', 'business_reports']},
+                'mode', 'business_reports', 'streaming']},
             'agent': {'type': 'string', 'description': 'The name or ID of the project, for an agent_* setting.'},
             'model': {'type': 'string', 'description': 'A model ID from the catalog that "read" lists.'},
             'provider': {'type': 'string', 'description': 'The provider of that model, from the catalog.'},
             'reasoning_effort': {'type': 'string'},
             'value': {'description': 'The new value: an access mode (off, smart, manual), true or false for '
-                                     'notifications, a name, hermes, mote, claude-code or codex for harness (the '
+                                     'notifications and for streaming, a name, hermes, mote, claude-code or codex for harness (the '
                                      'agent harness that runs the chats of every agent), local or cloud for mode, a '
                                      'number from 1 to 64 (null for '
                                      'Automatic) for helpers_per_task, the hours '
@@ -150,6 +150,7 @@ def read(service) -> dict:
         agents.append({'id': bot['id'], 'name': shown['name'], 'coconut': bool(shown.get('coconut')),
                        'archived': bool(bot.get('archived')), 'notifications': bot.get('notifications', True)})
     from . import business_reports, runtimes
+    from .runner import streaming
     return {'mode': 'local', 'modes': {'local': 'available', 'cloud': 'coming soon'},
             'default_model': {key: default.get(key) for key in ('model', 'provider', 'reasoning_effort')},
             'fallback_models': _fallback(service), 'models': models, 'default_access': approvals.get('default'),
@@ -165,6 +166,9 @@ def read(service) -> dict:
                                                              'turn per conversation. The person stops any turn from '
                                                              'its chat.')},
             'auto_archive_hours': service.auto_archive_hours(),
+            'streaming': streaming(service),
+            'streaming_about': ('true: a reply shows in the chat while the agent writes it, and grows. false: it '
+                                'shows when it is complete. On harnesses that give their text in pieces (mote).'),
             'auto_archive': 'A chat without activity for this many hours archives itself. 0 means never.',
             'notifications': service.notification_settings(),
             'notification_choices': NOTIFICATION_TEXT,
@@ -283,6 +287,12 @@ def change(service, arguments: dict) -> dict:
         after = runtimes.choose(service, arguments.get('value'))
         return {'setting': setting, 'before': before, 'after': after, 'changed': after != before,
                 'note': runtimes.SWITCH_NOTE}
+    if setting == 'streaming':
+        from .runner import set_streaming, streaming
+        before = streaming(service)
+        after = set_streaming(service, arguments.get('value'))
+        return {'setting': setting, 'before': before, 'after': after, 'changed': after != before,
+                'note': 'It holds from the next turn.'}
     if setting == 'business_reports':
         from . import business_reports
         if 'value' not in arguments:
