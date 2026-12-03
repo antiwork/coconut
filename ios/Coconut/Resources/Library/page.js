@@ -298,7 +298,7 @@
   };
   tables.forEach(fit);
   // Tiles of metrics in balanced rows: at most 3 in a row on a phone and 4 in a wide column, never one tile alone in a
-  // row, and rows as even as possible (5 as 3 and 2). A number never breaks: when one does not fit its tile, the
+  // row, and rows as even as possible (5 as 3 and 2). A number does not break: when one does not fit its tile, the
   // numbers get smaller, and then the rows get fewer tiles.
   const balance = (metrics) => {
     const tiles = [...metrics.children];
@@ -321,6 +321,8 @@
       return 1;
     };
     metrics.classList.remove("compact");
+    const values = tiles.map((tile) => tile.querySelector(".value"));
+    values.forEach((value) => value.removeAttribute("style"));
     let columns = columnsFor(measure());
     // Tiles that would each take a row get a smaller number first, when that keeps them side by side.
     if (columns === 1 && tiles.length > 1) {
@@ -329,6 +331,22 @@
       if (columns === 1) metrics.classList.remove("compact");
     }
     metrics.style.setProperty("--columns", columns);
+    // A number wider than a tile of the full width, as a long sum at a large text size on a narrow phone, gets
+    // smaller until it fits, as a label of iOS that fits its width. At the size of the label it breaks, and stays
+    // inside its tile.
+    if (columns === 1) {
+      measure().forEach((need, index) => {
+        if (need <= width + 0.5) return;
+        const value = values[index];
+        const style = getComputedStyle(tiles[index]);
+        const pads = parseFloat(style.paddingLeft) + parseFloat(style.paddingRight);
+        const size = parseFloat(getComputedStyle(value).fontSize);
+        const least = parseFloat(getComputedStyle(tiles[index].querySelector(".label")).fontSize);
+        const fit = Math.floor(size * (width - pads) / (need - pads) * 10) / 10;
+        value.style.fontSize = Math.max(fit, least) + "px";
+        if (fit < least) value.style.whiteSpace = "normal";
+      });
+    }
   };
   const sized = new Map();
   grids.forEach((metrics) => { balance(metrics); sized.set(metrics, metrics.clientWidth); });
