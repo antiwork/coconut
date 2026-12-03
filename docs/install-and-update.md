@@ -247,21 +247,18 @@ A line that needs an action says what to run, for example `Teams: none. To join 
 
 Each member of the teams of the agent can then name the agent in the team chat, and the agent answers in the chat. It is one command for each agent, and you run it. Coconut never does this by itself, and it never starts, stops or restarts your agent runner.
 
-1. Run `coconut team connect-chat Reporter`. It changes nothing yet. It prints each change in the agent folder of the agent:
-   - a link `plugins/coconut` to the Coconut plugin,
-   - `coconut` in `plugins.enabled` of `config.yaml`,
-   - in `gateway.platforms.coconut` of `config.yaml`: `enabled: true`, `extra.mode: team` and `extra.bridge` (the address file of the Coconut service).
-2. Read the changes. Then run `coconut team connect-chat Reporter --confirm`. Expect `The team chat of Reporter is connected.` The command writes with the writer of the harness, so each comment, the order of the keys and the layout of what it does not change stay as they are. The harness keeps its own copy of `config.yaml` in `backups/config`.
-4. Run `coconut status`. Expect `Team chat of Reporter: on. The agent takes the messages.` If the line names a path, the agent folder misses a part of the team chat (the link `plugins/coconut`, the plugin behind it, or the entries in `config.yaml`), and the line gives the command that repairs it. If the line says `on, but this harness is too old for it (it lacks trusted_inbound)`, the gateway loaded the plugin, but this harness cannot run the team chat. Each message that names the agent then gets the notice "the harness on this Mac needs an update, so I cannot answer." Update the harness to 0.22.4 or later, for example with `hermes update`, then restart the agent runner of the agent and run `coconut status` again. The harness skips a plugin folder without its plugin and writes no log line about it, so a restart alone does not help there. The status does not parse `config.yaml`: after an edit with a YAML fault, it shows the fault only when the gateway restarts and no longer takes the messages.
+1. Run `coconut team connect-chat Reporter`. It changes nothing yet. It prints what it would do: it sets the chat flag of the agent in the Coconut service. It changes no file in the agent folder.
+2. Run `coconut team connect-chat Reporter --confirm`. Expect `The team chat of Reporter is connected.`
+3. Start the agent, so that it polls the Coconut service for the turns of the team chat (the address file is `<data>/gateway/bridge.json`).
+4. Run `coconut status`. Expect `Team chat of Reporter: on. The agent takes the messages.` If the line says `on, but no agent takes the messages`, no agent polls the service: start the agent.
 
-
-The agent uses the tools that the agent settings gives to the channel `coconut`. Each member of its teams can make it use them. To limit them, set `platform_toolsets.coconut` in `config.yaml` of the agent folder, for example `platform_toolsets: {coconut: [web]}`, then restart the gateway. The agent cannot get an approval for a command in the team chat: Coconut denies each approval.
+The agent cannot get an approval for a command in the team chat: Coconut denies each approval.
 
 To take it back:
 
-1. Run `coconut team disconnect-chat Reporter`. It removes exactly what `connect-chat` added. Keys that you added to `gateway.platforms.coconut` stay, and a later `connect-chat` takes them as they are. A list `plugins.enabled` that only Coconut had stays as an empty list.
+1. Run `coconut team disconnect-chat Reporter`. It clears the chat flag, so no new turn starts.
 
-An agent whose agent folder has the team chat cannot be removed, and Coconut cannot be removed from the Mac: first run `coconut team disconnect-chat` for each agent. When a step of `connect-chat` or `disconnect-chat` fails, for example because Coconut finds no harness, `coconut status` shows `Team chat of Reporter: not finished.` with both commands. Each command is safe to run again, and a second run finishes the job. Two commands for the same agent do not run at the same time: the second one waits up to 10 seconds, then says that another command for this agent runs and changes nothing. A `connect-chat` that refuses an agent folder, for example one with another plugin in `plugins/coconut`, changes nothing and leaves no guard. `disconnect-chat` clears the guard only when each part of Coconut is gone or proved absent: the link, `coconut` in `plugins.enabled`, and the keys of the team chat in `gateway.platforms.coconut`. A home that no longer exists, or whose config does not have the word coconut, needs no harness for that. When a part has a form that Coconut cannot read, the command removes what it can, prints one line with the exact key to correct, and keeps the guard. Correct the key, then run the command again. `coconut team remove-agent` takes an agent out of one team only: its chat stays connected, and it answers in its other teams.
+An agent with the team chat on cannot be removed, and Coconut cannot be removed from the Mac: first run `coconut team disconnect-chat` for each agent. Each command is safe to run again. Two commands for the same agent do not run at the same time: the second one waits up to 10 seconds, then says that another command for this agent runs and changes nothing.
 
 ### Update
 
@@ -339,7 +336,6 @@ The mini sends encrypted notifications through Coconut's shared relay and APNs.
 
 On the mini, open `~/Coconut/Uninstall Coconut.command`.
 The uninstaller stops the owned service and removes the runtime, keys, agents, and stored work.
-It removes the `coconut` gateway platform from the same profiles: the plugin link and its two settings.
 Delete `~/Coconut` to remove its source files afterward.
 
 On this development Mac, the same launcher removes its separate runtime.
