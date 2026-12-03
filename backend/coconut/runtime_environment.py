@@ -16,10 +16,6 @@ def profile_environment(profile):
     return dict(HOME=account.pw_dir, HERMES_REAL_HOME=account.pw_dir, USER=account.pw_name)
 
 
-def prepare_profile(profile):
-    return profile_environment(Path(profile).absolute())
-
-
 _REFERENCE = re.compile(r'\$\{([A-Za-z_][A-Za-z0-9_]*)(?::-([^}]*))?\}')
 _ESCAPES = {'n': '\n', 't': '\t', 'r': '\r', '"': '"', "'": "'", '\\': '\\'}
 

@@ -583,16 +583,6 @@ TIP_KEY = 'coconut.session-tip.'
 IDLE_END_REASON = 'coconut_idle'
 
 
-def resume_session(db, root):
-    """Return the session that holds the current messages of the conversation that starts at root.
-
-    Coconut remembers the newest session after each turn. Hermes prunes old ended sessions, which can break the
-    compression chain from the root, so resolution starts from the remembered session when it still exists.
-    """
-    tip = db.get_meta(TIP_KEY + root)
-    return db.resolve_resume_session_id(tip if tip and db.get_session(tip) else root)
-
-
 def session_root(bot, *, execution=None, epoch=None):
     root = bot['session_id']
     if execution:

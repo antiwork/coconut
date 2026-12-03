@@ -302,8 +302,7 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
                         "WHERE NOT coalesce(json_extract(data,'$._work_status_only'),0)")
         self.db.execute("CREATE INDEX IF NOT EXISTS tasks_status_only ON tasks (json_extract(data,'$.bot_id'), "
                         "json_extract(data,'$.session_id')) WHERE json_extract(data,'$._work_status_only')=1")
-        self.db.execute("CREATE INDEX IF NOT EXISTS tasks_gateway_cron ON tasks (json_extract(data,'$._gateway_cron.execution_id')) "
-                        "WHERE json_extract(data,'$._gateway_cron.execution_id') IS NOT NULL")
+        self.db.execute('DROP INDEX IF EXISTS tasks_gateway_cron')
         self.db.execute('CREATE INDEX IF NOT EXISTS decisions_proposal_execution ON decisions (id) WHERE ' + PROPOSAL_EXECUTION)
         self.db.executescript(READ_INDEXES + PR_URL_INDEX)
         self._request_device_id = None
@@ -2952,9 +2951,6 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
         return message['id']
 
     def _answer(self, decision: dict, task: dict, data: dict, device: str) -> dict:
-        if decision.get('_gateway_question'):
-            # The answer or a reply goes to the waiting gateway turn. A dismissal goes there too (dismiss_gateway_question).
-            return self.answer_gateway_question(decision, task, data, device)
         if decision.get('_agent_fuse_card'):
             return self.answer_agent_fuse(decision, data, device)
         if decision.get('_blocker'):
@@ -3737,10 +3733,6 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
                     # The cards of this task that Coconut closed for their source. A turn that continues a card gets them
                     # as data (native_conversation.decision_context).
                     closed_cards = self._closed_cards(task, task['_resume_decision']) if task.get('_resume_decision') else []
-                    if task.get('_gateway_cron'):
-                        # A turn of Coconut continues the routine, for example after an answered card. A restart
-                        # queues it again like any other turn (_recover).
-                        task['_gateway_cron'] = dict(task['_gateway_cron'], continued=True)
                     self._put('tasks', task)
                     self._event('task.updated', self._public(task), bot['id'], task_id)
                     self._refresh_bot(bot['id'])
@@ -4098,8 +4090,6 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
             elif kind == 'interim_seal':
                 from .interim_messages import seal
                 seal(self, task)
-            elif kind == 'gateway_question':
-                self.record_gateway_question(task, payload)
             elif kind == 'activity':
                 self._message(bot_id, str(payload.get('text', payload.get('summary', 'Working')))[:500], task_id=task_id, kind='activity')
             elif kind == 'decision':
@@ -4471,16 +4461,6 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
             if task['status'] == 'working':
                 self._withdraw_stream(task['id'])
                 uncertain = self._has_uncertain_receipt(task['id'], task.get('_native_turn_id'))
-                if task.get('_gateway_cron') and not task['_gateway_cron'].get('continued'):
-                    # Hermes runs a routine, and its turn ended with the old service. Coconut never continues a
-                    # routine itself: a queued routine task would run its name as a chat turn. Its next run starts
-                    # at its next time.
-                    task.update(status='failed', updated_at=now(), summary=(
-                        'A tool stopped without a receipt. Check its result before starting new work.' if uncertain
-                        else 'The routine stopped when the Mac service restarted. It runs again at its next time.'))
-                    self._put('tasks', task)
-                    self._event('task.updated', self._public(task), task['bot_id'], task['id'])
-                    continue
                 task.update(status='failed' if uncertain else 'queued', summary='A tool stopped without a receipt. Check its result before starting new work.' if uncertain else 'Resuming after the Mac service restarted.', updated_at=now())
                 # A lane turn returns to its pending decision without a result. The executing receipt stays unknown,
                 # so the next continuation is refused until someone checks it.
@@ -4686,11 +4666,11 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
             self.provider.cancel_task(task_id)
         if hasattr(self.provider, 'close'):
             self.provider.close()
-        for thread in [*self.running.values(), *self.context_threads.values(), *self.gateway_cron_threads.values()]:
+        for thread in [*self.running.values(), *self.context_threads.values()]:
             thread.join(timeout=3)
         # A provider must honor cancellation before its connection can close.
         if not any(thread.is_alive() for thread in [*self.running.values(), *self.context_threads.values(),
-                                                    *self.gateway_cron_threads.values(), *filter(None, [retirement])]):
+                                                    *filter(None, [retirement])]):
             with self.lock:
                 self.db.close()
                 release_data_folder(self.process_lock)

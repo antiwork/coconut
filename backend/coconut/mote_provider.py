@@ -116,17 +116,11 @@ class MoteCatalog:
                 'available': bool(default), 'default_configured': bool(default), 'loading': False,
                 **({} if default else {'error': f'mote has no model yet. Set `model` in {self._settings()}.'})}
 
-    def refresh_if_old(self, after) -> None:
-        pass
-
     def get_for_validation(self) -> dict:
         catalog = self.get()
         if catalog.get('error'):
             raise MoteCatalogError(catalog['error'])
         return catalog
-
-    def get_default(self) -> dict:
-        return self.get()['default']
 
     def resolve(self, selection, catalog=None) -> dict:
         catalog = self.get_for_validation() if catalog is None else catalog
@@ -158,9 +152,6 @@ class MoteCatalog:
         if self.on_change:
             self.on_change()
         return self.get()
-
-    def migrate_legacy_default(self, model, base_url=None) -> None:
-        pass
 
     def read_profiles(self, bot_ids) -> dict:
         """The model of each agent: `model` of config.json of its mote home, an override when it is not the default."""
@@ -277,9 +268,6 @@ class MoteProvider(FixtureProvider):
     def observe_bot(self, bot):
         return self.observe_bots([bot])[bot['id']]
 
-    def forget_profile_settings(self, bots):
-        pass
-
     def observe_state(self, bots):
         settings = self.native_settings('snapshot_read', bots)
         return self.observe_bots(bots, settings=settings['profiles']), settings
@@ -296,9 +284,6 @@ class MoteProvider(FixtureProvider):
             observed.update(approval_override=None, effective_approval='off', worker_limit=None)
             result[bot['id']] = observed
         return result
-
-    def profile_settings(self, bots):
-        return {bot['id']: self._profile(bot['id']) for bot in bots}
 
     def environment(self, bot_id):
         """The environment and the folder of a process of the agent that is not a turn, such as a work source."""

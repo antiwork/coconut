@@ -76,24 +76,6 @@ def service_path(value: str) -> str:
     return backend_module("terminal_setup").command_path(value)
 
 
-def service_environment() -> dict:
-    """Return the environment of the login service. The updater runs in another environment, for example over SSH."""
-    environment = dict(os.environ)
-    path = Path.home() / "Library/LaunchAgents" / f"{LABEL}.plist"
-    try:
-        payload = plistlib.loads(path.read_bytes()) if path.is_file() and not path.is_symlink() else {}
-    except (OSError, ValueError, plistlib.InvalidFileException):
-        payload = {}
-    service = payload.get("EnvironmentVariables") if isinstance(payload, dict) else None
-    if isinstance(service, dict):
-        environment.pop("PATH", None)
-        environment.update({name: value for name, value in service.items() if isinstance(value, str)})
-        # launchd gives a job without PATH this default.
-        environment.setdefault("PATH", "/usr/bin:/bin:/usr/sbin:/sbin")
-    environment["PATH"] = service_path(environment.get("PATH", ""))
-    return environment
-
-
 def service_args(args: argparse.Namespace) -> list[str]:
     moved = args.data_dir / "moved-to.json"
     if moved.exists() or moved.is_symlink():
@@ -562,19 +544,6 @@ def hold_login_item() -> None:
 
 def release_login_item() -> None:
     (DEFAULT_DATA / UPDATE_HOLD).unlink(missing_ok=True)
-
-
-def inspect_for_update() -> dict:
-    """The mode that stop_for_update will return. "app": the login item of Coconut.app runs the service."""
-    if app_runs_service():
-        return {"mode": "app", "project": str(ROOT), "data_dir": str(DEFAULT_DATA)}
-    _, loaded = owned_agent()
-    process = owned_process()
-    state = {"mode": "managed" if loaded else "manual" if process else "stopped",
-             "project": str(ROOT), "data_dir": str(DEFAULT_DATA)}
-    if state["mode"] == "manual":
-        state["options"] = process[1]
-    return state
 
 
 def stop_for_app_update() -> dict:

@@ -329,15 +329,11 @@ class DecisionInbox:
         A dismissal is no answer: it is not a rejection and not an approval. The card keeps the status `dismissed`,
         with no entry in `_answers` and no `decided_at`. Nothing goes to a source, and no follow-up turn starts.
         Only a waiting party learns that the card closed, so that it does not wait forever:
-        - A gateway turn that waits for the card gets the dismissal (gateway_chat.dismiss_gateway_question).
         - The tool call that asked the card records the resolution `dismissed`. A dismissed approval never runs its tool.
         - A task that only waited for this card ends without a turn. A bot that assigned the task gets its result.
         A dismissed card about a source covers that source until the source changes (work_sources.coverage).
         """
         decision['outcome'] = DISMISSED_OUTCOME
-        if decision.get('_gateway_question'):
-            self.dismiss_gateway_question(decision)
-            return
         self._end_waiting_card(decision, task, DISMISSED_OUTCOME, DISMISSED_RESPONSE, 'dismissed')
 
     def _end_waiting_card(self, decision, task, outcome, response, resolution):

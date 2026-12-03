@@ -113,57 +113,6 @@ _IMAGE_KEYS = ('screenshot_path', 'screenshot', 'host_image', 'image', 'image_pa
                'file_path', 'path', 'images')
 
 
-def makes_images(tool) -> bool:
-    """Whether a tool shows or makes images: the browser, the vision tool, the image tools and the desktop."""
-    name = str(tool or '').lower()
-    return (name.startswith(('browser', 'vision', 'image', 'computer_use', 'screenshot'))
-            or any(word in name for word in ('__browser', 'screenshot', 'image_gen', 'generate_image')))
-
-
-def image_sources(tool, args, result) -> list[str]:
-    """The local image files of a tool call, newest last and at most CALL_IMAGES: a path in its arguments or in its
-    result. Only a tool that shows or makes images counts (makes_images), so a file list of a command adds none."""
-    if not makes_images(tool):
-        return []
-    found: list[str] = []
-
-    def add(value):
-        if isinstance(value, str):
-            value = value.strip()
-            if value.startswith('file://'):
-                value = value[7:]
-            if value.startswith(('/', '~')) and IMAGE_NAME.search(value) and len(value) <= 1024:
-                found.append(value)
-        elif isinstance(value, list):
-            for item in value[:8]:
-                add(item.get('path') or item.get('url') if isinstance(item, dict) else item)
-
-    def walk(value, depth=0):
-        if isinstance(value, dict) and depth < 4:
-            for key in _IMAGE_KEYS:
-                add(value.get(key))
-            for inner in value.values():
-                if isinstance(inner, (dict, list)):
-                    walk(inner, depth + 1)
-        elif isinstance(value, list) and depth < 4:
-            for inner in value[:8]:
-                walk(inner, depth + 1)
-
-    walk(args)
-    parsed = result
-    if isinstance(result, str):
-        try:
-            parsed = json.loads(result)
-        except ValueError:
-            parsed = None
-        if not isinstance(parsed, (dict, list)):
-            # A text result, for example of a browser tool that prints the path of its screenshot.
-            found.extend(match.group(1) for match in _IMAGE_PATH.finditer(result[:200_000]))
-    walk(parsed)
-    unique = list(dict.fromkeys(os.path.expanduser(path) for path in found))
-    return unique[-CALL_IMAGES:]
-
-
 def thumbnail(path) -> bytes | None:
     """A small JPEG copy of an image file, or None when the file is no image that Pillow opens. Pillow ships with
     Hermes, and the plugin calls this in the gateway. The copy holds at most IMAGE_BYTES."""

@@ -195,9 +195,6 @@ class TeamOnlyService(TeamTurns, Documents, Team):
     def refuse(self):
         raise ServiceError(503, REFUSAL, code='team_only')
 
-    def take_service_restart(self) -> bool:
-        return False
-
     clear_service_drain = ServiceRestart.clear_service_drain
 
     def start(self):

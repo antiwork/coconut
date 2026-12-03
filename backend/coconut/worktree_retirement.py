@@ -636,8 +636,7 @@ class WorktreeRetirement:
         try:
             # A task in self.running counts as running, as in _finished_outcomes. The other two keep ended threads.
             live = [('tasks', identity) for identity in self.running]
-            for table, workers in (('contexts', self.context_threads), ('tasks', getattr(self, 'gateway_cron_threads', {}))):
-                live += [(table, identity) for identity, worker in list(workers.items()) if worker.is_alive()]
+            live += [('contexts', identity) for identity, worker in list(self.context_threads.items()) if worker.is_alive()]
             return {self._get(table, identity).get('bot_id') for table, identity in live}
         except ServiceError:
             return None

@@ -456,9 +456,6 @@ class Runner:
     def _turn(self, home: Path, turn: dict) -> tuple[str, str | None]:
         """Run one turn. Return its outcome and, for a turn that did not succeed, why."""
         turn_id, chat = str(turn['id']), str(turn['chat_id'])
-        if turn.get('command'):
-            self._report(turn_id, 'send', message_id=f'{turn_id}:command', text=self.command_text)
-            return 'success', None
         with self.lock:
             if turn_id in self.cancelled or self.closing:
                 return 'cancelled', self.stopped

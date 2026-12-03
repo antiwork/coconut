@@ -240,14 +240,6 @@ TEAM_TASK = {'type': 'string', 'maxLength': 2000, 'description': (
     'agent needs, in plain words.')}
 
 
-def team_question_schema():
-    """coconut_ask with `person`, for a chat of a team."""
-    options = QUESTION_SCHEMA['parameters']['properties']['options']
-    item = dict(options['items'], properties=dict(options['items']['properties'], task=TEAM_TASK))
-    properties = dict(QUESTION_SCHEMA['parameters']['properties'], key=TEAM_KEY, person=TEAM_PERSON,
-                      options=dict(options, items=item))
-    return dict(QUESTION_SCHEMA, parameters=dict(QUESTION_SCHEMA['parameters'], properties=properties))
-
 # The rules for a merge card. Every turn gets them (pull_request_reviews).
 PR_MERGE_INSTRUCTIONS = (
     'Before a merge decision or a merge, verify the PR as your skills for pull request review and merge say. '

@@ -46,9 +46,6 @@ TAKE_SECONDS = 30
 # The adapter polls at most POLL_SECONDS apart and lists its running turns in each poll.
 POLL_SECONDS = 25
 SILENT_SECONDS = 90
-# A cron run reports no heartbeat between its events, and a tool can run for long. Hermes stops a run that is idle for
-# HERMES_CRON_TIMEOUT (600 s by default), and the plugin then reports its end.
-CRON_SILENT_SECONDS = 3 * 3600
 ADAPTER_SECONDS = 60
 # A turn of the team chat counts as taken only when the adapter that got it shows that it has it: an event of the
 # turn, or a later poll that lists it in `active`. A living adapter does both at once: it lists a turn that it took in
@@ -65,8 +62,7 @@ MAX_TEXT = 200_000
 # The bridge drops it (event), so the turn goes on with its complete sends. Remove `delta` when no install has that plugin.
 # `tool` and `tool_result` are the start and the end of a tool call. Both go to the live activity of the turn
 # (turn_activity.py), and `tool` also sets the phase of the turn.
-KINDS = ('typing', 'send', 'edit', 'delete', 'question', 'done', 'delta', 'tool', 'tool_result', 'subagent')
-QUESTION_KINDS = ('clarify', 'approval')
+KINDS = ('typing', 'send', 'edit', 'delete', 'done', 'delta', 'tool', 'tool_result', 'subagent')
 
 # The chat of a turn (gateway_chat.run_gateway_chat). A turn of the bot's conversation runs in the bot's chat
 # (plain_chat_turn). A task with its own work session runs in the chat of that session (gateway_work_turn). A turn of the
@@ -145,10 +141,6 @@ def plain_chat_turn(task: dict) -> bool:
     return bool(task.get('_chat_session')) and not any(task.get(key) for key in OTHER_PATHS + WORK_SESSION_INPUTS)
 
 
-# The commands of Hermes that the person may type in a Coconut chat (gateway_chat.gateway_command). Hermes asks to
-# confirm /new, and the person answers with /approve, /always or /cancel, as Hermes's text says.
-COMMANDS = ('/compress', '/new', '/approve', '/always', '/cancel')
-
 
 class GatewayUnavailable(RuntimeError):
     """No adapter took the turn. Nothing ran, so the turn can wait for another adapter."""
@@ -190,8 +182,6 @@ class _Turn:
         # The waits that the turn recorded and the number of its wait calls (gateway_chat.gateway_wait).
         self.waits = {'recorded': set(), 'calls': 0}
         self.silent_seconds = SILENT_SECONDS
-        # A cron run of the gateway (open_turn). The adapter cannot stop it: it runs in a cron session, not in the chat.
-        self.cron = False
         # A turn that may end in silence, such as a reaction or bot traffic, and whether it shows commentary
         # (TurnEvents).
         self.silent, self.commentary = False, True
@@ -215,8 +205,6 @@ class GatewayBridge:
         # What the Hermes of each home lacks for the team chat, while the polls of its adapter name it (LACKING).
         self.lacking: dict[str, str] = {}
         self.turns: dict[str, _Turn] = {}
-        # Answers to questions, for the next poll of each Hermes home.
-        self.answers: dict[str, list[dict]] = {}
         self.closed = False
         # Takes the start and the end of each tool call of a turn: (task ID, event). The service sets it
         # (turn_activity.TurnActivity.record_activity).
@@ -288,7 +276,7 @@ class GatewayBridge:
                 # A Hermes that lacks a part of the team chat gets no turn (team_turns.py posts the notice).
                 offered = [turn for turn in mine if turn.state == 'pending' and not lacking]
                 stopping = [turn for turn in mine if turn.state == 'stopping']
-                if offered or stopping or self.answers.get(home) or self.closed or current >= deadline:
+                if offered or stopping or self.closed or current >= deadline:
                     break
                 self.lock.wait(deadline - current)
             for turn in offered:
@@ -296,14 +284,11 @@ class GatewayBridge:
                 turn.taken, turn.shown = turn.seen, False
             for turn in stopping:
                 self.turns.pop(turn.id, None)
-            answers = self.answers.pop(home, [])
             self.lock.notify_all()
             # A turn that the adapter lists and that this process does not know, for example after a restart of the
             # service: the adapter of the team mode stops it (hermes_plugin/coconut/team.py). Another adapter ignores it.
             unknown = sorted(active - set(self.turns))
         result = {'turns': [turn.request for turn in offered], 'stop': [turn.chat_id for turn in stopping]}
-        if answers:
-            result['answers'] = answers
         if unknown:
             result['unknown'] = unknown
         return result
@@ -314,8 +299,6 @@ class GatewayBridge:
             raise ValueError('Send a known gateway event.')
         if kind in ('send', 'edit', 'delete') and not isinstance(message_id, str):
             raise ValueError('Name the message of this event.')
-        if kind == 'question':
-            question_choices(data)
         with self.lock:
             turn = self.turns.get(data.get('turn_id'))
             if turn is None or turn.state != 'active':
@@ -340,8 +323,7 @@ class GatewayBridge:
             if turn.state != 'active':
                 return {'ok': False}
             turn.events.append({key: data[key] for key in ('kind', 'text', 'message_id', 'interim', 'outcome', 'quiet',
-                                                           'stopped', 'question_id', 'question_kind', 'detail',
-                                                           'choices', 'tool', 'args')
+                                                           'stopped', 'tool', 'args')
                                 if key in data})
             if kind == 'done':
                 turn.state = 'done'
@@ -372,27 +354,6 @@ class GatewayBridge:
             turn = self.turns.get(turn_id)
             return turn.home if turn is not None and turn.state == 'active' else None
 
-    def answer(self, turn_id: str, answer: dict) -> bool:
-        """Give the answer to a question to the adapter of its turn, with its next poll."""
-        with self.lock:
-            turn = self.turns.get(turn_id)
-            if turn is None or turn.state != 'active':
-                return False
-            self.answers.setdefault(turn.home, []).append(answer)
-            self.lock.notify_all()
-        return True
-
-    def open_turn(self, task_id: str, home, chat_id: str, *, cron: bool = True) -> str:
-        """Register a turn that the gateway already runs, for example a cron run. Return its ID for follow().
-
-        A cron run cannot be stopped from a chat, so a cancel drops its turn. A run in a bot's chat (cron False, for
-        example after a background process) stops like a chat turn: the adapter gets the stop of the chat."""
-        turn = _Turn(task_id, os.path.realpath(home), chat_id, '', 'Coconut')
-        turn.state, turn.silent_seconds, turn.cron = 'active', CRON_SILENT_SECONDS, cron
-        with self.lock:
-            self.turns[turn.id] = turn
-        return turn.id
-
     def run_turn(self, task_id: str, home, chat_id: str, text: str, emit, **options) -> None:
         """Give the turn to the adapter of `home` and translate its events with `emit` until the turn ends. See
         submit_turn for the options."""
@@ -401,7 +362,7 @@ class GatewayBridge:
     def submit_turn(self, task_id: str, home, chat_id: str, text: str, *, chat_name: str = 'Coconut',
                  session_root: str | None = None, silent: bool = False, commentary: bool = True,
                  context_id: str | None = None, mode: str | None = None, own: str | None = None,
-                 folder: str | None = None, command: str | None = None, records: list | None = None,
+                 folder: str | None = None, records: list | None = None,
                  team: dict | None = None, deadline: float | None = None, images: list | None = None) -> str:
         """Register a turn for the adapter of `home`, and return its ID for follow(). From then on, cancel() of its
         task stops it, also before an adapter takes it.
@@ -410,8 +371,7 @@ class GatewayBridge:
         `context_id`, the turn answers a follow-up on a pending card: the plugin blocks the card tools in it. With `own`, the turn's own text, Hermes saves only `own`
         in the session, and the plugin gives the whole `text` to the model calls of this turn (hooks.add_turn_context).
         With `folder`, the terminal commands of the turn run in that folder, as in a worker of a native outcome
-        (hooks.guard_tool). With `command`, a command of Hermes that the person typed
-        (gateway_chat.gateway_command), the adapter gives the gateway that command instead of a message. `records` are the
+        (hooks.guard_tool). `records` are the
         records that the session of the chat keeps once (native_conversation.turn_records, hooks.add_records).
         `team` makes a turn of the team chat of a team-only Mac (team_turns.py): the sender, the context and the rules
         of the chat, which the adapter of the team mode reads. It has no task and no session root. `deadline` stops
@@ -422,8 +382,6 @@ class GatewayBridge:
             turn.request['own'] = own
         if folder:
             turn.request['folder'] = folder
-        if command:
-            turn.request['command'] = command
         if records:
             turn.request['records'] = records
         if images:
@@ -489,7 +447,7 @@ class GatewayBridge:
             with self.lock:
                 if turn.state == 'active':
                     # The gateway may still run the turn. The next poll tells the adapter to stop it.
-                    turn.state = 'cancelled' if turn.cron else 'stopping'
+                    turn.state = 'stopping'
                     self.lock.notify_all()
             raise
         finally:
@@ -510,8 +468,7 @@ class GatewayBridge:
         with self.lock:
             for turn in list(self.turns.values()):
                 if turn.task_id == task_id and turn.state in ('pending', 'active'):
-                    # A stop goes to the chat of the turn, so it must not name the chat for a cron run.
-                    turn.state = 'stopping' if turn.state == 'active' and not turn.cron else 'cancelled'
+                    turn.state = 'stopping' if turn.state == 'active' else 'cancelled'
                     stopped = True
             self.lock.notify_all()
         return stopped
@@ -520,19 +477,6 @@ class GatewayBridge:
         with self.lock:
             self.closed = True
             self.lock.notify_all()
-
-
-def question_choices(data: dict) -> list[dict]:
-    """Check a question event and return its choices: up to eight, each with an ID and a label."""
-    choices = data.get('choices') or []
-    if (data.get('question_kind') not in QUESTION_KINDS or not isinstance(data.get('question_id'), str)
-            or not isinstance(data.get('text'), str) or not data['text'].strip()
-            or not isinstance(data.get('detail', ''), str) or not isinstance(choices, list) or len(choices) > 8
-            or any(not isinstance(choice, dict) or not isinstance(choice.get('id'), str)
-                   or not isinstance(choice.get('label'), str) or not choice['label'].strip() for choice in choices)
-            or len({choice['id'] for choice in choices}) != len(choices)):
-        raise ValueError('Send a question with a text and at most eight distinct choices.')
-    return choices
 
 
 class TurnEvents:
@@ -577,9 +521,6 @@ class TurnEvents:
             self.worked = True
             from .turn_phase import tool_phase
             self._phase(*tool_phase(event.get('tool'), event.get('args')))
-        elif kind == 'question':
-            self.emit('gateway_question', {key: event.get(key) for key in (
-                'question_id', 'question_kind', 'text', 'detail', 'choices')} | {'turn_id': self.turn_id})
         elif kind == 'send' and text.strip():
             self._phase('writing')
             if event.get('interim') and not self.commentary:

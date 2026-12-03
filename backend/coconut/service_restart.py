@@ -43,40 +43,8 @@ class ServiceRestart:
 
     def _service_busy(self):
         # Caller holds self.lock.
-        return any(t.is_alive() for t in [*self.running.values(), *self.context_threads.values(),
-                                          *self.gateway_cron_threads.values()])
+        return any(t.is_alive() for t in [*self.running.values(), *self.context_threads.values()])
 
     def clear_service_drain(self):
         for name in (DRAIN_REQUEST_FILE, DRAINED_FILE):
             (self.root / name).unlink(missing_ok=True)
-
-    def take_service_restart(self):
-        # An update is about to stop the service. A restart now would start a process that removes the drain request,
-        # and the updater would wait for an idle mark that never comes. The update supersedes the restart.
-        if getattr(self, '_draining', False):
-            return False
-        # The HTTP accept loop must remain available while another request owns the queue.
-        if not self.dispatch_gate.acquire(blocking=False):
-            return False
-        if not self.lock.acquire(blocking=False):
-            self.dispatch_gate.release()
-            return False
-        try:
-            recovery = self._pending_workspace_recovery()
-            if not recovery or self.stopping.is_set() or getattr(self, '_workspace_recovery_hold', False):
-                return False
-            if self._service_busy():
-                return False
-            try:
-                # Read the native ledger before anything can discard evidence of surviving or ambiguous writers.
-                self._check_recovery_writers()
-            except Exception as error:
-                self._refuse_workspace_recovery(recovery, error)
-                return False
-            self.restart_pending = False
-            self.stopping.set()
-            self.commits.notify()
-            return True
-        finally:
-            self.lock.release()
-            self.dispatch_gate.release()

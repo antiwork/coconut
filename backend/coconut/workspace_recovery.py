@@ -199,13 +199,6 @@ class WorkspaceRecovery:
             raise ValueError('A background completion is pending; inspect its writer before recovery.')
         check_writers(self.root)
 
-    def _refuse_workspace_recovery(self, receipt, error):
-        with self.transaction():
-            receipt.update(state='held', error=str(error))
-            self._put('workspace_recoveries', receipt)
-        self._workspace_recovery_hold = True
-        self.restart_pending = True
-
     def _recover_workspace_binding(self):
         """Called with the lifetime lock, before any native recovery or dispatch."""
         from .service import ServiceError

@@ -30,7 +30,6 @@ import json
 import logging
 import os
 from pathlib import Path
-import subprocess
 import threading
 import time
 
@@ -170,25 +169,6 @@ def harness_mail(task: dict) -> dict | None:
         return None
     return {'text': MAIL_FROM.format(name=messages[-1]['sender_name']) + messages[-1]['text'],
             'record': message_record_id(len(messages) - 1, messages[-1])}
-
-
-def gateway_command(request) -> str | None:
-    """The command of Hermes that the person typed as the whole message of this turn, or None.
-
-    Only a direct message that the person typed on the phone counts, as the service checks it
-    (`_human_sources`, Service._human_source). Bot traffic and a title from a bot's text never count. Other text
-    that starts with "/" stays a chat message."""
-    from .gateway_bridge import COMMANDS
-    from .native_conversation import current_messages
-    task = request['task']
-    if request['operation'] != 'start' or task.get('attachments'):
-        return None
-    messages = current_messages(request)
-    human = {source.get('id') for source in task.get('_human_sources') or [] if isinstance(source, dict)}
-    if len(messages) != 1 or messages[0]['id'] not in human:
-        return None
-    text = str(messages[0].get('text') or '').strip()
-    return text if text and text.split(maxsplit=1)[0].lower() in COMMANDS else None
 
 
 def work_notes(request) -> str:
@@ -333,13 +313,6 @@ class GatewayChat:
 
     def _init_gateway_chat(self):
         self.gateway_bridge = GatewayBridge(self.root)
-        self.gateway_cron_threads: dict[str, threading.Thread] = {}
-        # The turns of runs that Hermes started by itself (gateway_hermes_run): message ID -> (turn ID, task ID).
-        self.gateway_wakes: dict[str, tuple[str, str]] = {}
-        # The placeholder process of each Kanban claim, which an older build started for a gateway turn (_watch_claim).
-        self.gateway_holders: dict[str, subprocess.Popen] = {}
-        # The tasks whose running turn ended the run of its claim with a board tool (claim_finished).
-        self.gateway_finished_claims: set[str] = set()
         # Earlier versions had a `chat_runtime` setting. The gateway is now the only chat runtime.
         self.db.execute("DELETE FROM settings WHERE key='chat_runtime'")
 
@@ -374,18 +347,6 @@ class GatewayChat:
         unserved = sorted({row['name'] for row in self.profiles.rows.values()
                            if row.get('state') == 'active' and os.path.realpath(row['home']) not in homes})
         return dict(state='running', pid=None, reason=None, connected_profiles=profiles, unserved_profiles=unserved)
-
-    def gateway_served_bots(self) -> set[str]:
-        """The bots whose profile a running gateway serves now: the coconut adapter of that home is connected.
-
-        The gateway fires the routines of these bots. The routines of the other bots are paused. The adapter
-        connection is the evidence, not the config: a parked profile, a gateway that did not load the platform, or a
-        gateway that starts again has no connected adapter.
-        """
-        if not self.gateway_enabled():
-            return set()
-        return {row['bot_id'] for row in list((self.profiles.rows or {}).values())
-                if row.get('state') == 'active' and self.gateway_bridge.connected(row['home'])}
 
     def run_gateway_chat(self, task: dict, bot: dict, history: list, emit) -> bool:
         """Run a turn through the gateway. False: the gateway does not run this turn (gateway_unsupported).
@@ -428,7 +389,7 @@ class GatewayChat:
         folder = task.get('_routine_folder')
         from .native_conversation import handoff_record
         self._run_in_gateway(task, bot, text, emit, silent=reaction or unattended, commentary=not reaction,
-                             own=own, command=gateway_command(request),
+                             own=own,
                              folder=folder if folder and os.path.isdir(folder) else None,
                              handoff=lambda: handoff_record(history, task, self._scheduled_task_ids()))
         self._requeue_if_preempted(task['id'], emit)
@@ -529,11 +490,9 @@ class GatewayChat:
         (run_gateway_resume). `route` goes to _run_in_gateway: the input of a mail turn on another harness (`mail`), or
         the harness of the card that the turn answers (card_route)."""
         chat, root = self.work_chat(bot, task) if gateway_work_turn(task) else (None, None)
-        holder, ended, lost = self._watch_claim(task['id'])
 
         def wanted():
-            # A lost claim also ends the wait for an adapter, so the work never starts later.
-            return (holder is None or holder.poll() is None) and self._get('tasks', task['id'])['status'] == 'working'
+            return self._get('tasks', task['id'])['status'] == 'working'
         # The mode names the rules of the turn for the hooks (hooks.guard_tool).
         # A technical lane (`technical`) also blocks the Hermes tools that the lane holds (hooks.guard_tool).
         mode = ('audit' if task.get('_source_audit_prompt') else 'technical' if task.get('_technical_lane')
@@ -541,38 +500,9 @@ class GatewayChat:
         claim = task.get('_kanban_claim') or {}
         # A native outcome runs in the workspace of its claim, as the worker runs it (TERMINAL_CWD).
         folder = claim.get('workspace') if mode in ('outcome', 'technical') and claim.get('workspace') else None
-        try:
-            self._run_in_gateway(task, bot, text, emit, session=root, chat=chat, wanted=wanted, mode=mode, own=own,
-                                 silent=silent,
-                                 folder=folder if folder and os.path.isdir(folder) else None, **route)
-        finally:
-            ended.set()
-            # A claim that ended before the watcher saw it is lost too. The turn's own stop below is not, and neither
-            # is the stop after a board tool that ended the run (claim_finished).
-            if holder is not None and holder.poll() is not None and not self.claim_finished(task['id']):
-                lost.set()
-            self.stop_gateway_holder(task['id'])
-            self.gateway_finished_claims.discard(task['id'])
-        if lost.is_set():
-            raise RuntimeError('Hermes ended the Kanban claim of this work before the turn finished.')
+        self._run_in_gateway(task, bot, text, emit, session=root, chat=chat, wanted=wanted, mode=mode, own=own,
+                             silent=silent, folder=folder if folder and os.path.isdir(folder) else None, **route)
         return True
-
-    def _watch_claim(self, identity: str):
-        """Watch the placeholder of the Kanban claim of task `identity` while its gateway turn runs. When Hermes ends the
-        placeholder, for example after its run limit, the watcher stops the turn. Return the placeholder (or None), the event that the caller sets when the turn ends, and the event of a
-        lost claim. A stop after a board tool that ended the run is no lost claim (claim_finished)."""
-        holder = self.gateway_holders.get(identity)
-        ended, lost = threading.Event(), threading.Event()
-        def watch():
-            while holder is not None and not ended.wait(.5 if lost.is_set() else 2):
-                if holder.poll() is not None and not self.claim_finished(identity):
-                    if not lost.is_set():
-                        LOG.warning('The Kanban claim of gateway turn %s ended. The turn stops.', identity)
-                    lost.set()
-                    # Until the run ends: a turn that registers after an earlier cancel stops too.
-                    self.gateway_bridge.cancel(identity)
-        threading.Thread(target=watch, daemon=True, name='coconut-work-claim').start()
-        return holder, ended, lost
 
     def run_gateway_status(self, task: dict, bot: dict, emit) -> bool:
         """Answer a status question about a Work item from its saved context, without tools, as the worker does.
@@ -592,19 +522,6 @@ class GatewayChat:
             return False
         emit('failed', {'summary': UNSUPPORTED, 'error_code': 'gateway_unsupported'})
         return True
-
-    def claim_finished(self, task_id: str) -> bool:
-        """Whether a board tool of the running turn ended the run of its claim. An older build's board tools did."""
-        return task_id in self.gateway_finished_claims
-
-    def stop_gateway_holder(self, identity: str) -> None:
-        process = self.gateway_holders.pop(identity, None)
-        if process is not None and process.poll() is None:
-            process.terminate()
-            try:
-                process.wait(timeout=5)
-            except subprocess.TimeoutExpired:
-                process.kill()
 
     def run_gateway_resume(self, task: dict, bot: dict, history: list, decision: dict, emit) -> bool:
         """Continue a task after an answered card in the gateway. False: the gateway does not continue it
@@ -704,7 +621,7 @@ class GatewayChat:
     def _run_in_gateway(self, task: dict, bot: dict, text: str, emit, *, silent: bool = False,
                         commentary: bool = True, context_id: str | None = None, wanted=None, session: str | None = None,
                         chat: str | None = None, mode: str | None = None, own: str | None = None,
-                        folder: str | None = None, command: str | None = None, images: list | None = None,
+                        folder: str | None = None, images: list | None = None,
                         check_runtime: str | None = None, hermes: bool = False, mail: dict | None = None,
                         handoff=None) -> bool:
         """Give a turn to the adapter of the bot's profile. Wait for one, at most GATEWAY_WAIT_SECONDS.
@@ -792,7 +709,7 @@ class GatewayChat:
                             chat_name=named(self, bot, dict(bot)).get('name') or 'Coconut',
                             session_root=session or session_root(bot, epoch=task.get('_conversation_epoch')),
                             silent=silent, commentary=commentary, context_id=context_id, mode=mode, own=own, folder=folder,
-                            command=command, records=records, images=images)
+                            records=records, images=images)
                         return True
                     except GatewayUnavailable:
                         # No adapter took the turn, so nothing ran. Wait for the next adapter.
@@ -1218,9 +1135,6 @@ class GatewayChat:
                 return {'recorded': True, 'task_id': message['task_id']}
             if not text.strip():
                 return {'recorded': False, 'reason': 'The message has no text.'}
-            job_id = data.get('job_id')
-            if isinstance(job_id, str) and job_id and self._gateway_cron_shown(chat_id, job_id):
-                return {'recorded': False, 'reason': 'A routine task in the chat shows this cron run.'}
             task = self._gateway_outside_task(bot, text)
             # Hermes streams no partial text to the platform, so each send is a complete message.
             message = self._message(bot['id'], text, task_id=task['id'])
@@ -1247,20 +1161,6 @@ class GatewayChat:
         if not rows:
             return None
         return next((row for row in rows if chat_id and row['bot_id'] == chat_id), rows[0])
-
-    @staticmethod
-    def _cron_job_chat(home: str, job_id: str) -> str | None:
-        """The chat of the origin of a cron job of this Hermes home, or None."""
-        try:
-            data = json.loads((Path(home) / 'cron' / 'jobs.json').read_text())
-        except (OSError, ValueError):
-            return None
-        jobs = data.get('jobs') if isinstance(data, dict) else data
-        for job in jobs if isinstance(jobs, list) else []:
-            if isinstance(job, dict) and job.get('id') == job_id:
-                chat = (job.get('origin') or {}).get('chat_id')
-                return str(chat) if chat else None
-        return None
 
     def _change_gateway_message(self, bot: dict, message: dict, kind: str, text: str) -> dict:
         """Edit or delete a message outside a turn, and keep the bot's preview and unread count true. The caller holds
@@ -1292,17 +1192,6 @@ class GatewayChat:
         self._refresh_bot(message['bot_id'])
         return {'recorded': True, 'task_id': message['task_id']}
 
-    def _gateway_cron_shown(self, bot_id: str, job_id: str) -> bool:
-        """Whether a recent routine task of the bot shows a cron run of this job. The caller holds the transaction."""
-        from datetime import datetime, timedelta, timezone
-        row = self.db.execute(
-            "SELECT data FROM tasks WHERE json_extract(data,'$.bot_id')=? "
-            "AND json_extract(data,'$._gateway_cron.job_id')=? ORDER BY rowid DESC LIMIT 1", (bot_id, job_id)).fetchone()
-        if row is None:
-            return False
-        created = datetime.fromisoformat(json.loads(row[0])['created_at'].replace('Z', '+00:00'))
-        return datetime.now(timezone.utc) - created < timedelta(seconds=CRON_DELIVERY_SECONDS)
-
     def _gateway_outside_task(self, bot: dict, text: str) -> dict:
         """The finished task in the bot's chat for a message outside a turn. The caller holds the transaction.
 
@@ -1328,243 +1217,6 @@ class GatewayChat:
         self._put('tasks', task)
         self._event('task.updated', self._public(task), bot['id'], task['id'])
         return task
-
-    def record_gateway_question(self, task: dict, payload: dict) -> None:
-        """A question of a gateway turn becomes a decision card. The caller holds the transaction.
-
-        The task stays working: the gateway turn waits for the answer and goes on after it. In a technical lane, the
-        question gets an answer at once and no card: Hermes denies an approval request, and a clarify gets the hold of
-        the lane.
-        """
-        from uuid import uuid4
-        from .decision_inbox import decision_options
-        from .service import now, digest, encoded
-        approval = payload['question_kind'] == 'approval'
-        if self._technical_lane(task):
-            self.gateway_bridge.answer(payload['turn_id'], dict(
-                question_id=payload['question_id'], text=LANE_QUESTION, choice='deny' if approval else ''))
-            return
-        choices = payload.get('choices') or []
-        if choices:
-            options = decision_options([dict(id=choice['id'], label=choice['label']) for choice in choices])
-            for option, choice in zip(options, choices):
-                if choice.get('deny'):
-                    option['answer'] = 'reject'
-        else:
-            options = [dict(id='reply', label='Reply', answer='approve', explanation='Type the answer.',
-                            risk_level=None, risk='')]
-        action = {'type': 'gateway_' + payload['question_kind'], 'question': payload['text']}
-        decision = dict(
-            id=str(uuid4()), bot_id=task['bot_id'], task_id=task['id'], title=payload['text'][:160],
-            explanation=(payload.get('detail') or '')[:2000],
-            action_type='native_approval' if approval else 'question', resource='', consequences='',
-            recommended='approve', options=options, recommended_option_id=None, status='pending', urgency='normal',
-            needs_attention_now=False, risk_level=None, risk='', created_at=now(), decided_at=None, decided_by=None,
-            decided_by_name=None, correction=None, outcome=None, revision=1, inbox_kind='decision',
-            _action=action, _action_hash=digest(encoded(action)), _answers=[],
-            _gateway_question=dict(turn_id=payload['turn_id'], question_id=payload['question_id'],
-                                   kind=payload['question_kind']))
-        decision.update(self.decision_origin(task))
-        self._put('decisions', decision)
-        self._message(task['bot_id'], decision['title'], task_id=task['id'], kind='decision', decision_id=decision['id'])
-        self._event('decision.created', self._public(decision), task['bot_id'], task['id'])
-
-    def answer_gateway_question(self, decision: dict, task: dict, data: dict, device: str) -> dict:
-        """POST /v1/decisions/<id>/answer for a question of a gateway turn. The caller holds the transaction."""
-        from .service import ServiceError, decision_correction, now
-        if data.get('revision') != decision['revision']:
-            raise ServiceError(409, 'This decision changed. Review it before answering.')
-        option = next((item for item in decision['options'] if item['id'] == data.get('option_id')), None)
-        correction = decision_correction(data).strip()
-        if data.get('option_id') is not None and option is None:
-            raise ServiceError(400, 'Choose a current option.')
-        if option is None and not correction and data.get('choice') != 'reject':
-            raise ServiceError(400, 'Enter a reply or choose an option.')
-        question = decision['_gateway_question']
-        if option is not None and option['id'] != 'reply':
-            # A command approval takes the choice alone. A text there would be the reason of a denial.
-            text, choice = ('' if question['kind'] == 'approval' else option['label']), option['id']
-        else:
-            text, choice = correction, ('deny' if data.get('choice') == 'reject' else '')
-        if question['kind'] == 'approval' and not choice:
-            # A typed reply to a command approval declines the command and tells Hermes why.
-            choice = 'deny'
-        rejected = choice == 'deny' or (option is not None and option['answer'] == 'reject') or data.get('choice') == 'reject'
-        delivered = self.gateway_bridge.answer(question['turn_id'], dict(
-            question_id=question['question_id'], text=text, choice=choice))
-        decision.update(status='rejected' if rejected else 'approved' if option else 'replied',
-                        selected_option_id=option['id'] if option else None,
-                        selected_option_label=option['label'] if option else None, correction=correction or None,
-                        decided_at=now(), decided_by=device, decided_by_name=self._actor_name(device),
-                        outcome='Answer sent to Hermes.' if delivered else 'Hermes stopped waiting for this answer.')
-        decision['_answers'].append(dict(choice=choice or 'reply', option_id=option['id'] if option else None,
-                                          correction=correction or None, decided_by=device))
-        self._put('decisions', decision)
-        if correction:
-            self._record_decision_correction(task, decision, correction)
-            self._put('tasks', task)
-        self._event('decision.updated', self._public(decision), task['bot_id'], task['id'])
-        self._refresh_bot(task['bot_id'])
-        return self._public(decision)
-
-    def dismiss_gateway_question(self, decision: dict) -> None:
-        """The person dismissed the card of a question of a gateway turn. The caller holds the transaction.
-
-        The turn still waits, so it gets the dismissal: no answer, and not a rejection. A clarify gets the dismissal
-        as its text. A command approval cannot run without an answer, so Hermes denies the command with the dismissal
-        as the reason. A card of coconut_ask is not such a question: it ended its turn, and a dismissal of it
-        continues nothing (decision_inbox._close_dismissed_card).
-        """
-        from .decision_inbox import DISMISSED_OUTCOME, DISMISSED_RESPONSE
-        question = decision['_gateway_question']
-        delivered = self.gateway_bridge.answer(question['turn_id'], dict(
-            question_id=question['question_id'], text=DISMISSED_RESPONSE,
-            choice='deny' if question['kind'] == 'approval' else '', dismissed=True))
-        decision['outcome'] = DISMISSED_OUTCOME if delivered else 'Hermes stopped waiting for this answer.'
-
-    def gateway_cron(self, data: dict) -> dict:
-        """POST /v1/gateway/cron: a cron run of the gateway starts in a bot's profile. Open its Coconut turn.
-        LEGACY, with the other cron parts of this file: see hermes_plugin/coconut/cron.py for what deletes it.
-
-        The run becomes a routine task in the bot's chat. Return {skip: true} for a profile that is not a bot.
-        """
-        from uuid import UUID, uuid5
-        from .service import ServiceError, now, require_text, uid
-        if data.get('event') != 'start':
-            raise ServiceError(400, 'Send the start of a cron run.')
-        home = os.path.realpath(require_text(data, 'home', 4096))
-        job_id, execution_id = require_text(data, 'job_id', 200), require_text(data, 'execution_id', 200)
-        name = str(data.get('job_name') or 'Routine').strip()[:200] or 'Routine'
-        row = self._gateway_profile(home, self._cron_job_chat(home, job_id))
-        if row is None:
-            return {'skip': True}
-        with self.transaction():
-            # The index tasks_gateway_cron finds the task of this execution. A parse of every task took about 2 s
-            # under the service lock on the Mac mini. No ORDER BY: it makes SQLite scan the table.
-            rows = self.db.execute("SELECT rowid, data FROM tasks INDEXED BY tasks_gateway_cron "
-                                   "WHERE json_extract(data,'$._gateway_cron.execution_id')=?", (execution_id,)).fetchall()
-            previous = json.loads(min(rows)[1]) if rows else None
-            if previous is not None:
-                turn = previous['_gateway_cron']['turn_id']
-                if self.gateway_bridge.task_of(turn) == previous['id']:
-                    return {'turn_id': turn, 'task_id': previous['id'], 'chat_id': previous['bot_id']}
-                return {'skip': True}
-            bot = self._get('bots', row['bot_id'])
-            if bot['archived'] or bot.get('_deleted'):
-                return {'skip': True}
-            routine_id = str(uuid5(UUID(bot['id']), 'cron:' + job_id))
-            # A run that the person started waits for this run (routine_coordinator._trigger_routine). The run takes
-            # that task, so the phone keeps the task that it got.
-            waiting = next((t for t in self._waiting_triggers() if t.get('routine_id') == routine_id), None)
-            task = waiting or self._get('tasks', self._send(bot, {'text': name, 'mode': 'queue'}, record_message=False,
-                                                            human_authored=False)['id'])
-            turn = self.gateway_bridge.open_turn(task['id'], home, bot['id'])
-            # The gateway owns the native claim of this run, so Coconut has no native job to finish.
-            task.update(status='working', summary='Working', title=name, routine_id=routine_id,
-                        _native_job_finished=True, _turn_started_at=now(), _native_turn_id=uid(),
-                        _gateway_cron=dict(job_id=job_id, execution_id=execution_id, turn_id=turn,
-                                           session_id=str(data.get('session_id') or '')[:200]), updated_at=now())
-            self._put('tasks', task)
-            self._event('task.updated', self._public(task), bot['id'], task['id'])
-            routine = self.db.execute('SELECT data FROM routines WHERE id=?', (routine_id,)).fetchone()
-            if routine is not None:
-                routine = json.loads(routine[0])
-                routine['last_task_id'] = task['id']
-                self._put('routines', routine)
-            self._event('routine.triggered', {'routine_id': routine_id, 'task_id': task['id']}, bot['id'], task['id'])
-            self._refresh_bot(bot['id'])
-            # An update waits for these turns as it waits for worker turns (service_restart._service_busy). The
-            # thread starts before the transaction ends, so no check sees the working task without a live thread.
-            # If it cannot start, the transaction rolls back and the turn closes.
-            thread = threading.Thread(target=self._run_gateway_cron, args=(task['id'], turn),
-                                      name='coconut-gateway-cron', daemon=True)
-            self.gateway_cron_threads = {key: value for key, value in self.gateway_cron_threads.items()
-                                         if value.is_alive()}
-            try:
-                thread.start()
-            except BaseException:
-                self.gateway_bridge.cancel(task['id'])
-                raise
-            self.gateway_cron_threads[task['id']] = thread
-        return {'turn_id': turn, 'task_id': task['id'], 'chat_id': bot['id']}
-
-    def gateway_hermes_run(self, data: dict) -> dict:
-        """POST /v1/gateway/wake: Hermes runs a bot's chat by itself, for example when a background process of an
-        earlier turn finishes. Open a Coconut turn for that run, as for a cron run, so that its messages go to the chat and
-        the coconut tools act for it. Without a turn, a tool such as coconut_message_bot refused the run.
-
-        Return {skip: true} for a profile that is not a bot, for another chat, and while the bot's chat runs a turn.
-        The run's input stays out of the chat: it is a notice of Hermes, not a message of the person.
-        """
-        from .service import now, require_text, uid
-        home = os.path.realpath(require_text(data, 'home', 4096))
-        chat_id, message_id = require_text(data, 'chat_id', 200), require_text(data, 'message_id', 200)
-        row = self._gateway_profile(home, chat_id)
-        if row is None or not self._gateway_serves(home, chat_id):
-            return {'skip': True}
-        with self.transaction():
-            known = self.gateway_wakes.get(message_id)
-            if known is not None and self.gateway_bridge.task_of(known[0]) == known[1]:
-                return {'turn_id': known[0], 'task_id': known[1]}
-            bot = self._get('bots', chat_id)
-            if bot['archived'] or bot.get('_deleted'):
-                return {'skip': True}
-            # The index tasks_bot_status answers this without a parse of every task under the lock.
-            if self.db.execute("SELECT 1 FROM tasks INDEXED BY tasks_bot_status WHERE json_extract(data,'$.bot_id')=? "
-                               "AND json_extract(data,'$.status')='working' LIMIT 1", (bot['id'],)).fetchone():
-                # The chat runs a Coconut turn. That turn keeps the chat, and the run stays outside it.
-                return {'skip': True}
-            title = 'Continuing after background work'
-            task = self._get('tasks', self._send(bot, {'text': title, 'mode': 'queue'}, record_message=False,
-                                                 human_authored=False)['id'])
-            turn = self.gateway_bridge.open_turn(task['id'], home, bot['id'], cron=False)
-            # The run is a turn of the bot's chat: the answer to a card of the run continues in that chat.
-            task.update(status='working', summary='Working', title=title, _native_job_finished=True, _chat_session=True,
-                        _turn_started_at=now(), _native_turn_id=uid(),
-                        _gateway_wake=dict(message_id=message_id, turn_id=turn), updated_at=now())
-            self._put('tasks', task)
-            self._event('task.updated', self._public(task), bot['id'], task['id'])
-            self._refresh_bot(bot['id'])
-            # As for a cron run: an update waits for this thread, and a thread that cannot start closes the turn.
-            thread = threading.Thread(target=self._run_gateway_cron, args=(task['id'], turn),
-                                      name='coconut-gateway-wake', daemon=True)
-            self.gateway_cron_threads = {key: value for key, value in self.gateway_cron_threads.items()
-                                         if value.is_alive()}
-            try:
-                thread.start()
-            except BaseException:
-                self.gateway_bridge.cancel(task['id'])
-                raise
-            self.gateway_cron_threads[task['id']] = thread
-            self.gateway_wakes = {key: value for key, value in self.gateway_wakes.items()
-                                  if self.gateway_bridge.task_of(value[0]) == value[1]}
-            self.gateway_wakes[message_id] = (turn, task['id'])
-        return {'turn_id': turn, 'task_id': task['id']}
-
-    def _run_gateway_cron(self, task_id: str, turn: str) -> None:
-        """Translate the events of a cron run into its routine task, as _run_task does for a chat turn."""
-        try:
-            self.gateway_bridge.follow(turn, lambda kind, payload: self.emit(task_id, kind, payload))
-        except Exception as error:
-            if not self.stopping.is_set():
-                with self.lock:
-                    working = self._get('tasks', task_id)['status'] == 'working'
-                if working:
-                    try:
-                        self.emit(task_id, 'failed', {'summary': f'The routine stopped: {str(error)[:200]}'})
-                    except Exception:
-                        LOG.exception('The routine task %s did not record its failure.', task_id)
-        finally:
-            if not self.stopping.is_set():
-                with self.transaction():
-                    task = self._get('tasks', task_id)
-                    for message in self._task_messages(task_id):
-                        if message['task_id'] == task_id and message['streaming']:
-                            message['streaming'] = False
-                            self._put('messages', message)
-                            self._event('message.updated', message, message['bot_id'], task_id)
-                            self.push.record('message.completed', message, message['bot_id'], task_id)
-                    self._refresh_bot(task['bot_id'])
 
     def _scheduled_task_ids(self) -> set:
         """The tasks that wait for their scheduled time: their messages are not part of a conversation yet."""
@@ -1624,6 +1276,4 @@ class GatewayChat:
         # end with it, and Hermes runs their cards again after the restart.
         from .runtimes import close_runners
         close_runners(self)
-        for identity in list(self.gateway_holders):
-            self.stop_gateway_holder(identity)
         self.gateway_bridge.close()

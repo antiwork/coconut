@@ -34,8 +34,8 @@ PEER_KEY = re.compile(r'[0-9a-f]{64}')
 # The page route of the tooling of the Mac. POST saves a page, and DELETE deletes it.
 PAGE_ROUTE = '/v1/gateway/document'
 # Only the main listener serves these, each with POST. The tunnel listener carries the phone's requests.
-GATEWAY_ROUTES = ('/v1/gateway/poll', '/v1/gateway/events', '/v1/gateway/tools', '/v1/gateway/cron',
-                  '/v1/gateway/wake', '/v1/gateway/messages', '/v1/gateway/files', '/v1/gateway/steering',
+GATEWAY_ROUTES = ('/v1/gateway/poll', '/v1/gateway/events', '/v1/gateway/tools',
+                  '/v1/gateway/messages', '/v1/gateway/files', '/v1/gateway/steering',
                   PAGE_ROUTE)
 # The routes of the adapter that a team-only service serves: the turns of the team chat (team_turns.py), their
 # coconut_ask, and the sends of Hermes outside a turn. No other tool, no cron and no file of a phone.
@@ -92,10 +92,6 @@ class APIServer(ThreadingHTTPServer):
         socketserver.TCPServer.server_bind(self)
         self.server_name, self.server_port = self.server_address[:2]
 
-    def service_actions(self):
-        if self.service is not None and self.service.take_service_restart():
-            raise KeyboardInterrupt
-
     def process_request_thread(self, request, client_address):
         request.settimeout(35)
         super().process_request_thread(request, client_address)
@@ -107,11 +103,6 @@ class TunnelServer(APIServer):
 
     def __init__(self, port: int, service: Service):
         super().__init__(('127.0.0.1', port), service)
-
-    def service_actions(self):
-        # Only the main listener takes a restart request, so the tunnel listener never consumes it.
-        pass
-
 
 def accepts_gzip(header):
     """Return True when Accept-Encoding names gzip with a quality above zero (RFC 9110, section 12.5.3)."""
@@ -223,10 +214,6 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if path == '/v1/gateway/tools':
                 self._json(200, self.server.service.gateway_tool(data))
-            elif path == '/v1/gateway/cron':
-                self._json(200, self.server.service.gateway_cron(data))
-            elif path == '/v1/gateway/wake':
-                self._json(200, self.server.service.gateway_hermes_run(data))
             elif path == '/v1/gateway/messages':
                 self._json(200, self.server.service.gateway_message(data))
             elif path == '/v1/gateway/files':
