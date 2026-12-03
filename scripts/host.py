@@ -546,6 +546,19 @@ def release_login_item() -> None:
     (DEFAULT_DATA / UPDATE_HOLD).unlink(missing_ok=True)
 
 
+def inspect_for_update() -> dict:
+    """The mode that stop_for_update will return. "app": the login item of Coconut.app runs the service."""
+    if app_runs_service():
+        return {"mode": "app", "project": str(ROOT), "data_dir": str(DEFAULT_DATA)}
+    _, loaded = owned_agent()
+    process = owned_process()
+    state = {"mode": "managed" if loaded else "manual" if process else "stopped",
+             "project": str(ROOT), "data_dir": str(DEFAULT_DATA)}
+    if state["mode"] == "manual":
+        state["options"] = process[1]
+    return state
+
+
 def stop_for_app_update() -> dict:
     """Stop a service of the login item. launchd starts the tool again at once, and the tool waits for the hold."""
     private_directory(DEFAULT_DATA)
