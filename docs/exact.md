@@ -860,8 +860,12 @@ not run yet.
   version is the UTC date, as in `testflight.yml`. Both workflows use the concurrency group `testflight`, so they never
   upload at the same time. After the upload, `appstore.py processed` waits until Apple has processed the build, and
   fails the job when Apple marks it FAILED or INVALID. Only then does the job keep the receipt.
-  The job does not set `EXACT_NON_EXEMPT_ENCRYPTION`, so App Store Connect asks the export question for each build:
-  the app has its own cryptography (`exact/crypto.ts`), and the answer `false` of the Swift app does not hold for it.
+  `EXACT_NON_EXEMPT_ENCRYPTION` is `false`, so App Store Connect asks no export question. The app has its own code
+  for X25519, ChaCha20-Poly1305, SHA-256, HMAC and HKDF (`exact/crypto.ts`), and Exact checks updates with Ed25519.
+  Each one is a public standard, and no algorithm is proprietary. Apple asks for a document for such an app only
+  when it is on the App Store in France, so a TestFlight build is exempt. Before a release on the App Store in
+  France, get the French declaration or move that code to CryptoKit, and review this value after each new use of
+  cryptography. A yearly self-classification report to the U.S. government is a separate duty of the team.
 - The binary starts its own update stream (`EXACT_UPDATE_GENESIS=1`). The artifact `coconut-exact-testflight-receipt`
   keeps its receipt. `push` of `exact-updates.yml` builds with the same id and reads the newest such receipt, so the
   first push after a TestFlight build starts that binary's stream. AppDrop binaries of `com.gumroad.coconut.exact` are
