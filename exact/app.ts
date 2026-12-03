@@ -2553,6 +2553,7 @@ const personName = (login: string, names: Map<string, string>): string => {
 
 // The line under a to-do (TodoIssue.detail): who has it, You for the person, and the day it came, as a tool for to-dos
 // shows a to-do (the person, 2026-12-02: "remove all references to GitHub in the UI"), so no number, label or login.
+// A blocker file of an agent without an issue names its person on its line `For:` (`for`, github_todos.py).
 // The circle of the row is red for high priority (priority/high).
 const todoOf = (raw: Record<string, unknown>, names: Map<string, string> = new Map()): Todo => {
   const labels = list(raw.labels).map((l) => String(l.name ?? ''));
@@ -2561,13 +2562,17 @@ const todoOf = (raw: Record<string, unknown>, names: Map<string, string> = new M
   const working = labels.includes('working');
   const area = ['finance', 'support', 'product'].find((a) => areas.includes(a)) ?? 'product';
   const assignee = Array.isArray(raw.assignees) && typeof raw.assignees[0] === 'string' ? raw.assignees[0] : '';
-  const who = raw.mine === true ? 'You' : assignee === '' ? '' : personName(assignee, names);
+  const who = raw.mine === true ? 'You' : assignee !== '' ? personName(assignee, names) : typeof raw.for === 'string' ? raw.for : '';
   const day = typeof raw.created_at === 'string' ? dayOf(raw.created_at) : '';
   return {
     number: num(raw.number), title: String(raw.title ?? ''), list: area, urgent, working, mine: raw.mine === true, url: String(raw.url ?? ''),
     detail: [who, day].filter((t) => t !== '').join(' · '),
   };
 };
+
+// The to-dos that are blocker files of the agents, by number, with the version of the file that the Mac read: a hold
+// answers the file, not an issue (closeTodo).
+const todoFiles = new Map<number, { file: string; sha: string }>();
 
 // The tiles of Grow: GMV of 30 days with its change, and the last twelve months' revenue, EBITDA and net income.
 type TileIn = Omit<Tile, 'to'>;
@@ -4557,6 +4562,12 @@ const sources: Sources = {
       .map((p) => [String(p.login).toLowerCase(), String(p.name)]));
     const o = rec(overview?.data);
     const missing = [todos ? '' : 'to-dos', overview ? '' : 'finance', support ? '' : 'support'].filter((m) => m !== '');
+    if (todos) {
+      todoFiles.clear();
+      for (const t of list(todos.items)) {
+        if (typeof t.file === 'string' && typeof t.sha === 'string') todoFiles.set(num(t.number), { file: t.file, sha: t.sha });
+      }
+    }
     return {
       todos: list(todos?.items).map((t) => todoOf(t, names)),
       repository: String(todos?.repository ?? ''),
@@ -4574,11 +4585,14 @@ const sources: Sources = {
 
   // Mark as done and Won't do in the hold menu of a to-do: the Mac closes its issue as completed or as not planned, as
   // the menu of the page of a to-do does (GitHubItemView.setState, PATCH /v1/github/item), and forgets its list of the
-  // to-dos, so the next read leaves the row out. The demo closes nothing and answers at once.
+  // to-dos, so the next read leaves the row out. A blocker file of an agent gets the answer at its end instead
+  // (PATCH /v1/todos), and waits for its agent with no row. The demo closes nothing and answers at once.
   closeTodo: async ([repository, number, reason, live]) => {
     if (!live) return { number, ok: true, error: '' };
+    const file = todoFiles.get(number);
     try {
-      await write('PATCH', '/v1/github/item', { repository, number, state: 'closed', reason });
+      if (file) await write('PATCH', '/v1/todos', { file: file.file, sha: file.sha, reason });
+      else await write('PATCH', '/v1/github/item', { repository, number, state: 'closed', reason });
       return { number, ok: true, error: '' };
     } catch (error) {
       return { number, ok: false, error: failed(error) };
