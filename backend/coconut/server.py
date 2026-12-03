@@ -622,11 +622,11 @@ def main(argv=None):
                              daemon=True).start()
             print(f'The tunnel sidecar connects to 127.0.0.1:{args.tunnel_port}.', flush=True)
         if args.provider == 'fixture':
-            print('Fixture mode uses scripted responses. It does not execute Hermes.', flush=True)
+            print('Fixture mode uses scripted responses. It runs no agent.', flush=True)
         elif args.provider == 'agent-sdk':
-            print('Claude\'s Agent SDK runs each turn. Hermes is not used.', flush=True)
+            print('Claude\'s Agent SDK runs each turn.', flush=True)
         elif args.provider == 'mote':
-            print(f'mote runs each turn. The folders of the agents are in {service.hermes_home}. Hermes is not used.',
+            print(f'mote runs each turn. The folders of the agents are in {service.hermes_home}.',
                   flush=True)
     def stop(signum, frame):
         raise KeyboardInterrupt

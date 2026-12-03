@@ -129,7 +129,7 @@ class BotProfiles:
             if found is None and key == 'coconut' and names != (profile_registry.DEFAULT,):
                 continue
             if found is None:
-                LOG.warning('No Hermes profile serves the project %s.', title)
+                LOG.warning('No profile folder serves the project %s.', title)
                 continue
             # Older apps read `avatar` and `color`. A project has no face, so both stay empty.
             bot = dict(id=uid(), session_id=uid(), name=title, role='', avatar='', color='', instructions='',
