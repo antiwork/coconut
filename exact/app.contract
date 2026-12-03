@@ -68,6 +68,18 @@ style SecondaryButton
   -exact-control-size="large"
   -exact-corner-style="capsule"
 
+
+// The long press of a message (hold-sheet): the copy of the bubble grows from the press scale, centred as the press
+// was, to Messages' lift from its outer edge; the blur, the dim, the reactions and the menu fade in with it.
+keyframes holdLiftMine
+  from scale=1.048 translate="0% 0%"
+  to scale=1.095 translate="-4.75% 0%"
+keyframes holdLiftTheirs
+  from scale=1.048 translate="0% 0%"
+  to scale=1.095 translate="4.75% 0%"
+keyframes holdFade
+  from opacity=0
+  to opacity=1
 component Coconut
   // The words of a new conversation, before its first Send makes it.
   state newDraft = ""
@@ -251,8 +263,8 @@ component Coconut
   state holdY = -1
   state holdH = 0
   state holdW = 0
-  // The lift of the held bubble: it opens at the size of the press and springs to Messages' lift (`liftHeld`).
-  state holdLift = false
+  // One more at each long press: the overlay mounts again, so its lift and fades play from the start (`holdLiftMine`).
+  state holdRound = 0
   state deletingPage = ""
   state deletingKey = ""
   state deletingShared = false
@@ -1323,13 +1335,9 @@ component Coconut
       holdY = f.unavailable ? -1 : f.y
       holdH = f.unavailable ? 0 : f.height
       holdW = f.unavailable ? 0 : f.width
-      holdLift = false
+      holdRound = holdRound + 1
       haptic("impact-medium")
       showModal("hold-sheet")
-  task lifting when holdId != "" and not holdLift key=holdId
-    after(16, liftHeld)
-  action liftHeld
-    holdLift = true
   action holdReact(emoji: string)
     react(holdId, emoji, not heldReactions.includes(emoji))
     close("hold-sheet")
@@ -1468,41 +1476,45 @@ component Coconut
       // above it in one glass capsule (the same six, in the same order; a chosen one is marked) and its actions below
       // it in one glass menu with no title. A tap anywhere else closes it. It is the app's own overlay, so UIKit adds no
       // Ask Siri, which it puts in every native context menu on a device.
-      dialog id="hold-sheet" closedby="any" width="100%" height="100%" box-sizing="border-box" background-color="transparent" position="relative" testId="hold-sheet"
+      dialog id="hold-sheet" closedby="any" width="100%" height="100%" max-width="100%" max-height="100%" box-sizing="border-box" background-color="transparent" position="relative" testId="hold-sheet"
         ::backdrop
           background-color="transparent"
         // The screen behind blurs and dims (Messages: a light gray where white was, 206 of 255), so only the lifted
         // message, its reactions and its actions read. A tap on it closes.
-        view position="absolute" inset=0 backdrop-filter="blur(24px)" press=closeHold aria-hidden=true testId="hold-backdrop"
-        view position="absolute" inset=0 background-color="light-dark(rgba(0,0,0,0.12), rgba(0,0,0,0.6))" pointer-events="none" aria-hidden=true
-        column position="absolute" left=0 right=0 top=(holdY >= 0 ? holdTop + holdShift : "auto") bottom=(holdY >= 0 ? "auto" : 0) height=(holdY >= 0 ? "auto" : "100%") justify-content=(holdY >= 0 ? "flex-start" : "center") gap=8 padding="0px 16px" align-items=(heldMine ? "flex-end" : "flex-start") testId="hold-group"
-          if heldReacts
-            row gap=1 padding=6 border-radius=32 backgroundMaterial="glass" testId="hold-reactions"
-              for e in reactionChoices key=e
-                button press=holdReact(e) appearance="none" aria-label=(heldReactions.includes(e) ? `Remove ${e}` : `React with ${e}`) width=48 height=52 border-radius=26 background-color=(heldReactions.includes(e) ? "light-dark(#d1d1d6, #48484a)" : "transparent") display="flex" align-items="center" justify-content="center" testId=`hold-react-${e}`
-                  text e font-size=28
-          // It opens at the size of the press (1.048) and springs to Messages' lift, 1.095 of its size from its outer edge,
-          // in about 0.2 s, with the haptic. Under Reduce Motion it stays at its size.
-          column padding="9px 14px" border-radius=18 width=(holdW > 0 ? holdW : "auto") max-width="87%" box-sizing="border-box" transform-origin=(heldMine ? "100% 50%" : "0% 50%") scale=(still ? 1 : holdLift ? 1.095 : 1.048) transition=(still or not holdLift ? "none" : "scale -exact-spring(600, 40, 1)") background-color=(heldMine ? "light-dark(#1c1c1e, #f2f2f7)" : "light-dark(#e9e9eb, #2c2c2e)") testId="hold-bubble"
-            if heldParas.length > 0
-              column color=(heldMine ? "light-dark(#ffffff, #1c1c1e)" : "-exact-label")
-                for b in heldParas key=b.key
-                  if b.kind == "item"
-                    row margin-top=b.space padding-left=(b.level * 18)
-                      text b.mark width=(b.mark.length > 1 ? 24 : 18) flex-shrink=0 aria-hidden=true
-                      text b.text markup="markdown" flex=1 min-width=0 class=Breaks
-                  else
-                    text b.text markup="markdown" margin-top=b.space class=Breaks
-            else
-              text heldBody markup="markdown" line-clamp=12 color=(heldMine ? "light-dark(#ffffff, #1c1c1e)" : "-exact-label") class=Breaks
-          column width=250 padding="8px 0px" border-radius=20 backgroundMaterial="glass" overflow="hidden" testId="hold-actions"
-            // As Messages: Reply first, for a message that takes one.
+        // Mounted again at each long press (holdRound), so the lift and the fades below start over.
+        for r in [holdRound] key=r
+          view position="absolute" inset=0 backdrop-filter="blur(24px)" animation=(still ? "none" : "holdFade 200ms ease-out both") press=closeHold aria-hidden=true testId="hold-backdrop"
+          view position="absolute" inset=0 background-color="light-dark(rgba(0,0,0,0.12), rgba(0,0,0,0.6))" animation=(still ? "none" : "holdFade 200ms ease-out both") pointer-events="none" aria-hidden=true
+          column position="absolute" left=0 right=0 top=(holdY >= 0 ? holdTop + holdShift : "auto") bottom=(holdY >= 0 ? "auto" : 0) height=(holdY >= 0 ? "auto" : "100%") justify-content=(holdY >= 0 ? "flex-start" : "center") gap=8 padding="0px 16px" align-items=(heldMine ? "flex-end" : "flex-start") testId="hold-group"
             if heldReacts
-              HoldAction(label="Reply", symbol="symbol:icon.reply", red=false, act=holdReply)
-            HoldAction(label="Copy", symbol="symbol:copy", red=false, act=copyMessage(heldBody))
-            if heldWaits
-              HoldAction(label="Edit", symbol="symbol:pencil", red=false, act=holdEdit)
-              HoldAction(label="Delete", symbol="symbol:delete", red=true, act=holdDelete)
+              row gap=1 padding=6 border-radius=32 backgroundMaterial="glass" animation=(still ? "none" : "holdFade 200ms ease-out both") testId="hold-reactions"
+                for e in reactionChoices key=e
+                  button press=holdReact(e) appearance="none" aria-label=(heldReactions.includes(e) ? `Remove ${e}` : `React with ${e}`) width=48 height=52 border-radius=26 background-color=(heldReactions.includes(e) ? "light-dark(#d1d1d6, #48484a)" : "transparent") display="flex" align-items="center" justify-content="center" testId=`hold-react-${e}`
+                    text e font-size=28
+            // It opens where and as large as the pressed bubble stood (1.048 from its middle, the press scale) and grows to
+            // Messages' lift, 1.095 of its size from its outer edge, in one 240 ms curve with no step between. The outer edge
+            // stays put by a move of half the growth (4.75% of its width) with the origin in the middle, so Core Animation
+            // runs it rather than sampling it. Under Reduce Motion it stays at its size.
+            column padding="9px 14px" border-radius=18 width=(holdW > 0 ? holdW : "auto") max-width="87%" box-sizing="border-box" scale=(still ? 1 : 1.095) translate=(still ? "0% 0%" : (heldMine ? "-4.75% 0%" : "4.75% 0%")) animation=(still ? "none" : (heldMine ? "holdLiftMine 240ms cubic-bezier(0.22, 1, 0.36, 1) both" : "holdLiftTheirs 240ms cubic-bezier(0.22, 1, 0.36, 1) both")) background-color=(heldMine ? "light-dark(#1c1c1e, #f2f2f7)" : "light-dark(#e9e9eb, #2c2c2e)") testId="hold-bubble"
+              if heldParas.length > 0
+                column color=(heldMine ? "light-dark(#ffffff, #1c1c1e)" : "-exact-label")
+                  for b in heldParas key=b.key
+                    if b.kind == "item"
+                      row margin-top=b.space padding-left=(b.level * 18)
+                        text b.mark width=(b.mark.length > 1 ? 24 : 18) flex-shrink=0 aria-hidden=true
+                        text b.text markup="markdown" flex=1 min-width=0 class=Breaks
+                    else
+                      text b.text markup="markdown" margin-top=b.space class=Breaks
+              else
+                text heldBody markup="markdown" line-clamp=12 color=(heldMine ? "light-dark(#ffffff, #1c1c1e)" : "-exact-label") class=Breaks
+            column width=250 padding="8px 0px" border-radius=20 backgroundMaterial="glass" overflow="hidden" animation=(still ? "none" : "holdFade 200ms ease-out both") testId="hold-actions"
+              // As Messages: Reply first, for a message that takes one.
+              if heldReacts
+                HoldAction(label="Reply", symbol="symbol:icon.reply", red=false, act=holdReply)
+              HoldAction(label="Copy", symbol="symbol:copy", red=false, act=copyMessage(heldBody))
+              if heldWaits
+                HoldAction(label="Edit", symbol="symbol:pencil", red=false, act=holdEdit)
+                HoldAction(label="Delete", symbol="symbol:delete", red=true, act=holdDelete)
       // The full card of the top card of Inbox: the system sheet at its large height. The agent, the card as the chat
       // shows it (the title, its sources, all the context, the risk and the pictures large), then every option with
       // its whole text and Reply in chat. With three options or fewer they stay at the bottom of the sheet; with more
