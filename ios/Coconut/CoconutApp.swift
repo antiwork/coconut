@@ -19,6 +19,7 @@ struct CoconutApp: App {
         }
         UITabBar.appearance().standardAppearance = bar
         UITabBar.appearance().scrollEdgeAppearance = bar
+        InlinePrediction.turnOff()
     }
 
     var body: some Scene {
