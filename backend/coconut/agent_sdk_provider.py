@@ -1,12 +1,11 @@
-"""Opt-in: each turn runs with Claude's Agent SDK instead of the Hermes gateway (docs/cloud.md).
+"""Opt-in: each turn runs with Claude's Agent SDK instead of a harness on a Mac (docs/cloud.md).
 
 Nothing uses this provider by default: `--provider agent-sdk` starts the service with it, for example on a Linux host
-without Hermes (cloud/Dockerfile). The SDK runs the agent loop of Claude Code in a subprocess, with Claude on Amazon
-Bedrock. Coconut's card tool is an in-process MCP tool with the schema of `coconut_ask` (card_tools.QUESTION_SCHEMA). A
-card ends the turn: the provider records it through the same path as a card of the gateway (`native_question`), which
-pauses the task, and the answer resumes the same SDK session (`resume_task`). Each chat keeps one SDK session.
+(cloud/Dockerfile). The SDK runs the agent loop of Claude Code in a subprocess, with Claude on Amazon Bedrock. Each chat
+keeps one SDK session.
 
-The agent has read-only tools and the card tool, and no other Coconut tool.
+The agent has read-only tools and no Coconut tool. It makes no card: an agent with a home writes a blocker file for
+what waits on a person (docs/blockers.md), and this one cannot write a file, so it says in its reply what waits.
 """
 from __future__ import annotations
 
@@ -21,26 +20,17 @@ from .providers import FixtureProvider
 
 LOG = logging.getLogger(__name__)
 DEFAULT_MODEL = 'us.anthropic.claude-opus-5-5'
-# The fields of coconut_ask that this provider does not support yet (GitHub sources, local images, PR merges).
-UNSUPPORTED_FIELDS = ('source_revisions', 'sources', 'previews', 'previous_decision_id', 'merge_pr_url')
-# Read-only tools. A tool that writes or runs commands needs an approval card, which this provider does not build yet.
+# Read-only tools. A tool that writes or runs commands needs an approval, which this provider does not have.
 TOOLS = ['Read', 'Glob', 'Grep', 'WebFetch']
 SYSTEM = (
     'You are Coconut, the agent of a work platform that the person uses on a Mac and an iPhone. '
     'The person reads your replies in the Coconut app, which shows Markdown. Write short, plain replies for a phone. '
-    'Answer the request in chat. ')
-
-
-def _ask_schema():
-    from .card_tools import QUESTION_SCHEMA
-    schema = json.loads(json.dumps(QUESTION_SCHEMA['parameters']))
-    for field in UNSUPPORTED_FIELDS:
-        schema['properties'].pop(field, None)
-    return schema
+    'Answer the request in chat. You have no cards and cannot write files: when the work needs a choice, an answer or '
+    'a step from the person, end your reply with what they must do or decide.')
 
 
 class AgentSDKProvider(FixtureProvider):
-    """Runs a turn with the Agent SDK. The service owns the task, its messages and its cards."""
+    """Runs a turn with the Agent SDK. The service owns the task and its messages."""
 
     name = 'agent-sdk'
     ready = True
@@ -54,7 +44,7 @@ class AgentSDKProvider(FixtureProvider):
         self._lock = threading.Lock()
         self._running: dict[str, tuple] = {}
 
-    # Each chat keeps the ID of its SDK session, so a later turn and a card answer continue it.
+    # Each chat keeps the ID of its SDK session, so a later turn continues it.
     def _session(self, bot_id):
         with self._lock:
             try:
@@ -79,19 +69,9 @@ class AgentSDKProvider(FixtureProvider):
         self._turn(task, bot, prompt, emit)
 
     def resume_task(self, task, bot, history, decision, emit):
-        if decision.get('status') == 'dismissed':
-            emit('completed', {'summary': 'The card was dismissed.'})
-            return
-        title, label, reply = decision.get('title', ''), decision.get('selected_option_label'), decision.get('correction')
-        if decision.get('status') == 'rejected':
-            text = f'The person declined your card "{title}".'
-        elif label:
-            text = f'The person chose "{label}" on your card "{title}".'
-        else:
-            text = f'The person answered your card "{title}".'
-        if reply:
-            text += f' They wrote: {reply}'
-        self._turn(task, bot, text + ' Continue the work with this answer.', emit)
+        # The service resumes a task whose card was answered. This provider makes no card, and the base class's resume
+        # is the fixture's, so a resume here is a fault.
+        raise RuntimeError('The Agent SDK provider makes no cards, so no task of it waits on one.')
 
     def answer_context(self, task, bot, history, question, emit):
         emit('text_delta', {'text': 'The cloud spike answers a question about a card in the chat, not here.'})
@@ -102,9 +82,8 @@ class AgentSDKProvider(FixtureProvider):
             loop, client = running
             asyncio.run_coroutine_threadsafe(client.interrupt(), loop)
 
-    def _options(self, bot, server):
+    def _options(self, bot):
         from claude_agent_sdk import ClaudeAgentOptions
-        from .card_tools import DECISION_INSTRUCTIONS
         workspace = self.data_dir / 'bots' / bot['id'] / 'workspace'
         workspace.mkdir(parents=True, exist_ok=True, mode=0o700)
         env = {
@@ -119,31 +98,15 @@ class AgentSDKProvider(FixtureProvider):
             'DISABLE_AUTOUPDATER': '1',
         }
         return ClaudeAgentOptions(
-            model=self.model, system_prompt=SYSTEM + DECISION_INSTRUCTIONS, tools=TOOLS,
-            allowed_tools=TOOLS + ['mcp__coconut__coconut_ask'], mcp_servers={'coconut': server},
-            setting_sources=[], cwd=str(workspace), env=env, max_turns=30, resume=self._session(bot['id']),
+            model=self.model, system_prompt=SYSTEM, tools=TOOLS, allowed_tools=TOOLS, setting_sources=[], cwd=str(workspace), env=env, max_turns=30, resume=self._session(bot['id']),
             stderr=lambda line: LOG.info('agent sdk: %s', line.rstrip()[:400]))
 
     def _turn(self, task, bot, prompt, emit):
-        from claude_agent_sdk import (AssistantMessage, ClaudeSDKClient, ResultMessage, SystemMessage, TextBlock,
-                                      create_sdk_mcp_server, tool)
-        from .card_tools import PAUSED, QUESTION_SCHEMA
-        card: dict = {}
-        texts: list[str] = []
+        from claude_agent_sdk import AssistantMessage, ClaudeSDKClient, ResultMessage, SystemMessage, TextBlock
         result: dict = {}
 
-        @tool('coconut_ask', QUESTION_SCHEMA['description'], _ask_schema())
-        async def ask(arguments):
-            if card:
-                return {'content': [{'type': 'text', 'text': 'This turn already has a card. End the turn now.'}],
-                        'is_error': True}
-            card.update({key: value for key, value in arguments.items() if key not in UNSUPPORTED_FIELDS})
-            return {'content': [{'type': 'text', 'text': PAUSED}]}
-
-        server = create_sdk_mcp_server('coconut', '1.0.0', [ask])
-
         async def run():
-            async with ClaudeSDKClient(options=self._options(bot, server)) as client:
+            async with ClaudeSDKClient(options=self._options(bot)) as client:
                 self._running[task['id']] = (asyncio.get_running_loop(), client)
                 await client.query(prompt)
                 async for message in client.receive_response():
@@ -154,12 +117,9 @@ class AgentSDKProvider(FixtureProvider):
                     elif isinstance(message, AssistantMessage):
                         for block in message.content:
                             if isinstance(block, TextBlock) and block.text.strip():
-                                # The phone shows the text as the agent writes it. Text after a card waits.
-                                if card:
-                                    texts.append(block.text)
-                                else:
-                                    emit('text_delta', {'text': ('\n\n' if result.get('wrote') else '') + block.text})
-                                    result['wrote'] = True
+                                # The phone shows the text as the agent writes it.
+                                emit('text_delta', {'text': ('\n\n' if result.get('wrote') else '') + block.text})
+                                result['wrote'] = True
                     elif isinstance(message, ResultMessage):
                         result.update(session=message.session_id, error=message.is_error, subtype=message.subtype,
                                       cost=message.total_cost_usd, usage=message.usage)
@@ -170,13 +130,7 @@ class AgentSDKProvider(FixtureProvider):
             self._running.pop(task['id'], None)
         if result.get('session'):
             self._save_session(bot['id'], result['session'])
-        LOG.info('agent sdk turn: task %s, %s, cost %s, card %s', task['id'], result.get('subtype'), result.get('cost'),
-                 bool(card))
-        if texts:
-            emit('text_delta', {'text': ('\n\n' if result.get('wrote') else '') + '\n\n'.join(texts)})
-        if card:
-            # The same path as a card of the gateway. It records the card, pauses the task and raises YieldForDecision.
-            emit('native_question', card)
+        LOG.info('agent sdk turn: task %s, %s, cost %s', task['id'], result.get('subtype'), result.get('cost'))
         if result.get('error'):
             emit('failed', {'summary': f'The agent stopped: {result.get("subtype")}.'})
         else:

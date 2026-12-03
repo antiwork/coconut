@@ -68,7 +68,7 @@ def platform_hint():
     three parts in each session."""
     from .tools import cards
     module = cards()
-    # Without DECISION_INSTRUCTIONS: an agent makes no card now, HINT has the rule of the blocker files.
+    # An agent makes no card: HINT has the rule of the blocker files.
     rules = (module.PR_MERGE_INSTRUCTIONS, module.BOT_DELETION_INSTRUCTIONS, module.LIBRARY_INSTRUCTIONS)
     return '\n\n'.join([HINT, *(text.strip() for text in rules)])
 
