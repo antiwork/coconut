@@ -394,14 +394,6 @@ class TeamDirects:
         from .team_pages import team_id
         return {'member': member} if bot is None else {'bot': team_id(room_id, bot)}
 
-    @staticmethod
-    def _team_can_direct(room: dict, member: dict) -> bool:
-        """True when this Mac, which reads direct messages, can send one to the member now (rule 2 of the contract):
-        the room is active, and the member is another member of the list now, with `direct`, and not a Mac for a team
-        only."""
-        return (room['state'] == ACTIVE and member['member'] != room['member'] and bool(member['direct'])
-                and not member['bot_only'])
-
     def _team_direct_reachable(self, room: dict, member: str | None, bot: str | None = None) -> str:
         """The public agreement key of the member of a chat when this Mac can send it a direct message now, else a 409
         with the reason. For a chat with a bot, the store has a valid `bot` entry with `direct`, and its member is
@@ -542,19 +534,6 @@ class TeamDirects:
                 if threads:
                     view.update(thread=row['thread'] or MAIN, card=card_kind(row))
         return views
-
-    def _team_direct_summary(self, room: dict) -> list[dict]:
-        """The direct chats of two people of a room for GET /v1/team/rooms: one item for each chat with a message that
-        shows, newest chat first. A chat with a member that left stays. On a person's Mac each item also has `pinned`:
-        true when the person pinned the chat (TeamDirects.team_direct_pin), so the app shows it with the pinned
-        chats. The caller holds the service lock."""
-        pinned = self.team_store.pinned_directs(room['room']) if self._team_has_phones else None
-        return [{'member': row['member'], 'member_name': row['member_name'],
-                 'unread': self.team_store.direct_unread(room['room'], row['member']),
-                 'last_message': {'first': row['first'], 'this_mac': row['writer'] == room['member'],
-                                  'text': row['text'][:PREVIEW], 'created_at': row['created_at']},
-                 **({'pinned': row['member'] in pinned} if pinned is not None else {})}
-                for row in self.team_store.direct_chats(room['room'])]
 
     def _team_bot_direct_summary(self, room: dict) -> list[dict]:
         """The direct chats with a bot of a room for GET /v1/team/rooms: one item for each chat with a message that

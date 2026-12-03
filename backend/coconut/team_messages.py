@@ -306,8 +306,8 @@ class TeamMessages:
                 **({'total': total} if total is not None else {})}
 
     def team_read_all(self) -> None:
-        """Read each chat of each team through its newest message: the Team chat, each named chat, and each direct chat
-        with a person or a bot (Service._read_all). A position past every message stops at the newest message of the
+        """Read each chat of each team through its newest message: each inbox chat and each direct chat with a bot
+        (Service._read_all). The chats of people of an older Mac get the position too, so nothing of them stays unread. A position past every message stops at the newest message of the
         chat. Each move tells the apps, as the read route of one chat does. The caller holds the service transaction."""
         store = self.team_store
         for room in store.rooms():

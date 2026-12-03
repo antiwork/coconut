@@ -13,10 +13,7 @@ from .team_store import ACTIVE
 
 # Work that got blocked or failed counts for this long.
 WORK_WINDOW = timedelta(hours=24)
-# A Deadline counts when it ends within this time.
-DEADLINE_WINDOW = timedelta(hours=24)
 STUCK_STATES = {'blocked', 'failed', 'needs_recovery'}
-BANNER_TYPES = {'status', 'deadline'}
 
 
 def parse(value) -> datetime | None:
@@ -48,18 +45,17 @@ def pending_cards(service) -> int:
 
 
 def team_unread(service) -> int:
-    """The unread messages of the active teams: the Team chat, the named chats that are not muted, and the direct
-    chats with a person or a bot."""
+    """The unread messages of the active teams: the inbox chats that are not muted, and the direct chats with a
+    bot. A team has no chat of people, so a message of an older Mac in one counts nowhere."""
     store = service.team_store
     total = 0
     for room in store.rooms():
         if room['state'] != ACTIVE:
             continue
         name, member = room['room'], room['member']
-        total += store.unread(name, member)
         muted = store.muted_chats(name)
-        total += sum(store.unread(name, member, chat['entry']) for chat in store.chats(name) if chat['entry'] not in muted)
-        total += sum(store.direct_unread(name, row['member']) for row in store.direct_chats(name))
+        total += sum(store.unread(name, member, chat['entry']) for chat in store.chats(name)
+                     if chat['entry'] not in muted and store.inbox(name, chat['entry']))
         total += sum(store.direct_unread(name, row['member'], row['bot']) for row in store.bot_direct_chats(name))
     return total
 
@@ -92,31 +88,8 @@ def stuck_work(service, now: datetime) -> int:
     return len(todos) + len(tasks)
 
 
-def urgent_notices(service, now: datetime) -> int:
-    """The active Status and Deadline notices of the active teams that the person has not seen, and the active
-    Deadlines that end within the window."""
-    from .team_notices import active
-    store = service.team_store
-    stamp = now.isoformat(timespec='seconds').replace('+00:00', 'Z')
-    count = 0
-    for room in store.rooms():
-        if room['state'] != ACTIVE:
-            continue
-        seen = store.seen(room['room']).get(room['member'], set())
-        for notice in store.notices(room['room']):
-            if notice['type'] not in BANNER_TYPES or not active(notice, stamp):
-                continue
-            if notice['entry'] not in seen:
-                count += 1
-                continue
-            end = parse(notice['ends_at']) if notice.get('ends_at') else None
-            if notice['type'] == 'deadline' and end is not None and now < end <= now + DEADLINE_WINDOW:
-                count += 1
-    return count
-
-
 def attention_items(service, now: datetime) -> int:
-    return halted_agents(service) + stuck_work(service, now) + urgent_notices(service, now)
+    return halted_agents(service) + stuck_work(service, now)
 
 
 def parts(service, now: datetime | None = None) -> dict[str, int]:

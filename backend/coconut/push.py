@@ -25,7 +25,7 @@ from uuid import NAMESPACE_URL, uuid5
 from . import app_badge, unread
 from .home_screen import HomeScreenPush
 from .push_relay import (RelayTransport, validate_route, notification_alert, group_text, team_alert, direct_alert,
-                         notice_alert, source_alert)
+                         source_alert)
 from .team_store import ACTIVE, thread_key
 from .push_schedule import (LEGACY_SCHEDULE, OUTSIDE, due, holds_urgent, merge as merge_schedule,
                             stored as stored_schedule)
@@ -501,8 +501,13 @@ class PushDelivery:
     def record_team(self, room, entry):
         """Queue one item for each phone for a fresh team message (TeamStore._note_fresh). The caller holds the
         transaction that accepts the entry."""
-        found = self.service.team_store.room(room)
-        if found is None or not self.team_notifies(found, entry):
+        store = self.service.team_store
+        found, message = store.room(room), store.message(room, entry)
+        # People write to people in Messages, so a team has no chat of people. A message of an older Mac in the Team
+        # chat or in a named chat of people is kept in the log and notifies nobody. An inbox chat still does.
+        if found is None or message is None or not store.inbox(room, message['chat']):
+            return
+        if not self.team_notifies(found, entry):
             return
         self._record_chat('team', room, entry)
 
@@ -559,26 +564,12 @@ class PushDelivery:
     def record_direct(self, room, entry):
         """Queue one item for each phone for a fresh direct message (TeamStore._note_direct_fresh). The switch
         `notifications` of the room is for the team chat, so it does not decide. The caller holds the transaction
-        that accepts the entry."""
+        that accepts the entry. Only a chat with an agent notifies: a direct message of a person, which an older Mac
+        can still send, is kept in the log and notifies nobody."""
+        message = self.service.team_store.direct(room, entry)
+        if message is None or not message['bot']:
+            return
         self._record_chat('direct', room, entry)
-
-    def record_notice(self, room, entry):
-        """Queue one item for each phone for a new notice of another member (TeamStore._note_notice_fresh). A notice is
-        what the whole team must know, so it notifies also in a quiet team. The caller holds the transaction that
-        accepts the entry."""
-        self._record_chat('notice', room, entry)
-
-    def notice_relevant(self, item):
-        """Whether a notice still notifies: the room is active, and the notice is active and unseen by the person. So
-        a closed, removed or ended notice, or one that the person saw on another device, sends nothing."""
-        from .team_notices import active
-        store = self.service.team_store
-        room = store.room(item['team'])
-        if room is None or room['state'] != ACTIVE:
-            return False
-        notice = store.notice(item['team'], item['message_id'])
-        return (notice is not None and active(notice)
-                and item['message_id'] not in store.seen(item['team']).get(room['member'], set()))
 
     def direct_relevant(self, item):
         """Whether a direct message still notifies: the room is active, and the message shows after the read position
@@ -623,7 +614,8 @@ class PushDelivery:
         if item['kind'] == 'direct':
             return self.allows(item['device_id'], item['kind']) and self.direct_relevant(item)
         if item['kind'] == 'notice':
-            return self.allows(item['device_id'], item['kind']) and self.notice_relevant(item)
+            # An item of the notice board that waited when this version came: the board is gone.
+            return False
         if item['kind'] in SOURCE_KINDS:
             # Read on GitHub or in Gmail, or a newer notification of the same thread: it notifies no more.
             return (self.allows(item['device_id'], item['kind'])
@@ -803,13 +795,6 @@ class PushDelivery:
                 payload['aps']['alert'] = direct_alert(service.team_store, room, item['message_id'])
             if chat and not sealed:
                 payload['navigate'] = direct_location(service.team_store, room, chat, item['message_id'])
-            return payload, item['message_id']
-        if item['kind'] == 'notice':
-            # A tap opens the notice board of the team. An app from before notices opens itself only.
-            payload = {'aps': {'alert': notice_alert(service.team_store, item['team'], item['message_id']), 'sound': 'default',
-                               'thread-id': 'notices-' + item['team']},
-                       'coconut': {'version': 1, 'device_id': device_id, 'kind': 'notice', 'team': item['team'],
-                                   'notice': item['message_id']}}
             return payload, item['message_id']
         if item['kind'] == 'team':
             # A message of a named chat carries its chat, so a tap opens that chat. An older app opens the Team chat.

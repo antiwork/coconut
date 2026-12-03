@@ -77,7 +77,6 @@ from .team_chats import TeamChats
 from .team_directs import TeamDirects
 from .team_epochs import TeamEpochs
 from .team_files import TeamFiles
-from .team_notices import TeamNotices
 from .team_keys import ROOM_ID, TeamKeysError
 from .team_messages import TeamMessages
 from .team_pages import TeamPages
@@ -234,7 +233,7 @@ def team_errors():
 
 
 class Team(TeamSync, TeamSocket, TeamPages, TeamMessages, TeamChats, TeamDirects, TeamEpochs, TeamTyping,
-           TeamReactions, TeamFiles, TeamNotices, TeamUsage, TeamAsks):
+           TeamReactions, TeamFiles, TeamUsage, TeamAsks):
     """The team rooms of this Mac: the routes of the tools, and the thread that copies each log."""
 
     def _init_team(self):
@@ -372,6 +371,8 @@ class Team(TeamSync, TeamSocket, TeamPages, TeamMessages, TeamChats, TeamDirects
             raise ServiceError(403, PERSON_ONLY)
         if parts == ['rooms'] and method == 'GET':
             return self.team_rooms(direct=bool(device) and direct and self._team_direct_asked())
+        if device:
+            self._team_no_people_chat(method, parts, data)
         if len(parts) >= 5 and parts[0] == 'rooms' and parts[2] == 'directs':
             return self._team_direct_route(method, parts, data, repeat)
         if parts == ['rooms'] and method == 'POST':
@@ -426,14 +427,6 @@ class Team(TeamSync, TeamSocket, TeamPages, TeamMessages, TeamChats, TeamDirects
             return self.team_chat_rename(parts[1], parts[3], data, device)
         if len(parts) == 4 and parts[0] == 'rooms' and parts[2] == 'chats' and method == 'DELETE':
             return self.team_chat_delete(parts[1], parts[3], device)
-        if len(parts) == 4 and parts[0] == 'rooms' and parts[2] == 'notices' and parts[3] == 'seen' and method == 'POST':
-            return self.team_notices_seen(parts[1], data, device)
-        if len(parts) == 3 and parts[0] == 'rooms' and parts[2] == 'notices' and method == 'POST':
-            return self.team_notice_post(parts[1], data, device, repeat)
-        if len(parts) == 4 and parts[0] == 'rooms' and parts[2] == 'notices' and method == 'PATCH':
-            return self.team_notice_change(parts[1], parts[3], data, device)
-        if len(parts) == 4 and parts[0] == 'rooms' and parts[2] == 'notices' and method == 'DELETE':
-            return self.team_notice_delete(parts[1], parts[3], device)
         if len(parts) == 3 and parts[0] == 'rooms' and parts[2] == 'notifications' and method == 'PUT':
             return self.team_notifications(parts[1], data)
         if (len(parts) == 5 and parts[0] == 'rooms' and parts[2] == 'chats' and parts[4] == 'notifications'
@@ -444,6 +437,42 @@ class Team(TeamSync, TeamSocket, TeamPages, TeamMessages, TeamChats, TeamDirects
         if len(parts) == 5 and parts[0] == 'rooms' and parts[2] == 'chats' and parts[4] == 'pin' and method == 'PUT':
             return self.team_chat_pin(parts[1], parts[3], data)
         raise ServiceError(404, 'This route was not found.')
+
+    def _team_no_people_chat(self, method: str, parts: list[str], data: dict) -> None:
+        """Refuse a request of a person's app for a chat of people. People write to people in Messages, so a team
+        has no Team chat, no named chat of people and no direct chat of two people. What stays for a person: an inbox
+        chat, which agents deliver their alerts and reports to, and the direct chat with an agent (team_directs.py).
+        A message of an older Mac in a chat that is gone is kept in the log and shown nowhere."""
+        from .service_base import ServiceError
+        from .team_chats import GONE_CHAT
+        from .team_directs import member_id
+        from .team_store import entry_id
+        if len(parts) < 3 or parts[0] != 'rooms':
+            return
+        room, part = parts[1], parts[2]
+        if part == 'directs':
+            if len(parts) >= 4 and member_id(parts[3]):
+                raise ServiceError(404, GONE_CHAT)
+            return
+        if part == 'pin' or (part == 'chats' and (len(parts) < 5 or method != 'PUT')):
+            # The pin of the Team chat, and the making, the new name and the removal of a named chat.
+            raise ServiceError(404, GONE_CHAT)
+        if part == 'chats':
+            chat = parts[3]
+        elif part == 'messages' and len(parts) >= 4:
+            with self.lock:
+                message = self.team_store.message(room, parts[3]) if entry_id(parts[3]) else None
+            if message is None:
+                return
+            chat = message['chat']
+        elif part in ('messages', 'threads', 'read', 'typing'):
+            chat = data.get('chat') if isinstance(data, dict) else None
+        else:
+            return
+        with self.lock:
+            inbox = isinstance(chat, str) and entry_id(chat) and self.team_store.inbox(room, chat)
+        if not inbox:
+            raise ServiceError(404, GONE_CHAT)
 
     # Reads
 
@@ -474,7 +503,8 @@ class Team(TeamSync, TeamSocket, TeamPages, TeamMessages, TeamChats, TeamDirects
         members = [dict(member=member['member'], name=member['name'], avatar=member['avatar'], color=member['color'],
                         admin=member['member'] == room['admin'], this_mac=member['member'] == room['member'],
                         bot_only=bool(member['bot_only']), can_remove=removes and member['member'] != room['member'],
-                        **({'direct': sends and self._team_can_direct(room, member)} if direct else {}))
+                        # A person gets no direct message: people write to people in Messages.
+                        **({'direct': False} if direct else {}))
                    for member in self.team_store.members(room['room'])]
         view = {'room': room['room'], 'name': room['name'], 'relay': room['relay'], 'state': room['state'],
                 'member': room['member'], 'admin': room['admin'], 'is_admin': is_admin,
@@ -485,24 +515,18 @@ class Team(TeamSync, TeamSocket, TeamPages, TeamMessages, TeamChats, TeamDirects
                 'can_delete_messages': removes,
                 'created_at': room['created_at'], 'members': members,
                 'bots': self._team_bots(room, members, sends if direct else None),
-                **self._team_chat_summary(room), 'typing': self._team_typing_view(room, members),
-                # The named chats. The fields above stay the fields of the Team chat, so an older app works. Each
-                # member of an active room makes a chat (`can_make_chats`), and only the member who made a chat
-                # changes it (`mine` of each chat). An older app reads only `can_manage_chats`, so there only the
-                # admin makes and changes chats, as before.
-                'chats': self._team_chats_view(room, members), 'can_make_chats': room['state'] == ACTIVE,
-                'can_manage_chats': removes,
-                # The notice board of the team (team_notices.py). Each member posts; an older app ignores the field.
-                'notices': self._team_notices_view(room, members),
+                # A team has no Team chat and no named chat of people, so the view has no `unread`, `last_message`
+                # and `typing` of a Team chat. `chats` are the inbox chats only: the named chats that agents deliver
+                # their alerts and reports to (TeamStore.inbox). No person makes or changes a chat.
+                'chats': [chat for chat in self._team_chats_view(room, members) if chat.get('inbox')],
+                'can_make_chats': False, 'can_manage_chats': False,
                 'sync': {'seq': room['seq'], 'entries': entries, 'waiting': waiting,
                          'synced_at': status.get('synced_at'), 'error': status.get('error'), 'refused': refused,
                          'socket': self.team_socket_open(room['room'])}}
         # Only a person's Mac has phones to notify. The app shows the switch only when the room has this field.
         if self._team_has_phones:
             view['notifications'] = bool(room['notifications'])
-            view['pinned'] = None in self.team_store.pinned_chats(room['room'])
         if direct:
-            view['directs'] = self._team_direct_summary(room)
             view['bot_directs'] = self._team_bot_direct_summary(room)
         return view
 
