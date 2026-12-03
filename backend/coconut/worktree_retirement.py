@@ -1,8 +1,7 @@
 """Retire the worktrees of idle outcomes. An archive keeps their uncommitted changes.
 
 A turn restores a retired worktree before it starts, so an idle outcome that resumes gets its files back.
-An idle outcome whose pull requests all merged or closed loses its worktree instead (work_workspace.discard), but only
-when its native cards are all done or archived too."""
+An idle outcome whose pull requests all merged or closed loses its worktree instead (work_workspace.discard)."""
 import contextlib
 from datetime import datetime
 import json
@@ -26,18 +25,12 @@ ORPHAN_AGE_SECONDS = WORKTREE_RETIRE_SECONDS
 # These Coconut task states mean that a turn runs or starts soon. They are Service.ACTIVE without the states
 # that wait for a person. Keep the two lists in step.
 ACTIVE_STATUSES = ('queued', 'working', 'scheduled', 'waiting')
-# These native states mean that no worker runs or claims the outcome soon. Another state keeps the worktree.
-NATIVE_IDLE_STATUSES = ('done', 'archived', 'blocked', 'triage', 'review', 'todo', 'scheduled')
-# Only these native states end the work of an outcome. A scratch workspace holds files that no archive keeps, such as
-# notes and raw evidence, so it keeps them while a native card of the outcome is in another state. A discard of a
-# worktree also deletes its ignored files and nested worktrees without an archive, so the same rule applies to it.
-NATIVE_DONE_STATUSES = ('done', 'archived')
 RETIREMENT_INTERVAL_SECONDS = 60 * 60
 # Below LOW_DISK_BYTES an outcome counts as idle after this time without a task update, not after
 # WORKTREE_RETIRE_SECONDS. A worktree comes back from its branch and its archive when the outcome resumes.
 URGENT_IDLE_SECONDS = 15 * 60
 # Below LOW_DISK_BYTES a queued task that did not start for this long does not start soon, so it does not keep the
-# worktree of its outcome. While a claim is in progress, it does.
+# worktree of its outcome.
 URGENT_QUEUED_SECONDS = 12 * 60 * 60
 # Below LOW_DISK_BYTES, a worktree that retirement refuses (a branch switch, a nested repository, large ignored files)
 # waits this long before the discard. Retirement itself, which archives exactly, has no such wait.
@@ -377,13 +370,11 @@ class ServiceBusy(ValueError):
 
 
 class WorktreeRetirement:
-    def _finished_outcomes(self, current, *, timeout=-1, only=None, idle=None, ages=None, urgent=False, settled=False):
+    def _finished_outcomes(self, current, *, timeout=-1, only=None, idle=None, ages=None, urgent=False):
         """Return the execution IDs whose work is idle, or None when the service lock is busy.
 
-        Work that waits for a person, a failed task, and a blocked native outcome are idle.
+        Work that waits for a person and a failed task are idle.
         With urgent (a low disk), idle is URGENT_IDLE_SECONDS, and a task that waited long in the queue does not count.
-        With settled, every native card of the outcome must be done or archived too. A merged pull request or a
-        completed Coconut task does not end a native card that is still scheduled, blocked, or in review.
         Hold the service lock only to read.
         """
         if idle is None:
@@ -395,8 +386,6 @@ class WorktreeRetirement:
             for task in self._all('tasks'):
                 if only is None or execution_key(task) == only:
                     groups.setdefault(execution_key(task), []).append(task)
-            native = dict(self.kanban.tasks) if self.kanban else {}
-            by_native_id = {n['id']: n for n in native.values()}
             finished = set()
             for outcome, tasks in groups.items():
                 try:
@@ -413,13 +402,9 @@ class WorktreeRetirement:
                         return True
                     if task['status'] not in ACTIVE_STATUSES:
                         return False
-                    return not (urgent and task['status'] == 'queued' and outcome not in self._kanban_claim_outcomes
+                    return not (urgent and task['status'] == 'queued'
                                 and current - updated[task['id']] >= URGENT_QUEUED_SECONDS)
                 if any(starts_soon(t, outcome) for t in tasks):
-                    continue
-                states = [(native.get(t['id']) or by_native_id.get(t.get('_native_outcome_id')) or {}).get('status', 'done')
-                          for t in tasks]
-                if any(state not in (NATIVE_DONE_STATUSES if settled else NATIVE_IDLE_STATUSES) for state in states):
                     continue
                 if any(self._background_pending(t['id']) for t in tasks):
                     continue
@@ -500,18 +485,13 @@ class WorktreeRetirement:
         finally:
             self.lock.release()
 
-    def _clear_idle_scratch(self, root, eligible, current, saved, urgent=False, fresh=None):
+    def _clear_idle_scratch(self, root, eligible, current, saved, urgent=False):
         """Delete the files in the scratch workspaces (workspaces/<outcome>) of done or long idle outcomes.
 
         Nothing else removes them, and a bot often clones a repository or builds there. The folder stays, empty, because
         a later turn of the outcome uses it as its working directory. A folder that no task names goes after
         DISCARD_IDLE_SECONDS without changes. A bot's own workspace and a folder that a process uses stay.
-        No archive keeps these files, so an outcome keeps its entire scratch workspace while any of its native cards is
-        not done or archived. Scheduled, blocked, review, triage, and todo cards are unfinished work. The files stay even
-        on a low disk and with no time limit, and that includes clones, dependencies, and build output. This step frees
-        no part of that scratch: a tmp folder can hold setup that no build makes again, and a clone can hold work.
-        Disk space is the price of keeping unfinished work. The cleanup of build folders in registered worktrees
-        (free_rebuildable) is unaffected. `fresh` is the result of a board read earlier in the same pass, if any.
+        The cleanup of build folders in registered worktrees (free_rebuildable) is unaffected.
         """
         if not self.lock.acquire(timeout=SERVICE_WAIT_SECONDS):
             return
@@ -536,26 +516,18 @@ class WorktreeRetirement:
                 candidates.append(folder)
         if not candidates or self.stopping.is_set() or self.restart_pending:
             return
-        # The check below reads native states from the last board snapshot. Read the board again first, without the
-        # service lock: the adapter call can wait, and a thread that holds the service lock may wait for the adapter.
-        # Without a fresh snapshot, the scratch files of known outcomes stay until the next pass.
-        fresh = not any(folder.name in known for folder in candidates) or (
-            self._refresh_native_snapshot() if fresh is None else fresh)
         holders = work_workspace.holders_by_path({str(folder) for folder in candidates})
         cleared = []
         for folder in candidates:
             if holders.get(str(folder)) or self.stopping.is_set() or self.restart_pending:
                 continue
             name = folder.name
-            if name in known and not fresh:
-                continue
             if not self.lock.acquire(timeout=SERVICE_WAIT_SECONDS):
                 continue
             try:
                 # A turn starts under this lock. Check the outcome again, and move the folder before the lock goes.
                 # Confirm the idle time that made the outcome eligible, and not only that no task is active now.
-                # Only finished native cards release the files, because no archive keeps them.
-                again = (self._finished_outcomes(time.time(), only=name, urgent=urgent, settled=True,
+                again = (self._finished_outcomes(time.time(), only=name, urgent=urgent,
                                                 idle=URGENT_DISCARD_IDLE_SECONDS if urgent else None)
                          if name in known else {name})
                 if not again or name not in again:
@@ -580,7 +552,7 @@ class WorktreeRetirement:
         """Delete the empty scratch workspaces (workspaces/<outcome>) that nothing changed for EMPTY_SCRATCH_SECONDS.
 
         _clear_idle_scratch leaves an empty folder, and nothing removed it. A folder of an outcome with an active task
-        or a claim stays, and so do a bot's own folder and a folder that a binding names. A turn creates its scratch
+        stays, and so do a bot's own folder and a folder that a binding names. A turn creates its scratch
         workspace again (providers.py). rmdir deletes only an empty folder, so a file written since the check keeps it.
         """
         # A binding path and each folder above it stay. Compare both spellings, because a path can hold a link.
@@ -611,7 +583,7 @@ class WorktreeRetirement:
         removed = 0
         try:
             # A turn starts under this lock, so no outcome becomes active while the folders go.
-            keep = {bot['id'] for bot in self._all('bots')} | set(getattr(self, '_kanban_claim_outcomes', ()))
+            keep = {bot['id'] for bot in self._all('bots')}
             keep |= {execution_key(task) for task in self._all('tasks')
                      if task.get('status') in ACTIVE_STATUSES or task['id'] in self.running}
             # Skip the kept folders before the batch, so that they do not fill it on every pass.
@@ -657,35 +629,20 @@ class WorktreeRetirement:
         return folders
 
     def _bots_with_turns(self):
-        """Return the IDs of the bots with a running turn or a claim, or None when Coconut cannot tell."""
+        """Return the IDs of the bots with a running turn, or None when Coconut cannot tell."""
         from .service import ServiceError
         if not self.lock.acquire(timeout=SERVICE_WAIT_SECONDS):
             return None
         try:
-            busy = set(getattr(self, '_kanban_claim_bots', ()))
             # A task in self.running counts as running, as in _finished_outcomes. The other two keep ended threads.
             live = [('tasks', identity) for identity in self.running]
             for table, workers in (('contexts', self.context_threads), ('tasks', getattr(self, 'gateway_cron_threads', {}))):
                 live += [(table, identity) for identity, worker in list(workers.items()) if worker.is_alive()]
-            return busy | {self._get(table, identity).get('bot_id') for table, identity in live}
+            return {self._get(table, identity).get('bot_id') for table, identity in live}
         except ServiceError:
             return None
         finally:
             self.lock.release()
-
-    def _refresh_native_snapshot(self):
-        """Read the native board again. Return False when it cannot be read. Call it without the service lock."""
-        call = getattr(self.kanban, 'call', None)
-        if call is None:
-            # No adapter runs, so the saved native states are all that exists.
-            return True
-        try:
-            call({'op': 'snapshot'})
-        except (RuntimeError, OSError, ValueError) as error:
-            logging.getLogger(__name__).warning('Coconut kept the scratch workspaces and worktrees of idle outcomes, '
-                                                'because it could not read the native board: %s', error)
-            return False
-        return True
 
     def _clear_stale_bot_workspaces(self, current, saved, low_disk):
         """Delete the entries of bots/<id>/workspace and bots/<id>/tmp that nothing has changed for BOT_WORKSPACE_STALE_SECONDS.
@@ -965,8 +922,7 @@ class WorktreeRetirement:
         except (ValueError, OSError, KeyError, subprocess.TimeoutExpired, sqlite3.Error) as error:
             # A failed orphan check must not stop retirement.
             logging.getLogger(__name__).warning('Coconut could not stop the orphans of idle outcomes: %s', error)
-        # A merged pull request ends its Git work, so its worktree goes without the checks that protect resumable work,
-        # once its native cards are done too.
+        # A merged pull request ends its Git work, so its worktree goes without the checks that protect resumable work.
         try:
             classified = self._done_outcomes(finished)
         except (ValueError, OSError, KeyError, sqlite3.Error) as error:
@@ -988,17 +944,13 @@ class WorktreeRetirement:
             # Without a binding, no repository is known, so a merged pull request does not end this scratch work early.
             return bool(bindings) and all(repository_name(b.get('repository'), names) in merged_in for b in bindings)
         scratch_done = {outcome for outcome, merged_in in done.items() if in_own_repositories(outcome, merged_in)}
-        # A discard deletes the ignored files and the nested worktrees, for example the evidence of an install that a
-        # scheduled native card still has to accept. So only an outcome whose native cards are all done or archived
-        # loses a worktree that way. A merged pull request does not finish a native card. Read the board first, as for
-        # the scratch files: a failed read keeps every worktree that only a discard would remove.
-        fresh = None
+        # A discard deletes the ignored files and the nested worktrees, so only an outcome that is still idle loses a
+        # worktree that way. A busy service lock keeps every worktree that only a discard would remove.
+        idle_again = set()
         if any(b.get('outcome') in done.keys() | stale for b in saved.values() if isinstance(b, dict) and not b.get('retired')):
-            fresh = self._refresh_native_snapshot()
-        native_done = (self._finished_outcomes(current, timeout=SERVICE_WAIT_SECONDS, urgent=low_disk, settled=True)
-                       if fresh else None) or set()
+            idle_again = self._finished_outcomes(current, timeout=SERVICE_WAIT_SECONDS, urgent=low_disk) or set()
         try:
-            self._clear_idle_scratch(root, scratch_done | stale, current, saved, urgent=low_disk, fresh=fresh)
+            self._clear_idle_scratch(root, scratch_done | stale, current, saved, urgent=low_disk)
         except (ValueError, OSError, subprocess.TimeoutExpired, sqlite3.Error) as error:
             logging.getLogger(__name__).warning('Coconut could not clear idle scratch workspaces: %s', error)
         try:
@@ -1043,18 +995,14 @@ class WorktreeRetirement:
                     dropped(busy)
                     return retired
 
-                def still_finished(wait, outcome=outcome, settled=False):
+                def still_finished(wait, outcome=outcome):
                     # Under the registry lock, wait is False. No thread waits for the registry lock while it holds the service lock,
                     # so a short, bounded wait there cannot deadlock.
                     result = self._finished_outcomes(time.time(), timeout=SERVICE_WAIT_SECONDS if wait else LOCKED_WAIT_SECONDS,
-                                                    only=outcome, urgent=low_disk, settled=settled)
+                                                    only=outcome, urgent=low_disk)
                     if result is None:
                         raise ServiceBusy(BUSY_MESSAGE)
                     return outcome in result
-
-                def still_settled(wait, outcome=outcome):
-                    # A native card can reopen while the discard runs. Its checks then stop the removal.
-                    return still_finished(wait, outcome, settled=True)
                 # A merged pull request ends the work only in its own repository. An outcome can work in several.
                 merged = outcome in done and repository_name(saved[identity].get('repository'), names) in done[outcome]
                 if identity in gone:
@@ -1063,8 +1011,8 @@ class WorktreeRetirement:
                 elif identity in orphaned:
                     # The checks and the archive limits of retirement apply. See work_workspace.discard_orphan.
                     action, check = work_workspace.discard_orphan, still_finished
-                elif merged and outcome in native_done:
-                    action, check = work_workspace.discard, still_settled
+                elif merged and outcome in idle_again:
+                    action, check = work_workspace.discard, still_finished
                 else:
                     # Retirement archives the ignored files exactly, or it refuses and the worktree stays.
                     action, check = work_workspace.retire, still_finished
@@ -1084,12 +1032,13 @@ class WorktreeRetirement:
                             logging.getLogger(__name__).warning('Coconut did not retire worktree %s: %s', identity, error)
                         continue
                     refusal = error
-                if (action is work_workspace.retire and outcome in stale and outcome in native_done
+                if (action is work_workspace.retire and outcome in stale and outcome in idle_again
                         and not (self.stopping.is_set() or self.restart_pending)):
                     # Retirement could not archive the worktree exactly, and the outcome is idle for long, or the disk is
                     # low. Discard it: the branch and an archive of the patches and small untracked files stay.
                     try:
-                        if work_workspace.discard(root, identity, still_settled, orphan_age=ORPHAN_AGE_SECONDS, urgent=low_disk):
+                        if work_workspace.discard(root, identity, still_finished, orphan_age=ORPHAN_AGE_SECONDS,
+                                                  urgent=low_disk):
                             logging.getLogger(__name__).warning('Retirement refused worktree %s of a long idle outcome: %s',
                                                                 identity, refusal or 'it waits a day after a failure')
                             retired.append(identity)

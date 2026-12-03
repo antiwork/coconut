@@ -1,18 +1,12 @@
-"""Keep native kanban outcomes separate from phone conversation turns."""
+"""The outcome of work, kept apart from conversation turns: a task with no card, or a card of an older build's board."""
 import json
-import threading
-import time
-from datetime import datetime, timezone
 from uuid import UUID, uuid5
 
 from .technical_lane import (RETAINED_PR_URL_LIMIT, parked as technical_lane_parked,
                              requested as technical_lane_request)
 
 
-# A block check offers a delegate's answer with only these public fields, including the person's typed reply.
-# The card's context and notes stay private. The fingerprint covers the answer itself.
-DELEGATED_DECISION_FIELDS = ('id', 'bot_id', 'task_id', 'title', 'action_type', 'status', 'revision', 'decided_at',
-                             'selected_option_id', 'selected_option_label', 'correction')
+# The fingerprint of a delegate's answer to a block check covers the answer itself.
 BLOCK_ANSWER_FIELDS = ('id', 'task_id', 'bot_id', 'status', 'revision', 'decided_by', 'decided_at',
                        'selected_option_id', 'selected_option_label', 'correction')
 
@@ -44,6 +38,11 @@ SELECTION_REFUSED = ('retained_pr_url names no finished delegated PR that this c
 
 CLOSED_SOURCE_REFUSED = ('Coconut ended this work because every GitHub item that it works on closed. Repeat the call with '
                          'continue_closed_source: true only when this same work must still continue.')
+NO_BOARD = ('This work has a card on the board that Coconut no longer has, so it cannot continue. '
+            'Start it again as new work.')
+# A chat turn and a status question are no work to continue (_native_continuation_owner).
+NOT_WORK = 'This task is no work to continue. Continue a completed, failed or waiting task by its Coconut task ID.'
+NO_TASK = 'No task has this ID. Continue a completed, failed or waiting task by its Coconut task ID.'
 
 
 # These Hermes tools run a local command as a process of the execution.
@@ -55,16 +54,6 @@ LOCAL_COMMAND_TOOLS = ('terminal', 'execute_code', 'delegate_task')
 # The proposals of one task. decisions_task indexes this expression, so no lookup scans every decision.
 PROPOSAL_DECISIONS = ("SELECT data FROM decisions WHERE json_extract(data,'$.task_id')=? "
                       "AND json_extract(data,'$.inbox_kind')='proposal'")
-
-
-class _NativeSnapshotsNeeded(Exception):
-    def __init__(self, identities):
-        self.identities = identities
-
-
-class _NativeCardNeeded(Exception):
-    def __init__(self, identity):
-        self.identity = identity
 
 
 class NativeOutcomes:
@@ -113,7 +102,7 @@ class NativeOutcomes:
             return False
         claim = caller.get('_kanban_claim') or {}
         card = snapshots.get(caller['id'], {})
-        # Mail runs with no card. A card of mail in the snapshot is one of an older build (_archive_context_cards).
+        # Mail runs with no card. A card of mail in the snapshot is one of an older build.
         if not claim and (mail_turn(caller) or not (card or caller.get('_native_outcome_id'))):
             worker = self.running.get(caller['id'])
             return bool(worker and worker.is_alive()) and not chat_turn(caller)
@@ -262,7 +251,7 @@ class NativeOutcomes:
                     and d.get('receipt', {}).get('thread_id') == successor['thread_id']
                     and d.get('receipt', {}).get('status') == 'queued' for d in get_deliveries())):
             return False
-        # The card of mail that the migration archived and unbound (_archive_context_cards) is history, not a binding.
+        # The card of mail that an older build archived and unbound is history, not a binding.
         card_of = lambda t: {} if not (t.get('_kanban_claim') or t.get('_native_outcome_id')) and snapshots.get(
             t['id'], {}).get('status') == 'archived' else snapshots.get(t['id'], {})
         for task in (previous, successor):
@@ -317,7 +306,7 @@ class NativeOutcomes:
                             held_pause=None):
         from .service import ServiceError, now
         from .work_capacity import execution_key
-        snapshots = self.kanban.tasks if snapshots is None else snapshots
+        snapshots = {} if snapshots is None else snapshots
         # A task with no card is its own outcome (_native_continuation_owner). Its Work item is tied to the task:
         # it names no native outcome, only _follows_task_id. An older build ignores that key and reads a tracked Work item.
         plain = native['id'] == owner['id']
@@ -434,10 +423,8 @@ class NativeOutcomes:
                        and result.get('parent_id') == arguments.get('parent_id') and result['parent_id'] in runs}
             if not parents:
                 return False
-            # An unlink removes the edge from the board, so the Work's current card must still have it. A cached card
-            # can predate the unlink. Read it, and the audit's card, once in this request, even when the cache has them.
-            # The retry reads them outside the service lock. The scheduler then replaces its cache with that snapshot,
-            # and a newer snapshot still wins over the copy that this request read.
+            # An unlink removed the edge from the board, so only the Work's current card proved the edge. Coconut has no
+            # board to read it from, so snapshot_missing refuses (continue_native_work).
             if snapshot_missing:
                 snapshot_missing([work['id'], source['id']])
             card = snapshots.get(work['id']) or {}
@@ -764,84 +751,21 @@ class NativeOutcomes:
         if row:
             # A task that never had a card is its own outcome. Its Work item is tied to the task.
             owner = json.loads(row[0])
-            cards = snapshots if snapshots is not None else (self.kanban.tasks if self.kanban else {})
+            cards = snapshots if snapshots is not None else {}
             if (owner.get('_kanban_claim') or owner.get('_native_outcome_id') or owner.get('_work_status_only')
                     or chat_turn(owner) or cards.get(identity, {}).get('status', 'archived') != 'archived'):
                 # An archived card no longer runs this task: mail of an older build runs as a plain turn (_start_contexts).
-                raise ServiceError(409, 'Choose one existing native outcome from kanban_show.')
+                if owner.get('_kanban_claim') or owner.get('_native_outcome_id'):
+                    raise ServiceError(409, NO_BOARD)
+                raise ServiceError(409, NOT_WORK)
             if owner['status'] not in ('completed', 'failed', 'waiting'):
                 raise ServiceError(409, 'Wait for this task and its existing dependencies.')
             if owner.get('_continued_task_id'):
                 raise ServiceError(409, 'This work continues in a later task. Continue that task.')
             status = {'completed': 'done', 'failed': 'blocked', 'waiting': 'scheduled'}[owner['status']]
             return owner, dict(id=owner['id'], status=status)
-        if not self.kanban:
-            raise ServiceError(409, 'Choose one existing native outcome from kanban_show.')
-        snapshots = dict(self.kanban.tasks) if snapshots is None else snapshots
-        contexts = [context for context in self._all('contexts') if identity in (
-            (context.get('_kanban_claim') or {}).get('native_id'),
-            snapshots.get(context['id'], {}).get('id'))]
-        if contexts:
-            if len(contexts) != 1 or contexts[0]['status'] != 'completed':
-                raise ServiceError(409, 'Wait for the existing context task to finish.')
-            context = contexts[0]
-            if snapshot_missing:
-                snapshot_missing([context['id']])
-            else:
-                result = self.kanban.call({'op': 'snapshot', 'external_ids': [context['id']]})
-                snapshots = {t['external_id']: t for t in result['tasks']}
-            context_native = snapshots.get(context['id'], {})
-            if context_native.get('id') != identity:
-                raise ServiceError(409, 'The saved Coconut and native context mapping does not match.')
-            if (context_native.get('status') not in ('done', 'archived')
-                    or context_native.get('current_run_id') or context_native.get('worker_pid')):
-                raise ServiceError(409, 'Wait for the existing context task to finish.')
-            parent = self._get('tasks', context['task_id'])
-            if parent['bot_id'] != context['bot_id']:
-                raise ServiceError(409, 'The context task does not match its owner.')
-            # A context job shares its parent's execution and is not a new outcome.
-            identity = parent.get('_native_outcome_id') or (parent.get('_kanban_claim') or {}).get('native_id')
-            if not identity:
-                raise ServiceError(409, 'The context task has no retained native outcome.')
-        owners = self._all('tasks')
-        missing = [owner['id'] for owner in owners if owner['id'] not in snapshots
-            and identity in (owner.get('_native_outcome_id'), (owner.get('_kanban_claim') or {}).get('native_id'))]
-        if missing:
-            # Periodic snapshots omit older terminal bindings. Continuation
-            # requests defer this lookup until their transaction has rolled back.
-            if snapshot_missing:
-                snapshot_missing(missing)
-            else:
-                result = self.kanban.call({'op': 'snapshot', 'external_ids': missing})
-                snapshots = {t['external_id']: t for t in result['tasks']}
-        candidates = []
-        mismatch = False
-        for owner in owners:
-            explicit = owner.get('_native_outcome_id')
-            claimed = (owner.get('_kanban_claim') or {}).get('native_id')
-            native = snapshots.get(owner['id'], {})
-            mapped = native.get('id')
-            if identity not in {value for value in (explicit, claimed, mapped) if value}:
-                continue
-            if explicit:
-                # A successor keeps the previous run's claim until it starts.
-                if explicit != identity or (mapped and mapped != identity):
-                    mismatch = True
-                elif mapped == identity:
-                    candidates.append((owner, native))
-                continue
-            if claimed:
-                if claimed != identity or (mapped and mapped != identity):
-                    mismatch = True
-                elif mapped == identity and owner['_kanban_claim'].get('input'):
-                    # Older inputs can finish before native outcome ownership
-                    # is retained. The matching claim also identifies their input.
-                    candidates.append((owner, native))
-        if mismatch:
-            raise ServiceError(409, 'The saved Coconut and native outcome mapping does not match.')
-        if len(candidates) != 1:
-            raise ServiceError(409, 'Choose one existing native outcome from kanban_show.')
-        return candidates[0]
+        # Only a task is an outcome now: Coconut has no board whose card could name one.
+        raise ServiceError(409, NO_TASK)
 
     def _native_continuation_item(self, task):
         from .service import ServiceError
@@ -909,48 +833,18 @@ class NativeOutcomes:
         self._event('artifact.updated', self._public(item), item['bot_id'], owner['id'])
 
     def continue_native_work(self, source_id, payload):
-        requested = set()
-        snapshots = {}
-        cards = {}
+        from .service import ServiceError
         with self.lock:
             source = self._get('tasks', source_id)
             invocation = (source.get('_native_turn_id'), source.get('_kanban_claim'))
 
         def snapshot_missing(identities):
-            missing = set(identities) - requested
-            if missing:
-                raise _NativeSnapshotsNeeded(sorted(missing))
+            # Only the card of an older build's board had a snapshot to read.
+            if identities:
+                raise ServiceError(409, NO_BOARD)
 
-        def completion(identity):
-            if identity not in cards:
-                raise _NativeCardNeeded(identity)
-            return cards[identity]
-
-        # The scheduler holds its adapter lock while spawn takes self.lock.
-        # Roll back and release the service transaction before querying it, then
-        # re-read all ownership, peer links and pause guards in a new transaction.
-        for attempt in range(5):
-            try:
-                return self._continue_native_work(source_id, payload, snapshot_missing, snapshots, invocation, completion)
-            except _NativeCardNeeded as pending:
-                if attempt == 4:
-                    break
-                # An adapter that cannot answer proves nothing about the card.
-                try:
-                    cards[pending.identity] = self.kanban.call({'op': 'completion', 'id': pending.identity}).get('card') or {}
-                except Exception:
-                    cards[pending.identity] = {}
-            except _NativeSnapshotsNeeded as pending:
-                if attempt == 4:
-                    break
-                requested.update(pending.identities)
-                result = self.kanban.call({'op': 'snapshot', 'external_ids': sorted(requested)})
-                # A periodic snapshot can evict terminal bindings before we retry.
-                # Replace the request-local fallback on every fetch so missing or
-                # rebound bindings cannot reuse an earlier successful lookup.
-                snapshots = {t['external_id']: t for t in result['tasks']}
-        from .service import ServiceError
-        raise ServiceError(409, 'The native work changed while checking it. Read its current activity and retry.')
+        # Coconut has no board, so no card is cached and no card has a completion.
+        return self._continue_native_work(source_id, payload, snapshot_missing, {}, invocation, lambda identity: {})
 
     def _execution_tasks(self, key):
         """Return the tasks with this execution key (see execution_key), in row order.
@@ -968,9 +862,6 @@ class NativeOutcomes:
         from .service import ServiceError, now, uid, digest, encoded, require_text
         from .work_capacity import execution_key
         with self.transaction():
-            # Read one cache generation for both owner and peer admission. Newer
-            # cached claims win over the targeted fallback; eviction cannot erase it.
-            snapshots = snapshots | (self.kanban.tasks if self.kanban else {})
             source = self._get('tasks', source_id)
             if (source.get('_native_turn_id'), source.get('_kanban_claim')) != invocation:
                 raise ServiceError(409, 'The calling turn changed while checking this work. Read its current activity and retry.')
@@ -1025,7 +916,7 @@ class NativeOutcomes:
                 raise ServiceError(409, 'This work is paused, cancelled, or belongs to an earlier conversation.')
             scheduled = native.get('status') == 'scheduled'
             review = native.get('status') == 'review'
-            # A queued owner keeps a scheduled card while Coconut holds its dispatch (see _kanban_rows).
+            # The board of an older build kept a scheduled card for a queued owner while Coconut held its dispatch.
             queued = native.get('status') in ('ready', 'scheduled') and owner['status'] == 'queued'
             # The assignment pass ends idle work whose sources closed, and that stays the rule. Only the owner or its
             # requesting bot can still ask for that same work, and only explicitly. Its archive comes first, so no
@@ -1050,12 +941,6 @@ class NativeOutcomes:
                 raise ServiceError(409, 'A decision about the same source is pending. It must be answered before this work continues.')
             if native.get('status') not in ('triage', 'blocked', 'done', 'scheduled', 'review') and not queued and not settled:
                 raise ServiceError(409, 'This native outcome is not blocked or completed or quiescent queued/review work. Read its current result or activity.')
-            # Fresh input can continue an existing PR, but no other respawn guard.
-            # Native claim_task still enforces dependencies at dispatch time.
-            # Fence Coconut dispatch as well as refreshing native reviewer claims.
-            # A later reviewer claim is preserved by native sync and finish.
-            if (queued or review) and (self._kanban_claiming or self._kanban_dispatch_uncertain):
-                raise ServiceError(409, 'Native dispatch is in progress. Read its current activity and retry.')
             if review:
                 snapshot_missing([owner['id']])
             if queued and native.get('dispatch_blocker') not in (None, 'active_pr'):
@@ -1206,279 +1091,6 @@ class NativeOutcomes:
         return bool(item.get('_work_report_turn')) and item['_work_report_turn'] == task.get('_native_turn_id') and (
             item['status'] not in ('working', 'completed'))
 
-    def _import_completed_work_history(self):
-        # Save the answer of a finished legacy row once. Later conversations cannot rewrite completed history.
-        # The old reducer wrote the row status itself, so the status is the answer unless its owner is unfinished
-        # or a decision is pending.
-        candidates = [json.loads(row[0]) for row in self.db.execute(
-            "SELECT data FROM artifacts WHERE json_extract(data,'$.kind')='work' "
-            "AND json_extract(data,'$.status')='completed' AND json_extract(data,'$._native_outcome_id') IS NULL "
-            "AND json_extract(data,'$._follows_task_id') IS NULL "
-            "AND json_extract(data,'$._same_outcome_as') IS NULL AND NOT coalesce(json_extract(data,'$._hidden'),0)")]
-        candidates = [a for a in candidates if not self._retained_terminal_work(a)]
-        if not candidates:
-            return
-        waiting = {row[0] for row in self.db.execute(
-            "SELECT json_extract(data,'$.task_id') FROM decisions WHERE json_extract(data,'$.status')='pending' "
-            "AND NOT coalesce(json_extract(data,'$._hidden'),0) AND NOT coalesce(json_extract(data,'$._deleted'),0)")}
-        for item in candidates:
-            owner = self._get('tasks', item['task_id'])
-            if owner['status'] != 'completed' or owner['id'] in waiting:
-                continue
-            evidence = item.get('completion_evidence') or (None if item.get('_automatic_work') else item.get('activity')) or owner.get('summary')
-            item['_completed_history'] = dict(report=self._work_history_key(item), evidence=evidence)
-            self._put('artifacts', item)
-            self._event('artifact.updated', self._public(item), item['bot_id'], item['task_id'])
-
-    def _retained_pr_candidates(self):
-        from .service import now
-        groups = {}
-        for row in self.db.execute("SELECT data FROM artifacts WHERE json_extract(data,'$.kind')='pr' "
-                "AND NOT coalesce(json_extract(data,'$._hidden'),0) AND NOT coalesce(json_extract(data,'$._deleted'),0)"):
-            item = json.loads(row[0])
-            groups.setdefault(item['url'].lower(), []).append(item)
-        candidates = []
-        for url, peers in groups.items():
-            if any(p.get('work_outcome_id') or p.get('_native_outcome_id') or self._retained_terminal_work(p) for p in peers):
-                continue
-            report = self._pr_review_owner(peers)
-            if (not report or report.get('pr_state') != 'open' or not report.get('observed_at')
-                    or report.get('refresh_error') or self._work_pause(report, peers=peers)
-                    or self._pr_has_recorded_merge_decision(report, peers)):
-                continue
-            owner = self._get('tasks', report['_review_task_id'])
-            if owner.get('_work_context_id') or owner.get('_native_outcome_id'):
-                continue
-            candidates.append(dict(id=str(uuid5(UUID(owner['id']), 'retained-pr:' + url)),
-                bot_id=owner['bot_id'], task_id=owner['id'], kind='work', title=report['title'],
-                status='waiting', activity=report.get('activity') or 'Checking the saved result', url=None, preview='',
-                created_at=report['created_at'], observed_at=now(), _work_key='retained-pr:' + url,
-                completion_condition='Complete the accepted request for ' + report['url'] + '. Preserve its approvals and remaining follow-up.',
-                _pr_migration_reports=[p['id'] for p in peers]))
-        return candidates
-
-    def _migrate_native_work(self):
-        with self._shared_reads():
-            return self._migrate_native_work_shared()
-
-    def _migrate_native_work_shared(self):
-        if not self.kanban or not getattr(self.provider, 'supports_native_outcomes', False):
-            return
-        from .service import now
-        self._import_completed_work_history()
-        candidates = [json.loads(row[0]) for row in self.db.execute(
-            "SELECT data FROM artifacts WHERE json_extract(data,'$.kind')='work' "
-            "AND json_extract(data,'$._native_outcome_id') IS NULL AND json_extract(data,'$._follows_task_id') IS NULL "
-            "AND json_extract(data,'$.status')!='cancelled' "
-            "AND json_extract(data,'$._same_outcome_as') IS NULL "
-            "AND coalesce(json_extract(data,'$._hidden'),0)=0")]
-        candidates = [item for item in candidates if not self._retained_terminal_work(item)]
-        candidates.extend(self._retained_pr_candidates())
-        for item in candidates:
-            owner = self._get('tasks', item['task_id'])
-            if (owner['status'] in ('working', 'cancelled') or owner.get('_assignment_task_id')
-                    or self._task_paused(owner) or self._automatic_work_is_paused(owner) or self._work_pause(item)
-                    or owner.get('_native_outcome_id') or self._external_work_routine(item)
-                    or sum(other['task_id'] == owner['id'] for other in candidates) != 1
-                    or self._setting('work.cancelled.' + self._work_identity(item))):
-                continue
-            peers = [json.loads(row[0]) for row in self.db.execute(
-                "SELECT data FROM artifacts WHERE json_extract(data,'$._same_outcome_as')=? "
-                "OR json_extract(data,'$._work_parent_id')=?", (item['id'], item['id']))]
-            if any(self._external_work_routine(peer) for peer in peers):
-                continue
-            bot = self._get('bots', owner['bot_id'])
-            if not self._process_observation_current(owner, bot):
-                continue
-            pr_reports = [self._get('artifacts', i) for i in item.get('_pr_migration_reports', [])]
-            pr_urls = {p['url'].lower() for p in pr_reports}
-            # The status indexes find the few open cards and requests. The tables hold thousands of finished rows.
-            decisions = [json.loads(row[0]) for row in self.db.execute(
-                "SELECT data FROM decisions WHERE json_extract(data,'$.status')='pending'")]
-            pending = any(d['task_id'] == owner['id'] or (d.get('merge_pr_url') or '').lower() in pr_urls for d in decisions)
-            waiting = pending or self._background_pending(owner['id']) or bool(owner.get('_waiting_on'))
-            waiting = waiting or owner['status'] in ('scheduled', 'paused')
-            tasks = self._task_map()
-            records = self._shared_work_receipts()
-            attempts = {owner['id'], *(peer['task_id'] for peer in peers)}
-            for previous in [item, *peers, *pr_reports]:
-                attempts.update(previous.get('_work_previous_task_ids', []))
-                if previous.get('kind') == 'pr':
-                    attempts.update(previous.get(field) for field in ('task_id', '_review_task_id', '_activity_task_id') if previous.get(field))
-            for task_id in tuple(attempts):
-                if task_id in tasks:
-                    attempts.update(self._work_chain(tasks[task_id], tasks, records, include_continuations=True))
-            attempts.update(t['id'] for t in tasks.values() if t.get('_assignment_task_id') in attempts)
-            related = attempts - {owner['id']}
-            waiters = {i for i in related if pr_reports and i in tasks and tasks[i]['status'] == 'waiting'
-                       and owner['id'] in tasks[i].get('_waiting_on', [])}
-            if (any((i not in waiters and tasks[i]['status'] in self.ACTIVE)
-                    or self._background_pending(i, excluding_task_ids={owner['id']} if i in waiters else ())
-                    for i in related if i in tasks)
-                    or any(d['task_id'] in related for d in decisions)
-                    or any(row[0] in attempts for row in self.db.execute(
-                        "SELECT json_extract(data,'$.task_id') FROM contexts WHERE json_extract(data,'$.status') IN ('queued','working')"))):
-                continue
-            unknown = list({r['id']: r for r in (owner.get('_self_recovery') or {}).get('unknown_tools', [])
-                + [r for r in records if r['task_id'] in attempts and r['state'] == 'executing']}.values())
-            if waiting and unknown:
-                continue
-            state = 'review' if pending else 'scheduled' if waiting else 'ready'
-            self._ensure_execution_session(owner)
-            if not owner.get('_native_turn_id'):
-                self._advance_input(owner)
-            row = self._kanban_row(owner, state, priority=10)
-            row.update(title=item['title'], work_id=item['id'], body=json.dumps(dict(
-                outcome=item['title'], acceptance=item.get('completion_condition'),
-                last_report=item.get('activity'), request=owner.get('title'),
-                instructions='Continue the saved outcome within its recorded approvals. '
-                    'Read the existing conversation, decisions, and receipts before acting. '
-                    'Verify unknown tool results before repeating an action. '
-                    'Use kanban_complete only after verifying the accepted outcome.'), ensure_ascii=False))
-            identity = self.kanban.call({'op': 'promote', 'row': row})['id']
-            if not identity:
-                continue
-            owner.update(_native_outcome_id=identity, _work_context_id=item['id'])
-            if unknown:
-                owner['_self_recovery'] = dict(owner.get('_self_recovery') or {},
-                    previous_task_id=owner['id'], failure=owner.get('summary'), unknown_tools=unknown)
-            if not waiting and owner['status'] in ('completed', 'failed', 'waiting'):
-                self._advance_input(owner)
-                owner.update(status='queued', summary='Checking the saved result', updated_at=now())
-            item['_native_outcome_id'] = identity
-            item.pop('_pr_migration_reports', None)
-            for report in pr_reports:
-                report['work_outcome_id'] = item['id']
-                self._put('artifacts', report)
-                self._event('artifact.updated', self._public(report), report['bot_id'], report['task_id'])
-            self._put('tasks', owner)
-            self._put('artifacts', item)
-            self._event('task.updated', self._public(owner), owner['bot_id'], owner['id'])
-            self._event('artifact.updated', self._public(item), item['bot_id'], owner['id'])
-
-    def _dispatch_chat(self):
-        """Start the queued turns of the bots' conversations. One conversation runs one turn at a time.
-
-        A turn waits for nothing but its own conversation: parallel work has no total limit, so a message to each of
-        many chats starts in all of them at once. A person's turn goes first (_dispatch_order). A bot-originated turn
-        that the gateway runs in the same conversation stops for it and runs again after it
-        (gateway_chat.preempt_for_person).
-        """
-        from .work_capacity import chat_turn, execution_key, person_turn
-        running = {i: self._get('tasks', i) for i in self.running}
-        active = {execution_key(task) for task in running.values()}
-        active.update(execution_key(self._get('tasks', self._get('contexts', i)['task_id'])) for i in self.context_threads)
-        if self._kanban_claiming:
-            # A native pass may be claiming a ready row of the bot's own execution, such as a conversation turn that owns
-            # an outcome. Its turn starts only after the claim, so no chat turn of that execution starts meanwhile.
-            active.update(self._kanban_claim_outcomes)
-        candidates = [json.loads(row[0]) for row in self.db.execute(
-            "SELECT data FROM tasks WHERE json_extract(data,'$._chat_session') "
-            "AND json_extract(data,'$.status') IN ('queued','scheduled') ORDER BY rowid")]
-        for task in self._dispatch_order(candidates):
-            person = person_turn(task)
-            # A conversation turn that owns a native outcome starts from the outcome's claim (chat_turn).
-            if not chat_turn(task):
-                continue
-            bot = self._get('bots', task['bot_id'])
-            if bot['archived'] or bot.get('_deleted') or not self._dispatch_eligible(task, time.time()):
-                continue
-            key = execution_key(task)
-            if key in active:
-                if person:
-                    # The person's message stops a bot-originated turn of this conversation. It starts when that
-                    # turn has stopped, and the stopped turn runs again after it.
-                    for identity, other in running.items():
-                        if execution_key(other) == key:
-                            self.preempt_for_person(identity, task['id'])
-                    # Later turns of this conversation wait for the person's turn.
-                    active.add(key)
-                continue
-            worker = threading.Thread(target=self._run_task, args=(task['id'],), daemon=True, name='conversation-' + task['id'][:8])
-            self.running[task['id']] = worker
-            active.add(key)
-            worker.start()
-
-    def _adopt_native_outcomes(self):
-        from .service import now
-        bindings = []
-        with self.transaction():
-            for native in self.kanban.tasks.values():
-                if not native.get('unbound'):
-                    continue
-                # Hermes now retains only persisted native session IDs. Coconut's
-                # creation receipt keeps the distinct task owner across that normalization.
-                receipt = self.db.execute(
-                    "SELECT data FROM native_receipts WHERE json_extract(data,'$.action.name')='kanban_create' "
-                    "AND json_extract(data,'$.action.arguments.idempotency_key')=? LIMIT 1",
-                    (native.get('idempotency_key'),)).fetchone()
-                origin_id = native.get('session_id')
-                if receipt:
-                    creation = json.loads(receipt[0])
-                    arguments = creation['action']['arguments']
-                    if (arguments.get('session_id') != creation['task_id']
-                            or arguments.get('tenant') != native.get('tenant')):
-                        continue
-                    origin_id = creation['task_id']
-                row = self.db.execute('SELECT data FROM tasks WHERE id=?', (origin_id,)).fetchone()
-                if not row:
-                    continue
-                origin = json.loads(row[0])
-                if native.get('tenant') != origin['bot_id']:
-                    continue
-                identity = outcome_owner_id(origin_id, native['id'])
-                if not self.db.execute('SELECT 1 FROM tasks WHERE id=?', (identity,)).fetchone():
-                    receipt = self.db.execute(
-                        "SELECT data FROM native_receipts WHERE json_extract(data,'$.task_id')=? "
-                        "AND json_extract(data,'$.action.name')='kanban_create' "
-                        "AND json_extract(data,'$.action.arguments.idempotency_key')=? LIMIT 1",
-                        (origin_id, native.get('idempotency_key'))).fetchone()
-                    attachments = json.loads(receipt[0]).get('_attachment_ids', []) if receipt else []
-                    task = dict(id=identity, thread_id=identity, parent_task_id=origin_id,
-                        bot_id=origin['bot_id'], conversation_bot_id=origin['conversation_bot_id'],
-                        session_id=origin['session_id'], source_bot_id=origin.get('source_bot_id'),
-                        source_task_id=origin.get('source_task_id'),
-                        exchange_id=self._new_exchange(), exchange_depth=origin.get('exchange_depth', 0),
-                        title=native['title'], status='queued', summary='Queued', scheduled_at=None,
-                        created_at=now(), updated_at=now(), _attachment_ids=attachments,
-                        _execution_session_id=identity, _native_outcome_id=native['id'])
-                    callback = origin.get('_relay_callback_owner') or (origin_id if origin.get('source_bot_id') else None)
-                    if callback:
-                        task['_relay_callback_owner'] = callback
-                        task['_return_dependency_id'] = origin.get('_return_dependency_id', origin_id)
-                    if origin.get('_reply_to_task_id'):
-                        task['_reply_to_task_id'] = origin['_reply_to_task_id']
-                    self._retain_native_work(task, native)
-                    self._put('tasks', task)
-                    self._event('task.created', self._public(task), task['bot_id'], identity)
-                bindings.append(dict(op='bind', id=native['id'], external_id=identity))
-        for binding in bindings:
-            self.kanban.call(binding)
-        if bindings:
-            self.kanban.call({'op': 'snapshot'})
-
-    def _native_retry(self, task, native):
-        from .service import now, uid
-        if (task['status'] not in ('completed', 'failed') or native['status'] != 'ready'
-                or self._task_paused(task) or self._automatic_work_is_paused(task)
-                or any(d['task_id'] == task['id'] and d['status'] == 'pending' for d in self._all('decisions'))):
-            return
-        records = [json.loads(row[0]) for row in self.db.execute(
-            "SELECT data FROM native_receipts WHERE json_extract(data,'$.task_id')=? "
-            "AND json_extract(data,'$.state')='executing'", (task['id'],))]
-        # A retry follows a cleared block. Drop the old block record from its context.
-        # The retry takes over the context, so the block check no longer owns it.
-        previous = {k: v for k, v in (task.get('_self_recovery') or {}).items() if k not in ('blocked', 'from_block_check')}
-        records = list({r['id']: r for r in previous.get('unknown_tools', []) + records}.values())
-        self._advance_input(task)
-        task.update(status='queued', summary='Checking the previous result', updated_at=now(),
-            _background_return_after=now(), _background_return_id=uid(),
-            _self_recovery=dict(previous, attempt=native.get('consecutive_failures', 0), previous_task_id=task['id'],
-                failure=native.get('last_failure_error'), unknown_tools=records,
-                work=previous.get('work', []), decisions=previous.get('decisions', [])))
-        self._put('tasks', task)
-        self._event('task.updated', self._public(task), task['bot_id'], task['id'])
-
     @staticmethod
     def _end_block_context(task):
         recovery = task.get('_self_recovery') or {}
@@ -1548,10 +1160,10 @@ class NativeOutcomes:
     def _block_check_relay_lineage(self, task, owner, tasks, depth=0):
         # Return [owner, ..., intake] when the intake received an audited message from this bot: a message of
         # coconut_message_bot that the service delivered (_block_check_message_intake), or the native relay of an
-        # earlier worker. An owner that holds the message is its own intake. Otherwise _adopt_native_outcomes made the
-        # owner for an outcome that its parent task created: the owner ID derives from that parent and the outcome, the
-        # parent's own kanban_create receipt returned that outcome, and the callback owner that adoption copied is the
-        # parent's verified intake.
+        # earlier worker. An owner that holds the message is its own intake. Otherwise an older build made the owner for
+        # an outcome that its parent task created: the owner ID derives from that parent and the outcome
+        # (outcome_owner_id), the parent's own kanban_create receipt returned that outcome, and the callback owner that
+        # the build copied is the parent's verified intake.
         from .service import digest, encoded
         if depth > 8:
             return None
@@ -1666,18 +1278,6 @@ class NativeOutcomes:
         return bool(decision and decision.get('decided_by') and decision['status'] in PAUSE_DECISION_STATES
                     and not self._human_direction_after(related, decision.get('decided_at') or decision['created_at'], decision))
 
-    def _block_check_paused(self, task, check, related, card):
-        # The check turn recorded the human answer that controls this block. Another turn or new direction ends it.
-        identity = check.get('paused_by_decision_id')
-        if not identity or check.get('pause_turn') != task.get('_native_turn_id'):
-            return False
-        if check.get('pause_fingerprint'):
-            # A delegate's answer holds while its provenance and the exact recorded answer hold.
-            decision = self._delegated_block_answers(task, card, related).get(identity)
-            return bool(decision and self._block_answer_fingerprint(decision) == check['pause_fingerprint'])
-        row = self._read_one('SELECT data FROM decisions WHERE id=?', (identity,))
-        return self._block_pause_holds(json.loads(row[0]) if row else None, related)
-
     def record_block_pause(self, task_id, payload):
         from .service import ServiceError, YieldForDecision, require_text
         from .work_recovery import BLOCK_PAUSE_FIELDS
@@ -1702,8 +1302,7 @@ class NativeOutcomes:
             fingerprint = offered[identity].get('answer_fingerprint')
             if fingerprint:
                 # The check offered this answer of a delegate. Its provenance and the exact answer must still hold.
-                card = (self.kanban.tasks if self.kanban else {}).get(task['id'])
-                current = self._delegated_block_answers(task, card, related).get(identity)
+                current = self._delegated_block_answers(task, None, related).get(identity)
                 if not current or self._block_answer_fingerprint(current) != fingerprint:
                     raise ServiceError(409, 'This answer changed, no longer belongs to work this outcome waits for, '
                                             'or the person gave new direction after it. Follow the current state instead of pausing.')
@@ -1715,108 +1314,6 @@ class NativeOutcomes:
                                             **{key: value for key, value in pause.items() if value})
                 self._put('tasks', task)
         return dict(status='recorded', decision_id=identity)
-
-    def _native_block_check(self, task, native):
-        # An explicit native block keeps its reason, but nothing else resumes it.
-        # Queue one owner check, then back off, until a card or recheck takes over.
-        from .service import now, uid
-        from .work_recovery import BLOCK_PAUSE_FIELDS, block_check_delay, block_check_task
-        check = task.get('_block_check')
-        idle = (task['status'] in ('completed', 'failed', 'waiting', 'cancelled') and not native.get('current_run_id')
-                and not native.get('worker_pid'))
-        # A check unblocks the task. A repeated block of the same kind can land in native triage.
-        stuck = native['status'] in ('blocked', 'triage') and native.get('block_kind') in ('capability', 'needs_input')
-        if not stuck:
-            if native['status'] in ('blocked', 'triage'):
-                # A short dependency or retry block keeps the pending due time.
-                return
-            if check and idle and native['status'] in ('done', 'archived'):
-                task.pop('_block_check')
-                self._end_block_context(task)
-                self._put('tasks', task)
-            elif check and not check.get('cleared'):
-                # Keep the backoff level. A later block starts its own settle delay.
-                # A running check turn still needs its block record, so drop it only when idle.
-                task['_block_check'] = dict(check, cleared=True)
-                if idle:
-                    self._end_block_context(task)
-                self._put('tasks', task)
-            elif check and idle and (task.get('_self_recovery') or {}).get('blocked'):
-                self._end_block_context(task)
-                self._put('tasks', task)
-            return
-        if task['status'] == 'cancelled' or not idle or task.get('_waiting_on'):
-            return
-        clock = time.time()
-        if not check or check.get('cleared'):
-            attempt = check['attempt'] if check else 0
-            task['_block_check'] = dict(since=clock, attempt=attempt, next_at=clock + block_check_delay(attempt))
-            if check and check.get('pause_turn') and check['pause_turn'] == task.get('_native_turn_id'):
-                # The check turn that recorded the pause blocked the task again. A later turn's block gets a new check.
-                task['_block_check'].update({key: check[key] for key in BLOCK_PAUSE_FIELDS if key in check})
-            self._put('tasks', task)
-            return
-        # Hermes moves a task to triage when it blocks again with the same kind, so that a person acts.
-        # When the check turn itself ended there, another check only repeats the loop, so wait for the person.
-        # A message from the person starts a new turn and ends the check context. The next block then gets a check.
-        if native['status'] == 'triage' and block_check_task(task):
-            return
-        # Read the tables only when a check is due. Reconcile runs every second.
-        if clock < check['next_at']:
-            return
-        def defer():
-            # Defer without a turn. Keep the backoff level, so a lasting pause is read rarely.
-            task['_block_check'] = dict(check, next_at=clock + block_check_delay(max(check['attempt'], 1)))
-            self._put('tasks', task)
-        if (not self._process_observation_current(task, self._get('bots', task['bot_id']))
-                or self._task_paused(task) or self._background_pending(task['id'])):
-            return defer()
-        related = self._block_check_related(task)
-        decisions = [d for d in self._all('decisions') if d['task_id'] in related]
-        if (self._task_work_is_paused(task) or self._automatic_work_is_paused(task)
-                or any(d['status'] == 'pending' for d in decisions)
-                or self._block_check_paused(task, check, related, native)):
-            return defer()
-        # A delegate's answer joins the check only with its public answer fields and the fingerprint the record checks.
-        # Refresh these entries each check, so an answer that no longer holds leaves the context.
-        delegated = [dict({key: d.get(key) for key in DELEGATED_DECISION_FIELDS}, answer_fingerprint=self._block_answer_fingerprint(d))
-                     for d in self._delegated_block_answers(task, native, related).values()]
-        records = [json.loads(row[0]) for row in self.db.execute(
-            "SELECT data FROM native_receipts WHERE json_extract(data,'$.task_id')=? "
-            "AND json_extract(data,'$.state')='executing'", (task['id'],))]
-        previous = task.get('_self_recovery') or {}
-        records = list({r['id']: r for r in previous.get('unknown_tools', []) + records}.values())
-        attempt = check['attempt'] + 1
-        # A reply held from a failed turn joins this check, as it does for other continuations.
-        held = task.pop('_blocked_followup', None)
-        if held:
-            for field, source_key in (('_preference_source_ids', 'source_ids'), ('_attachment_ids', 'attachment_ids')):
-                task[field] = list(dict.fromkeys(task.get(field, []) + held[source_key]))
-            task.update(_steering=[], steering_status='continued')
-        # A failed provider may not have read its input, so keep that boundary as other continuations do.
-        # Otherwise the new boundary follows the last turn, and the turn receives only the held reply.
-        failed_input = task.get('_input_after_message_id') if task['status'] == 'failed' else None
-        self._advance_input(task)
-        if failed_input is not None:
-            task['_input_after_message_id'] = failed_input
-        # The check instructions apply only to this turn. New input rotates the turn ID.
-        task.update(status='queued', summary='Checking why this work is blocked', updated_at=now(),
-            _background_return_after=now(), _background_return_id=uid(),
-            _block_check=dict({k: v for k, v in check.items() if k not in BLOCK_PAUSE_FIELDS},
-                              attempt=attempt, next_at=clock + block_check_delay(attempt)),
-            # Keep the recovery attempt count. The block check keeps its own count in _block_check.
-            _self_recovery=dict(previous, previous_task_id=task['id'],
-                # Mark a context this check created, so it ends with the block.
-                from_block_check=previous.get('from_block_check', not previous),
-                failure='The native task is blocked: ' + native['block_kind'] + '.',
-                blocked=dict(kind=native['block_kind'], turn=task.get('_native_turn_id'),
-                             since=datetime.fromtimestamp(check['since'], timezone.utc).isoformat()),
-                unknown_tools=records, work=previous.get('work', []),
-                # The check reads earlier answers, so a declined card becomes a pause instead of a new question.
-                decisions=list({d['id']: d for d in [d for d in previous.get('decisions', []) if 'answer_fingerprint' not in d]
-                                + [self._public(d) for d in decisions] + delegated}.values())))
-        self._put('tasks', task)
-        self._event('task.updated', self._public(task), task['bot_id'], task['id'])
 
     def _native_work_view(self, artifacts):
         groups = {}
@@ -1864,15 +1361,10 @@ class NativeOutcomes:
             groups.setdefault(root['id'], (root, []))[1].append(item)
         if groups:
             identities = {root['task_id'] for root, _ in groups.values()} - {None}
-            natives = {root['_native_outcome_id'] for root, _ in groups.values()}
-            # The projection reads the root tasks, and the tasks of these native outcomes among the tasks that Kanban
-            # knows.
-            rows = self.db.execute(
-                "SELECT id,CASE WHEN id IN (SELECT value FROM json_each(?)) OR json_extract(data,'$._native_outcome_id') "
-                "IN (SELECT value FROM json_each(?)) THEN data END FROM tasks WHERE id IN (SELECT value FROM json_each(?))",
-                (json.dumps(sorted(identities)), json.dumps(sorted(natives)),
-                 json.dumps(sorted(identities | {n['external_id'] for n in self.kanban.tasks.values()})))).fetchall()
-            tasks = {row[0]: json.loads(row[1]) for row in rows if row[1] is not None}
+            # The projection reads the root tasks.
+            tasks = {row[0]: json.loads(row[1]) for row in self.db.execute(
+                "SELECT id,data FROM tasks WHERE id IN (SELECT value FROM json_each(?))",
+                (json.dumps(sorted(identities)),))}
             decisions = [json.loads(row[0]) for row in self.db.execute(
                 "SELECT data FROM decisions WHERE json_extract(data,'$.status')='pending' "
                 "AND NOT coalesce(json_extract(data,'$._hidden'),0) AND NOT coalesce(json_extract(data,'$._deleted'),0)")]
@@ -1896,53 +1388,29 @@ class NativeOutcomes:
                     root_id = self._work_outcome_artifact(linked)['id']
                 if root_id in groups:
                     reports.setdefault(root_id, []).append(linked or json.loads(row[2]))
-            # Index the native tasks and the attempts of each outcome once. A search of both lists for each outcome
-            # took 1.2 s of a 1.9 s state read with 3,000 outcomes.
-            natives, owners = {}, {}
-            for native in (self.kanban.tasks.values() if self.kanban else ()):
-                natives.setdefault(native['id'], native)
+            # Index the attempts of each outcome once. A search of the list for each outcome took 1.2 s of a 1.9 s state
+            # read with 3,000 outcomes.
+            owners = {}
             for task in tasks.values():
                 if task.get('_native_outcome_id'):
                     owners.setdefault(task['_native_outcome_id'], set()).add(task['id'])
             for root, peers in groups.values():
                 outcome = self._native_outcome_projection(root, tasks, decisions,
-                    peers + reports.get(root['id'], []), natives=natives, owners=owners)
+                    peers + reports.get(root['id'], []), owners=owners)
                 for item in peers:
                     item.update(outcome)
                     if item['kind'] == 'work':
                         item['status'] = outcome['activity_state']
         return artifacts
 
-    def _close_archived_cards(self, archived, name):
-        """Read the board again after an archive. An archived task asks nothing more, so its open cards close, as
-        they do when a task stops."""
-        self.kanban.call({'op': 'snapshot'})
-        if archived:
-            from .service import now
-            gone = set(archived)
-            with self.transaction():
-                owners = ({external for external, native in self.kanban.tasks.items() if native['id'] in gone}
-                          | {t['id'] for t in self._all('tasks') if t.get('_native_outcome_id') in gone})
-                for decision in self._all('decisions'):
-                    if (decision.get('_execution_task_id', decision['task_id']) in owners
-                            and decision['status'] in ('pending', 'approved')):
-                        decision.update(status='rejected', decided_at=now(), decided_by='archive', decided_by_name=name,
-                                        outcome='Task archived.')
-                        self._put('decisions', decision)
-                        self._event('decision.updated', self._public(decision), decision['bot_id'], decision['task_id'])
-        self._publish_kanban_changes()
-
-    def _native_outcome_projection(self, item, tasks, decisions, peers=None, *, natives=None, owners=None):
-        """natives maps each native task ID to its task, and owners maps each outcome to the IDs of its tasks.
-
-        A caller that projects many outcomes builds both maps once (see _native_work_view).
+    def _native_outcome_projection(self, item, tasks, decisions, peers=None, *, owners=None):
+        """owners maps each outcome to the IDs of its tasks. A caller that projects many outcomes builds it once (see
+        _native_work_view).
         """
         identity = item['_native_outcome_id']
-        if natives is None:
-            natives = {n['id']: n for n in reversed(list(self.kanban.tasks.values()))} if self.kanban else {}
         if owners is None:
             owners = {identity: {t['id'] for t in tasks.values() if t.get('_native_outcome_id') == identity}}
-        native = natives.get(identity)
+        native = None  # The card of the outcome. Coconut has no board, so it has none.
         owner = tasks.get(item.get('task_id'), {})
         peers = peers or [item]
         owners = set(owners.get(identity, ()))
@@ -1977,7 +1445,7 @@ class NativeOutcomes:
         if native and state == 'working':
             activity = native.get('progress_note') or 'Waiting for worker output'
         if state == 'queued' and (owner.get('_respawn_guard') or {}).get('notice'):
-            # Hermes has held this ready work for an hour (kanban_scheduler._note_respawn_guards).
+            # An older build saved this notice when Hermes had held the ready work for an hour.
             activity = owner['_respawn_guard']['notice']
         return dict(title=native['title'] if native else item['title'],
             work_state=state, activity=activity, work_next_step='Review decision' if state == 'needs_decision' else None,

@@ -439,12 +439,8 @@ class PullRequestReviews:
                             continue
                         terminal = artifact.get('pr_state') in ('merged', 'closed')
                         task = self._get('tasks', artifact['_review_task_id'])
-                        native = self.kanban.tasks.get(task['id'], {}) if self.kanban else {}
-                        if terminal:
-                            if task.get('_native_outcome_id') and native.get('id') != task['_native_outcome_id']:
-                                continue
-                            if native.get('status') in ('done', 'archived'):
-                                continue
+                        if terminal and task.get('_native_outcome_id'):
+                            continue
                         if not self._can_resume_process(task, bot) or self._task_paused(task):
                             continue
                         # One outstanding review per PR, even when several bots register it.

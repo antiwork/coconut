@@ -43,28 +43,13 @@ def verify_session_lifecycle_contract():
 
 
 def verify_contract():
-    from hermes_cli import kanban_db, kanban_db_connect, kanban_db_dispatch, kanban_db_workspace
-    require_keywords(kanban_db_dispatch.dispatch_once, {'conn', 'spawn_fn', 'max_spawn', 'max_in_progress', 'reconcile_orphans'})
-    require_keywords(kanban_db_dispatch.check_respawn_guard, {'conn', 'task_id'})
-    require_keywords(kanban_db.create_task, {'conn', 'title', 'initial_status', 'idempotency_key', 'tenant', 'workspace_kind', 'workspace_path'})
-    for operation in (kanban_db.complete_task, kanban_db.request_review, kanban_db.block_task, kanban_db.schedule_task):
-        require_keywords(operation, {'conn', 'task_id', 'expected_run_id'})
+    # A work session gets its worktree from the workspace code of Hermes (work_workspace.acquire).
+    from hermes_cli import kanban_db_workspace
     require_keywords(kanban_db_workspace.resolve_workspace, {'task'})
-    # Coconut's board keeps the limits of parallel work in these Hermes keys (work_limits) and reports a capped agent
-    # in the dispatch result of Hermes.
+    # The limit of helpers per task is a Hermes key (work_limits).
     from hermes_cli.config_defaults import DEFAULT_CONFIG
-    if not {'max_in_progress', 'max_in_progress_per_profile'} <= set(DEFAULT_CONFIG['kanban']) or \
-            'max_concurrent_children' not in DEFAULT_CONFIG['delegation']:
-        raise ValueError('Hermes changed the keys of its parallel work limits.')
-    if not hasattr(kanban_db_dispatch.DispatchResult(), 'skipped_per_profile_capped'):
-        raise ValueError('Hermes changed the dispatch result of a capped profile.')
-    assert callable(kanban_db_connect.connect) and callable(kanban_db.reopen_review_task)
-    # The phone shows Hermes' own diagnostics and archives idle tasks with Hermes' archive.
-    from hermes_cli.kanban_diagnostics import compute_task_diagnostics
-    require_keywords(compute_task_diagnostics, {'task', 'events', 'runs'})
-    require_keywords(kanban_db.archive_task, {'conn', 'task_id'})
-    require_keywords(kanban_db.list_events, {'conn', 'task_id'})
-    require_keywords(kanban_db.list_runs, {'conn', 'task_id'})
+    if 'max_concurrent_children' not in DEFAULT_CONFIG['delegation']:
+        raise ValueError('Hermes changed the key of its limit of helpers per task.')
     # The MCP settings of a bot (native_mcp).
     from hermes_cli.mcp_config import _probe_single_server, _save_bearer_auth_token
     require_keywords(_probe_single_server, ['name', 'config', 'connect_timeout'])
@@ -213,15 +198,11 @@ def verify_gateway_contract():
         reset_hermes_home_override(token)
     if scoped != probe or str(get_hermes_home()) == probe:
         raise ValueError('Hermes changed how a turn scopes the home of its profile. Review the coconut document tools.')
-    # A native outcome turn gets the board tools of a worker under Coconut names, with the schemas of Hermes's tools
-    # (hermes_plugin/coconut/tools.claim_schemas), and the workspace of its claim (hooks.guard_tool).
-    from tools import kanban_tools_schemas
+    # A turn runs its terminal in the folder of its turn or the worktree of its work (hooks.guard_tool,
+    # tools._workspace).
     from tools.terminal_tool import register_task_env_overrides
-    missing = [name for name in ('KANBAN_COMPLETE_SCHEMA', 'KANBAN_BLOCK_SCHEMA', 'KANBAN_SCHEDULE_SCHEMA',
-                                 'KANBAN_HEARTBEAT_SCHEMA', 'KANBAN_REQUEST_REVIEW_SCHEMA', 'KANBAN_LINK_SCHEMA',
-                                 'KANBAN_UNBLOCK_SCHEMA') if not isinstance(getattr(kanban_tools_schemas, name, None), dict)]
-    if missing or not callable(register_task_env_overrides):
-        raise ValueError('Hermes changed the board tools of a worker: ' + ', '.join(missing or ['terminal folders']))
+    if not callable(register_task_env_overrides):
+        raise ValueError('Hermes changed the terminal folders of a task.')
     if not hasattr(BasePlatformAdapter, '_send_exec_approval_prompt'):
         raise ValueError('Hermes changed the approval prompt of a gateway platform.')
     # A send outside a turn that Coconut refuses must not come back as a plain text copy.

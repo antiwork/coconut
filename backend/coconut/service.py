@@ -146,7 +146,7 @@ from .native_fallback_updates import NativeFallbackUpdates
 from .task_cache import SCHEMA as TASK_CHANGES_SCHEMA, TaskCache, TaskStates
 from .history_cache import SCHEMA as MESSAGE_CHANGES_SCHEMA, HistoryCache, HistoryStates
 from .work_capacity import execution_key
-from .kanban_scheduler import NativeKanban
+from .plain_turns import PlainTurns
 
 
 from .service_restart import ServiceRestart
@@ -199,7 +199,7 @@ def marked(field):
     return f"json_type(data,'$.{field}') IN ('object','true')"
 
 
-class Service(TaskCache, HistoryCache, NativeFallbackUpdates, NativeKanban, StateSync, DecisionFreshness, WithdrawalCorrections, WorkRecovery, WorkSources, SilentResponses, TrackedWork, WorkStatus, WorkProgress, PullRequestReviews, DecisionInbox, BackgroundProcesses, StoppedProcesses, NativeExecution, NativeRoutines, ApprovalUpdates, ParallelWorkUpdates, PersonalBudget, ServiceRestart, WorkspaceRecovery, WorktreeRetirement, SessionMaintenance, DatabaseMaintenance, TechnicalLane, HermesSetup, BotProfiles, AgentChats, GatewayChat, Documents, Team, Usage, TurnActivity, MessageQueue, NotificationSettings, AgentFuse, Blockers):
+class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateSync, DecisionFreshness, WithdrawalCorrections, WorkRecovery, WorkSources, SilentResponses, TrackedWork, WorkStatus, WorkProgress, PullRequestReviews, DecisionInbox, BackgroundProcesses, StoppedProcesses, NativeExecution, NativeRoutines, ApprovalUpdates, ParallelWorkUpdates, PersonalBudget, ServiceRestart, WorkspaceRecovery, WorktreeRetirement, SessionMaintenance, DatabaseMaintenance, TechnicalLane, HermesSetup, BotProfiles, AgentChats, GatewayChat, Documents, Team, Usage, TurnActivity, MessageQueue, NotificationSettings, AgentFuse, Blockers):
     ACTIVE = {'queued', 'working', 'scheduled', 'needs_you', 'paused', 'waiting'}
     TABLES = ('bots', 'tasks', 'messages', 'decisions', 'artifacts', 'routines')
     BOT_CHANGE_LIMIT = 8
@@ -212,7 +212,6 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, NativeKanban, Stat
         self.files = self.root / 'artifacts'
         self.files.mkdir(exist_ok=True, mode=0o700)
         self.provider = provider
-        self._init_kanban()
         self.profiles = HermesProfiles(self.root)
         self.pr_tracker = pr_tracker
         self._profile_trackers = {}
@@ -262,9 +261,6 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, NativeKanban, Stat
         CREATE INDEX IF NOT EXISTS decisions_task ON decisions (json_extract(data,'$.task_id'));
         CREATE INDEX IF NOT EXISTS tasks_source_assignment ON tasks (json_extract(data,'$._source_assignment.id'));
         CREATE INDEX IF NOT EXISTS tasks_execution ON tasks (json_extract(data,'$._execution_session_id'));
-        CREATE INDEX IF NOT EXISTS native_receipts_creation_key ON native_receipts
-            (json_extract(data, '$.action.arguments.idempotency_key'))
-            WHERE json_extract(data, '$.action.name')='kanban_create';
         CREATE INDEX IF NOT EXISTS messages_task ON messages (json_extract(data, '$.task_id'));
         CREATE INDEX IF NOT EXISTS messages_chat ON messages (json_extract(data, '$.bot_id'));
         CREATE INDEX IF NOT EXISTS messages_decision ON messages (json_extract(data, '$.decision_id'));
@@ -327,13 +323,8 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, NativeKanban, Stat
         self.bot_locks: dict[str, threading.Lock] = {}
         self.context_threads: dict[str, threading.Thread] = {}
         self.dispatcher: threading.Thread | None = None
-        self.chat_dispatcher: threading.Thread | None = None
-        self._kanban_claiming = 0
-        self._kanban_claim_outcomes = set()
-        self._kanban_claim_bots = set()
         # Bots whose session store a VACUUM rewrites. A bot in this set starts no new turn (see session_maintenance).
         self._store_hold = set()
-        self._kanban_dispatch_uncertain = False
         self.pr_poller: threading.Thread | None = None
         self.process_poller: threading.Thread | None = None
         self.source_poller: threading.Thread | None = None
@@ -373,8 +364,6 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, NativeKanban, Stat
                     self.provider.migrate_model_default(self._setting('model'), self._setting('base_url'))
                 elif hasattr(self.provider, 'configure') and self._setting('model'):
                     self.provider.configure(model=self._setting('model'), base_url=self._setting('base_url') or None)
-            if self.kanban and not getattr(self, '_workspace_recovery_hold', False):
-                self.kanban.call({'op': 'snapshot'})
             self._index_message_audience()
             with self.transaction():
                 index_exchange_audience(self.db)
@@ -400,8 +389,6 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, NativeKanban, Stat
                 if not getattr(self, '_workspace_recovery_hold', False):
                     self._recover()
         except BaseException:
-            if self.kanban:
-                self.kanban.close()
             self.db.close()
             release_data_folder(self.process_lock)
             raise
@@ -1062,7 +1049,7 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, NativeKanban, Stat
                 data_started = time.perf_counter()
                 bots = [self._bot_view(dict(b, **{key: value for key, value in observed.get(b['id'], {}).items() if key in ('approval_override', 'effective_approval', 'worker_limit', 'model_override', '_native_effective_model', '_model_error')}), catalog) for b in self._all('bots') if not b.get('_deleted')]
                 visible = {b['id'] for b in bots}
-                state = {'bots': bots, **self._work_limit_state()}
+                state = {'bots': bots}
                 for table in self.TABLES[1:]:
                     if content_only and table == 'tasks':
                         continue
@@ -1245,8 +1232,6 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, NativeKanban, Stat
             return self.google_connection(path.rsplit('/', 1)[1], data, device_id, key)
         if method == 'PUT' and path == '/v1/settings/fallback' and hasattr(self.provider, 'native_settings'):
             return self.mutate_native_fallback(data, key, fingerprint)
-        if method == 'PUT' and path == '/v1/settings/agent-limit' and self.kanban is not None:
-            return self.mutate_board_limit('per_agent', data, key, fingerprint)
         if method == 'PUT' and path == '/v1/settings/parallel-work' and hasattr(self.provider, 'native_settings'):
             return self.mutate_parallel_work(data, key, fingerprint)
         if method == 'PUT' and path == '/v1/settings/approvals' and hasattr(self.provider, 'native_settings'):
@@ -1963,13 +1948,13 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, NativeKanban, Stat
         owner_id = assignment.get('_reply_to_task_id') or assignment.get('source_task_id')
         owner = self._assignment(self._get('tasks', owner_id)) if target_id == assignment.get('source_bot_id') and owner_id else None
         # The fuse refuses new work between agents and makes no task (AgentFuse), so no request waits forever:
-        # - A return goes, unless it returns work that nobody asked for. Kanban work that a return turn made keeps the
-        #   return's sender as its requester (_adopt_native_outcomes), so the dependency of its return is that return turn.
+        # - A return goes, unless it returns work that nobody asked for. Board work that a return turn of an older build
+        #   made kept the return's sender as its requester, so the dependency of its return is that return turn.
         # - A result that the delegate sends goes while its requester still waits for it, one for each dependency. A
         #   progress message does not.
         # Two known limits, both only while the fuse is closed: when two agents each continue their own work that the
         # other asked for, their new results still go, so Stop does not end that cycle; and when a requester continues
-        # kanban work that a return turn made, the result of that work does not return.
+        # board work that a return turn of an older build made, the result of that work does not return.
         if returning:
             unasked = self.db.execute("SELECT 1 FROM tasks WHERE id=? AND json_extract(data,'$._is_return')",
                                       (dependency_id,)).fetchone()
@@ -1980,7 +1965,7 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, NativeKanban, Stat
         if gate and owed and not self.db.execute(
                 "SELECT 1 FROM tasks WHERE json_extract(data,'$._resolved_dependency_id')=? AND json_extract(data,'$.status') "
                 "IN (" + ','.join('?' * len(self.ACTIVE)) + ") LIMIT 1", (dependency_id, *self.ACTIVE)).fetchone():
-            # One result for each dependency: a later turn of the delegate (its own kanban work keeps the dependency)
+            # One result for each dependency: a later turn of the delegate (its board work of an older build kept it)
             # queues no second callback while the first still waits.
             gate = None
         if gate:
@@ -2057,8 +2042,7 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, NativeKanban, Stat
                 task['_routine_pending_bot_result'] = delivery_id
             if not progress_only:
                 task['_waiting_on'] = [identity for identity in task.get('_waiting_on', []) if identity != dependency_id]
-            native = self.kanban.tasks.get(task['id'], {})
-            if task['status'] not in ('cancelled', 'paused', 'needs_you') and native.get('status') not in ('done', 'archived'):
+            if task['status'] not in ('cancelled', 'paused', 'needs_you'):
                 if task['status'] == 'working':
                     task.setdefault('_steering', []).append(sender['name'] + ': ' + text)
                 elif not self._automatic_work_is_paused(task) and not self._continuation_blocked(task) and not any(
@@ -2172,23 +2156,15 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, NativeKanban, Stat
         self._event('task.updated', self._public(assignment), assignment['bot_id'], assignment['id'])
 
     def _prepare_return(self, task: dict, text: str, result_status: str, finishing: dict | None = None):
-        result_key = None
         if task.get('_native_outcome_id') and result_status == 'completed':
-            native = self.kanban.tasks.get(task['id'], {}) if self.kanban else {}
-            if native.get('id') != task['_native_outcome_id'] or native.get('status') != 'done':
-                return
-            result_key = (native['id'], str(task.get('_native_turn_id') or task.get('_message_id') or task['id']))
-            if native.get('input_id') != result_key[1]:
-                return
-            if task.get('_native_return_prepared') == list(result_key):
-                return
+            # An older build returned this result when the card of the outcome on its board was done. Coconut has no
+            # board now, so the result does not return.
+            return
         if result_status == 'failed':
             self._hold_failed_followup(task)
         if not self._callbacks_ready(task, result_status, finishing=finishing):
             return
-        if result_key:
-            task['_native_return_prepared'] = list(result_key)
-        elif result_status == 'completed' and not (task.get('_native_outcome_id') or task.get('_chat_session')):
+        if result_status == 'completed' and not (task.get('_native_outcome_id') or task.get('_chat_session')):
             # The stamp of a completed turn with no card, the proof of _completed_peer_continuation. A person's follow-up
             # on the Work item runs on a card, and its item is done too.
             if not task.get('_kanban_claim'):
@@ -2429,8 +2405,7 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, NativeKanban, Stat
         attachments = self._validate_attachments(conversation_bot_id, data.get('attachment_ids', []))
         if work_item and work_item.get('_native_outcome_id') and not data.get('work_status_only'):
             owner = self._get('tasks', work_item['task_id'])
-            native = self.kanban.tasks.get(owner['id'], {}) if self.kanban else {}
-            if owner['status'] != 'cancelled' and native.get('status') not in ('done', 'archived'):
+            if owner['status'] != 'cancelled':
                 return self._reply(owner, data)
         if mode == 'auto' and not data.get('scheduled_at'):
             # Route from current server state. A bot exchange never owns a new human message.
@@ -2814,11 +2789,8 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, NativeKanban, Stat
             result = self._steer_task(task, text, attachments, origin['id'])
             result['reply_status'] = 'next_safe_turn'
             return result
-        if task.get('_native_outcome_id'):
-            native = self.kanban.tasks.get(task['id'], {}) if self.kanban else {}
-            if (native.get('status') in ('blocked', 'triage')
-                    or task['status'] in ('completed', 'failed') and native.get('status') not in ('done', 'archived')):
-                task['status'] = 'waiting'
+        if task.get('_native_outcome_id') and task['status'] in ('completed', 'failed'):
+            task['status'] = 'waiting'
         if task['status'] in ('queued', 'paused', 'scheduled', 'waiting'):
             was_waiting = task['status'] == 'waiting'
             if was_waiting:
@@ -3167,9 +3139,6 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, NativeKanban, Stat
             logging.getLogger(__name__).exception('Coconut could not refresh the Google initializers of the agents.')
         self.dispatcher = threading.Thread(target=self._dispatch, name='coconut-dispatch', daemon=True)
         self.dispatcher.start()
-        if self.kanban is not None:
-            self.chat_dispatcher = threading.Thread(target=self._dispatch_conversations, name='coconut-chat-dispatch', daemon=True)
-            self.chat_dispatcher.start()
         self.pr_poller = threading.Thread(target=self._poll_pull_requests, name='coconut-pr-poll', daemon=True)
         self.pr_poller.start()
         self.process_poller = threading.Thread(target=self._poll_processes, name='coconut-process-poll', daemon=True)
@@ -3482,33 +3451,12 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, NativeKanban, Stat
                 except Exception:
                     logging.getLogger(__name__).exception('The archive of idle chats failed; the next pass will retry.')
             # The blocker files of the agents, as cards of the Inbox (blockers.py): at most once each 15 s, and at once
-            # after the end of a turn. This thread runs on every provider; the chat dispatcher runs only with a board.
+            # after the end of a turn.
             self.sync_blockers()
             try:
                 self._dispatch_pending()
             except Exception:
                 logging.getLogger(__name__).exception('Queue dispatch failed; queued work will retry.')
-                self.stopping.wait(1)
-
-    def _dispatch_foreground(self):
-        # Caller holds the service lock. Native admission reserves background slots.
-        if (self.restart_pending or self.stopping.is_set()
-                or getattr(self, '_workspace_recovery_hold', False)):
-            return
-        self.running = {k: v for k, v in self.running.items() if v.is_alive()}
-        self.context_threads = {k: v for k, v in self.context_threads.items() if v.is_alive()}
-        self._dispatch_status_request()
-        self._dispatch_chat()
-
-    def _dispatch_conversations(self):
-        while not self.stopping.is_set():
-            try:
-                with self.changed:
-                    self._dispatch_foreground()
-                    # Transactions wake this condition. The timeout admits scheduled messages.
-                    self.changed.wait(1)
-            except Exception:
-                logging.getLogger(__name__).exception('Conversation dispatch failed; saved messages will retry.')
                 self.stopping.wait(1)
 
     def _dispatch_pending(self):
@@ -3517,20 +3465,9 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, NativeKanban, Stat
         with self.dispatch_gate:
             if getattr(self, '_workspace_recovery_hold', False):
                 return
-            if self.kanban is None:
-                return self._dispatch_pending_locked()
-            with self.lock:
-                self._dispatch_foreground()
-            result = self._dispatch_pending_locked()
-        # Claims and their reconciliation are finished. The rest between two passes leaves the dispatch gate free.
-        self._idle_kanban()
-        with self.lock:
-            self.changed.notify_all()
-        return result
+            return self._dispatch_pending_locked()
 
     def _dispatch_pending_locked(self):
-        if self.kanban is not None:
-            return self._dispatch_kanban()
         self.finish_inbox_swipes()
         self._drain_returns()
         with self.changed:
@@ -3539,8 +3476,7 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, NativeKanban, Stat
                 return
             self._cancel_stale_decision_refreshes()
             self.running = {k: v for k, v in self.running.items() if v.is_alive()}
-            status_running = sum(bool(self._get('tasks', identity).get('_work_status_only')) for identity in self.running)
-            active = self._start_contexts()[0]
+            active = self._start_contexts()
             for task in self._dispatch_order(self._all('tasks')):
                 bot = self._get('bots', task['bot_id'])
                 if bot['archived'] or bot.get('_deleted') or task['id'] in self.running:
@@ -3549,14 +3485,11 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, NativeKanban, Stat
                     continue
                 self._ensure_execution_session(task)
                 key = execution_key(task)
-                status_only = task.get('_work_status_only')
-                if key in active or status_only and status_running >= 1:
+                if key in active:
                     continue
                 worker = threading.Thread(target=self._run_task, args=(task['id'],), daemon=True, name=f'task-{task["id"][:8]}')
                 self.running[task['id']] = worker
                 active.add(key)
-                if status_only:
-                    status_running += 1
                 worker.start()
             self.changed.wait(.2)
 
@@ -3772,13 +3705,6 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, NativeKanban, Stat
                             self._event('task.updated', self._public(task), bot['id'], task_id)
                         return
                     if self._task_paused(task) or self._continuation_blocked(task) or self._automatic_work_is_paused(task):
-                        return
-                    if task.get('_native_outcome_id') and task.get('_kanban_claim') is None and self.kanban is not None:
-                        # The turn of a native outcome needs the claim of the outcome's card (`_native_outcome` below).
-                        # Without it the turn fails, and its retry fails again. The task stays queued, and the Kanban
-                        # scheduler starts it from its claim (work_capacity.chat_turn).
-                        logging.getLogger(__name__).warning(
-                            'Native outcome task %s has no Kanban claim. It waits for the Kanban scheduler.', task_id)
                         return
                     if self._has_uncertain_receipt(task_id, task.get('_native_turn_id')):
                         task.update(status='failed', summary='A previous tool has no receipt. Check its result before starting new work.')
@@ -4744,8 +4670,6 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, NativeKanban, Stat
             self.changed.notify_all()
         if self.dispatcher:
             self.dispatcher.join(timeout=2)
-        if self.chat_dispatcher:
-            self.chat_dispatcher.join(timeout=2)
         if self.pr_poller:
             self.pr_poller.join(timeout=2)
         if self.process_poller:
@@ -4768,8 +4692,6 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, NativeKanban, Stat
             self.provider.close()
         for thread in [*self.running.values(), *self.context_threads.values(), *self.gateway_cron_threads.values()]:
             thread.join(timeout=3)
-        if self.kanban is not None:
-            self.kanban.close()
         # A provider must honor cancellation before its connection can close.
         if not any(thread.is_alive() for thread in [*self.running.values(), *self.context_threads.values(),
                                                     *self.gateway_cron_threads.values(), *filter(None, [retirement])]):

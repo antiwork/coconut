@@ -32,7 +32,9 @@ ROOT = Path(__file__).resolve().parents[2]
 SKIPPED = ('workspace',)
 # The tools that no agent has now: an agent makes no card, no board task and no to-do. What it cannot finish is a
 # blocker file (blockers.py). The plugin of Hermes registers none of them either (hermes_plugin/coconut/tools.py).
-BLOCKED = ('ask', 'close_card', 'suggest', 'kanban_create', 'kanban_comment', 'kanban_list', 'kanban_show', 'todos')
+BLOCKED = ('ask', 'close_card', 'suggest', 'todos', 'kanban_create', 'kanban_comment', 'kanban_list', 'kanban_show',
+           'kanban_link', 'kanban_unblock', 'kanban_complete', 'kanban_block', 'kanban_schedule',
+           'kanban_request_review', 'kanban_heartbeat')
 NO_CARD = ('Coconut has no {name} now: no card, no board and no to-do. Do the work. When you cannot finish it yourself, '
            'write one blocker file (your instructions say where and how) and go on.')
 REQUEST_SECONDS = 180

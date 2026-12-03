@@ -14,7 +14,7 @@ import tempfile
 from uuid import UUID
 
 from .work_capacity import execution_key
-from .work_workspace import git, validate_binding
+from .work_workspace import validate_binding
 
 
 def encoded(value):
@@ -170,7 +170,7 @@ class WorkspaceRecovery:
             '_execution_session_id', '_native_outcome_id', '_native_turn_id', '_work_context_id')}
 
     def request_workspace_recovery(self, data, key, device):
-        from .service import ServiceError, now
+        from .service import ServiceError
         fields = {'task_id', 'native_task_id', 'expected_owner', 'repository', 'path', 'old_branch', 'new_branch'}
         if (not isinstance(data, dict) or set(data) != fields
                 or any(not isinstance(v, str) or not v or len(v) > 4096 for v in data.values())):
@@ -188,57 +188,8 @@ class WorkspaceRecovery:
                 if receipt['request'] != data or receipt['device_id'] != device:
                     raise ServiceError(409, 'This recovery key belongs to another authorization.')
                 return self._workspace_recovery_receipt(receipt)
-            if not self.restart_enabled or not self.kanban or self.stopping.is_set():
-                raise ServiceError(409, 'Recovery requires the managed native service.')
-            if self.restart_pending and not getattr(self, '_workspace_recovery_hold', False):
-                raise ServiceError(409, 'A service drain is already pending.')
-            try:
-                scope = self._recovery_task_scope(data)
-                for field in ('repository', 'path'):
-                    path = Path(data[field])
-                    if not path.is_absolute() or str(path.resolve()) != str(path):
-                        raise ValueError('Use exact canonical absolute paths.')
-                if data['old_branch'] == data['new_branch']:
-                    raise ValueError('The requested branch transition is empty.')
-                git(data['repository'], 'check-ref-format', '--branch', data['new_branch'])
-                with workspace_lock(self.root):
-                    manifest = self.root / 'workspaces' / 'worktrees.json'
-                    if manifest.is_symlink():
-                        raise ValueError('The workspace manifest is unsafe.')
-                    before = manifest.read_text()
-                    bindings = json.loads(before)
-                    if not isinstance(bindings, dict) or any(not isinstance(v, dict)
-                            or any(not isinstance(v.get(k), str) or not v[k] for k in ('outcome', 'repository', 'path', 'branch'))
-                            for v in bindings.values()):
-                        raise ValueError('The workspace registry is ambiguous.')
-                    identity = data['expected_owner'] + '-' + hashlib.sha256(data['repository'].encode()).hexdigest()[:16]
-                    expected = dict(outcome=data['expected_owner'], repository=data['repository'],
-                                    path=data['path'], branch=data['old_branch'])
-                    binding = bindings.get(identity, {})
-                    if any(binding.get(k) != v for k, v in expected.items()):
-                        raise ValueError('The saved owner, repository, path, or old branch changed.')
-                    if any(k != identity and Path(v['path']).resolve() == Path(data['path']) for k, v in bindings.items()):
-                        raise ValueError('Another binding also names this worktree.')
-                    replacement = dict(binding, branch=data['new_branch'], _recovery_request_id=key)
-                    validate_binding(replacement)
-                    records = git(data['repository'], 'worktree', 'list', '--porcelain').split('\n\n')
-                    if not any(('worktree ' + data['path']) in record.splitlines()
-                               and ('branch refs/heads/' + data['new_branch']) in record.splitlines() for record in records):
-                        raise ValueError('Git does not register this exact worktree and branch.')
-                    bindings[identity] = replacement
-                    receipt = dict(id=key, device_id=device, request=data, task_scope=scope,
-                        before=before, after=encoded(bindings), state='draining', created_at=now())
-                with self.transaction():
-                    for old in self._all('workspace_recoveries'):
-                        if old['state'] == 'held':
-                            old['state'] = 'superseded'
-                            self._put('workspace_recoveries', old)
-                    self._put('workspace_recoveries', receipt)
-                self._workspace_recovery_hold = False
-                self.restart_pending = True
-                return self._workspace_recovery_receipt(receipt)
-            except (ValueError, OSError, sqlite3.Error) as error:
-                raise ServiceError(409, str(error)) from error
+            # A recovery moved the worktree of a card on the board, and Coconut has no board.
+            raise ServiceError(409, 'Coconut has no board, so it has no native workspace to recover.')
 
     def _pending_workspace_recovery(self):
         return next((r for r in self._all('workspace_recoveries') if r['state'] in ('draining', 'held', 'admitting')), None)

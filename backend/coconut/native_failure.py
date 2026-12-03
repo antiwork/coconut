@@ -34,9 +34,6 @@ NATIVE_ERROR_CODES = frozenset({'native_' + reason for reason in _FAILURES} | {
 # Hermes must retry the task later without counting a failure, so its respawn guard does not park the task for good.
 TRANSIENT_ERROR_CODES = frozenset('native_' + reason for reason in (
     'rate_limit', 'usage_limit', 'billing', 'billing_unverified', 'overloaded', 'timeout', 'server_error'))
-# The text that Hermes stores for such a failure. It must not contain a word that the respawn guard reads as an
-# authorization blocker (quota, rate limit, auth, billing, and so on).
-TRANSIENT_NATIVE_ERROR = 'The model provider stopped this turn. Coconut retries it later.'
 
 
 # The words of a harness or a provider for a usage limit of the plan (usage_limit) and for a rate limit (rate_limit).

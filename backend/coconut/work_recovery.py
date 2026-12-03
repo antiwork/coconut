@@ -36,11 +36,6 @@ def block_check_task(task):
     return bool(blocked) and blocked.get('turn') == task.get('_native_turn_id')
 
 
-def block_check_delay(attempt):
-    # The first check waits for the blocked turn to settle. Later checks back off to six hours.
-    return 600 if attempt == 0 else min(21600, 1800 * 2 ** (attempt - 1))
-
-
 BLOCKED_WORK_INSTRUCTIONS = (
     'Coconut queued this check because the native task stayed blocked. The check itself is not a human instruction or approval. '
     'A message from the person in this turn is real input and takes priority over this check. '

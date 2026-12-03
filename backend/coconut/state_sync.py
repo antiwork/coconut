@@ -316,7 +316,7 @@ class StateSync:
         from .service import ServiceError
         raise ServiceError(503, 'Settings changed during this request. Try again.')
 
-    def updates(self, after, wait=0, *, collection_deltas=False, native_events=False, compact_history=False, recent_work=False):
+    def updates(self, after, wait=0, *, collection_deltas=False, compact_history=False, recent_work=False):
         from .service import ServiceError
         if after < 0:
             raise ServiceError(400, 'The event cursor must be zero or greater.')
@@ -334,7 +334,7 @@ class StateSync:
                     break
                 seen = self.commits.wait(seen, min(remaining, .1))
             with view._read_transaction():
-                result = view._replay_changes(after, collection_deltas=collection_deltas, native_events=native_events)
+                result = view._replay_changes(after, collection_deltas=collection_deltas)
             if result is not None:
                 return result
             state = view._snapshot(content_only=True, compact_history=compact_history, recent_work=recent_work)
@@ -343,7 +343,7 @@ class StateSync:
                 del state['routines']
             return dict(after=after, cursor=state['cursor'], server_time=state['server_time'], reset=state)
 
-    def _replay_changes(self, after, *, collection_deltas=False, native_events=False):
+    def _replay_changes(self, after, *, collection_deltas=False):
         import json
         from .service import now
         cursor = self._cursor()
@@ -365,46 +365,23 @@ class StateSync:
             return None
         from datetime import datetime
         server_time = now()
-        native = native_events and self.kanban is not None and getattr(self.provider, 'supports_native_outcomes', False)
         previous = self._read_one('SELECT created_at FROM events WHERE seq=?', (after,))
         new_interval = (previous is None or
             int(datetime.fromisoformat(previous[0].replace('Z', '+00:00')).timestamp() // 15) !=
             int(datetime.fromisoformat(server_time.replace('Z', '+00:00')).timestamp() // 15))
-        # Only retained legacy work changes with time alone. Within one interval, a native update does not look for it.
-        retained = self._retained_work_observations() if native and new_interval else []
-        refresh_activity = new_interval and (not native or bool(retained))
-        if not rows and collection_deltas and (native or not refresh_activity):
-            result = dict(after=after, cursor=cursor, server_time=server_time, collection_deltas=True)
-            if refresh_activity:
-                result['artifacts'] = [self._public(a) for a in self._work_projection(retained)]
-            return result
+        # Work rows change with time alone, so a new interval sends them again.
+        if not rows and collection_deltas and not new_interval:
+            return dict(after=after, cursor=cursor, server_time=server_time, collection_deltas=True)
         bots = [self._bot_view(b, None) for b in self._all('bots') if not b.get('_deleted')]
         visible = {b['id'] for b in bots}
         result = dict(after=after, cursor=cursor, server_time=server_time, bots=bots)
         task_ids, message_ids, decision_ids, artifact_ids = set(), set(), set(), set()
-        # A task's status shows in the attempts of its work. Only task events change it.
-        changed_task_ids = set()
-        native_work_ids = set() if native and collection_deltas else None
-        # Time alone changes only retained legacy work. Native rows change through events.
-        timed_ids = {a['id'] for a in retained} if refresh_activity else set()
-        # Decision and Work item events change the cards of some outcomes. _changed_work finds them.
-        work_events = []
         if collection_deltas:
             result['collection_deltas'] = True
         for _, kind, task_id, data in rows:
             value = json.loads(data)
-            if native_work_ids is not None:
-                if kind == 'work.updated' and isinstance(value.get('native_task_ids'), list):
-                    native_work_ids.update(value['native_task_ids'])
-                elif kind.startswith(('decision.', 'artifact.')) and kind != 'artifact.observed':
-                    # New check times (artifact.observed) change only their own row.
-                    work_events.append((kind, task_id, value))
-                elif kind.startswith('work.'):
-                    native_work_ids = None
             if task_id:
                 task_ids.add(task_id)
-            if kind.startswith('task.'):
-                changed_task_ids.update(identity for identity in (task_id, value.get('id')) if identity)
             if kind.startswith('task.') and value.get('id'):
                 task_ids.add(value['id'])
             if kind.startswith('message.') and value.get('id'):
@@ -435,8 +412,6 @@ class StateSync:
             tasks = []
             for identity in sorted(task_ids):
                 value = stored_task(identity)
-                if identity in changed_task_ids and value and native_work_ids is not None and value.get('_native_outcome_id'):
-                    native_work_ids.add(value['_native_outcome_id'])
                 if visible_row(value):
                     tasks.append(self._public(value))
             messages, removed = [], []
@@ -478,53 +453,26 @@ class StateSync:
             if any(m.get('client_request_id') for m in messages):
                 receipts = self.db.execute(CONFIRMED_REQUESTS).fetchone()
                 result['confirmed_request_ids'] = json.loads(receipts[0])
-        # Native task changes publish work.updated. Age alone changes no native state. A document event, a team event
-        # or a change on GitHub or in Gmail changes no Work row and no card.
-        structural = not rows or refresh_activity or any(r[1] not in ('message.created', 'message.updated', 'bot.read', 'bot.updated',
-            'document.created', 'document.updated', 'document.deleted', 'team.updated', 'team_messages.updated',
-            'team_directs.updated', 'team_bot_directs.updated', 'team_typing.updated', 'activity.updated',
-            'business.updated')
+        # A document event, a team event or a change on GitHub or in Gmail changes no Work row and no card.
+        structural = not rows or new_interval or any(r[1] not in (
+            'message.created', 'message.updated', 'bot.read', 'bot.updated', 'document.created', 'document.updated',
+            'document.deleted', 'team.updated', 'team_messages.updated', 'team_directs.updated',
+            'team_bot_directs.updated', 'team_typing.updated', 'activity.updated', 'business.updated')
             for r in rows)
         if structural:
-            work_outcomes = set()
             if not collection_deltas:
                 stored_artifacts = self._all('artifacts')
             else:
-                # Read the changed rows, and the Work rows only when some outcomes changed. A task event changes the
-                # outcomes of its task, so it reads them only when that task has a row.
+                # Read the Work rows and the changed rows.
                 stored = {}
-                task_work = changed_task_ids and self.db.execute(
-                    "SELECT 1 FROM artifacts WHERE json_extract(data,'$.task_id') IN (SELECT value FROM json_each(?)) LIMIT 1",
-                    (json.dumps(sorted(changed_task_ids)),)).fetchone()
-                if native_work_ids is None or native_work_ids or work_events or task_work:
-                    stored.update((row[0], json.loads(row[1])) for row in self.db.execute(
-                        "SELECT rowid,data FROM artifacts WHERE json_extract(data,'$.kind') IN ('work','pr')"))
-                if work_events and native_work_ids is not None:
-                    changed = self._changed_work(work_events, list(stored.values()), after)
-                    if changed is None:
-                        native_work_ids = None
-                    else:
-                        natives, work_outcomes = changed
-                        native_work_ids |= natives
+                stored.update((row[0], json.loads(row[1])) for row in self.db.execute(
+                    "SELECT rowid,data FROM artifacts WHERE json_extract(data,'$.kind') IN ('work','pr')"))
                 stored.update((row[0], json.loads(row[1])) for row in self.db.execute(
                     'SELECT rowid,data FROM artifacts WHERE id IN (SELECT value FROM json_each(?))',
-                    (json.dumps(sorted(artifact_ids | timed_ids)),)))
+                    (json.dumps(sorted(artifact_ids)),)))
                 stored_artifacts = [stored[rowid] for rowid in sorted(stored)]
-            outcomes = {}
             def changed_artifact(artifact):
-                if artifact['id'] in artifact_ids or artifact['id'] in timed_ids or not collection_deltas:
-                    return True
-                if artifact['kind'] not in ('pr', 'work'):
-                    return False
-                if native_work_ids is None:
-                    return True
-                # Rows with one work_outcome_id share their outcome.
-                key = artifact.get('work_outcome_id') or artifact['id']
-                if key not in outcomes:
-                    outcome = self._work_outcome_artifact(artifact)
-                    outcomes[key] = (outcome.get('_native_outcome_id') in native_work_ids or outcome['id'] in work_outcomes
-                                     or outcome.get('task_id') in changed_task_ids)
-                return outcomes[key]
+                return artifact['id'] in artifact_ids or not collection_deltas or artifact['kind'] in ('pr', 'work')
             # The cheap test comes first, so an update reads the tasks of the rows that it sends.
             artifacts = [a for a in stored_artifacts if changed_artifact(a) and visible_owned(a)]
             if collection_deltas:
@@ -538,7 +486,6 @@ class StateSync:
                         (json.dumps(hidden_tasks),)))
                 result['removed_artifacts'] = sorted(removed)
             result['artifacts'] = [self._public(a) for a in self._work_projection(artifacts)]
-            result.update(self._work_limit_state())
             if rows:
                 replying = {c['decision_id'] for c in (json.loads(row[0]) for row in self.db.execute(
                     "SELECT data FROM contexts WHERE json_extract(data,'$.status') IN ('queued','working')"))
@@ -574,115 +521,3 @@ class StateSync:
                 if collection_deltas:
                     result['removed_decisions'] = sorted(removed_decisions)
         return result
-
-    def _retained_work_observations(self):
-        import json
-        result = []
-        visible = {row[0] for row in self.db.execute(
-            "SELECT id FROM bots WHERE NOT coalesce(json_extract(data,'$._deleted'),0)")}
-        # A row without links is its own outcome. SQLite skips such rows when they have a native task, or when they are
-        # merged or closed pull requests. Most other rows link to an outcome with work_outcome_id, so each is checked once.
-        finished = {}
-        for row in self.db.execute("SELECT data FROM artifacts WHERE json_extract(data,'$.kind') IN ('work','pr') "
-                "AND NOT coalesce(json_extract(data,'$._hidden'),0) AND NOT coalesce(json_extract(data,'$._deleted'),0) "
-                # IS never returns NULL, so a missing field cannot hide a row.
-                "AND NOT (json_extract(data,'$.work_outcome_id') IS NULL AND json_extract(data,'$._work_replaced_by') IS NULL "
-                "AND json_extract(data,'$._same_outcome_as') IS NULL AND ((json_type(data,'$._native_outcome_id') IS 'text' "
-                "AND json_extract(data,'$._native_outcome_id')<>'') OR (json_extract(data,'$.kind') IS 'pr' "
-                "AND (json_extract(data,'$.status') IS 'merged' OR json_extract(data,'$.pr_state') IS 'merged' "
-                "OR json_extract(data,'$.pr_state') IS 'closed'))))"):
-            original = json.loads(row[0])
-            if original['bot_id'] not in visible:
-                continue
-            # Rows of native or finished outcomes stop here, before their task is read.
-            key = original.get('work_outcome_id') or original['id']
-            if key not in finished:
-                item = self._work_outcome_artifact(original)
-                finished[key] = bool(item.get('_native_outcome_id') or self._retained_terminal_work(item))
-            if finished[key]:
-                continue
-            owner = self._get('tasks', original['task_id']) if original.get('task_id') else None
-            if owner and owner.get('conversation_bot_id', owner['bot_id']) not in visible:
-                continue
-            result.append(original)
-        return result
-
-    def _changed_work(self, events, items, after):
-        """Find the Work cards that decision and Work item events can change.
-
-        Return the native task IDs and the outcome row IDs of those cards, or None when every card must be sent again.
-        A card belongs to the outcome that _work_outcome_artifact finds. _native_work_view shows the first pending
-        decision of the outcome: a decision of a task with the same native task, of the root task of the outcome, or for
-        the URL of one of its pull requests. A changed row can also leave an outcome, so the last version that an event
-        recorded before this update counts too.
-        """
-        import json
-        by_id = {item['id']: item for item in items}
-        by_task, by_url, by_pause = {}, {}, {}
-        for item in items:
-            by_task.setdefault(item.get('task_id'), []).append(item)
-            by_pause.setdefault(item.get('paused_by_decision_id'), []).append(item)
-            if item['kind'] == 'pr':
-                by_url.setdefault(item.get('url'), []).append(item)
-        def outcome(item):
-            return self._work_outcome_artifact(item)['id']
-        def stored(table, identity):
-            row = self._read_one(f'SELECT data FROM {table} WHERE id=?', (identity,))
-            return json.loads(row[0]) if row else None
-        changed = {'decision': {}, 'artifact': {}}
-        for kind, task_id, value in events:
-            table = kind.split('.')[0]
-            if kind == 'decision.answered' and task_id:
-                # The answer names no decision. Every decision of its task counts.
-                for row in self.db.execute("SELECT id FROM decisions WHERE json_extract(data,'$.task_id')=?", (task_id,)):
-                    changed[table].setdefault(row[0], (task_id, []))
-            elif value.get('id') and task_id:
-                changed[table].setdefault(value['id'], (task_id, []))[1].append(value)
-            else:
-                return None
-        created = {value.get('id') for kind, _, value in events if kind in ('decision.created', 'artifact.created')}
-        def versions(table, identity, task_id, values, current):
-            # The events of this update, the stored row, and the version of the last earlier event.
-            result = [*values, current]
-            if identity not in created:
-                # Events usually carry the task ID of their row. When the task index finds no earlier version of a
-                # changed row, the row cannot be followed, so every card is sent.
-                row = self._read_one("SELECT data FROM events WHERE task_id=? AND seq<=? AND type LIKE ? "
-                                     "AND json_extract(data,'$.id')=? ORDER BY seq DESC LIMIT 1",
-                                     (task_id, after, table + '.%', identity))
-                if row is None and values:
-                    return None
-                result.append(json.loads(row[0]) if row else None)
-            return [v for v in result if v]
-        natives, outcomes, decisions = set(), set(), []
-        for identity, (task_id, values) in changed['decision'].items():
-            found = versions('decision', identity, task_id, values, stored('decisions', identity))
-            if found is None:
-                return None
-            decisions.extend(found)
-            outcomes.update(item['id'] for item in by_pause.get(identity, []))
-        for decision in decisions:
-            if decision.get('task_id'):
-                task = stored('tasks', decision['task_id'])
-                if task and task.get('_native_outcome_id'):
-                    natives.add(task['_native_outcome_id'])
-                outcomes.update(item['id'] for item in by_task.get(decision['task_id'], []))
-            if decision.get('merge_pr_url'):
-                outcomes.update(outcome(item) for item in by_url.get(decision['merge_pr_url'], []))
-        urls = {row[0] for row in self.db.execute(
-            "SELECT json_extract(data,'$.merge_pr_url') FROM decisions WHERE json_extract(data,'$.status')='pending' "
-            "AND NOT coalesce(json_extract(data,'$._hidden'),0) AND NOT coalesce(json_extract(data,'$._deleted'),0)")}
-        urls.update(d.get('merge_pr_url') for d in decisions)
-        for identity, (task_id, values) in changed['artifact'].items():
-            current = by_id.get(identity)
-            outcomes.add(identity)
-            if current:
-                outcomes.add(outcome(current))
-            # A pull request that left an outcome can leave its pending merge decision on that outcome's card.
-            if not any(v and v.get('kind') == 'pr' and v.get('url') and v['url'] in urls for v in [*values, current]):
-                continue
-            found = versions('artifact', identity, task_id, values, current)
-            if found is None:
-                return None
-            outcomes.update(outcome({'work_outcome_id': v['work_outcome_id']}) for v in found if v.get('work_outcome_id'))
-        return natives, outcomes

@@ -20,7 +20,6 @@ from .log_rotation import rotate_log
 from .session_maintenance import SESSION_RETENTION_DAYS
 from .state_sync import index_exchange_audience
 from .work_capacity import execution_key
-from .worktree_retirement import NATIVE_IDLE_STATUSES
 
 DATABASE_MAINTENANCE_SECONDS = 60 * 60
 # A pass that fails runs again after this delay, not after an hour.
@@ -256,15 +255,11 @@ class DatabaseMaintenance:
             groups = {}
             for task in tasks.values():
                 groups.setdefault(execution_key(task), []).append(task)
-            native = dict(self.kanban.tasks) if self.kanban else {}
-            by_native_id = {n['id']: n for n in native.values()}
             waiting = {r['task_id'] for r in pending}
             def ended(task, before):
                 changed = seconds(task.get('updated_at') or task.get('created_at'))
                 return (changed is not None and changed < before and task['status'] in FINISHED and task['id'] not in waiting
-                        and not (self.running.get(task['id']) and self.running[task['id']].is_alive())
-                        and (native.get(task['id']) or by_native_id.get(task.get('_native_outcome_id')) or {}).get('status', 'done')
-                        in NATIVE_IDLE_STATUSES)
+                        and not (self.running.get(task['id']) and self.running[task['id']].is_alive()))
             idle = {key for key, members in groups.items() if all(ended(t, cutoff) for t in members)}
             decisions = self._all_shared('decisions')
             artifacts = self._all_shared('artifacts')
@@ -443,10 +438,9 @@ class DatabaseMaintenance:
         return shutil.disk_usage(self.root).free >= 2 * used_pages * size + VACUUM_DISK_RESERVE_BYTES
 
     def _database_quiet(self):
-        """Return True when no task worker, context, or native run is live. The caller holds the service lock.
+        """Return True when no task worker or context is live. The caller holds the service lock.
 
         A queued task can wait for capacity for hours. It starts only through the service lock, so it does not block.
         """
-        if any(thread.is_alive() for thread in list(self.running.values()) + list(self.context_threads.values())):
-            return False
-        return not any(native.get('status') == 'running' for native in (self.kanban.tasks.values() if self.kanban else ()))
+        return not any(thread.is_alive()
+                       for thread in list(self.running.values()) + list(self.context_threads.values()))

@@ -111,18 +111,15 @@ CONTEXT_MESSAGE = 'Answer the current question. Its pending decision stays open.
 REFRESH_TOOL = 'coconut_refresh_decision'
 REFRESH_MESSAGE = 'Record this check with coconut_refresh_decision. The check does not change the card in other ways.'
 NOT_A_CHECK_MESSAGE = 'Only an automatic check of a card records a check result.'
-AUDIT_BOARD_MESSAGE = ('This board is not the board of Coconut. Use coconut_kanban_list, coconut_kanban_show, '
-                       'coconut_kanban_create and coconut_kanban_comment, which use the board of Coconut.')
-BOARD_MESSAGE = ('This board is not the board of Coconut. Call the coconut_kanban_ tool with the same ending, for '
-                 'example coconut_kanban_show for kanban_show. It uses the board of Coconut, and in a native outcome '
-                 'the claim of this turn.')
+BOARD_MESSAGE = ('Coconut has no board. Do the work. When you cannot finish it yourself, write one blocker file (your '
+                 'instructions say where and how) and go on.')
 
 STATUS_MESSAGE = 'Answer from the saved context in the message. This answer uses no tools.'
 # The Hermes tools that a technical lane holds, as the service holds them for the worker (technical_lane.HELD_TOOLS),
 # and the gateway's message tool to other platforms, which publishes outside this Mac.
 LANE_TOOLS = ('message_agent', 'cronjob_manage', 'clarify', 'send_message')
 LANE_MESSAGE = ('Independent technical work holds this tool while its decision is pending. Stay within the authorized '
-                'local scope, and record what needs the person with coconut_kanban_comment on your own task.')
+                'local scope, and write a blocker file for what needs the person.')
 
 
 # The todo tool of Hermes and its earlier names. Its result holds the whole list.
@@ -287,7 +284,7 @@ def report_tool_result(tool_name='', args=None, result=None, tool_call_id='', du
 
 def guard_tool(tool_name='', task_id=None, **_):
     """pre_tool_call: block a tool call of a turn that a card ended, a card in a follow-up on a pending card, and the
-    gateway's own board tools, which write to another board than Coconut's.
+    gateway's own board tools: Coconut has no board.
 
     The first tool call of a native outcome turn also sets its working folder: the workspace of its claim, as the
     worker sets TERMINAL_CWD. coconut_workspace later replaces it with the worktree of the work."""
@@ -295,7 +292,7 @@ def guard_tool(tool_name='', task_id=None, **_):
     holder, turn = _turn()
     if turn is None:
         # A turn of Hermes itself in the chat of a technical lane, for example the completion of a background process of
-        # the lane, keeps the lane holds. It has no Coconut turn, so it has no Coconut board tools either.
+        # the lane, keeps the lane holds. It has no Coconut turn, and the gateway's board tools stay blocked.
         from gateway.session_context import get_session_env
         if (get_session_env('HERMES_SESSION_PLATFORM', '') == NAME
                 and get_session_env('HERMES_SESSION_CHAT_ID', '') in LANE_CHATS
@@ -319,9 +316,9 @@ def guard_tool(tool_name='', task_id=None, **_):
     if MODES.get(turn) == 'technical' and tool_name in LANE_TOOLS:
         return {'action': 'block', 'message': LANE_MESSAGE}
     if tool_name.startswith('kanban_'):
-        # The board tools of the gateway write to its own board, not to Coconut's, where the work of the bots is
-        # (gateway_chat.gateway_kanban_tool).
-        return {'action': 'block', 'message': AUDIT_BOARD_MESSAGE if MODES.get(turn) == 'audit' else BOARD_MESSAGE}
+        # The board tools of the gateway write to the board of Hermes, which Coconut does not read. Coconut has no
+        # board: an agent writes a blocker file.
+        return {'action': 'block', 'message': BOARD_MESSAGE}
     if MODES.get(turn) == 'context' and tool_name in CARD_TOOLS:
         return {'action': 'block', 'message': CONTEXT_MESSAGE}
     if MODES.get(turn) == 'refresh':

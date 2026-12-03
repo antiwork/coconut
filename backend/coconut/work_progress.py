@@ -103,26 +103,6 @@ class NativeWork:
 
 
 class WorkProgress:
-    def _native_wait_cycle(self, task_id, target_id):
-        if not self.kanban:
-            return False
-        snapshots = self.kanban.tasks
-        source = snapshots.get(task_id, {}).get('id')
-        target = snapshots.get(target_id, {})
-        if not source or not target:
-            return False
-        native = {row['id']: row for row in snapshots.values()}
-        pending, visited = [target['id']], set()
-        while pending:
-            identity = pending.pop()
-            if identity == source:
-                return True
-            if identity in visited:
-                continue
-            visited.add(identity)
-            pending.extend(parent['id'] for parent in native.get(identity, {}).get('dependencies', []))
-        return False
-
     @staticmethod
     def _unfinished_work(task):
         if task.get('_native_outcome_id'):
@@ -182,9 +162,6 @@ class WorkProgress:
 
     def wait_for_task(self, task_id, payload):
         from .service import ServiceError, digest, encoded, now, require_text
-        if self.kanban and isinstance(payload.get('task_id'), str):
-            # Dispatch callbacks acquire the service lock while holding the adapter lock.
-            self.kanban.call({'op': 'snapshot', 'external_ids': [task_id, payload['task_id']]})
         # Inside _shared_reads the task map is the kept one, not a parse of the whole table under the service lock. Its
         # objects are shared and only read here. The writes below read their rows with _get.
         with self.transaction(), self._shared_reads():
@@ -226,8 +203,7 @@ class WorkProgress:
             target = peers[target_id]
             tasks = self._task_map()
             records = self._shared_pending_receipts()
-            if (task_id in self._work_chain(target, tasks, records, include_continuations=True)
-                    or self._native_wait_cycle(task_id, target_id)):
+            if task_id in self._work_chain(target, tasks, records, include_continuations=True):
                 raise ServiceError(409, 'This task already depends on your result. Do not create a circular wait.')
             assignment = self._assignment(task)
             # The assignment of a task is the task that its _assignment_task_id names, else the task itself.
@@ -290,10 +266,8 @@ class WorkProgress:
                 or self._unfinished_work(target)):
             return None
         if target.get('_native_outcome_id'):
-            native = self.kanban.tasks.get(target['id'], {}) if self.kanban else {}
-            accepted = str(target.get('_native_turn_id') or target.get('_message_id') or target['id'])
-            if (native.get('id'), native.get('status'), native.get('input_id')) != (target['_native_outcome_id'], 'done', accepted):
-                return None
+            # Only its card on the board, which Coconut no longer has, showed that a native run accepted this result.
+            return None
         return f"Task {target['id']} completed: {target['summary']}"
 
     def _wait_completion(self, record, task):
@@ -308,10 +282,6 @@ class WorkProgress:
             return 'The task you waited for is no longer in the current conversation.'
         if decision:
             return None if self._decision_wait_pending(decision) else self._decision_wait_result(decision)
-        if self._native_wait_cycle(task['id'], target['id']):
-            return ('This saved wait conflicts with a Hermes dependency: the target task waits for your result. '
-                    'Read your saved results and finish your assigned scope, or wait for the specific decision. '
-                    'Do not wait for that task to finish. This does not approve any new action.')
         if target['status'] in ('failed', 'cancelled'):
             return f"Task {target['id']} {target['status']}: {target['summary']}"
         if target['status'] == 'completed' and not self._background_pending(target['id']) and not target.get('_waiting_on'):

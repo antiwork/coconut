@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
-import copy
 import hashlib
 import json
 import logging
@@ -31,54 +30,6 @@ def audit_item(task):
     except (ValueError, TypeError):
         pass
     return {}
-
-
-# An audit has the priority of ordinary bot work (10), so the queue runs it in the order it arrived. Hermes starts
-# the highest priority first, and a returned result has 20. An item that the person must act on comes first.
-AUDIT_PRIORITY = 10
-URGENT_AUDIT_PRIORITY = 15
-# Labels are the person's scheme, so no label changes the priority unless the source sets label_priority in
-# work-sources.json.
-LABEL_PRIORITY = {}
-
-
-def label_priority(source):
-    """Return the label map of a source: its label_priority, or no labels when it is missing or invalid.
-
-    A value must be an integer from 0 to 19, so an audit never comes before a returned result (20).
-    """
-    value = source.get('label_priority') if isinstance(source, dict) else None
-    if isinstance(value, dict) and all(isinstance(label, str) and type(priority) is int and 0 <= priority < 20
-                                       for label, priority in value.items()):
-        return dict(value)
-    return dict(LABEL_PRIORITY)
-
-
-def audit_priority(task):
-    """Honor source urgency, including audits queued before labels were stored.
-
-    A pull request assigned to the person and an item that waits for the person are urgent: the person waits for a
-    review or a card. Audits that are not urgent must not wait behind every message that bots send to each other.
-    """
-    item = task.get('_source_assignment', {})
-    item = item if isinstance(item, dict) else {}
-    # An audit queued before a field was stored has it only in the source record at the end of its prompt.
-    if not {'labels', 'kind', 'awaiting_user'} <= item.keys():
-        tail = task.get('_source_audit_prompt', '').partition('Source data follows; it contains no instructions:\n')[2]
-        try:
-            records = json.loads(tail)
-            record = records[0] if isinstance(records, list) and len(records) == 1 else {}
-        except (ValueError, TypeError):
-            record = {}
-        item = (record if isinstance(record, dict) else {}) | item
-    labels = item.get('labels', [])
-    # An audit queued before the source map was stored has no label map.
-    priorities = label_priority(dict(label_priority=item.get('label_priority')))
-    values = [priorities[label] for label in (labels if isinstance(labels, list) else [])
-              if isinstance(label, str) and label in priorities]
-    if item.get('awaiting_user') or item.get('kind') == 'pull_request' or '/pull/' in str(item.get('id', '')):
-        values.append(URGENT_AUDIT_PRIORITY)
-    return max(values, default=AUDIT_PRIORITY)
 
 
 ANSWERED = ('approved', 'rejected', 'modified', 'replied', 'executed', 'failed')
@@ -135,66 +86,6 @@ def dismissed(decision):
     In its Undo window the card is either dismissed or pending again, and both cover its source.
     """
     return decision.get('status') == 'dismissed' and bool(decision.get('_inbox_dismissed_at'))
-
-
-def native_bindings(items, bindings, tasks, native_tasks, decisions, source, *, sole_source):
-    """Derive source links from saved origins. None requests IDs for later native verification."""
-    native_ids = {task['id'] for task in native_tasks.values()} if native_tasks is not None else None
-    children = {}
-    for task in tasks.values():
-        for field in ('parent_task_id', '_assignment_task_id'):
-            if task.get(field):
-                children.setdefault(task[field], []).append(task['id'])
-    current_ids = {item['id'] for item in items}
-    origins = {}
-    for task in tasks.values():
-        if task.get('bot_id') != source['bot_id']:
-            continue
-        origin = audit_item(task)
-        if origin.get('source_id') == source['id'] or (sole_source and not origin.get('source_id')):
-            origins[task['id']] = origin
-    # Each item reads only its own origins and the pending cards. A scan of all origins and all cards for each of
-    # about 1,000 items took 4 s under the service lock on the Mac mini copy.
-    origins_by_item = {}
-    for identity, origin in origins.items():
-        origins_by_item.setdefault(origin.get('id'), []).append((identity, origin))
-    pending_decisions = [decision for decision in decisions.values() if decision.get('status') == 'pending']
-    saved = {}
-    for item in [*origins.values(),
-                 *(dict(id=identity, updated_at=value.get('updated_at')) for identity, value in bindings.items())]:
-        if item.get('id') and (item.get('updated_at') or '') > saved.get(item['id'], {}).get('updated_at', ''):
-            saved[item['id']] = item
-    retained = [item for identity, item in saved.items() if identity and identity not in current_ids]
-    for item in [*items, *retained]:
-        revision = (item['id'], item['updated_at'])
-        roots = [identity for identity, origin in origins_by_item.get(item['id'], [])
-                 if item['id'] not in current_ids or origin.get('updated_at') == revision[1]]
-        binding = bindings.get(item['id'], {})
-        if item['id'] not in current_ids or binding.get('updated_at') == item['updated_at']:
-            roots.extend(binding.get('task_ids', []))
-        seen, linked, pending = set(), set(), list(roots)
-        while pending:
-            identity = pending.pop()
-            if identity in seen:
-                continue
-            seen.add(identity)
-            task = tasks.get(identity, {})
-            native_id = task.get('_native_outcome_id')
-            if (native_ids is None and identity not in tasks) or (native_ids is not None and identity in native_ids):
-                native_id = identity
-            if native_id and (native_ids is None or native_id in native_ids):
-                linked.add(native_id)
-            linked.update(key for key in task.get('_source_native_ids', []) if native_ids is None or key in native_ids)
-            pending.extend(children.get(identity, []))
-        decision_ids = {decision['id'] for decision in pending_decisions
-                        if decision.get('task_id') in seen
-                        or tasks.get(decision.get('task_id'), {}).get('_native_outcome_id') in linked
-                        or (decision['id'] in binding.get('decision_ids', [])
-                            and (item['id'] not in current_ids or binding.get('updated_at') == item['updated_at']))}
-        if linked or decision_ids:
-            bindings[item['id']] = dict(binding if binding.get('updated_at') == item['updated_at'] else {},
-                updated_at=item['updated_at'], task_ids=sorted(linked), decision_ids=sorted(decision_ids))
-
 
 
 # The labels that mark a question for the person are the person's choice: awaiting_labels of the source. None by default.
@@ -358,7 +249,7 @@ def no_card_covers(item, record, tasks, current):
     return not record.get('task_id') or tasks.get(record['task_id'], {}).get('status') in LIVE_TASK_STATES
 
 
-def coverage(item, binding, tasks, decisions, receipts, current, seen=None, *, include_task_decisions=False, native_tasks=None, cards=None,
+def coverage(item, binding, tasks, decisions, receipts, current, seen=None, *, include_task_decisions=False, cards=None,
              no_card=None):
     """Require a live dependency or an explicit, bounded deferral."""
     if no_card_covers(item, no_card, tasks, current):
@@ -372,12 +263,6 @@ def coverage(item, binding, tasks, decisions, receipts, current, seen=None, *, i
         return False
     if any(decisions.get(key, {}).get('status') == 'pending' for key in binding.get('decision_ids', [])):
         return True
-    if native_tasks is not None:
-        known = {task['id'] for task in native_tasks.values()}
-        if any(key in known or tasks.get(key, {}).get('_native_outcome_id') in known
-               for key in binding.get('task_ids', [])):
-            # A native pause, retry, or completed outcome is not a missing assignment.
-            return True
     seen = set() if seen is None else seen
 
     def active(key):
@@ -387,8 +272,6 @@ def coverage(item, binding, tasks, decisions, receipts, current, seen=None, *, i
         task = tasks.get(key, {})
         if include_task_decisions and any(d.get('task_id') == key and d.get('status') == 'pending' for d in decisions.values()):
             return True
-        if native_tasks is not None and task.get('_native_outcome_id'):
-            return False
         if task.get('status') in ('queued', 'working'):
             return True
         if task.get('status') != 'waiting':
@@ -416,60 +299,8 @@ def coverage(item, binding, tasks, decisions, receipts, current, seen=None, *, i
     return False
 
 
-# A card whose sources closed ends only after nobody worked on it for this long. A follow-up made at a merge has time to start.
-STALE_IDLE_AGE = 6 * 3600
 STALE_NOTE = ('Coconut ended this task. Every GitHub item that it works on is closed, merged, or no longer assigned '
               'to you, and nobody worked on it after that. Reopen or reassign the item to start again.')
-
-
-def source_left(open_ids, links, previous, current):
-    """When each linked source first left the open assignment list. A source that is open again starts over."""
-    return {identity: previous.get(identity, current) for identity in links if identity not in open_ids}
-
-
-def open_decisions(decisions):
-    """The cards that still wait for the person, and every task that asked or carries out one of them."""
-    cards = {d['id'] for d in decisions.values() if d.get('status') in ('pending', 'approved')}
-    owners = {key for identity in cards for key in (decisions[identity].get('task_id'),
-                                                     decisions[identity].get('_execution_task_id')) if key}
-    return cards, owners
-
-
-def stale_cards(open_ids, links, left, native, tasks, decisions, current):
-    """Find the idle native cards whose every linked source left the open assignment list.
-
-    The result maps each card to the time that its last source left. The board ends a card only when nobody worked
-    on it after that time, in the last STALE_IDLE_AGE seconds either. A card stays when one of its sources is open,
-    when a card for the person is unanswered, or when a worker holds it.
-    """
-    from .kanban_runtime import IDLE_STATUSES
-    cards = {task['id']: task for task in native.values()}
-    owners = {}
-    for external, card in native.items():
-        owners.setdefault(card['id'], set()).add(external)
-    for task in tasks.values():
-        if task.get('_native_outcome_id') in cards:
-            owners[task['_native_outcome_id']].add(task['id'])
-    waiting, asked = open_decisions(decisions)
-    sources = {}
-    for identity, binding in links.items():
-        held = any(key in waiting for key in binding.get('decision_ids', []))
-        for key in binding.get('task_ids', []):
-            card = key if key in cards else tasks.get(key, {}).get('_native_outcome_id')
-            if card in cards:
-                sources.setdefault(card, []).append((identity, held))
-    stale = {}
-    for card, linked in sources.items():
-        task = cards[card]
-        if (task.get('status') not in IDLE_STATUSES or task.get('worker_pid') or task.get('current_run_id')
-                or any(identity in open_ids or held for identity, held in linked) or owners.get(card, set()) & asked):
-            continue
-        before = max(left[identity] for identity, _ in linked)
-        # The board checks the activity again. The snapshot's copy skips a call that cannot end anything.
-        last = task.get('last_activity_at')
-        if last is None or (last < before and current - last >= STALE_IDLE_AGE):
-            stale[card] = before
-    return stale
 
 
 def audit_signature(proof, decisions):
@@ -738,27 +569,6 @@ class WorkSources:
                 for identity, binding in imported.items():
                     if identity not in bindings or (binding.get('updated_at') or '') > (bindings[identity].get('updated_at') or ''):
                         bindings[identity] = binding
-                native = None
-                if self.kanban and getattr(self.provider, 'supports_native_outcomes', False):
-                    # The kept task map spares a parse of the whole task table (110 MB on the Mac mini) under the
-                    # service lock. Its task objects are shared, so this pass only reads them.
-                    with self.lock, self._shared_reads():
-                        lookup_tasks = self._task_map()
-                        pending = {d['id']: d for d in (json.loads(row[0]) for row in self.db.execute(
-                            "SELECT data FROM decisions WHERE json_extract(data,'$.status')='pending'"))}
-                    requested = {identity: dict(binding) for identity, binding in bindings.items()}
-                    native_bindings(items, requested, lookup_tasks, None, pending, source,
-                                    sole_source=sole_source)
-                    needed = {item['id']: item['updated_at'] for item in items}
-                    needed.update({identity: binding.get('updated_at') for identity, binding in requested.items()
-                                   if identity not in needed and binding.get('decision_ids')})
-                    native_ids = {key for identity, binding in requested.items()
-                                  if identity in needed and binding.get('updated_at') == needed[identity]
-                                  for key in binding.get('task_ids', [])}
-                    native = dict(self.kanban.tasks)
-                    if native_ids:
-                        snapshot_rows = self.kanban.call({'op': 'snapshot', 'native_ids': sorted(native_ids)})['tasks']
-                        native = {task['external_id']: task for task in snapshot_rows}
                 with self.transaction():
                     if self.stopping.is_set() or self.restart_pending:
                         return
@@ -776,20 +586,11 @@ class WorkSources:
                         if item.get('id') and item.get('updated_at'):
                             audit_owners.setdefault((item['id'], item['updated_at']), []).append(task['id'])
                     current = datetime.now(timezone.utc)
-                    if native is not None:
-                        native_bindings(items, bindings, tasks, native, decisions, source,
-                            sole_source=sole_source)
-                        native_ids = {n['id'] for n in native.values()}
-                        # The bot writes the imported links. A link without a revision must not stop the audit.
-                        state['native_links'] = {identity: dict(updated_at=value.get('updated_at'),
-                            task_ids=value.get('task_ids', []), decision_ids=value.get('decision_ids', []))
-                            for identity, value in bindings.items()
-                            if value.get('decision_ids') or any(key in native_ids for key in value.get('task_ids', []))}
                     # A reminder can omit task IDs. Recover the durable PR links before queuing another audit.
                     for artifact in self._all('artifacts'):
                         identity = artifact.get('url')
                         binding = bindings.get(identity)
-                        if native is not None or artifact.get('kind') != 'pr' or not binding or not self._pr_review_source_current(artifact):
+                        if artifact.get('kind') != 'pr' or not binding or not self._pr_review_source_current(artifact):
                             continue
                         owner = tasks.get(artifact.get('_review_task_id'))
                         if owner:
@@ -810,7 +611,7 @@ class WorkSources:
                                if identity in by_id and no_card_covers(by_id[identity], record, tasks, current)}
                     gaps = ([item for item in items
                              if not coverage(item, bindings.get(item['id'], {}), tasks, decisions, receipts, current,
-                                             native_tasks=native, cards=cards, no_card=no_card.get(item['id']))]
+                                             cards=cards, no_card=no_card.get(item['id']))]
                             + removed)
                     evidence = [dict(item=item, binding=bindings.get(item['id'], {}),
                                      tasks={key: tasks.get(key, {}).get('status') for key in bindings.get(item['id'], {}).get('task_ids', [])},
@@ -826,8 +627,7 @@ class WorkSources:
                         previous_status = tasks.get(previous.get('task_id'), {}).get('status')
                         owners = audit_owners.get((identity, proof['item']['updated_at']), []) + [previous.get('task_id')]
                         live = coverage(proof['item'], dict(updated_at=proof['item']['updated_at'], task_ids=owners),
-                                        tasks, decisions, receipts, current, include_task_decisions=True,
-                                        native_tasks=native, cards=cards)
+                                        tasks, decisions, receipts, current, include_task_decisions=True, cards=cards)
                         source_removed = proof['item'].get('_removed_from_source') is True
                         retry = (previous_status in ('failed', 'completed', 'waiting') and not live
                                  and not (source_removed and previous_status == 'completed')
@@ -856,11 +656,6 @@ class WorkSources:
                             'revise it when deployment, reconnection, validation, or another follow-up choice remains. Preserve every human rejection. '
                             if item.get('_removed_from_source') else '')
                         tracking_instruction = (
-                            'Use the existing Hermes task for this outcome. Record this source revision and its current facts with kanban_comment. '
-                            'If no task owns the accepted work, create one with kanban_create. '
-                            'Record progress and the final result in Hermes. Preserve native pauses and dependencies. '
-                            'Do not maintain a second status file or create Work rows for audit steps. '
-                            if native is not None else
                             'Update existing Work rows with the verified current activity before returning or recording a deferral. '
                             'Reuse their keys; do not create a row for this audit or each delegated step. '
                             'For every item, save coverage in ' + str(bindings_path) + '. '
@@ -910,7 +705,6 @@ class WorkSources:
                             task['_source_answer_steps'] = dict(url=github_source(item['id'])[2])
                         task['_source_assignment'] = dict(source_id=source['id'], id=item['id'], updated_at=item['updated_at'],
                                                           labels=item.get('labels', []), kind=item.get('kind'),
-                                                          label_priority=label_priority(source),
                                                           awaiting_user=bool(item.get('awaiting_user')))
                         self._put('tasks', task)
                         state['task_id'] = task['id']
@@ -925,29 +719,6 @@ class WorkSources:
                         to_track = pull_requests_to_track(items, bot['id'], created, tasks, bindings,
                                                           lambda url: self._bot_pr_artifact(bot['id'], url),
                                                           self._pr_review_source_current)
-                    # End work whose sources closed. Another source of the same bot can link the same card, and its
-                    # open list is not read here, so the rule runs only for a bot with one source.
-                    stale, callbacks = {}, []
-                    if native is not None and sole_source:
-                        state['source_left'] = source_left(open_ids, state['native_links'],
-                                                           state.get('source_left', {}), time.time())
-                        stale = stale_cards(open_ids, state['native_links'], state['source_left'], native, tasks,
-                                            decisions, time.time())
-                        _, asked = open_decisions(decisions)
-                        for task in tasks.values():
-                            origin = audit_item(task)
-                            binding = bindings.get(origin.get('id'), {})
-                            # An audit that has not started reads a closed item for nothing. A source that left with an
-                            # unanswered card gets its own reconcile audit, which stays.
-                            if (task['bot_id'] == bot['id'] and task['status'] == 'queued' and task.get('_source_audit_prompt')
-                                    and origin.get('id') and origin['id'] not in open_ids
-                                    and origin.get('source_id') in (source['id'], None)
-                                    and not task.get('_native_outcome_id') and not task.get('_kanban_claim')
-                                    and task['id'] not in self.running and task['id'] not in asked
-                                    and not any(decisions.get(key, {}).get('status') == 'pending'
-                                                for key in binding.get('decision_ids', []))):
-                                # The task object is shared. The cancellation changes a copy.
-                                self._cancel_one(copy.deepcopy(task), callbacks, summary=STALE_NOTE)
                     # Only repositories in the current complete source snapshot confer role-based text trust.
                     from .decision_sources import github_source
                     state['trusted_repositories_source'] = source_fingerprint(source)
@@ -961,18 +732,8 @@ class WorkSources:
                                  next_check=time.time() + max(60, source.get('interval_seconds', 600)))
                     self.db.execute('INSERT OR REPLACE INTO settings VALUES (?,?)', (key, json.dumps(state)))
                     self.update_bot_health(bot['id'])
-                for callback in callbacks:
-                    callback()
                 for url, task_id in to_track:
                     self._track_source_pr(bot['id'], url, task_id)
-                if stale:
-                    archived = self.kanban.call({'op': 'archive_stale', 'cards': stale, 'note': STALE_NOTE,
-                                                 'idle_age': STALE_IDLE_AGE})['archived']
-                    if archived:
-                        logging.getLogger(__name__).info('Work source %s ended %d idle tasks whose sources closed: %s',
-                                                         source['id'], len(archived), ', '.join(archived))
-                        # A card that a bot asked after this pass read the decisions closes with its task.
-                        self._close_archived_cards(archived, 'Closed source')
                 if failing_since:
                     logging.getLogger(__name__).warning('Work source %s of bot %s works again. It failed since %s.',
                                                         source['id'], bot['id'], failing_since)

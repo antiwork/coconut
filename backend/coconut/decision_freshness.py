@@ -495,27 +495,14 @@ class DecisionFreshness:
                     or (same_work and (item.get('_is_return') or item.get('_background_completion')
                         or set(item.get('_preference_source_ids', [])) - set(item.get('_turn_preference_source_ids', [])))))
 
-        def native_runnable(identity):
-            if self.kanban is None:
-                return True
-            native = self.kanban.tasks.get(identity)
-            # A new projection has not reached Hermes yet. Once it has, honor the
-            # native dispatch state and blocker instead of treating ready-looking
-            # Coconut metadata as proof that a worker can start.
-            return native is None or (native.get('status') == 'ready' and not native.get('dispatch_blocker'))
-
-        def task_runnable(item):
-            if not self._dispatch_eligible(item, time.time()):
-                return False
-            return native_runnable(item['id'])
-
-        # A queued follow-up of a person starts as a plain turn (kanban_scheduler._start_contexts). Its task normally
-        # stays needs_you while the follow-up waits.
+        # A queued follow-up of a person starts as a plain turn (PlainTurns._start_contexts). Its task normally stays
+        # needs_you while the follow-up waits.
         return (any(not context.get('_decision_refresh') and context['status'] == 'queued'
                     and owns(tasks[context['task_id']]) and tasks[context['task_id']]['status'] != 'cancelled'
                     and not self._task_paused(tasks[context['task_id']])
                     for context in self._all_shared('contexts'))
-                or any(item['status'] in ('queued', 'scheduled') and owns(item) and task_runnable(item) for item in tasks.values()))
+                or any(item['status'] in ('queued', 'scheduled') and owns(item)
+                       and self._dispatch_eligible(item, time.time()) for item in tasks.values()))
 
     def _refresh_session_busy(self, task):
         from .work_capacity import execution_key

@@ -27,6 +27,8 @@ CREATION_DELIVERY = "SELECT data FROM deliveries WHERE json_extract(data,'$.rece
 # Open intake of a waiting occurrence. Any of these means that the occurrence still works or has input to take.
 OPEN_INTAKE = ('_steering', '_live_messages', '_blocked_followup', '_return_pending',
                '_resume_decision', '_background_completion', '_pr_review', '_work_resume', '_routine_pending_bot_result')
+# A waiting card without a Hermes event for this long was idle, and the board of an older build archived it.
+IDLE_AGE = 7 * 86400
 # Hermes outcomes of a run that ended without success. A completed run, or one that an archive reclaimed, is not one.
 # An archive reclaims only the current run, so an earlier reclaimed run comes from a restart.
 FAILED_RUN_OUTCOMES = ('blocked', 'crashed', 'gave_up', 'spawn_failed', 'stale', 'timed_out', 'worker_failed')
@@ -101,16 +103,11 @@ class NativeRoutines:
                     failed_at = stamp
         if not triggered or not failed_at:
             return {}
-        successor = self._input_successor(task)
         rows = self.db.execute(ROUTINE_DELIVERIES, (task['id'],))
         for row in rows:
             delivery = json.loads(row[0])
             expected = dict(task_id=task['id'], native_task_id=task['_native_outcome_id'], status='queued')
             receipt = delivery.get('receipt') or {}
-            # A continuation of an archived task runs in the successor that Hermes made for this input.
-            if (successor and isinstance(receipt.get('native_task_id'), str)
-                    and receipt == dict(expected, native_task_id=receipt['native_task_id'])):
-                expected = receipt
             # Old deliveries without an input binding require a new explicit
             # continuation. Recovery metadata alone cannot authorize a new turn.
             if (receipt != expected or delivery.get('target_bot_id') != task['bot_id']
@@ -147,30 +144,16 @@ class NativeRoutines:
                 turns.add(delivery['turn_id'])
         return turns
 
-    def _input_successor(self, task):
-        """Whether the native outcome of the task is the successor that Board.sync made for its current input.
-
-        Hermes keeps an archived task. New input to it gets a child task whose key names the request and the input.
-        The key does not name the parent. The delivery names it. The reconciler binds the successor before Hermes
-        claims it, so the claim of the previous input can remain until dispatch. A claim of this input names the successor.
-        """
-        card = (self.kanban.tasks if getattr(self, 'kanban', None) else {}).get(task['id']) or {}
-        claim = task.get('_kanban_claim') or {}
-        return (card.get('id') == task['_native_outcome_id']
-                and (claim.get('input') != task['_native_turn_id'] or claim.get('native_id') == card['id'])
-                and card.get('tenant') == task['bot_id'] and card.get('created_by') == 'coconut'
-                and card.get('idempotency_key') == 'coconut-followup:' + task['id'] + ':' + task['_native_turn_id'])
-
     def settled_failed_occurrence(self, task, card, completion):
         """Whether Coconut's own settle pass archived the native task of this failed routine occurrence.
 
-        _settle_native_orphans archives the waiting task of a failed request after a few minutes. A person's Stop
-        cancels the request instead, and an old idle archive takes only a task that waited for IDLE_AGE. Hermes
-        must have confirmed the failure of this exact job and owner, and the occurrence must hold no input, decision,
-        or tool call. The archived task must be the one that Coconut created for this request, ended by the run of
-        its claim without success, with no run or worker left. completion() reads that card from the adapter.
-        A continuation that failed again has its successor archived the same way. That card is the successor of the
-        claim's input. Anything else stays final.
+        The settle pass of an older build archived the waiting task of a failed request after a few minutes. A person's
+        Stop cancels the request instead, and an old idle archive takes only a task that waited for IDLE_AGE. Hermes
+        must have confirmed the failure of this exact job and owner, and the occurrence must hold no input, decision, or
+        tool call. The archived task must be the one that Coconut created for this request, ended by the run of its
+        claim without success, with no run or worker left. completion() reads that card from the adapter. A continuation
+        that failed again has its successor archived the same way. That card is the successor of the claim's input.
+        Anything else stays final.
         """
         if not self._settled_failure(task, card):
             return False
@@ -233,9 +216,9 @@ class NativeRoutines:
     def settled_failed_request(self, task, card, completion):
         """Whether Coconut's settle pass archived the native task of this failed ordinary request.
 
-        _settle_native_orphans archives the triage or blocked task of a failed request after a few minutes. Before
-        that archive, the owner or its requesting bot could continue the request. This keeps that continuation, and
-        nothing else. The checks of _settled_request_failure hold. Hermes must also report the same task: no run or
+        The settle pass of an older build archived the triage or blocked task of a failed request after a few minutes.
+        Before that archive, the owner or its requesting bot could continue the request. This keeps that continuation,
+        and nothing else. The checks of _settled_request_failure hold. Hermes must also report the same task: no run or
         worker left, no completed run, and the last run is the claim's run, ended without success. completion() reads
         that card from the adapter. A continuation that failed again has its successor archived the same way, and that
         successor continues the same way.
@@ -308,8 +291,8 @@ class NativeRoutines:
     def settled_closed_source(self, task, card, completion):
         """Whether the assignment pass ended this request because every source that it works on closed.
 
-        work_sources.stale_cards picks an idle card, Board.archive_stale archives it and comments STALE_NOTE at once,
-        and the reconciler then cancels the request of the archived input. The request can still continue, but only
+        In an older build, the board's assignment pass picked an idle card, archived it with the comment STALE_NOTE,
+        and the reconciler then cancelled the request of the archived input. The request can still continue, but only
         when its owner or requesting bot asks for it explicitly (continue_work's continue_closed_source).
 
         The checks read Coconut's records and the snapshot card first. The request has no routine record. The card is
@@ -432,26 +415,6 @@ class NativeRoutines:
                         return False
                 linked = True
         return linked
-
-    def keeps_settled_failure(self, task, native):
-        """Whether reconciliation keeps a failure whose native task Coconut's settle pass archived.
-
-        The reconciler cancels a request when Hermes archives the task of its accepted input. The settle pass archives
-        the task of every failed request, though, and no person stopped this one, so its failure stays and the
-        occurrence or request can continue. The reconciler sees the archive within a pass, while the age check still
-        tells it from an old idle archive. The task keeps that answer, so a later pass does not cancel it either.
-        Only Coconut's records and the snapshot are read, because the reconciler holds the service lock. A continuation
-        still reads the runs from the adapter before it starts (settled_failed_occurrence, settled_failed_request).
-        """
-        if task['status'] != 'failed' or native.get('status') != 'archived':
-            return False
-        if task.get('_native_settled_failure') == native['id']:
-            return True
-        if not (self._settled_failure(task, native) or self._settled_request_failure(task, native)):
-            return False
-        task['_native_settled_failure'] = native['id']
-        self._put('tasks', task)
-        return True
 
     def _settled_failure(self, task, card):
         """The checks of settled_failed_occurrence that read only Coconut's records and the snapshot card."""
@@ -613,7 +576,6 @@ class NativeRoutines:
         or unknown tool call, and no idle archive closed any of its cards. `carried` names open input that the caller
         hands to the continuation.
         """
-        from .kanban_runtime import IDLE_AGE
         claim = task.get('_kanban_claim') or {}
         last = card.get('last_activity_at')
         if (claim.get('native_id') != card.get('id') or claim.get('external_id') != task['id']

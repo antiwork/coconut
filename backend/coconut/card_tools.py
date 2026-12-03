@@ -208,8 +208,6 @@ WORKSPACE_INSTRUCTIONS = (
     'separate Git worktree. For existing changes, supply existing_worktree to retain the files and branch. Reuse its '
     'returned path for commands, replies, reviews, and recovery. Keep other work items and their files unchanged. ')
 
-# The board tools of Coconut's board, for an audit of a work source in the gateway
-# (gateway_chat.gateway_kanban_tool). The worker offers the Hermes tools themselves, bound to that board.
 CHAT_REPLY_SCHEMA = dict(REPLY_SCHEMA, parameters=dict(
     REPLY_SCHEMA['parameters'],
     properties=dict(REPLY_SCHEMA['parameters']['properties'],
