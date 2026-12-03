@@ -384,6 +384,8 @@ struct DocumentView: View {
     @State private var failed = false
     @State private var link: URL?
     @State private var deleting: BotDocument?
+    /// The large title of the page has scrolled out of sight: the bar shows the title, as iOS does.
+    @State private var titleUp = false
 
     private var shown: BotDocument? { store.documentContents[documentId] ?? document }
     private var listed: BotDocument? { store.documents?.first { $0.id == documentId } }
@@ -400,9 +402,8 @@ struct DocumentView: View {
                 // Markdown and HTML share the page view, its article style and its blocks. The list has the current
                 // teams of the page. The open document has the teams of the time it loaded.
                 DocumentPage(document: document, meta: document.meta(botName: botName),
-                             shared: (listed ?? document).sharedLine, content: content) {
-                    link = $0
-                }
+                             shared: (listed ?? document).sharedLine, content: content,
+                             openLink: { link = $0 }, titleHidden: { titleUp = $0 })
                     .ignoresSafeArea(edges: .bottom)
             } else if failed {
                 ContentUnavailableView {
@@ -419,7 +420,7 @@ struct DocumentView: View {
         // Pin, Share, Delete and the load can fail.
         .pageErrorBanner()
         .background(BoardStyle.pageGround)
-        .navigationTitle("")
+        .navigationTitle(titleUp ? shown?.title ?? "" : "")
         .inlineNavigationTitle()
         .toolbar {
             if let document = shown, let content = document.content {

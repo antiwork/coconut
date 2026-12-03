@@ -19,6 +19,8 @@ struct DocumentPage {
     let content: String
     /// A web link that the person tapped. The view asks before it opens the link.
     let openLink: (URL) -> Void
+    /// Whether the large title of the page has scrolled out of sight (page.js), so the bar shows the title.
+    var titleHidden: (Bool) -> Void = { _ in }
     @Environment(\.colorScheme) private var colorScheme
 
     func makeCoordinator() -> Coordinator { Coordinator() }
@@ -32,6 +34,7 @@ struct DocumentPage {
         #endif
         let view = WKWebView(frame: .zero, configuration: configuration)
         view.navigationDelegate = coordinator
+        configuration.userContentController.add(coordinator, name: "coconutTitle")
         // A photo that failed while the Mac was away loads again when it connects.
         coordinator.reconnect = NotificationCenter.default.addObserver(forName: .coconutMacConnected, object: nil,
                                                                        queue: .main) { [weak view] _ in
@@ -54,6 +57,7 @@ struct DocumentPage {
 
     private func update(_ view: WKWebView, _ coordinator: Coordinator) {
         coordinator.openLink = openLink
+        coordinator.titleHidden = titleHidden
         // A new version, another header or another appearance draws the page again, so the colors of a script follow.
         let state = [document.id, String(document.version), meta, shared ?? "", colorScheme == .dark ? "dark" : "light"]
         guard coordinator.loaded != state else { return }
@@ -69,12 +73,17 @@ struct DocumentPage {
                             baseURL: nil)
     }
 
-    final class Coordinator: NSObject, WKNavigationDelegate {
+    final class Coordinator: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
         var loaded: [String]?
         var openLink: ((URL) -> Void)?
+        var titleHidden: ((Bool) -> Void)?
         nonisolated(unsafe) var reconnect: NSObjectProtocol?
 
         deinit { if let reconnect { NotificationCenter.default.removeObserver(reconnect) } }
+
+        func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+            if let hidden = message.body as? Bool { titleHidden?(hidden) }
+        }
 
         func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction) async -> WKNavigationActionPolicy {
             // The page itself loads once. A web link goes to the view, which asks the person first, because a script
