@@ -1,0 +1,13 @@
+--- a/host/apple/extensions.mjs
++++ b/host/apple/extensions.mjs
+@@ -114,6 +114,10 @@
+     'get-task-allow': !!appEntitlements['get-task-allow'],
+     ...(appEntitlements['com.apple.security.application-groups'] ? { 'com.apple.security.application-groups': appEntitlements['com.apple.security.application-groups'] } : {}),
+     ...(appEntitlements['keychain-access-groups'] ? { 'keychain-access-groups': appEntitlements['keychain-access-groups'] } : {}),
++    // Coconut's patch (.github/exact-patches in antiwork/coconut): the service reads the app's Keychain item
++    // coconut-push, which the app keeps in its default group, its application identifier. Exact gives the app a
++    // Keychain group only when it has a widget or a Live Activity. Without one, the service gets that default group.
++    ...(!appEntitlements['keychain-access-groups'] && prefix ? { 'keychain-access-groups': [application] } : {}),
+   };
+ }
+

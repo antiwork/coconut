@@ -9,7 +9,9 @@ name: Exact TestFlight
 # app.json keeps com.gumroad.coconut.exact, the id of the Mac build and of a cable build. scripts/exact-own-id.sh
 # changes it to COCONUT_EXACT_BUNDLE_ID for the build and puts it back after. Exact derives the ids of the extensions
 # (com.gumroad.coconut.notifications, com.gumroad.coconut.widgets) and the App Group (group.com.gumroad.coconut) from
-# it. exact-updates.yml builds and pushes with the same id, because the stream of the updates depends on it.
+# it. The app has no widget now, so the build uses neither the widgets id nor the App Group (docs/exact.md). The patch
+# notification-service-keychain-group.patch gives the notification service the app's Keychain group. exact-updates.yml
+# builds and pushes with the same id, because the stream of the updates depends on it.
 #
 # Exact signs the IPA itself (its `ios --device --archive`, with EXACT_IDENTITY and EXACT_PROFILE). Xcode's cloud
 # signing of testflight.yml needs an Xcode archive, which Exact does not make, so this job needs a distribution
@@ -30,7 +32,8 @@ name: Exact TestFlight
 #   IOS_DISTRIBUTION_P12, IOS_DISTRIBUTION_P12_PASSWORD     an Apple Distribution identity of team 66LJACJ2U7, base64 .p12
 #   EXACT_IOS_PROFILE                                       the App Store profile of com.gumroad.coconut, base64
 #   EXACT_IOS_NOTIFICATIONS_PROFILE                         the profile of com.gumroad.coconut.notifications, base64
-#   EXACT_IOS_WIDGETS_PROFILE                               the profile of com.gumroad.coconut.widgets, base64
+#   EXACT_IOS_WIDGETS_PROFILE                               the profile of com.gumroad.coconut.widgets, base64; unused
+#                                                           while the app has no widget, and Exact ignores it
 # A person starts this workflow. It does not run on push or on a schedule.
 on:
   workflow_dispatch:

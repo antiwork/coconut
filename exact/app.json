@@ -56,17 +56,5 @@
   "app": {
     "id": "com.gumroad.coconut.exact",
     "name": "Coconut"
-  },
-  "widgets": [
-    {
-      "kind": "needs-you",
-      "title": "Needs you",
-      "description": "How many questions of your agents wait for you.",
-      "families": ["accessoryRectangular"],
-      "component": "NeedsYou",
-      "props": "NeedsYouProps",
-      "refresh": "needsYou",
-      "preview": { "count": 2 }
-    }
-  ]
+  }
 }

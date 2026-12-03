@@ -4375,17 +4375,6 @@ const sources: Sources = {
     return count;
   },
 
-  // The widget of Needs you: the count that the app kept, else none.
-  needsYou: ([date], store) => {
-    let count = 0;
-    try {
-      count = Number(store.get(NEEDS_YOU)) || 0;
-    } catch {
-      // None kept.
-    }
-    return [{ date, props: { count } }];
-  },
-
   // A swipe on the top card of Inbox (InboxSwipeAction): `later` keeps it for later, at the end of the stack; `dismiss`
   // closes it without an answer. The Mac keeps either one open for 10 seconds, and Undo (`undoSwipe`) takes it back
   // with the id of the swipe (`update_inbox` in decision_inbox.py). Both name the revision of the card as it showed.
