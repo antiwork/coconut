@@ -181,13 +181,17 @@ def read_blocker(path: Path) -> dict | None:
     """The card of one file, or None when it is no blocker or cannot be read. A link is not read."""
     if path.suffix != '.md' or path.name.lower() == 'readme.md' or path.is_symlink() or not path.is_file():
         return None
-    return parse_blocker(path.read_text(encoding='utf-8', errors='replace'), path.stem)
+    # Bytes, not read_text: a read with newline translation would give another mark than the answer (answer_blocker).
+    return parse_blocker(path.read_bytes().decode('utf-8', errors='replace'), path.stem)
 
 
 def read_blockers(folder) -> dict[str, dict] | None:
     """The blockers of a folder: {file name: card (parse_blocker)}. None when the folder cannot be read, so a card never
     closes because of a fault. README.md says what the folder is for and is no blocker. A link is not read."""
     folder = Path(folder)
+    if folder.is_symlink():
+        # An answer never goes through a link (answer_blocker), so a linked folder shows nothing and closes nothing.
+        return None
     if not folder.exists():
         return {}
     found = {}
@@ -225,11 +229,15 @@ def answer_text(option: dict, task: bool) -> str:
 class Blockers:
     def _blocker_home(self, bot: dict):
         """The folder of the blocker files of the agent of a chat, or None when its profile has none."""
+        from . import mote_repo
         try:
             profile = Path(self.provider.catalog._profile_home(bot['id']))
+            # Not folder_of: a mote home that cannot be read now is no reason to read the folder of the profile, whose
+            # empty list would resolve the cards of the files in the repository.
+            home = mote_repo.home(profile) if profile.is_dir() else None
         except Exception:
             return None
-        return folder_of(profile) if profile.is_dir() else None
+        return (home or profile) / FOLDER if profile.is_dir() else None
 
     def blocker_folders(self, repository: str) -> set[str]:
         """The blocker folders of the agents of this Mac whose mote home is in `repository`, as paths in it. Their files
@@ -286,7 +294,7 @@ class Blockers:
                 found = read_blockers(home)
                 if found is not None:
                     owner = next((asker for asker in askers if homes.get(asker, (None,))[0] == key), bot_id)
-                    files[key] = (owner, found)
+                    files[key] = (owner, found, home)
             with self.transaction():
                 moved = self._move_cards(bots)
             # A card that moved is a file now: read its folder again, so the file has its card in this pass.
@@ -294,7 +302,7 @@ class Blockers:
                 key, home = homes[bot_id]
                 found = read_blockers(home)
                 if found is not None:
-                    files[key] = (files.get(key, (bot_id,))[0], found)
+                    files[key] = (files.get(key, (bot_id,))[0], found, home)
             with self.transaction():
                 self._apply_blockers(bots, {bot_id: key for bot_id, (key, _) in homes.items()}, files)
         except Exception:
@@ -358,13 +366,14 @@ class Blockers:
             if card['bot_id'] in homes:
                 cards[(homes[card['bot_id']], card['_blocker']['file'])] = card
         for (home, name), card in cards.items():
-            if home in files and name not in files[home][1]:
+            # A read holds at most MAX_FILES files, so the file itself says whether it is gone.
+            if home in files and name not in files[home][1] and not os.path.lexists(files[home][2] / name):
                 # The agent deleted the file: the thing is done.
                 card.update(status='resolved', resolved_at=stamp(), revision=card['revision'] + 1,
                             inbox_undo_until=None, outcome='Done: the agent removed this blocker.')
                 self._put('decisions', card)
                 self._event('decision.updated', self._public(card), card['bot_id'], card['task_id'])
-        for home, (owner, found) in files.items():
+        for home, (owner, found, _) in files.items():
             for name, blocker in found.items():
                 card = cards.get((home, name))
                 if card is None:
@@ -387,14 +396,10 @@ class Blockers:
                 self._revise_blocker(card, blocker)
 
     def _revise_blocker(self, card: dict, blocker: dict) -> None:
-        """The card of a file that changed. An answered card is pending again: the agent asks anew. A card whose
-        shown text did not change only keeps the new mark."""
-        fields = card_fields(blocker)
+        """The card of a file that changed gets a new revision, so an answer to the file before cannot land. An
+        answered card is pending again: the agent asks anew."""
         card['_blocker']['mark'] = blocker['mark']
-        if card['status'] not in ANSWERED and all(card.get(key) == value for key, value in fields.items()):
-            self._put('decisions', card)
-            return
-        card.update(fields, revision=card['revision'] + 1)
+        card.update(card_fields(blocker), revision=card['revision'] + 1)
         if card['status'] in ANSWERED:
             card.update(status='pending', selected_option_id=None, selected_option_label=None, decided_at=None,
                         decided_by=None, decided_by_name=None, correction=None, outcome=None, inbox_undo_until=None,
@@ -422,8 +427,12 @@ class Blockers:
                 answer_text(option, bool(option.get('task_hash')) and data.get('task_hash') == option['task_hash'])
         bot = self._get('bots', decision['bot_id'])
         folder, name = self._blocker_home(bot), decision['_blocker']['file']
-        if folder is None or Path(name).name != name:
+        if folder is None or Path(name).name != name or folder.is_symlink():
             raise ServiceError(409, 'The agent removed this blocker. Nothing waits for you here.')
+        message = TURN.format(folder=folder, name=name, text=text)
+        if len(message) > 20000:
+            # _send refuses a longer message, and the file must not keep an answer that the agent never gets.
+            raise ServiceError(400, f'Shorten the reply by {len(message) - 20000} characters.')
         actor = self._actor_name(device)
         who = actor or 'The person'
         moment = stamp()
@@ -439,6 +448,14 @@ class Blockers:
                 # The agent changed the file after the card showed: the person answers what the next read shows.
                 raise ServiceError(409, 'This blocker changed. Read it again before you answer.')
             stream.write(added.encode('utf-8'))
+            stream.flush()
+            try:
+                same = os.path.samestat(os.fstat(stream.fileno()), os.stat(folder / name, follow_symlinks=False))
+            except OSError:
+                same = False
+            if not same:
+                # The agent replaced the file while Coconut wrote: the answer is not in the file that it reads.
+                raise ServiceError(409, 'This blocker changed. Read it again before you answer.')
         # The card keeps the mark of the file with its answer, so the answer does not bring the card back.
         decision['_blocker']['mark'] = mark_of(raw + added)
         decision.setdefault('_answers', []).append(dict(
@@ -456,7 +473,7 @@ class Blockers:
         self._message_interaction = dict(reply_to=dict(message_id=decision.get('_message_id'), text=decision['title'],
                                                        author=bot['name'], role='assistant', author_bot_id=None))
         try:
-            self._send(bot, {'text': TURN.format(folder=folder, name=name, text=text), 'mode': 'queue'})
+            self._send(bot, {'text': message, 'mode': 'queue'})
         finally:
             self._message_interaction = None
         return self._public(decision)
