@@ -258,7 +258,7 @@ def page_problems(content: str) -> list[str]:
     return problems
 
 
-# The notes of a save: what a Markdown page can do better, for four rules that the lines of the page show without a
+# The notes of a save: what a Markdown page can do better, for five rules that the lines of the page show without a
 # guess. A note never blocks a save. When in doubt there is no note: each rule of the reader below can only remove a
 # note, never add one. A note is one fixed sentence for each rule. It names no place and repeats no text of the page.
 #
@@ -271,10 +271,12 @@ LONGEST_LINE = 1000
 MOST_CHARACTERS = 200_000
 LONGEST_HEADER = 16
 LONGEST_CALLOUT = 300
+LONGEST_TITLE = 40
 FEWEST_COLUMNS = 4
 FEWEST_ROWS = 3
 FEWEST_DASHES = 2
 NOTE_CALLOUT = 'A callout holds one or two sentences. Make it shorter, and put the rest in the page.'
+NOTE_TITLE = 'A callout title is a short name, as "Refunds". Put the sentence on the next line of the callout.'
 NOTE_HEADER = 'A column header is longer than 16 characters. Make it shorter.'
 NOTE_NAME = 'Each row of a table starts with the same text. Put the column that names each row first.'
 NOTE_DASHES = 'A table cell or a list item packs several facts with dashes. Give each fact its own column.'
@@ -398,6 +400,17 @@ def _callout_notes(lines: list[str]) -> bool:
     return size > LONGEST_CALLOUT
 
 
+def _callout_title(line: str) -> str:
+    """The title of a callout on the line of its mark, as page.js reads it: the text after "]" up to the first inline
+    element. Inline Markdown (emphasis, code, a link, a photo, struck text) starts an element, and the rest of the line
+    is the body. The cut is at the first character that can start one, so the title shows at least this text. A link
+    with no marks (an address, a mail address) can start earlier in its word: a line with one has no title to note."""
+    text = line.lstrip(' >').split(']', 1)[1] if ']' in line else ''
+    if re.search(r'https?:|www\.|@', text, re.I):
+        return ''
+    return re.split(r'!?\[|[*_`~<]', text, maxsplit=1)[0].strip()
+
+
 def _table_notes(lines: list[str], unsure: bool) -> tuple[bool, bool, bool]:
     """The notes of one table: a long header, the same first cell in each row, a packed cell. The lines are its header,
     its delimiter and its body. A table that the reader cannot be sure of gives no note."""
@@ -414,8 +427,8 @@ def _table_notes(lines: list[str], unsure: bool) -> tuple[bool, bool, bool]:
 
 
 def _notes(content: str) -> list[str]:
-    """The notes of a Markdown page, in the order of the rules, each at most once: a callout, a header, the names of
-    the rows, dashes."""
+    """The notes of a Markdown page, in the order of the rules, each at most once: a callout, the title of a callout, a
+    header, the names of the rows, dashes."""
     lines, cut = _cut(content)
     found = set()
     index = 0
@@ -445,6 +458,10 @@ def _notes(content: str) -> list[str]:
             mark = line.lstrip(' >').strip().upper()
             if start and mark.startswith(_CALLOUT_KINDS) and _callout_notes(lines[index + 1:end]):
                 found.add(NOTE_CALLOUT)
+            # The title is on the line of the mark, up to inline Markdown. page.js shows a long one as text under the
+            # name of its kind when the callout has no other text, but a title is a name.
+            if start and mark.startswith(_CALLOUT_KINDS) and _shown(_callout_title(line)) > LONGEST_TITLE:
+                found.add(NOTE_TITLE)
             index = end
             continue
         if line.lstrip(' ').startswith('|') and index + 1 < len(lines) and _is_delimiter(lines[index + 1]):
@@ -463,7 +480,8 @@ def _notes(content: str) -> list[str]:
         if item is not None and _packed(item):
             found.add(NOTE_DASHES)
         index += 1
-    return [note for note in (NOTE_CALLOUT, NOTE_HEADER, NOTE_NAME, NOTE_DASHES) if note in found][:MOST_NOTES]
+    return [note for note in (NOTE_CALLOUT, NOTE_TITLE, NOTE_HEADER, NOTE_NAME, NOTE_DASHES)
+            if note in found][:MOST_NOTES]
 
 
 def page_notes(document_format: str, content: str) -> list[str]:

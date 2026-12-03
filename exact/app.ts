@@ -2585,6 +2585,13 @@ interface LvDocument {
 // The pages of the demo (BotDocument.previews), which page_index.py wrote into assets/demo/pages from Library.swift.
 // Delete and a share change the demo's list for the launch, as the Swift app's demo does.
 let demoPages: LvDocument[] = [
+  { id: 'look-fix0', key: 'fix0', bot_id: '00000000-0000-4000-8000-000000000002', title: "Fixes", summary: null, version: 1, updated_at: "2026-12-02T18:00:00Z", teams: [] },
+  { id: 'look-fix1', key: 'fix1', bot_id: '00000000-0000-4000-8000-000000000002', title: "Fixes", summary: null, version: 1, updated_at: "2026-12-02T18:00:00Z", teams: [] },
+  { id: 'look-fix2', key: 'fix2', bot_id: '00000000-0000-4000-8000-000000000002', title: "Fixes", summary: null, version: 1, updated_at: "2026-12-02T18:00:00Z", teams: [] },
+  { id: 'look-fix3', key: 'fix3', bot_id: '00000000-0000-4000-8000-000000000002', title: "Fixes", summary: null, version: 1, updated_at: "2026-12-02T18:00:00Z", teams: [] },
+  { id: 'look-fix4', key: 'fix4', bot_id: '00000000-0000-4000-8000-000000000002', title: "Fixes", summary: null, version: 1, updated_at: "2026-12-02T18:00:00Z", teams: [] },
+  { id: 'look-fix5', key: 'fix5', bot_id: '00000000-0000-4000-8000-000000000002', title: "Fixes", summary: null, version: 1, updated_at: "2026-12-02T18:00:00Z", teams: [] },
+
   { id: 'look-spend0', key: 'spend0', bot_id: '00000000-0000-4000-8000-000000000002', title: "Spend", summary: null, version: 1, updated_at: "2026-12-02T18:00:00Z", teams: [] },
   { id: 'look-spend1', key: 'spend1', bot_id: '00000000-0000-4000-8000-000000000002', title: "Spend", summary: null, version: 1, updated_at: "2026-12-02T18:00:00Z", teams: [] },
   { id: 'look-spend2', key: 'spend2', bot_id: '00000000-0000-4000-8000-000000000002', title: "Spend", summary: null, version: 1, updated_at: "2026-12-02T18:00:00Z", teams: [] },
