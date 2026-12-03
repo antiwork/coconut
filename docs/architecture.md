@@ -117,7 +117,7 @@ the control that initiated the save. Creating remote identities, authentication,
 actual progress until the service returns the required data.
 
 Coconut installs no files into the harness source checkout.
-Coconut ships its `coconut` skill in `skills/` of the install folder. The harness loads it through `skills.external_dirs`: setup adds that folder to the person's agents profiles, which are also the agents, and a profile that Coconut creates gets it at creation. The person's other harness surfaces, such as the Telegram gateway, then know how to update, pair, and repair Coconut. See [the coconut skill](install-and-update.md#the-coconut-skill-for-hermes).
+Coconut ships its `coconut` skill in `skills/` of the install folder. The harness loads it through `skills.external_dirs`: setup adds that folder to the person's agents profiles, which are also the agents, and a profile that Coconut creates gets it at creation. The person's other harness surfaces, such as the Telegram gateway, then know how to update, pair, and repair Coconut. See [the coconut skill](install-and-update.md#the-coconut-skill).
 On the harness, the gateway runs each turn with the agent's profile: its tools, context, memory and skills.
 The `coconut` plugin adds Coconut's tools and hooks through the harness's plugin API.
 The recorded card choice keeps its exact action scope.

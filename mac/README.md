@@ -5,7 +5,7 @@ Coconut.app runs Coconut on the person's Mac. It is a menu bar app with three lo
 The app is the `CoconutMac` target of `ios/project.yml`. It compiles the views and state of the iPhone app (`ios/Coconut`) with the menu bar code in `mac/Sources/CoconutApp` and the main window in `mac/Sources/CoconutMac`. The iPhone-only views, such as the QR scanner and the swipe gestures, stay behind `#if os(iOS)`. `ios/Coconut/Platform.swift` names the few UIKit and AppKit differences. This package (`mac/Package.swift`) has `CoconutKit` and the `coconut` tool.
 
 - The app (`SMAppService.mainApp`) opens at login. Then the menu bar icon shows, and Sparkle, which runs in the app, checks for updates after a restart of the Mac.
-- `com.gumroad.coconut.service` runs `coconut service`. The tool finds a Python 3.11 or later and starts `host.py serve` from the install folder. The service then finds the person's agents and starts again under its Python (`server.hermes_status`).
+- `com.gumroad.coconut.service` runs `coconut service`. The tool finds a Python 3.11 or later and starts `host.py serve` from the install folder.
 - `com.gumroad.coconut.relay` runs `coconut sidecar`. The tool starts the bundled relay sidecar when the Mac has a relay route.
 
 The install folder is `~/Coconut`. The app and its login items read another folder from the app's preferences:

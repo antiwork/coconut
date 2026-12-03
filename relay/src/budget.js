@@ -3,7 +3,7 @@
 // Antiwork trusts people, so the budget has no sign-in (docs/personal-budget.md). A Mac asks for an account, and the
 // relay opens a new one with its own budget and gives the Mac its token. One BudgetAccount Durable Object holds each
 // account: the hashes of its tokens and the cost of each calendar month (UTC). The Mac points only the Personal profile
-// of Hermes at /v1/budget/anthropic with the token, so other projects never reach this proxy.
+// of the agents at /v1/budget/anthropic with the token, so other projects never reach this proxy.
 //
 // The proxy forwards Anthropic Messages calls with Antiwork's key and adds the cost of each call from the `usage` that
 // Anthropic returns. When the month's cost reaches the limit, it refuses calls until the 1st of the next month. A call
@@ -21,7 +21,7 @@ const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 
 const hash = value => createHash('sha256').update(value).digest('hex');
 const reply = (value, status = 200, headers = {}) =>
   Response.json(value, { status, headers: { 'Cache-Control': 'no-store', ...headers } });
-// Anthropic's error shape, so Hermes shows the message.
+// Anthropic's error shape, so the agent shows the message.
 const refuse = (status, type, message, headers = {}) =>
   reply({ type: 'error', error: { type, message } }, status, headers);
 

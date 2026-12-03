@@ -1,18 +1,12 @@
 # Contributing
 
-## Principle: a thin client over Hermes
+## Principle: a thin client over the harness
 
-Coconut is a client for the harness of the Mac: [Hermes](https://github.com/NousResearch/hermes-agent) by default, or mote, Claude Code or Codex (`backend/coconut/runtimes.py`). The harness owns each run of a turn. Coconut presents it.
+Coconut is a client for the harness of the Mac: mote, Claude Code or Codex (`backend/coconut/runtimes.py`). The harness owns each run of a turn.
 
-- Before you add a feature, check if Hermes already has it. Use the native feature, setting, hook, or plugin API.
-- When Hermes and Coconut disagree, change Coconut to match Hermes.
-- Do not change the Hermes source. Do not install files into the Hermes checkout.
-- Keep a Coconut copy of Hermes data only when an app must show it. Native files own the data (see the table in [architecture](docs/architecture.md#ownership)).
+- Before you add a feature, check if the harness already has it. Use the native feature or setting.
 - Prefer to delete code. A change that removes a Coconut layer is better than a change that adds one.
-- Each import of a private Hermes module makes the next upgrade harder. Add one only when no public surface exists, and say why in the PR.
-- If Hermes lacks a feature that Coconut needs, write down the gap in the PR. Prefer an upstream change to a local work-around.
-
-A small client is easy to keep up to date with Hermes releases. This matters more than any single feature.
+- Keep a Coconut copy of the data of a harness only when an app must show it. Native files own the data (see the table in [architecture](docs/architecture.md#ownership)).
 
 ## Changes
 
@@ -35,8 +29,3 @@ The repository has no tests, no commit hook and no regression CI. Do not write t
 before the push: build it and use it the way a person would (see [AGENTS.md](AGENTS.md)). The release agent starts the
 TestFlight and Mac release workflows twice a day.
 
-## Hermes versions
-
-Coconut runs on the Hermes that the person installed. `backend/coconut/hermes_versions.json` names the minimum and
-the tested Hermes releases. Check compatibility locally when the Hermes contract changes. To support a new release,
-follow [Supported Hermes versions](docs/supported-hermes-versions.md#support-a-new-hermes-release).

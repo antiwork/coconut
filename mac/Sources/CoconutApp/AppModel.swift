@@ -203,7 +203,6 @@ final class AppModel: ObservableObject {
         guard activity == nil else { return false }
         activity = install.isInstalled() ? "Updating Coconut. Running work finishes first." : "Installing Coconut…"
         updateError = nil
-        // Only a full setup that the person asked for changes the agent settings (scripts/hermes_skills.py).
         let result = await runTool(SetUpRequest.installSourceArguments(ifNeeded: ifNeeded, setUp: setUp, mode: mode))
         activity = nil
         let preferences = UpdatePreferences()

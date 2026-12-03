@@ -3,14 +3,14 @@
 #
 #   curl -fsSL https://coconut-updates.gumroad.workers.dev/install | bash -s <code>
 #
-# The iPhone shows this command in a message for Hermes. The script:
+# The iPhone shows this command in a message for the agent. The script:
 #   1. downloads the newest notarized Coconut.app from the update feed,
 #   2. checks the length and the SHA-256 that the feed names, the code signature, the team ID and Gatekeeper,
 #   3. installs the app in /Applications, or in ~/Applications without write access to /Applications,
 #   4. opens the app, which sets up Coconut and its login items, and waits for the service and the relay,
 #   5. turns on automatic updates, so a Mac that nobody watches stays current,
 #   6. runs `coconut pair <code>`, which pairs the iPhone through the relay,
-#   7. prints a note for Hermes: how to turn automatic updates off, and how to update Coconut.
+#   7. prints a note for the agent: how to turn automatic updates off, and how to update Coconut.
 # It keeps an installed Coconut.app that can pair with a code (Sparkle updates it), so it is safe to run again. It
 # prints one plain line for each step. The script holds no secret: the code works once, for 10 minutes, and only for
 # the iPhone that made it.
@@ -252,14 +252,14 @@ main() {
   fi
 
   tool="$(printf '%q' "$TOOL")"
-  say "Note for Hermes:"
+  say "Note for the agent:"
   if [ "$automatic" = yes ]; then
     say "$done_text Automatic updates are on. Ask the person whether to keep them on. To turn them off, run: $tool settings automatic-updates off. To update Coconut at any time, run: $tool update."
   else
     say "$done_text This Coconut.app cannot change its update settings yet. It still checks for updates by itself."
   fi
   if [ -z "$code" ]; then
-    say "To pair an iPhone, open Coconut on the iPhone and send its message to Hermes."
+    say "To pair an iPhone, open Coconut on the iPhone and send its message to your agent."
   fi
 }
 

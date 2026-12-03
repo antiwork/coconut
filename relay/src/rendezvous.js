@@ -2,7 +2,7 @@ import { timingSafeEqual } from 'node:crypto';
 import { hash, readBytes } from './tunnel.js';
 
 // A rendezvous box carries one sealed pairing setup from a Mac to an iPhone. The iPhone makes a one-time code and
-// shows it in the message for Hermes. Both sides derive the box ID and the box key from that code. The relay sees only
+// shows it in the message for the agent. Both sides derive the box ID and the box key from that code. The relay sees only
 // the box ID and the ciphertext, so it can neither read nor forge the setup.
 //
 // - `PUT /v1/rendezvous/<id>` with `Authorization: Bearer <phone token>` makes the box. The box lives for 600 seconds.
