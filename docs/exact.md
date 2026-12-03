@@ -855,20 +855,26 @@ The workflow `Exact TestFlight` (`.github/workflows/exact-testflight.yml`) build
 Before the first run, a person with the Admin role does these steps once. "Code" means that the code shows the need.
 "Assumption" means that I did not check it.
 
-1. Developer account: register the App ID `com.gumroad.coconut.exact` of team `66LJACJ2U7`, with Push Notifications and
-   App Attest. Code: the grants `device.push` and `device.attestation` in `exact/app.ts`, and "Build for your own phone".
+1. Developer account: register three App IDs of team `66LJACJ2U7`. The app `com.gumroad.coconut.exact` has Push
+   Notifications and App Attest. Code: the grants `device.push` and `device.attestation` in `exact/app.ts`, and "Build
+   for your own phone". The extensions are `com.gumroad.coconut.exact.notifications` and
+   `com.gumroad.coconut.exact.widgets`. All three have the App Group `group.com.gumroad.coconut.exact`.
 2. Developer account: make an Apple Distribution certificate, and export it with its private key as a `.p12`. Code:
    Exact signs with an identity in a keychain. Assumption: the cloud-managed certificate of `testflight.yml` cannot be
    exported.
-3. Developer account: make an App Store profile for that App ID with that certificate. Make it again after a change of
-   the capabilities. Code: Exact refuses a profile without `aps-environment` or App Attest.
+3. Developer account: make one App Store profile for each App ID, all with that certificate: "Coconut Exact App
+   Store", "Coconut Exact Notifications App Store" and "Coconut Exact Widgets App Store". Make a profile again after a
+   change of the capabilities of its App ID. Code: Exact refuses an app profile without `aps-environment` or App
+   Attest, and finds the profiles of the extensions in `EXACT_PROFILE_DIR`.
 4. App Store Connect: make the app record for the bundle id, with a name that no other app uses. Code: `altool`
    uploads to the record of the bundle id.
 5. App Store Connect: make an internal TestFlight group with automatic distribution, and add the testers. Assumption:
    without such a group, a person adds each build by hand.
-6. GitHub, environment `mac-release`: add the secrets `IOS_DISTRIBUTION_P12` (the `.p12` in base64),
-   `IOS_DISTRIBUTION_P12_PASSWORD` and `EXACT_IOS_PROFILE` (the profile in base64). The job uses the existing
-   `ASC_KEY_ID`, `ASC_ISSUER_ID` and `ASC_KEY_P8`. Assumption: that key can upload to the new app record.
+6. GitHub, environment `mac-release`: add the secrets `IOS_DISTRIBUTION_P12` (the `.p12` in base64) and
+   `IOS_DISTRIBUTION_P12_PASSWORD`. Add the three profiles in base64: `EXACT_IOS_PROFILE` holds "Coconut Exact App
+   Store", `EXACT_IOS_NOTIFICATIONS_PROFILE` holds "Coconut Exact Notifications App Store", and
+   `EXACT_IOS_WIDGETS_PROFILE` holds "Coconut Exact Widgets App Store". The job uses the existing `ASC_KEY_ID`,
+   `ASC_ISSUER_ID` and `ASC_KEY_P8`. Assumption: that key can upload to the new app record.
 7. Relay: nothing. `APP_BUNDLE_IDS` in `relay/wrangler.toml` admits the id. Assumption: the production APNs key of the
    relay is a team key that is valid for the topic `com.gumroad.coconut.exact`.
 
