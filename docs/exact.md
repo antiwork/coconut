@@ -858,12 +858,16 @@ not run yet.
   of `testflight.yml` needs an Xcode archive, and Exact makes none. So this job needs its own certificate and profiles.
 - The build number is the highest one in App Store Connect plus one (`scripts/testflight.py next-build`), and the
   version is the UTC date, as in `testflight.yml`. Both workflows use the concurrency group `testflight`, so they never
-  upload at the same time. After the upload, `testflight.py wait` waits until App Store Connect lists the build.
+  upload at the same time. After the upload, `appstore.py processed` waits until Apple has processed the build, and
+  fails the job when Apple marks it FAILED or INVALID. Only then does the job keep the receipt.
   `EXACT_NON_EXEMPT_ENCRYPTION` is `false`, the answer of the Swift app (`ios/project.yml`).
 - The binary starts its own update stream (`EXACT_UPDATE_GENESIS=1`). The artifact `coconut-exact-testflight-receipt`
   keeps its receipt. `push` of `exact-updates.yml` builds with the same id and reads the newest such receipt, so the
   first push after a TestFlight build starts that binary's stream. AppDrop binaries of `com.gumroad.coconut.exact` are
   on other streams, and `push` no longer reaches them.
+- A limit of the updates: a new TestFlight binary starts at sequence zero, also when its stream already has a head
+  from an earlier `push` (code that changes no native part keeps the compatibility id). The binary can then take that
+  older head and run older code than it brought, until the next `push` publishes the current code.
 - `xcrun altool --upload-package` uploads the IPA with the App Store Connect API key. The job changes no TestFlight
   group and writes no "What to Test" text.
 
@@ -895,15 +899,18 @@ Before the first run, a person with the Admin role does these steps once. "Code"
    the installed binary (`pushSubscription().apple.appId`). The relay already sends to the topic `com.gumroad.coconut`
    for the Swift app.
 
-What does not work yet in such a build:
+What such a build has, and what to expect on a phone:
 
-- A Mac with the relay seals each notification (`backend/coconut/push.py`), and the app has no notification service
-  to open it. So each one reads "Coconut" and
-  "Open Coconut to read this update.", and a tap opens the app where it was, with no `navigate`.
-- No widgets, Live Activity or share extension. The App IDs and App Store profiles of the notification service and of
-  the widgets exist in the team's account, and the workflow takes their profiles. The notification service itself is
-  on a branch that is not pushed, so the app on `main` does not have it. Until it does, a notification through the
-  relay shows the fixed text above.
+- The notification service. It opens each notification that a Mac seals for the relay, and shows its real title and
+  text. A tap opens the conversation at the card or the reply (`navigate`). The workflow fails when the IPA has no
+  `PlugIns/ExactNotificationService.appex`.
+- The widget "Needs you" on the Lock Screen: the count of the cards that wait. A tap opens the root of Inbox.
+- A Mac with a service from before `navigate` in sealed payloads sends none: the alert shows its text, and a tap opens
+  the app where it was. The Mac gets the change with its next update.
+
+What does not work yet:
+
+- No Live Activity, no Home Screen widget and no share extension.
 - Apple has not checked the IPA: the iPad layout, the privacy manifest and the processing can each refuse the upload.
 
 ## Hot reload

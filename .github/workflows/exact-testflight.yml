@@ -17,9 +17,9 @@ name: Exact TestFlight
 # the Apple accounts before the first run.
 #
 # The version is the UTC date and the build number is the highest one in App Store Connect plus one, as in
-# testflight.yml. The job waits until App Store Connect lists the new build, so the next run gets a higher number. The
-# upload does not change the TestFlight groups: an internal group with automatic distribution gets the build from
-# Apple. Nothing sends it to external testers or to review.
+# testflight.yml. The job waits until App Store Connect has processed the new build, so the next run gets a higher
+# number and a build that Apple refuses fails the job. The upload does not change the TestFlight groups: an internal
+# group with automatic distribution gets the build from Apple. Nothing sends it to external testers or to review.
 #
 # The binary has an update store (deploy.store.ios "A"), so it starts its stream at sequence zero
 # (EXACT_UPDATE_GENESIS=1), as `build` of exact-updates.yml does. The artifact coconut-exact-testflight-receipt keeps
@@ -55,7 +55,8 @@ jobs:
   upload:
     if: github.ref == 'refs/heads/main'
     runs-on: xcode-27
-    timeout-minutes: 90
+    # The build takes up to an hour, and Apple's processing up to one more (PROCESSING_MINUTES of appstore.py).
+    timeout-minutes: 150
     environment: mac-release
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -166,15 +167,17 @@ jobs:
           EXACT_UPDATE_GENESIS=1 EXACT_BUILD_NUMBER="$BUILD" EXACT_VERSION="$VERSION" \
             EXACT_NON_EXEMPT_ENCRYPTION=false \
             sh ../scripts/exact-own-id.sh ios --device --archive .exact/app.ipa --json
+          # Exact packages the extension as PlugIns/ExactNotificationService.appex (host/apple/extensions.mjs). It is
+          # missing when the copy into modules/apple of exact.mjs is gone, for example after `bun exact.mjs update`.
+          # Without it, each notification through the relay shows only the fixed text.
+          found=$(unzip -Z1 .exact/app.ipa \
+            | grep -Ec '^Payload/[^/]+\.app/PlugIns/ExactNotificationService\.appex/ExactNotificationService$' || true)
+          if [ "$found" != 1 ]; then
+            echo "::error::The IPA has no notification service (PlugIns/ExactNotificationService.appex)."
+            exit 1
+          fi
           unzip -p .exact/app.ipa 'Payload/*.app/receipt.json' > "$RUNNER_TEMP/receipt.json"
           echo "Coconut (Exact) $VERSION ($BUILD) from $GITHUB_SHA." >> "$GITHUB_STEP_SUMMARY"
-
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: coconut-exact-testflight-receipt
-          path: ${{ runner.temp }}/receipt.json
-          retention-days: 90
-          if-no-files-found: error
 
       - name: Upload to TestFlight
         working-directory: exact
@@ -183,11 +186,21 @@ jobs:
           xcrun altool --upload-package .exact/app.ipa \
             --api-key "$ASC_KEY_ID" --api-issuer "$ASC_ISSUER_ID" --p8-file-path "$ASC_KEY"
 
-      - name: Wait for App Store Connect to list the build
+      # The next run's build number needs the build listed, and testers need it processed. A build that Apple marks
+      # FAILED or INVALID fails the job.
+      - name: Wait for App Store Connect to process the build
         run: |
           set -euo pipefail
-          python3 scripts/testflight.py wait --key "$ASC_KEY" --key-id "$ASC_KEY_ID" --issuer "$ASC_ISSUER_ID" --build "$BUILD"
+          python3 scripts/appstore.py processed --key "$ASC_KEY" --key-id "$ASC_KEY_ID" --issuer "$ASC_ISSUER_ID" --build "$BUILD"
           echo "Uploaded Coconut (Exact) $VERSION ($BUILD) for internal TestFlight testing." >> "$GITHUB_STEP_SUMMARY"
+
+      # Only the receipt of a build that testers get. push of exact-updates.yml starts the stream from the newest one.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coconut-exact-testflight-receipt
+          path: ${{ runner.temp }}/receipt.json
+          retention-days: 90
+          if-no-files-found: error
 
       - name: Delete the keys, the profiles and the keychain
         if: always()

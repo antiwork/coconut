@@ -6,6 +6,7 @@
   appstore.py submit            --key AuthKey.p8 --key-id KEY --issuer ISSUER [--build 315]
   appstore.py submit-when-ready --key AuthKey.p8 --key-id KEY --issuer ISSUER [--build 315]
   appstore.py public-testflight --key AuthKey.p8 --key-id KEY --issuer ISSUER [--build 315]
+  appstore.py processed         --key AuthKey.p8 --key-id KEY --issuer ISSUER --build 315
   appstore.py rename            --key AuthKey.p8 --key-id KEY --issuer ISSUER --name Coconut
 
 status only reads App Store Connect: the listing, the build, the age rating, the price, the availability, the review
@@ -17,6 +18,7 @@ of the listing (text, review notes, age rating) lives in App Store Connect. subm
 without an error while the App Privacy answers are unpublished, so a routine can run it until they are.
 public-testflight waits until Apple has processed the build, puts it into the public TestFlight group, and sends it
 to TestFlight App Review. The TestFlight workflow runs it after each public upload.
+processed waits until Apple has processed the build, and fails when Apple marks it FAILED or INVALID.
 rename gives the app a new name in each language of its listing. TestFlight shows the same name.
 
 The logs of this repository are public, so the script never prints personal data such as the review contact.
@@ -611,7 +613,7 @@ def rename(api: Api, name: str) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('action', choices=['status', 'screenshots', 'submit', 'submit-when-ready', 'public-testflight',
-                                           'rename'])
+                                           'processed', 'rename'])
     parser.add_argument('--key', type=Path, required=True)
     parser.add_argument('--key-id', required=True)
     parser.add_argument('--issuer', required=True)
@@ -620,6 +622,8 @@ def main() -> None:
     args = parser.parse_args()
     if args.action == 'rename' and not args.name:
         parser.error('rename needs --name.')
+    if args.action == 'processed' and args.build is None:
+        parser.error('processed needs --build.')
     api = Api(args.key, args.key_id, args.issuer)
     if args.action == 'status':
         status(api)
@@ -629,6 +633,9 @@ def main() -> None:
         submit(api, args.build, wait=args.action == 'submit-when-ready')
     elif args.action == 'public-testflight':
         public_testflight(api, args.build)
+    elif args.action == 'processed':
+        processed_build(api, args.build)
+        print(f'App Store Connect processed build {args.build}.')
     elif args.action == 'rename':
         rename(api, args.name)
 
