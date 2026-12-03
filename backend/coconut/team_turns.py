@@ -64,7 +64,7 @@ UNAVAILABLE = 'The agent on this Mac does not answer now, so I cannot answer. Wr
 UNFINISHED = 'I could not finish my answer. Write again if you still need it.'
 # The adapter polls, but its harness lacks a part of the team chat (gateway_bridge.lacking_of).
 OUTDATED = 'Coconut on this Mac needs an update, so I cannot answer. Ask the person who runs this Mac to update it.'
-# The answers that harness gets for a question of a turn, in the team chat and in a direct chat with the person `name`.
+# The answers that the harness gets for a question of a turn, in the team chat and in a direct chat with the person `name`.
 DENIED = ('Nobody can approve a command in the team chat, so Coconut denied it. Tell the team that you could not run '
           'it.')
 ASKED = 'Coconut put your question in the team chat. End your turn now. The reply of a person starts a new turn.'
@@ -735,7 +735,7 @@ class TeamTurns:
             drained.write_text('1')
 
     def _team_stop_turns(self, room: str | None = None, bot: str | None = None) -> None:
-        """Stop the running turns of a room or of a bot. The reply that harness still sends goes nowhere. The caller
+        """Stop the running turns of a room or of a bot. The reply that the harness still sends goes nowhere. The caller
         changed the state first, so a turn that is not registered yet fails its check (see `_turns_gate`)."""
         with self._turns_lock:
             keys = [key for key in self._turns_running if (room is None or key[0] == room)

@@ -10,7 +10,7 @@ the main listener, with the token of `<data>/gateway/bridge.json`:
 - `POST /v1/gateway/events` reports what the gateway does with a turn: `typing`, `send`, `edit`, `delete`, `question`
   and `done`.
 - `POST /v1/gateway/tools` runs a Coconut tool of the `coconut` toolset for the task of a running turn (gateway_chat).
-- `POST /v1/gateway/wake` opens a turn for a run that harness starts in a bot's chat by itself, for example after a
+- `POST /v1/gateway/wake` opens a turn for a run that the harness starts in a bot's chat by itself, for example after a
   background process (the runner).
 - `POST /v1/gateway/cron` opens a turn for a cron run of the gateway (gateway_chat.gateway_cron). The plugin reports
   its events like those of a chat turn.

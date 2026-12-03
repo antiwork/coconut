@@ -17,7 +17,7 @@ request, a result or a return of coconut_message_bot. Such a turn runs in the ch
 a plain turn (gateway_bridge.harness_work_turn). One runner of this
 service for each harness (runner.py) polls the bridge for these homes. A card that such a turn makes carries the name of
 its harness (`_runtime`, home_runtime). Its check runs in the same harness and in the session that made the card, while
-that harness is the setting (card_runtime).
+that the harness is the setting (card_runtime).
 
 The routines of the agents run on Coconut's clock as calendar files of the profile folders, each run a turn of its chat
 on the harness (calendar_routines.py). The person moves the jobs to the files once, with
@@ -26,7 +26,7 @@ on the harness (calendar_routines.py). The person moves the jobs to the files on
 What a harness lacks stays on the harness: a routine that needs a feature that only the harness has, the status questions, the
 audits of work sources, questions about a Work item, PR reviews, the checks of the other cards, the messages of other
 Macs' agents (only the harness holds a flagged command for approval) and the turns of the team chat of a team-only Mac. A
-turn that harness cannot take, for example on a Mac without its command, runs on the harness.
+turn that the harness cannot take, for example on a Mac without its command, runs on the harness.
 
 This module also holds what the harnesses share: the hint of the Coconut platform, the skill coconut-tools, the texts of
 a turn, the environment and the files of instructions.
@@ -149,7 +149,7 @@ def state(service) -> dict:
 def task_harness(service, task: dict) -> str:
     """The harness that runs the turns of a task: the harness of its running turn (gateway_chat._run_in_gateway), else
     the harness of its chat (bot_harness) for a chat turn and its mail from other agents, while this Mac has the
-    command of that harness
+    command of that the harness
     (turn_home), else the value OWN (the work that stays on the harness)."""
     from .gateway_bridge import harness_work_turn, plain_chat_turn
     if task.get('status') == 'working' and task.get('_harness') in RUNTIMES:
@@ -265,7 +265,7 @@ def env_file(root, name: str) -> Path:
 def key_env(root, name: str) -> dict:
     """The variables of the harness `name` that decide its key: its KEYS from this environment, then each variable of
     its file of variables over them, also an empty one. Both the check of the key (unready) and the start of the harness
-    (mote_runtime._model_env) take this, so a check never passes on a key that harness does not get."""
+    (mote_runtime._model_env) take this, so a check never passes on a key that the harness does not get."""
     keys = harness(name).KEYS
     return {**{key: os.environ[key] for key in keys if key in os.environ}, **read_env(env_file(root, name))}
 
@@ -330,7 +330,7 @@ def runner(service, name: str):
 
 def turn_home(service, bot: dict, home, name: str | None = None):
     """The home of the bridge for a chat turn of `bot`: the home of the harness of its chat (bot_harness), else `home`,
-    the agent folder of its profile. With `name`, the home of that harness: the check of a card runs on the harness that
+    the agent folder of its profile. With `name`, the home of that the harness: the check of a card runs on the harness that
     made the card (card_runtime), and so does an answer or a follow-up on a card of mail between agents
     (gateway_chat.card_route). Any trouble with the harness leaves the turn on the harness."""
     try:
@@ -368,7 +368,7 @@ def close_runners(service) -> None:
 
 def card_runtime(service, decision: dict) -> str:
     """The harness that checks a card, and so whose instructions its revision hashes: the harness of the turn that made
-    the card, for a card in a chat or in mail between agents (gateway_bridge.harness_work_turn), while that harness runs
+    the card, for a card in a chat or in mail between agents (gateway_bridge.harness_work_turn), while that the harness runs
     the chat of the card (bot_harness) and this Mac has its command. Else the value OWN: after a change of the setting, a card
     of the earlier harness is checked on the harness, which cannot resume the session of the card, and its revision changes
     once.

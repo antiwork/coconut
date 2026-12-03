@@ -637,9 +637,9 @@ class GatewayChat:
                 raise RuntimeError(unready(self.root, 'mote') or NO_RUNNER)
         elif (mode is None or check_runtime) and not adapter and (not gateway_claim_turn(task) or harness_work_turn(task)):
             # On another harness, such as mote, an agent takes the turns of its chats and its mail from other agents in
-            # the home of that harness, which no agent runner serves (harness_work_turn). Other work with a Kanban
+            # the home of that the harness, which no agent runner serves (harness_work_turn). Other work with a Kanban
             # claim and a turn with a mode of its own, such as a status question, stay on the harness (runtimes.py). A check
-            # of a card that a turn on such a harness made runs on that harness, `check_runtime` (run_gateway_context),
+            # of a card that a turn on such a harness made runs on that the harness, `check_runtime` (run_gateway_context),
             # and so does an answer or a follow-up on a card of mail between agents (card_route).
             from .runtimes import turn_home
             home = turn_home(self, bot, home, check_runtime)
@@ -665,7 +665,7 @@ class GatewayChat:
             def wanted():
                 return self._get('tasks', task['id'])['status'] == 'working'
         # A turn with its own text gets the records that its session keeps once (turn_records): the plugin adds the
-        # records that the session does not hold yet to the text that harness saves (hooks.add_records).
+        # records that the session does not hold yet to the text that the harness saves (hooks.add_records).
         from .native_conversation import turn_images, turn_records
         records = turn_records(task) if own is not None else []
         if own is not None:

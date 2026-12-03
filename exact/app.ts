@@ -95,7 +95,7 @@ interface FxBot { id: string; name: string; avatar: string; archived: boolean; u
 interface Selection { model: string; provider: string; reasoning_effort: string | null }
 // A model of a catalog (`model_catalog` of GET /v1/state/settings, and of the fixture), with the efforts it takes.
 interface CatalogModel { id: string; name: string; provider: string; reasoning_efforts: string[]; default_reasoning_effort: string | null }
-// The models and the default of every chat: one Hermes profile runs the chats of a project, so `/model` and `/effort`
+// The models and the default of every chat: one agent folder runs the chats of a project, so `/model` and `/effort`
 // change the default, as in the Swift app (ModelChoice).
 interface Catalog { default: Selection; models: CatalogModel[] }
 interface Fixture {
@@ -752,8 +752,8 @@ interface LvBot {
   unread_count: number; chat_of?: string | null; chat_title?: string | null; last_read_message_id?: string | null; notifications?: boolean;
   coconut?: boolean; project_key?: string | null; chats?: boolean;
 }
-// An agent is every live bot of this Mac that is no chat (no `chat_of`, not archived), each Hermes profile's own and the
-// Hermes home's. The flagged bot is named Coconut, and the home's project Personal (the Mac may name it "New chat").
+// An agent is every live bot of this Mac that is no chat (no `chat_of`, not archived), each agent folder's own and the
+// The harness home's. The flagged bot is named Coconut, and the home's project Personal (the Mac may name it "New chat").
 const agentName = (b: LvBot): string => (b.coconut === true ? 'Coconut' : b.project_key === 'personal' ? 'Personal' : b.name);
 // The agents that take a new chat (POST /v1/bots/<id>/chats). A Mac without `chats` takes new chats only in a project.
 const newChats = new Set<string>();
@@ -2208,7 +2208,7 @@ const CARD_LIMIT = 3;
 const MESSAGE_LIMIT = 20;
 const QUERY_LIMIT = 200;
 // The characters of messages that a search reads in one turn of its answer, where a character of a text beyond ASCII
-// counts FOLD_COST, since such a text folds with three normalizations. Hermes refuses a turn over 100 ms of its own time,
+// counts FOLD_COST, since such a text folds with three normalizations. The harness refuses a turn over 100 ms of its own time,
 // and a search reads every message that the phone holds, so a search in one turn overran on a phone, kept no answer and
 // left Home blank (#599).
 const SEARCH_TURN = 200000;
@@ -2220,7 +2220,7 @@ const ASCII = /^[\x00-\x7f]*$/;
 const costOf = (text: string): number => (ASCII.test(text) ? text.length : text.length * FOLD_COST);
 
 // A text as the search compares it (OmniSearch.matching): without case, accents or width, so Ａ, á and a match. Greek
-// has one sigma. ASCII has nothing to fold but its case, so it skips the normalizations, which cost the most on Hermes.
+// has one sigma. ASCII has nothing to fold but its case, so it skips the normalizations, which cost the most on the harness.
 const fold = (text: string): string => (ASCII.test(text) ? text.toLowerCase()
   : text.replace(/[\uff00-\uffef]/g, (c) => c.normalize('NFKC')).normalize('NFD').replace(/\p{Mn}/gu, '').normalize('NFC')
     .toLowerCase().replace(/ς/g, 'σ'));

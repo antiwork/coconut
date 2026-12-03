@@ -45,7 +45,7 @@ final class AppStore {
     }
     /// Only saved task answers change a transcript. Work cards change on most updates, so conversations do not read them.
     private(set) var transcriptArtifacts: [Artifact] = []
-    /// Each agent's queue on the Hermes board: running, waiting, needs you, done today.
+    /// Each agent's queue on the board: running, waiting, needs you, done today.
     var queues: [String: AgentQueue] = [:]
     var routines: [Routine] = []
     /// The documents of the Library, newest first, without their content. Nil until the first load.
@@ -417,7 +417,7 @@ final class AppStore {
     }
 
     /// The demo that a person chose on the pairing screen: preview data on this device, with no Mac. It stays on until
-    /// the person leaves it. App Review uses it, because a reviewer has no Mac with Hermes.
+    /// the person leaves it. App Review uses it, because a reviewer has no Mac with the harness.
     static let demoKey = "coconut.demo"
     static var launchesDemo: Bool {
         ProcessInfo.processInfo.arguments.contains("--demo") || UserDefaults.standard.bool(forKey: demoKey)
@@ -695,10 +695,10 @@ final class AppStore {
 
     static func pairingFailure(_ error: Error) -> String {
         switch error as? TunnelError {
-        case .needsRepair?: "This pairing link no longer works. It can be used once, for ten minutes. Ask your Hermes for a new pairing link."
-        case .macOffline?, .backendDown?: "Your Mac does not answer. Check that it is awake, then ask your Hermes for a new pairing link."
+        case .needsRepair?: "This pairing link no longer works. It can be used once, for ten minutes. Ask your agent for a new pairing link."
+        case .macOffline?, .backendDown?: "Your Mac does not answer. Check that it is awake, then ask your harness for a new pairing link."
         case .relayUnreachable?: TunnelError.relayUnreachable.message
-        case .timedOut?, .connectionLost?: "The pairing result is unknown. Ask your Hermes for a new pairing link, then pair again."
+        case .timedOut?, .connectionLost?: "The pairing result is unknown. Ask your agent for a new pairing link, then pair again."
         case let failure?: failure.message
         case nil: error.localizedDescription
         }
@@ -1798,7 +1798,7 @@ final class AppStore {
     }
 
     /// Turn the Antiwork budget of Personal on or off. Antiwork trusts people, so turning it on asks for no sign-in:
-    /// the Mac opens an account at the relay and points Personal's Hermes profile at the budget.
+    /// the Mac opens an account at the relay and points Personal's agent folder at the budget.
     func personalBudget(on: Bool) async throws {
         if isDemo {
             personalBudget = on ? PersonalBudget(signedIn: true, botId: personalBudget?.botId, spentUsd: 0, limitUsd: 200, paused: false)
@@ -2025,18 +2025,6 @@ final class AppStore {
             try data.write(to: file, options: [.atomic, .completeFileProtection])
             return file
         } catch { report(error); return nil }
-    }
-
-    // The state of the Mac's Hermes, for example an untested version. Demo mode has none.
-    // A quiet check passes reportsErrors: false, so a failure shows no error.
-    func loadHermesSetup(reportsErrors: Bool = true) async -> HermesSetup? {
-        if isDemo { return nil }
-        guard let client else { return nil }
-        do { return try await client.request("setup") }
-        catch {
-            if reportsErrors { report(error) }
-            return nil
-        }
     }
 
     func restartBots() async -> Bool {
@@ -3673,7 +3661,7 @@ final class AppStore {
     }
 
     /// `ofCard`: the bots of a card carry no chat model, so they keep the stored one. A state read has the current one,
-    /// and its absence there says that the agent runs on Hermes.
+    /// and its absence there says that the agent runs on the harness.
     private func preservingNativeSettings(in incoming: [Bot], ofCard: Bool = false) -> [Bot] {
         var values = incoming
         let previous = Dictionary(uniqueKeysWithValues: bots.map { ($0.id, $0) })

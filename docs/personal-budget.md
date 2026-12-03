@@ -15,16 +15,16 @@ budget to one Apple ID. The person found that too much for a light feature and c
 3. The Mac asks the relay for an account: `POST /v1/budget/accounts` (`relay/src/budget.js`). The relay asks for no
    proof: each request opens a new account with its own ledger, a random 64-character ID. It answers with a budget
    token `cb1.<account>.<secret>` and keeps only the hash of the secret.
-4. The Mac keeps the token in `<data>/personal-budget.json` (0600) and points only the Hermes profile of Personal at
+4. The Mac keeps the token in `<data>/personal-budget.json` (0600) and points only the agent folder of Personal at
    the proxy (`budget_native.py`): a `providers.coconut-budget` entry with `api_mode: anthropic_messages` and
    `key_env: COCONUT_BUDGET_TOKEN`, the token in the profile's `.env`, and `model.provider: coconut-budget`. The
    profile's earlier `model` section is saved in `<profile>/.coconut-budget.json`.
-5. Hermes calls `https://coconut-push.gumroad.workers.dev/v1/budget/anthropic/v1/messages` with the token as
+5. The harness calls `https://coconut-push.gumroad.workers.dev/v1/budget/anthropic/v1/messages` with the token as
    `x-api-key`. The relay forwards the call to Anthropic with Antiwork's key and adds its cost to the month.
 6. Every five minutes the Mac reads `GET /v1/budget/usage` and puts it in the state as `personal_budget`. The chats
    of Personal show "$41 of $200 this month".
 
-On a Mac without the profile `coconut`, the Coconut agent runs on the Hermes home. When Personal runs there too, the
+On a Mac without the profile `coconut`, the Coconut agent runs on the agent folder. When Personal runs there too, the
 budget does not turn on (409), because it would pay for Coconut.
 
 Turning it off (`DELETE /v1/settings/personal-budget`, Stop using the Antiwork budget in the line's menu) puts the saved
@@ -48,10 +48,9 @@ Turning it off (`DELETE /v1/settings/personal-budget`, Stop using the Antiwork b
 - Anyone can open accounts, so turning the budget off and on again, a reinstall, a second Mac or a script each gets a
   new $200 a month. The only brake is the relay's limit of 30 new accounts a minute per address
   (`REGISTRATION_LIMIT`). Antiwork chose that over a sign-in.
-- Personal runs on the Hermes home on a Mac without a `personal` profile. There, the home's model belongs to the
-  budget while it is on, and the Coconut chat refuses another model until the person turns it off. The person's own
-  `hermes` in Terminal then uses the budget too.
-- Hermes copies the default `.env` into a new profile that has none, so a profile made while the budget is on can get
+- Personal runs on the agent folder on a Mac without a `personal` profile. There, the home's model belongs to the
+  budget while it is on, and the Coconut chat refuses another model until the person turns it off.
+- The harness copies the default `.env` into a new profile that has none, so a profile made while the budget is on can get
   the token. It still uses its own model provider.
 - iPhone builds from before the change still show Sign in with Apple. The Mac and the relay ignore the identity token
   that they send, so the button still turns the budget on.

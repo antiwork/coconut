@@ -1,4 +1,4 @@
-"""Usage of each agent by day, read from the session store that harness keeps in the profile of the agent.
+"""Usage of each agent by day, read from the session store that the harness keeps in the profile of the agent.
 
 The harness records the turns, the model calls and the tool calls as messages with a time. It records the tokens and the
 cost only as a total of each session, per model. So a day gets the share of a session's tokens and cost that equals its
@@ -36,7 +36,7 @@ TOKEN_FIELDS = ('input_tokens', 'output_tokens', 'cache_read_tokens', 'cache_wri
 # The turns of a chat that a report lists, the newest last.
 TURNS = 80
 COUNT_FIELDS = ('turns', 'model_calls', 'tool_calls', 'working_seconds')
-# One row for each turn of the bridge that a runner ran. A NULL cost is a cost that harness did not give. `totals`
+# One row for each turn of the bridge that a runner ran. A NULL cost is a cost that the harness did not give. `totals`
 # holds the totals of the harness session (`session`) after the turn, for a harness that reports those
 # (record_turn_usage).
 TURN_USAGE = '''
@@ -581,7 +581,7 @@ class Usage:
                     report = read_usage(bot['home'] / 'state.db', days, current, chat_id=bot['chats'] if shared else None,
                                         runs=bot['runs'])
                 except (OSError, sqlite3.Error, ValueError):
-                    # A store that harness rewrites now shows no usage.
+                    # A store that the harness rewrites now shows no usage.
                     continue
                 report.pop('turns', None)
                 report.pop('total', None)

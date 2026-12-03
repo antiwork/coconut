@@ -18,7 +18,7 @@ The runner keeps these rules the same for each harness:
   the runner kills a process that still runs STOP_SECONDS later.
 - A line of an answer that is one Markdown image of a file on the Mac, `![caption](/absolute/path.png)`, becomes a
   photo message of its own (answer_parts): the phone shows such messages as photos in one row.
-- At the end of a turn the runner keeps the tokens, the model and the cost that harness reported, as one row of
+- At the end of a turn the runner keeps the tokens, the model and the cost that the harness reported, as one row of
   usage (usage.record_turn_usage), so the Spend screen shows the turns of each harness.
 
 A harness fills the hooks of Runner: its command line and environment, the input that starts a turn and the way to stop
@@ -121,7 +121,7 @@ FENCE = re.compile(r' {0,3}(`{3,}|~{3,})(.*)')
 
 
 def media_path(address: str) -> str | None:
-    """The real path of a file that harness delivers as media (gateway.platforms.base.validate_media_delivery_path), or
+    """The real path of a file that the harness delivers as media (gateway.platforms.base.validate_media_delivery_path), or
     None. Without the harness modules, no file is delivered."""
     try:
         from gateway.platforms.base import validate_media_delivery_path
@@ -193,7 +193,7 @@ def answer_parts(service, chat: str, text: str, running) -> list[str]:
     (gateway_chat.keep_bot_file). The photos come first, in the order of the answer, and the rest of the text is the
     last message: the last message of a turn is its final reply, which the notification, the task result, the return
     to an assigning agent and a card follow-up read, so it keeps the whole text. A path that is no photo file of at
-    most 4 MB, or that harness would not deliver (media_path), stays in the text as written, and so does each line once
+    most 4 MB, or that the harness would not deliver (media_path), stays in the text as written, and so does each line once
     `running()` says that the turn stopped: the bridge then takes no message of it, so no photo is kept. An answer keeps
     at most 10 photos, and a line of a path that is already a photo of it is dropped. An answer without such a line,
     or that is silence by the rule of the bridge (silent_responses.is_silence_reply), is one message, as written."""
@@ -211,7 +211,7 @@ def answer_parts(service, chat: str, text: str, running) -> list[str]:
             fence = ''
         match = None if fence or marker else IMAGE_LINE.fullmatch(bare)
         address = match and (match[2] or match[3])
-        # A path that harness would deliver as media from its adapter (validate_media_delivery_path), resolved.
+        # A path that the harness would deliver as media from its adapter (validate_media_delivery_path), resolved.
         path = address and address.startswith('/') and media_path(address)
         photo = None
         if path in seen:
@@ -678,7 +678,7 @@ class Runner:
         if ended:
             spent.update(session=entry.get('session'), resumed=bool(session))
         else:
-            # A turn that harness did not end has no usage that Coconut can trust.
+            # A turn that the harness did not end has no usage that Coconut can trust.
             spent.clear()
         # A harness that a stop ends without a last event, such as Codex, says how the turn ended.
         end = self.exit_outcome(process)
@@ -716,7 +716,7 @@ class Runner:
         """Give each live message of the person to the running turn once, in order, while the process has its input.
         The feed starts at the first tool call of the turn, before which no turn takes a message, and writes only while the harness has the capability `steer`, so
         an older mote gets no such line. The service counts a message as taken only when the harness says so ('taken'),
-        so one that the turn did not take leaves it queued for the next turn. A message that harness left ('left')
+        so one that the turn did not take leaves it queued for the next turn. A message that the harness left ('left')
         goes again while the turn runs."""
         from .runtimes import capable
         while process.poll() is None and not process.stdin.closed and not self.closing:
@@ -766,7 +766,7 @@ class Runner:
 
     def close(self) -> None:
         """Stop each running turn for a stop of the service: end the process group of each process, which holds the
-        commands that harness started, and reap it. The service ends the Kanban claims after this
+        commands that the harness started, and reap it. The service ends the Kanban claims after this
         (gateway_chat._close_gateway_chat), so the recovery after the next start never queues a turn while a command of
         the old one still runs, except a command that left the process tree of the harness. A turn that the poller took
         and whose process has no prompt yet ends as cancelled.

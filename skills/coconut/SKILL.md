@@ -5,24 +5,22 @@ version: 1.5.0
 author: Coconut
 platforms: [macos]
 metadata:
-  hermes:
-    tags: [coconut, iphone, mac, pairing, updates, troubleshooting, routines, calendar, team, library, pages]
-    related_skills: [hermes-agent]
+  tags: [coconut, iphone, mac, pairing, updates, troubleshooting, routines, calendar, team, library, pages]
 ---
 
 # Coconut
 
-Coconut is an iPhone app and a Mac service. The service runs the agents of this Mac. The iPhone reaches the service through an end-to-end encrypted relay. One setting, `harness`, chooses the harness that runs every agent of this Mac: `hermes`, `mote`, `claude-code` or `codex`. This guide is true on each harness. The last section names what differs.
+Coconut is an iPhone app and a Mac service. The service runs the agents of this Mac. The iPhone reaches the service through an end-to-end encrypted relay. One setting, `harness`, chooses the harness that runs every agent of this Mac: `mote`, `claude-code` or `codex`. This guide is true on each harness. The last section names what differs.
 
 Each agent has one agent folder: the profile folder of its project. It holds the agent's `SOUL.md`, its memory (`memories/`), its skills, its routines (`calendar/`) and, when pages are files, its pages (`pages/`). Coconut builds the instructions of each harness from these files before each turn.
 
-This guide names the Coconut tools by their Hermes names, such as `coconut_save_document`. Before you answer a detail question, read the matching reference:
+This guide names the Coconut tools by their long names, such as `coconut_save_document`. Before you answer a detail question, read the matching reference:
 
 | Question | Reference |
 |---|---|
-| Update Coconut, update Hermes, automatic updates, "is Coconut current?" | `references/updates.md` |
-| Pair an iPhone, a new iPhone, an expired code, "the iPhone shows a message for Hermes" | `references/pairing.md` |
-| "Coconut is offline", the relay, `hermes_unavailable`, logs, data | `references/troubleshooting.md` |
+| Update Coconut, automatic updates, "is Coconut current?" | `references/updates.md` |
+| Pair an iPhone, a new iPhone, an expired code, "the iPhone shows a message for the agent" | `references/pairing.md` |
+| "Coconut is offline", the relay, logs, data | `references/troubleshooting.md` |
 | Each command of the Coconut app and its output | `references/cli.md` |
 | A routine, a check that costs fewer tokens, a wait for delegated work | `references/routines.md` |
 | A page of the Library, a report page, the notes of a save of `coconut_save_document` | `references/pages.md` |
@@ -39,7 +37,6 @@ This guide names the Coconut tools by their Hermes names, such as `coconut_save_
 
 - macOS 15 or later.
 - Coconut.app in `/Applications` or `~/Applications`.
-- Hermes, installed in the same Mac account. Coconut uses that Hermes on every harness. It does not install its own copy.
 
 ## The command of the app
 
@@ -53,7 +50,7 @@ If the app is in `~/Applications`, use `~/Applications/Coconut.app/Contents/Help
 
 | Task | Command |
 |---|---|
-| Show the version, the update state, the service, the relay, and Hermes | `coconut status` |
+| Show the version, the update state, the service, and the relay | `coconut status` |
 | Install a newer Coconut.app now | `coconut update` |
 | Pair the iPhone that shows a code | `coconut pair <code>` |
 | Print a one-time setup link | `coconut pair` |
@@ -72,7 +69,7 @@ To delete an agent, run `coconut agent delete <name>` without `--confirm` first,
 
 ## Procedure
 
-1. Run `coconut status` first. Read the lines `Service`, `Relay`, `Hermes`, and `Last update error`.
+1. Run `coconut status` first. Read the lines `Service`, `Relay`, and `Last update error`.
 2. Read the reference for the question.
 3. Before an action that stops work, tell the person and get a clear yes.
 4. Do the action. Then run `coconut status` again, and tell the person the result.
@@ -170,16 +167,8 @@ On mote, Claude Code and Codex:
 - The model of an agent is in its agent folder: `mote/config.json` on mote, `model` in `claude/.claude/settings.json` on Claude Code. Codex uses its default model.
 - On mote, an agent's home can be a folder of a git repository: the profile's `mote-home.json` names it (`{"repository": "owner/name", "folder": "agents/<agent>"}`). Its memory, skills and routines are then files there, and each turn that changes them is one commit that Coconut pushes. Transcripts, `.env` files, stock skills and the built `SOUL.md` (it holds the private `USER.md`) stay on the Mac.
 
-The service runs every turn on mote. A turn that only Hermes could take fails with "has no Hermes": a status question, an audit of a work source, a PR review, a question about a Work item, work that a message of another Mac's agent started, and the answer to a card of a Hermes cron run. Coconut makes an open audit, PR review or question about a Work item a blocker file (`docs/blockers.md`). A Hermes cron job runs on Hermes until the person moves it with `python -m coconut.calendar_routines --move`.
-
-On Hermes only:
-
-- `coconut_settings` `default_model` sets the model of Hermes. `hermes config set model.default <id>` does the same.
-- Access (`coconut_settings` `default_access`) controls the approval prompts of Hermes. Only the Coconut chat changes it. When you show or change it, say where it applies (`access_applies`): on mote, Claude Code or Codex the chats run every command without asking. A native approval prompt is not a card, and a rule such as "continue if I don't respond" cannot answer it.
-- Do each change as its own small tool call. A long terminal command raises an approval prompt, and a prompt with no answer blocks the step.
-- Set the config of a profile with `hermes -p <name> config set <key> <value>`. Without `-p`, the write goes to the profile of the current `HERMES_HOME`, else to `~/.hermes/config.yaml`. `hermes -p <name> config path` prints the file. Read the value back. If a write lands in the wrong file, remove it at once and tell the person. The `patch` and `write_file` tools refuse `config.yaml`.
-- Do not turn off approval prompts with `hermes config set` after `coconut_settings` refused.
+The service runs every turn on mote. Coconut makes an open audit, PR review or question about a Work item a blocker file (`docs/blockers.md`).
 
 ## Verification
 
-`coconut status` shows `Service: running`, `Relay: connected`, and a Hermes version on the `Hermes` line.
+`coconut status` shows `Service: running`, and `Relay: connected`.

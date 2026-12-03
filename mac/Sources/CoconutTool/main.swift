@@ -1,6 +1,6 @@
 // The `coconut` tool in Coconut.app/Contents/Helpers. The login items run `service` and `sidecar`. A person or a
-// Hermes agent runs `pair`, `status`, `agent` and `team`. On a team-only Mac (InstallMode), each command for a phone or
-// for Hermes prints one line and exits with 1 (TeamOnlyRefusal). A word that is not a command, an unknown flag or a
+// agent runs `pair`, `status`, `agent` and `team`. On a team-only Mac (InstallMode), each command for a phone or
+// for the harness prints one line and exits with 1 (TeamOnlyRefusal). A word that is not a command, an unknown flag or a
 // wrong number of arguments prints one line and exits with 64.
 import CoconutKit
 import Foundation
@@ -21,7 +21,7 @@ let commands = [
     Command(name: "status", text: """
           status [--json]
                     Print the version, the update settings, the last update check and error, and the state of the
-                    service, the relay and Hermes. On a Mac that runs Coconut for a team only: the mode, the service and
+                    service, the relay and the harness. On a Mac that runs Coconut for a team only: the mode, the service and
                     each team. --json prints the service state as JSON.
         """, example: "coconut status --json", flags: ["--json"]),
     Command(name: "update", text: """
@@ -47,7 +47,7 @@ let commands = [
     Command(name: "pair", text: """
           pair      Print a one-time iPhone setup link. Not on a Mac that runs Coconut for a team only.
           pair <code>
-                    Pair the iPhone that shows this code. Hermes runs this from the iPhone's message.
+                    Pair the iPhone that shows this code. The harness runs this from the iPhone's message.
         """, example: "coconut pair <the code on the iPhone>", arguments: 0...1),
     Command(name: "agent", text: """
           agent [--json]
@@ -81,8 +81,8 @@ let commands = [
                     Join a team with the invite link on standard input. The link is a secret: pipe it to the command.
                     --name is the name of this Mac in the member list.
           team new-agent <name> [--home <path>]
-                    On a Mac that runs Coconut for a team only: declare an agent for the Hermes home that it stands for.
-                    Without --home, the service takes its own Hermes home.
+                    On a Mac that runs Coconut for a team only: declare an agent for the agent folder that it stands for.
+                    Without --home, the service takes its own agent folder.
           team add-agent <agent> [--team <name or ID>]
                     Add an agent of this Mac to the team. <agent> is the ID or the name of the agent. --team is necessary
                     when this Mac is in more than one team.
@@ -94,10 +94,10 @@ let commands = [
                     --team <ID> is necessary only when two teams of this Mac have the same name.
           team connect-chat <agent> [--confirm]
                     On a Mac that runs Coconut for a team only: let the agent answer each member of its teams who names it
-                    in the team chat. Without --confirm, print each change in the Hermes home of the agent and change
-                    nothing. With --confirm, make the changes. Then restart the Hermes gateway of the agent yourself.
+                    in the team chat. Without --confirm, print each change in the agent folder of the agent and change
+                    nothing. With --confirm, make the changes. Then restart the agent runner of the agent yourself.
           team disconnect-chat <agent>
-                    Take away what connect-chat added. Then restart the Hermes gateway of the agent yourself.
+                    Take away what connect-chat added. Then restart the agent runner of the agent yourself.
         """, example: "printf '%s\\n' '<the invite link>' | coconut team join", flags: nil),
     Command(name: "version", text: """
           version [--json]
@@ -110,7 +110,7 @@ let commands = [
     Command(name: "install-source", text: """
           install-source [--if-needed] [--set-up]
                     Install the Coconut source that this app carries. --if-needed skips an install that is current.
-                    The app runs this after each update. --set-up also adds the coconut skill to Hermes (full install
+                    The app runs this after each update. --set-up also adds the coconut skill to the harness (full install
                     only).
         """, example: "coconut install-source --if-needed", flags: ["--if-needed", "--set-up"], appOnly: true),
     Command(name: "migrate", text: """
@@ -134,7 +134,7 @@ let usage = """
 
     Coconut.app --set-up sets up Coconut without a click, as Set Up Coconut in the menu does. The install script
     opens the app with it. Coconut.app --set-up --team-only sets up a Mac with no person for a team only: Coconut keeps
-    its teams and the pages of its agents, and touches nothing of Hermes until coconut team connect-chat --confirm.
+    its teams and the pages of its agents, and touches nothing of the harness until coconut team connect-chat --confirm.
     Coconut.app --remove removes a team-only install. See docs/install-and-update.md, "A Mac without a person".
     """
 
@@ -203,7 +203,7 @@ let helpers = URL(fileURLWithPath: executable).deletingLastPathComponent()
 let install = Install.standard()
 var mode = InstallMode.standard()
 
-/// Before a step that can reach Hermes (the service, an install), the store of the install decides too. When its data
+/// Before a step that can reach the harness (the service, an install), the store of the install decides too. When its data
 /// folder has the mark of a team-only service, the command runs in team-only mode, also if the preference is lost. The
 /// tool writes the preference again, except for a command that COCONUT_INSTALL_DIR points at another folder.
 func takeModeFromFolder() {
@@ -380,7 +380,7 @@ func readTeamStatus() -> Result<TeamServiceStatus, TeamFailure> {
 }
 
 /// Send a new setup to the rendezvous box of the iPhone's code, then wait until that iPhone pairs. The lines are plain
-/// progress for a Hermes agent that runs the command.
+/// progress for an agent that runs the command.
 func pairPhone(code: PairingCode, launch: Launch) -> Never {
     let process = Process()
     process.executableURL = launch.executable
@@ -463,7 +463,7 @@ func team(_ arguments: [String]) -> Never {
         fail(TeamFailure.usage.lines.joined(separator: "\n"), code: 64)
     }
     if let arguments = command.chatArguments {
-        // The change of a Hermes home runs in Python (scripts/team_chat.py). It refuses on a Mac with a person.
+        // The change of an agent folder runs in Python (scripts/team_chat.py). It refuses on a Mac with a person.
         guard install.isInstalled() else { fail("Coconut is not installed in \(install.root.path).") }
         takeModeFromFolder()
         let environment = commandEnvironment(loginPath: LoginEnvironment.loginPath())
@@ -487,13 +487,13 @@ func agent(_ arguments: [String]) -> Never {
     serve { await tool.run(command) }
 }
 
-/// The environment of a command that starts Python. A team-only Mac takes no saved Hermes setting.
+/// The environment of a command that starts Python. A team-only Mac takes no saved agent settings.
 func commandEnvironment(loginPath: String?) -> [String: String] {
     LoginEnvironment.make(base: ProcessInfo.processInfo.environment, loginPath: loginPath,
                           saved: mode == .team ? [:] : LoginEnvironment.savedSettings())
 }
 
-/// What the tool says when it finds no Python. A team-only Mac takes no Python of Hermes.
+/// What the tool says when it finds no Python. A team-only Mac takes no Python of the harness.
 var noPython: String { PythonLocator.missingLine(mode: mode) }
 
 let words = Array(CommandLine.arguments.dropFirst())
@@ -647,7 +647,7 @@ case "harness":
     guard install.isInstalled() else { fail("Coconut is not installed in \(install.root.path).") }
     takeModeFromFolder()
     if let line = TeamOnlyRefusal.line(words, mode: mode) { fail(line) }
-    // The login PATH and the saved Hermes settings, as for the service, so the check of a harness finds its command.
+    // The login PATH and the saved agent settings, as for the service, so the check of a harness finds its command.
     let environment = commandEnvironment(loginPath: LoginEnvironment.loginPath())
     guard let python = PythonLocator(environment: environment, mode: mode).locate() else { fail(noPython) }
     run(.harness(install: install, python: python, environment: environment, arguments: rest))

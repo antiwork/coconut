@@ -168,7 +168,7 @@ shape Card
 // (a new day, or 15 minutes since the row before), `follows` keeps the row close under a row of the same side, and `newLine` the
 // New line of the messages that came since the person last read the chat. `sender` names who wrote a message of an
 // agent to another agent, `quote` and `quoteAuthor` the message that it answers. `photos` are the photos of a row of
-// photos, and `card` the card of a decision row (none or one). A process row is a background process of Hermes that
+// photos, and `card` the card of a decision row (none or one). A process row is a background process of the harness that
 // ended: `title` its name, `body` how it ended with its run time, `detail` the command, or the last output of a
 // failure, and `failed` whether it failed. A document row is a page of the Library: `title` its title, `detail` its ID.
 // `receipt` is Delivered or Read under the last message of the person that a task held for its next turn, and `held`
@@ -441,7 +441,7 @@ shape Saved
   paired: bool
   macName: string
 
-// The pairing code that this phone shows: the person sends `pair <code>` to their Hermes, which seals a setup for the
+// The pairing code that this phone shows: the person sends `pair <code>` to their agent, which seals a setup for the
 // rendezvous box of the code on the relay. `id` is the box.
 shape PairCode
   code: string

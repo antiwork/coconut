@@ -717,7 +717,7 @@ class DecisionFreshness:
         from .runtimes import card_runtime
 
         def read_profile(decision):
-            # One bot can have cards that harness checks and cards that another harness checks, each against its own
+            # One bot can have cards that the harness checks and cards that another harness checks, each against its own
             # instructions.
             key = (decision['bot_id'], card_runtime(self, decision))
             if key not in profile_revisions:

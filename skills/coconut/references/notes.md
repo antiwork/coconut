@@ -1,6 +1,6 @@
 # Notes from the person
 
-A note is a message that the person sends to keep, not a task: a voice note, a quote, a link for later, or a mixed list of thoughts. The person can start it with "note". Your own folder is your profile folder: your Hermes home on Hermes, and the parent folder of your home on mote, Claude Code and Codex. The paths below are in that folder.
+A note is a message that the person sends to keep, not a task: a voice note, a quote, a link for later, or a mixed list of thoughts. The person can start it with "note". Your own folder is your profile folder: the parent folder of your home on mote, Claude Code and Codex. The paths below are in that folder.
 
 ## Save it first
 

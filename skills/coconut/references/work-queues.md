@@ -11,7 +11,7 @@ blocker file (`docs/blockers.md` of `antiwork/coconut`).
 | One turn per chat | An agent's chat runs one turn at a time; work sessions run in their own chats |
 | Limits | None per agent and no total limit. One card check runs at a time: the person does not see a check and cannot stop it |
 | Stop | The person stops any running turn from its chat (`POST /v1/tasks/<id>/cancel`) |
-| Helpers per task | Hermes `delegation.max_concurrent_children` per profile (`parallel_work.py`). The Coconut global value does not reach profiles that inherit it |
+| Helpers per task | the harness `delegation.max_concurrent_children` per profile (`parallel_work.py`). The Coconut global value does not reach profiles that inherit it |
 | Where to change | No screen. The Coconut chat changes helpers per task with `coconut_settings` (`helpers_per_task`) |
 
 ## Read Coconut's task data

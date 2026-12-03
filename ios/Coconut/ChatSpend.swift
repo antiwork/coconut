@@ -15,7 +15,7 @@ struct ChatUsageTotal: Codable, Equatable, Sendable {
     var tokens: Int { inputTokens + outputTokens + cacheReadTokens + cacheWriteTokens }
 }
 
-/// One turn of a chat: the model that ran it and its share of the tokens and the cost of its session. Hermes stores
+/// One turn of a chat: the model that ran it and its share of the tokens and the cost of its session. The harness stores
 /// the cost for each session, so the Mac gives a turn the share of the model calls that it made.
 struct ChatTurnSpend: Codable, Equatable, Sendable {
     /// The time of the first and of the last message of the turn, in seconds since 1970.
@@ -40,7 +40,7 @@ struct ChatUsage: Codable, Equatable, Sendable {
     var turns: [ChatTurnSpend]? = nil
 
     /// "$2.41 · 184k tokens": the cost first and the tokens second, as on the Usage page. The cost is left out when
-    /// Hermes has no price for the model.
+    /// The Mac has no price for the model.
     var line: String {
         let tokens = UsageMath.count(total.tokens) + " tokens"
         guard total.costKnown else { return tokens }

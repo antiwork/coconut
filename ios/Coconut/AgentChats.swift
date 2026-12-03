@@ -1,7 +1,7 @@
 import SwiftUI
 
 // An agent can have more chats. Each chat is a bot with `chatOf`, the ID of its agent: a fresh conversation with the
-// same Hermes profile. The lists show the chats under their agent, newest first, with the first message as the title.
+// same agent folder. The lists show the chats under their agent, newest first, with the first message as the title.
 
 extension Bot {
     /// True for a further chat of an agent. The agent itself is the first chat.
@@ -200,7 +200,7 @@ extension AppStore {
         return chat
     }
 
-    /// Asks the Mac for a new chat of an agent: a fresh conversation with the same Hermes profile. Returns the chat, or
+    /// Asks the Mac for a new chat of an agent: a fresh conversation with the same agent folder. Returns the chat, or
     /// nil when the Mac did not make it.
     func makeChat(of agent: Bot) async -> Bot? {
         var chat: Bot?

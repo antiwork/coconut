@@ -60,13 +60,13 @@ extension Install {
 extension Launch {
     /// Install or update the bundled source with scripts/deploy.py. The package goes to standard input.
     ///
-    /// deploy.py drains the running turns, stops the service, replaces the source, checks Hermes and health, and
+    /// deploy.py drains the running turns, stops the service, replaces the source, checks the harness and health, and
     /// restores the earlier source when a check fails. With COCONUT_APP_MANAGED, a first install starts the login item
     /// instead of a LaunchAgent. COCONUT_SIDECAR names the sidecar of this bundle for scripts/tunnel.py, and
     /// COCONUT_TEAM_HELPER names its team helper for scripts/team.py, so neither script compiles. With
-    /// `setUp`, the person asked for the setup. deploy.py now sets Coconut's own Hermes entries at each install, so
+    /// `setUp`, the person asked for the setup. deploy.py now sets Coconut's own harness entries at each install, so
     /// COCONUT_SET_UP no longer changes what it does. In team-only mode, COCONUT_MODE=team makes deploy.py skip each
-    /// step that finds, checks or changes Hermes, and the relay sidecar.
+    /// step that finds, checks or changes the harness, and the relay sidecar.
     public static func update(install: Install, source: BundledSource, directory: String, python: URL, sidecar: URL,
                               teamHelper: URL? = nil, environment: [String: String],
                               home: URL = Install.homeFolder(), setUp: Bool = false,

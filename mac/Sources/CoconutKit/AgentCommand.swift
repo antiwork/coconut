@@ -56,8 +56,6 @@ public struct AgentRecord: Codable, Equatable, Sendable {
     public var routines: [String]
     /// The work that waits until a restore.
     public var waiting: [String]
-    /// The Hermes jobs of the agent: Hermes runs them also while the agent is deleted. Nil from an older service.
-    public var hermesJobs: [String]?
     /// True when a team has the agent: a delete takes its shared pages away from the other members.
     public var shared: Bool?
     /// The turns that run now: a delete does not stop them. Nil from an older service.
@@ -65,7 +63,6 @@ public struct AgentRecord: Codable, Equatable, Sendable {
 
     enum CodingKeys: String, CodingKey {
         case id, name, folder, state, stays, routines, waiting, shared, running
-        case hermesJobs = "hermes_jobs"
     }
 
     /// Each key always, also `stays` as null, so a reader of --json finds the same keys each time.
@@ -78,7 +75,6 @@ public struct AgentRecord: Codable, Equatable, Sendable {
         try container.encode(stays, forKey: .stays)
         try container.encode(routines, forKey: .routines)
         try container.encode(waiting, forKey: .waiting)
-        try container.encode(hermesJobs ?? [], forKey: .hermesJobs)
         try container.encode(shared ?? false, forKey: .shared)
         try container.encode(running ?? [], forKey: .running)
     }
@@ -137,7 +133,7 @@ public struct AgentTool: Sendable {
                 "Routines that stop: " + (agent.routines.isEmpty ? "none" : agent.routines.joined(separator: "; ")),
                 "Work that waits until a restore: " + (agent.waiting.isEmpty ? "none" : agent.waiting.joined(separator: "; ")),
             ] + (agent.running ?? []).map { "Work that runs to its end: \($0)" }
-              + (agent.hermesJobs ?? []).map { "Hermes job that still runs: \($0). Pause it in Hermes." } + (
+              + (
                 agent.shared == true ? ["A team has this agent. Its members lose its shared pages until a restore."] : []
             ) + [
                 "Restore in the app, or with \(tool) agent restore \(agent.id).",

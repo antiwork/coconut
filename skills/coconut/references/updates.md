@@ -1,6 +1,5 @@
-# Coconut and Hermes updates
+# Coconut updates
 
-Coconut and Hermes update separately. A Coconut update never changes Hermes. A Hermes update never changes Coconut.
 
 ## How Coconut updates
 
@@ -11,13 +10,11 @@ Coconut.app updates itself with Sparkle from the Coconut update feed. The app ca
 
 The second part is safe for running work:
 
-1. The service starts no new turn. The running agent turns finish. The update waits up to ten minutes for them, then it stops the service and its Hermes gateway.
+1. The service starts no new turn. The running agent turns finish. The update waits up to ten minutes for them, then it stops the service.
 2. The update replaces the source files. It checks each hash first. It refuses to replace a file that somebody changed.
-3. It runs the Coconut contract check against the installed Hermes.
 4. It starts the service and waits for its health check.
 5. If a step fails, it restores the earlier source and the earlier service mode. It does not restore an older database.
 
-If the installed Hermes worked with the earlier Coconut and fails the check of the new one, the update restores the earlier Coconut.
 
 The stop of the gateway also stops the background processes of the agents' turns, such as a build that a turn started. After the start, each chat with such a process that waited for its result gets a turn that names it, so the agent runs it again or tells the person.
 
@@ -61,18 +58,3 @@ Every Mac gets the same builds. Coconut.app has no update channel.
 | `Last update result` | `up to date`, `installing <version>`, `installed <version>`, or `failed`, with a time. |
 | `Pending install` | Shows only while the app waits for the service update. The service updates after its running agent work. |
 | `Last update error` | The error of a failed update, or `none`. |
-
-## How Hermes updates
-
-The person or Hermes itself updates Hermes, for example with `hermes update`. Coconut does not run `hermes update`.
-
-After a Hermes change, the Coconut service restarts by itself:
-
-1. Once a minute, the service checks whether the Hermes that it would find at start changed.
-2. After a change, the service starts no new turn. The running turns finish, for at most ten minutes.
-3. The service exits, and its login item starts it again on the new Hermes.
-4. The new service runs the contract check against the new Hermes.
-
-While the service waits, the iPhone shows that Coconut restarts for the new Hermes. You do not need to restart Coconut.
-
-If the new Hermes fails the check, Coconut runs without agents and tells the iPhone why. See `references/troubleshooting.md`, "Hermes is unavailable".

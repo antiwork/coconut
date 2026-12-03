@@ -4,7 +4,7 @@ The iPhone and the Mac pair once. After that, the iPhone reaches the Mac through
 
 ## Pair with a code from the iPhone
 
-Onboarding on the iPhone shows one message for Hermes. The person sends it to you, for example in Telegram:
+Onboarding on the iPhone shows one message for an agent. The person sends it to you, for example in Telegram:
 
 ```
 curl -fsSL https://coconut-updates.gumroad.workers.dev/install | bash -s <code>
@@ -17,7 +17,7 @@ Run the message with `terminal`. The script does these steps:
 3. It waits for the service and the relay.
 4. It turns on automatic updates.
 5. It runs `coconut pair <code>`. The iPhone then pairs by itself.
-6. It prints a note for Hermes: how to turn automatic updates off, and how to update Coconut.
+6. It prints a note for the agent: how to turn automatic updates off, and how to update Coconut.
 
 Tell the person the note. Ask whether to keep automatic updates on.
 
@@ -40,12 +40,12 @@ The command prints `Sending the setup to the iPhone.`, then `Waiting for the iPh
 
 ## Pair with a setup link or a QR code
 
-Use this when Hermes cannot run commands, or when the person asks for a link:
+Use this when you cannot run commands, or when the person asks for a link:
 
 1. Run `coconut pair` with no code. It prints a one-time setup link. The link works for ten minutes.
 2. Send the link only to the person who pairs. The person opens it on the iPhone.
 
-The person can also do it without Hermes. On the iPhone, **Need help?** shows the download link of Coconut.app. The person installs the app, chooses **Pair iPhone…** in its menu bar menu, and scans the QR code in Coconut on the iPhone.
+The person can also do it without an agent. On the iPhone, **Need help?** shows the download link of Coconut.app. The person installs the app, chooses **Pair iPhone…** in its menu bar menu, and scans the QR code in Coconut on the iPhone.
 
 ## Pair again
 

@@ -88,7 +88,7 @@ enum TunnelError: Error, Equatable, Sendable {
         case .macOffline: "Your Mac is offline. Coconut shows the last known state and connects again when the Mac is back."
         case .backendDown: "Coconut is not running on your Mac. It connects again when the service is back."
         case .relayUnreachable: "Coconut cannot reach the relay. Check the internet connection of this iPhone."
-        case .needsRepair: "This iPhone needs a new pairing. Ask your Hermes for a new pairing link."
+        case .needsRepair: "This iPhone needs a new pairing. Ask your agent for a new pairing link."
         case .timedOut: "Your Mac did not answer in time. Coconut tries again."
         case .connectionLost: "The connection to your Mac ended. Coconut connects again."
         case .tooLarge: "This request is too large for the connection to your Mac."

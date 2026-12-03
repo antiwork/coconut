@@ -1,6 +1,6 @@
 # Blockers
 
-An agent does the work. It keeps no to-do, no card, no ask and no board task, on each harness (Hermes, mote, Claude Code,
+An agent does the work. It keeps no to-do, no card, no ask and no board task, on each harness (the harness, mote, Claude Code,
 Codex). What it cannot finish itself is one file, `blockers/<YYYY-MM-DD>-<short-name>.md`. The folder is the whole list
 of what waits for a person, and each harness reads and writes the same files. The person reads each file as a card in the
 Inbox of the app.
@@ -62,7 +62,7 @@ folder of each agent, at most once each 15 seconds.
   pending again with a new revision. An answer to a revision that the file no longer has is refused (409).
 
 The instructions of each harness have the rule with the path of the folder (`blockers.RULE` in SOUL.md of a mote home
-and in CLAUDE.md and AGENTS.md; its short form in the hint of the Hermes plugin). No harness has `ask`, `close_card`,
+and in CLAUDE.md and AGENTS.md; its short form in the hint of the harness plugin). No harness has `ask`, `close_card`,
 `suggest`, `kanban_create`, `kanban_comment`, `kanban_list`, `kanban_show` or `todos` (`mote_tool.BLOCKED`; the plugin
 registers none): a call answers with the rule, and the service refuses it (`gateway_chat.gateway_tool`, 410).
 
@@ -72,7 +72,7 @@ The choices of a card with 1 to 4 choices become the section `## Options`, so th
 A file that an earlier run wrote with the text "The choices of the card:" stays as it is.
 The card of the spend fuse and a question of a team agent stay cards.
 
-On a service without Hermes (`--provider mote`), each read also moves the open tasks that only the board of Hermes ran
+On a service without the harness (`--provider mote`), each read also moves the open tasks that only the board of the harness ran
 (`Blockers._move_board_tasks`): a Work item, a PR review, a question about a Work item. mote has no board, so such a
 task has no runner. Its file has the title, what the person asked, where the task stood, and two choices: "Do it now",
 which sends the work to the agent in its chat, and "Drop it". The task ends as cancelled with "Moved to the blocker

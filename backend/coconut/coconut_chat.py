@@ -191,7 +191,7 @@ def _access_applies(service) -> str:
 
 
 def _fallback(service):
-    """The models that harness tries, in order, when the default model fails. None when it does not say."""
+    """The models that the harness tries, in order, when the default model fails. None when it does not say."""
     try:
         return service.provider.native_settings()['fallback']['models']
     except Exception:

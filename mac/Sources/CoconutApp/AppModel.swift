@@ -203,7 +203,7 @@ final class AppModel: ObservableObject {
         guard activity == nil else { return false }
         activity = install.isInstalled() ? "Updating Coconut. Running work finishes first." : "Installing Coconut…"
         updateError = nil
-        // Only a full setup that the person asked for changes the Hermes config (scripts/hermes_skills.py).
+        // Only a full setup that the person asked for changes the agent settings (scripts/hermes_skills.py).
         let result = await runTool(SetUpRequest.installSourceArguments(ifNeeded: ifNeeded, setUp: setUp, mode: mode))
         activity = nil
         let preferences = UpdatePreferences()
@@ -286,7 +286,7 @@ final class AppModel: ObservableObject {
     }
 
     /// Run `desktop.py uninstall --yes` of the install, which stops the service and removes the data and edits nothing
-    /// in Hermes, then move the install folder to the Trash. Return the line of a failure, or nil.
+    /// in the harness, then move the install folder to the Trash. Return the line of a failure, or nil.
     nonisolated static func uninstall(_ install: Install) -> String? {
         guard install.isInstalled(), !install.isCheckout() else {
             return "Coconut.app --remove removes only a folder that it installed: \(install.root.path)."

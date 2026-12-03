@@ -183,17 +183,17 @@
       {
         "id": "off",
         "label": "Full access",
-        "description": "Hermes skips approval prompts."
+        "description": "The agent skips approval prompts."
       },
       {
         "id": "smart",
         "label": "Auto",
-        "description": "Hermes reviews flagged actions."
+        "description": "The agent reviews flagged actions."
       },
       {
         "id": "manual",
         "label": "Ask for flagged actions",
-        "description": "Hermes asks before flagged actions."
+        "description": "The agent asks before flagged actions."
       }
     ]
   },
