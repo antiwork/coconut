@@ -3174,15 +3174,18 @@ const sources: Sources = {
   // this build (PushRegistration.sync of the Swift app), else with no route (relayOrDirect). It runs again when the
   // token changes and when the connection opens; a token the Mac has already got from this run of the app is not sent
   // again. The environment is App Attest's, which comes from the same provisioning profile as aps-environment: a
-  // development profile (a build installed by cable) gives development.
+  // development profile (a build installed by cable) gives development. The app id is the bundle id of the installed
+  // binary (com.gumroad.coconut from TestFlight, else the id of app.json or of scripts/exact-own-id.sh): the relay
+  // checks App Attest against it and uses it as the APNs topic.
   registerPhonePush: async ([subscription, status, open], store) => {
-    const token = (subscription as PushSubscription | null)?.apple?.deviceToken ?? '';
+    const apple = (subscription as PushSubscription | null)?.apple;
+    const token = apple?.deviceToken ?? '';
     const saved = loadPairing(store);
-    if (!token || !open || !saved) return { ok: false };
+    if (!apple || !token || !open || !saved) return { ok: false };
     const environment = (status as { apple?: { environment?: string } | null })?.apple?.environment === 'development' ? 'development' : 'production';
     const config = (await write('GET', '/v1/push/config', new Uint8Array())) as PushConfig;
     const route = await relayOrDirect({
-      relay: RELAY, appId: 'com.gumroad.coconut.exact', fetch, attest, resetAttestation, keys: () => newKeys(), random,
+      relay: RELAY, appId: apple.appId, fetch, attest, resetAttestation, keys: () => newKeys(), random,
       get: () => store.get(PUSH), set: (value) => store.set(PUSH, value),
     }, saved.deviceId, token, environment, config);
     const signed = [saved.deviceId, token, environment, route?.route_id ?? '', route?.send_token ?? ''].join(':');
