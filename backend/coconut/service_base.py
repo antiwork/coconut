@@ -1,6 +1,6 @@
 """What each service object of this package needs, with the standard library only.
 
-Service (service.py), the refuse mode without Hermes (hermes_unavailable.py) and the team-only service (team_only.py)
+Service (service.py) and the team-only service (team_only.py)
 share these helpers. The team modules and documents.py import them from here, so a team-only service never imports
 service.py and the modules of the full runtime.
 """

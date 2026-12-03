@@ -20,7 +20,7 @@ A `cost` is `exact`, `estimate` (from list prices), `plan`, `partial` or `unknow
 3. `## Spend by day`: a bar chart with `x` `day`, `y` `cost_usd`, `series` `agent`. Put the rows of `daily` in `data`, except the rows of an agent with `small` true or with no cost in the period. Leave out the chart when no row is left.
 4. `## Agents`: a table with the columns Agent, Spend, Turns, Per turn. Leave out Per turn when the total `cost` is `partial`, or when each value in it is under 1¢.
 5. `## Models`: a table with the columns Model, Spend, Tokens.
-6. `## Harnesses`, only when `harnesses` has more than one row (a trial of a second harness, the setting `harness_split`): a table with the columns Harness, Spend, Turns, Per turn, Tokens per turn (`turn_tokens`). Under it, one plain line with the share of the trial from `coconut_settings` when the page is written in the Coconut chat. A harness with `no_cost_turns` has turns without a price: say so in the line.
+6. `## Harnesses`, only when `harnesses` has more than one row: a table with the columns Harness, Spend, Turns, Per turn, Tokens per turn (`turn_tokens`). Under it, one plain line with the share of the trial from `coconut_settings` when the page is written in the Coconut chat. A harness with `no_cost_turns` has turns without a price: say so in the line.
 7. Do not show a row with `small` true. Under its table, write one plain line with the count: "2 models under 1¢ are not shown."
 8. At most one callout, about the most important fact, in this order:
    - `no_cost_share` of 50 or more: name the models with `cost` `plan`, and say that the spend does not include their tokens. Without such a model, name the model with the most `no_cost_tokens`.

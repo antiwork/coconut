@@ -614,18 +614,6 @@ files of the agent in its profile folder and everything between turns.
   `coconut harness <name>` in Terminal, which writes the row directly and so works while the service is stopped or the
   chats fail: `coconut harness hermes` is the way back. Both refuse a harness that is not ready: its command is
   missing, or mote finds no model key (`runtimes.unready`). The Coconut chat moves with the setting too.
-- A trial runs a share of the chats on a second harness beside the setting, so the two can be compared on the same
-  work: the row `harness_split`, `{"harness": "mote", "share": 50}` (`runtimes.split`). Each chat has a place from 0 to
-  99 from a hash of its ID (`runtimes.bucket`), and a chat whose place is under the share runs on the second harness
-  (`runtimes.bot_harness`), so it keeps its harness while the share stays, also after a restart. Every place that
-  routes a chat asks `bot_harness`: the home of a turn (`turn_home`), the harness of a task (`task_harness`), the mail
-  of a turn, the check of a card (`card_runtime`) and the model that the app shows (`mote_runtime.chat_model`). The
-  setting `harness_split` of `coconut_settings` starts, changes and ends it (null or a share of 0), with the readiness
-  check of `harness`. A choice of `harness`, in the chat or with `coconut harness <name>`, ends the trial, so
-  `coconut harness hermes` stays the way back; `coconut harness` prints the trial. `coconut_read_usage` gives the spend
-  of each harness (`harnesses`): the turns of the runners from `turn_usage` with their tokens by kind, and Hermes for
-  the rest of the total. A turn on Bedrock through the relay has the list prices of Anthropic (the `bedrock` rows of
-  `prices.json`), as Hermes prices it, so both sides of a trial cost the same for the same tokens.
 - An earlier Coconut kept a choice for each agent in the files `runtime` and `mote.on` of its profile folder. They stay
   on disk for a rollback, and nothing reads them now.
 - The model can differ for each agent. It is in the home of the harness in the profile folder: `mote/config.json` for
@@ -842,14 +830,12 @@ default. See [Coconut in the cloud](cloud.md).
 
 ## A service without Hermes
 
-`--provider mote` starts the service on the Python of the Mac, with no Hermes install, no Hermes gateway and no Hermes
-Python (`backend/coconut/mote_provider.py`). Each turn runs on mote. The folder of an agent is its profile folder, and
-its mote home is in that folder. The models come from `config.json` of the mote home. The settings that only Hermes has
-are empty.
+The service runs on the Python of the Mac, with no Hermes install, no Hermes gateway and no Hermes Python
+(`backend/coconut/mote_provider.py`). Each turn runs on mote. An older app that starts the service with
+`--provider hermes` gets the same service. The folder of an agent is its profile folder, and its mote home is in that
+folder: `COCONUT_AGENTS_HOME`, else `~/.hermes` when it exists, so the agents that a person had on Hermes keep their
+folders, else `<data>/agents`. The models come from `config.json` of the mote home. The settings that only Hermes had
+are empty. There is no trial of a second harness on a share of the chats.
 
-The app still starts the service with `--provider hermes`. The service then runs on mote when the file `provider` of
-the data folder says `mote` (`python -m coconut.mote_provider <data folder> mote` writes it), or when the Mac has no
-Hermes install and mote is ready. A Mac with Hermes stays on Hermes until the file says mote.
-
-Do not test a service with `--provider hermes` on a Mac that has a real Hermes home: it writes its entries into each
-profile of that home. Set `HOME` and `HERMES_HOME` to temporary folders for such a test.
+The Hermes code that is still in this repository (the provider, the gateway supervisor, the plugin, the board) does not
+start any more. It goes in parts, each checked by a run of the service.

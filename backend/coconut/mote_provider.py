@@ -346,57 +346,7 @@ def agents_home(data_dir) -> Path:
     return home
 
 
-CHOICE = 'provider'
-
-
-def chosen(data_dir) -> str:
-    """The provider of a service that the app started for Hermes: `mote` or `hermes`.
-
-    The file `provider` of the data folder decides when it holds one of the two names (main writes it). Without the
-    file, a Mac that has no Hermes install runs on mote when mote can take the turns (runtimes.unready), so that Mac
-    needs no Hermes. A Mac with a Hermes install stays on Hermes until the file says mote."""
-    root = Path(data_dir).expanduser().absolute()
-    try:
-        choice = (root / CHOICE).read_text().strip()
-    except OSError:
-        choice = ''
-    if choice in (NAME, 'hermes'):
-        return choice
-    try:
-        from . import hermes_runtime
-        from .runtimes import unready
-        if hermes_runtime.locate() is None and unready(root, NAME) is None:
-            return NAME
-    except Exception:
-        pass
-    return 'hermes'
-
-
-def main(arguments=None) -> int:
-    """`python -m coconut.mote_provider <data folder> [mote|hermes]`: show or write the choice of the provider. The
-    service reads it at its next start."""
-    arguments = sys.argv[1:] if arguments is None else arguments
-    if not arguments or len(arguments) > 2 or (len(arguments) == 2 and arguments[1] not in (NAME, 'hermes')):
-        print('Usage: python -m coconut.mote_provider <data folder> [mote|hermes]')
-        return 2
-    path = Path(arguments[0]).expanduser().absolute() / CHOICE
-    if len(arguments) == 2:
-        from .runner import write_file
-        path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-        write_file(path, arguments[1] + '\n')
-        print(f'The service of {path.parent} runs on {arguments[1]} from its next start.')
-        return 0
-    try:
-        print(path.read_text().strip() or 'not chosen')
-    except OSError:
-        print('not chosen')
-    return 0
-
-
 def on_mote(service) -> bool:
     """Whether the service has no Hermes: its provider is this one."""
     return getattr(getattr(service, 'provider', None), 'name', None) == NAME
 
-
-if __name__ == '__main__':
-    raise SystemExit(main())

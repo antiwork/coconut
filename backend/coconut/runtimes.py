@@ -37,7 +37,6 @@ from __future__ import annotations
 import argparse
 import ast
 import contextlib
-import hashlib
 import importlib
 import json
 import logging
@@ -265,46 +264,9 @@ def _known(value) -> str:
     return value if value in RUNTIMES else 'hermes'
 
 
-# The row of the settings table that runs a share of the chats on a second harness, as a trial beside the harness of
-# the setting `harness`: {"harness": <name>, "share": <percent of the chats>} (split).
-SPLIT = 'harness_split'
-SPLIT_TEXT = ('A trial of a second harness: the share of the chats (1 to 99 percent) that run there, beside the '
-              'harness above. Each chat keeps its harness while the share stays, so the two can be compared on the '
-              'Spend page. Null ends the trial; choosing a harness ends it too.')
-
-
-def _valid_split(value, name: str) -> dict | None:
-    """A stored value of the setting `harness_split` while `name` is the harness of the setting, or None when it is no
-    trial: it names no harness other than `name`, or its share is not 1 to 99."""
-    if not isinstance(value, dict):
-        return None
-    trial, share = value.get('harness'), value.get('share')
-    if trial not in RUNTIMES or trial == name or isinstance(share, bool) or not isinstance(share, int) \
-            or not 0 < share < 100:
-        return None
-    return {'harness': trial, 'share': share}
-
-
-def split(service) -> dict | None:
-    """The trial of a second harness: its name and the percent of the chats that it runs, else None."""
-    return _valid_split(service._setting(SPLIT, None), current(service))
-
-
-def bucket(bot_id) -> int:
-    """The place of a chat from 0 to 99, the same at every read, so a chat stays on one harness while the share
-    stays."""
-    return int(hashlib.sha256(str(bot_id or '').encode()).hexdigest()[:8], 16) % 100
-
-
 def bot_harness(service, bot_id) -> str:
-    """The harness of the chat turns of the chat `bot_id`: the harness of the trial for the chats in its share (split),
-    else the harness of the setting (current)."""
-    from .mote_provider import on_mote
-    if on_mote(service):
-        return 'mote'
-    trial = split(service)
-    if trial and bot_id and bucket(bot_id) < trial['share']:
-        return trial['harness']
+    """The harness of the chat turns of the chat `bot_id`: the harness of the setting (current). Each chat runs on the
+    same harness."""
     return current(service)
 
 
@@ -357,46 +319,8 @@ def choose(service, value) -> str:
         raise ServiceError(409 if value in RUNTIMES else 400, problem)
     with service.transaction():
         write_choice(service.db, value)
-        # A choice of the harness of every agent ends a trial of a second harness, so `harness hermes` is a way back.
-        write_split(service.db, None)
-        service._event('settings.updated', {SETTING: value, SPLIT: None})
+        service._event('settings.updated', {SETTING: value})
     return value
-
-
-def choose_split(service, value) -> dict | None:
-    """Start, change or end the trial of a second harness (split). `value` is {"harness": <name>, "share": <percent>},
-    or None or a share of 0 to end it. A harness that is not ready (unready) is refused, as by choose. The next turn of
-    each chat runs on its harness; a running turn finishes where it started (task_harness)."""
-    from .service_base import ServiceError
-    name = current(service)
-    if value is None or (isinstance(value, dict) and value.get('share') == 0):
-        stored = None
-    else:
-        if not isinstance(value, dict):
-            raise ServiceError(400, 'Supply {"harness": <name>, "share": <percent of the chats>}, or null to end it.')
-        trial, share = value.get('harness'), value.get('share')
-        if trial not in RUNTIMES or trial == name:
-            others = [other for other in RUNTIMES if other != name]
-            raise ServiceError(400, f'Choose a harness other than {name}: {", ".join(others)}.')
-        if isinstance(share, bool) or not isinstance(share, int) or not 0 < share < 100:
-            raise ServiceError(400, 'Choose a share of 1 to 99 percent of the chats.')
-        problem = unready(service.root, trial)
-        if problem:
-            raise ServiceError(409, problem)
-        stored = {'harness': trial, 'share': share}
-    with service.transaction():
-        write_split(service.db, stored)
-        service._event('settings.updated', {SPLIT: stored})
-    return stored
-
-
-def write_split(db, value) -> None:
-    """Write the setting `harness_split` in the store `db`. None removes it."""
-    if value is None:
-        db.execute('DELETE FROM settings WHERE key=?', (SPLIT,))
-        return
-    db.execute('INSERT INTO settings(key,value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value',
-               (SPLIT, json.dumps(value)))
 
 
 def choices(service) -> dict:
@@ -468,8 +392,7 @@ def card_runtime(service, decision: dict) -> str:
     use it. Only an unexpected error in turn_home, for example in prepare, still runs the check on Hermes once, and that
     check records the revision of the harness."""
     name = decision.get('_runtime')
-    trial = split(service)
-    if capable(name, 'plugin') or name not in (current(service), trial and trial['harness']):
+    if capable(name, 'plugin') or name != current(service):
         return 'hermes'
     from .gateway_bridge import harness_work_turn, plain_chat_turn
     from .service_base import ServiceError
@@ -630,12 +553,9 @@ def main(arguments: list[str]) -> int:
     with contextlib.closing(sqlite3.connect(path, timeout=10, isolation_level=None)) as db:
         row = db.execute('SELECT value FROM settings WHERE key=?', (SETTING,)).fetchone()
         before = _known(json.loads(row[0]) if row else 'hermes')
-        row = db.execute('SELECT value FROM settings WHERE key=?', (SPLIT,)).fetchone()
-        trial = _valid_split(json.loads(row[0]) if row else None, before)
         if args.name is None:
-            line = f'\nTrial: {trial["harness"]} runs {trial["share"]}% of the chats' if trial else ''
-            print(json.dumps(dict(harness=before, choices=list(RUNTIMES), split=trial)) if args.json
-                  else f'Harness: {before}\nChoices: {", ".join(RUNTIMES)}{line}')
+            print(json.dumps(dict(harness=before, choices=list(RUNTIMES))) if args.json
+                  else f'Harness: {before}\nChoices: {", ".join(RUNTIMES)}')
             return 0
         problem = unready(path.parent, args.name)
         if problem:
@@ -643,9 +563,8 @@ def main(arguments: list[str]) -> int:
             return 1
         db.execute('BEGIN IMMEDIATE')
         write_choice(db, args.name)
-        write_split(db, None)
         db.execute('INSERT INTO events(type,bot_id,task_id,data,created_at) VALUES (?,?,?,?,?)',
-                   ('settings.updated', None, None, encoded({SETTING: args.name, SPLIT: None}), now()))
+                   ('settings.updated', None, None, encoded({SETTING: args.name}), now()))
         db.execute('COMMIT')
     print(json.dumps(dict(harness=args.name, before=before)) if args.json
           else f'Harness: {args.name} (before: {before}). The next turn of each chat of every agent runs there.')

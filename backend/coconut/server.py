@@ -338,7 +338,7 @@ class Handler(BaseHTTPRequestHandler):
             device = service.authenticate(authorization[7:], peer)
             self.timings = {'auth': (time.perf_counter() - started) * 1000}
             if getattr(service, 'setup_only', False) and not (method == 'GET' and url.path == '/v1/setup'):
-                # Without Hermes, only the setup status answers. See hermes_unavailable.
+                # A service without this route answers only the setup status.
                 service.refuse()
             if team:
                 # The request log of the tunnel listener keeps the route without its IDs, and never a body, so an
@@ -537,35 +537,6 @@ def write_process_record(service):
     }))
 
 
-def hermes_status(data_dir, argv) -> dict:
-    """Find and check the person's Hermes, and run this service under its Python.
-
-    The Hermes Python has the Hermes modules that the service imports, for example for Kanban. When this process
-    runs under another Python, it starts again under the Hermes Python, with the checked status in its environment.
-    Without a usable Hermes, the service stays under this Python in refuse mode.
-    """
-    from . import hermes_runtime
-    saved = os.environ.pop('COCONUT_HERMES_STATUS', None)
-    # A launcher can name the Hermes Python differently in sys.executable, so this process starts again only once.
-    restarted = os.environ.pop('COCONUT_HERMES_RESTARTED', None) == '1'
-    try:
-        status = json.loads(saved) if saved else None
-    except ValueError:
-        status = None
-    if not isinstance(status, dict):
-        status = hermes_runtime.status(data_dir)
-    if status.get('status') == 'ok' and not restarted and os.path.abspath(sys.executable) != os.path.abspath(status['python']):
-        os.environ.update(COCONUT_HERMES_STATUS=json.dumps(status), COCONUT_HERMES_RESTARTED='1')
-        try:
-            os.execv(status['python'], [status['python'], '-m', 'coconut', *argv])
-        except OSError as error:
-            os.environ.pop('COCONUT_HERMES_STATUS', None)
-            os.environ.pop('COCONUT_HERMES_RESTARTED', None)
-            return {'status': 'incompatible', 'version': status.get('version'),
-                    'reason': f'The Hermes Python cannot start: {error.strerror}.'}
-    return status
-
-
 def main(argv=None):
     parser = argparse.ArgumentParser(description='Run Coconut on this Mac.')
     parser.add_argument('--data-dir', type=Path, required=True)
@@ -595,12 +566,9 @@ def main(argv=None):
         except ServiceError as error:
             parser.error(str(error))
         return
-    hermes = None
-    if not team_only and args.provider == 'hermes':
-        # The app starts the service with `--provider hermes`. The file `provider` of the data folder, or a Mac
-        # without Hermes that has mote, makes it a service on mote (mote_provider.chosen).
-        from .mote_provider import chosen
-        args.provider = chosen(args.data_dir)
+    if args.provider == 'hermes':
+        # An older app starts the service with `--provider hermes`. The service has no Hermes: it runs on mote.
+        args.provider = 'mote'
     try:
         if team_only:
             from .team_only import TeamOnlyService
@@ -621,25 +589,6 @@ def main(argv=None):
             home = agents_home(args.data_dir)
             service = Service(args.data_dir, MoteProvider(args.data_dir, home=home), start_workers=False,
                               hermes_home=home)
-        else:
-            from . import hermes_runtime
-            from .hermes_unavailable import UnavailableService
-            from .providers import HermesProvider
-            from .service import Service
-            hermes = hermes_status(args.data_dir, sys.argv[1:] if argv is None else argv)
-            if hermes['status'] == 'ok':
-                # The service imports some Hermes modules itself. Like the workers, it loads them from the checked source
-                # folder, not from a build copy in the installer's dependency environment.
-                if hermes['root'] not in sys.path:
-                    sys.path.insert(1, hermes['root'])
-                os.environ.update(hermes_runtime.NO_LAZY_INSTALLS)
-                provider = HermesProvider(args.data_dir, python=hermes['python'], hermes_root=hermes['root'],
-                                          home=hermes_runtime.DEFAULT_HOME)
-                # Each Hermes profile of the person is a bot (bot_profiles).
-                service = Service(args.data_dir, provider, start_workers=False, hermes_home=hermes.get('home'))
-                service.hermes_status = hermes_runtime.public(hermes)
-            else:
-                service = UnavailableService(args.data_dir, hermes)
     except ServiceError as error:
         parser.error(str(error))
     server = tunnel = None
@@ -658,9 +607,6 @@ def main(argv=None):
         service.gateway_bridge.publish(f'http://127.0.0.1:{server.server_address[1]}')
     write_process_record(service)
     service.restart_enabled = os.environ.get("COCONUT_MANAGED_SERVICE") == "1"
-    if service.restart_enabled and hermes is not None:
-        # launchd starts the service again after it exits, so it can restart for a new Hermes.
-        service.watch_hermes(hermes)
     service.start()
     if service.restart_enabled:
         # Sparkle runs only inside Coconut.app, so the service opens the app when it misses a build (app_updates.py).
@@ -683,13 +629,6 @@ def main(argv=None):
         elif args.provider == 'mote':
             print(f'mote runs each turn. The folders of the agents are in {service.hermes_home}. Hermes is not used.',
                   flush=True)
-        elif isinstance(service, UnavailableService):
-            print(f'Coconut runs no agents, because Hermes is {hermes["status"]}: {hermes["reason"]}', flush=True)
-        else:
-            print(f'Coconut uses Hermes {hermes["version"] or "of unknown version"} in {hermes["root"]}.', flush=True)
-            warning = hermes_runtime.untested_warning(hermes['version'])
-            if warning:
-                print(warning, flush=True)
     def stop(signum, frame):
         raise KeyboardInterrupt
     signal.signal(signal.SIGTERM, stop)
