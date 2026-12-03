@@ -62,7 +62,6 @@ def configuration() -> dict:
 def source_files() -> dict[str, bytes]:
     candidates = [ROOT / name for name in TOP_FILES]
     candidates += list((ROOT / "backend/coconut").rglob("*.py"))
-    candidates.append(ROOT / "backend/coconut/hermes_versions.json")
     candidates.append(ROOT / "backend/coconut/prices.json")
     candidates += list((ROOT / "scripts").glob("*.py"))
     candidates += list((ROOT / "scripts").glob("*.swift"))
@@ -72,11 +71,8 @@ def source_files() -> dict[str, bytes]:
     kit = ROOT / "ios/Coconut/Resources/Library"
     candidates += [path for path in kit.iterdir() if path.suffix in (".js", ".css", ".txt")]
     candidates += list((ROOT / "docs").rglob("*.md"))
-    # The skills that the person's Hermes loads from the install folder. See scripts/hermes_skills.py.
+    # The skills that the agents read from the install folder.
     candidates += list((ROOT / "skills").rglob("*.md"))
-    # The `coconut` gateway platform that the person's Hermes loads. See backend/coconut/gateway_plugin.py.
-    candidates += list((ROOT / "hermes_plugin/coconut").glob("*.py"))
-    candidates += list((ROOT / "hermes_plugin/coconut").glob("plugin.yaml"))
     files = {}
     for path in sorted(candidates):
         relative = path.relative_to(ROOT)
@@ -306,18 +302,11 @@ def deploy(config: dict) -> None:
 
 def status(config: dict) -> None:
     code = HEALTH_CODE + """
-def model_keys_in_hermes():
-    # The service moves the saved model keys into the .env of the default Hermes profile.
-    # The Hermes home of the service: the HERMES_HOME of its launch agent, else ~/.hermes.
-    import plistlib
-    sys.path.insert(0, str(root / 'scripts'))
-    import host
-    home = pathlib.Path.home() / '.hermes'
-    try:
-        agent = pathlib.Path.home() / 'Library/LaunchAgents' / (host.LABEL + '.plist')
-        home = pathlib.Path(plistlib.loads(agent.read_bytes())['EnvironmentVariables']['HERMES_HOME'])
-    except (OSError, KeyError, TypeError, ValueError, plistlib.InvalidFileException):
-        pass
+def model_keys_in_home():
+    # The model keys in the .env of the folder of the agents (mote_provider.agents_home).
+    home = pathlib.Path(os.environ.get('COCONUT_AGENTS_HOME') or pathlib.Path.home() / '.hermes')
+    if not home.is_dir():
+        home = root / '.runtime/host/agents'
     path = home / '.env'
     try:
         lines = path.read_text().splitlines()
@@ -331,29 +320,18 @@ if not marker.is_file():
     print(json.dumps({'installed': False, 'healthy': False}))
 else:
     print(json.dumps(dict(health(), installed=True,
-        model_access_saved=(root / '.runtime/host/credentials.json').is_file() or model_keys_in_hermes(),
+        model_access_saved=(root / '.runtime/host/credentials.json').is_file() or model_keys_in_home(),
         package_id=json.loads(marker.read_text()).get('package_id'))))
 """
     result = ssh(config, ["python3", "-c", code, config["directory"]])
     print(json.dumps(json.loads(result.stdout), indent=2))
 
 
-def hermes_env(home: Path) -> dict:
-    """The values in the `.env` of a Hermes home, read with the `.env` reader of the person's Hermes.
-
-    Hermes reads every `.env` through `agent.secret_scope.load_env_file`, so the keys that this command copies are the
-    keys that Hermes uses. That module uses the standard library only. Without a Hermes on this Mac, a plain reader
-    with the same rules for comments and quotes reads the file.
-    """
+def env_values(home: Path) -> dict:
+    """The values in the `.env` of the folder of the agents, with the rules of python-dotenv for comments and quotes."""
     path = home / ".env"
     if not path.is_file() or path.is_symlink():
         return {}
-    try:
-        reader = hermes_env_reader()
-    except Exception:
-        reader = None
-    if reader is not None:
-        return dict(reader(path))
     values = {}
     for line in path.read_text().splitlines():
         line = line.strip()
@@ -367,36 +345,21 @@ def hermes_env(home: Path) -> dict:
             # A quoted value ends at its closing quote. A comment after it is not part of it.
             value = value[1:value.find(value[0], 1)]
         elif " #" in value:
-            # As python-dotenv reads an unquoted value: a comment after a space is not part of it.
+            # A comment after a space is not part of an unquoted value.
             value = value.split(" #", 1)[0].rstrip()
         values[key.strip()] = value
     return values
 
 
-def hermes_env_reader():
-    """`load_env_file` of the person's Hermes, or None."""
-    import importlib.util
-    source = host.hermes_runtime().find().root / "agent/secret_scope.py"
-    if not source.is_file():
-        return None
-    spec = importlib.util.spec_from_file_location("coconut_hermes_secret_scope", source)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module.load_env_file
-
-
 def local_model_keys() -> dict:
-    """The model keys of this Mac: the keys that Coconut saved, else the keys of the default Hermes profile.
-
-    The service moves the saved keys into the `.env` of the default Hermes profile at its start (model_keys.py).
-    """
+    """The model keys of this Mac: the keys that Coconut saved, else the keys in the folder of the agents."""
     path = ROOT / ".runtime/host/credentials.json"
     if path.is_file():
         if path.is_symlink() or path.stat().st_mode & 0o077:
             raise SystemExit("Save private model access locally before copying it to the mini.")
         values = json.loads(path.read_text())
     else:
-        values = hermes_env(Path(os.environ.get("HERMES_HOME") or Path.home() / ".hermes"))
+        values = env_values(Path(os.environ.get("COCONUT_AGENTS_HOME") or Path.home() / ".hermes"))
     return {key: value for key, value in values.items() if key in host.MODEL_KEYS and isinstance(value, str) and value}
 
 

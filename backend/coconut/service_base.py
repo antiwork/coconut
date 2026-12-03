@@ -98,8 +98,8 @@ def folder_mode(db) -> str | None:
     return None
 
 
-HERMES_REFUSAL = ('This data folder belongs to a team-only Coconut service, so Coconut changes nothing in Hermes. Run: '
-                  'open -g /Applications/Coconut.app --args --set-up --team-only')
+TEAM_REFUSAL = ('This data folder belongs to a team-only Coconut service, so a full install changes nothing. Run: '
+                'open -g /Applications/Coconut.app --args --set-up --team-only')
 
 
 def team_folder(data_dir) -> bool:

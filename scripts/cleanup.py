@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Remove this project's local service data. The person's own Hermes stays."""
+"""Remove this project's local service data. The folders of the person's agents stay."""
 
 from __future__ import annotations
 
@@ -55,7 +55,7 @@ def main() -> None:
                 shutil.rmtree(target)
             else:
                 target.unlink()
-    print("Removed the local Coconut data. The source files and your Hermes remain.")
+    print("Removed the local Coconut data. The source files and the folders of your agents remain.")
     if args.keep_deployment:
         print("Kept Mac mini SSH access and iPhone update settings.")
 

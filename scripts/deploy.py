@@ -40,7 +40,7 @@ SERVICE_MODES = ('managed', 'manual', 'stopped', 'app')
 APP_MANAGED = 'COCONUT_APP_MANAGED'
 APP_SERVICE_LABEL = 'com.gumroad.coconut.service'
 # Coconut.app sets COCONUT_MODE=team for a Mac that runs Coconut for a team only (backend/coconut/team_only.py). Such an
-# install and each of its updates run no step that finds, checks or changes Hermes, build no notification helper and
+# install and each of its updates build no notification helper and
 # start no relay sidecar. Its service has no tunnel listener, so the health check asks the main listener.
 MODE_ENVIRONMENT = 'COCONUT_MODE'
 TEAM_MODE = 'team'
@@ -51,16 +51,15 @@ HEALTH_WAIT_SECONDS = 300
 PROBE_WAIT_SECONDS = 60
 # The update waits this long for running turns to finish (host.DRAIN_SECONDS) and a little more for the helper.
 DRAIN_WAIT_SECONDS = 600 + 90
-# The person's Hermes loads the skills in skills/ (see scripts/hermes_skills.py). Hermes writes a skill file as a new file
-# in the same folder, which it then renames, so only read-only folders keep `skill_manage` from changing them. An update
-# opens the folders for its own changes, then closes them again.
+# The agents read the skills in skills/. Only read-only folders keep an agent from changing them. An update opens the
+# folders for its own changes, then closes them again.
 SKILL_FILE_MODE = 0o400
 SKILL_FOLDER_MODE = 0o500
 # host.stop_for_update waits up to host.STOP_GRACE_SECONDS for a clean exit of the service. Then it sends SIGKILL and
 # stops the child processes. The helper gets this long for all of it.
 STOP_HELPER_SECONDS = 300
 # A deployment that finds another one running waits this long for it, and asks the lock again every LOCK_POLL_SECONDS.
-# The other one can drain its turns (DRAIN_WAIT_SECONDS), wait for health (HEALTH_WAIT_SECONDS) and set Hermes up.
+# The other one can drain its turns (DRAIN_WAIT_SECONDS) and wait for health (HEALTH_WAIT_SECONDS).
 LOCK_WAIT_SECONDS = 30 * 60
 LOCK_POLL_SECONDS = 2
 # deploy.py adds the full output of each run to this file in the data folder, with the traceback of a failure. A file
@@ -149,7 +148,7 @@ def allowed_path(name):
     if path.is_absolute() or str(path) != name or any(part in ('', '.', '..') for part in path.parts):
         return False
     return bool(
-        name in {'README.md', 'backend/pyproject.toml', 'backend/coconut/hermes_versions.json', 'backend/coconut/prices.json',
+        name in {'README.md', 'backend/pyproject.toml', 'backend/coconut/prices.json',
                  'Start Coconut.command', 'Uninstall Coconut.command'}
         or re.fullmatch(r'backend/coconut/(?:[A-Za-z_][A-Za-z0-9_]*/)*[A-Za-z_][A-Za-z0-9_]*\.py', name)
         or re.fullmatch(r'scripts/[A-Za-z0-9_-]+\.(?:py|swift)', name)
@@ -157,8 +156,6 @@ def allowed_path(name):
         or re.fullmatch(r'ios/Coconut/Resources/Library/[A-Za-z0-9_.-]+\.(?:js|css|txt)', name)
         or re.fullmatch(r'docs/(?:[A-Za-z0-9_-]+/)*[A-Za-z0-9_.-]+\.md', name)
         or re.fullmatch(r'skills/(?:[A-Za-z0-9_-]+/)+[A-Za-z0-9_.-]+\.md', name)
-        # The `coconut` gateway platform that the person's Hermes loads. See backend/coconut/gateway_plugin.py.
-        or re.fullmatch(r'hermes_plugin/coconut/(?:[A-Za-z_][A-Za-z0-9_]*\.py|plugin\.yaml)', name)
     )
 
 
@@ -321,7 +318,7 @@ def sync_directory(path):
 
 def team_folder_refusal(root, package):
     """The refusal when the data folder of the install belongs to a team-only service, else None. A full install or
-    update must not touch the Hermes of that Mac.
+    update must not change that Mac.
 
     The check is service_base.team_folder of the package, the one helper of this check. deploy.py runs from the app
     bundle without the source next to it, so it loads that module from the checked package. A folder without a store
@@ -336,9 +333,9 @@ def team_folder_refusal(root, package):
     module = type(sys)('coconut_deploy_service_base')
     exec(compile(source, 'backend/coconut/service_base.py', 'exec'), module.__dict__)
     try:
-        return module.HERMES_REFUSAL if module.team_folder(root / '.runtime/host') else None
+        return module.TEAM_REFUSAL if module.team_folder(root / '.runtime/host') else None
     except Exception as error:
-        # A store that cannot be read cannot show that this Mac is a full install, so no Hermes step runs.
+        # A store that cannot be read cannot show that this Mac is a full install, so nothing runs.
         raise DeployError(f'Coconut could not read the data folder, so it changed nothing: {error}') from None
 
 
@@ -515,19 +512,6 @@ print('COCONUT_HOST_STATE='+json.dumps(result))
             return {'ok': False, 'error': str(error)}
         return {'ok': True}
 
-    def hermes(self, root):
-        """Find the person's Hermes and run the contract check of the new code against it. See hermes_runtime.status."""
-        output = self.command([sys.executable, str(root / 'scripts/host.py'), 'hermes-status'], root, 'Hermes check',
-                              timeout=600)
-        lines = [line for line in output.decode('utf-8', errors='replace').splitlines() if line.startswith('COCONUT_HERMES_STATUS=')]
-        try:
-            result = json.loads(lines[-1].split('=', 1)[1])
-            if result.get('status') not in ('ok', 'missing', 'incompatible'):
-                raise ValueError()
-        except (IndexError, ValueError, AttributeError):
-            raise DeployError('The Hermes check returned an invalid result.') from None
-        return result
-
     def install(self, root):
         """Start the service of a first install. Return its mode."""
         if os.environ.get(APP_MANAGED) == '1':
@@ -541,20 +525,6 @@ print('COCONUT_HOST_STATE='+json.dumps(result))
             return 'managed'
         self.command([sys.executable, str(root / 'scripts/host.py'), 'install-service'], root, 'Login service installation', timeout=60)
         return 'managed'
-
-    def skills(self, root):
-        """Set Coconut's own entries in the person's Hermes profiles again: the skills folder and the `coconut` gateway
-        platform. See scripts/hermes_skills.py.
-
-        Each install does this, a first install and an update. Only Coconut's entries change. A failure keeps the install
-        and goes into the result, as for the tunnel.
-        """
-        try:
-            self.command([sys.executable, str(root / 'scripts/hermes_skills.py'), 'add'], root, 'Hermes skill setup',
-                         timeout=300)
-        except DeployError as error:
-            return {'ok': False, 'error': str(error)}
-        return {'ok': True}
 
     def health(self, root):
         """Wait until the service answers its health check."""
@@ -740,33 +710,6 @@ def reconcile(root, operations, helper=None):
     remove_journal(root, record)
 
 
-def read_hermes_status(root):
-    """Return the Hermes status that the service saved at its last start, or None. See hermes_runtime.status."""
-    path = root / '.runtime/host/hermes.json'
-    try:
-        safe_path(path, root)
-        value = json.loads(path.read_text())
-    except (OSError, ValueError, DeployError):
-        return None
-    return value if isinstance(value, dict) else None
-
-
-def check_hermes(operations, root, previous, *, updating):
-    """Stop an update that breaks Coconut on a Hermes that worked before it. receive() then restores the earlier code.
-
-    The update changes Coconut only. When Hermes was already missing or incompatible, the new code starts in refuse
-    mode, and the phone shows the reason. A service that saved no status counts as one that worked.
-    """
-    current = operations.hermes(root)
-    worked = previous is None or previous.get('status') == 'ok'
-    if updating and worked and current.get('status') != 'ok':
-        raise DeployError('The new version does not work with the installed Hermes, which worked before: '
-                          + str(current.get('reason') or current.get('status')))
-    # The new code starts with this result, so it does not run the same check again while the service is down.
-    # It reuses the result only for the same Hermes and code. See hermes_runtime.saved_still_valid.
-    write_json(safe_path(root / '.runtime/host/hermes.json', root), current)
-
-
 def check_runtime_receipt(root, marker):
     """Refuse runtime data that another installation left. Return the receipt path and whether it exists."""
     runtime_receipt = safe_path(root / '.runtime/deploy/runtime.json', root)
@@ -938,8 +881,6 @@ def install_package(root, package, *, operations=None, team_only=False):
             copy_source(safe_path(root / name, root), backup / name)
         if not old_names:
             copy_source(staging / 'scripts/host.py', backup / 'scripts/host.py')
-        # The service saved its Hermes status at its last start. Read it before the new code checks Hermes again.
-        previous_hermes = None if team_only else read_hermes_status(root)
         state = operations.inspect(root, helper) if old_names else {'mode': 'stopped', 'project': str(root), 'data_dir': str(root / '.runtime/host')}
         if not isinstance(state, dict) or state.get('mode') not in SERVICE_MODES:
             raise DeployError('The service returned an invalid execution mode.')
@@ -973,8 +914,6 @@ def install_package(root, package, *, operations=None, team_only=False):
                 safe_path(root / name, root).unlink()
                 sync_directory((root / name).parent)
             operations.prepare(root, package)
-            if not team_only:
-                check_hermes(operations, root, previous_hermes, updating=bool(old_names))
             record['phase'] = 'starting'
             write_json(journal, record)
             if initial_install:
@@ -1005,12 +944,10 @@ def install_package(root, package, *, operations=None, team_only=False):
             detail = str(error) if isinstance(error, DeployError) else type(error).__name__
             raise DeployError('The update failed. Previous source and mode were restored; runtime data was not rewound. ' + detail) from error
         if team_only:
-            # No relay sidecar and no entry in Hermes: a team-only Mac has no phone, and Coconut never touches its Hermes.
+            # No relay sidecar: a team-only Mac has no phone.
             result['team_only'] = True
             return result
         result['tunnel'] = operations.tunnel(root)
-        # Each install sets Coconut's own entries in the Hermes profiles again, so an update brings them up to date.
-        result['skills'] = operations.skills(root)
         return result
 
 
