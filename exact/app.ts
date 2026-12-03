@@ -185,6 +185,8 @@ interface Msg {
   streaming?: boolean;
   entry?: string;
 }
+// The newest message that came from another side and is whole (`heard` of a chat).
+const heardOf = (messages: Msg[]): Msg | undefined => [...messages].reverse().find((m) => !m.mine && !m.streaming && m.kind !== 'activity');
 // A turn that runs: `startedAt` is the start of its newest step (the Mac's `phase_started_at`). `turnAt` is the start of
 // the turn (the Mac's `turn_started_at`), which the working line and the row of the chat time; absent, the turn started
 // with its step.
@@ -1983,7 +1985,7 @@ const none: Project = { id: '', name: '', letter: '', face: 0 };
 const idle: Turn = { running: false, startedAt: 0, stepAt: 0, phase: '', writing: false, detail: '', model: '' };
 const emptyChat: Chat = {
   id: '', kind: 'agent', title: '', project: '', letter: '', face: 0, circle: false, messages: [], turn: idle, toolbar: false, live: false, missing: 0, muted: false, canDelete: false, canRename: false, waiting: '',
-  names: [], atoms: [], heard: '',
+  names: [], atoms: [], heard: '', heardAt: 0,
 };
 const rowDefaults: Message = {
   id: '', kind: 'text', mine: false, author: '', at: 0, title: '', body: '', detail: '', failed: false, startsDay: false, stamped: false, follows: false, newLine: false, sender: '',
@@ -4004,7 +4006,7 @@ const sources: Sources = {
       waiting: [...lines].reverse().find((l) => l.kind === 'decision' && l.card.some((c) => c.pending && !c.waiting && !c.sending))?.id ?? '',
       names: chat.names ?? [], atoms: atomsOf(chat.names ?? []),
       // The newest message that came from another side and is whole: when it changes in the open chat, the phone taps.
-      heard: [...chat.messages].reverse().find((m) => !m.mine && !m.streaming && m.kind !== 'activity')?.id ?? '',
+      heard: heardOf(chat.messages)?.id ?? '', heardAt: heardOf(chat.messages)?.at ?? 0,
     };
   },
 

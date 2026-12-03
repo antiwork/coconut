@@ -573,19 +573,22 @@ component Coconut
   task clock mount
     every(1000, tick)
   // Messages taps once when a message comes into the open chat: a whole message from another side, not each piece of
-  // one that streams, nor one this person sent from another device (that one is theirs). The first look at a chat,
+  // one that streams, nor one this person sent from another device (that one is theirs), nor an older one that shows
+  // again when the newest is unsent. The first look at a chat,
   // a chat just opened, and the three seconds after the app comes back to the front, when what came while it slept
   // lands, play nothing; nor does a chat behind another screen.
   state heardChat = ""
   state heardId = ""
+  state heardAt = 0
   state awakeAt = 0
   task hearing when chat.id != "" key=`${chat.id} ${chat.heard}`
     after(1, hear)
   action hear
-    if heardChat == chat.id and chat.heard != heardId and chat.heard != "" and page.visibilityState == "visible" and top(nav).name == "chat" and performanceNow() - awakeAt > 3000
+    if heardChat == chat.id and chat.heard != heardId and chat.heard != "" and chat.heardAt > heardAt and page.visibilityState == "visible" and top(nav).name == "chat" and performanceNow() - awakeAt > 3000
       haptic("impact-soft")
     heardChat = chat.id
     heardId = chat.heard
+    heardAt = chat.heardAt
   task waking when page.visibilityState == "visible"
     after(1, wake)
   action wake
