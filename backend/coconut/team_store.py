@@ -2618,6 +2618,10 @@ class TeamStore:
         message, with a log line and no text of the message.
         """
         room_id = room['room']
+        # A team has no chat of people: only a message in an inbox chat, where its agents deliver, starts a turn. An
+        # older app can still write into the Team chat or a named chat, and no agent answers there.
+        if not self.inbox(room_id, message['chat']):
+            return
         if self.clock() * 1000 - entry['at'] >= TRIGGER_SECONDS * 1000:
             return
         if self.member(room_id, entry['member']) is None:

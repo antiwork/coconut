@@ -4,6 +4,8 @@ A team is a set of Macs that share one log. The log lives on the Cloudflare rela
 
 The log carries everything that a team shares: the people of the team, the authors of the shared pages, the messages of the Team chat, the direct messages between two people and between a person and an agent, and the shared pages. A phone talks only to its own Mac, as before.
 
+**From 2026-12-02 a team has no chat of people.** People write to people in Messages. The service refuses the Team chat, each named chat that is not an inbox chat, the direct chat of two people and the notice board (404), and lists none of them. What stays: the members, the agents, the pages, the usage board, the chat of a person with an agent, and the inbox chats, where the agents deliver alerts and reports. An agent takes a turn only for a message of an inbox chat or of its direct chat. The log can still hold the earlier entries, and the sections below that describe the parts that are gone ("Team chat" for people, "Notices") are history. The app is the one in `exact/`; the Swift apps are deprecated.
+
 A team has two kinds of Mac:
 
 - **A person's Mac** (a full install): its agents are the person's, and nobody else can ask them. The person shares a page of an agent with a team by one act on the page, and stops when they want. The agent of the page is then the author of the page in the team, and nothing more.
