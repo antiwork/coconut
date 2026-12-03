@@ -849,6 +849,7 @@ interface Page {
 interface LvTeamMessage {
   id: string; first: number; member_name: string; this_mac: boolean; bot: string | null; bot_name: string | null; text: string;
   chat: string | null; alert: unknown; created_at: string; mentions?: string[]; files?: LvTeamFile[] | null; reactions?: LvReaction[] | null;
+  member?: string; reply?: { member: string; member_name: string; bot: string | null; bot_name: string | null; text: string } | null;
 }
 // The reactions on a message of a team chat or a direct chat: one item for each emoji, `mine` when the person has it.
 interface LvReaction { emoji: string; mine: boolean }
@@ -898,6 +899,13 @@ const COULD_NOT_LOAD = 'Could not load. Tap to try again.';
 const sizeText = (n: number): string => (n < 1000 ? `${n} bytes` : n < 1000 * 1000 ? `${Math.round(n / 1000)} KB` : `${(n / 1000 / 1000).toFixed(1)} MB`);
 // A message of a Team chat as rows, as Messages shows it: its pictures in one row, a chip for each other file, then the
 // words. Each row names the message (`from`), so only the first one shows the author.
+// The message that a team message answers, by its first line and who wrote it ('You' for the person's own words).
+const quoteOfTeam = (m: LvTeamMessage): { quote?: string; quoteAuthor?: string } => {
+  const r = m.reply;
+  if (!r) return {};
+  const author = r.bot ? r.bot_name || r.member_name : m.this_mac && r.member === m.member ? 'You' : r.member_name;
+  return { quote: r.text.split('\n')[0], quoteAuthor: author };
+};
 const teamRows = (chatId: string, room: string, m: LvTeamMessage, at: number, names: Named[]): Msg[] => {
   const mine = m.this_mac && !m.bot;
   const base = { author: mine ? '' : m.bot_name || m.member_name, from: `team ${m.id}` };
@@ -915,7 +923,7 @@ const teamRows = (chatId: string, room: string, m: LvTeamMessage, at: number, na
   }
   for (const { f, key } of files.filter((x) => !x.picture)) rows.push(message(`${chatId}-${m.id}-${f.id}`, 'file', mine, at, sizeText(f.size), { ...base, title: f.name, detail: key }));
   if (m.text.trim() !== '' || rows.length === 0) {
-    rows.push(message(`${chatId}-${m.id}`, 'text', mine, at, boldMentions(m.text, (m.mentions ?? []).map((who) => names.find((n) => n.id === who)?.name ?? '')), { ...base, entry: m.id, ...reactionView(m.reactions) }));
+    rows.push(message(`${chatId}-${m.id}`, 'text', mine, at, boldMentions(m.text, (m.mentions ?? []).map((who) => names.find((n) => n.id === who)?.name ?? '')), { ...base, entry: m.id, ...quoteOfTeam(m), ...reactionView(m.reactions) }));
   }
   return rows;
 };
