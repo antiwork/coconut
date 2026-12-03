@@ -62,9 +62,6 @@ struct TeamNamedChat: Decodable, Identifiable, Equatable, Sendable {
     var id: String
     var name: String
     var createdAt: String? = nil
-    /// True when this person made the chat, so this person can rename and delete it (TeamChatManagement). An older
-    /// service sends none.
-    var mine: Bool? = nil
     var unread: Int? = nil
     var lastMessage: TeamLastMessage? = nil
     var mentioned: Bool? = nil
@@ -329,27 +326,6 @@ enum TeamChatMenuItem: Equatable {
         [TeamChatPin.listAction(item).map(TeamChatMenuItem.pin),
          TeamChatMute.listAction(item).map(TeamChatMenuItem.mute)].compactMap { $0 }
     }
-}
-
-/// Who makes, renames and deletes the named chats of a team. Each member of an active team makes a chat, as the service
-/// says in `can_make_chats`, and only the member who made a chat renames and deletes it (`mine`). An older service sends
-/// neither, and there only the admin does all three, as its `can_manage_chats` says.
-enum TeamChatManagement {
-    static let deleteTitle = "Delete this chat for everyone?"
-    static let deleteMessage = "Its messages go from the app of each member."
-    static let deleteConfirm = "Delete"
-    static let newChat = "New chat"
-    static let namePrompt = "Chat name"
-
-    /// This person can make a chat in the team.
-    /// Nobody: a team has no chat of people, and its inbox chats come from its agents.
-    static func makes(_ room: TeamRoom) -> Bool { false }
-
-    /// This person can rename and delete the chat.
-    static func changes(_ chat: TeamNamedChat, in room: TeamRoom) -> Bool { false }
-
-    /// The section "Chats" of the Team screen shows while the team has a named chat, or while this person can make one.
-    static func showsSection(_ room: TeamRoom) -> Bool { !room.listedChatRooms.isEmpty }
 }
 
 /// One direct chat of a room, from `directs` of the list of the teams: the other member, its last name, the unread

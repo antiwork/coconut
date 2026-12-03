@@ -508,7 +508,7 @@ extension AppStore {
               let resolved = decode(["messages": [resolved7, root7], "before": NSNull()], as: TeamMessagePage.self),
               let index = team?.rooms.firstIndex(where: { $0.room == room }) else { return }
         let chat = TeamNamedChat(id: Self.previewNoticesChat, name: "Notices", createdAt: ago(20 * 1440),
-                                 mine: false, unread: 4,
+                                 unread: 4,
                                  lastMessage: TeamLastMessage(bot: "t-\(room)-gumclaw", botName: "Gumclaw",
                                                               text: "Three chargebacks in an hour on one seller",
                                                               createdAt: ago(4)),

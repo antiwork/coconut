@@ -2437,48 +2437,6 @@ final class AppStore {
         })
     }
 
-    /// Makes a named chat of a team (docs/team-log.md, "Chats of a team"). Return the ID of the chat, or nil when the Mac
-    /// did not make it. The error banner of the sheet then shows the text of the Mac.
-    func createTeamChat(_ room: TeamRoom, name: String) async -> String? {
-        await changeTeamChat(room, path: "team/rooms/\(room.room)/chats", method: "POST", name: name)
-    }
-
-    /// Gives a named chat a new name. Return whether the Mac did it.
-    func renameTeamChat(_ room: TeamRoom, chat: String, name: String) async -> Bool {
-        return optimistically("team/\(room.room)", change: { transaction in
-            optimisticUpdates.set("team/\(room.room)/chat/\(chat)/name", to: name, in: transaction,
-                read: { self.team?.rooms.first { $0.room == room.room }?.chats?.first { $0.id == chat }?.name ?? "" },
-                write: { value in
-                    if let i = self.team?.rooms.firstIndex(where: { $0.room == room.room }), let j = self.team?.rooms[i].chats?.firstIndex(where: { $0.id == chat }) { self.team?.rooms[i].chats?[j].name = value }
-                })
-        }, save: { _ = await self.changeTeamChat(room, path: "team/rooms/\(room.room)/chats/\(chat)", method: "PATCH", name: name) })
-    }
-
-    /// Deletes a named chat for each member. Return whether the Mac did it. The chat and its messages leave the app.
-    func deleteTeamChat(_ room: TeamRoom, chat: String) async -> Bool {
-        return optimistically("team/\(room.room)", change: { transaction in
-            optimisticUpdates.set("0:team/\(room.room)/chat/\(chat)", to: Optional<TeamNamedChat>.none, in: transaction,
-                read: { self.team?.rooms.first { $0.room == room.room }?.chats?.first { $0.id == chat } },
-                write: { value in
-                    guard let i = self.team?.rooms.firstIndex(where: { $0.room == room.room }) else { return }
-                    self.team?.rooms[i].chats?.removeAll { $0.id == chat }
-                    if let value { self.team?.rooms[i].chats?.append(value) }
-                })
-        }, save: { _ = await self.changeTeamChat(room, path: "team/rooms/\(room.room)/chats/\(chat)", method: "DELETE", name: nil) })
-    }
-
-    /// One write of the named chats of a room. The answer is the room with its chats, and the list loads again.
-    private func changeTeamChat(_ room: TeamRoom, path: String, method: String, name: String?) async -> String? {
-        let ticket = startTeamWrite(room.room)
-        let answer: TeamChatAnswer? = await write(path, method: method, payload: TeamChatRequest(name: name),
-                                                  as: TeamChatAnswer.self, refreshInBackground: true)
-        guard let answer else { return nil }
-        applyTeamChange(room: answer.room, write: ticket)
-        // A deleted chat leaves the list of the answer, so its messages and its unsent messages go.
-        dropTeamChats(teamChats.keys.filter { !teamListHas($0) })
-        return answer.chat
-    }
-
     /// Leaves a team, or removes a team that this Mac is no longer in. The Mac deletes its copy and its keys.
     func leaveTeam(_ room: TeamRoom) async -> Bool {
         // An answer of an earlier write of the room must not bring the room back.
@@ -4058,10 +4016,6 @@ private struct TeamEditRequest: Encodable { let text: String }
 private struct TeamReactionRequest: Encodable { let emoji: String }
 private struct TeamReadRequest: Encodable { let first: Int; let chat: String?; let thread: String? }
 private struct TeamTypingRequest: Encodable { let chat: String? }
-/// The body of a new chat and of a new name. A delete sends no name.
-private struct TeamChatRequest: Encodable { let name: String? }
-/// The answer of a change of the named chats: the room, and the ID of the chat.
-private struct TeamChatAnswer: Decodable, Sendable { let room: TeamRoom; let chat: String }
 private struct RoutineRequest: Encodable { let name: String; let prompt: String; let cron: String; let timezone: String; let enabled: Bool }
 struct MessageRequest: Codable, Equatable { let text: String; let mode: String; let taskId: String?; let scheduledAt: String?; let attachmentIds: [String]; let recipientBotIds: [String]; var replyToMessageId: String? = nil; var mentionedBotIds: [String]? = nil; var workArtifactId: String? = nil; var workStatusOnly: Bool? = nil; var aboutDocumentId: String? = nil }
 private struct ReactionRequest: Encodable { let emoji: String; let active: Bool }

@@ -164,10 +164,6 @@ struct TeamRoomView: View {
     @State private var notificationChoice: Bool?
     /// The member that the confirmation of a removal asks about.
     @State private var removing: TeamRemoval?
-    /// The sheet of a new chat (nil inside) or of a new name for a chat.
-    @State private var naming: TeamChatNaming?
-    /// The chat that the confirmation of a delete asks about.
-    @State private var deletingChat: TeamNamedChat?
 
     private var room: TeamRoom? { store.team?.rooms.first { $0.room == roomId } }
 
@@ -192,18 +188,6 @@ struct TeamRoomView: View {
                     } message: { removal in
                         Text(removal.message)
                     }
-                    .alert(TeamChatManagement.deleteTitle, isPresented: Binding(
-                        get: { deletingChat != nil }, set: { if !$0 { deletingChat = nil } }),
-                           presenting: deletingChat) { chat in
-                        Button(TeamChatManagement.deleteConfirm, role: .destructive) {
-                            run { await store.deleteTeamChat(room, chat: chat.id) }
-                        }
-                        .accessibilityIdentifier("team-chat-delete-confirm")
-                        Button("Cancel", role: .cancel) {}
-                    } message: { _ in
-                        Text(TeamChatManagement.deleteMessage)
-                    }
-                    .sheet(item: $naming) { naming in TeamChatNameView(room: room, chat: naming.chat) }
             }
         }
         .modifier(PushedTeamPage(pushed: pushed, title: room?.name ?? "Team"))
@@ -232,7 +216,7 @@ struct TeamRoomView: View {
             if let error = room.sync?.error {
                 Section { InlineError(error) }
             }
-            if TeamChatManagement.showsSection(room) {
+            if !room.listedChatRooms.isEmpty {
                 chatsSection(room)
             }
             Section("Members") {
@@ -289,27 +273,19 @@ struct TeamRoomView: View {
         }
     }
 
-    /// The named chats of the team, each a row that opens the chat. Each member has "New chat", and Mute or Unmute in
-    /// the menu of each row (TeamChatMute). The member who made a chat also has Rename and Delete on its row: the swipe
-    /// actions on an iPhone and the menu of the row on both (TeamChatManagement).
+    /// The inbox chats of the team, which its agents deliver their alerts and reports to. Each is a row that opens the
+    /// chat, with Mute or Unmute in the menu of the row (TeamChatMute). No person makes, renames or deletes a chat.
     private func chatsSection(_ room: TeamRoom) -> some View {
         Section("Chats") {
             ForEach(room.namedChats.filter { $0.inbox == true }) { chat in
                 chatRow(chat, in: room)
                     .modifier(TeamChatActions(
-                        manages: TeamChatManagement.changes(chat, in: room),
                         mute: TeamChatMute.action(chat, in: room).map { label in
                             TeamChatActions.Mute(label: label, symbol: TeamChatMute.symbol(chat),
                                                  waits: TeamChatMute.waits(chat.id, store.teamChatMuteChoices)) {
                                 setMuted(chat, in: room)
                             }
-                        },
-                        rename: { naming = TeamChatNaming(chat: chat) }, delete: { deletingChat = chat }))
-            }
-            if TeamChatManagement.makes(room) {
-                Button(TeamChatManagement.newChat) { naming = TeamChatNaming(chat: nil) }
-                    .teamRowButton()
-                    .accessibilityIdentifier("team-new-chat")
+                        }))
             }
         }
     }
@@ -511,15 +487,7 @@ private struct TeamRemovalActions: ViewModifier {
     }
 }
 
-/// The sheet of the Team screen for a chat: a new chat, or a new name for `chat`.
-private struct TeamChatNaming: Identifiable {
-    let id = UUID()
-    let chat: TeamNamedChat?
-}
-
-/// The actions on the row of a named chat. Each member has Mute or Unmute in the menu of the row only. The member who
-/// made the chat also has Rename and Delete: the swipe actions of an iPhone and the menu of the row. Delete asks first
-/// (TeamRoomView). A row without an action keeps its plain form.
+/// The action on the row of an inbox chat: Mute or Unmute in the menu of the row. A row without it keeps its plain form.
 private struct TeamChatActions: ViewModifier {
     /// Mute or Unmute (TeamChatMute).
     struct Mute {
@@ -530,43 +498,15 @@ private struct TeamChatActions: ViewModifier {
         let action: () -> Void
     }
 
-    /// This person made the chat: Rename and Delete (TeamChatManagement.changes).
-    let manages: Bool
     let mute: Mute?
-    let rename: () -> Void
-    let delete: () -> Void
 
     func body(content: Content) -> some View {
-        if manages || mute != nil {
+        if let mute {
             content
-                #if os(iOS)
-                // Buttons with a symbol only, as in Mail and Messages. VoiceOver reads the title of each label.
-                // Rename has the neutral gray of a swipe action: without a tint, the tint of the app draws white on
-                // white. The chat of another member gets no swipe.
-                .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-                    if manages {
-                        // No destructive role: that role takes the row away at once, before the confirmation.
-                        Button(action: delete) { Label("Delete", systemImage: "trash").labelStyle(.iconOnly) }
-                            .tint(.red)
-                            .accessibilityIdentifier("team-chat-delete-swipe")
-                        Button(action: rename) { Label("Rename", systemImage: "pencil").labelStyle(.iconOnly) }
-                            .tint(.gray)
-                            .accessibilityIdentifier("team-chat-rename-swipe")
-                    }
-                }
-                #endif
                 .contextMenu {
-                    if let mute {
-                        Button(mute.label, systemImage: mute.symbol, action: mute.action)
-                            .disabled(mute.waits)
-                            .accessibilityIdentifier("team-chat-mute-menu")
-                    }
-                    if manages {
-                        Button("Rename", systemImage: "pencil", action: rename)
-                            .accessibilityIdentifier("team-chat-rename-menu")
-                        Button("Delete", systemImage: "trash", role: .destructive, action: delete)
-                            .accessibilityIdentifier("team-chat-delete-menu")
-                    }
+                    Button(mute.label, systemImage: mute.symbol, action: mute.action)
+                        .disabled(mute.waits)
+                        .accessibilityIdentifier("team-chat-mute-menu")
                 }
         } else {
             content
@@ -718,66 +658,6 @@ struct TeamCreateView: View {
                                               memberName: memberName.trimmingCharacters(in: .whitespacesAndNewlines))
             saving = false
             if made { dismiss() }
-        }
-    }
-}
-
-/// Make a named chat, or give one a new name, in the form of TeamCreateView: one field with the prompt "Chat name",
-/// Cancel, and Create or Save. An error of the Mac shows in the banner of the sheet.
-struct TeamChatNameView: View {
-    @Environment(AppStore.self) private var store
-    @Environment(\.dismiss) private var dismiss
-    let room: TeamRoom
-    /// The chat of a rename. Nil for a new chat.
-    let chat: TeamNamedChat?
-    @State private var name = ""
-    @State private var saving = false
-    @FocusState private var focused: Bool
-
-    private var trimmed: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
-    private var canSave: Bool { !saving && !trimmed.isEmpty && trimmed != chat?.name }
-
-    var body: some View {
-        NavigationStack {
-            Form {
-                // The prompt names the field, so the section has no header that says it again.
-                Section {
-                    TextField(TeamChatManagement.namePrompt, text: $name, prompt: Text(TeamChatManagement.namePrompt))
-                        .fieldUnderHeader()
-                        .focused($focused)
-                        .submitLabel(.done).onSubmit { if canSave { save() } }
-                        .accessibilityIdentifier("team-chat-name")
-                }
-            }
-            .teamForm()
-            .teamBanners()
-            .disabled(saving)
-            #if os(macOS)
-            .frame(width: 420, height: 220)
-            #endif
-            .navigationTitle(chat == nil ? TeamChatManagement.newChat : "Rename chat").inlineNavigationTitle()
-            .onAppear { name = chat?.name ?? ""; focused = true }
-            // The error of the Mac is about this form, so it goes with the sheet and does not stay on the Team screen.
-            .onDisappear { store.error = nil }
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(chat == nil ? (saving ? "Creating…" : "Create") : (saving ? "Saving…" : "Save"), action: save)
-                        .disabled(!canSave)
-                        .accessibilityIdentifier("team-chat-name-save")
-                }
-            }
-        }
-    }
-
-    private func save() {
-        saving = true
-        store.error = nil
-        Task {
-            let done = if let chat { await store.renameTeamChat(room, chat: chat.id, name: trimmed) }
-                       else { await store.createTeamChat(room, name: trimmed) != nil }
-            saving = false
-            if done { dismiss() }
         }
     }
 }
