@@ -23,7 +23,7 @@ name: Exact TestFlight
 #
 # The binary has an update store (deploy.store.ios "A"), so it starts its stream at sequence zero
 # (EXACT_UPDATE_GENESIS=1), as `build` of exact-updates.yml does. The artifact coconut-exact-testflight-receipt keeps
-# its build receipt. exact-updates.yml does not read that artifact. This job publishes no update.
+# its build receipt. push of exact-updates.yml reads the newest one to start the stream. This job publishes no update.
 #
 # The job uses the environment mac-release (main branch only) for these secrets:
 #   ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8                   the App Store Connect API key, as testflight.yml
