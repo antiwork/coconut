@@ -3,7 +3,7 @@
 // its options, a file, a page of the Library, a background process, a notice, the day and the New line), the
 // and the working line. A part draws what it is given. An action is the caller's: a part takes one as a prop, already bound to
 // its item (`choose=openChat(c.id)`), as ItemSections does in the list-detail pattern.
-use Bar, Card, ChatRow, Choice, Draft, FoundCard, FoundMessage, FoundPage, Message, Photo, Row, Tile, Todo, Turn from "./shapes.contract"
+use Bar, Card, ChatRow, Choice, Draft, FoundCard, FoundMessage, FoundPage, Message, Photo, Row, Tile, Todo, Turn, Group from "./shapes.contract"
 use CoconutLoader from "./loader.contract"
 
 // The time of a turn to the second, without leading zeros: 9s, 4m 5s, 1h 2m 5s (ConversationActivity.elapsed).
@@ -210,6 +210,26 @@ style Breaks
   overflow-wrap="anywhere"
   hyphens="none"
 
+// The words of one bubble of Bubble: the quote of the message that it answers over the first one, then its Markdown in
+// blocks (Para): a list item's bullet hangs 18 points before its words, each level 18 points in.
+component BubbleWords
+  props
+    m: Message
+    g: Group
+    first: bool
+  view
+    column gap=4
+      if first and m.quote != ""
+        Quote(author=m.quoteAuthor, words=m.quote)
+      column
+        for b in g.paras key=b.key
+          if b.kind == "item"
+            row margin-top=b.space padding-left=(b.level * 18)
+              text b.mark width=(b.mark.length > 1 ? 24 : 18) flex-shrink=0 aria-hidden=true
+              text b.text markup="markdown" flex=1 min-width=0 class=Breaks
+          else
+            text b.text markup="markdown" margin-top=b.space class=Breaks
+
 // A message: on the right in the soft black bubble of the person (near white in dark mode), on the left in the gray
 // bubble of an agent (ChatBubbleBackground). A link in the bubble of the person takes the ink of its words. A team's message names who wrote it, a message between agents its sender, and
 // an answer the message that it answers.
@@ -217,6 +237,7 @@ component Bubble
   props
     m: Message
     hold: action
+    reply: action
     still: bool
   // The reactions on the bubble, which the screen draws with their taps.
   slot
@@ -241,20 +262,21 @@ component Bubble
         for g, i in m.bubbles key=g.key
           // Messages (iOS 26, measured frame by frame: exact-look/metrics.md) grows a held bubble about 5 percent while
           // the finger holds it; the host eases it there on its press curve. Reduce Motion keeps it still.
-          column contextmenu=holdAt(g.key) press=touch id=`bubble-${m.id}-${g.key}` gap=4 padding="9px 14px" border-radius=18 box-sizing="border-box" background-color=(m.mine ? ink() : "light-dark(#e9e9eb, #2c2c2e)") color=(m.mine ? onInk() : "-exact-label") accent-color=(m.mine ? onInk() : ink()) testId=`message-${m.id}-${g.key}`
-            :active
-              -exact-press-scale = (still ? 1 : 1.048)
-            if i == 0 and m.quote != ""
-              Quote(author=m.quoteAuthor, words=m.quote)
-            // The Markdown in blocks (Para): a list item's bullet hangs 18 points before its words, each level 18 points in.
-            column
-              for b in g.paras key=b.key
-                if b.kind == "item"
-                  row margin-top=b.space padding-left=(b.level * 18)
-                    text b.mark width=(b.mark.length > 1 ? 24 : 18) flex-shrink=0 aria-hidden=true
-                    text b.text markup="markdown" flex=1 min-width=0 class=Breaks
-                else
-                  text b.text markup="markdown" margin-top=b.space class=Breaks
+          // Messages' swipe to reply: a bubble follows a finger to the right up to 64 points, then a fifth of its travel,
+          // and the arrow of Reply comes in at its left; a lift at or past 64 points replies, and it springs back. The
+          // swipe sits on the bubble, the node that takes the press: a press inside a swipe keeps the finger from it.
+          // Only a message that takes a reply follows (`react`).
+          if m.react
+            column swipe=reply swipe-follow="right" touch-action="pan-y" transition="translate -exact-spring(300, 30, 1)" position="relative" contextmenu=holdAt(g.key) press=touch id=`bubble-${m.id}-${g.key}` gap=4 padding="9px 14px" border-radius=18 box-sizing="border-box" background-color=(m.mine ? ink() : "light-dark(#e9e9eb, #2c2c2e)") color=(m.mine ? onInk() : "-exact-label") accent-color=(m.mine ? onInk() : ink()) testId=`message-${m.id}-${g.key}`
+              :active
+                -exact-press-scale = (still ? 1 : 1.048)
+              image "symbol:icon.reply" swipeIndicator=true position="absolute" left=-36 top="50%" width=22 height=22 margin-top=-11 color="-exact-secondary-label" opacity=0 scale=0.5 transition="opacity -exact-spring(300, 30, 1), scale -exact-spring(300, 30, 1)" aria-hidden=true testId=`reply-arrow-${m.id}-${g.key}`
+              BubbleWords(m=m, g=g, first=(i == 0))
+          else
+            column contextmenu=holdAt(g.key) press=touch id=`bubble-${m.id}-${g.key}` gap=4 padding="9px 14px" border-radius=18 box-sizing="border-box" background-color=(m.mine ? ink() : "light-dark(#e9e9eb, #2c2c2e)") color=(m.mine ? onInk() : "-exact-label") accent-color=(m.mine ? onInk() : ink()) testId=`message-${m.id}-${g.key}`
+              :active
+                -exact-press-scale = (still ? 1 : 1.048)
+              BubbleWords(m=m, g=g, first=(i == 0))
         children
       if m.mine and m.kind == "text" and m.detail != ""
         text m.detail font="-exact-caption1" color="-exact-secondary-label" padding-right=4 line-clamp=1 testId=`about-${m.id}`
@@ -320,6 +342,20 @@ component AboutLine
     row align-items="center" gap=4 padding="2px 0px 0px 16px" min-height=28 flex-shrink=0 min-width=0 testId=test
       text `About: ${title}` font="-exact-footnote" color="-exact-secondary-label" line-clamp=1 flex=1 min-width=0
       button press=drop appearance="none" aria-label="Send without it" width=44 height=44 margin="-8px 0px" display="flex" align-items="center" justify-content="center" flex-shrink=0 testId=`${test}-drop`
+        image "symbol:close" width=10 height=10 color="-exact-secondary-label"
+
+// The reply line at the top of the composer, as AboutLine: the arrow of Reply, who wrote the message and its first line
+// in the secondary colour, and an x that sends the words as a plain message.
+component ReplyLine
+  props
+    who: string
+    words: string
+    drop: action
+  view
+    row align-items="center" gap=4 padding="2px 0px 0px 16px" min-height=28 flex-shrink=0 min-width=0 testId="chat-reply"
+      image "symbol:icon.reply" width=12 height=12 color="-exact-secondary-label" flex-shrink=0 aria-hidden=true
+      text (who != "" ? `${who}: ${words}` : words) font="-exact-footnote" color="-exact-secondary-label" line-clamp=1 flex=1 min-width=0
+      button press=drop appearance="none" aria-label="Cancel reply" width=44 height=44 margin="-8px 0px" display="flex" align-items="center" justify-content="center" flex-shrink=0 testId="chat-reply-drop"
         image "symbol:close" width=10 height=10 color="-exact-secondary-label"
 
 // One look for every text field of the app: the composer of a chat, the field of a new conversation and the open Ask

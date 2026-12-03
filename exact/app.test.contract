@@ -160,3 +160,33 @@ test "Notifications show the demo's settings and a pause goes at once"
   tap "notify-resume"
   clock data
   expect tree has "notify-pause"
+
+// Messages' swipe to reply: a drag to the right on a message quotes it in the composer, the x drops the quote, and a
+// message sent with it shows the quote in its bubble.
+test "a swipe right on a message quotes it, and the reply carries the quote"
+  tap "pair-demo"
+  clock data
+  tap "preset-maker"
+  clock data
+  tap "tab-chats"
+  clock settle
+  tap "chat-demo-coconut"
+  clock settle
+  clock data
+  expect tree has "message-demo-main-2"
+  expect tree has "reply-arrow-demo-main-2-0"
+  tap "message-demo-main-2-0" drag 150 0 from 40 10
+  clock settle
+  expect state replyMsg == "demo-main-2"
+  expect tree has "chat-reply"
+  tap "chat-reply-drop"
+  clock settle
+  expect tree missing "chat-reply"
+  tap "message-demo-main-2-0" drag 150 0 from 40 10
+  clock settle
+  type "chat-input" "Thanks"
+  tap "composer-send"
+  clock data
+  clock settle
+  expect tree missing "chat-reply"
+  expect tree has "quote"

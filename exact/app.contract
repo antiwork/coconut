@@ -17,7 +17,7 @@
 // controls are iOS 26's Liquid Glass (`backgroundMaterial="glass"`).
 // Colours, fonts, sizes and the safe area are the platform's unless a row says otherwise.
 use Ack, Arranged, Business, FileCopy, PageWords, Chat, DeliveryState, Draft, Edited, Found, FoundPages, Home, Inbox, Layout, Live, Told, MacFound, Made, Media, ModelOptions, PageAsk, PageFile, PageList, PairCode, PairState, Photo, Saved, Sock, Time, Viewport, Named, Notify from "./shapes.contract"
-use AboutLine, BarChart, BreachRow, ChatSectionHeader, CloserRow, TileView, TodoRowView, WaitRow, Breaks, ChoiceRow, Composer, HoldAction, Thumb, UndoRow, PairRow, ArtifactCard, Bubble, HandoffRow, Switch, CardView, ChatRowView, ChoiceButton, DayPill, DocumentCard, DraftBox, DraftButton, DraftEdit, Face, NewLine, NoticeCard, PhotoTile, ProcessRow, FileChip, SearchCardRow, SearchHeader, SearchMessageRow, SearchPageRow, SenderLine, WorkingLine from "./parts.contract"
+use AboutLine, BarChart, BreachRow, ChatSectionHeader, CloserRow, TileView, TodoRowView, WaitRow, Breaks, ChoiceRow, Composer, HoldAction, Thumb, UndoRow, PairRow, ArtifactCard, Bubble, HandoffRow, Switch, CardView, ChatRowView, ChoiceButton, DayPill, DocumentCard, DraftBox, DraftButton, DraftEdit, Face, NewLine, NoticeCard, PhotoTile, ProcessRow, FileChip, SearchCardRow, SearchHeader, SearchMessageRow, SearchPageRow, SenderLine, WorkingLine, ReplyLine from "./parts.contract"
 use EmptyState from "exact:content"
 use CoconutLoader from "./loader.contract"
 use subscribePush, pushSubscription, pushPermissionState, PushSubscription, PushPermissionStatus from "@exact/push"
@@ -94,6 +94,11 @@ component Coconut
   state replyRev = 0
   // The team agent whose new conversation answers the card of `replyRef` (Reply in chat of its card), or "".
   state replyAgent = ""
+  // The message of the open chat that the next one answers (a swipe on it, or Reply in its menu), with the first line
+  // and the author that the composer quotes; "" for a plain message.
+  state replyMsg = ""
+  state replyQuote = ""
+  state replyWho = ""
   // The chat that showed last: leaving it runs one check, which closes a card conversation that waits for nothing.
   state shownChat = ""
   state undoRef = ""
@@ -519,6 +524,8 @@ component Coconut
   derive searched = found.q == query and (mode != "live" or more.q == query)
   derive searchEmpty = searched and found.chats.length == 0 and found.cards.length == 0 and hits.length == 0 and pages.q == query and pages.pages.length == 0
   derive canSend = chatHasText or attached.length > 0
+  // A reply quotes a message of the chat that shows: another chat, or a message that went, drops it.
+  derive replying = replyMsg != "" and chat.messages.filter(x => x.id == replyMsg).length > 0
   // The card of Reply in chat still waits in the open conversation: only then the About line shows and Send answers it.
   // Reply in chat of a card of a team agent: the new conversation with that agent shows the About line while the card
   // waits in Inbox, and its first Send answers the card.
@@ -632,6 +639,7 @@ component Coconut
     opened = opened + 1
     focusRow = ""
     replyRef = ""
+    replyMsg = ""
   // A card conversation (Reply in chat of a card of a team agent) closes itself when the person leaves it (Back, a tab,
   // another chat over it) and it waits for nothing: no unread message, no work, no card, the agent's message last
   // (app.ts, closeCardChat). Never while it shows, and no other chat.
@@ -1227,8 +1235,9 @@ component Coconut
       chatDraft = ""
       replyRef = ""
     else if canSend and not sending
-      send queued = queueMessage(chat.id, chatDraft.trim(), attached, photos, performanceNow())
+      send queued = queueMessage(chat.id, chatDraft.trim(), attached, photos, performanceNow(), replying ? replyMsg : "")
       chatDraft = ""
+      replyMsg = ""
       caret = 0
       untagged = ""
       attached = []
@@ -1237,6 +1246,21 @@ component Coconut
   action afterQueued
     if queuedId != ""
       send sent = sendMessage(queuedId)
+  // Reply to one message (Messages' swipe to the right, or Reply in its menu): the composer quotes it and takes the
+  // focus, and the next message answers it. Only a message that takes a reaction takes a reply: the Mac refuses the
+  // others (service.py, _interaction_target).
+  action replyTo(id: string)
+    match chat.messages.filter(x => x.id == id and x.react).at(0)
+      case some(m)
+        replyMsg = m.id
+        replyQuote = m.body
+        replyRef = ""
+        replyWho = m.mine ? "You" : (m.author != "" ? m.author : (chat.kind == "agent" ? chat.title : ""))
+        focus(`chat-input-${top(nav).id}`)
+      case none
+        replyMsg = ""
+  action dropMsgReply
+    replyMsg = ""
   action stopChat
     send stopped = stopTurn(chat.id)
   // A message that a task holds for its next turn: Edit opens its words in a sheet, Delete takes it back (the long
@@ -2094,7 +2118,7 @@ component Coconut
                           if m.kind == "text"
                             // The reactions sit on the top corner of the bubble that faces the middle, as a tapback of
                             // Messages: a small capsule with a line around it. A tap on one removes it.
-                            Bubble(m=m, hold=holdMessage(m.id), still=still)
+                            Bubble(m=m, hold=holdMessage(m.id), reply=replyTo(m.id), still=still)
                               if m.reactions.length > 0
                                 row position="absolute" top=-14 left=(m.mine ? -10 : "auto") right=(m.mine ? "auto" : -10) gap=2 padding="2px 6px" border-radius=14 background-color="light-dark(#ffffff, #2c2c2e)" border-width=1 border-style="solid" border-color="-exact-separator" testId=`reactions-${m.id}`
                                   for r in m.reactions key=r
@@ -2211,9 +2235,11 @@ component Coconut
                         button appearance="none" popovertarget="plus-menu" retainFocus=true aria-label="More options" width=44 height=44 margin="-2px" display="flex" align-items="center" justify-content="center" flex-shrink=0 testId="composer-plus"
                           column width=40 height=40 border-radius=20 backgroundMaterial="glass" align-items="center" justify-content="center" aria-hidden=true
                             image "symbol:add" font-size=19 font-weight=400 color="-exact-label"
-                        Composer(field=`chat-input-${e.id}`, value=chatDraft, edit=editChat, placeholder=`Message ${chat.project}`, about=replyOpen, canSend=canSend, send=sendChat, busy=sending, running=(chat.turn.running and chat.kind != "direct"), stop=stopChat, focus=false, boxTest="composer-box", inputTest="chat-input", sendTest="composer-send", names=nameFaces, named=(chat.kind == "team"))
+                        Composer(field=`chat-input-${e.id}`, value=chatDraft, edit=editChat, placeholder=`Message ${chat.project}`, about=(replyOpen or replying), canSend=canSend, send=sendChat, busy=sending, running=(chat.turn.running and chat.kind != "direct"), stop=stopChat, focus=false, boxTest="composer-box", inputTest="chat-input", sendTest="composer-send", names=nameFaces, named=(chat.kind == "team"))
                           if replyOpen
                             AboutLine(title=replyTitle, drop=dropReply, test="chat-about")
+                          else if replying
+                            ReplyLine(who=replyWho, words=replyQuote, drop=dropMsgReply)
                           if attached.length > 0
                             row flex-wrap="wrap" gap=6 padding="10px 12px 0px 12px" testId="attachments"
                               for n in attached key=n.path
