@@ -16,19 +16,14 @@ keeps the task waiting for the answer, and the pre_tool_call hook blocks each fu
 Worktrees. coconut_workspace gives a turn of a work session the Git worktree of that session, and Hermes then runs the
 terminal commands of the agent in it.
 
-Board. Each Coconut turn has the board tools of a worker under a Coconut name (coconut_kanban_show for kanban_show, and
-so on), on Coconut's board, where the work of the bots is. Hermes refuses a plugin tool with the name of its own tool, so
-the names differ. Only a turn of a native outcome has the tools that act on the run of its card, for the Kanban claim of
-the turn. The service runs each tool and records each write as a receipt of the turn. The gateway's own board tools
-write to another board, so the hooks block them in each Coconut turn. The schemas of the tools that only a worker had
-are the schemas of Hermes's tools, without the board.
+Board. Coconut has no board, so this toolset has no board tools. The hooks block the gateway's own board tools in each
+Coconut turn (hooks.guard_tool): an agent that cannot go on writes a blocker file (backend/coconut/blockers.py).
 
 Native outcomes. coconut_record_pause records a pause in a check of a blocked native task, and coconut_read_receipts
 reads the saved receipts of the turn, as in the worker. coconut_continue_work continues a quiescent outcome with new
 facts, and can open a technical lane (backend/coconut/technical_lane.py).
 
-Work. coconut_track_work tracks the work of a work session in Coconut Work (backend/coconut/tracked_work.py). A turn of
-the bot's chat records an outcome on the board instead, and a native outcome reports on its card.
+Work. coconut_track_work tracks the work of a work session in Coconut Work (backend/coconut/tracked_work.py).
 
 Documents. coconut_save_document, coconut_read_document and coconut_delete_document keep the pages of the bot in the
 Library of the phone (backend/coconut/documents.py). They also work in a conversation that is not a Coconut chat turn,
@@ -57,10 +52,6 @@ TOOLSET = 'coconut'
 _CARDS = None
 _WORKTREES = None
 _MODULES = {}
-# The board tools of a native outcome that Coconut names after Hermes's tools (claim_schemas).
-CLAIM_TOOLS = ('kanban_complete', 'kanban_block', 'kanban_schedule', 'kanban_heartbeat', 'kanban_request_review',
-               'kanban_link', 'kanban_unblock')
-CLAIM_NOTE = ('In Coconut, this acts on the board of Coconut for the Kanban claim of this turn. ')
 
 
 def cards():
@@ -232,27 +223,6 @@ def backend(name):
     return _MODULES[name]
 
 
-def claim_schemas():
-    """The schemas of the board tools of a native outcome: the schemas of Hermes's tools, with a Coconut name and
-    without the board, which Coconut chooses. A Hermes without these schemas gets none of these tools."""
-    try:
-        from tools import kanban_tools_schemas as hermes
-    except Exception:
-        return []
-    schemas = []
-    for name in CLAIM_TOOLS:
-        schema = getattr(hermes, name.upper() + '_SCHEMA', None)
-        if not isinstance(schema, dict):
-            continue
-        parameters = dict(schema.get('parameters') or {})
-        parameters['properties'] = {key: value for key, value in (parameters.get('properties') or {}).items()
-                                    if key != 'board'}
-        parameters['required'] = [key for key in parameters.get('required') or [] if key != 'board']
-        schemas.append(dict(schema, name='coconut_' + name, description=CLAIM_NOTE + schema.get('description', ''),
-                            parameters=parameters))
-    return schemas
-
-
 def _workspace(arguments, task_id=None, **_):
     """coconut_workspace: the worktree of the work session of this turn, as the worker gets it.
 
@@ -266,12 +236,6 @@ def _workspace(arguments, task_id=None, **_):
                if isinstance((arguments or {}).get(key), str) and arguments[key]}
     if 'repository' not in options:
         return _result({'error': 'Supply the local repository path.'})
-    proof = place.get('successor')
-    if proof:
-        # A native outcome can continue the retired worktree of an earlier outcome. The service names the claim and
-        # the board, never the tool arguments (workspace_handoff.native_successor).
-        options['successor'] = backend('workspace_handoff').native_successor(
-            proof['database'], proof['claim'], proof['task_id'], proof['native_id'], proof['tenant'])
     try:
         binding = worktrees().acquire(place['root'], place['outcome'], **options)
     except (ValueError, OSError) as error:
@@ -307,6 +271,5 @@ def register(ctx):
                             (backend('documents').SAVE_SCHEMA, _service_tool('save_document')),
                             (backend('coconut_chat').SETTINGS_SCHEMA, _service_tool('settings')),
                             (backend('documents').READ_SCHEMA, _service_tool('read_document')),
-                            (backend('documents').DELETE_SCHEMA, _service_tool('delete_document')),
-                            *((schema, _service_tool(schema['name'][len('coconut_'):])) for schema in claim_schemas())):
+                            (backend('documents').DELETE_SCHEMA, _service_tool('delete_document'))):
         ctx.register_tool(name=schema['name'], toolset=TOOLSET, schema=schema, handler=handler, emoji='🥥')

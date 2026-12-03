@@ -32,7 +32,7 @@ This guide names the Coconut tools by their Hermes names, such as `coconut_save_
 | A Status page: the alarms that are open and the states you watch, one line each (`coconut_save_document`) | `references/status-page.md` |
 | The person's layout: their tabs, which tab opens first, Inbox as a list (`layout.json`) | `references/layout.md` |
 | A note from the person (a voice note, a quote, a link for later, "note ..."): where to save it, sort it and find it | `references/notes.md` |
-| The board, the limits of parallel work, the task data of Coconut | `references/work-queues.md` |
+| The limits of parallel work, the task data of Coconut | `references/work-queues.md` |
 | A change to the Coconut app or service code | `references/app-changes.md` |
 
 ## Prerequisites
@@ -122,8 +122,8 @@ Coconut has no settings screens. The person changes settings by asking an agent.
 This Mac has three projects: Coconut, Gumroad and Personal. The chats of a project share its agent folder. Agents cannot create projects.
 
 1. Find the unit first. "Project" or "queue" usually means a Coconut project, not a GitHub repository. When the word is not clear, write a blocker file before you build.
-2. Check what exists before you design: the board (`references/work-queues.md`) and the service code in `~/Coconut/backend/coconut`.
-3. A change to how Coconut queues, shows, or limits work is a change to `antiwork/coconut` (`references/app-changes.md`). It is not a routine, a label, or a rule in another repository. From your chat, hand the build to a work session with `coconut_kanban_create`.
+2. Check what exists before you design: the limits of parallel work (`references/work-queues.md`) and the service code in `~/Coconut/backend/coconut`.
+3. A change to how Coconut queues, shows, or limits work is a change to `antiwork/coconut` (`references/app-changes.md`). It is not a routine, a label, or a rule in another repository. Coconut has no board: do the build in a worktree yourself (`references/work-queues.md`).
 4. Before a large change, write the design as a page, then write a blocker file that names the page. Change topics, labels, routines, or settings only after a yes.
 5. Before you add labels or a runner to a shared repository, check whether another agent already handles its issues. Reuse the labels that the repository has.
 
@@ -170,7 +170,7 @@ On mote, Claude Code and Codex:
 - The model of an agent is in its agent folder: `mote/config.json` on mote, `model` in `claude/.claude/settings.json` on Claude Code. Codex uses its default model.
 - On mote, an agent's home can be a folder of a git repository: the profile's `mote-home.json` names it (`{"repository": "owner/name", "folder": "agents/<agent>"}`). Its memory, skills and routines are then files there, and each turn that changes them is one commit that Coconut pushes. Transcripts, `.env` files, stock skills and the built `SOUL.md` (it holds the private `USER.md`) stay on the Mac.
 
-Hermes still runs these, whatever the harness: the work on the board (native outcomes, audits and technical lanes), status questions, PR reviews, the messages of agents of other Macs, and a routine that needs a feature of Hermes. A Hermes cron job runs on Hermes until the person moves it with `python -m coconut.calendar_routines --move`.
+The service runs every turn on mote. A turn that only Hermes could take fails with "has no Hermes": a status question, an audit of a work source, a PR review, a question about a Work item, work that a message of another Mac's agent started, and the answer to a card of a Hermes cron run. Coconut makes an open audit, PR review or question about a Work item a blocker file (`docs/blockers.md`). A Hermes cron job runs on Hermes until the person moves it with `python -m coconut.calendar_routines --move`.
 
 On Hermes only:
 

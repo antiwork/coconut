@@ -1,8 +1,8 @@
 """The harness that runs the chat turns of the agents: Hermes, mote, Claude Code or Codex.
 
 The harness owns one run of a turn. Coconut owns the files of the agent, which are in the folder of its Hermes profile
-(SOUL.md, the memory and the skills), and everything between turns: the board, the cards, the schedules and the session
-of each chat and session root.
+(SOUL.md, the memory and the skills), and everything between turns: the cards, the schedules and the session of each
+chat and session root.
 
 One harness runs the chats of every agent of this Mac: the setting `harness` of the service (current). Until the person
 chooses one, it is mote on a Mac that has mote and a key for it, else hermes. The person chooses with the setting
@@ -13,8 +13,8 @@ logins of the person on this Mac.
 
 A chat turn on another harness goes to the gateway bridge under the home of that harness in the profile folder, so no
 Hermes gateway takes it (gateway_chat._run_in_gateway). So does a turn of its mail from the person's other agents: a
-request, a result or a return of coconut_message_bot. Such a turn runs in the chat of its work session and has no
-Kanban card; the plain starter counts it in the limit of the agent (gateway_bridge.harness_work_turn). One runner of this
+request, a result or a return of coconut_message_bot. Such a turn runs in the chat of its work session and starts as
+a plain turn (gateway_bridge.harness_work_turn). One runner of this
 service for each harness (runner.py) polls the bridge for these homes. A card that such a turn makes carries the name of
 its harness (`_runtime`, home_runtime). Its check runs in the same harness and in the session that made the card, while
 that harness is the setting (card_runtime).
@@ -24,10 +24,9 @@ on the harness (calendar_routines.py). The person moves the Hermes jobs to the f
 `python -m coconut.calendar_routines --move`.
 
 What a harness lacks stays on Hermes: a routine that needs a feature that only Hermes has, the status questions, the
-work on the board (native outcomes, audits and technical lanes), questions about a Work item, PR reviews, the checks of
-the other cards, the messages of other Macs' agents (only Hermes holds a flagged command for approval) and the turns of
-the team chat of a team-only Mac. A turn that the harness cannot take, for example on a Mac without its command, runs on
-Hermes.
+audits of work sources, questions about a Work item, PR reviews, the checks of the other cards, the messages of other
+Macs' agents (only Hermes holds a flagged command for approval) and the turns of the team chat of a team-only Mac. A
+turn that the harness cannot take, for example on a Mac without its command, runs on Hermes.
 
 This module also holds what the harnesses share: the hint of the Coconut platform, the skill coconut-tools, the texts of
 a turn, the environment and the files of instructions.
@@ -77,9 +76,9 @@ HERMES = {'steer': True, 'resume': True, 'usage': True, 'stop': True, 'approvals
 # The row of the settings table that names the harness of every agent (current).
 SETTING = 'harness'
 STAYS = ("The chats of every agent, their mail from your other agents and their routines run there. Routines that need "
-         "a feature of Hermes, work on the board, status questions, the checks of cards from Hermes and the messages "
-         "of other Macs' agents stay on Hermes.")
-HERMES_TEXT = 'Hermes Agent: every tool, routines, helpers and the board.'
+         "a feature of Hermes, audits of work sources, status questions, the checks of cards from Hermes and the "
+         "messages of other Macs' agents stay on Hermes.")
+HERMES_TEXT = 'Hermes Agent: every tool, routines and helpers.'
 WAY_BACK = ('If the chats stop working, `coconut harness hermes` in Terminal on this Mac moves every agent back to '
             'Hermes.')
 SWITCH_NOTE = ('The next turn of each chat of every agent runs there, also of this chat, and so do the checks of the '
@@ -97,7 +96,7 @@ TOOLS_NOTE = ('Here the tools of Coconut are the shell command `coconut` (skill 
 # The skill coconut-tools on the harness {label}.
 SKILL_TEMPLATE = """---
 name: coconut-tools
-description: Cards, the board, documents, other agents and the settings of Coconut, through the shell command `coconut`.
+description: Documents, other agents, routines and the settings of Coconut, through the shell command `coconut`.
 ---
 
 # Coconut tools

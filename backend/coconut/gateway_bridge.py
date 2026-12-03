@@ -70,16 +70,16 @@ QUESTION_KINDS = ('clarify', 'approval')
 
 # The chat of a turn (gateway_chat.run_gateway_chat). A turn of the bot's conversation runs in the bot's chat
 # (plain_chat_turn). A task with its own work session runs in the chat of that session (gateway_work_turn). A turn of the
-# bot's conversation that owns a native outcome runs in the bot's chat with the Kanban claim of its outcome
+# bot's conversation that owns a native outcome, which an older build made on its board, runs in the bot's chat
 # (conversation_outcome_turn). A status question has its own chat (gateway_chat.run_gateway_status). Attachments,
 # reactions, pending cards, the saved task list of an assignment, its dependencies, a recovery context, a direct reply,
 # the bot exchange, GitHub source activity, a PR review, the receipts of earlier turns and the bot changes of a chat go
 # to the gateway as text of the turn (gateway_chat.gateway_turn_text, work_notes).
 #
-# The inputs of a work session: the dispatchers give it the work session and the Kanban claim. A question about a Work
-# item carries that item (`_work_context_id`, `_work_context`). An audit of a work source carries its text and the steps
-# for an answer to its source (`_source_audit_prompt`, `_source_answer_steps`). A native outcome (`_native_outcome_id`)
-# acts on its card with the board tools of its claim (gateway_chat.gateway_kanban_tool).
+# The inputs of a work session: the dispatcher gives it the work session, and an older build gave it the Kanban claim of
+# its card. A question about a Work item carries that item (`_work_context_id`, `_work_context`). An audit of a work
+# source carries its text and the steps for an answer to its source (`_source_audit_prompt`, `_source_answer_steps`). A
+# native outcome (`_native_outcome_id`) is the board work of an older build.
 WORK_SESSION_INPUTS = ('_execution_session_id', '_kanban_claim', '_work_context_id', '_work_context',
                        '_source_audit_prompt', '_source_answer_steps', '_native_outcome_id')
 # A task with one of these takes no chat turn: a routine run that an earlier version of Coconut claimed (`_native_job`),
@@ -95,9 +95,8 @@ def gateway_work_turn(task: dict) -> bool:
     """Whether a task with its own work session runs in the gateway, in a separate chat (gateway_chat.work_chat).
 
     Such a task is not a turn of the bot's conversation (`_chat_session`), for example a scheduled message, a question
-    about a Work item or the audit of a work source. A native outcome (and a question about its Work item) runs here
-    too, with the board tools of its claim (gateway_chat.gateway_kanban_tool), and so does its technical lane, with the
-    holds of the lane (gateway_chat.LANE_EVENTS).
+    about a Work item or the audit of a work source. A native outcome of an older build (and a question about its Work
+    item) runs here too, and so does its technical lane, with the holds of the lane (gateway_chat.LANE_EVENTS).
     """
     return (bool(task.get('_execution_session_id')) and not task.get('_chat_session')
             and not any(task.get(key) for key in OTHER_PATHS))
@@ -106,30 +105,30 @@ def gateway_work_turn(task: dict) -> bool:
 def conversation_outcome_turn(task: dict) -> bool:
     """Whether a turn of the bot's conversation (`_chat_session`) that owns a native outcome runs in the gateway.
 
-    Such a turn starts from the Kanban claim of its outcome (work_capacity.chat_turn). It has no work session, so it
-    runs in the bot's chat. It acts on its card with the board tools of its claim (gateway_chat.gateway_kanban_tool),
-    but it has no worktree (gateway_chat.gateway_workspace).
+    An older build made such outcomes on its board. Such a turn has no work session, so it runs in the bot's chat, and
+    it has no worktree (gateway_chat.gateway_workspace).
     """
     return (bool(task.get('_chat_session')) and bool(task.get('_native_outcome_id'))
             and not any(task.get(key) for key in OTHER_PATHS))
 
 
 def gateway_claim_turn(task: dict) -> bool:
-    """Whether the gateway runs a task that a Kanban claim starts: a task of a work session (gateway_work_turn) or a
-    turn of the bot's conversation that owns a native outcome (conversation_outcome_turn)."""
+    """Whether the gateway runs a task in the chat of its work: a task of a work session (gateway_work_turn) or a
+    turn of the bot's conversation that owns a native outcome (conversation_outcome_turn). In an older build, the
+    Kanban claim of a card started both."""
     return gateway_work_turn(task) or conversation_outcome_turn(task)
 
 
 def harness_work_turn(task: dict) -> bool:
     """Whether a turn of a work session runs on the harness of the setting, such as Claude Code, when the setting names
     one (runtimes.py): mail between the person's agents (a request, a result or a return, `source_task_id`). The turn
-    has no card; the plain starter counts it in the limit of the agent (kanban_scheduler._start_contexts).
+    has no card, and it starts as a plain turn (plain_turns._start_contexts).
 
     These stay on Hermes. A message of another Mac's agent comes from outside this Mac, and only Hermes holds a flagged
     command for approval; Claude Code and Codex run every command. A message of another Mac's agent has no
     `source_task_id`. Mail that it led to, and its return, carry `_outside_origin` (Service._store_bot_message) and stay
-    too. A native outcome acts on its card with the board tools of its claim. A question about a Work item and a PR
-    review can continue a worktree that only coconut_workspace of Hermes finds.
+    too. A native outcome of an older build stays as well. A question about a Work item and a PR review can continue a
+    worktree that only coconut_workspace of Hermes finds.
     """
     return (gateway_work_turn(task) and bool(task.get('source_task_id'))
             and not any(task.get(key) for key in ('_outside_origin', '_native_outcome_id', '_work_context_id',

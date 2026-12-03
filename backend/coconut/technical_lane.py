@@ -86,7 +86,7 @@ SCHEMA = {
 RETAINED_PR_URL_LIMIT = 500
 CONTINUE_SCHEMA = {
     'name': 'coconut_continue_work',
-    'description': 'Continue a quiescent queued, scheduled, review, blocked, failed, or completed Hermes outcome with new facts. Use the native task ID from kanban_show. '
+    'description': 'Continue a completed, failed or waiting task with new facts. Use its Coconut task ID. '
         'You must own the work or be its requesting agent. This keeps its task, workspace, decisions, and result route. '
         'Hermes preserves completed results and creates a linked follow-up with the same workspace. '
         'This does not approve actions. The result goes to the original requester.',
@@ -351,13 +351,6 @@ class TechnicalLane:
         return bool(parked(lane) and task['status'] in ('queued', 'working')
                     and self._technical_gate(task)[0])
 
-    def _technical_native_state(self, task):
-        """The native state of a finished declined- or held-merge lane turn, or None. Scheduled neither completes nor retries."""
-        lane = self._technical_lane(task)
-        if parked(lane) and task['status'] in ('completed', 'failed'):
-            return 'scheduled'
-        return None
-
     def _technical_lane(self, task):
         """The lane that holds the task's current turn, or None. Only the dispatcher's move to a resumed turn ends it."""
         lane = task.get('_technical_lane')
@@ -395,30 +388,6 @@ class TechnicalLane:
         turns = set(lane.get('turn_ids') or [lane.get('turn_id')]) - {None}
         return any(r['state'] in PENDING_RECEIPT_STATES and r.get('turn_id') in turns
                    for r in self._native_task_receipts(task['id']))
-
-    def _leave_technical_turn(self, task):
-        """Resume an answered or ended decision in a new turn, never in the lane turn.
-
-        The dispatcher calls this before it builds the native row, so the claim binds the new input. The new turn
-        carries the completed effects of the decision's own turn, as a normal resume shows them, and does not replay
-        the lane's results as its own. An unknown effect of the lane turn keeps that turn, so the existing receipt
-        check fails the resume closed. A live worker or a pending decision keeps the lane turn too.
-        """
-        lane = self._technical_lane(task)
-        if (not lane or task['status'] != 'queued' or task['id'] in self.running
-                or task.get('_native_turn_id') != lane.get('turn_id')
-                or self._technical_gate(task)[0] or self._technical_unknown(task, lane)):
-            return False
-        kept = {key: task[key] for key in ('_resume_decision', '_direct_reply_message_id', '_conversation_epoch') if key in task}
-        # A declined or held merge has no answer to resume. Its normal turn keeps the normal pause rules.
-        if '_resume_decision' not in kept and not parked(lane) and self._technical_decision_exists(lane):
-            # The question ended while a lane turn ran, for example after a restart. Its resume carries the resolution.
-            kept['_resume_decision'] = lane['decision_id']
-        self._advance_input(task)
-        task.update(kept, _continuation_receipt_ids=list(lane.get('gate_receipt_ids', [])))
-        task.pop('_technical_lane')
-        self._put('tasks', task)
-        return True
 
     def _technical_authorization(self, lane, decisions, gate):
         """The exact approved choice that local_fixes names, or a refusal. Provenance only; no text is interpreted."""

@@ -19,8 +19,8 @@ NAME = 'Coconut'
 MODES = ('local', 'cloud')
 CLOUD_SOON = ('Cloud, the hosted upstream Coconut, is coming soon. This Coconut runs locally on this Mac, and its '
               'agents, pages and history stay here.')
-# The limits of parallel work have no screen. The chat changes them through the routes of the service.
-LIMIT_ROUTES = {'work_sessions_per_agent': '/v1/settings/agent-limit', 'helpers_per_task': '/v1/settings/parallel-work'}
+# The helpers of each task have no screen. The chat changes them through the route of the service.
+LIMIT_ROUTES = {'helpers_per_task': '/v1/settings/parallel-work'}
 ACCESS = ('off', 'smart', 'manual')
 NOTIFICATION_TEXT = {
     'paused_until': 'Until then nothing notifies, except a card that needs attention now.',
@@ -53,7 +53,7 @@ SETTINGS_SCHEMA = {
             'action': {'type': 'string', 'enum': ['read', 'change']},
             'setting': {'type': 'string', 'enum': [
                 'default_model', 'fallback_models', 'default_access', 'agent_notifications', 'agent_name', 'harness',
-                'work_sessions_per_agent', 'helpers_per_task', 'auto_archive_hours', 'notifications',
+                'helpers_per_task', 'auto_archive_hours', 'notifications',
                 'mode', 'business_reports']},
             'agent': {'type': 'string', 'description': 'The name or ID of the project, for an agent_* setting.'},
             'model': {'type': 'string', 'description': 'A model ID from the catalog that "read" lists.'},
@@ -63,7 +63,7 @@ SETTINGS_SCHEMA = {
                                      'notifications, a name, hermes, mote, claude-code or codex for harness (the '
                                      'agent harness that runs the chats of every agent), local or cloud for mode, a '
                                      'number from 1 to 64 (null for '
-                                     'Automatic) for work_sessions_per_agent and helpers_per_task, the hours '
+                                     'Automatic) for helpers_per_task, the hours '
                                      'without activity after which a chat archives itself for auto_archive_hours '
                                      '(0 for never), for notifications an object with one or more of '
                                      'pause_minutes (0 to resume) or paused_until (a UTC time, null to resume), '
@@ -161,7 +161,9 @@ def read(service) -> dict:
             'business_reports_about': ('The repository of the business owner whose branch dashboards-data holds the '
                                        'reports, and the repository of their earlier place (its docs/0825), or null. '
                                        'Null for both: the default repository of the to-dos.'),
-            'parallel_work': {**_limits(service), 'total': 'No limit: every agent works at once.'},
+            'parallel_work': {**_limits(service), 'total': ('No limit: every conversation runs its turn at once, one '
+                                                             'turn per conversation. The person stops any turn from '
+                                                             'its chat.')},
             'auto_archive_hours': service.auto_archive_hours(),
             'auto_archive': 'A chat without activity for this many hours archives itself. 0 means never.',
             'notifications': service.notification_settings(),
@@ -195,12 +197,8 @@ def _fallback(service):
 
 
 def _limits(service) -> dict:
-    """The limits of parallel work: the work sessions of each agent, and the helpers of each task."""
+    """The limits of parallel work: the helpers of each task."""
     result = {}
-    try:
-        result['work_sessions_per_agent'] = service._work_limits()['per_agent']
-    except Exception:
-        pass
     try:
         result['helpers_per_task'] = service.provider.native_settings()['parallel_work']
     except Exception:

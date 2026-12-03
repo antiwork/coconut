@@ -17,8 +17,8 @@ A future execution provider can move work to another host without changing agent
 | Model, effort, tool settings | Native `config.yaml` |
 | Access of every chat | Native `approvals.mode` of the default profile |
 | Schedules | Calendar files in `<profile>/calendar/`; Hermes `cron/jobs.json` until the one-time `--move` |
-| Each agent's queue of work | Coconut's Hermes Kanban board, one tenant per agent |
-| Limits of parallel work | Native `kanban.max_in_progress_per_profile` of the board home; there is no total limit (Coconut applies it to each agent's tenant), and `delegation.max_concurrent_children` of the default profile |
+| What an agent cannot finish | One blocker file in the home of the agent (`docs/blockers.md`); Coconut has no board |
+| Limits of parallel work | One turn per conversation and one card check at a time; `delegation.max_concurrent_children` of the default profile for the helpers of a task |
 | Name, pinning, notification preference | Coconut presentation data |
 | Pairing, transcript replay, Inbox, routing | Coconut SQLite database |
 | Tool and dispatch receipts | Coconut coordination data |
@@ -36,13 +36,12 @@ Inbox threads group decisions. They do not restrict an agent's recall of its own
 The gateway resumes native history and compression continuations. The phone never displays those internal boundaries.
 Model and access defaults resolve from the active native default profile.
 Each agent stores its MCP servers, approval settings and fallback models in its own native configuration, as in Hermes. An agent without its own model uses the default model.
-Parallel work has two limits, both in Hermes config, and no total limit: every agent works at once. Hermes still starts
-no new work while the memory of the Mac is under critical pressure. The limit per agent (`PUT /v1/settings/agent-limit`)
-lives in the config of Coconut's board home. Automatic per agent is 2. Hermes caps each assignee, but every task of the
-board has the assignee `default` and the agent as its tenant, so the board adapter applies the Hermes cap to each tenant.
+No agent has a limit of parallel work, and there is no total limit: every conversation starts its turn at once
+(`Service._dispatch_pending_locked`). A conversation runs one turn at a time (`work_capacity.execution_key`). Card
+follow-ups, mail from other agents and the checks of cards start as plain turns (`plain_turns._start_contexts`), and
+one card check runs at a time: the person does not see a check and cannot stop it. The person stops any running turn
+from its chat (`POST /v1/tasks/<id>/cancel`). The state and its updates have no `agent_limit` and no `queues`.
 Helpers per task (`PUT /v1/settings/parallel-work`) is `delegation.max_concurrent_children`; Automatic is the Hermes default.
-The phone reads each agent's queue (running, waiting, needs you, done today) from the board, plus its card follow-ups.
-Work with no native outcome runs from the plain queue, not from the board. Slice 1 moves card follow-ups and card checks (`_start_contexts`): they run in the order queued, one per conversation, one check at a time, and within the per-agent limit, which counts them with the agent's running cards. The first pass after an update archives their old cards (`_archive_context_cards`), and each runs once.
 The fallback chain of the default profile is `fallback_providers`, then the legacy `fallback_model`. Only the model and the provider of each entry leave the Mac. The Coconut chat changes the chain (`coconut_settings` `fallback_models`), from the same list as the default model. `PUT /v1/settings/fallback` replaces the whole chain: an entry that the chain has keeps its other keys, and a new entry gets only its provider and model.
 
 ## Business
@@ -121,7 +120,6 @@ Coconut installs no files into the Hermes source checkout.
 Coconut ships its `coconut` skill in `skills/` of the install folder. Hermes loads it through `skills.external_dirs`: setup adds that folder to the person's Hermes profiles, which are also the agents, and a profile that Coconut creates gets it at creation. The person's other Hermes surfaces, such as the Telegram gateway, then know how to update, pair, and repair Coconut. See [the coconut skill](install-and-update.md#the-coconut-skill-for-hermes).
 On Hermes, the gateway runs each turn with the agent's profile: its tools, context, memory and skills.
 The `coconut` plugin adds Coconut's tools and hooks through Hermes's plugin API.
-The service records the board tools of a turn as receipts of the turn.
 The recorded card choice keeps its exact action scope.
 A card check records the revision of native identity and memory files of the agent. The service checks that revision
 before it records a current assessment. Changes during a turn leave its cards stale until another check.
@@ -217,7 +215,7 @@ Coconut moves its agent turns from its own worker processes to the person's Herm
 
 1. Phase 2: plain chat turns run in the gateway, behind a setting.
 2. Phase 3: Coconut tools and cards become tools of the `coconut` plugin, and both runtimes share one conversation.
-3. Phase 4: routines run in the gateway as Coconut turns, and each profile keeps its model keys the Hermes way. Kanban stays with Coconut for now.
+3. Phase 4: routines run in the gateway as Coconut turns, and each profile keeps its model keys the Hermes way. Kanban stayed with Coconut, until Coconut dropped its board ([No board](#no-board)).
 4. Phase 5: the gateway is always on. Then the other turn types move to the gateway, one group at a time, and Coconut deletes the worker code that served them. Group 1 moved attachments and reactions, group 2a card answers, and group 2b the work of a chat, group 2c recovery turns, and group 3 agent exchanges. Group 4 moved GitHub activity, PR reviews and agent changes. The last groups removed the worker (see "The worker is gone").
 
 ### Rules for the phases
@@ -445,10 +443,12 @@ What the guard does not cover:
 - The audit text tells the agent to record facts with `kanban_comment` and to create a task with `kanban_create` on Coconut's own board. The worker binds the Hermes tools to that board (`HERMES_KANBAN_DB`). The gateway's own board tools write to another board, so the hooks block every `kanban_` tool in an audit turn (mode `audit`).
 - The plugin offers `coconut_kanban_list` and `coconut_kanban_show`, which read only the tasks of the agent, so an audit finds the existing task of an outcome before it acts. It also offers `coconut_kanban_create` and `coconut_kanban_comment`. The service records each write as a receipt of the turn, the Kanban runtime runs the Hermes tool on Coconut's board for the agent's profile (`kanban_runtime.board_tool`), and the service records the result (`gateway_chat.gateway_kanban_tool`). `kanban_create` gets these arguments (`gateway_chat.kanban_arguments`): the agent's tenant, a blocked task and an idempotency key of the turn's input. The receipts then adopt a created task as an outcome and record a comment, as for a worker turn.
 - The receipts of these board tools do not route a turn to the worker, so the continuation of an audit after a card answer runs in the gateway too. The claim of the task and its turn then agree: the claim holds the gateway's placeholder, and the gateway runs the turn.
-- Audits have their own capacity. The Kanban pass bounds them, and an audit that the gateway runs does not take a slot of the person's chats (`native_outcomes._dispatch_chat`).
+- Since Coconut has no board ([No board](#no-board)), an audit has no board tools, and it starts as any other turn, in its own work session.
 - A source in `work-sources.json` can set `"track_pull_requests": true`. Then Coconut tracks each open pull request that the source reports (an item with `kind` `pull_request`) for the agent of the source, unless the agent already tracks it with a review owner (`work_sources.pull_requests_to_track`, `_track_source_pr`). The review owner is the audit of the PR: the new one of this pass, or else the newest audit or bound task of that item, so a PR that already has a card or a no-card record is tracked too. This is the tracking that `coconut_track_pr` does, without a model call. Coconut then resumes the agent when the checks or reviews of the PR change, and the agent's own skills decide about a merge card. A PR that another author opens, for example under a shared GitHub account, gets the same review and card flow as a PR that the agent opened itself.
 
 ### Native outcomes in the gateway
+
+Gone with the board ([No board](#no-board)). A task of an older build keeps these fields, and their readers stay until a later change deletes them.
 
 - A native outcome (`_native_outcome_id`) runs in the gateway, in the chat of its work session, as a turn of that session (`gateway_bridge.gateway_work_turn`). A question about the Work item of an outcome is a turn of that outcome, so it runs there too: its message about the item goes with the native task of the outcome (`gateway_turn_text`). Its technical lane runs there too (see "The technical lane in the gateway").
 - The Kanban claim of the card holds the gateway's placeholder, not a prepared worker (`kanban_worker_pid`). Hermes's dispatcher keeps a claim with a live placeholder: it extends an expired claim and does not reclaim it, as for a worker. A placeholder that dies is a crashed worker, and Hermes runs the card again.
@@ -463,10 +463,12 @@ What the guard does not cover:
 
 ### The technical lane in the gateway
 
+Gone with the board ([No board](#no-board)). A task of an older build keeps these fields, and their readers stay until a later change deletes them.
+
 - A turn of the technical lane of a native outcome (`_technical_lane`, technical_lane.py) runs in the gateway, as a turn of the outcome's work session. Its text adds the lane rules and the lane record, as the worker gives them (`technical_lane.instructions`).
 - The holds of the lane stay as for the worker. The board tools of the turn make receipts, so the service holds a Kanban write other than a note on the outcome's own card (`_refuse_technical_tool`). The Coconut tools that are events of the worker (cards, answers, waits, withdrawal corrections, agent changes, agent messages, tracked PRs, pauses) get the same refusal (`gateway_chat.LANE_EVENTS`, `_refuse_technical_event`). The hooks block the Hermes tools that the lane holds: clarify, cronjob_manage, message_agent, and the gateway's send_message (mode `technical`). Hermes also runs its own turns in the chat of the lane, for example for the completion of a background process of the lane. These turns keep the same holds and get no board tools, until the next Coconut turn of the chat in another mode (`adapter.LANE_CHATS`).
 - A Hermes approval request in a lane gets a denial at once, and a clarify gets the hold of the lane, without a card (`record_gateway_question`, `LANE_QUESTION`), as the worker denies it.
-- A finished lane turn returns the owner to its pending decision, and the native card parks as before (`_finish_technical_lane`, `_technical_native_state`).
+- A finished lane turn returns the owner to its pending decision (`_finish_technical_lane`).
 
 ### Receipts are no worker input
 
@@ -522,9 +524,9 @@ What the guard does not cover:
 
 - An agent's conversation runs one turn at a time, because each turn writes the same Hermes session. A person's turn (a message, a reaction or a card answer, `work_capacity.person_turn`) does not wait for agent traffic in that queue.
 - In dispatch, a person's turn goes before agent exchanges, returns of delegated work, background results and audits (`Service._dispatch_order`).
-- A turn waits only for its own conversation: parallel work has no total limit. So a message to each of many chats starts in all of them at once, also while a board pass runs (`native_outcomes._dispatch_chat`).
-- When the agent's conversation runs an agent-originated turn in the gateway, the person's message stops that turn, as a stop of the person does (`gateway_chat.preempt_for_person`). The stopped turn goes back to the queue with the same input, and the reply that it sent so far goes. It runs again after the person's turn, with a note that tells the agent to continue it and not to repeat finished steps.
-- A turn that ended before the stop reached it keeps its result. Work sessions and audits run in chats of their own, so they never block the person's chat. A card check that runs in the conversation still finishes first.
+- A turn waits only for its own conversation: parallel work has no total limit. So a message to each of many chats starts in all of them at once (`Service._dispatch_pending_locked`).
+- A person's message waits for an agent-originated turn of the same conversation (`work_capacity.person_turn` is False): nothing stops that turn for it, and the person can stop any turn (`POST /v1/tasks/<id>/cancel`). An older build's board stopped such a turn for the message and ran it again after the reply (`_requeue_if_preempted`).
+- Work sessions and audits run in chats of their own, so they never block the person's chat. A card check that runs in the conversation finishes first too.
 
 ### A turn that Hermes ends without its work
 
@@ -537,8 +539,8 @@ What the guard does not cover:
 
 ### No worker with the gateway
 
-- With the gateway on, Coconut starts no worker. Each Kanban claim holds the gateway's placeholder process (`kanban_worker_pid`), also for a task that the gateway does not run.
-- A turn of the agent's conversation that owns a native outcome (`gateway_bridge.conversation_outcome_turn`) runs in the gateway, in the agent's chat, as the worker ran it in the agent's conversation. It has the outcome rules, the workspace of its claim and the board tools of its claim, but no worktree, as in the worker. Its card answers and follow-ups run there too. A follow-up runs in the folder of its task's turns, in any chat (`run_gateway_context`).
+- With the gateway on, Coconut starts no worker, and a turn has no placeholder process: an older build held one for each Kanban claim. Coconut has no board now.
+- A turn of the agent's conversation that owns a native outcome (`gateway_bridge.conversation_outcome_turn`) runs in the gateway, in the agent's chat, as the worker ran it in the agent's conversation. It has the outcome rules and the workspace of its claim, but no worktree, as in the worker. Its card answers and follow-ups run there too. A follow-up runs in the folder of its task's turns, in any chat (`run_gateway_context`).
 - A turn that the gateway does not run, a continuation after its card answer, and a follow-up on its card fail at once with the reason (`gateway_chat.gateway_unsupported`, `UNSUPPORTED`). Examples: a task from an earlier version that waits for a worker (`_native_job`), and a command approval that a worker recorded. Before, such a turn went to the worker.
 - A run of a routine that the person starts ("Run now") is a trigger in Hermes (`jobs.trigger_job`, `native_routines` operation `routine_trigger`). The gateway's cron runs the job at its next tick. Until then, the routine's task waits (`_gateway_trigger`), and the cron run of the gateway takes that task as its turn (`gateway_chat.gateway_cron`). A task that no run takes in 5 minutes fails with the reason (`routine_coordinator._expire_routine_triggers`). Coconut no longer claims a scheduled routine: the gateway fires it.
 - Fixture mode has no gateway, so its provider still runs every turn. It runs no routine: only the gateway runs one, and Coconut refuses a run that the person starts there (`ROUTINES_NEED_GATEWAY`).
@@ -550,9 +552,8 @@ reason (`gateway_unsupported`).
 
 - `HermesProvider` keeps the settings, the models, the profiles and the routines of Hermes. Its turn methods refuse a
   turn. `FixtureProvider` runs each turn of fixture mode.
-- Each Kanban claim holds a placeholder process (`kanban_worker_pid`), also in fixture mode. The placeholder ends with
-  the service (`HOLDER`, `_close_gateway_chat`). The board runs when the provider has a Hermes Kanban runtime
-  (`HermesProvider.native_board`).
+- No turn holds a placeholder process: an older build held one for each Kanban claim, also in fixture mode. No provider
+  runs a board ([No board](#no-board)).
 - The relay of the worker is gone: its envelope delivery, its recovery and the reply into an envelope
   (`_native_reply_pending`). The service keeps the saved `_native_relay` of earlier tasks as history, for the proofs that
   read it (`_completed_peer_continuation`, `_block_check_relay_lineage`, `_settled_original_card`). Each of these proofs also accepts a message of `coconut_message_bot`. That message has no
@@ -587,20 +588,22 @@ Known gaps of the gateway, which the worker covered and no turn covers now:
   tool there with that rule (`TRACK_WORK_CHAT`, `TRACK_WORK_OUTCOME`), as the worker did not offer it there.
 - A follow-up on a card and a technical lane refuse both tools, as they refuse the card tools.
 
-### Kanban: not yet
+### No board
 
-Coconut keeps its private board in `<data>/kanban/kanban.db` and dispatches it itself (`kanban_scheduler`, `kanban_runtime`). Its spawn function makes a Coconut task for each claim, so the work has Coconut cards, receipts and workspaces. The embedded dispatcher of the gateway calls `dispatch_once` with the default spawn of Hermes (`gateway/kanban_watchers_dispatcher.py`, `tick_once_for_board`), which starts a plain `hermes -p <assignee>` worker, and a plugin cannot give it another spawn function. It dispatches the boards of the Hermes home, not `<data>/kanban`. So the gateway does not serve Coconut's board, and the two dispatchers never share one. Upstream ask: a spawn hook for the embedded dispatcher. Until Hermes has one, `kanban_scheduler.py` and `kanban_runtime.py` stay.
+Coconut has no board. An agent does the work, and what it cannot finish is a blocker file (`docs/blockers.md`).
 
-#### Respawn guards of Hermes
-
-Hermes refuses to start a ready task again for some reasons (`check_respawn_guard`). One is `active_pr`: a recent comment names a PR, so a new run could open a second PR. Coconut lets a run pass `active_pr` in two cases, and only when no run of the task is alive:
-
-- The task continues accepted input on the same PR (`coconut_pr_followups`), or the input is new.
-- The task recovers. Either the agent recovers an outcome (`_self_recovery`), or the claim of any task on the board was interrupted (`kanban_scheduler.interrupted_claim`, the row field `interrupted`), also of a task that Coconut put on the board without an adopted outcome: the board task is ready, its current run is not the run of the claim, and the process of the claim is gone. A restart of the service leaves this state, and before this rule the outcome never started again.
-
-A task without a run keeps the guard: its creator may have opened the PR, and the task waits for new input. Comments and heartbeats do not repeat its guard event, so audits that comment on it leave one event (`_note_respawn_guard`).
-
-A task that a guard holds for more than an hour shows: Coconut logs a warning once and puts the guard in the status of the task and of its Work item (`_note_respawn_guards`).
+- The scheduler and the runtime of Coconut's board are gone (`kanban_scheduler`, `kanban_runtime`), and so are the board
+  tools of a turn (`gateway_chat.gateway_kanban_tool`), the placeholder process of a claim (`HOLDER`), the handoff of a
+  workspace to the card that follows (`workspace_handoff`), the check of a blocked card (`_native_block_check`), the
+  order of audits on the board (`audit_priority`, the `label_priority` of a work source) and the handling of the respawn
+  guards of Hermes. A call of a board tool gets the rule of the blocker files (`mote_tool.BLOCKED`,
+  `hooks.BOARD_MESSAGE`).
+- The service checks only the parts of Hermes that it still calls (`hermes_contract.verify_contract`).
+- No agent has a limit: each turn starts at once. A message of the person waits for an agent's turn in the same
+  conversation, which the person can stop (`preempt_for_person` is gone). [Ownership](#ownership) has the rules
+  that stay.
+- A task of an older build keeps its board fields (`_native_outcome_id`, `_kanban_claim`). Continuing such a task or
+  recovering its workspace gives 409. The other readers of these fields stay until a later change deletes them.
 
 ### The agents on another harness
 
@@ -631,8 +634,8 @@ files of the agent in its profile folder and everything between turns.
   The phone sees no difference.
 - The mail of an agent from the person's other agents runs on the harness too: a request, a result or a return of
   `coconut_message_bot` (`gateway_bridge.harness_work_turn`). The turn runs in the chat of its work session
-  (`<agent>:work:<session>`), as on Hermes, with no Kanban card. The plain starter counts the turn in the limit of
-  the agent (`kanban_scheduler._start_contexts`), and Hermes runs nothing for it. The text of the turn names the sending agent and has the whole
+  (`<agent>:work:<session>`), as on Hermes. It starts at once as a plain turn (`plain_turns._start_contexts`), and
+  Hermes runs nothing for it. The text of the turn names the sending agent and has the whole
   message, not the title that Coconut cuts at 72 characters, and its record does not repeat it. A card of such a turn
   is answered and followed up on the harness that made it while that harness is the setting
   (`gateway_chat.card_route`). The return of the result and the fuse do not change.
@@ -664,8 +667,7 @@ files of the agent in its profile folder and everything between turns.
   `--back` pauses their files first, then enables the jobs with a future next run (the job of a one-time routine that
   ran stays disabled). A job with a feature that only Hermes has (monitor, toolsets, a limit of runs, a delivery outside
   the agent's own chat, context from a job that stays) stays on Hermes.
-- Work on the board (native outcomes, audits and technical lanes), questions about a Work item, PR reviews,
-  status questions, the checks of other cards and the team chat turns of a team-only Mac stay on Hermes. A Hermes
+- Questions about a Work item, PR reviews, audits, status questions, the checks of other cards and the team chat turns of a team-only Mac stay on Hermes. A Hermes
   command gets a short answer. Without the command of the harness, a turn runs on Hermes.
 - No harness asks for approval: every command of the agent runs, whatever the access mode of Coconut says.
 - A turn that the harness does not finish shows the harness's reason on the phone (the `detail` of its `done` event),
@@ -837,5 +839,5 @@ folder: `COCONUT_AGENTS_HOME`, else `~/.hermes` when it exists, so the agents th
 folders, else `<data>/agents`. The models come from `config.json` of the mote home. The settings that only Hermes had
 are empty. There is no trial of a second harness on a share of the chats.
 
-The Hermes code that is still in this repository (the provider, the gateway supervisor, the plugin, the board) does not
-start any more. It goes in parts, each checked by a run of the service.
+The Hermes code that is still in this repository (the provider, the gateway supervisor, the plugin) does not
+start any more. The board is gone ([No board](#no-board)). It goes in parts, each checked by a run of the service.

@@ -447,8 +447,7 @@ def tracked_note(task):
     if not task.get('_native_outcome') and task.get('_tracked_work'):
         text += ('\nRetain existing work and its owner, decisions, files, and saved waits. '
             'Use coconut_track_work only to update these retained items until Coconut migrates them. '
-            'Do not create a native replacement or repeat completed steps. '
-            'Use native kanban tasks for new outcomes. An absent field is empty or false. Existing work for this agent: '
+            'Do not repeat completed steps. An absent field is empty or false. Existing work for this agent: '
             + json.dumps([lean_work_item(item, task.get('bot_id')) for item in task['_tracked_work']]))
     if task.get('_native_outcome'):
         text += '\nNative kanban task:\n' + task['_native_outcome']['context']

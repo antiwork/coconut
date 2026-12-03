@@ -44,10 +44,9 @@ class ServiceRestart:
             drained.write_text('1')
 
     def _service_busy(self):
-        # Caller holds self.lock. The work that keeps a restart for a new Hermes from taking effect: turns, claims and
-        # uncertain dispatch.
-        return (any(t.is_alive() for t in [*self.running.values(), *self.context_threads.values(), *self.gateway_cron_threads.values()])
-                or bool(self._kanban_claiming) or bool(self._kanban_dispatch_uncertain))
+        # Caller holds self.lock. The running turns keep a restart for a new Hermes from taking effect.
+        return any(t.is_alive() for t in [*self.running.values(), *self.context_threads.values(),
+                                          *self.gateway_cron_threads.values()])
 
     def poll_hermes_change(self):
         """After a change of Hermes, start no new turn until the restart. See hermes_changed and take_service_restart."""
@@ -90,10 +89,7 @@ class ServiceRestart:
                 return False
             if recovery:
                 try:
-                    self.kanban.call({'op': 'snapshot'})
-                    self._reconcile_kanban()
-                    # No tick/reclaim here: read the native ledger before anything
-                    # can discard evidence of surviving or ambiguous writers.
+                    # Read the native ledger before anything can discard evidence of surviving or ambiguous writers.
                     self._check_recovery_writers()
                 except Exception as error:
                     self._refuse_workspace_recovery(recovery, error)

@@ -17,8 +17,8 @@ What it gives the service:
 - The settings that only Hermes has (approval modes, fallback models, helpers of a task, MCP servers, budgets) are
   empty, and a change of one is refused with NOT_ON_MOTE.
 
-It has no Kanban board (`native_board`) and no native outcomes: an agent on mote does the work in its turn, and what it
-cannot finish is a blocker file (blockers.py).
+It has no native outcomes: an agent on mote does the work in its turn, and what it cannot finish is a blocker file
+(blockers.py).
 """
 from __future__ import annotations
 
@@ -192,7 +192,6 @@ class MoteProvider(FixtureProvider):
     supports_native_outcomes = False
     # A message of the person is a turn of the conversation of the agent (Service._chat_sessions).
     chat_sessions = True
-    native_board = False
     # A running turn on mote takes the person's new message itself (Runner.steer).
     steers_live = True
     # The Python that runs the scripts of the service, such as the `coconut` command of an agent.

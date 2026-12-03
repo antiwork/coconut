@@ -135,7 +135,7 @@ class BackgroundProcesses:
             turns = [finishing if finishing and t['id'] == finishing['id'] else t for t in (json.loads(row[0]) for row in self.db.execute(
                 "SELECT data FROM tasks WHERE id=? OR json_extract(data,'$._relay_callback_owner')=? ORDER BY rowid",
                 (owner_id, owner_id)))]
-            # Creation finishes before the scheduler adopts the native task.
+            # In an older build, creation finished before its scheduler adopted the native task.
             adopted = {t['id'] for t in turns if t.get('_native_outcome_id')}
             for record in self._native_task_receipts(owner_id):
                 if record['action']['name'] != 'kanban_create':
@@ -144,9 +144,7 @@ class BackgroundProcesses:
                 pending = pending or record['state'] == 'executing' or (
                     isinstance(created, dict) and created.get('task_id')
                     and outcome_owner_id(owner_id, created['task_id']) not in adopted)
-            pending = pending or any(t['id'] != task['id'] and t.get('_native_outcome_id')
-                                     and (self.kanban.tasks.get(t['id'], {}) if self.kanban else {}).get('status')
-                                     not in ('done', 'archived') for t in turns)
+            pending = pending or any(t['id'] != task['id'] and t.get('_native_outcome_id') for t in turns)
             pending = pending or any(self._background_pending(t['id'], finishing_task_id=(finishing or task)['id'])
                                      or (t['id'] != task['id'] and t['status'] in ('queued', 'working', 'needs_you', 'paused'))
                                      for t in turns)

@@ -373,8 +373,9 @@ class WorkStatus:
         if graphs is not None and key in graphs:
             return graphs[key][1]
         direct = {}
-        # The Kanban pass builds this graph on each pass. The partial index reads the few executed proposals, not every
-        # card. On the Mac mini, under memory pressure, the scan of every card read the disk under the service lock.
+        # Card checks and work status build this graph often. The partial index reads the few executed proposals, not
+        # every card. On the Mac mini, under memory pressure, the scan of every card read the disk under the service
+        # lock.
         rows = self.db.execute('SELECT data FROM decisions INDEXED BY decisions_proposal_execution WHERE ' + PROPOSAL_EXECUTION)
         for row in rows:
             decision = json.loads(row[0])

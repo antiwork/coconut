@@ -3,9 +3,9 @@
 An agent can start a turn of another agent: a message between the person's own agents (coconut_message_bot: a request,
 a result or a return), new input to another agent's finished work (coconut_continue_work), and a message of another
 Mac's agent in a team chat (`_agent_mail`, TeamMessages._team_deliver_mail). The first two each save one row in
-`deliveries`. The count reads those rows and not `source_bot_id` of tasks: a task of an agent's own kanban work keeps the
-`source_bot_id` of the request that it serves (_adopt_native_outcomes), and a return or a continuation can start a turn
-on a task that exists.
+`deliveries`. The count reads those rows and not `source_bot_id` of tasks: a task of an agent's own board work, which an
+older build made, kept the `source_bot_id` of the request that it served, and a return or a continuation can start a
+turn on a task that exists.
 Nothing bounds how long two agents keep that up, and each turn costs a model run. A turn limit would also stop a long
 goal that works through the night, so the fuse counts instead how many such turns started in the last 24 hours.
 
