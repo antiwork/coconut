@@ -7,10 +7,9 @@ Coconut can run on a Linux host without Hermes. Nothing uses this by default: ev
 
 - **`--provider agent-sdk`** (`backend/coconut/agent_sdk_provider.py`). Claude's Agent SDK runs each turn, with Claude on
   Amazon Bedrock. Each chat keeps one SDK session (`<data>/agent-sdk/sessions.json`). The SDK keeps its transcripts and
-  settings in `<data>/agent-sdk/claude`, never in a person's `~/.claude`. The card tool `coconut_ask` is an in-process
-  MCP tool with the schema of the gateway's tool, without sources, previews and merge fields. The provider records a
-  card through `native_question`, the path of a card of the gateway, and an answer continues the same SDK session. The
-  agent has read-only tools: Read, Glob, Grep and WebFetch.
+  settings in `<data>/agent-sdk/claude`, never in a person's `~/.claude`. The agent has read-only tools: Read, Glob,
+  Grep and WebFetch. It makes no card and cannot write a blocker file ([blocker files](blockers.md)), so it says in its
+  reply what waits for the person.
 - **`cloud/sidecar.py`**. The end of the relay tunnel on Linux, a Python port of `scripts/tunnel-sidecar.swift`. It keeps
   the same files in `<data>/tunnel`, speaks the same relay protocol ([relay transport](relay-transport.md)) and runs the
   same Noise handshakes and frames, so the iPhone app pairs with a Linux host as it pairs with a Mac. `setup` registers a
@@ -48,8 +47,9 @@ Coconut can run on a Linux host without Hermes. Nothing uses this by default: ev
 
 - The iPhone app in the simulator, a build of `main`, paired with a Linux host on AWS through the production relay and
   used it as it uses a Mac.
-- A message started a turn on Claude Opus 5.5 through Bedrock. The agent answered and asked with a card. The answer
-  continued the same session, which asked a linked follow-up card. Three turns took seven model calls.
+- A message started a turn on Claude Opus 5.5 through Bedrock. The agent answered and asked with a card, a tool it no
+  longer has. The answer continued the same session, which asked a linked follow-up card. Three turns took seven model
+  calls.
 - With its database removed, the container restored it from S3 at start: the same rows, the app connected again, and
   the next card answer ran a full turn. A separate restore matched the live database and passed `PRAGMA integrity_check`.
 
@@ -60,8 +60,6 @@ Coconut can run on a Linux host without Hermes. Nothing uses this by default: ev
   `session_store` and a secret store would close this.
 - Push notifications and team rooms use Swift tools of the Mac (`push-encrypt` in `push_relay.py`, the team helper in
   `team_helper.py`), which a Linux host lacks.
-- The provider checks a card only after the turn ends, so a card that breaks a rule of `coconut_ask`, such as a
-  recommended choice that is not first, fails the turn. In the gateway, the agent gets the error and fixes the card.
-- The agent has no tool that writes files or runs commands, no tool approvals, and no other Coconut tool
-  (`coconut_suggest`, pages, Work). Routines do not run. A question about a card (`answer_context`) gets a fixed reply.
-- The outcome of an answered card still says "Hermes continued with your answer." (`service.py`).
+- The agent has no tool that writes files or runs commands, no tool approvals, and no Coconut tool (pages, Work), so
+  nothing it needs from the person reaches the Inbox. Routines do not run. A question about a card (`answer_context`)
+  gets a fixed reply.
