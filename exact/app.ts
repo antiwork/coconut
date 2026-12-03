@@ -179,6 +179,8 @@ interface Msg {
   // A question of a card or the tap answer of one (`quiet`): it counts only in Inbox, never in the row of its chat.
   // `entry` is the ID of a message of a team chat.
   quiet?: boolean;
+  // Words of an agent that still come: no reply goes to them yet, and they make no haptic until they end.
+  streaming?: boolean;
   entry?: string;
 }
 // A turn that runs: `startedAt` is the start of its newest step (the Mac's `phase_started_at`). `turnAt` is the start of
@@ -1189,7 +1191,8 @@ const shows = (snap: Snapshot, chatId: string, send: Outgoing): boolean => snap.
   m.bot_id === chatId && m.role === 'user' && m.kind === 'text' && m.text.trim() === send.text && !send.before.has(m.id));
 // A message that shows and has yet to go, by its chat: what `queueMessage` took for `sendMessage`, and its rows in a
 // chat of the Mac. `at` is from the launch.
-const unsent = new Map<string, { words: string; files: PickedFile[]; photos: string[]; at: number; send: Outgoing | null; mentions: string[] }>();
+// `reply` is the message that it answers: its ID in an agent's chat, its entry in a team chat or a direct chat, or empty.
+const unsent = new Map<string, { words: string; files: PickedFile[]; photos: string[]; at: number; send: Outgoing | null; mentions: string[]; reply: string }>();
 
 // The messages of a chat that it shows (TranscriptPresentation.visibleMessages, see GENERIC_PROGRESS).
 const visible = (messages: LvMessage[], artifacts: Map<string, LvArtifact>): LvMessage[] => {
@@ -1272,7 +1275,7 @@ const rowOfMessage = (m: LvMessage, at: number, artifacts: Map<string, LvArtifac
     quote = m.reply_to.text;
     quoteAuthor = m.reply_to.role === 'document' ? 'Library page' : m.reply_to.author;
   }
-  const base = { sender, quote, quoteAuthor, from: `${m.role} ${[m.sender_bot_id ?? m.bot_id, ...recipients].join(' ')}`, reactions: m.reactions ?? [] };
+  const base = { sender, quote, quoteAuthor, from: `${m.role} ${[m.sender_bot_id ?? m.bot_id, ...recipients].join(' ')}`, reactions: m.reactions ?? [], streaming: m.streaming === true };
   // An image that the person attached shows as the image, and so does a reply of an agent that is one image.
   const artifact = m.artifact_id ? artifacts.get(m.artifact_id) : undefined;
   if (mine && m.kind === 'artifact' && m.artifact_id && IMAGE_NAME.test(m.text)) {
@@ -3149,7 +3152,7 @@ const startThread = async (s: State, main: ChatState, words: string, at: number,
     const direct = directOf(main.id);
     if (!direct) return { id: '' };
     if (direct.thread === '') {
-      if ((await sources.queueMessage([main.id, words, [], [], at], store, storage, native)).id === '') return { id: '' };
+      if ((await sources.queueMessage([main.id, words, [], [], at, ''], store, storage, native)).id === '') return { id: '' };
       return (await sources.sendMessage([main.id], store, storage, native)).ok ? { id: main.id } : { id: '' };
     }
     try {
@@ -3754,7 +3757,7 @@ const sources: Sources = {
             const chat = s.chats.get(direct);
             if (chat) {
               const at = newest(chat) + SECOND - (s.zero === null ? 0 : launchAt - s.zero);
-              if ((await sources.queueMessage([direct, words, [], [], at], store, storage, native)).id !== '') await sources.sendMessage([direct], store, storage, native);
+              if ((await sources.queueMessage([direct, words, [], [], at, ''], store, storage, native)).id !== '') await sources.sendMessage([direct], store, storage, native);
             }
             return { ok: true, error: '' };
           }
@@ -3946,8 +3949,9 @@ const sources: Sources = {
           failed: m.failed || failedFile, startsDay: day !== lastDay, stamped, follows, newLine: read && !m.mine,
           sender: m.from.startsWith('team ') && m.kind !== 'text' ? author : m.sender, quote: m.quote, quoteAuthor: m.quoteAuthor, photos, card,
           receipt: '', held: editable.has(m.id), reactions: reactionsOf(m), chosen: m.chosen ?? reactionsOf(m),
-          // A saved text: in a team chat or a direct chat one that the Mac has (`entry`), or one of the demo.
-          react: m.kind === 'text' && !m.failed && !m.id.startsWith('out-') && (agent ? !editable.has(m.id) : !m.quiet && (!useLive || !!m.entry)),
+          // A saved text, whole (not still streaming): in a team chat or a direct chat one that the Mac has (`entry`), or one
+          // of the demo.
+          react: m.kind === 'text' && !m.failed && !m.streaming && !m.id.startsWith('out-') && (agent ? !editable.has(m.id) : !m.quiet && (!useLive || !!m.entry)),
           paras: m.kind === 'text' ? parasOf(m.body) : [],
           bubbles: m.kind !== 'text' ? [] : m.mine ? [{ key: '0', paras: parasOf(m.body) }] : bubblesOf(parasOf(m.body)),
         });
@@ -4215,7 +4219,7 @@ const sources: Sources = {
       }
       if (!made.id) {
         // Then the words go to the agent's own conversation, with no error shown.
-        if ((await sources.queueMessage([project.id, words, [], [], at], store, storage, native)).id === '') return { id: '' };
+        if ((await sources.queueMessage([project.id, words, [], [], at, ''], store, storage, native)).id === '') return { id: '' };
         return (await sources.sendMessage([project.id], store, storage, native)).ok ? { id: project.id } : { id: '' };
       }
       try {
@@ -4239,12 +4243,19 @@ const sources: Sources = {
   // A message of a chat shows at once, with the files that were attached, and `sendMessage` then sends it: the words, a
   // row of the photos, which show from the phone's copies, and a row for each other file (in the demo their names close
   // the words as a line of code). A chat of the Mac keeps its rows in `outgoing` until the Mac's state has them.
-  queueMessage: ([chatId, typed, files, photos, at]) => {
+  queueMessage: ([chatId, typed, files, photos, at, replyId]) => {
     // In a Team chat the words name people and agents with the mentions of the field, which go as plain `@Name`.
     const words = plainMentions(typed);
     const s = ensure();
     const chat = s.chats.get(chatId);
     if (!chat || (words === '' && files.length === 0) || unsent.has(chatId)) return { id: '' };
+    // A reply (a swipe on a message, or Reply in its menu) quotes the first line of the message, as the Mac's
+    // `_reply_reference` does, and the Mac gets the message's ID (an agent's chat) or entry (a team chat or a direct chat).
+    const to = replyId ? chat.messages.find((m) => m.id === replyId) : undefined;
+    const reply = !to ? '' : chat.kind === 'agent' ? to.id : to.entry ?? '';
+    const quoted = !to ? {} : {
+      quote: to.body.split('\n')[0], quoteAuthor: to.mine ? 'You' : to.author || (chat.kind === 'agent' ? chat.label : ''),
+    };
     const pictures = files.filter((f) => f.type.toLowerCase().startsWith('image/') || IMAGE_NAME.test(f.name));
     const others = files.filter((f) => !pictures.includes(f));
     const photoRow = (id: string, time: number): Msg[] => (pictures.length === 0 ? [] : [message(id, 'photos', true, time, '', {
@@ -4253,20 +4264,20 @@ const sources: Sources = {
     })]);
     if (!useLive) {
       s.counter += 1;
-      unsent.set(chatId, { words, files, photos, at, send: null, mentions: [] });
+      unsent.set(chatId, { words, files, photos, at, send: null, mentions: [], reply });
       // A message to an agent that works waits for its next turn, as a bubble with Delivered under it.
       if (chat.run && words !== '') {
         const id = `${chat.id}-q${s.counter}`;
         const task = chat.queue[0]?.task ?? `demo-task-${chat.id}`;
         chat.queue = [...chat.queue, { id, task, text: words, files: [], state: 'queued' }];
         everHeld.set(id, task);
-        chat.messages = [...chat.messages, message(id, 'text', true, at, words, { reads: true })];
+        chat.messages = [...chat.messages, message(id, 'text', true, at, words, { reads: true, ...quoted })];
         return { id: chatId };
       }
       const names = others.map((f) => f.name).join(', ');
       const shown = chat.kind === 'team' ? boldMentions(words, (chat.names ?? []).filter((n) => mentionsIn(typed, chat.names ?? []).includes(n.id)).map((n) => n.name)) : words;
       const body = [shown, names === '' ? '' : '`' + names + '`'].filter((part) => part !== '').join('\n\n');
-      chat.messages = [...chat.messages, ...(body === '' ? [] : [message(`${chat.id}-m${s.counter}`, 'text', true, at, body, { reads: true })]), ...photoRow(`${chat.id}-p${s.counter}`, at)];
+      chat.messages = [...chat.messages, ...(body === '' ? [] : [message(`${chat.id}-m${s.counter}`, 'text', true, at, body, { reads: true, ...quoted })]), ...photoRow(`${chat.id}-p${s.counter}`, at)];
       return { id: chatId };
     }
     if (chat.kind === 'team' || chat.kind === 'direct') {
@@ -4279,9 +4290,9 @@ const sources: Sources = {
       chat.messages = [
         ...chat.messages, ...photoRow(`out-${sends}-p`, sentAt).map((r) => ({ ...r, from: `team out-${sends}` })),
         ...others.map((f, i) => message(`out-${sends}-${i}`, 'file', true, sentAt, sizeText(f.size), { title: f.name, from: `team out-${sends}` })),
-        ...(words === '' ? [] : [message(`out-${sends}`, 'text', true, sentAt, shown, { from: `team out-${sends}` })]),
+        ...(words === '' ? [] : [message(`out-${sends}`, 'text', true, sentAt, shown, { from: `team out-${sends}`, ...quoted })]),
       ];
-      unsent.set(chatId, { words, files, photos, at, send: null, mentions });
+      unsent.set(chatId, { words, files, photos, at, send: null, mentions, reply });
       return { id: chatId };
     }
     sends += 1;
@@ -4291,7 +4302,7 @@ const sources: Sources = {
     const send: Outgoing = {
       id: `out-${n}`,
       rows: [
-        ...(words === '' ? [] : [message(`out-${n}`, 'text', true, sentAt, words, { reads: true })]),
+        ...(words === '' ? [] : [message(`out-${n}`, 'text', true, sentAt, words, { reads: true, ...quoted })]),
         ...photoRow(`out-${n}-p`, sentAt),
         ...others.map((f, i) => message(`out-${n}-${i}`, 'artifact', true, sentAt, bytesText(f.size), { title: f.name })),
       ],
@@ -4300,7 +4311,7 @@ const sources: Sources = {
       before: new Set((latest?.messages ?? []).filter((m) => m.bot_id === chatId && m.role === 'user' && m.text.trim() === textOf).map((m) => m.id)),
       went: false, states: 0, failed: false,
     };
-    unsent.set(chatId, { words, files, photos, at, send, mentions: [] });
+    unsent.set(chatId, { words, files, photos, at, send, mentions: [], reply });
     // The next send of a chat takes the place of a failure.
     outgoing.set(chatId, [...(outgoing.get(chatId) ?? []).filter((o) => !o.failed), send]);
     showOutgoing(chatId);
@@ -4318,7 +4329,9 @@ const sources: Sources = {
     if (direct) {
       // A message to a team agent starts its turn on its Mac; a direct chat takes no file yet.
       try {
-        await write('POST', `/v1/team/rooms/${encodeURIComponent(direct.room)}/directs/${encodeURIComponent(direct.other)}/messages`, { text: send.words, ...threadOf(direct) });
+        await write('POST', `/v1/team/rooms/${encodeURIComponent(direct.room)}/directs/${encodeURIComponent(direct.other)}/messages`, {
+          text: send.words, ...threadOf(direct), ...(send.reply !== '' ? { reply_to: send.reply } : {}),
+        });
         await readTeams(tunnel as Tunnel);
         if (latest) liveState = fromSnapshot(latest);
         version += 1;
@@ -4344,6 +4357,7 @@ const sources: Sources = {
         // A team agent answers only a message that names it (`mentions`) or answers its message.
         await write('POST', `/v1/team/rooms/${encodeURIComponent(team.room)}/messages`, {
           text: send.words, ...(send.mentions.length > 0 ? { mentions: send.mentions } : {}), ...(ids.length > 0 ? { files: ids } : {}),
+          ...(send.reply !== '' ? { reply_to: send.reply } : {}),
         });
         await readTeams(tunnel as Tunnel);
         if (latest) liveState = fromSnapshot(latest);
@@ -4364,7 +4378,10 @@ const sources: Sources = {
           if (made.id && IMAGE_NAME.test(fit.name)) await keepPhoto(storage, made.id.toLowerCase(), fit.path).catch(() => undefined);
           return made.id ?? '';
         });
-        const task = (await write('POST', `/v1/bots/${chatId}/messages`, { text: send.words || ATTACHMENT_ONLY, mode: 'auto', attachment_ids: ids, recipient_bot_ids: [] })) as { id?: string };
+        const task = (await write('POST', `/v1/bots/${chatId}/messages`, {
+          text: send.words || ATTACHMENT_ONLY, mode: 'auto', attachment_ids: ids, recipient_bot_ids: [],
+          ...(send.reply !== '' ? { reply_to_message_id: send.reply } : {}),
+        })) as { id?: string };
         if (task.id) sentTasks.set(chatId, task.id);
       } catch (error) {
         if (mine) {
@@ -4652,7 +4669,7 @@ const sources: Sources = {
     // The words come right after the newest row of the conversation, in the times of the launch.
     const last = newest(main);
     const at = (Number.isFinite(last) ? last : 0) + SECOND - (s.zero === null ? 0 : launchAt - s.zero);
-    if ((await sources.queueMessage([agent, words.trim(), [], [], at], store, storage, native)).id === '') return { id: '' };
+    if ((await sources.queueMessage([agent, words.trim(), [], [], at, ''], store, storage, native)).id === '') return { id: '' };
     if (!useLive) {
       // The demo's main agent passes the work to Support at once.
       const chat = s.chats.get(agent) as ChatState;
