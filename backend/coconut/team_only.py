@@ -62,7 +62,7 @@ from .service_restart import ServiceRestart
 from .team import SCHEMA as TEAM_SCHEMA, Team, member_profile
 from .team_alerts import alert_request, split_target
 from .team_store import ACTIVE, MAX_TEXT, unicode_text
-from .team_turns import SAID, SAY_FAILED, TeamTurns, parse_chat, parts, question, reply_entry
+from .team_turns import KEY_LINE, SAID, SAY_FAILED, TeamTurns, parse_chat, parts, question, reply_entry
 
 MODE = TEAM_MODE
 REFUSAL = 'This Mac runs Coconut for a team only, so it does not serve this request.'
@@ -442,7 +442,10 @@ class TeamOnlyService(TeamTurns, Documents, Team):
         its options as texts, and `person`, the name of the member. In a direct chat, `person` can be absent: the
         person of the chat gets the question. `text` is then the context. It goes through the code of coconut_ask in a
         turn (team_turns.question), as a direct message to the member, never into a team chat. The answer has `card`
-        and `person`, or `recorded: false`, `card: false` and `reason` when Coconut sends no question."""
+        and `person`, or `recorded: false`, `card: false` and `reason` when Coconut sends no question. `ask` can have
+        a `key`: the person's Mac keeps one card for each key of the agent, so a send of the key again changes that
+        card. `close` with that key, one line of reason and `person` instead of `ask` resolves the card ("Handled:
+        <reason>."). An agent that keeps blocker files sends each file so, with the file name as the key."""
         target, named_alert = split_target(data.get('chat_id'))
         home, chat, message_id = data.get('home'), parse_chat(target), data.get('message_id')
         if not isinstance(home, str) or chat is None or not isinstance(message_id, str):
@@ -466,7 +469,10 @@ class TeamOnlyService(TeamTurns, Documents, Team):
                 return {'recorded': False, 'reason': 'Coconut sends files in team chats only.'}
             deadline = time.monotonic() + budget
         # A question can have no context: its title and options are the text.
-        if data.get('kind') != 'send' or not isinstance(text, str) or not (text.strip() or data.get('ask')):
+        if data.get('close') is not None and data.get('ask') is None:
+            text = text if isinstance(text, str) else ''
+        if data.get('kind') != 'send' or not isinstance(text, str) \
+                or not (text.strip() or data.get('ask') or data.get('close')):
             return {'recorded': False, 'reason': 'A message of the team chat is complete. It takes no edit.'}
         with self.lock:
             first = self.db.execute('SELECT member FROM team_directs WHERE room=? AND entry=? AND ask IS NOT NULL',
@@ -491,13 +497,32 @@ class TeamOnlyService(TeamTurns, Documents, Team):
                 raise ServiceError(400, 'Give the question 1 to 8 options as texts.')
             question_text, ask, member, name, reason = question(
                 self, room, direct, ask.get('title'), readable_text(text), [{'label': option} for option in options],
-                data.get('person'))
+                data.get('person'), ask.get('key'))
             if reason:
                 return {'recorded': False, 'card': False, 'reason': reason}
             # The question goes into the direct chat with the member, not into the chat of the chat ID, and into its
             # original conversation: only the person starts a conversation.
             pieces, named, direct, alert, fields, thread = [question_text], None, member, None, {'ask': ask}, None
             card = {'card': True, 'person': name}
+        elif data.get('close') is not None:
+            # The close of the card of a key, for example of a blocker whose file the agent deleted.
+            from .decision_inbox import card_key
+            from .team_store import same_name
+            close = data['close'] if isinstance(data['close'], dict) else {}
+            key, reason, person = card_key(close.get('key')), close.get('reason'), data.get('person')
+            reason = reason.strip().rstrip('.') if isinstance(reason, str) else ''
+            if not 1 <= len(reason) <= 70 or '\n' in reason or not isinstance(person, str):
+                raise ServiceError(400, 'Give the close a person and one line of reason, at most 70 characters.')
+            with self.lock:
+                share = dict(self.team_store.answering(room)).get(bot_id)
+                members = [member['member'] for member in self.team_store.members(room)
+                           if same_name(member['name'], person.strip())]
+                line = self.db.execute(KEY_LINE, (room, share, key, members[0])).fetchone() if len(members) == 1 \
+                    else None
+            if not line or 'closed' in json.loads(line[2]) or line[4]:
+                return {'recorded': False, 'card': False, 'reason': 'This person has no open card with this key.'}
+            pieces, named, direct, alert, thread = [f'Handled: {reason}.'], None, line[0], None, line[1]
+            fields = {'ask': {'key': key, 'closed': reason}}
         shown, result = 0, SAID
         for number, piece in enumerate(pieces):
             # A send outside a turn answers no message, so no request must still stand: only the bot must answer.

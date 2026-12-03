@@ -141,6 +141,7 @@ from .parallel_work_updates import ParallelWorkUpdates
 from .personal_budget import PersonalBudget
 from .agent_fuse import AgentFuse, INDEXES as AGENT_STARTED_INDEXES
 from .team_asks import INDEX as TEAM_ASK_INDEX
+from .blockers import Blockers, INDEX as BLOCKER_INDEX
 from .native_fallback_updates import NativeFallbackUpdates
 from .task_cache import SCHEMA as TASK_CHANGES_SCHEMA, TaskCache, TaskStates
 from .history_cache import SCHEMA as MESSAGE_CHANGES_SCHEMA, HistoryCache, HistoryStates
@@ -198,7 +199,7 @@ def marked(field):
     return f"json_type(data,'$.{field}') IN ('object','true')"
 
 
-class Service(TaskCache, HistoryCache, NativeFallbackUpdates, NativeKanban, StateSync, DecisionFreshness, WithdrawalCorrections, WorkRecovery, WorkSources, SilentResponses, TrackedWork, WorkStatus, WorkProgress, PullRequestReviews, DecisionInbox, BackgroundProcesses, StoppedProcesses, NativeExecution, NativeRoutines, ApprovalUpdates, ParallelWorkUpdates, PersonalBudget, ServiceRestart, WorkspaceRecovery, WorktreeRetirement, SessionMaintenance, DatabaseMaintenance, TechnicalLane, HermesSetup, BotProfiles, AgentChats, GatewayChat, Documents, Team, Usage, TurnActivity, MessageQueue, NotificationSettings, AgentFuse):
+class Service(TaskCache, HistoryCache, NativeFallbackUpdates, NativeKanban, StateSync, DecisionFreshness, WithdrawalCorrections, WorkRecovery, WorkSources, SilentResponses, TrackedWork, WorkStatus, WorkProgress, PullRequestReviews, DecisionInbox, BackgroundProcesses, StoppedProcesses, NativeExecution, NativeRoutines, ApprovalUpdates, ParallelWorkUpdates, PersonalBudget, ServiceRestart, WorkspaceRecovery, WorktreeRetirement, SessionMaintenance, DatabaseMaintenance, TechnicalLane, HermesSetup, BotProfiles, AgentChats, GatewayChat, Documents, Team, Usage, TurnActivity, MessageQueue, NotificationSettings, AgentFuse, Blockers):
     ACTIVE = {'queued', 'working', 'scheduled', 'needs_you', 'paused', 'waiting'}
     TABLES = ('bots', 'tasks', 'messages', 'decisions', 'artifacts', 'routines')
     BOT_CHANGE_LIMIT = 8
@@ -295,7 +296,7 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, NativeKanban, Stat
             self.db.execute('DROP INDEX IF EXISTS ' + name)
         self.db.execute('CREATE INDEX IF NOT EXISTS tasks_routine_open ON tasks (id) WHERE ' + OPEN_ROUTINE_TASK)
         self.db.execute("CREATE INDEX IF NOT EXISTS tasks_source ON tasks (json_extract(data,'$.source_task_id'))")
-        for index in (*AGENT_STARTED_INDEXES, TEAM_ASK_INDEX):
+        for index in (*AGENT_STARTED_INDEXES, TEAM_ASK_INDEX, BLOCKER_INDEX):
             self.db.execute(index)
         self.db.execute("CREATE INDEX IF NOT EXISTS tasks_relay_callback_owner ON tasks (json_extract(data,'$._relay_callback_owner'))")
         self.db.execute('CREATE INDEX IF NOT EXISTS messages_human ON messages (id) WHERE ' + HUMAN_MESSAGE)
@@ -2977,6 +2978,8 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, NativeKanban, Stat
             return self.answer_gateway_question(decision, task, data, device)
         if decision.get('_agent_fuse_card'):
             return self.answer_agent_fuse(decision, data, device)
+        if decision.get('_blocker'):
+            return self.answer_blocker(decision, data, device)
         if decision.get('_team_ask'):
             raise ServiceError(409, 'Answer this card with one of its options or a reply.')
         if not isinstance(data.get('revision'), int) or isinstance(data['revision'], bool) or data['revision'] != decision['revision']:
@@ -3488,6 +3491,8 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, NativeKanban, Stat
     def _dispatch_conversations(self):
         while not self.stopping.is_set():
             try:
+                # The blocker files of the agents, as cards of the Inbox (blockers.py). It reads at most once each 15 s.
+                self.sync_blockers()
                 with self.changed:
                     self._dispatch_foreground()
                     # Transactions wake this condition. The timeout admits scheduled messages.

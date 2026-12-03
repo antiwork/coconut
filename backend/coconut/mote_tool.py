@@ -31,6 +31,11 @@ import urllib.request
 
 ROOT = Path(__file__).resolve().parents[2]
 SKIPPED = ('workspace',)
+# The tools that a turn on mote does not have (COCONUT_HARNESS of runner.py): an agent on mote makes no card, no board
+# task and no to-do. What it cannot finish is a file in `blockers/` of its home (blockers.py, mote_runtime.BLOCKERS).
+BLOCKED = ('ask', 'close_card', 'suggest', 'kanban_create', 'kanban_comment', 'kanban_list', 'kanban_show', 'todos')
+NO_CARD = ('An agent on mote has no coconut {name}: no card, no board and no to-do. Do the work. When you cannot finish it '
+           'yourself, write one file blockers/<YYYY-MM-DD>-<short-name>.md in your home (SOUL.md says how) and go on.')
 # The task list of a turn. On Hermes the plugin reports the list of its native todo_list tool (hooks.save_todos), so the
 # toolset has no such tool. The service saves it as the work of the task (gateway_chat.gateway_todos).
 TODOS = {'name': 'coconut_todos', 'description': (
@@ -67,8 +72,9 @@ def schemas() -> dict:
 
     module.register(Registry())
     found[TODOS['name']] = TODOS
+    skipped = SKIPPED + (BLOCKED if os.environ.get('COCONUT_HARNESS') == 'mote' else ())
     return {name[len('coconut_'):]: schema for name, schema in found.items()
-            if name.startswith('coconut_') and name[len('coconut_'):] not in SKIPPED}
+            if name.startswith('coconut_') and name[len('coconut_'):] not in skipped}
 
 
 def call(tool: str, arguments: dict) -> dict:
@@ -110,6 +116,8 @@ def _line(schema: dict) -> str:
 
 def _unknown(name: str, tools: dict) -> dict:
     """The answer for a name that is no tool: the Mac helper for one of its commands, else the nearest tool."""
+    if name in BLOCKED and os.environ.get('COCONUT_HARNESS') == 'mote':
+        return {'error': NO_CARD.format(name=name)}
     if name in APP_COMMANDS:
         return {'error': f'coconut {name} is a command of the Coconut app, not a tool. Run it by its full path: '
                          f'{APP_TOOL} {name}'}

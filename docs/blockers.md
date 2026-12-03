@@ -1,0 +1,39 @@
+# Blockers
+
+An agent on mote does the work. It keeps no to-do, no card, no ask and no board task. What it cannot finish itself is one
+file, `blockers/<YYYY-MM-DD>-<short-name>.md`, in its mote home. The folder is the whole list of what waits for a person.
+The person reads each file as a card in the Inbox of the app.
+
+A person has two agents:
+
+- **Personal** runs on the Mac of the person. Its harness is mote when mote is installed and has a key
+  (`runtimes.current`). Its blockers are in the mote home of its profile.
+- **Work** is the agent of the team. Each member writes to it in its direct chat. Its blockers are in its own home, on
+  the Mac that runs it.
+
+## The file
+
+The first line is `# ` and one plain sentence that says what waits. Then: what the agent tried to do, what stops it with
+the real output, the one thing that unblocks it, and what the agent does the moment it is unblocked. A blocker of the
+Work agent has a second line `For: <name>`, the one team member who can unblock it.
+
+## Personal: the files of this Mac (`backend/coconut/blockers.py`)
+
+The clock of the service reads `blockers/` of the mote home of each agent, at most once each 15 seconds.
+
+- A new file makes a card of the agent, with the one option "Unblocked". The person can also type a reply.
+- A file that changed changes its card.
+- A file that is gone resolves its card: the agent deletes the file when the thing is done.
+- An answer is written at the end of the file and sent to the agent as the person's message in its chat. The card stays
+  open until the agent deletes the file.
+
+`SOUL.md` of the mote home starts with the rule (`mote_runtime.BLOCKERS`). In a turn on mote, `coconut` has no `ask`,
+`close_card`, `suggest`, `kanban_*` and `todos` (`mote_tool.BLOCKED`): a call answers with the rule.
+
+## Work: the files of the team agent
+
+The program that runs the Work agent sends each file to the person of its `For:` line with `POST /v1/gateway/messages`:
+`ask` with a title, the option "Unblocked" and the file name as `key`, and `person`. The person's Mac keeps one card for
+each key, so a send of a changed file changes that card. When the file is gone, the program sends `close` with the key,
+one line of reason and `person`, which resolves the card. The person answers the card in the direct chat with the Work
+agent, and the answer starts a turn there.

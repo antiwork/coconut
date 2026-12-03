@@ -36,7 +36,7 @@ import re
 import uuid
 
 from .runner import FOLDER_TEXT, Runner, turn_images
-from .runtimes import SKILL, SKILL_TEMPLATE, agent_env, env_file, find_command, harness_texts, make_home
+from .runtimes import CARDS, SKILL, SKILL_TEMPLATE, TODOS, agent_env, env_file, find_command, harness_texts, make_home
 from .usage import TOKEN_FIELDS
 
 LABEL = 'Claude Code'
@@ -52,7 +52,7 @@ CAPABILITIES = {'steer': False, 'resume': True, 'usage': True, 'stop': True, 'ap
 PROMPT_FILES = (INSTRUCTIONS,)
 MISSING = ('Claude Code is not installed on this Mac. Install it, sign in once with `claude`, then choose claude-code '
            'again.')
-SKILL_TEXT = SKILL_TEMPLATE.format(label=LABEL)
+SKILL_TEXT = SKILL_TEMPLATE.format(label=LABEL, cards=CARDS, todos=TODOS)
 # The tools that schedule work for later or notify the person outside Coconut.
 OFF_TOOLS = ('CronCreate', 'CronDelete', 'CronList', 'ScheduleWakeup', 'PushNotification', 'RemoteTrigger')
 # A tool of Claude Code, as a tool of Hermes that turn_phase.tool_phase knows: the tool, its argument, and the field of

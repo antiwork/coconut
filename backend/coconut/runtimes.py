@@ -95,7 +95,16 @@ INHERITED = ('HOME', 'USER', 'LOGNAME', 'PATH', 'SHELL', 'TMPDIR', 'LANG', 'TERM
 SKILL = 'coconut-tools'
 TOOLS_NOTE = ('Here the tools of Coconut are the shell command `coconut` (skill coconut-tools): `coconut ask` for '
               'coconut_ask, `coconut suggest` for coconut_suggest, and so on. `coconut tools` lists them.')
-# The skill coconut-tools on the harness {label}.
+# The skill coconut-tools on the harness {label}. {cards} and {todos} are CARDS and TODOS, or on mote the line of its
+# blockers (mote_runtime.SKILL_TEXT): an agent on mote has no card, no board and no to-do.
+CARDS = '''- `coconut ask` makes a card that waits for the person. It ends your turn: write your answer first, ask, then stop.
+- `coconut suggest` proposes optional work and you go on. `coconut resolve_reply` records a typed answer to a card.
+- `coconut ask` with a `key` changes your open card of that key. `coconut close_card` closes it.
+- `coconut kanban_create`, `kanban_list`, `kanban_show` and `kanban_comment` act on the board of Coconut.
+'''
+TODOS = '''- `coconut todos` saves the steps of an assignment for the Work view of the app. It is not a to-do of the person.
+  Where the rules of Coconut name todo_list, they mean this command. Send the whole list each time.
+'''
 SKILL_TEMPLATE = """---
 name: coconut-tools
 description: Cards, the board, documents, other agents and the settings of Coconut, through the shell command `coconut`.
@@ -107,24 +116,18 @@ This agent runs in Coconut on {label}. The tools of Coconut are one shell comman
 that runs it:
 
     coconut tools                 the tools, one line each
-    coconut schema ask            the fields of one tool, as JSON Schema
-    coconut ask '<json>'          call it with its fields as one JSON object; the answer is JSON
-    coconut ask - <<'EOF'         the same, with the JSON on stdin, for a long text
+    coconut schema <tool>         the fields of one tool, as JSON Schema
+    coconut <tool> '<json>'       call it with its fields as one JSON object; the answer is JSON
+    coconut <tool> - <<'EOF'      the same, with the JSON on stdin, for a long text
 
-Where the rules of Coconut name coconut_ask, coconut_suggest and so on, they mean these commands.
+Where the rules of Coconut name coconut_save_document, coconut_message_bot and so on, they mean these commands.
 
-- Read `coconut schema <tool>` before the first call of a tool. The fields of a card are strict.
-- `coconut ask` makes a card that waits for the person. It ends your turn: write your answer first, ask, then stop.
-- `coconut suggest` proposes optional work and you go on. `coconut resolve_reply` records a typed answer to a card.
-- `coconut ask` with a `key` changes your open card of that key. `coconut close_card` closes it.
-- `coconut kanban_create`, `kanban_list`, `kanban_show` and `kanban_comment` act on the board of Coconut.
-- `coconut save_document`, `read_document` and `delete_document` keep pages in the Library of the app.
+- Read `coconut schema <tool>` before the first call of a tool. The fields are strict.
+{cards}- `coconut save_document`, `read_document` and `delete_document` keep pages in the Library of the app.
 - `coconut message_bot` hands work to another agent of this Mac.
 - `coconut read_usage` reads the spend of the agents of this Mac, for a Spend page. It changes nothing.
 - `coconut read_agents` reads the agents and the teams of this Mac, for a People and agents page.
-- `coconut todos` saves the steps of an assignment for the Work view of the app. It is not a to-do of the person.
-  Where the rules of Coconut name todo_list, they mean this command. Send the whole list each time.
-- Your routines are files `<name>.md` in the folder `calendar` of your profile folder, the parent folder of your
+{todos}- Your routines are files `<name>.md` in the folder `calendar` of your profile folder, the parent folder of your
   home, in the format of mote's calendar: frontmatter with `name`, `when` (five cron fields, `every 15m`, or one date
   and time, in the time of this Mac), then the prompt. Coconut runs each one as a turn of this chat, and never runs a
   program: to spend few tokens, the prompt runs a check command first and stops when it prints nothing. A paused

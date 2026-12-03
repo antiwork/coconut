@@ -478,7 +478,8 @@ class Runner:
         with self.lock:
             if turn_id in self.cancelled or self.closing:
                 return 'cancelled', self.stopped
-        env.update(COCONUT_TURN=turn_id, COCONUT_BRIDGE=str(self.bridge.address_file), COCONUT_PAUSE=str(pause))
+        env.update(COCONUT_TURN=turn_id, COCONUT_BRIDGE=str(self.bridge.address_file), COCONUT_PAUSE=str(pause),
+                   COCONUT_HARNESS=self.name)
         env['PATH'] = f'{self._bin()}:{env["PATH"]}'
         log = open(self.folder / f'{self.name}.log', 'a')
         try:

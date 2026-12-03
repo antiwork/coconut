@@ -84,7 +84,10 @@ MISSING = f'mote is not installed on this Mac. Install it with `{INSTALL}`, then
 KINDS = {'execute': ('terminal', 'command'), 'delete': ('terminal', 'command'), 'move': ('terminal', 'command'),
          'read': ('read_file', 'path'), 'edit': ('patch', 'path'), 'search': ('search_files', 'pattern'),
          'fetch': ('web_extract', 'url')}
-SKILL_TEXT = SKILL_TEMPLATE.format(label=LABEL)
+# An agent on mote has no card, no board and no to-do (BLOCKERS), and `coconut` has no such tool there (mote_tool.BLOCKED).
+SKILL_TEXT = SKILL_TEMPLATE.format(label=LABEL, todos='', cards=(
+    '- Coconut has no card, no board and no to-do for you. What you cannot finish yourself is one file in `blockers/` of\n'
+    '  this home (SOUL.md says how). The person reads it as a card in the Inbox, and the answer comes as a message.\n'))
 # The counters of mote's usage (mote/providers), in the order of usage.TOKEN_FIELDS.
 USAGE = ('in', 'out', 'read', 'write')
 
@@ -124,6 +127,22 @@ def steers() -> bool:
 # The profile of each home that prepare made: a home in a repository has another parent (profile_of).
 _PROFILES: dict[str, Path] = {}
 
+
+# How an agent on mote tracks its work (blockers.py shows the files as cards of the Inbox). It comes before the SOUL.md
+# of the profile, and it replaces the cards and the board of Coconut, whatever a skill or an older note says.
+BLOCKERS = """## Do the work, or write a blocker
+
+Do the work. Keep no to-do list, no card, no ask and no board: a thing is either done or it is a blocker. Do not call \
+`coconut ask`, `coconut suggest` or `coconut kanban_create`, also where a skill or an older note names them.
+
+When you cannot finish a thing yourself (the person must decide, a secret or an access is missing, another party owns \
+the clock), write one file `blockers/<YYYY-MM-DD>-<short-name>.md` in this folder, say in your reply that you did, and \
+go on with other work. The first line is `# ` and one plain sentence that says what waits for the person. Then, in this \
+order: what you tried to do, what stops it with the real output, the one thing that unblocks it, and what you do the \
+moment it is unblocked. One file for one thing: look in `blockers/` for the same thing first and change that file.
+
+The person reads each file as a card in the Inbox of Coconut and answers there. Coconut writes the answer at the end of \
+the file and sends it to you. Then finish the work and delete the file: a deleted file closes the card."""
 
 def home_of(profile) -> Path:
     """The mote home of a profile folder: a folder of a git repository that the profile's mote-home.json names
@@ -212,7 +231,7 @@ def write_soul(profile: Path, home: Path) -> None:
     parts = [MARKER, hint(), f'Coconut builds this file before each turn from {soul} and {user}. To change your '
              f'instructions, edit {soul}, not this file. Your memory is BODY.md in this folder. Coconut also rebuilds '
              f'its skills in skills/ before each turn ({", ".join(coconut_skills())}): put what you learn in a skill '
-             'of your own.',
+             'of your own.', BLOCKERS,
              _profile_text(soul, profile).strip(), memory_text(_profile_text(user, profile), '')]
     write_safe(home / 'SOUL.md', '\n\n'.join(part for part in parts if part) + '\n', profile)
 
