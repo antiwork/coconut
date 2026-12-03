@@ -32,7 +32,10 @@ export const unregisterPush = (write: Write): Promise<unknown> => write('DELETE'
 
 // What the phone keeps in its secret store (secret.keep coconut-push), for good: the routing key, which picks the
 // relay's Durable Object, the X25519 key the Mac seals to, and the route of the last registration with what it was for.
-type Kept = { keyId: string; privateKey: string; publicKey: string; signature?: string; route?: RelayRoute & { manage_token: string } };
+// The notification service (modules/apple/notification-service) reads this item too: the key, the Mac's sender key
+// that it opens with, and the device ID that the opened payload must name.
+type Kept = { keyId: string; privateKey: string; publicKey: string; signature?: string; route?: RelayRoute & { manage_token: string };
+  deviceId?: string; sender?: string };
 type Proof = { format: string; token: string; keyId?: string | null };
 export type RelayDeps = {
   relay: string;
@@ -73,8 +76,9 @@ const post = async (deps: RelayDeps, path: string, body: unknown): Promise<Recor
 export const relayRoute = async (deps: RelayDeps, deviceId: string, token: string, environment: 'development' | 'production',
   config: PushConfig): Promise<RelayRoute | undefined> => {
   if (!config.configured || config.relay_url !== deps.relay || !config.sender_public_key) return undefined;
+  const keep = (value: Kept): void => deps.set(JSON.stringify({ ...value, deviceId, sender: config.sender_public_key }));
   let kept = read(deps) ?? (await fresh(deps));
-  deps.set(JSON.stringify(kept));
+  keep(kept);
   const signature = [deviceId, token.toLowerCase(), environment, kept.keyId, config.sender_public_key].join(':');
   if (kept.signature === signature && kept.route) return { route_id: kept.route.route_id, send_token: kept.route.send_token, public_key: kept.publicKey };
   for (let attempt = 0; ; attempt++) {
@@ -91,7 +95,7 @@ export const relayRoute = async (deps: RelayDeps, deviceId: string, token: strin
       if (attempt > 0) throw new Error('App Attest and the relay disagree about this phone.');
       await deps.resetAttestation({ account });
       kept = await fresh(deps);
-      deps.set(JSON.stringify(kept));
+      keep(kept);
       continue;
     }
     const body: Record<string, string> = { key_id: kept.keyId, payload: b64(new TextEncoder().encode(payload)) };
@@ -108,7 +112,7 @@ export const relayRoute = async (deps: RelayDeps, deviceId: string, token: strin
       if ((error as Error).message !== 'App verification failed' || attempt > 0) throw error;
       await deps.resetAttestation({ account });
       kept = await fresh(deps);
-      deps.set(JSON.stringify(kept));
+      keep(kept);
       continue;
     }
     const hex = (v: unknown): string => (typeof v === 'string' && /^[0-9a-f]{64}$/.test(v) ? v : '');
@@ -116,7 +120,7 @@ export const relayRoute = async (deps: RelayDeps, deviceId: string, token: strin
     if (!route_id || !send_token || !manage_token) throw new Error('The relay gave no route.');
     const signed = [deviceId, token.toLowerCase(), environment, kept.keyId, config.sender_public_key].join(':');
     kept = { ...kept, signature: signed, route: { route_id, send_token, manage_token, public_key: kept.publicKey } };
-    deps.set(JSON.stringify(kept));
+    keep(kept);
     return { route_id, send_token, public_key: kept.publicKey };
   }
 };

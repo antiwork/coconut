@@ -142,16 +142,19 @@ notifies." A Mac without the settings gets "Update Coconut on your Mac to change
 yet. The person's own name and face are not in the Mac's state, so the sheet shows the Mac.
 
 A tap on a notification opens the place it names. Exact's host reads one key of the payload, the top-level `navigate`,
-and opens it as a location (warm through `goTo`, cold as the launch location). The Mac adds it only when it sends to
-Apple itself (no relay route): `/chat/<id>?from=push` with the chat ID of `app.ts`, plus `card=<decision>` for a card
+and opens it as a location (warm through `goTo`, cold as the launch location). The Mac adds it to each notification of
+one item: `/chat/<id>?from=push` with the chat ID of `app.ts`, plus `card=<decision>` for a card
 or `row=<message>` for a reply of an agent (push.py, `chat_location`). An agent chat is the bot ID, a chat with a team
 agent `dm-t-<room>-<entry>`, and `-<thread>` for a further conversation with it. A named or inbox chat, a notice,
 GitHub and Gmail have no screen here, so they open the app only. An older Mac (before badb3497) still sends the Team
 chat `team-<room>` or a chat of two people `dm-<room>-<member>`: the chat goes back at once (`goneChat`). With `from=push` on top, once the chat has loaded, `tapFocus` shows the row or the card and `tapRead`
 marks the chat read, as `openAt` and `openChat` do, and the first tab of the arrangement does not take its place at
-launch. The relay's
-sealed notification has no `navigate`: the relay writes the outer payload, and this app has no notification service
-to open it.
+launch.
+
+A Mac with a relay route seals the whole payload, `navigate` too, and the relay sends a fixed text with it
+(`relay/src/apns.js`). This app has no notification service yet, so it shows the fixed text, and a tap opens the app
+where it was. For that service the app keeps the Mac's sender key and the device ID beside its key in `coconut-push`
+(`push.ts`).
 
 Search copies the search of Messages (iOS 26). The tab opens its field at once with the keyboard up (`autofocus`,
 UIKit's `automaticallyActivatesSearch`, which also keeps Search apart at the end of the tab bar); the field is the
@@ -852,8 +855,10 @@ a `push --watch` update.
   binary that takes updates comes from the workflow `Exact updates` with the pinned Exact, which has `"month-day"`,
   so a date older than a week reads "Nov 10" again; an upload to Exact Build fails on it until its catalog is newer.
 - Exact Build builds iOS only. The Mac app needs a Mac with Xcode and Rust (`bun exact.mjs mac`).
-- Its manual lists `widgets`, `activities`, `intents` and `alarms` as `extensions`. The notification service and the
-  share extension are not named there, so whether the cloud build includes them is unverified.
+- Its manual lists `widgets`, `activities`, `intents` and `alarms` as `extensions`. The pinned Exact also has
+  `notifications` (`host/apple/extensions.mjs`, `docs/recipes/notification-service-extension.md`) and `share`. Whether
+  the cloud build includes them is unverified. The pinned Exact refuses a Mac build of an app that has
+  `modules/apple/notification-service`, also with `--extensions none` (`host/apple/build.mjs`), so this app has none yet.
 - The generated `exact/AGENTS.md` tells agents to run `bun exact.mjs share`, which builds natively and locally. On the
   shared Mac use Exact Build. Edits to that file need approval, which did not come, so the note is here.
 - `exact/exact.mjs` tries the bun of this Mac (`/opt/homebrew/Cellar/bun/1.4.4`), then the one on the path. Its first

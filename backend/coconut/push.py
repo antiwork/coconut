@@ -793,7 +793,7 @@ class PushDelivery:
                                    'direct': direct_target(room, chat)}}
             if chat:
                 payload['aps']['alert'] = direct_alert(service.team_store, room, item['message_id'])
-            if chat and not sealed:
+            if chat:
                 payload['navigate'] = direct_location(service.team_store, room, chat, item['message_id'])
             return payload, item['message_id']
         if item['kind'] == 'team':
@@ -804,7 +804,7 @@ class PushDelivery:
                                'thread-id': team_thread(item['team'], chat)},
                        'coconut': {'version': 1, 'device_id': device_id, 'kind': 'team', 'team': item['team'],
                                    **({'chat': chat} if chat else {}), **({'thread': thread} if thread else {})}}
-            if not sealed and not chat:
+            if not chat:
                 # The Exact app has the Team chat of a team only, so a message of a named or inbox chat opens the app.
                 payload['navigate'] = chat_location('team-' + item['team'])
             return payload, item['message_id']
@@ -824,11 +824,11 @@ class PushDelivery:
                            'thread-id': task.get('thread_id', task['id'])},
                    'coconut': {'version': 1, 'device_id': device_id, 'bot_id': task['bot_id'] if task.get('source_bot_id') else conversation['id'],
                                'task_id': task['id'], 'decision_id': item['decision_id'], 'message_id': message_id, 'kind': item['kind']}}
-        if not sealed:
-            # The Exact app reads this one key (docs/reference.md of Exact, "navigate"): a tap opens the conversation at
-            # the card of a decision, or at the reply.
-            payload['navigate'] = chat_location(payload['coconut']['bot_id'], card=item['decision_id'],
-                                                row=None if item['decision_id'] else message_id)
+        # The Exact app reads this one key (docs/reference.md of Exact, "navigate"): a tap opens the conversation at the
+        # card of a decision, or at the reply. A sealed payload carries it too: the notification service of the Exact app
+        # puts the opened payload in place of the relay's, and the Swift app reads `coconut` only.
+        payload['navigate'] = chat_location(payload['coconut']['bot_id'], card=item['decision_id'],
+                                            row=None if item['decision_id'] else message_id)
         return payload, item['decision_id'] or item['message_id'] or task['id']
 
     def _group_alert(self, device_id, items, alert):
