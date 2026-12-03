@@ -180,6 +180,8 @@ interface Msg {
   // `entry` is the ID of a message of a team chat.
   quiet?: boolean;
   // Words of an agent that still come: no reply goes to them yet, and they make no haptic until they end.
+  // A row that the service takes no reply or reaction to: a Stop's note of the system shows as words.
+  fixed?: boolean;
   streaming?: boolean;
   entry?: string;
 }
@@ -1311,7 +1313,10 @@ const rowOfMessage = (m: LvMessage, at: number, artifacts: Map<string, LvArtifac
   // happened, not words of the agent.
   if (m.kind === 'status' && m.role === 'assistant') return message(m.id, 'activity', false, at, stoppedLine(m.text), base);
   // The tap answer of a card is quiet; words that answer it are talk.
-  return message(m.id, 'text', mine, at, m.text, { ...base, reads: mine && m.kind === 'text' && !m.decision_id, quiet: mine && !!m.decision_id && card?.status !== 'replied' });
+  return message(m.id, 'text', mine, at, m.text, {
+    ...base, reads: mine && m.kind === 'text' && !m.decision_id, quiet: mine && !!m.decision_id && card?.status !== 'replied',
+    fixed: m.kind !== 'text' || (m.role !== 'user' && m.role !== 'assistant'),
+  });
 };
 
 const fromSnapshot = (snap: Snapshot): State => {
@@ -3959,7 +3964,7 @@ const sources: Sources = {
           receipt: '', held: editable.has(m.id), reactions: reactionsOf(m), chosen: m.chosen ?? reactionsOf(m),
           // A saved text, whole (not still streaming): in a team chat or a direct chat one that the Mac has (`entry`), or one
           // of the demo.
-          react: m.kind === 'text' && !m.failed && !m.streaming && !m.id.startsWith('out-') && (agent ? !editable.has(m.id) : !m.quiet && (!useLive || !!m.entry)),
+          react: m.kind === 'text' && !m.failed && !m.streaming && !m.fixed && !m.id.startsWith('out-') && (agent ? !editable.has(m.id) : !m.quiet && (!useLive || !!m.entry)),
           paras: m.kind === 'text' ? parasOf(m.body) : [],
           bubbles: m.kind !== 'text' ? [] : m.mine ? [{ key: '0', paras: parasOf(m.body) }] : bubblesOf(parasOf(m.body)),
         });
