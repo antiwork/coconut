@@ -16,7 +16,7 @@
 // accent of the app (`accent-color` on the root) is the soft black of a control, near white in dark mode. Floating
 // controls are iOS 26's Liquid Glass (`backgroundMaterial="glass"`).
 // Colours, fonts, sizes and the safe area are the platform's unless a row says otherwise.
-use Ack, Arranged, Business, FileCopy, PageWords, Chat, DeliveryState, Draft, Edited, Found, FoundPages, Home, Inbox, Layout, Live, Told, MacFound, Made, Media, ModelOptions, PageAsk, PageFile, PageList, PairCode, PairState, Photo, Saved, Sock, Time, Viewport, Named, Notify, Page from "./shapes.contract"
+use Ack, Arranged, Business, FileCopy, PageWords, Chat, DeliveryState, Draft, Edited, Found, FoundPages, Home, Inbox, Layout, Live, Told, MacFound, Made, Media, ModelOptions, PageAsk, PageFile, PageList, PairCode, PairState, Photo, Saved, Sock, Time, Viewport, Named, Notify, Page, TodoClosed from "./shapes.contract"
 use AboutLine, BarChart, BreachRow, ChatSectionHeader, CloserRow, TileView, TodoRowView, WaitRow, Breaks, ChoiceRow, Composer, HoldAction, Thumb, UndoRow, PairRow, ArtifactCard, Bubble, HandoffRow, Switch, CardView, ChatRowView, ChoiceButton, DayPill, DocumentCard, DraftBox, DraftButton, DraftEdit, Face, NewLine, NoticeCard, PhotoTile, ProcessRow, FileChip, SearchCardRow, SearchHeader, SearchMessageRow, SearchPageRow, SenderLine, WorkingLine, ReplyLine from "./parts.contract"
 use EmptyState from "exact:content"
 use CoconutLoader from "./loader.contract"
@@ -127,6 +127,12 @@ component Coconut
   state aimedName = ""
   state aimedDeletes = false
   state undoText = ""
+  // Mark as done and Won't do in the hold menu of a to-do: the closed rows leave their lists and the badges at once,
+  // until a read of the business leaves them out too. A refusal of the Mac brings the row back, and `todoLine` names the
+  // to-do and says why for 6 seconds. `aimedTodo` is the row that the hold opened the menu of.
+  state goneTodos: number[] = []
+  state todoLine = ""
+  state aimedTodo = 0
   // A choice on the summary or the full card of Inbox: the card leaves the stack while its Undo waits, and Undo in the
   // bar takes the choice back (`undoIsAnswer`), as it takes back a swipe.
   state inboxChoice = ""
@@ -315,6 +321,7 @@ component Coconut
   // The three pages of the business (Grow, Support, Ship): the to-dos, the figures and the lines of the reports. Only an
   // arrangement with one of them reads it; the badges of their tabs read it too.
   resource business = loadBusiness(mode == "live", live.business, live.pairs, businessTick) with time.epochAtZero when hasBusiness and mode != "pair" as shape Business else empty()
+  mutation todoClosed as shape TodoClosed queue refreshes business then afterTodoClose
   mutation arrangedNow as shape Arranged queue then afterArrange
   resource notify = loadNotify(mode == "live", live.version, notifyRound, floor(since / 60000), time.timeZone, time.formatLocale) with time.epochAtZero when (youShown or notifyShown) and mode != "pair" as shape Notify else empty()
   mutation notifyChanged as shape Edited queue refreshes notify then afterNotify
@@ -407,9 +414,11 @@ component Coconut
   derive supportName = match layout.tabs.filter(b => b.kind == "support").at(0) { case some(b) => b.name, case none => "Support" }
   derive productName = match layout.tabs.filter(b => b.kind == "product").at(0) { case some(b) => b.name, case none => "Ship" }
   derive chatsName = match layout.tabs.filter(b => b.kind == "chats").at(0) { case some(b) => b.name, case none => "Chats" }
-  derive financeTodos = business.todos.filter(t => t.list == "finance")
-  derive supportTodos = business.todos.filter(t => t.list == "support")
-  derive productTodos = business.todos.filter(t => t.list == "product")
+  derive financeTodos = business.todos.filter(t => t.list == "finance" and not goneTodos.includes(t.number))
+  derive supportTodos = business.todos.filter(t => t.list == "support" and not goneTodos.includes(t.number))
+  derive productTodos = business.todos.filter(t => t.list == "product" and not goneTodos.includes(t.number))
+  // The line over the list: why a close was refused, else why the Mac did not answer.
+  derive businessLine = todoLine != "" ? todoLine : business.error
   derive financeBadge = financeTodos.length + business.financeLate
   derive supportBadge = supportTodos.length + business.supportLate
   derive productBadge = productTodos.length
@@ -528,6 +537,11 @@ component Coconut
   derive pageChangeOk = match pageChanged { case some(a) => a.ok, case none => false }
   derive archivedOk = match archived { case some(a) => a.ok, case none => false }
   derive archivedError = match archived { case some(a) => a.error, case none => "" }
+  derive todoClosedOk = match todoClosed { case some(c) => c.ok, case none => true }
+  derive todoClosedNumber = match todoClosed { case some(c) => c.number, case none => 0 }
+  derive todoClosedError = match todoClosed { case some(c) => c.error, case none => "" }
+  derive todoClosedTitle = match business.todos.filter(t => t.number == todoClosedNumber).at(0) { case some(t) => t.title, case none => "" }
+  derive todoNumbers = business.todos.map(t => t.number)
   derive namedOk = match named { case some(a) => a.ok, case none => false }
   derive renamedOk = match renamed { case some(a) => a.ok, case none => false }
   derive renamedError = match renamed { case some(a) => a.error, case none => "" }
@@ -940,6 +954,30 @@ component Coconut
     aimedChat = id
     aimedName = name
     aimedDeletes = deletes
+
+  // Mark as done and Won't do from a hold on a to-do (the person, 2026-12-02: "Should be able to mark as done by tap
+  // hold straight from ship"): the Mac closes it as completed or as not planned, as the menu of the page of a to-do
+  // does (GitHubItemView.setState), and the row and its count go at once.
+  action aimTodo(number: number)
+    aimedTodo = number
+  action closeTodo(number: number, reason: string)
+    goneTodos = goneTodos.concat([number])
+    todoLine = ""
+    send todoClosed = closeTodo(business.repository, number, reason, mode == "live")
+  action afterTodoClose
+    if not todoClosedOk
+      goneTodos = goneTodos.filter(n => n != todoClosedNumber)
+      let why = todoClosedError != "" ? todoClosedError : "Your Mac did not take it."
+      todoLine = todoClosedTitle != "" ? `“${todoClosedTitle}” is still open. ${why}` : why
+  task todoLineFading when todoLine != "" key=todoLine
+    after(6000, endTodoLine)
+  action endTodoLine
+    todoLine = ""
+  // A closed to-do that a read of the business no longer lists is forgotten, so it shows again once it opens again.
+  task todosForgetting when business.error == "" and goneTodos.filter(n => not todoNumbers.includes(n)).length > 0
+    after(1, forgetTodos)
+  action forgetTodos
+    goneTodos = goneTodos.filter(n => todoNumbers.includes(n))
 
   // The pencil of Chats: a new, empty conversation with the main agent. Its first Send makes the conversation on the
   // Mac, which takes its title from those words, and the chat takes the place of the new conversation.
@@ -1686,6 +1724,14 @@ component Coconut
           button press=deleteChat(aimedChat, aimedName) destructive=true popovertarget="chat-row-menu" popovertargetaction="hide" testId="row-delete"
             image "symbol:delete"
             text "Delete"
+      // The hold on a to-do of Grow, Support or Ship: the two closes of the menu of its page (GitHubItemView.menu).
+      column id="todo-menu" popover="auto" role="menu"
+        button press=closeTodo(aimedTodo, "completed") popovertarget="todo-menu" popovertargetaction="hide" testId="todo-mark-done"
+          image "symbol:select"
+          text "Mark as done"
+        button press=closeTodo(aimedTodo, "not_planned") popovertarget="todo-menu" popovertargetaction="hide" testId="todo-wont-do"
+          image "symbol:icon.slash-circle"
+          text "Won't do"
       // The "..." of an agent's conversation or a further chat of one.
       column id="agent-menu" popover="auto" role="menu"
         // Without a Pages tab the Library opens from here and from You, as in the Swift app.
@@ -1848,8 +1894,8 @@ component Coconut
                     column flex=1 align-items="center" justify-content="center" testId="finance-loading"
                       CoconutLoader(coconut=12, still=still, label=`Loading ${financeName}`)
                   else
-                    if business.error != ""
-                      text business.error font="-exact-footnote" color="-exact-secondary-label" padding="0px 16px 6px" testId="finance-error"
+                    if businessLine != ""
+                      text businessLine font="-exact-footnote" color="-exact-secondary-label" padding="0px 16px 6px" testId="finance-error"
                     row flex-wrap="wrap" gap=10 padding="10px 16px 8px" testId="finance-tiles"
                       for t in business.finance key=t.id
                         TileView(tile=t, open=openDetail(t.to))
@@ -1858,7 +1904,7 @@ component Coconut
                         if business.financeLate > 0
                           BreachRow(id="risk", title="Risk reviews past SLA", count=business.financeLate)
                         for t in financeTodos key=t.number
-                          TodoRowView(todo=t)
+                          TodoRowView(todo=t, menu=business.closes, aim=aimTodo(t.number))
                         if financeTodos.length == 0 and business.financeLate == 0
                           EmptyState(symbol="symbol:select", title="No finance to-dos.", message="Gumclaw files one when the work cannot go on.")
               if e.name == "support"
@@ -1873,8 +1919,8 @@ component Coconut
                     column flex=1 align-items="center" justify-content="center" testId="support-loading"
                       CoconutLoader(coconut=12, still=still, label=`Loading ${supportName}`)
                   else
-                    if business.error != ""
-                      text business.error font="-exact-footnote" color="-exact-secondary-label" padding="0px 16px 6px" testId="support-error"
+                    if businessLine != ""
+                      text businessLine font="-exact-footnote" color="-exact-secondary-label" padding="0px 16px 6px" testId="support-error"
                     row flex-wrap="wrap" gap=10 padding="10px 16px 8px" testId="support-tiles"
                       for t in business.support key=t.id
                         TileView(tile=t, open=openDetail(t.to))
@@ -1886,7 +1932,7 @@ component Coconut
                         for c in business.waiting key=c.id
                           WaitRow(row=c, now=now)
                         for t in supportTodos key=t.number
-                          TodoRowView(todo=t)
+                          TodoRowView(todo=t, menu=business.closes, aim=aimTodo(t.number))
                         if business.waiting.length == 0 and supportTodos.length == 0
                           EmptyState(symbol="symbol:select", title="Nothing waits.", message="Open conversations and to-dos show here.")
               if e.name == "product"
@@ -1901,8 +1947,8 @@ component Coconut
                     column flex=1 align-items="center" justify-content="center" testId="product-loading"
                       CoconutLoader(coconut=12, still=still, label=`Loading ${productName}`)
                   else
-                    if business.error != ""
-                      text business.error font="-exact-footnote" color="-exact-secondary-label" padding="0px 16px 6px" testId="product-error"
+                    if businessLine != ""
+                      text businessLine font="-exact-footnote" color="-exact-secondary-label" padding="0px 16px 6px" testId="product-error"
                     scroll id="product-scroll" flex=1 min-height=0 testId="product-todos"
                       column padding-bottom=24
                         // The cards that wait for a choice: a row opens its conversation at the card.
@@ -1915,7 +1961,7 @@ component Coconut
                             image "symbol:forward-chevron" width=12 height=12 color="-exact-tertiary-label" aria-hidden=true
                         // A list of to-dos, as in a tool for to-dos: no pull requests (the person, 2026-12-02).
                         for t in productTodos key=t.number
-                          TodoRowView(todo=t)
+                          TodoRowView(todo=t, menu=business.closes, aim=aimTodo(t.number))
                         if inboxItems.length == 0 and productTodos.length == 0
                           EmptyState(symbol="symbol:select", title="Nothing needs you.", message="Your agents ask here when they need a choice.")
               // Inbox (DecisionInboxView): the cards that wait, one at a time. The top card has a thin line around

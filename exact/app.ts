@@ -2825,7 +2825,7 @@ const demoBusiness = (zero: number): Business => ({
     { id: 'c2', title: 'Refund for a duplicate order', detail: 'sam@example.com', at: zero - 5 * HOUR, limited: false },
     { id: 'c3', title: 'Cannot upload a 2 GB file', detail: 'ana@example.com', at: zero - HOUR, limited: false },
   ],
-  financeLate: 1, supportLate: 1, error: '', loaded: true,
+  financeLate: 1, supportLate: 1, error: '', loaded: true, repository: '', closes: true,
 });
 
 // MARK: The arrangement
@@ -4726,7 +4726,7 @@ const sources: Sources = {
     useLive = live;
     if (!live) return demoBusiness(zero);
     for (let waited = 0; !connected(); waited += CONNECT_LOOK) {
-      if (waited >= CONNECT_WAIT) return { todos: [], finance: [], support: [], waiting: [], queue: [], volume: [], buckets: [], closers: [], resolved: 0, median: '—', p90: '—', financeLate: 0, supportLate: 0, error: lastError || 'Your Mac is not connected.', loaded: true };
+      if (waited >= CONNECT_WAIT) return { todos: [], finance: [], support: [], waiting: [], queue: [], volume: [], buckets: [], closers: [], resolved: 0, median: '—', p90: '—', financeLate: 0, supportLate: 0, error: lastError || 'Your Mac is not connected.', loaded: true, repository: '', closes: false };
       await new Promise<void>((resolve) => setTimeout(resolve, CONNECT_LOOK));
     }
     const get = async (path: string): Promise<Record<string, unknown> | null> => {
@@ -4747,6 +4747,8 @@ const sources: Sources = {
     const missing = [todos ? '' : 'to-dos', overview ? '' : 'finance', support ? '' : 'support'].filter((m) => m !== '');
     return {
       todos: list(todos?.items).map((t) => todoOf(t, names)),
+      repository: String(todos?.repository ?? ''),
+      closes: todos !== null && todos.source !== 'gumclaw' && String(todos.repository ?? '') !== '',
       finance: financeTiles(o),
       support: supportTiles(rec(support?.data), csat ?? {}),
       waiting: waitingOf(rec(support?.data), zero),
@@ -4756,6 +4758,19 @@ const sources: Sources = {
       error: missing.length > 0 ? `Your Mac did not answer for ${missing.join(', ')}.` : '',
       loaded: true,
     };
+  },
+
+  // Mark as done and Won't do in the hold menu of a to-do: the Mac closes its issue as completed or as not planned, as
+  // the menu of the page of a to-do does (GitHubItemView.setState, PATCH /v1/github/item), and forgets its list of the
+  // to-dos, so the next read leaves the row out. The demo closes nothing and answers at once.
+  closeTodo: async ([repository, number, reason, live]) => {
+    if (!live) return { number, ok: true, error: '' };
+    try {
+      await write('PATCH', '/v1/github/item', { repository, number, state: 'closed', reason });
+      return { number, ok: true, error: '' };
+    } catch (error) {
+      return { number, ok: false, error: failed(error) };
+    }
   },
 
   // A change of the arrangement (`arranged`), written whole to the Mac. The answer is the new file, which the phone

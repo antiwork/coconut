@@ -73,6 +73,31 @@ test "Support lists the waiting conversations with their to-dos and Ship the car
   expect tree has "todo-395"
   expect tree has "todo-390"
 
+test "a hold on a to-do of Ship marks it done or won't do, and its row and its count go"
+  tap "pair-demo"
+  clock data
+  tap "preset-manager"
+  clock data
+  tap "tab-product"
+  clock settle
+  tap "todo-395" contextmenu
+  clock settle
+  expect tree has "todo-mark-done"
+  expect tree has "todo-wont-do"
+  tap "todo-mark-done"
+  clock data
+  clock settle
+  expect tree missing "todo-395"
+  expect tree has "todo-390"
+  expect text "badge-product" == "1"
+  tap "todo-390" contextmenu
+  clock settle
+  tap "todo-wont-do"
+  clock data
+  clock settle
+  expect tree missing "todo-390"
+  expect tree missing "badge-product"
+
 test "the tiles of Support open the conversations and the times to resolution"
   size 390x844
   tap "pair-demo"
