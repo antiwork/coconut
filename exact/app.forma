@@ -22,9 +22,11 @@ theme
   face1 = light-dark(#6c6c70, #545458)
   face2 = light-dark(#545458, #48484a)
 
-// The symbols that Exact has no role for (the tab bar's, Reply): SF Symbols on Apple, a drawing of them elsewhere.
+// The symbols that Exact has no role for (the tab bar's, Reply, Won't do): SF Symbols on Apple, a drawing of them elsewhere.
 icons
   icon.tray = icon(sf "tray", svg "icons/tray.svg")
   icon.pages = icon(sf "rectangle.3.group", svg "icons/pages.svg")
   // Reply, as the arrow of Messages' swipe and menu.
   icon.reply = icon(sf "arrowshape.turn.up.left.fill", svg "icons/reply.svg")
+  // Won't do, as the menu of the page of a to-do (GitHubItemView.menu).
+  icon.slash-circle = icon(sf "slash.circle", svg "icons/slash-circle.svg")

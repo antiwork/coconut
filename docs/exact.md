@@ -685,6 +685,15 @@ finds is a row of its chat. The Contract compiles with the 20 warnings of main a
 (the web host was not built on the shared Mac), so his phone checks them; and why the socket ended while he used the
 app.
 
+Mark as done from a hold, 2026-12-02. On the web host's demo, as Manager in a phone's viewport, light and dark: a
+right-click on a to-do of Ship, Grow and Support opens Mark as done and Won't do by the row; each closes the menu,
+takes the row away and lowers the badge at once, and Ship with both to-dos closed has no badge. On a fresh Ship, a Won't
+do made to fail (a temporary edit, since removed) brings the row back, keeps the badge at 2 and shows "“Decide the
+next Discover experiment” is still open. Your Mac is not connected." over the list, gone after 6 seconds. The contract test holds two rows of Ship and closes both. `bun exact.mjs verify`:
+the 14 tests pass, the contract has 0 findings, and its 193 problems and the compiler's 18 warnings are main's. Not
+checked: UIKit's menu on a phone (Exact's iOS build needs Xcode 27.1, and the shared Mac has 26.6), a close through a
+live Mac, and a refusal of the Mac.
+
 Not done:
 
 - Edit draft has not run on a phone or against a Mac: the route was read in `edit_message_draft` (`decision_inbox.py`)
@@ -932,6 +941,15 @@ Done in the port of the four tabs (issue #628, part of it; #634, #636 and #637, 
   it's really a to do list, so remove all references to GitHub in the UI"). A to-do's row is its title over who has it
   and the day it came (`todoOf`, as `TodoIssue.detail`), with no number, label or login: an assignee shows by the name
   of their GitHub profile from `people` of `/v1/todos`, else by the login with a capital, and the person as You.
+- A hold on a to-do of Grow, Support or Ship opens Mark as done and Won't do (the person, 2026-12-02: "Should be able
+  to mark as done by tap hold straight from ship"), the two closes of the menu of the page of a to-do in the Swift app
+  (`GitHubItemView.menu`). The source `closeTodo` asks the Mac to close the issue as completed or as not planned
+  (`PATCH /v1/github/item`, which forgets the Mac's list of the to-dos). The row and the count of the badge go at
+  once, and a refusal brings the row back, with a line over the list for 6 seconds that names the to-do and gives the
+  Mac's reason. Gumclaw's read-only copy
+  of the list (`source: gumclaw` of `/v1/todos`) opens no menu. Won't do's `slash.circle` is the icon token
+  `icon.slash-circle` (app.forma), so the web draws it too (`assets/icons/slash-circle.svg`). Move to each other list,
+  the hold menu of a row in the Swift app (`TodoLists.swift`), is not ported.
 - The badges: the to-dos of the list plus the items past SLA on the first three tabs, and the chats with unread
   messages on Chat. A to-do is an issue of antiwork/gumroad-private; its label (`finance`, `support`, `product`)
   decides the page, and an issue with none is Ship.
@@ -954,7 +972,8 @@ Done in the port of the four tabs (issue #628, part of it; #634, #636 and #637, 
 Not ported yet (so #628 stays open): a section for each project in Chat, the detail pages of the tiles of Grow (reports,
 accounting, risk, ledger) and the CSAT page of Support, the support deck (the open conversations show their queue and date),
 the decisions of risk reviews, the page of a to-do (`GitHubItemView` as a to-do: its title, assignee, text and comments,
-with Mark as done, Won't do and a box that comments; a row of a list opens nothing here), and the stack of cards on Ship
+with Mark as done, Won't do and a box that comments; a tap on a row of a list opens nothing here, and its hold has the
+two closes only), and the stack of cards on Ship
 (the rows open the card; the stack stays in the optional
 Inbox tab). The Search tab has no tiles before the letters: the Swift Chats search (`ChatSearchField`, `OmniSearch`) shows
 none either.

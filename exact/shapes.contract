@@ -341,9 +341,12 @@ shape Row
 
 // What the three pages of the business (Grow, Support, Ship) show. `financeLate` and `supportLate` count the lines past
 // their limit, which the badge of the tab adds to its to-dos; `error` says why the Mac did not answer; `loaded` is false
-// until it did.
+// until it did. `repository` holds the to-dos, and `closes` says that a hold on one can close it: the copy of the list
+// that Gumclaw shares, which the Mac reads without a GitHub login, is read only (TodoIssues.movable).
 shape Business
   todos: Todo[]
+  repository: string
+  closes: bool
   finance: Tile[]
   support: Tile[]
   waiting: Row[]
@@ -439,6 +442,13 @@ shape Ack
 // The reply of Save in the sheet of a draft card (MessageDraftEditor): whether the Mac kept the new message, and else
 // why not, in the Mac's words.
 shape Edited
+  ok: bool
+  error: string
+
+// The reply of Mark as done or Won't do of a to-do (GitHubItemView.setState): which to-do, and whether the Mac closed it,
+// else why not.
+shape TodoClosed
+  number: number
   ok: bool
   error: string
 
