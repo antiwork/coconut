@@ -11,7 +11,8 @@ file and of the page allows only inline scripts and styles and `data:` images, a
 from loading another address. The frame sends its height, so the page scrolls as one document, and a link that the
 person taps, which the outer file shows as a link to open, or asks the app to open in the frame of an app. In the frame
 of an app, a `coconut://` link asks the app for one action (skills/coconut/references/pages.md), and the outer file
-says where the person scrolled and when a new file has its height, so the app keeps the place at a reload.
+says where the person scrolled and when a new file has its height, so the app keeps the place at a reload, and
+whether the large title has scrolled out of sight, so the app shows the title in its bar.
 
 index.html is derived output. Coconut never reads it as content, and it is not a version. page_files writes it at each
 save and adoption, and at a read when it is missing or older than the kit. It goes with the page.
@@ -117,7 +118,7 @@ OUTER = r'''(function () {
     }
     if (event.source !== frame.contentWindow || !event.data) return;
     heard = true;
-    const { coconutHeight: height, coconutLink: link, coconutScroll: place, coconutAsk: ask } = event.data;
+    const { coconutHeight: height, coconutLink: link, coconutScroll: place, coconutAsk: ask, coconutTitle: title } = event.data;
     if (typeof height === "number" && height > 0 && !fixed) {
       // A page with a box of 100vh grows with its frame: each height is the last one plus the same step, at once.
       // After three such steps the frame keeps the height of the window and scrolls by itself.
@@ -130,6 +131,8 @@ OUTER = r'''(function () {
     }
     // A link of the app (FRAME) goes to the app. A browser has no app, so it does nothing.
     if (app && typeof ask === "string" && ask.length <= 4096 && /^coconut:\/\//i.test(ask)) tell({ type: "ask", url: ask });
+    // Whether the large title of the page (page.js) is out of sight, so the bar of the app shows the title.
+    if (app && typeof title === "boolean") tell({ type: "title", hidden: title });
     if (typeof place === "number" && isFinite(place)) {
       scrollTo({ top: frame.getBoundingClientRect().top + scrollY + place, behavior: "smooth" });
     }

@@ -5,9 +5,10 @@
    1. One column. It is at most 680 px wide and sits in the center of a wide window. On a phone the side margin
       is 16 px, the margin of the app: the text of the page then starts under the left edge of the back button.
    2. One typeface: the system font, rounded for the number of a tile. The sizes are the iOS text styles: footnote
-      13, subheadline 15, body 17, title 2 22 and title 1 28 (--size-1 to --size-5). On an iPhone they follow the
-      text size of the person (Dynamic Type). The title of the page (title 1: the person wants no large title) and a
-      section heading are bold; running text is regular or semibold.
+      13, subheadline 15, body 17, title 2 22, title 1 28 and large title 34 (--size-1 to --size-6). On an iPhone
+      they follow the text size of the person (Dynamic Type). The title of the page is the large title of iOS (34/41
+      bold), and the app shows it in its bar once it scrolls away (page.js). It and a section heading are bold;
+      running text is regular or semibold.
    3. Two text colors: text and quiet. One link color, the blue of the system. Each other color shows only in a
       chart, a diagram and the tone of a callout.
    4. One group: --surface on --bg with a radius of 16 px, as an inset grouped list. A table, a record list, a
@@ -26,6 +27,7 @@
   --c1: #1d9e75; --c2: #378add; --c3: #d85a30; --c4: #7f77dd; --c5: #ba7517; --c6: #888780;
   --on-color: #ffffff;
   --size-1: 0.765rem; --size-2: 0.882rem; --size-3: 1rem; --size-4: 1.294rem; --size-5: 1.647rem;
+  --size-6: 2rem;
   --space: 8px; --radius: 16px;
 }
 @media (prefers-color-scheme: dark) {
@@ -50,7 +52,7 @@ body { margin: 0 auto; max-width: 712px; padding: 8px 16px 32px; background: var
 header { margin-bottom: 24px; }
 /* The header shows the title. A page that starts with its own title heading would show it twice. */
 main > h1:first-child { display: none; }
-h1 { font-size: var(--size-5); font-weight: 700; line-height: 1.2; letter-spacing: 0.01em; margin: 0 0 4px; }
+h1 { font-size: var(--size-6); font-weight: 700; line-height: 1.2; letter-spacing: 0.011em; margin: 0 0 4px; }
 main h1 { font-size: var(--size-4); font-weight: 700; letter-spacing: 0; margin: 32px 0 8px; }
 h2 { font-size: var(--size-4); font-weight: 700; line-height: 1.25; margin: 32px 0 8px; }
 h3 { font-size: var(--size-3); font-weight: 600; margin: 24px 0 8px; }

@@ -5,6 +5,19 @@
   "use strict";
   const main = document.querySelector("main");
   if (!main) return;
+  // The large title: the app shows it in its bar once it has scrolled out of sight, as iOS does. One message when the
+  // page opens and one at each change, never one for each frame of a scroll: the Swift app hears it by name, the
+  // frame of page_index.py passes it to the Exact app.
+  const heading = document.querySelector("body > header > h1");
+  const handler = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.coconutTitle;
+  let titleHidden = null;
+  if (heading && window.IntersectionObserver) new IntersectionObserver((entries) => {
+    const hidden = !entries[entries.length - 1].isIntersecting;
+    if (hidden === titleHidden) return;
+    titleHidden = hidden;
+    if (handler) handler.postMessage(hidden);
+    else if (parent !== window) parent.postMessage({ coconutTitle: hidden }, "*");
+  }).observe(heading);
   const escape = (text) => String(text).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;");
 
