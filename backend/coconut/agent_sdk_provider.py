@@ -14,7 +14,6 @@ import json
 import logging
 import os
 import threading
-from pathlib import Path
 
 from .providers import FixtureProvider
 
@@ -44,7 +43,7 @@ class AgentSDKProvider(FixtureProvider):
         self._lock = threading.Lock()
         self._running: dict[str, tuple] = {}
 
-    # Each chat keeps the ID of its SDK session, so a later turn continues it.
+    # Each chat keeps the ID of its SDK session, so a later turn, or the answer to a card saved before, continues it.
     def _session(self, bot_id):
         with self._lock:
             try:
@@ -68,10 +67,22 @@ class AgentSDKProvider(FixtureProvider):
                        if m.get('role') == 'user' and m.get('task_id') == task['id']), task.get('title', ''))
         self._turn(task, bot, prompt, emit)
 
+    # A card this provider saved before it stopped making cards still waits in an old data folder. Its answer
+    # continues the same SDK session.
     def resume_task(self, task, bot, history, decision, emit):
-        # The service resumes a task whose card was answered. This provider makes no card, and the base class's resume
-        # is the fixture's, so a resume here is a fault.
-        raise RuntimeError('The Agent SDK provider makes no cards, so no task of it waits on one.')
+        if decision.get('status') == 'dismissed':
+            emit('completed', {'summary': 'The card was dismissed.'})
+            return
+        title, label, reply = decision.get('title', ''), decision.get('selected_option_label'), decision.get('correction')
+        if decision.get('status') == 'rejected':
+            text = f'The person declined your card "{title}".'
+        elif label:
+            text = f'The person chose "{label}" on your card "{title}".'
+        else:
+            text = f'The person answered your card "{title}".'
+        if reply:
+            text += f' They wrote: {reply}'
+        self._turn(task, bot, text + ' Continue the work with this answer.', emit)
 
     def answer_context(self, task, bot, history, question, emit):
         emit('text_delta', {'text': 'The cloud spike answers a question about a card in the chat, not here.'})
@@ -98,7 +109,8 @@ class AgentSDKProvider(FixtureProvider):
             'DISABLE_AUTOUPDATER': '1',
         }
         return ClaudeAgentOptions(
-            model=self.model, system_prompt=SYSTEM, tools=TOOLS, allowed_tools=TOOLS, setting_sources=[], cwd=str(workspace), env=env, max_turns=30, resume=self._session(bot['id']),
+            model=self.model, system_prompt=SYSTEM, tools=TOOLS, allowed_tools=TOOLS,
+            setting_sources=[], cwd=str(workspace), env=env, max_turns=30, resume=self._session(bot['id']),
             stderr=lambda line: LOG.info('agent sdk: %s', line.rstrip()[:400]))
 
     def _turn(self, task, bot, prompt, emit):
