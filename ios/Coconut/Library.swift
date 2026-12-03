@@ -418,7 +418,7 @@ struct DocumentView: View {
         }
         // Pin, Share, Delete and the load can fail.
         .pageErrorBanner()
-        .background(BoardStyle.paper)
+        .background(BoardStyle.pageGround)
         .navigationTitle("")
         .inlineNavigationTitle()
         .toolbar {

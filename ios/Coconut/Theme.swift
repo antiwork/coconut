@@ -7,6 +7,11 @@ func characterSeed(_ value: String) -> UInt64 {
 
 enum BoardStyle {
     static let paper = Color.adaptive { dark, _ in dark ? PlatformColor(white: 0.065, alpha: 1) : .pageBackground }
+    /// The ground of a Library page: the grouped gray of page.css (#f2f2f7, black in the dark) on the iPhone and the Mac,
+    /// so the screen behind the clear web view matches the page while it loads and when it bounces.
+    static let pageGround = Color.adaptive { dark, _ in
+        dark ? .black : PlatformColor(red: 242 / 255, green: 242 / 255, blue: 247 / 255, alpha: 1)
+    }
     static let surface = Color.adaptive { dark, _ in PlatformColor(white: dark ? 0.13 : 0.955, alpha: 1) }
     static let userBubble = Color.adaptive { dark, _ in
         dark ? PlatformColor(red: 0.39, green: 0.26, blue: 0.18, alpha: 1)
