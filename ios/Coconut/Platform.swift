@@ -207,6 +207,30 @@ final class PasteImageDelegate: NSObject, UITextPasteDelegate {
         }
     }
 }
+
+/// The text views of the app show no inline prediction. iOS writes it into the field as marked text, in grey, and in
+/// an empty field it can be a whole message that the person sends often, such as "Continue": the field looked empty,
+/// yet it held the prediction, so Send showed and sent a message the person never wrote. The suggestions above the
+/// keyboard and autocorrect stay. SwiftUI has no setting for it, and the keyboard reads the traits of a field as the
+/// field takes the keyboard, so each text view turns it off then.
+enum InlinePrediction {
+    static func turnOff() {
+        let selector = #selector(UIResponder.becomeFirstResponder)
+        guard let method = class_getInstanceMethod(UITextView.self, selector) else { return }
+        typealias Become = @convention(c) (AnyObject, Selector) -> Bool
+        let become = unsafeBitCast(method_getImplementation(method), to: Become.self)
+        let turnedOff: @convention(block) (AnyObject) -> Bool = { view in
+            if let field = view as? UITextView {
+                MainActor.assumeIsolated { field.inlinePredictionType = .no }
+            }
+            return become(view, selector)
+        }
+        let implementation = imp_implementationWithBlock(turnedOff)
+        if !class_addMethod(UITextView.self, selector, implementation, method_getTypeEncoding(method)) {
+            method_setImplementation(method, implementation)
+        }
+    }
+}
 #endif
 
 /// The browser of the system, outside the app: for a page that needs the person's own browser session, such as the
