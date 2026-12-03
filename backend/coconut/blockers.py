@@ -238,6 +238,9 @@ class Blockers:
             home = mote_repo.home(profile) if profile.is_dir() else None
         except Exception:
             return None
+        if home is not None and not home.is_dir():
+            # The clone of the mote home is not there now: a read of it would close each card.
+            return None
         return (home or profile) / FOLDER if profile.is_dir() else None
 
     def blocker_folders(self, repository: str) -> set[str]:
@@ -303,7 +306,8 @@ class Blockers:
                 key, home = homes[bot_id]
                 found = read_blockers(home)
                 if found is not None:
-                    files[key] = (files.get(key, (bot_id,))[0], found, home)
+                    # The file of a moved card is a card of the chat of the old card.
+                    files[key] = (bot_id, found, home)
             with self.transaction():
                 self._apply_blockers(bots, {bot_id: key for bot_id, (key, _) in homes.items()}, files)
         except Exception:
