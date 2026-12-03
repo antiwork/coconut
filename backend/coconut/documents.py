@@ -401,8 +401,14 @@ def _callout_notes(lines: list[str]) -> bool:
 
 
 def _callout_title(line: str) -> str:
-    """The title of a callout on the line of its mark: the text after "]", as page.js reads it."""
-    return line.lstrip(' >').split(']', 1)[1].strip() if ']' in line else ''
+    """The title of a callout on the line of its mark, as page.js reads it: the text after "]" up to the first inline
+    element. Inline Markdown (emphasis, code, a link, a photo, struck text) starts an element, and the rest of the line
+    is the body. The cut is at the first character that can start one, so the title shows at least this text. A link
+    with no marks (an address, a mail address) can start earlier in its word: a line with one has no title to note."""
+    text = line.lstrip(' >').split(']', 1)[1] if ']' in line else ''
+    if re.search(r'https?:|www\.|@', text, re.I):
+        return ''
+    return re.split(r'!?\[|[*_`~<]', text, maxsplit=1)[0].strip()
 
 
 def _table_notes(lines: list[str], unsure: bool) -> tuple[bool, bool, bool]:
@@ -452,8 +458,8 @@ def _notes(content: str) -> list[str]:
             mark = line.lstrip(' >').strip().upper()
             if start and mark.startswith(_CALLOUT_KINDS) and _callout_notes(lines[index + 1:end]):
                 found.add(NOTE_CALLOUT)
-            # The title is the rest of the line of the mark. page.js shows a long one as text under the name of its
-            # kind when the callout has no other text, but a title is a name.
+            # The title is on the line of the mark, up to inline Markdown. page.js shows a long one as text under the
+            # name of its kind when the callout has no other text, but a title is a name.
             if start and mark.startswith(_CALLOUT_KINDS) and _shown(_callout_title(line)) > LONGEST_TITLE:
                 found.add(NOTE_TITLE)
             index = end
