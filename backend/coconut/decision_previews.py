@@ -11,7 +11,7 @@ MAX_IMAGE_BYTES = 4 * 1024 * 1024
 def prepared_image(content):
     """The bytes to store, the size and the extension of a preview image. A WebP photo, which listing and shop sites
     often serve, is stored as a JPEG, so every app shows it, or as a PNG when it has transparency, which a JPEG drops."""
-    # Pillow ships with Hermes. Decode before pausing for a decision.
+    # Pillow ships with the harness. Decode before pausing for a decision.
     from PIL import Image, UnidentifiedImageError
     formats = ['PNG', 'JPEG', 'WEBP']
     try:

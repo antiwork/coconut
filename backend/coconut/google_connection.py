@@ -285,7 +285,7 @@ INITIALIZER = ('# Managed by Coconut. Google sign-in stays in the phone app.\n'
 
 
 def refresh_initializers(data_dir):
-    """Point each existing Google initializer at this Python. A change of the Hermes runtime replaces it."""
+    """Point each existing Google initializer at this Python. A change of the harness runtime replaces it."""
     data_dir = Path(data_dir)
     command = shlex.join([sys.executable, str(Path(__file__).absolute()),
                           str(data_dir / 'connections' / MAILBOXES[''][0] / 'home')])

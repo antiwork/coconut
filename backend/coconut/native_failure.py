@@ -31,7 +31,7 @@ NATIVE_ERROR_CODES = frozenset({'native_' + reason for reason in _FAILURES} | {
 
 
 # A failure of the model provider that the provider ends on its own: a rate limit, a billing limit, an overload, a timeout.
-# Hermes must retry the task later without counting a failure, so its respawn guard does not park the task for good.
+# The harness must retry the task later without counting a failure, so its respawn guard does not park the task for good.
 TRANSIENT_ERROR_CODES = frozenset('native_' + reason for reason in (
     'rate_limit', 'usage_limit', 'billing', 'billing_unverified', 'overloaded', 'timeout', 'server_error'))
 

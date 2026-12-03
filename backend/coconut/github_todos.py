@@ -38,7 +38,7 @@ off GitHub issues deletes the issues of the list and that comment.
 
 Coconut creates no to-do. The person removed to-do creation from Coconut (2026-11-26): "Remove todo creation from
 coconut. Agent does that only as part of getting blocked on doing something". An agent files a to-do on GitHub only when
-the work that it does cannot go on until someone acts (the hint of the Coconut platform, hermes_plugin/coconut, HINT),
+the work that it does cannot go on until someone acts (the hint of the Coconut platform, the adapter, HINT),
 so no route, button or sheet of Coconut makes one, and POST /v1/todos answers 410 to older builds that still have a +.
 Do not add a way to create one back.
 """

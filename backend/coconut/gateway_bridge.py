@@ -1,17 +1,17 @@
-"""Plain chat turns through the Hermes gateway: the service side of the `coconut` gateway platform.
+"""Plain chat turns through the agent runner: the service side of the `coconut` gateway platform.
 
 With the chat runtime `gateway` (gateway_chat), the service gives a plain chat turn to the `coconut` adapter of the
-person's Hermes gateway (hermes_plugin/coconut) instead of to its own worker. The adapter calls two loopback routes on
+person's agent runner instead of to its own worker. The adapter calls two loopback routes on
 the main listener, with the token of `<data>/gateway/bridge.json`:
 
-- `POST /v1/gateway/poll` waits for turns of one Hermes home (one profile, one bot), and for turns to stop. The request
-  lists the turns that still run in the gateway. An adapter of the team chat whose Hermes lacks a part of the chat
+- `POST /v1/gateway/poll` waits for turns of one agent folder (one profile, one bot), and for turns to stop. The request
+  lists the turns that still run in the gateway. An adapter of the team chat whose harness lacks a part of the chat
   names it (`lacking`) and gets no turn.
 - `POST /v1/gateway/events` reports what the gateway does with a turn: `typing`, `send`, `edit`, `delete`, `question`
   and `done`.
 - `POST /v1/gateway/tools` runs a Coconut tool of the `coconut` toolset for the task of a running turn (gateway_chat).
-- `POST /v1/gateway/wake` opens a turn for a run that Hermes starts in a bot's chat by itself, for example after a
-  background process (gateway_chat.gateway_hermes_run).
+- `POST /v1/gateway/wake` opens a turn for a run that harness starts in a bot's chat by itself, for example after a
+  background process (the runner).
 - `POST /v1/gateway/cron` opens a turn for a cron run of the gateway (gateway_chat.gateway_cron). The plugin reports
   its events like those of a chat turn.
 - `POST /v1/gateway/messages` takes a send, an edit or a delete of the gateway outside a Coconut turn
@@ -38,7 +38,6 @@ import threading
 import time
 import uuid
 
-from .gateway_notices import readable_text, sign_in_failure
 from .native_failure import usage_limit
 from .silent_responses import is_silence_reply
 
@@ -49,12 +48,12 @@ SILENT_SECONDS = 90
 ADAPTER_SECONDS = 60
 # A turn of the team chat counts as taken only when the adapter that got it shows that it has it: an event of the
 # turn, or a later poll that lists it in `active`. A living adapter does both at once: it lists a turn that it took in
-# its next poll, which it sends as soon as it gave the turns to Hermes. A gateway that stops can still hold a poll for
+# its next poll, which it sends as soon as it gave the turns to the harness. A gateway that stops can still hold a poll for
 # some seconds and take a turn that it drops. So a poll of the same home that starts this long after the hand-out and
 # does not list the turn takes it again, and a turn that nobody shows for TAKE_SECONDS counts as not taken.
 HANDOFF_SECONDS = 5
-# What the Hermes of an adapter of the team chat lacks for the chat (hermes_plugin/coconut/team.py, `lacking` of a
-# poll): field names of Hermes, separated by ", ". `coconut status` shows the text, so the bridge takes nothing else.
+# What the harness of an adapter of the team chat lacks for the chat ( of a
+# poll): field names of the harness, separated by ", ". `coconut status` shows the text, so the bridge takes nothing else.
 LACKING = re.compile(r'[a-z_]+(, [a-z_]+)*')
 MAX_LACKING = 200
 MAX_TEXT = 200_000
@@ -120,11 +119,11 @@ def harness_work_turn(task: dict) -> bool:
     one (runtimes.py): mail between the person's agents (a request, a result or a return, `source_task_id`). The turn
     has no card, and it starts as a plain turn (plain_turns._start_contexts).
 
-    These stay on Hermes. A message of another Mac's agent comes from outside this Mac, and only Hermes holds a flagged
+    These stay on the harness. A message of another Mac's agent comes from outside this Mac, and only the harness holds a flagged
     command for approval; Claude Code and Codex run every command. A message of another Mac's agent has no
     `source_task_id`. Mail that it led to, and its return, carry `_outside_origin` (Service._store_bot_message) and stay
     too. A native outcome of an older build stays as well. A question about a Work item and a PR review can continue a
-    worktree that only coconut_workspace of Hermes finds.
+    worktree that only coconut_workspace of the harness finds.
     """
     return (gateway_work_turn(task) and bool(task.get('source_task_id'))
             and not any(task.get(key) for key in ('_outside_origin', '_native_outcome_id', '_work_context_id',
@@ -147,19 +146,19 @@ class GatewayUnavailable(RuntimeError):
 
 
 class GatewayStopped(RuntimeError):
-    """The gateway went silent during a turn, usually because Hermes or Coconut restarted. The service retries it."""
+    """The gateway went silent during a turn, usually because the harness or Coconut restarted. The service retries it."""
     # The summary of the task while it waits for the retry (service._retry_stopped_turn).
-    resuming = 'Resuming after the Hermes gateway restarted.'
+    resuming = 'Resuming after the agent runner restarted.'
 
 
 class GatewayInterrupted(GatewayStopped):
-    """Hermes ended a turn early by itself, for example because the session of the chat lost its turn lease
-    (hermes_plugin/coconut/hooks.py, note_stopped_turn). Hermes counts such a turn as a success with the reply that it
+    """The harness ended a turn early by itself, for example because the session of the chat lost its turn lease
+. The harness counts such a turn as a success with the reply that it
     had, often none. The work of the turn is not done, so the service retries it."""
-    resuming = 'Resuming after Hermes ended the turn early.'
+    resuming = 'Resuming after the turn ended early.'
 
     def __init__(self, reason: str):
-        super().__init__(f'Hermes ended this turn early ({reason}).')
+        super().__init__(f'The runner ended this turn early ({reason}).')
 
 
 class GatewayBusy(RuntimeError):
@@ -202,7 +201,7 @@ class GatewayBridge:
         self.token = secrets.token_urlsafe(32)
         self.lock = threading.Condition()
         self.adapters: dict[str, float] = {}
-        # What the Hermes of each home lacks for the team chat, while the polls of its adapter name it (LACKING).
+        # What the harness of each home lacks for the team chat, while the polls of its adapter name it (LACKING).
         self.lacking: dict[str, str] = {}
         self.turns: dict[str, _Turn] = {}
         self.closed = False
@@ -238,7 +237,7 @@ class GatewayBridge:
             return sorted(home for home, last in self.adapters.items() if time.monotonic() - last < ADAPTER_SECONDS)
 
     def lacking_of(self, home) -> str | None:
-        """What the Hermes of a connected adapter of `home` lacks for the team chat, or None."""
+        """What the harness of a connected adapter of `home` lacks for the team chat, or None."""
         home = os.path.realpath(home)
         with self.lock:
             return self.lacking.get(home) if self.connected(home) else None
@@ -246,12 +245,12 @@ class GatewayBridge:
     def poll(self, data: dict) -> dict:
         home = data.get('home')
         if not isinstance(home, str) or not home:
-            raise ValueError('Name the Hermes home of the adapter.')
+            raise ValueError('Name the agent folder of the adapter.')
         home = os.path.realpath(home)
         lacking = data.get('lacking')
         if lacking is not None and not (isinstance(lacking, str) and len(lacking) <= MAX_LACKING
                                         and LACKING.fullmatch(lacking)):
-            raise ValueError('Name what Hermes lacks as a short list of field names.')
+            raise ValueError('Name what the harness lacks as a short list of field names.')
         active = {value for value in data.get('active') or [] if isinstance(value, str)}
         wait = max(0.0, min(float(data.get('wait', POLL_SECONDS)), POLL_SECONDS))
         started = time.monotonic()
@@ -273,7 +272,7 @@ class GatewayBridge:
                         # The adapter that got this turn did not show it, and an adapter of the home polls without
                         # it: nothing of the turn ran, so this poll takes it again.
                         turn.state, turn.created = 'pending', current
-                # A Hermes that lacks a part of the team chat gets no turn (team_turns.py posts the notice).
+                # A harness that lacks a part of the team chat gets no turn (team_turns.py posts the notice).
                 offered = [turn for turn in mine if turn.state == 'pending' and not lacking]
                 stopping = [turn for turn in mine if turn.state == 'stopping']
                 if offered or stopping or self.closed or current >= deadline:
@@ -286,7 +285,7 @@ class GatewayBridge:
                 self.turns.pop(turn.id, None)
             self.lock.notify_all()
             # A turn that the adapter lists and that this process does not know, for example after a restart of the
-            # service: the adapter of the team mode stops it (hermes_plugin/coconut/team.py). Another adapter ignores it.
+            # service: the adapter of the team mode stops it. Another adapter ignores it.
             unknown = sorted(active - set(self.turns))
         result = {'turns': [turn.request for turn in offered], 'stop': [turn.chat_id for turn in stopping]}
         if unknown:
@@ -368,7 +367,7 @@ class GatewayBridge:
         task stops it, also before an adapter takes it.
 
         With `silent`, the turn may end in silence. Without `commentary`, it shows no commentary (TurnEvents). With
-        `context_id`, the turn answers a follow-up on a pending card: the plugin blocks the card tools in it. With `own`, the turn's own text, Hermes saves only `own`
+        `context_id`, the turn answers a follow-up on a pending card: the plugin blocks the card tools in it. With `own`, the turn's own text, the harness saves only `own`
         in the session, and the plugin gives the whole `text` to the model calls of this turn (hooks.add_turn_context).
         With `folder`, the terminal commands of the turn run in that folder, as in a worker of a native outcome
         (hooks.guard_tool). `records` are the
@@ -376,7 +375,7 @@ class GatewayBridge:
         `team` makes a turn of the team chat of a team-only Mac (team_turns.py): the sender, the context and the rules
         of the chat, which the adapter of the team mode reads. It has no task and no session root. `deadline` stops
         the turn at that monotonic time. `images` are the attached images of the turn (native_conversation.turn_images):
-        the adapter gives them to Hermes as images of the message, so the model sees them."""
+        the adapter gives them to the harness as images of the message, so the model sees them."""
         turn = _Turn(task_id, os.path.realpath(home), chat_id, text, chat_name, session_root)
         if own is not None:
             turn.request['own'] = own
@@ -422,15 +421,15 @@ class GatewayBridge:
                         current = time.monotonic()
                         if turn.deadline is not None and current > turn.deadline:
                             raise TimeoutError('The turn ran past its time.')
-                        # An adapter whose Hermes lacks a part of the team chat never takes the turn (poll).
+                        # An adapter whose harness lacks a part of the team chat never takes the turn (poll).
                         if turn.state == 'pending' and (current - turn.created > TAKE_SECONDS
                                                         or turn.team and self.lacking.get(turn.home)):
-                            raise GatewayUnavailable('No Hermes gateway took this turn.')
+                            raise GatewayUnavailable('No agent runner took this turn.')
                         if turn.state == 'active' and current - turn.seen > turn.silent_seconds:
-                            raise GatewayStopped('The Hermes gateway stopped answering during this turn.')
+                            raise GatewayStopped('The agent runner stopped answering during this turn.')
                         if turn.team and turn.state == 'active' and not turn.shown and current - turn.taken > TAKE_SECONDS:
                             # A living adapter shows a turn at once. One that never does dropped it, so nothing ran.
-                            raise GatewayUnavailable('No Hermes gateway kept this turn.')
+                            raise GatewayUnavailable('No agent runner kept this turn.')
                         self.lock.wait(1)
                     if turn.state in ('cancelled', 'stopping'):
                         return
@@ -482,13 +481,13 @@ class GatewayBridge:
 class TurnEvents:
     """Translate the gateway events of one turn into provider events, as the worker sends them.
 
-    The phone shows each message of the bot only when it is complete. The plugin sends no partial text, and Hermes
-    streams none to the platform (hermes_plugin/coconut/adapter.py, SUPPORTS_MESSAGE_EDITING).
+    The phone shows each message of the bot only when it is complete. The plugin sends no partial text, and the harness
+    streams none to the platform.
     The gateway sends a reply in segments: each `send` starts one with its complete text, and `edit` replaces that text.
     The newest segment is the reply of the turn. A new segment keeps the earlier one as a complete interim message. A
     send that the gateway marks as interim, such as commentary, is a complete interim message at once.
 
-    A `silent` turn, such as a reaction or bot traffic, may end in silence: when Hermes sends no reply, or a reply that is
+    A `silent` turn, such as a reaction or bot traffic, may end in silence: when the harness sends no reply, or a reply that is
     a silence marker, the turn ends without a message, as the worker ends it (silent_responses.is_silence_reply). A turn
     without `commentary`, such as a reaction, shows no commentary.
 
@@ -511,9 +510,6 @@ class TurnEvents:
     def apply(self, event: dict) -> bool:
         """Apply one event. Return True at the end of the turn."""
         kind, text = event['kind'], event.get('text') or ''
-        if kind in ('send', 'edit'):
-            # The compare of a repeated send and of an edit uses the text that the chat shows.
-            text = readable_text(text)
         if kind == 'typing':
             self._phase('thinking')
         elif kind == 'tool':
@@ -546,39 +542,33 @@ class TurnEvents:
             if self.segment is not None:
                 # Text of the other turn that reached this turn before the gateway skipped it.
                 self.emit('text_delta', {'text': '', 'replace': True})
-            raise GatewayBusy('The Hermes gateway runs another turn in the session of this chat.')
+            raise GatewayBusy('The agent runner runs another turn in the session of this chat.')
         elif kind == 'done' and event.get('stopped'):
-            # Hermes stopped the turn before its end. Its reply, often none, does not answer the turn.
+            # The harness stopped the turn before its end. Its reply, often none, does not answer the turn.
             raise GatewayInterrupted(str(event['stopped']).replace('_', ' ')[:80])
         elif kind == 'done':
-            # The sign-in notice of Hermes comes before the model runs, so a turn with a tool call is never one.
-            failure = None if self.segment is None or self.worked else sign_in_failure(self.text)
-            if failure is not None and event.get('outcome') in ('success', 'failure'):
-                # The chat shows the notice as the status of the failed turn, and the bot shows a provider error until
-                # one of its turns completes (work_sources.record_provider_failure).
-                self.emit('failed', {'summary': failure, 'error_code': 'native_auth_permanent'})
-            # Hermes sends no reply when the model chose silence, and drops a reply that is only the marker.
-            elif event.get('outcome') == 'success' and self.silent and (not self.sent or is_silence_reply(self.text)):
+            # No reply comes when the model chose silence, and a reply that is only the marker is dropped.
+            if event.get('outcome') == 'success' and self.silent and (not self.sent or is_silence_reply(self.text)):
                 if self.segment is not None:
                     # Take back a reply that is a silence marker.
                     self.emit('text_delta', {'text': '', 'replace': True})
                 self.emit('completed', {'summary': 'Complete.', 'silent_response': True, 'reaction_silent': True})
             elif event.get('outcome') == 'success' and event.get('quiet') and self.segment is None:
                 # The plugin ended the turn with its closing text, because the model chose to write none
-                # (hermes_plugin/coconut/hooks.py, end_turn_text). No segment is the reply of the turn, so the chat
+                #. No segment is the reply of the turn, so the chat
                 # shows no message for its end. A commentary of the turn stays in the chat.
                 self.emit('completed', {'summary': 'Complete.', 'silent_response': True})
             elif event.get('outcome') == 'success':
                 self.emit('completed', {'summary': 'Complete.'})
             elif event.get('outcome') == 'cancelled':
-                # A harness other than Hermes names itself in `detail` (runner.py). The plugin sends none.
-                self.emit('failed', {'summary': event.get('detail') or 'Hermes stopped this turn.'})
+                # A harness other than the harness names itself in `detail` (runner.py). The plugin sends none.
+                self.emit('failed', {'summary': event.get('detail') or 'the harness stopped this turn.'})
             elif limit := usage_limit(event.get('detail') or ('' if self.worked else self.text)):
                 # A rate limit or a usage limit of the plan, on any harness: one plain line, and the bot holds its
                 # automatic work until the reset (work_sources.record_provider_failure), so no retry follows at once.
                 self.emit('failed', {'summary': limit[0], 'error_code': limit[2], 'retry_after': limit[1]})
             else:
-                self.emit('failed', {'summary': event.get('detail') or 'The Hermes gateway could not finish this turn.'})
+                self.emit('failed', {'summary': event.get('detail') or 'The agent runner could not finish this turn.'})
             return True
         return False
 

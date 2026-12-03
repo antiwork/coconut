@@ -1,7 +1,7 @@
 """The card tools, the wait tool, the card correction tool and the bot change tools of a bot turn: their schemas,
 and the rules for cards, merges and bot changes.
 
-The coconut plugin of the Hermes gateway (hermes_plugin/coconut/tools.py) offers the tools with these schemas. The
+The coconut plugin of the agent runner offers the tools with these schemas. The
 plugin loads this file by its path, so it imports nothing.
 
 coconut_wait records that the work of a turn waits for another task or a card
@@ -111,15 +111,15 @@ CLOSE_SCHEMA = {'name': 'coconut_close_card', 'description': (
         'reason': {'type': 'string', 'maxLength': 70, 'description': 'What ended it, in one short line. Example: '
                                                                     'merged by you at 3 PM.'}}}}
 
-# coconut_wait. Hermes starts and watches the background processes of a gateway turn, and Coconut has no record of
-# them. The turn waits for a process with Hermes's own process tool, and Hermes delivers the result of a process started
+# coconut_wait. The harness starts and watches the background processes of a gateway turn, and Coconut has no record of
+# them. The turn waits for a process with the harness's own process tool, and the harness delivers the result of a process started
 # with notify_on_complete in a later turn of the chat.
 WAIT_SCHEMA = {'name': 'coconut_wait', 'description':
     'Wait for existing work of this exchange. Call without arguments to list its tasks and decisions. '
     'Supply task_id or decision_id and a short reason to register a durable wait. '
     'Use decision_id for an existing card, including when its owner waits for your work. '
     'For a background process, use the native process tool: process(action="wait") until it exits, or start it with '
-    'notify_on_complete=true and finish your turn, and Hermes continues the chat with its result. '
+    'notify_on_complete=true and finish your turn, and the harness continues the chat with its result. '
     'Finish your turn after registration; Coconut resumes it once the task finishes or fails. A completed task returns '
     'its saved result immediately; use that result without waiting again. This does not send a message or create new work. '
     'In an audit of a work source, set no_card with a reason to record that the source needs no card now.',
@@ -192,7 +192,7 @@ def refresh_schema(action_type=None):
 # The persistent Git worktree of a work session (work_workspace.acquire). A turn of a work session can get it.
 WORKSPACE_SCHEMA = {'name': 'coconut_workspace', 'description':
     'Get this work item\'s persistent Git worktree before editing code or running repository tests. '
-    'Hermes creates it and reuses it for replies and recovery. Supply the local repository path. '
+    'The harness creates it and reuses it for replies and recovery. Supply the local repository path. '
     'When continuing earlier changes, pass their existing_worktree to retain their branch and files. '
     'Use the returned path as cwd for all commands. '
     'To name a PR branch, rename the worktree branch with git branch -m <name>. Do not create or switch branches '
@@ -256,7 +256,7 @@ PR_MERGE_INSTRUCTIONS = (
 # Delete a Coconut bot from a chat, for a direct human request (service._delete_bot_from_chat).
 BOT_DELETION_SCHEMA = {
     'name': 'coconut_delete_bot',
-    'description': 'Delete another Coconut agent when a listed direct human message requests deletion. Use its listed ID and current name. Ask which agent when the name is ambiguous. Coconut, Gumroad and Personal, the projects, cannot be deleted. This removes the agent from Coconut and stops its work and routines. Its Hermes sessions stay on the Mac. Wait for a confirmed receipt before claiming success.',
+    'description': 'Delete another Coconut agent when a listed direct human message requests deletion. Use its listed ID and current name. Ask which agent when the name is ambiguous. Coconut, Gumroad and Personal, the projects, cannot be deleted. This removes the agent from Coconut and stops its work and routines. Its folder stays on the Mac. Wait for a confirmed receipt before claiming success.',
     'parameters': {
         'type': 'object', 'additionalProperties': False,
         'properties': {
@@ -269,7 +269,7 @@ BOT_DELETION_SCHEMA = {
 }
 
 
-# Hermes lists plugin tools behind its tool search, so a bot does not see the document tools unless something names
+# The harness lists plugin tools behind its tool search, so a bot does not see the document tools unless something names
 # them. This rule names them in each Coconut session.
 LIBRARY_INSTRUCTIONS = (
     '\nCoconut has a Library: documents that the person reads in the app, outside the chat. Every agent can use it. '
@@ -296,8 +296,8 @@ BOT_DELETION_INSTRUCTIONS = (
     'A capability question alone requests no deletion. Use the listed exact ID and name. '
     'If several contacts match, ask the person which one. Never choose the first match. '
     'Do not delete yourself or the agent whose conversation is open. '
-    'Deletion removes the contact from Coconut and stops its work and routines. Its Hermes profile remains on the Mac. '
-    'You cannot delete a Hermes profile. '
+    'Deletion removes the contact from Coconut and stops its work and routines. Its agent folder remains on the Mac. '
+    'You cannot delete an agent folder. '
     'Do not claim success without a matching deleted or duplicate service receipt in this turn. '
     'After an unconfirmed result, retry only the same source, target ID, and name. Never delete a replacement with the same name. '
     'Give one short confirmation after the receipt. Do not repeat internal IDs or add an approval footer.')

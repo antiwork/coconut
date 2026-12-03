@@ -26,9 +26,9 @@ CREATION_DELIVERY = "SELECT data FROM deliveries WHERE json_extract(data,'$.rece
 # Open intake of a waiting occurrence. Any of these means that the occurrence still works or has input to take.
 OPEN_INTAKE = ('_steering', '_live_messages', '_blocked_followup', '_return_pending',
                '_resume_decision', '_background_completion', '_pr_review', '_work_resume', '_routine_pending_bot_result')
-# A waiting card without a Hermes event for this long was idle, and the board of an older build archived it.
+# A waiting card without a harness event for this long was idle, and the board of an older build archived it.
 IDLE_AGE = 7 * 86400
-# Hermes outcomes of a run that ended without success. A completed run, or one that an archive reclaimed, is not one.
+# The harness outcomes of a run that ended without success. A completed run, or one that an archive reclaimed, is not one.
 # An archive reclaims only the current run, so an earlier reclaimed run comes from a restart.
 FAILED_RUN_OUTCOMES = ('blocked', 'crashed', 'gave_up', 'spawn_failed', 'stale', 'timed_out', 'worker_failed')
 # Inputs that a failed turn selected but may never have received. continue_native_work hands them to the retry.
@@ -126,7 +126,7 @@ class NativeRoutines:
         """Whether Coconut's own settle pass archived the native task of this failed routine occurrence.
 
         The settle pass of an older build archived the waiting task of a failed request after a few minutes. A person's
-        Stop cancels the request instead, and an old idle archive takes only a task that waited for IDLE_AGE. Hermes
+        Stop cancels the request instead, and an old idle archive takes only a task that waited for IDLE_AGE. The harness
         must have confirmed the failure of this exact job and owner, and the occurrence must hold no input, decision, or
         tool call. The archived task must be the one that Coconut created for this request, ended by the run of its
         claim without success, with no run or worker left. completion() reads that card from the adapter. A continuation
@@ -149,9 +149,9 @@ class NativeRoutines:
         """Whether Coconut's settle pass archived the scheduled card of a continuation that a finished request still owns.
 
         A continuation of a finished request runs in a successor card. Its worker can park that card with
-        kanban_schedule to check again later. Hermes then ends the run as scheduled, nothing re-gates the card, the task
+        kanban_schedule to check again later. The harness then ends the run as scheduled, nothing re-gates the card, the task
         completes, and the settle pass archives the card a day later. The work is unfinished, though.
-        For a routine, Hermes must have confirmed the success of this exact job and owner, and the original card of the
+        For a routine, the harness must have confirmed the success of this exact job and owner, and the original card of the
         occurrence stays as it is. An ordinary request has no routine record at all; its completed input proves nothing
         more. Either way the archived card must be the successor that Board.sync made for an authenticated
         continuation of this task, holding the current input, also authenticated. The worker of an ordinary request
@@ -196,7 +196,7 @@ class NativeRoutines:
 
         The settle pass of an older build archived the triage or blocked task of a failed request after a few minutes.
         Before that archive, the owner or its requesting bot could continue the request. This keeps that continuation,
-        and nothing else. The checks of _settled_request_failure hold. Hermes must also report the same task: no run or
+        and nothing else. The checks of _settled_request_failure hold. The harness must also report the same task: no run or
         worker left, no completed run, and the last run is the claim's run, ended without success. completion() reads
         that card from the adapter. A continuation that failed again has its successor archived the same way, and that
         successor continues the same way.
@@ -221,7 +221,7 @@ class NativeRoutines:
         native outcome, and the model provider stopped that input's turn for a while.
 
         Board.sync gives new input to such a request a card under the key coconut:<id>:<input>. When the provider stops a
-        turn for a while (TRANSIENT_ERROR_CODES), Hermes retries a card that Coconut owns (Board.finish). This card is
+        turn for a while (TRANSIENT_ERROR_CODES), the harness retries a card that Coconut owns (Board.finish). This card is
         not owned, so the stop blocked it, the request failed, and the settle pass archived the card. Only that stop
         continues. Any other failure of such a card stays final.
         """
@@ -284,7 +284,7 @@ class NativeRoutines:
         or routine touched it, and its last cancellation came after that archive. Every source that links the card or
         the request is still closed, left before the archive, and has no open card. Anything else stays final.
 
-        The worker can also park the card with kanban_schedule. Hermes then ends the claim's run as scheduled and the
+        The worker can also park the card with kanban_schedule. The harness then ends the claim's run as scheduled and the
         request completes, so the reconciler has nothing to cancel after the archive. The work is unfinished, though
         (see settled_scheduled_continuation). That completed request continues the same way: its claim's run ended as
         scheduled, and no person or routine touched it, nothing cancelled it, and it completed before the archive.
@@ -406,7 +406,7 @@ class NativeRoutines:
     def _settled_occurrence(self, task, card, success):
         """Whether the settle pass archived the card of this finished occurrence, from Coconut's records and the snapshot.
 
-        Hermes confirmed the outcome of this job and owner, and no person stopped the occurrence. See _settled_card.
+        The harness confirmed the outcome of this job and owner, and no person stopped the occurrence. See _settled_card.
         """
         job = task.get('_native_job') or {}
         owner = (job.get('fire_claim') or {}).get('by')
@@ -446,7 +446,7 @@ class NativeRoutines:
         that bot's envelope). That bot's message comes first.
         Coconut created the task once, and its first delivery is that message, from the requesting task to this bot.
         A return callback is no such request. The current input has its own proof: in this turn, while the task worked,
-        the bridge saved a completed kanban_schedule call on this card, and Hermes reported that the run of the claim
+        the bridge saved a completed kanban_schedule call on this card, and the harness reported that the run of the claim
         scheduled it. A card that someone else scheduled has no such receipt.
         """
         source = task.get('source_task_id')
@@ -810,7 +810,7 @@ class NativeRoutines:
                                              human_authored=False)['id'])
         task.update(title=routine['name'][:72], routine_id=routine['id'], routine_occurrence_id=occurrence,
                     _native_job_finished=True, _chat_session=True, _routine_text=text, updated_at=now())
-        # The working folder of the turn, as Hermes's workdir of the job (gateway_chat.run_gateway_chat).
+        # The working folder of the turn, as the harness's workdir of the job (gateway_chat.run_gateway_chat).
         if folder:
             task['_routine_folder'] = folder
         self._put('tasks', task)
@@ -822,7 +822,7 @@ class NativeRoutines:
 
     def _calendar_context(self, home, stems):
         """[(name, text)]: the latest answer of a finished run of each routine of the profile folder `home` that `stems`
-        names (Hermes's context_from). The caller holds the lock."""
+        names (the harness's context_from). The caller holds the lock."""
         home, found = os.path.realpath(home), []
         for routine in self._all('routines'):
             if routine.get('_calendar') not in stems:

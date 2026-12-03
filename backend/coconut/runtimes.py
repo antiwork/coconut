@@ -1,18 +1,18 @@
-"""The harness that runs the chat turns of the agents: Hermes, mote, Claude Code or Codex.
+"""The harness that runs the chat turns of the agents: the harness, mote, Claude Code or Codex.
 
-The harness owns one run of a turn. Coconut owns the files of the agent, which are in the folder of its Hermes profile
+The harness owns one run of a turn. Coconut owns the files of the agent, which are in the folder of its agent folder
 (SOUL.md, the memory and the skills), and everything between turns: the cards, the schedules and the session of each
 chat and session root.
 
 One harness runs the chats of every agent of this Mac: the setting `harness` of the service (current). Until the person
-chooses one, it is mote on a Mac that has mote and a key for it, else hermes. The person chooses with the setting
+chooses one, it is mote on a Mac that has mote and a key for it, else the value OWN. The person chooses with the setting
 `harness` of coconut_settings or with `coconut harness <name>` in Terminal (main), which also works while the chats fail (choose). The model can differ for each agent: it is in the
 home of the harness in the profile folder, for example `mote/config.json`. The key of a harness is in the file ENV_FILE
 of its runner folder in the data folder, for example `<data>/mote/mote.env` (env_file). Claude Code and Codex use the
 logins of the person on this Mac.
 
 A chat turn on another harness goes to the gateway bridge under the home of that harness in the profile folder, so no
-Hermes gateway takes it (gateway_chat._run_in_gateway). So does a turn of its mail from the person's other agents: a
+The runner takes it (gateway_chat._run_in_gateway). So does a turn of its mail from the person's other agents: a
 request, a result or a return of coconut_message_bot. Such a turn runs in the chat of its work session and starts as
 a plain turn (gateway_bridge.harness_work_turn). One runner of this
 service for each harness (runner.py) polls the bridge for these homes. A card that such a turn makes carries the name of
@@ -20,13 +20,13 @@ its harness (`_runtime`, home_runtime). Its check runs in the same harness and i
 that harness is the setting (card_runtime).
 
 The routines of the agents run on Coconut's clock as calendar files of the profile folders, each run a turn of its chat
-on the harness (calendar_routines.py). The person moves the Hermes jobs to the files once, with
+on the harness (calendar_routines.py). The person moves the jobs to the files once, with
 `python -m coconut.calendar_routines --move`.
 
-What a harness lacks stays on Hermes: a routine that needs a feature that only Hermes has, the status questions, the
+What a harness lacks stays on the harness: a routine that needs a feature that only the harness has, the status questions, the
 audits of work sources, questions about a Work item, PR reviews, the checks of the other cards, the messages of other
-Macs' agents (only Hermes holds a flagged command for approval) and the turns of the team chat of a team-only Mac. A
-turn that the harness cannot take, for example on a Mac without its command, runs on Hermes.
+Macs' agents (only the harness holds a flagged command for approval) and the turns of the team chat of a team-only Mac. A
+turn that harness cannot take, for example on a Mac without its command, runs on the harness.
 
 This module also holds what the harnesses share: the hint of the Coconut platform, the skill coconut-tools, the texts of
 a turn, the environment and the files of instructions.
@@ -49,7 +49,7 @@ from .runner import read_file
 
 LOG = logging.getLogger(__name__)
 
-# The module of each harness other than Hermes. A new harness is one module and one line here. Each module has:
+# The module of each harness other than the harness. A new harness is one module and one line here. Each module has:
 # - LABEL, its name for the person, and ABOUT, one line about it for the choices of coconut_settings;
 # - HOME, its folder in the profile folder, and ENV_FILE, its file of variables in its runner folder (env_file);
 # - KEYS: the variables of which it needs one, in ENV_FILE or in the environment of the service, else empty;
@@ -72,7 +72,7 @@ DEFAULT = 'mote'
 # - usage: the harness reports the tokens of each turn itself (usage.py).
 # - stop: Coconut can stop a running turn.
 # - approvals: the harness holds a flagged command until the person answers its card, so the access mode applies.
-# - plugin: the Coconut plugin runs inside the harness, the Hermes gateway of the profile folder. It adds the records of
+# - plugin: the Coconut plugin runs inside the harness, the agent runner of the profile folder. It adds the records of
 #   a turn, holds the tools of a turn with a mode, and keeps the system prompt of a session. A harness without it runs
 #   in a runner of this service (runner.py), in a home of its own, and has a command to find (unready).
 OWN_CAPABILITIES = {'steer': True, 'resume': True, 'usage': True, 'stop': True, 'approvals': True, 'plugin': True}
@@ -83,9 +83,9 @@ SWITCH_NOTE = ('The next turn of each chat of every agent runs there, also of th
                'cards that they make there. ' + STAYS)
 # The variables of this service's environment that a Claude Code or Codex process inherits, with each LC_* variable
 # (agent_env): the account, the shell, the locale, the terminal and the time zone; the temporary folder; the SSH agent
-# and the TLS certificates, so git and the model calls work as for Hermes (hermes_runtime.ENVIRONMENT_KEYS); the encoding
+# and the TLS certificates, so git and the model calls work as for the harness (ENVIRONMENT); the encoding
 # of macOS; and the folders where Claude Code and Codex keep their logins. Every key and token of the service stays out.
-# GitHub works as on Hermes: gh and git use the login of this Mac in HOME.
+# GitHub works as on the harness: gh and git use the login of this Mac in HOME.
 INHERITED = ('HOME', 'USER', 'LOGNAME', 'PATH', 'SHELL', 'TMPDIR', 'LANG', 'TERM', 'TZ', 'SSH_AUTH_SOCK',
              '__CF_USER_TEXT_ENCODING', 'SSL_CERT_FILE', 'SSL_CERT_DIR', 'CLAUDE_CONFIG_DIR', 'CODEX_HOME')
 SKILL = 'coconut-tools'
@@ -129,12 +129,12 @@ _LOCK = threading.Lock()
 
 
 def harness(name: str):
-    """The module of a harness other than Hermes."""
+    """The module of a harness without the Coconut plugin."""
     return importlib.import_module(f'.{MODULES[name]}', __package__)
 
 
 def capable(name, capability: str) -> bool:
-    """Whether the harness `name` can do `capability` (OWN_CAPABILITIES). A name that is no harness is Hermes, as for current. A
+    """Whether the harness `name` can do `capability` (OWN_CAPABILITIES). A name that is no harness is the harness, as for current. A
     function in place of a value asks the installed command (mote_runtime.steers)."""
     value = (harness(name).CAPABILITIES if name in MODULES else OWN_CAPABILITIES)[capability]
     return bool(value()) if callable(value) else value
@@ -150,7 +150,7 @@ def task_harness(service, task: dict) -> str:
     """The harness that runs the turns of a task: the harness of its running turn (gateway_chat._run_in_gateway), else
     the harness of its chat (bot_harness) for a chat turn and its mail from other agents, while this Mac has the
     command of that harness
-    (turn_home), else hermes (the work that stays on Hermes)."""
+    (turn_home), else the value OWN (the work that stays on the harness)."""
     from .gateway_bridge import harness_work_turn, plain_chat_turn
     if task.get('status') == 'working' and task.get('_harness') in RUNTIMES:
         return task['_harness']
@@ -173,15 +173,15 @@ def find_command(variable: str, name: str, *fallbacks: Path) -> str | None:
 
 
 def harness_texts(label: str) -> tuple[str, str, str, dict]:
-    """The texts of a turn on the harness `label`: the answer to a Hermes command, the detail of a turn that failed and of
+    """The texts of a turn on the harness `label`: the answer to a harness command, the detail of a turn that failed and of
     one that stopped, and the start of the text of a turn with a mode (gateway_bridge.submit_turn) for each mode. The
-    Coconut text of a turn with a mode names the Coconut tools by their Hermes names, and the harness has only shell
+    Coconut text of a turn with a mode names the Coconut tools by their harness names, and the harness has only shell
     commands.
 
     A check on such a harness can run any shell command, as each of its turns can: mote, Claude Code and Codex ask for no
     approval here, and the person who chooses the harness accepts that (docs/architecture.md). The service limits only
     the Coconut tools of the check."""
-    return (f'This agent runs on {label}, which has no Hermes commands. Write what you want in words.',
+    return (f'This agent runs on {label}, which has no slash commands. Write what you want in words.',
             f'{label} could not finish this turn.', f'{label} stopped this turn.',
             {'refresh': (f'This turn runs on {label}. Here coconut_refresh_decision is the command '
                          "`coconut refresh_decision '<json>'`, and `coconut schema refresh_decision` gives its fields. "
@@ -213,11 +213,11 @@ def read_env(path: Path) -> dict:
 
 
 def base_env() -> dict:
-    """The environment of mote: this service's, without Hermes, Coconut and Python settings, with the usual folders of
+    """The environment of mote: this service's, without the harness, Coconut and Python settings, with the usual folders of
     commands on the PATH."""
     from .bedrock_relay import KEY, REGION
     env = {key: value for key, value in os.environ.items()
-           if not key.startswith(('HERMES_', 'COCONUT_'))
+           if not key.startswith('COCONUT_')
            and key not in ('PYTHONPATH', 'PYTHONHOME', 'VIRTUAL_ENV', KEY, REGION)}
     paths = (env.get('PATH') or '/usr/bin:/bin:/usr/sbin:/sbin').split(':')
     paths += ['/opt/homebrew/bin', '/usr/local/bin', str(Path.home() / '.local' / 'bin')]
@@ -231,15 +231,15 @@ def memory_text(user: str, memory: str) -> str:
 
 
 def current(service) -> str:
-    """The harness of every agent: the setting `harness` of the service, else hermes. An earlier Coconut kept a choice
+    """The harness of every agent: the setting `harness` of the service, else the value OWN. An earlier Coconut kept a choice
     for each agent in the files `runtime` and `mote.on` of its profile folder. They stay on disk, so a rollback keeps
     them, but they choose nothing now.
 
-    A Mac whose person never chose runs its agents on mote when mote can take the turns (unready), else on Hermes: the
+    A Mac whose person never chose runs its agents on mote when mote can take the turns (unready), else on the harness: the
     Personal agent of a person is a mote home on the Mac. A choice of the person always stands."""
     from .mote_provider import on_mote
     if on_mote(service):
-        # A service without Hermes has one harness.
+        # A service without the harness has one harness.
         return 'mote'
     stored = service._setting(SETTING, None)
     if stored in RUNTIMES:
@@ -265,7 +265,7 @@ def env_file(root, name: str) -> Path:
 def key_env(root, name: str) -> dict:
     """The variables of the harness `name` that decide its key: its KEYS from this environment, then each variable of
     its file of variables over them, also an empty one. Both the check of the key (unready) and the start of the harness
-    (mote_runtime._model_env) take this, so a check never passes on a key that the harness does not get."""
+    (mote_runtime._model_env) take this, so a check never passes on a key that harness does not get."""
     keys = harness(name).KEYS
     return {**{key: os.environ[key] for key in keys if key in os.environ}, **read_env(env_file(root, name))}
 
@@ -330,9 +330,9 @@ def runner(service, name: str):
 
 def turn_home(service, bot: dict, home, name: str | None = None):
     """The home of the bridge for a chat turn of `bot`: the home of the harness of its chat (bot_harness), else `home`,
-    the Hermes home of its profile. With `name`, the home of that harness: the check of a card runs on the harness that
+    the agent folder of its profile. With `name`, the home of that harness: the check of a card runs on the harness that
     made the card (card_runtime), and so does an answer or a follow-up on a card of mail between agents
-    (gateway_chat.card_route). Any trouble with the harness leaves the turn on Hermes."""
+    (gateway_chat.card_route). Any trouble with the harness leaves the turn on the harness."""
     try:
         name = name or bot_harness(service, bot.get('id'))
         if capable(name, 'plugin'):
@@ -340,8 +340,8 @@ def turn_home(service, bot: dict, home, name: str | None = None):
         return runner(service, name).home_for(Path(home))
     except Exception:
         # Known limit: this also holds for the check of a card whose harness has its command but whose home fails to
-        # prepare. That check runs on Hermes, which cannot resume the session of the card.
-        LOG.exception('%s could not take a turn of %s, so it runs on Hermes.', name or 'The harness', home)
+        # prepare. That check runs on the harness, which cannot resume the session of the card.
+        LOG.exception('%s could not take a turn of %s.', name or 'The harness', home)
         return home
 
 
@@ -369,11 +369,11 @@ def close_runners(service) -> None:
 def card_runtime(service, decision: dict) -> str:
     """The harness that checks a card, and so whose instructions its revision hashes: the harness of the turn that made
     the card, for a card in a chat or in mail between agents (gateway_bridge.harness_work_turn), while that harness runs
-    the chat of the card (bot_harness) and this Mac has its command. Else hermes: after a change of the setting, a card
-    of the earlier harness is checked on Hermes, which cannot resume the session of the card, and its revision changes
+    the chat of the card (bot_harness) and this Mac has its command. Else the value OWN: after a change of the setting, a card
+    of the earlier harness is checked on the harness, which cannot resume the session of the card, and its revision changes
     once.
     The routing of the check (gateway_chat.run_gateway_context) and the revision of the card (decision_freshness) both
-    use it. Only an unexpected error in turn_home, for example in prepare, still runs the check on Hermes once, and that
+    use it. Only an unexpected error in turn_home, for example in prepare, still runs the check on the harness once, and that
     check records the revision of the harness."""
     name = decision.get('_runtime')
     if capable(name, 'plugin') or name != current(service):
@@ -400,7 +400,7 @@ def instruction_files(profile) -> list[Path]:
 def agent_env(profile, path: Path) -> dict:
     """The environment of a Claude Code or Codex process. It inherits only the variables in INHERITED from this service,
     with the usual folders of commands on the PATH (base_env). It gets the login folders of the profile's .env
-    (runtime_environment.login_folders), as Hermes and the workers do, and the variables of `path`, the file of
+    (runtime_environment.login_folders), as the harness and the workers do, and the variables of `path`, the file of
     variables of the harness in its runner folder (env_file). So no key or token of the service reaches the agent, and
     the harness signs in by itself unless that file names a key. The runner adds the variables of the command
     `coconut`."""
@@ -481,10 +481,10 @@ def coconut_skills() -> list[str]:
 
 
 def place_skills(profile: Path, folder: Path) -> None:
-    """Copy each skill of Coconut (profiles.SKILLS, which Hermes reads from skills.external_dirs) into `folder`, the
+    """Copy each skill of Coconut (profiles.SKILLS, which the harness reads from skills.external_dirs) into `folder`, the
     skills folder of the home of mote, Claude Code or Codex in the profile folder, before each turn. So each harness
     finds the skill where it looks for skills, its references beside it, and the next turn after an update gets the new
-    text. A skill of the same name in the profile's `skills/` wins, as a local skill wins over an external one on Hermes.
+    text. A skill of the same name in the profile's `skills/` wins, as a local skill wins over an external one on the harness.
     The copy is exact: Coconut rewrites a changed file and deletes a file that the source lacks. It copies, not links:
     mote's search (grep -r) skips links, and an edit of a copy cannot change the install folder. A folder of that name
     without the file MARK, for example a skill that mote learned before, becomes `<name>.before-coconut` once. A skill

@@ -1,4 +1,4 @@
-"""Coconut for a team only: a service for a Mac that runs a Hermes agent with no person at it (docs/team-log.md, "Mac").
+"""Coconut for a team only: a service for a Mac that runs a harness agent with no person at it (docs/team-log.md, "Mac").
 
 `python3 -m coconut --team-only` (or COCONUT_MODE=team) runs this service object in server.py in place of Service. It
 does four things:
@@ -8,21 +8,21 @@ does four things:
 2. It serves the team routes on the main listener with the token of <data>/gateway/bridge.json, so `coconut team` and
    scripts/team.py work against it.
 3. It keeps the bots that this Mac declares for the team, and it saves their pages for the team.
-4. It gives the messages of the team chat that name a bot with its chat connected to the Hermes gateway of that bot,
+4. It gives the messages of the team chat that name a bot with its chat connected to the agent runner of that bot,
    and writes the replies into the chat (team_turns.py). The adapter of the `coconut` plugin in the mode `team` takes
    the turns with the routes poll, events and messages of the bridge (gateway_bridge.py).
 
-It imports no Hermes module and none of the full runtime (service.py and what it loads). It reads and changes no file
-under a Hermes home, starts no gateway, loads no plugin, copies no key, runs no scheduler, worker or kanban adapter,
+It imports no harness module and none of the full runtime (service.py and what it loads). It reads and changes no file
+under an agent folder, starts no gateway, loads no plugin, copies no key, runs no scheduler, worker or kanban adapter,
 opens no tunnel listener, pairs no phone and sends no push notification. Its only child process is the team helper.
-Only the operator's command `coconut team connect-chat` adds the plugin to the Hermes home of a bot
+Only the operator's command `coconut team connect-chat` adds the plugin to the agent folder of a bot
 (scripts/team_chat.py), in a process of its own. It sets `plugin` on the record of the bot before the first change
 of the home, and `chat` after the last one.
 The one exception is the setting `pages_in_files` (page_files.py): with it, the pages of a bot are files in
 `<home>/pages/`.
 
 A bot of this Mac is a record that the person declares (`POST /v1/team/bots`): a name, an avatar and a color with the
-rules of a `member` entry, and the Hermes home that the bot stands for. The service stores the path of the home and
+rules of a `member` entry, and the agent folder that the bot stands for. The service stores the path of the home and
 compares it. It never opens it. A page (`POST /v1/gateway/document`) names the home, so the home names the bot. No
 person reads the Library on this Mac, so each page names the audience "team". A page of a bot that no team has yet
 waits on this Mac, and the sync writes it when the bot is shared. The tooling deletes a page with
@@ -34,11 +34,11 @@ Routes, each with the token of the bridge file:
   the bots that answer in the team chat, and the rooms in short form.
 - `GET /v1/team/bots`, `POST /v1/team/bots` with `{name, avatar, color, home}`,
   `PATCH /v1/team/bots/<bot>` with `{name, avatar, color, chat, plugin}`, `DELETE /v1/team/bots/<bot>`. `plugin` is
-  true while the Hermes home of the bot has, or may have, the changes of `coconut team connect-chat`. Each bot in `GET`
-  also has `adapter`: whether the adapter of its Hermes gateway polls now.
+  true while the agent folder of the bot has, or may have, the changes of `coconut team connect-chat`. Each bot in `GET`
+  also has `adapter`: whether the adapter of its agent runner polls now.
 
 `chat` says that the bot answers in the team chat. A declared bot starts with false. The step that connects the bot
-to its Hermes agent sets it to true. While it is true, the `bot` entry of the bot has `open: true`, so the app offers
+to its harness agent sets it to true. While it is true, the `bot` entry of the bot has `open: true`, so the app offers
 the bot after `@`. A change of `chat` writes the entry again in each team of the bot at the next pass.
 - The routes of team.py, `POST /v1/gateway/document` and `DELETE /v1/gateway/document`.
 - `POST /v1/gateway/poll`, `/v1/gateway/events`, `/v1/gateway/messages` and `/v1/gateway/files` for the team adapter.
@@ -55,7 +55,6 @@ import time
 
 from .documents import SCHEMA as DOCUMENTS_SCHEMA, Documents
 from .gateway_bridge import GatewayBridge
-from .gateway_notices import readable_text
 from .service_base import (MODE_MARK, TEAM_MODE, ServiceError, check_data_folder, encoded, now, open_store,
                            release_data_folder, take_data_folder, uid)
 from .service_restart import ServiceRestart
@@ -67,12 +66,12 @@ from .team_turns import KEY_LINE, SAID, SAY_FAILED, TeamTurns, parse_chat, parts
 MODE = TEAM_MODE
 REFUSAL = 'This Mac runs Coconut for a team only, so it does not serve this request.'
 MAX_HOME = 4096
-HOME = 'Give the Hermes home of the agent as a full path that starts with /.'
+HOME = 'Give the agent folder of the agent as a full path that starts with /.'
 TEAM_PAGE = ('This Mac runs Coconut for a team only, so no person reads a page here. Save the page with audience '
              '"team".')
-UNKNOWN_HOME = ('This Hermes home is not the home of an agent of this Mac. Declare the agent first: coconut team new-agent '
+UNKNOWN_HOME = ('This agent folder is not the home of an agent of this Mac. Declare the agent first: coconut team new-agent '
                 '<name> --home <path>.')
-CHAT_CONNECTED = ('The Hermes home of the agent {name} has the team chat of Coconut. Run coconut team disconnect-chat '
+CHAT_CONNECTED = ('The agent folder of the agent {name} has the team chat of Coconut. Run coconut team disconnect-chat '
                   '{name} first, then remove the agent.')
 NO_BOT = {'name': None, 'avatar': '', 'color': ''}
 COMMIT = re.compile(r'[0-9a-f]{40}|[0-9a-f]{64}')
@@ -80,15 +79,16 @@ PROJECT = Path(__file__).resolve().parents[2]
 
 
 def checked_home(value) -> str:
-    """The real path of a Hermes home that a caller names. Only the text is checked: the service never opens it."""
+    """The real path of an agent folder that a caller names. Only the text is checked: the service never opens it."""
     if not unicode_text(value) or not 0 < len(value) <= MAX_HOME or '\0' in value or not os.path.isabs(value):
         raise ServiceError(400, HOME)
     return os.path.realpath(value)
 
 
 def default_home() -> str:
-    """The Hermes home of this process: HERMES_HOME, else ~/.hermes, as Hermes finds it."""
-    return checked_home(os.environ.get('HERMES_HOME') or os.path.expanduser('~/.hermes'))
+    """The agents folder of this process: COCONUT_AGENTS_HOME, else the folder of an earlier version."""
+    return checked_home(os.environ.get('COCONUT_AGENTS_HOME') or os.environ.get('HERMES_HOME')
+                        or os.path.expanduser('~/.hermes'))
 
 
 def code_version(project: Path) -> str | None:
@@ -257,7 +257,7 @@ class TeamOnlyService(TeamTurns, Documents, Team):
                 'lacking': self.gateway_bridge.lacking_of(bot['home'])}
 
     def team_declare_bot(self, data: dict) -> dict:
-        """Declare a bot for the Hermes home that it stands for. One home has one bot, and one name one bot, because
+        """Declare a bot for the agent folder that it stands for. One home has one bot, and one name one bot, because
         a tool finds a bot by its name."""
         fields = member_profile(data, NO_BOT, field='name', noun='the name of the agent')
         home = checked_home(data['home']) if 'home' in data else default_home()
@@ -273,7 +273,7 @@ class TeamOnlyService(TeamTurns, Documents, Team):
         room. Only `coconut team connect-chat` sets `chat` true, and `disconnect-chat` sets it false before it takes
         the plugin away. A bot whose chat goes off stops its running turns and queues no new trigger."""
         if 'home' in data:
-            raise ServiceError(400, 'An agent keeps its Hermes home. Remove the agent, then declare it again with the new '
+            raise ServiceError(400, 'An agent keeps its agent folder. Remove the agent, then declare it again with the new '
                                     'home.')
         for flag in ('chat', 'plugin'):
             if flag in data and not isinstance(data[flag], bool):
@@ -297,7 +297,7 @@ class TeamOnlyService(TeamTurns, Documents, Team):
         same transaction. The next pass replaces its entries with `delete` entries."""
         with self.transaction():
             bot = self._declared_bot(bot_id)
-            # The plugin in the Hermes home would stay. Only the command that added it takes it away.
+            # The plugin in the agent folder would stay. Only the command that added it takes it away.
             if bot.get('chat') is True or bot.get('plugin') is True:
                 raise ServiceError(409, CHAT_CONNECTED.format(name=bot['name']))
             for room in self.team_store.rooms_of(bot_id):
@@ -319,7 +319,7 @@ class TeamOnlyService(TeamTurns, Documents, Team):
             if other['id'] == bot_id:
                 continue
             if other['home'] == home:
-                raise ServiceError(409, f'The agent {other["name"]} already stands for this Hermes home. A Hermes home '
+                raise ServiceError(409, f'The agent {other["name"]} already stands for this agent folder. An agent folder '
                                         'has one agent.')
             if other['name'].casefold() == name.casefold():
                 raise ServiceError(409, f'This Mac already has an agent with the name {other["name"]}. Choose another '
@@ -363,7 +363,7 @@ class TeamOnlyService(TeamTurns, Documents, Team):
         with self.lock:
             bot = self._team_bot(bot_id) if unicode_text(bot_id) else None
         if bot is None or bot['home'] != os.path.realpath(home):
-            raise ServiceError(404, 'This chat is not a team chat of an agent of this Hermes home.')
+            raise ServiceError(404, 'This chat is not a team chat of an agent of this agent folder.')
         if direct is not None:
             raise ServiceError(409, 'Coconut sends files in team chats only.')
         turn_id = data.get('turn_id')
@@ -419,17 +419,17 @@ class TeamOnlyService(TeamTurns, Documents, Team):
         return {'id': reply_entry(room, trigger, bot_id, 'file'), 'message_id': reply_entry(room, trigger, bot_id, 0)}
 
     def gateway_message(self, data: dict) -> dict:
-        """POST /v1/gateway/messages: a send of Hermes in a chat of the team outside a turn of Coconut, for example the
+        """POST /v1/gateway/messages: a send of the harness in a chat of the team outside a turn of Coconut, for example the
         reply of its own turn after a background process. A send becomes a message of the bot without `reply_to`, and
-        its entry ID comes from the message ID of Hermes, so a send that the adapter repeats adds none. A message of
+        its entry ID comes from the message ID of the harness, so a send that the adapter repeats adds none. A message of
         the chat is complete, so an edit and a delete change nothing. In a direct chat, a send is a direct message of
         the bot to the person of the chat, while that person is in the member list (TeamTurns._team_say). The answer is
         `recorded: false` with a reason when the log does not have each part of the text. After a failure of the relay
         or the helper it also has `retry: true`: a repeat with the same message ID can write the missing parts. The
-        sender of a cron run without a gateway repeats then, and gives the reason of a last failure to Hermes.
+        sender of a cron run without a gateway repeats then, and gives the reason of a last failure to the harness.
 
         A send can be an alert (docs/team-log.md, "Alerts"): `alert` with a type and a level, or the same at the end
-        of the chat ID, which a cron job of Hermes can name (team_alerts.split_target). `alert` counts when a send has
+        of the chat ID, which a cron job of the harness can name (team_alerts.split_target). `alert` counts when a send has
         both. An alert that does not fit answers 400 and writes nothing. Each part of a long text carries the alert.
         An alert with a `key` continues the notice of the newest alert of its key, and `resolved: true` says that its
         condition is over (TeamStore.alert_thread). A direct chat takes no alert: the text goes as a plain direct
@@ -455,7 +455,7 @@ class TeamOnlyService(TeamTurns, Documents, Team):
         with self.lock:
             bot = self._team_bot(bot_id) if unicode_text(bot_id) else None
         if bot is None or bot['home'] != os.path.realpath(home):
-            raise ServiceError(404, 'This chat is not a team chat of an agent of this Hermes home.')
+            raise ServiceError(404, 'This chat is not a team chat of an agent of this agent folder.')
         text = data.get('text')
         deadline = None
         if data.get('budget_seconds') is not None:
@@ -486,14 +486,14 @@ class TeamOnlyService(TeamTurns, Documents, Team):
                                                                or self.team_store.member(room, direct) is None)
         if not answers or room_row['state'] != ACTIVE or gone:
             return {'recorded': False, 'reason': 'The agent does not answer in this team chat.'}
-        pieces, fields, card = parts(readable_text(text)), {}, None
+        pieces, fields, card = parts(text), {}, None
         if data.get('ask') is not None:
             ask = data['ask'] if isinstance(data['ask'], dict) else {}
             options = ask.get('options') if isinstance(ask.get('options'), list) else []
             if not 1 <= len(options) <= 8 or not all(isinstance(option, str) for option in options):
                 raise ServiceError(400, 'Give the question 1 to 8 options as texts.')
             question_text, ask, member, name, reason = question(
-                self, room, direct, ask.get('title'), readable_text(text), [{'label': option} for option in options],
+                self, room, direct, ask.get('title'), text, [{'label': option} for option in options],
                 data.get('person'), ask.get('key'))
             if reason:
                 return {'recorded': False, 'card': False, 'reason': reason}

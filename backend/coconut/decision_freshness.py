@@ -1,4 +1,4 @@
-"""Refresh pending cards through existing Hermes context turns."""
+"""Refresh pending cards through existing the harness context turns."""
 from datetime import datetime, timezone
 import contextlib
 import copy
@@ -33,7 +33,7 @@ REFRESH_INSTRUCTIONS = (
     'If another task owns the work, identify that owner so the continuation can wait for it. '
     "The agent's native profile says what routine local setup includes for the authorized change. "
     "A card's proposed limits are not a human prohibition; check the original human instruction. "
-    'Preserve explicit human limits, production access boundaries, and native Hermes approval checks. '
+    'Preserve explicit human limits, production access boundaries, and native approval checks. '
     'Do not create another card for this check. Return no chat message when nothing needs to change.'
 )
 
@@ -430,7 +430,7 @@ class DecisionFreshness:
         return digest(encoded(facts)), work
 
     def _card_revision(self, decision):
-        """The revision of the instructions that a check of the card reads: of the Hermes profile, or of the home of the
+        """The revision of the instructions that a check of the card reads: of the agent folder, or of the home of the
         harness that checks the card (runtimes.card_runtime, profiles.prompt_revision)."""
         from .runtimes import card_runtime
         return self.profiles.prompt_revision(self._get('bots', decision['bot_id']), card_runtime(self, decision))
@@ -441,7 +441,7 @@ class DecisionFreshness:
         artifacts = self._all('artifacts')
         current_revision = self._card_revision(decision)
         if profile_revision is _PROFILE_REVISION_UNSET:
-            # Direct local events certify their construction snapshot. Hermes supplies its worker snapshot.
+            # Direct local events certify their construction snapshot. The harness supplies its worker snapshot.
             profile_revision = current_revision
         # The kept task map spares a parse of the whole task table under the service lock (TaskCache). The evidence
         # only reads it.
@@ -717,7 +717,7 @@ class DecisionFreshness:
         from .runtimes import card_runtime
 
         def read_profile(decision):
-            # One bot can have cards that Hermes checks and cards that another harness checks, each against its own
+            # One bot can have cards that harness checks and cards that another harness checks, each against its own
             # instructions.
             key = (decision['bot_id'], card_runtime(self, decision))
             if key not in profile_revisions:

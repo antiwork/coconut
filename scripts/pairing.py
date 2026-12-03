@@ -107,8 +107,8 @@ def link(payload: dict) -> str:
     """A setup link opens Coconut on the iPhone. The QR code holds the same link.
 
     A version 2 setup goes in a version 3 link: coconut://pair/<token>. The token is the packed setup in lowercase
-    base32. Hermes masks text that looks like a secret before its agent sends the link,
-    and no Hermes rule matches lowercase letters and the digits 2 to 7 after a slash.
+    base32. The harness masks text that looks like a secret before its agent sends the link,
+    and no harness rule matches lowercase letters and the digits 2 to 7 after a slash.
     """
     payload = validate(payload)
     token = base64.b32encode(pack(payload)).decode().rstrip("=").lower()
@@ -163,7 +163,7 @@ def render(payload: dict, *, show: bool = True, share: bool = False) -> Path:
     if show:
         subprocess.run(["open", str(output)], check=True)
     if share:
-        # A Hermes agent sends these to the person. The link and the image contain a one-time code.
+        # A harness agent sends these to the person. The link and the image contain a one-time code.
         print("Setup link: " + setup_link)
         print("QR image: " + str(output))
         print("On the iPhone, tap the link, or scan the QR image in Coconut.")
@@ -179,7 +179,7 @@ def main() -> None:
     parser.add_argument("--stdin", action="store_true", help="Read setup JSON privately from standard input.")
     parser.add_argument("--no-open", action="store_true", help="Create the QR without opening Preview.")
     parser.add_argument("--share", action="store_true",
-                        help="Print the setup link and the QR image path, so a Hermes agent can send them.")
+                        help="Print the setup link and the QR image path, so a harness agent can send them.")
     args = parser.parse_args()
     try:
         payload = json.load(sys.stdin) if args.stdin else local_payload()

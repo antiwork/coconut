@@ -89,7 +89,7 @@ WRONG_FOLDER = {
 
 def folder_mode(db) -> str | None:
     """The mode of the service that owns a store: TEAM_MODE with the mark, FULL_MODE with the data of a full install
-    (a phone, a task, a message, a Hermes profile or a bot), or None for a store that no service used."""
+    (a phone, a task, a message, an agent folder or a bot), or None for a store that no service used."""
     tables = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
     if 'service_mode' in tables and db.execute('SELECT 1 FROM service_mode WHERE mode=?', (TEAM_MODE,)).fetchone():
         return TEAM_MODE
@@ -105,7 +105,7 @@ TEAM_REFUSAL = ('This data folder belongs to a team-only Coconut service, so a f
 def team_folder(data_dir) -> bool:
     """True when the store in the data folder has the mark of a team-only service.
 
-    Each step that finds, checks or changes Hermes asks this first (deploy.py, scripts/hermes_skills.py,
+    Each step that finds, checks or changes the harness asks this first (deploy.py, 
     scripts/setup_coconut.py), so a lost preference of Coconut.app never makes a team-only Mac a full install. The store
     opens read-only: the check writes nothing and makes no file. A missing store has no mark."""
     path = Path(data_dir) / 'coconut.sqlite3'

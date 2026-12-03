@@ -600,10 +600,10 @@ class WorktreeRetirement:
             logging.getLogger(__name__).warning('Coconut removed %s empty scratch workspaces.', removed)
 
     def _routine_folders(self):
-        """The working folders of the enabled Hermes routines of the bots (cron/jobs.json of each profile).
+        """The working folders of the enabled routines of the bots (cron/jobs.json of each profile).
 
-        Hermes starts a routine in its folder by itself, without a Coconut turn, so no turn restores a retired worktree
-        for it, and Hermes refuses to start a routine whose folder is gone. These folders stay. A profile whose jobs
+        The harness starts a routine in its folder by itself, without a Coconut turn, so no turn restores a retired worktree
+        for it, and the harness refuses to start a routine whose folder is gone. These folders stay. A profile whose jobs
         Coconut cannot read protects nothing, and the pass goes on.
         """
         folders = set()

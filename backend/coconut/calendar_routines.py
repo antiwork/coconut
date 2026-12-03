@@ -112,7 +112,7 @@ def one_time(when: str) -> bool:
 
 
 def normalize_when(text) -> str:
-    """The schedule of the app in calendar syntax. The editor suggests Hermes's phrases: `[every] <days> [at] <time>`
+    """The schedule of the app in calendar syntax. The editor suggests the harness's phrases: `[every] <days> [at] <time>`
     (weekdays at 8am, monday and wed 9:30pm) and `30m` for every 30 minutes. Other text stays as it is."""
     words = str(text or '').strip().lower().replace(',', ' ').split()
     if words[:1] == ['every']:
@@ -376,8 +376,8 @@ def delete(profile, stem: str) -> None:
 
 
 def skill_file(profile, name: str) -> Path | None:
-    """The SKILL.md of the skill `name` in the profile folder, at any depth of `skills/`, where Hermes keeps it in a
-    category, else the one of Coconut (profiles.SKILLS), as Hermes prefers a local skill to an external one."""
+    """The SKILL.md of the skill `name` in the profile folder, at any depth of `skills/`, where the harness keeps it in a
+    category, else the one of Coconut (profiles.SKILLS), as the harness prefers a local skill to an external one."""
     from .profiles import SKILLS
     from .runtimes import coconut_skills
     try:

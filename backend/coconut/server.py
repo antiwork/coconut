@@ -38,7 +38,7 @@ GATEWAY_ROUTES = ('/v1/gateway/poll', '/v1/gateway/events', '/v1/gateway/tools',
                   '/v1/gateway/messages', '/v1/gateway/files', '/v1/gateway/steering',
                   PAGE_ROUTE)
 # The routes of the adapter that a team-only service serves: the turns of the team chat (team_turns.py), their
-# coconut_ask, and the sends of Hermes outside a turn. No other tool, no cron and no file of a phone.
+# coconut_ask, and the sends of the harness outside a turn. No other tool, no cron and no file of a phone.
 TEAM_GATEWAY_ROUTES = ('/v1/gateway/poll', '/v1/gateway/events', '/v1/gateway/tools', '/v1/gateway/messages',
                        '/v1/gateway/files')
 # The routes of the team rooms (team.py). A paired device calls them on each listener. A tool on this Mac calls them
@@ -206,7 +206,7 @@ class Handler(BaseHTTPRequestHandler):
         return self.headers.get('X-Coconut-Work') == 'recent'
 
     def _gateway(self, bridge, path, method):
-        """The routes of the `coconut` adapter of the Hermes gateway on this Mac, and the page route of the tooling.
+        """The routes of the `coconut` adapter of the agent runner on this Mac, and the page route of the tooling.
         See gateway_bridge."""
         if not bridge.authorized(self.headers.get('Authorization', '')):
             raise ServiceError(401, 'Use the token in <data>/gateway/bridge.json.')
@@ -553,7 +553,7 @@ def main(argv=None):
             parser.error(str(error))
         return
     if args.provider == 'hermes':
-        # An older app starts the service with `--provider hermes`. The service has no Hermes: it runs on mote.
+        # An older app starts the service with `--provider hermes`. The service runs on mote.
         args.provider = 'mote'
     try:
         if team_only:
@@ -564,12 +564,12 @@ def main(argv=None):
             from .service import Service
             service = Service(args.data_dir, FixtureProvider(args.data_dir), start_workers=False)
         elif args.provider == 'agent-sdk':
-            # Opt-in, off by default: Claude's Agent SDK runs each turn, without Hermes (docs/cloud.md).
+            # Opt-in, off by default: Claude's Agent SDK runs each turn, without the harness (docs/cloud.md).
             from .agent_sdk_provider import AgentSDKProvider
             from .service import Service
             service = Service(args.data_dir, AgentSDKProvider(args.data_dir), start_workers=False)
         elif args.provider == 'mote':
-            # The agents run on mote and the service on the Python of this Mac, without Hermes (mote_provider.py).
+            # The agents run on mote and the service on the Python of this Mac, without the harness (mote_provider.py).
             from .mote_provider import MoteProvider, agents_home
             from .service import Service
             home = agents_home(args.data_dir)
@@ -589,7 +589,7 @@ def main(argv=None):
         service.close()
         parser.error(f'The service could not listen: {error}')
     if hasattr(service, 'gateway_bridge'):
-        # The `coconut` adapter of the Hermes gateway reads the address and the token of this process here.
+        # The `coconut` adapter of the agent runner reads the address and the token of this process here.
         service.gateway_bridge.publish(f'http://127.0.0.1:{server.server_address[1]}')
     write_process_record(service)
     service.restart_enabled = os.environ.get("COCONUT_MANAGED_SERVICE") == "1"
@@ -598,7 +598,7 @@ def main(argv=None):
         # Sparkle runs only inside Coconut.app, so the service opens the app when it misses a build (app_updates.py).
         AppUpdates(service.root).start()
     if team_only:
-        print(f'Coconut is listening on 127.0.0.1:{args.port} for a team only. It runs no agent and changes no Hermes.',
+        print(f'Coconut is listening on 127.0.0.1:{args.port} for a team only. It runs no agent.',
               flush=True)
         if args.tunnel_port:
             print('A team-only service has no phone, so it opens no tunnel listener.', flush=True)

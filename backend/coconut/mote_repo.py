@@ -12,11 +12,11 @@ that changes the home is one commit, as with `mote git`, and a person's change o
 turn. A commit names the files it changes and carries [skip ci], so it starts no build. A conflict with a newer commit
 is never settled by Coconut: the pull stops, this Mac keeps its commits and the branch keeps the other ones, and each
 turn starts with a note that asks the agent to tell the person (CONFLICT, notice). A pull or a push that fails leaves
-the commit on this Mac, and the next turn tries again; a clone that fails runs the turn on Hermes (runtimes.turn_home).
+the commit on this Mac, and the next turn tries again; a clone that fails runs the turn on the harness (runtimes.turn_home).
 
 What stays on this Mac never reaches git: SOUL.md, which Coconut builds with the private USER.md of the profile
 (_keep_soul), the transcripts (sessions/), spill/, the secrets of skills (.env), mote's
-connectors/ and mcp.json, the files of Coconut and its skills (place_skills), and the stock skills of Hermes, which the
+connectors/ and mcp.json, the files of Coconut and its skills (place_skills), and the stock skills of the harness, which the
 profile's skills/.bundled_manifest names. The clone's .git/info/exclude lists them (EXCLUDE), so the folder holds no
 ignore file of Coconut. Coconut's routines of such an agent are the files of the folder's calendar/ (routines_home);
 the first turn moves the routines of the profile there, with their marks. A new folder also takes a copy of the
@@ -71,7 +71,7 @@ _PULLED: dict[str, float] = {}
 
 def config(profile) -> dict | None:
     """The repository, folder and branch of the mote home of a profile folder (REPO_FILE), or None without the file.
-    A file that names no valid repository or folder raises ValueError, so the turn runs on Hermes and the log says
+    A file that names no valid repository or folder raises ValueError, so the turn runs on the harness and the log says
     why."""
     path = Path(profile) / REPO_FILE
     if not path.is_file() or path.is_symlink():
@@ -123,7 +123,7 @@ def prepare(profile, found: dict) -> Path:
         elif _busy(clone):
             # mote_runtime.prepare writes SOUL.md, with the private USER.md, over a person's text of it in the rebase.
             if _git(clone, 'ls-files', '--', *_souls(clone, folder)).stdout.strip():
-                raise RuntimeError(f'A rebase or merge with SOUL.md waits in {clone}, so the turn runs on Hermes '
+                raise RuntimeError(f'A rebase or merge with SOUL.md waits in {clone}, so the turn does not run '
                                    'until it ends.')
             LOG.warning('A person settles a conflict in %s: Coconut neither commits nor pulls until it ends.', clone)
         else:
@@ -193,10 +193,10 @@ def _git(clone: Path, *args, timeout=TIMEOUT) -> subprocess.CompletedProcess:
 
 def _clone(clone: Path, found: dict) -> None:
     """A clone of only the folder, with no history and the files of the folder alone (a sparse, partial clone). A tree
-    at that place that Coconut did not clone, or that lost its .git folder, stays as it is, and the turn runs on Hermes:
+    at that place that Coconut did not clone, or that lost its .git folder, stays as it is, and the turn runs on the harness:
     it can hold transcripts and edits that are nowhere else. Git clones into PARTIAL, which takes the place of the
     clone when git is done. Git removes what a clone that fails made, and Coconut deletes nothing: a clone that was
-    stopped, as by CLONE_TIMEOUT, stays in PARTIAL, and the turns run on Hermes until a person removes it."""
+    stopped, as by CLONE_TIMEOUT, stays in PARTIAL, and the turns run on the harness until a person removes it."""
     partial = clone.with_name(PARTIAL)
     for place in (clone, partial):
         if place.is_symlink() or place.exists() and (not place.is_dir() or any(place.iterdir())):
@@ -379,12 +379,12 @@ def _links(profile: Path, clone: Path, folder: str) -> None:
         place = os.path.realpath(clone / path) if mode == '120000' else inside
         if place != inside and not place.startswith(inside + os.sep):
             raise ProfileError(f'{clone / path} is a link of the repository to {place}, outside the profile, so the '
-                               'agent runs on Hermes until a commit removes it.')
+                               'agent does not run until a commit removes it.')
 
 
 def _exclude(profile: Path, clone: Path, folder: str) -> None:
     """Write the clone's .git/info/exclude: what stays on this Mac (LOCAL), the skills of Coconut and the stock skills
-    of Hermes, by their path in the folder."""
+    of the harness, by their path in the folder."""
     from .runtimes import SKILL, coconut_skills
     stock = []
     try:

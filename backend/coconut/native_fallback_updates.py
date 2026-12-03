@@ -47,18 +47,18 @@ class NativeFallbackUpdates:
             known = Counter(_routes(current['models']))
             if any(count > max(known[route], 1) for route, count in Counter(routes).items()):
                 raise ServiceError(400, 'Select each fallback model once.')
-            # A model that the chain has stays as it is. A new model must be in the Hermes list, as for the default model.
+            # A model that the chain has stays as it is. A new model must be in the model list, as for the default model.
             added = [item for item, route in zip(models, routes) if route not in known]
             if added:
                 catalog = self._validation_model_catalog()
                 if catalog is None:
-                    raise ServiceError(400, 'Select an available model from the Hermes list.')
+                    raise ServiceError(400, 'Select an available model from the model list.')
                 default = catalog.get('default') or {}
                 for item in added:
                     try:
                         self.provider.resolve_model({'model_override': dict(item, reasoning_effort=None)}, catalog)
                     except ValueError:
-                        raise ServiceError(400, 'Select an available model from the Hermes list.') from None
+                        raise ServiceError(400, 'Select an available model from the model list.') from None
                     if (item['model'], item['provider']) == (default.get('model'), default.get('provider')):
                         raise ServiceError(400, 'Choose a model other than the default model.')
             with self.transaction():

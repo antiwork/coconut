@@ -69,7 +69,7 @@ def issue_pairing_code(db, lifetime: float, tunnel: bool = False) -> tuple[str, 
     return code, expires
 
 
-# A version 2 link is valid for ten minutes, because the person may get it from Hermes in a chat.
+# A version 2 link is valid for ten minutes, because the person may get it from the harness in a chat.
 TUNNEL_PAIRING_LIFETIME = 600
 # How long a stop waits for the running step of worktree retirement and maintenance. A step that runs longer keeps the
 # database open: the process exits without closing it, as after a turn that does not stop.
@@ -127,7 +127,6 @@ def decision_correction(data: dict) -> str:
 from .work_sources import WorkSources, card_answer_steps
 from .work_status import PROPOSAL_EXECUTION, WorkStatus
 from .background_processes import BackgroundProcesses, PENDING_COMPLETIONS
-from .stopped_processes import StoppedProcesses
 from .native_execution import NativeExecution
 from .decision_inbox import DecisionInbox, migrate_notification_importance
 from .pull_request_reviews import PENDING_CARDS, PR_ARTIFACTS, PR_URL_INDEX, PullRequestReviews
@@ -152,7 +151,6 @@ from .plain_turns import PlainTurns
 from .service_restart import ServiceRestart
 from .workspace_recovery import WorkspaceRecovery
 from .worktree_retirement import WorktreeRetirement
-from .session_maintenance import SessionMaintenance
 from .usage import TURN_USAGE, Usage
 from .database_maintenance import DatabaseMaintenance
 from .tracked_work import TrackedWork
@@ -182,7 +180,7 @@ BOT_WORKING_CONTEXT = ("SELECT 1 FROM contexts WHERE json_extract(data,'$.status
 MARKS = ('_return_pending', '_work_status_only', '_respawn_guard')
 # Indexes that Coconut no longer reads: the reply of a worker's relay (_native_reply_pending), the receipts that a
 # worker's process or relay completed (native_receipts_pending_wait replaces it), and the routine tasks whose claim
-# Coconut held in Hermes.
+# Coconut held in the harness.
 RETIRED_INDEXES = ('tasks_native_reply_pending', 'native_receipts_pending_completion', 'tasks_native_job_open')
 
 
@@ -198,14 +196,14 @@ def marked(field):
     return f"json_type(data,'$.{field}') IN ('object','true')"
 
 
-class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateSync, DecisionFreshness, WithdrawalCorrections, WorkRecovery, WorkSources, SilentResponses, TrackedWork, WorkStatus, WorkProgress, PullRequestReviews, DecisionInbox, BackgroundProcesses, StoppedProcesses, NativeExecution, NativeRoutines, ApprovalUpdates, ParallelWorkUpdates, PersonalBudget, ServiceRestart, WorkspaceRecovery, WorktreeRetirement, SessionMaintenance, DatabaseMaintenance, TechnicalLane, BotProfiles, AgentChats, GatewayChat, Documents, Team, Usage, TurnActivity, MessageQueue, NotificationSettings, AgentFuse, Blockers):
+class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateSync, DecisionFreshness, WithdrawalCorrections, WorkRecovery, WorkSources, SilentResponses, TrackedWork, WorkStatus, WorkProgress, PullRequestReviews, DecisionInbox, BackgroundProcesses, NativeExecution, NativeRoutines, ApprovalUpdates, ParallelWorkUpdates, PersonalBudget, ServiceRestart, WorkspaceRecovery, WorktreeRetirement, DatabaseMaintenance, TechnicalLane, BotProfiles, AgentChats, GatewayChat, Documents, Team, Usage, TurnActivity, MessageQueue, NotificationSettings, AgentFuse, Blockers):
     ACTIVE = {'queued', 'working', 'scheduled', 'needs_you', 'paused', 'waiting'}
     TABLES = ('bots', 'tasks', 'messages', 'decisions', 'artifacts', 'routines')
     BOT_CHANGE_LIMIT = 8
 
     def __init__(self, data_dir: str | Path, provider: Any, *, start_workers: bool = True, pr_tracker: Any = None,
                  agents_home: str | Path | None = None):
-        """agents_home is the person's Hermes home. Its default profile runs every chat (bot_profiles)."""
+        """agents_home is the person's agent folder. Its default profile runs every chat (bot_profiles)."""
         self.root, self.process_lock = take_data_folder(data_dir)
         check_data_folder(self.root, self.process_lock, FULL_MODE)
         self.files = self.root / 'artifacts'
@@ -442,7 +440,7 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
                 try:
                     self.profiles.sync(bot)
                 except (ProfileError, OSError) as error:
-                    raise ServiceError(503, 'The agent settings were saved, but its Hermes profile could not sync.') from error
+                    raise ServiceError(503, 'The agent settings were saved, but its agent folder could not sync.') from error
 
     def _migrate_activity_notices(self):
         if self._setting('activity_notices_migrated'):
@@ -629,7 +627,7 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
             # The messages that wait for the next turn of the task (message_queue.py).
             self._show_queue(obj)
         if table == 'messages':
-            # A background-process notice of Hermes shows as its own row (process_notices.py). An edit can end it.
+            # A background-process notice of the harness shows as its own row (process_notices.py). An edit can end it.
             from .process_notices import notice
             parts = notice(obj.get('text')) if obj.get('role') == 'assistant' and obj.get('kind') == 'text' else None
             if parts is None:
@@ -752,7 +750,7 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
         except ProfileError as error:
             raise ServiceError(409, str(error)) from error
         except OSError as error:
-            raise ServiceError(503, 'The agent settings were saved, but its Hermes profile could not sync.') from error
+            raise ServiceError(503, 'The agent settings were saved, but its agent folder could not sync.') from error
 
 
     def _human_source(self, task: dict, source_id: str, binding: dict, purpose: str) -> dict:
@@ -960,11 +958,11 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
         if value is None:
             return None
         if catalog is None:
-            raise ServiceError(400, 'Model overrides require a configured Hermes catalog.')
+            raise ServiceError(400, 'Model overrides require a configured model catalog.')
         if (not isinstance(value, dict) or set(value) - {'model', 'provider', 'reasoning_effort'}
                 or not all(isinstance(value.get(key), str) and value[key].strip() for key in ('model', 'provider'))
                 or (value.get('reasoning_effort') is not None and not isinstance(value['reasoning_effort'], str))):
-            raise ServiceError(400, 'Choose a model, provider, and optional effort from the Hermes catalog.')
+            raise ServiceError(400, 'Choose a model, provider, and optional effort from the model catalog.')
         selection = {key: value.get(key) for key in ('model', 'provider', 'reasoning_effort')}
         try:
             self.provider.resolve_model({'model_override': selection}, catalog)
@@ -1152,7 +1150,7 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
 
     def _chat_sessions(self) -> bool:
         """Whether a message of the person is a turn of the conversation of the agent, which a harness runs through the
-        bridge (gateway_chat.run_gateway_chat): on Hermes and on mote (mote_provider.py)."""
+        bridge (gateway_chat.run_gateway_chat): on the harness and on mote (mote_provider.py)."""
         return bool(getattr(self.provider, 'supports_native_outcomes', False)
                     or getattr(self.provider, 'chat_sessions', False))
 
@@ -1344,7 +1342,7 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
             else:
                 actual = {field: catalog['default'].get(field) for field in ('model', 'provider', 'reasoning_effort')} if catalog else None
                 matches = actual == intent['expected']
-            message = None if matches else 'The Mac could not confirm that settings change. Check the current Hermes settings before trying again.'
+            message = None if matches else 'The Mac could not confirm that settings change. Check the current agent settings before trying again.'
             self._finish_model_update(key, catalog, error=message, intent=intent)
 
     @staticmethod
@@ -1373,9 +1371,9 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
 
     def mutate_mcp(self, data: dict, key: str, fingerprint: str) -> dict:
         if not hasattr(self.provider, 'native_settings'):
-            raise ServiceError(503, 'Hermes is not available.')
+            raise ServiceError(503, 'the harness is not available.')
         payload = {name: data[name] for name in ('action', 'name', 'url', 'token') if isinstance(data, dict) and name in data}
-        # Other writes to the default Hermes config take this lock, so one save cannot erase another.
+        # Other writes to the default the harness config take this lock, so one save cannot erase another.
         # The lock also covers the replay check, so a retry cannot repeat a write that still runs.
         with self.model_settings_lock:
             previous = self._previous_request(key, fingerprint)
@@ -1440,7 +1438,7 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
                 # The team sync replaces the entries of the bot with `delete` entries (team_pages.py).
                 self.team_wake()
             self._remove_bot_documents(bot['id'])
-            # Remove from Coconut keeps the Hermes profile and its sessions.
+            # Remove from Coconut keeps the agent folder and its sessions.
             self._remove_profile_row(bot['id'])
             self._event('bot.deleted', {'id': bot['id']} | (audit or {}), bot['id'], (audit or {}).get('source_task_id'))
             # A deleted bot publishes no more rows, so its record has no use. Forget it when the transaction commits.
@@ -1587,7 +1585,7 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
                     bot['chat_title'] = data['chat_title'].strip()
                 self._check_shared_settings(data)
                 if 'profile_id' in data and data['profile_id'] != bot['profile_id']:
-                    raise ServiceError(409, 'An agent keeps its original Hermes profile ID.')
+                    raise ServiceError(409, 'An agent keeps its original agent folder ID.')
                 # `avatar` and `color` from an older app are ignored: a project has no face.
                 if 'name' in data:
                     bot['name'] = require_text(data, 'name', 160)
@@ -1678,9 +1676,9 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
             return self.set_notification_settings(data)
         if parts == ['v1', 'settings', 'approvals'] and method == 'PUT':
             if not hasattr(self.provider, 'native_settings'):
-                raise ServiceError(503, 'Hermes is not available.')
+                raise ServiceError(503, 'the harness is not available.')
             if data.get('mode') not in ('off', 'smart', 'manual'):
-                raise ServiceError(400, 'Choose an approval mode from Hermes settings.')
+                raise ServiceError(400, 'Choose an approval mode from agent settings.')
             result = self.provider.native_settings('set_default_approval', mode=data['mode'])
             self._event('settings.updated', {'approvals': result})
             return result
@@ -1897,7 +1895,7 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
     def _continued_context(self, previous):
         """The context of a failed turn of the bot's conversation that a bot asks to continue.
 
-        Such a turn ran in the person's chat, in the Hermes session of that chat. Its retry is bot traffic and runs in a
+        Such a turn ran in the person's chat, in the session of that chat. Its retry is bot traffic and runs in a
         work session of the bot, which has none of that history. So the retry gets the request of the person, the last
         reply of the bot, and why the turn stopped (native_conversation.exchange_note)."""
         messages = self._task_messages(previous['id'])
@@ -2091,7 +2089,7 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
             self._put('tasks', assignment)
         room = next(filter(None, map(self._outside_room, (source, assignment, owner or {}))), None)
         if not native_return and room:
-            # Work that a message of another Mac's agent started stays on Hermes, also when it passes to another agent
+            # Work that a message of another Mac's agent started stays on the harness, also when it passes to another agent
             # or returns (gateway_bridge.harness_work_turn). It keeps the team room of that message (continue_native_work).
             task['_outside_origin'] = room
         self._put('tasks', task)
@@ -2576,7 +2574,7 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
     def gateway_steering(self, data: dict, peek: bool = False) -> dict:
         """The live messages of a running turn, for the gateway to give to the turn itself.
 
-        The Hermes gateway cannot be pushed into a turn that it runs, so the turn asks here at each safe point
+        The agent runner cannot be pushed into a turn that it runs, so the turn asks here at each safe point
         (hooks.steer_live_message, an `llm_request` middleware after a tool result). A turn of the gateway names its
         bridge turn, as the tools of a turn do (gateway_bridge.task_of), not the native turn ID of its task. The bridge
         takes no `steering_consumed` event (gateway_bridge.KINDS), so the messages count as taken here, when the turn
@@ -4192,7 +4190,7 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
                     execution_task = decision.get('_execution_task_id') if decision.get('inbox_kind') == 'proposal' else decision['task_id']
                     if execution_task == task_id and decision.get('action_type') == 'question' and decision['status'] == 'approved':
                         decision.update(status='executed' if kind == 'completed' else 'failed',
-                                        outcome='Hermes continued with your answer.' if kind == 'completed' else task['summary'])
+                                        outcome='the harness continued with your answer.' if kind == 'completed' else task['summary'])
                         self._put('decisions', decision)
                         self._event('decision.updated', self._public(decision), bot_id, task_id)
                 if has_followup:

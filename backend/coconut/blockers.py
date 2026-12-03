@@ -19,7 +19,7 @@ The dispatch thread of the service reads the folders (sync_blockers), at most on
 also asks for a read at once (blocker_turn_ended), and a new file of that read is a card of the chat of the turn. A
 read that fails changes nothing. Each read first moves the open cards of the time before blockers into files
 (_move_cards): a card that an agent asked with coconut_ask or coconut_suggest becomes a file, and the file gets its card
-at once. On a service without Hermes, each read also moves the open tasks that only the board of Hermes ran into files
+at once. On a service without the harness, each read also moves the open tasks that only the board of the harness ran into files
 (_move_board_tasks).
 """
 from __future__ import annotations
@@ -52,7 +52,7 @@ MOVE = ("SELECT data FROM decisions WHERE json_extract(data,'$.status')='pending
 MOVED = 'Moved to the blocker file {name}.'
 MOVED_RESPONSE = ('Coconut has no cards now. This question is the blocker file {path}, and the person answers there. '
                   'Do not ask again.')
-# The rule of each harness (hermes_plugin HINT has its short form; write_soul and write_instructions add this one).
+# The rule of each harness (write_soul and write_instructions add this one).
 RULE = """## Do the work, or write a blocker
 
 Do the work. Keep no to-do list, no card, no ask and no board: a thing is either done or it is a blocker. Coconut has no \
@@ -370,7 +370,7 @@ class Blockers:
         return moved
 
     def _move_board_tasks(self, bots: dict, callbacks: list) -> set:
-        """On a service without Hermes, write each open task that only the board of Hermes ran as a blocker file, and
+        """On a service without the harness, write each open task that only the board of the harness ran as a blocker file, and
         end the task. Such a task (gateway_chat._run_in_gateway raises NO_RUNNER for its turn) has no runner on mote: a
         Work item, a PR review, a question about a Work item. The file asks the person to start the work again in the
         chat or to drop it. A task of the chat and mail between agents run on mote and stay. The task ends as

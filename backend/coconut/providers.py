@@ -9,7 +9,7 @@ import re
 from pathlib import Path
 
 class FixtureProvider:
-    """Deterministic service fixture. This class never runs Hermes or a model."""
+    """Deterministic service fixture. This class never runs the harness or a model."""
 
     name = 'fixture'
     ready = True
@@ -107,4 +107,4 @@ class FixtureProvider:
 
 
 
-# The Hermes gateway runs each turn of a service with a Hermes home (gateway_chat). Coconut has no worker of its own.
+# The agent runner runs each turn of a service with an agent folder (gateway_chat). Coconut has no worker of its own.

@@ -1,6 +1,6 @@
 """The live activity of a running turn: what the agent does now, the files it touches and the images it sees.
 
-The plugin reports each tool call of a Coconut turn twice (hermes_plugin/coconut/hooks.py): `tool` before the call
+The plugin reports each tool call of a Coconut turn twice: `tool` before the call
 and `tool_result` after it, both to `POST /v1/gateway/events`. The bridge gives them to `TurnActivity.record_activity`,
 which keeps one bounded feed for each task:
 
@@ -115,7 +115,7 @@ _IMAGE_KEYS = ('screenshot_path', 'screenshot', 'host_image', 'image', 'image_pa
 
 def thumbnail(path) -> bytes | None:
     """A small JPEG copy of an image file, or None when the file is no image that Pillow opens. Pillow ships with
-    Hermes, and the plugin calls this in the gateway. The copy holds at most IMAGE_BYTES."""
+    The harness, and the plugin calls this in the gateway. The copy holds at most IMAGE_BYTES."""
     try:
         from io import BytesIO
         from PIL import Image
@@ -271,7 +271,7 @@ class ActivityFeeds:
             call_id = str(call_id or '')[:120]
             running = [entry for entry in feed['entries'] if entry['status'] == 'running']
             entry = (next((e for e in feed['entries'] if call_id and e.get('call_id') == call_id), None)
-                     # A Hermes without call IDs: the oldest running call of this tool.
+                     # A harness without call IDs: the oldest running call of this tool.
                      or (None if call_id else next((e for e in running if e['tool'] == str(tool)[:80]), None))
                      or self._add(feed, call_id, tool, args, now))
             entry['status'] = 'error' if status == 'error' else 'ok'

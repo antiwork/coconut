@@ -9,7 +9,7 @@ as in any turn. Exact scope instructions tell the bot to stay local and not publ
 Coconut enforces only what its own boundaries can enforce. While the person has not answered the question, the
 service holds the native actions that would change this outcome's lifecycle, the board, other bots, routines, or
 decisions: Kanban writes other than notes on the owner's own task, bot messages, routines, new cards, decision
-answers, waits, continuations, and dependency changes. Hermes approval requests are denied instead of creating a card.
+answers, waits, continuations, and dependency changes. The harness approval requests are denied instead of creating a card.
 A turn that ends while the question is pending returns the owner to it, so the native outcome stays in review.
 The lane binds its own turns. Its holds apply to every lane turn of the owner's own task until that turn ends, even
 when the question is answered, withdrawn, resolved, or deleted during the turn. A lane turn whose question ended cannot
@@ -31,7 +31,7 @@ merge_pr_url and that selected option. The card must be a native merge question 
 exact option, without text, and that already executed. Its task belongs to this execution or is a direct return of it,
 and it must be the only pause of every Work item of the owner, with no new direction since. The scope is diagnosis
 alone: no tests, no fixes, and no authorization. The owner must be completed and idle, its native card done or parked
-in scheduled. A done card keeps its result: Hermes gives the new input its linked successor, and the lane binds that
+in scheduled. A done card keeps its result: the harness gives the new input its linked successor, and the lane binds that
 successor before its turn starts. The lane turn runs and finishes like a declined-merge turn. The hold, its option,
 and the pause stay, and the instructions keep the PR unready and unmerged.
 """
@@ -88,7 +88,7 @@ CONTINUE_SCHEMA = {
     'name': 'coconut_continue_work',
     'description': 'Continue a completed, failed or waiting task with new facts. Use its Coconut task ID. '
         'You must own the work or be its requesting agent. This keeps its task, workspace, decisions, and result route. '
-        'Hermes preserves completed results and creates a linked follow-up with the same workspace. '
+        'The harness preserves completed results and creates a linked follow-up with the same workspace. '
         'This does not approve actions. The result goes to the original requester.',
     'parameters': {'type': 'object', 'additionalProperties': False,
         'properties': {'task_id': {'type': 'string'}, 'message': {'type': 'string', 'maxLength': 16000},

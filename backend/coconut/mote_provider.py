@@ -1,7 +1,7 @@
-"""The provider of a service that runs its agents on mote, without Hermes.
+"""The provider of a service that runs its agents on mote, without the harness.
 
-`--provider mote` starts the service with it, on the Python of the Mac: the service needs no Hermes install, no Hermes
-gateway and no Hermes Python. It is the provider of a Mac without Hermes (server.main).
+`--provider mote` starts the service with it, on the Python of the Mac: the service needs no harness install, no harness
+gateway and no harness Python. It is the provider of a Mac without the harness (server.main).
 
 What it gives the service:
 
@@ -9,12 +9,12 @@ What it gives the service:
   the skills, the routines (`calendar/`) and the blocker files (`blockers/`). The mote home of the agent is in that
   folder (mote_runtime.home_of).
 - The turns: each turn goes to the bridge of the mote home of its agent, which the runner of this service takes
-  (gateway_chat._run_in_gateway, runner.py). No turn can run on Hermes, so a turn that only Hermes can take fails with
+  (gateway_chat._run_in_gateway, runner.py). No turn can run on the harness, so a turn that only the harness can take fails with
   NO_RUNNER.
 - The models: the default is the model of config.json of the settings home (MoteCatalog), and the list is its `models`.
   mote reads its key from the file of the harness (runtimes.env_file) or from the environment of the service.
 - The routines: the calendar files of the profile folders, which Coconut's clock runs (calendar_routines.py).
-- The settings that only Hermes has (approval modes, fallback models, helpers of a task, MCP servers, budgets) are
+- The settings that only the harness has (approval modes, fallback models, helpers of a task, MCP servers, budgets) are
   empty, and a change of one is refused with NO_SETTING.
 
 It has no native outcomes: an agent on mote does the work in its turn, and what it cannot finish is a blocker file
@@ -260,10 +260,6 @@ class MoteProvider(FixtureProvider):
     def native_routines(self, bots):
         return {'routines': self.with_calendar([], bots)}
 
-    def maintain_sessions(self, bot, conversations, outcomes, retention_days, *, allow_vacuum=False):
-        # mote keeps the files of its sessions itself, and Coconut prunes nothing in a mote home.
-        return {}
-
     def observe_bot(self, bot):
         return self.observe_bots([bot])[bot['id']]
 
@@ -315,7 +311,7 @@ class MoteProvider(FixtureProvider):
 
 def agents_home(data_dir) -> Path:
     """The folder of the agents of this Mac: COCONUT_AGENTS_HOME, else ~/.hermes when it exists, so the agents that a
-    person had on Hermes keep their folders (the default profile in it, the others in `profiles/`), else
+    person had on the harness keep their folders (the default profile in it, the others in `profiles/`), else
     `<data>/agents`."""
     chosen = os.environ.get('COCONUT_AGENTS_HOME')
     if chosen:
@@ -329,6 +325,6 @@ def agents_home(data_dir) -> Path:
 
 
 def on_mote(service) -> bool:
-    """Whether the service has no Hermes: its provider is this one."""
+    """Whether the service has no harness: its provider is this one."""
     return getattr(getattr(service, 'provider', None), 'name', None) == NAME
 

@@ -1,4 +1,4 @@
-"""Chat turns on Codex instead of Hermes, while the setting `harness` says codex (runtimes.py).
+"""Chat turns on Codex instead of the harness, while the setting `harness` says codex (runtimes.py).
 
 A chat turn of an agent goes to the gateway bridge under the home `<profile>/codex`, and the runner (runner.py)
 runs it in `codex exec --json`, with one Codex session for each chat and session root (`codex exec resume` continues

@@ -12,7 +12,7 @@ class ApprovalUpdates:
                 value = json.loads(raw)
                 if set(value) != {'_approval_pending'}:
                     continue
-                response = current if current['default'] == value['_approval_pending'] else {'_approval_error': 'The Mac could not confirm that access change. Check the current Hermes setting.'}
+                response = current if current['default'] == value['_approval_pending'] else {'_approval_error': 'The Mac could not confirm that access change. Check the current agent settings.'}
                 self.db.execute('UPDATE requests SET response=? WHERE key=?', (encoded(response), key))
         return current
 
@@ -30,7 +30,7 @@ class ApprovalUpdates:
                     raise ServiceError(409, response['_approval_error'])
                 return response
             if not isinstance(data, dict) or data.get('mode') not in {item['id'] for item in current['modes']}:
-                raise ServiceError(400, 'Choose an approval mode from Hermes settings.')
+                raise ServiceError(400, 'Choose an approval mode from agent settings.')
             with self.transaction():
                 self.db.execute('INSERT INTO requests VALUES (?,?,?)', (key, fingerprint, encoded({'_approval_pending': data['mode']})))
             try:

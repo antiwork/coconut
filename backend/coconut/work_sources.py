@@ -93,7 +93,7 @@ AWAITING_LABELS = ()
 AWAITING_BATCH = 50
 
 
-# What the bot does with the person's answer is the person's workflow, so it lives in the bot's own Hermes skills:
+# What the bot does with the person's answer is the person's workflow, so it lives in the bot's own harness skills:
 # for example how to post the answer, and whether to close the source after it.
 ANSWER_STEPS = ('After the person answers, deliver the answer to the source as your skills for sources that wait '
                 'for the person say. ')
@@ -514,8 +514,6 @@ class WorkSources:
         steps = (
             # This call returns at once until an hour has passed since the previous run.
             (self.retire_finished_worktrees, 'Could not retire finished worktrees.'),
-            # Session maintenance uses the same idle rules and the same hourly cadence.
-            (self.maintain_native_sessions, 'Could not maintain native sessions.'),
             (self.maintain_database, 'Could not maintain the Coconut database.'))
         for step, failure in steps:
             if self.stopping.is_set():

@@ -1,8 +1,8 @@
-"""Keep one native Hermes worktree per outcome and repository.
+"""Keep one native worktree per outcome and repository.
 
-The worker and the coconut plugin of the Hermes gateway call acquire for coconut_workspace (its schema is
+The worker and the coconut plugin of the agent runner call acquire for coconut_workspace (its schema is
 card_tools.WORKSPACE_SCHEMA). The plugin loads this file by its path, so it imports only the standard library, and
-Hermes inside acquire.
+The harness inside acquire.
 """
 import contextlib
 import errno
@@ -25,7 +25,6 @@ import sys
 import tarfile
 import tempfile
 import time
-from types import SimpleNamespace
 import zlib
 
 
@@ -720,7 +719,7 @@ def check_worktree(path, binding, repository, *, processes=True):
 def remove_nested(root, path, repository, *, check_only=False, finished=None, parent=True):
     """Remove the worktrees that a bot created inside the path. Archive the changes of each one first. Return the archives.
 
-    Hermes subagents and bots create these worktrees, for example to work in parallel or to test a base commit.
+    The harness subagents and bots create these worktrees, for example to work in parallel or to test a base commit.
     One of them with uncommitted changes would otherwise keep the whole idle parent, and its build folders, on disk.
     Coconut archives the staged, unstaged, untracked, and ignored files of such a worktree in archive/nested/.
     Its branch keeps its commits. Coconut does not restore a nested worktree when the outcome resumes.
@@ -2041,7 +2040,7 @@ def archived_members(tar):
 
 
 def occupied(path):
-    # Hermes can create an empty directory at the path for a native claim. Git checks out into it.
+    # The harness can create an empty directory at the path for a native claim. Git checks out into it.
     return path.exists() and (not path.is_dir() or any(path.iterdir()))
 
 
@@ -2146,8 +2145,8 @@ def residue_entries(folder, members, held=()):
     A process of the outcome can write evidence again at the saved path after retirement removed the checkout. Only
     real folders and regular files count, with no Git record and no link. Each file must be in a folder that the
     archive also names at the top of the worktree, such as a folder of QA evidence, or in a folder that retirement
-    held (`held`, see held_folders). A folder can be anywhere: it holds no data of its own. A Hermes subagent of the
-    outcome can recreate its nested worktree in .worktrees/ after retirement, and Hermes removes it when the subagent
+    held (`held`, see held_folders). A folder can be anywhere: it holds no data of its own. A harness subagent of the
+    outcome can recreate its nested worktree in .worktrees/ after retirement, and the harness removes it when the subagent
     ends. Only the empty .worktrees/ stays, and the recovery moves it with the rest.
     """
     tops = {name.split('/')[0] for _, name in members if '/' in name} | {name.split('/')[0] for name in held}

@@ -9,7 +9,7 @@ The Worker keeps no files between deployments, so each release builds the comple
                                       <digest> is the start of the SHA-256 of the file, so each file has its own URL.
   _headers                            the content types and cache times (updates/_headers)
   _redirects                          /mac/download to the newest archive
-  install                             the install script that the iPhone's message for Hermes runs (updates/install.sh)
+  install                             the install script that the iPhone's message for the harness runs (updates/install.sh)
 
   mac_feed.py latest-build
   printf '%s' "$SPARKLE_ED_PRIVATE_KEY" | mac_feed.py check-key

@@ -1,9 +1,9 @@
-"""Chat turns in an agent harness other than Hermes: the part that each harness shares. The harnesses are mote
+"""Chat turns in an agent harness other than the harness: the part that each harness shares. The harnesses are mote
 (mote_runtime.py), Claude Code (claude_runtime.py) and Codex (codex_runtime.py), and the setting `harness` chooses one
 for every agent (runtimes.py).
 
-A runner takes the turns of its homes from the gateway bridge (gateway_bridge.py), as the coconut adapter of Hermes
-takes the others (hermes_plugin/coconut/adapter.py). A thread of this service polls the bridge for each home. Each turn
+A runner takes the turns of its homes from the gateway bridge (gateway_bridge.py), as the coconut adapter of the harness
+takes the others. A thread of this service polls the bridge for each home. Each turn
 runs in a thread of its own, which starts one process of the harness and reports what the process does to the bridge:
 typing, tool, send and done.
 
@@ -18,7 +18,7 @@ The runner keeps these rules the same for each harness:
   the runner kills a process that still runs STOP_SECONDS later.
 - A line of an answer that is one Markdown image of a file on the Mac, `![caption](/absolute/path.png)`, becomes a
   photo message of its own (answer_parts): the phone shows such messages as photos in one row.
-- At the end of a turn the runner keeps the tokens, the model and the cost that the harness reported, as one row of
+- At the end of a turn the runner keeps the tokens, the model and the cost that harness reported, as one row of
   usage (usage.record_turn_usage), so the Spend screen shows the turns of each harness.
 
 A harness fills the hooks of Runner: its command line and environment, the input that starts a turn and the way to stop
@@ -121,8 +121,8 @@ FENCE = re.compile(r' {0,3}(`{3,}|~{3,})(.*)')
 
 
 def media_path(address: str) -> str | None:
-    """The real path of a file that Hermes delivers as media (gateway.platforms.base.validate_media_delivery_path), or
-    None. Without the Hermes modules, no file is delivered."""
+    """The real path of a file that harness delivers as media (gateway.platforms.base.validate_media_delivery_path), or
+    None. Without the harness modules, no file is delivered."""
     try:
         from gateway.platforms.base import validate_media_delivery_path
     except ImportError:
@@ -193,7 +193,7 @@ def answer_parts(service, chat: str, text: str, running) -> list[str]:
     (gateway_chat.keep_bot_file). The photos come first, in the order of the answer, and the rest of the text is the
     last message: the last message of a turn is its final reply, which the notification, the task result, the return
     to an assigning agent and a card follow-up read, so it keeps the whole text. A path that is no photo file of at
-    most 4 MB, or that Hermes would not deliver (media_path), stays in the text as written, and so does each line once
+    most 4 MB, or that harness would not deliver (media_path), stays in the text as written, and so does each line once
     `running()` says that the turn stopped: the bridge then takes no message of it, so no photo is kept. An answer keeps
     at most 10 photos, and a line of a path that is already a photo of it is dropped. An answer without such a line,
     or that is silence by the rule of the bridge (silent_responses.is_silence_reply), is one message, as written."""
@@ -211,7 +211,7 @@ def answer_parts(service, chat: str, text: str, running) -> list[str]:
             fence = ''
         match = None if fence or marker else IMAGE_LINE.fullmatch(bare)
         address = match and (match[2] or match[3])
-        # A path that Hermes would deliver as media from its adapter (validate_media_delivery_path), resolved.
+        # A path that harness would deliver as media from its adapter (validate_media_delivery_path), resolved.
         path = address and address.startswith('/') and media_path(address)
         photo = None
         if path in seen:
@@ -270,7 +270,7 @@ class Runner:
 
     # The name of the harness: in the names of threads, in logs, and as the folder of the runner in the data folder.
     name = ''
-    # The text of a turn that is a Hermes command, and the detail of a turn that failed or stopped.
+    # The text of a turn that is a harness command, and the detail of a turn that failed or stopped.
     command_text = failed = stopped = ''
     # The start of the text of a turn with a mode (gateway_bridge.submit_turn), for each mode.
     mode_text: dict[str, str] = {}
@@ -299,11 +299,11 @@ class Runner:
 
     def prepare_home(self, profile: Path) -> Path | None:
         """The home of the harness for the agent of a profile folder, ready for a turn (the prepare of its module). None
-        when this Mac lacks the command of the harness, so the turns of the agent run on Hermes."""
+        when this Mac lacks the command of the harness, so the turns of the agent run on the harness."""
         from .runtimes import harness
         module = harness(self.name)
         if module.command() is None:
-            LOG.warning('%s The agent of %s runs on Hermes.', module.MISSING, profile)
+            LOG.warning('%s The agent of %s has no runner.', module.MISSING, profile)
             return None
         return module.prepare(profile)
 
@@ -361,7 +361,7 @@ class Runner:
         - ('note', text): what the harness reports in grey. The last note is the detail of a turn that failed.
         - ('session', id): the session of the chat.
         - ('taken', id): the turn took the live message `id` (steer). ('left', id): it did not.
-        - ('tool', call, tool, args): a tool call, as a tool of Hermes that turn_phase.tool_phase knows.
+        - ('tool', call, tool, args): a tool call, as a tool of the harness that turn_phase.tool_phase knows.
         - ('send', key, text): a complete message.
         - ('usage', fields): what the turn used, as fields of usage.TOKEN_FIELDS, `cost_usd`, `model`, `provider`,
           `models` (the same numbers for each model) and `total` (true when the numbers are the totals of the harness
@@ -386,7 +386,7 @@ class Runner:
 
     def home_for(self, profile: Path) -> Path:
         """The home of the bridge for the turns of the agent of a profile folder, which a thread of this runner polls.
-        The profile folder, the home of Hermes, when the harness cannot take the turns."""
+        The profile folder, the home of the harness, when the harness cannot take the turns."""
         home = self.prepare_home(profile)
         if home is None:
             return profile
@@ -486,13 +486,13 @@ class Runner:
             session, entry = None, {}
         if root:
             entry['root'] = root
-        # The harness keeps each prompt in its session, so a record goes to a session once, as Hermes adds it once
-        # (hermes_plugin/coconut/hooks.py, add_records).
+        # The harness keeps each prompt in its session, so a record goes to a session once, as the harness adds it once
+        #.
         sent = set(entry.get('records') or [])
         records = [record for record in turn.get('records') or [] if isinstance(record, dict)
                    and isinstance(record.get('id'), str) and isinstance(record.get('text'), str)
                    and record.get('kind') not in ('instructions', 'handoff') and record['id'] not in sent]
-        # A harness may have no hook that holds the tools of a turn with a mode, as the Hermes plugin does
+        # A harness may have no hook that holds the tools of a turn with a mode, as the harness plugin does
         # (hooks.guard_tool). The service refuses the Coconut tools that such a turn may not call, and the note says
         # what the turn may do.
         text = self.mode_text.get(turn.get('mode'), '') + str(turn.get('text') or '')
@@ -678,7 +678,7 @@ class Runner:
         if ended:
             spent.update(session=entry.get('session'), resumed=bool(session))
         else:
-            # A turn that the harness did not end has no usage that Coconut can trust.
+            # A turn that harness did not end has no usage that Coconut can trust.
             spent.clear()
         # A harness that a stop ends without a last event, such as Codex, says how the turn ended.
         end = self.exit_outcome(process)
@@ -695,7 +695,7 @@ class Runner:
         return outcome, None
 
     def _note_due(self, home: Path, session: str | None, seen: str | None, record: dict) -> bool:
-        """Whether a session gets the note about changed instructions, by the rule of the Hermes plugin
+        """Whether a session gets the note about changed instructions, by the rule of the harness plugin
         (hooks.instructions_note_due). mote writes the system prompt, with SOUL.md, at the start of a new session and
         reuses it when the session continues. Claude Code and Codex read a changed file of instructions again when a
         session continues, so for them the note only repeats the change. So a new session gets no note, and a continuing
@@ -716,7 +716,7 @@ class Runner:
         """Give each live message of the person to the running turn once, in order, while the process has its input.
         The feed starts at the first tool call of the turn, before which no turn takes a message, and writes only while the harness has the capability `steer`, so
         an older mote gets no such line. The service counts a message as taken only when the harness says so ('taken'),
-        so one that the turn did not take leaves it queued for the next turn. A message that the harness left ('left')
+        so one that the turn did not take leaves it queued for the next turn. A message that harness left ('left')
         goes again while the turn runs."""
         from .runtimes import capable
         while process.poll() is None and not process.stdin.closed and not self.closing:
@@ -766,7 +766,7 @@ class Runner:
 
     def close(self) -> None:
         """Stop each running turn for a stop of the service: end the process group of each process, which holds the
-        commands that the harness started, and reap it. The service ends the Kanban claims after this
+        commands that harness started, and reap it. The service ends the Kanban claims after this
         (gateway_chat._close_gateway_chat), so the recovery after the next start never queues a turn while a command of
         the old one still runs, except a command that left the process tree of the harness. A turn that the poller took
         and whose process has no prompt yet ends as cancelled.

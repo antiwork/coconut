@@ -3,7 +3,7 @@
 Coconut has no settings screens. The Coconut project (bot_profiles.PROJECTS) carries the mark `coconut_chat`
 (bot_profiles._ensure_projects): it is the Coconut chat. It shows as "Coconut",
 it stays at the top of the sidebar and of the Agents list, and nobody archives, deletes or renames it. Every Mac with a
-person has it, also without a Hermes profile `coconut`. It has one tool,
+person has it, also without an agent folder `coconut`. It has one tool,
 `coconut_settings`, that reads every setting and changes one, through the same routes that the app used before
 (Service.mutate), so each rule and each check of a change stays the same.
 
@@ -92,7 +92,7 @@ def is_coconut(service, bot_id) -> bool:
 
 def view(service, bot: dict, result: dict) -> dict:
     """The fields of the Coconut chat in a bot view: `coconut` true, and always the name Coconut. A stored name of an
-    earlier release ("Hermes", "New chat") stays in the record, and a further chat copies it (agent_chats.SHARED)."""
+    earlier release ("the harness", "New chat") stays in the record, and a further chat copies it (agent_chats.SHARED)."""
     if is_coconut(service, bot['id']):
         result['name'] = NAME
         if not bot.get('chat_of'):
@@ -191,7 +191,7 @@ def _access_applies(service) -> str:
 
 
 def _fallback(service):
-    """The models that the harness tries, in order, when the default model fails. None when it does not say."""
+    """The models that harness tries, in order, when the default model fails. None when it does not say."""
     try:
         return service.provider.native_settings()['fallback']['models']
     except Exception:

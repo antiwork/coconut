@@ -45,10 +45,10 @@ NOT_WORK = 'This task is no work to continue. Continue a completed, failed or wa
 NO_TASK = 'No task has this ID. Continue a completed, failed or waiting task by its Coconut task ID.'
 
 
-# These Hermes tools run a local command as a process of the execution.
+# These the harness tools run a local command as a process of the execution.
 # A delegate_task call runs its children inside the worker's own process tree with the worker's
 # COCONUT_WORKSPACE_OUTCOME, so the same proof ends it. A worker that stopped before the call returned leaves no
-# result, and Hermes marks that delegation abandoned. The receipt keeps its executing state and its unknown child
+# result, and the harness marks that delegation abandoned. The receipt keeps its executing state and its unknown child
 # effects for the owner's next turn. Only the writer guard reads the ended mark.
 LOCAL_COMMAND_TOOLS = ('terminal', 'execute_code', 'delegate_task')
 # The proposals of one task. decisions_task indexes this expression, so no lookup scans every decision.
@@ -107,7 +107,7 @@ class NativeOutcomes:
             worker = self.running.get(caller['id'])
             return bool(worker and worker.is_alive()) and not chat_turn(caller)
         # A different native run (including a reviewer) is never our foreground.
-        # Hermes gives context only to the claim of a retained outcome. That claim must be the caller's own outcome,
+        # The harness gives context only to the claim of a retained outcome. That claim must be the caller's own outcome,
         # holding the caller's current input.
         return bool(claim.get('native_id') and claim.get('run_id')
                     and claim.get('external_id') == caller['id']
@@ -349,7 +349,7 @@ class NativeOutcomes:
             bound = task.get('_native_outcome_id') or (task.get('_kanban_claim') or {}).get('native_id')
             card = snapshots.get(task['id'])
             # Only a done, archived, or plainly blocked card cannot start a writer by itself. A block check restarts a
-            # capability or input block, and Hermes resumes a dependency or transient block, so a block kind is live.
+            # capability or input block, and the harness resumes a dependency or transient block, so a block kind is live.
             # A missing card counts as live. A live branch stays in the guard, which requests its missing card in one batch.
             native_live = bool(bound) and (card is None or card.get('id') != bound
                                            or card.get('status') not in ('done', 'archived', 'blocked')
@@ -414,7 +414,7 @@ class NativeOutcomes:
             if not (identity and work and work['bot_id'] == root['bot_id']
                     and work.get('_native_outcome_id') == identity and work.get('_work_context_id') == root['id']):
                 return False
-            # Hermes completes an implicit card only for a claimed worker, and that card is the worker's own. A turn
+            # The harness completes an implicit card only for a claimed worker, and that card is the worker's own. A turn
             # without a claim can complete any card that it names, so a named card is not proof of the owner's run.
             runs = {native['id']} | {result['task_id'] for arguments, result in tool_results(owner, 'kanban_complete')
                                      if result.get('task_id') and 'task_id' not in arguments}
@@ -905,7 +905,7 @@ class NativeOutcomes:
             if gate:
                 return dict(task_id=None, native_task_id=identity, status='not_sent', note=self.agent_fuse_refusal(gate))
             if owner.get('_native_job') and not owner.get('_native_job_finished'):
-                raise ServiceError(409, 'Wait for the original routine occurrence to finish reconciling with Hermes.')
+                raise ServiceError(409, 'Wait for the original routine occurrence to finish reconciling with the harness.')
             bot = self._get('bots', owner['bot_id'])
             if (self._task_paused(owner) or owner['session_id'] != bot['session_id']
                     or owner.get('_conversation_epoch') != self._setting('conversation_epoch')
@@ -1445,7 +1445,7 @@ class NativeOutcomes:
         if native and state == 'working':
             activity = native.get('progress_note') or 'Waiting for worker output'
         if state == 'queued' and (owner.get('_respawn_guard') or {}).get('notice'):
-            # An older build saved this notice when Hermes had held the ready work for an hour.
+            # An older build saved this notice when the harness had held the ready work for an hour.
             activity = owner['_respawn_guard']['notice']
         return dict(title=native['title'] if native else item['title'],
             work_state=state, activity=activity, work_next_step='Review decision' if state == 'needs_decision' else None,

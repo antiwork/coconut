@@ -19,9 +19,9 @@ A reader takes only an alert that fits (alert_fields). A writer on this Mac trim
 first, and refuses each other value (alert_request). The app filters a chat by type and by level
 (TeamMessages.team_messages), and the store counts the alerts of a chat for the filter (TeamStore.alert_counts).
 
-A send of Hermes names only a chat and a text. So the target of a cron job can name the alert at the end of its chat ID:
-`<chat ID>:alert:<type>` or `<chat ID>:alert:<type>:<level>` (split_target). Hermes gives the chat ID to the sender as
-the job has it, so this needs no field of Hermes.
+A send of the harness names only a chat and a text. So the target of a cron job can name the alert at the end of its chat ID:
+`<chat ID>:alert:<type>` or `<chat ID>:alert:<type>:<level>` (split_target). The harness gives the chat ID to the sender as
+the job has it, so this needs no field of the harness.
 """
 from __future__ import annotations
 

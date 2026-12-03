@@ -1,27 +1,27 @@
-"""The Hermes gateway that runs the chat turns of the bots.
+"""The agent runner that runs the chat turns of the bots.
 
-A chat turn (gateway_bridge.plain_chat_turn) always goes to the `coconut` platform of the Hermes gateway. When no
+A chat turn (gateway_bridge.plain_chat_turn) always goes to the `coconut` platform of the agent runner. When no
 adapter of the bot's profile is connected, for example while the supervised gateway starts again, the turn waits for
 one, at most GATEWAY_WAIT_SECONDS, and the task says so. Then the task fails with the reason. A turn continues the
-native conversation of its chat (hermes_plugin/coconut/hooks.py). A service without a Hermes home (fixture mode) has no
+native conversation of its chat. A service without an agent folder (fixture mode) has no
 gateway, and its provider runs every turn.
 
-Hermes also runs a bot's chat by itself, for example when a background process of an earlier turn finishes. The adapter
-asks for a Coconut turn for such a run (gateway_hermes_run), so its messages go to the chat and the coconut tools act
+The harness also runs a bot's chat by itself, for example when a background process of an earlier turn finishes. The adapter
+asks for a Coconut turn for such a run so its messages go to the chat and the coconut tools act
 for it. A send that still comes outside any turn (gateway_message) becomes a message of the bot in a finished task of its chat.
 
-A gateway turn reaches Coconut in two more ways. A question of Hermes (clarify, command approval, coconut_ask) becomes a
+A gateway turn reaches Coconut in two more ways. A question of the harness (clarify, command approval, coconut_ask) becomes a
 decision card, and its answer returns to the waiting turn (record_gateway_question, answer_gateway_question). A tool of
 the `coconut` toolset acts for the task of the turn (gateway_tool).
 
-The service supervises one `hermes gateway run` process for the person's Hermes home. Hermes multiplexes the profiles
+The service supervises one runner process for the person's agent folder. The harness multiplexes the profiles
 in that process. The service starts the process with its own start, stops it with its own stop, and writes its output
 to `<data>/gateway/gateway.log`. When the process stops, the service starts it again after RESTART_SECONDS. When a
 gateway that the service did not start already runs for that home, the service uses it and starts no second one.
 GET /v1/setup says which gateway runs chats, or why none does.
 
 The gateway's cron fires the routines of each bot that it serves, and each run is a Coconut turn (gateway_cron). A bot
-whose profile no gateway serves, for example a profile that the person parked in Hermes, has its routines paused, with
+whose profile no gateway serves, for example a profile that the person parked in the harness, has its routines paused, with
 the reason (routine_coordinator._pause_unserved_routines). GET /v1/setup lists such profiles.
 """
 from __future__ import annotations
@@ -37,14 +37,13 @@ from .gateway_bridge import (OTHER_PATHS, WORK_MESSAGE_FIELDS, WORK_SESSION_INPU
                              GatewayUnavailable, gateway_claim_turn, gateway_work_turn, harness_work_turn,
                              plain_chat_turn)
 from .coconut_chat import view as named
-from .gateway_notices import readable_text
 from .runtimes import OWN
 from .native_conversation import current_messages, reaction_only_turn
 from .work_capacity import bot_input_turn
 
 LOG = logging.getLogger(__name__)
 # Messages outside a turn that arrive this close together share one task, for example a Kanban notice and the reply of
-# the Hermes turn that it woke.
+# the harness turn that it woke.
 OUTSIDE_GROUP_SECONDS = 10 * 60
 # A cron delivery repeats the answer of its run. A run in a bot's profile is a routine task in its chat (gateway_cron),
 # so the delivery of a job with such a task in this time shows nothing new.
@@ -65,13 +64,13 @@ WAIT_CALLS_SPENT = ('This turn called coconut_wait ' + str(WAIT_CALLS) + ' times
 # tries again after each pause.
 BUSY_WAIT_SECONDS = 30 * 60
 BUSY_RETRY_SECONDS = 5
-BUSY_WAITING = 'Waiting for Hermes to finish another turn in this chat.'
-BUSY_TOO_LONG = ('Hermes ran another turn in the chat of this task for more than {minutes} minutes, so this turn did '
+BUSY_WAITING = 'Waiting for another turn in this chat to finish.'
+BUSY_TOO_LONG = ('Another turn ran in the chat of this task for more than {minutes} minutes, so this turn did '
                  'not start. Send the request again.')
-WAITING = 'Waiting for the Hermes gateway. See Settings > Hermes when this takes long.'
-NOT_CONNECTED = ('The Hermes gateway did not connect for this agent in {minutes} minutes. Send the message again after '
+WAITING = 'Waiting for the agent runner.'
+NOT_CONNECTED = ('The agent runner did not connect for this agent in {minutes} minutes. Send the message again after '
                  'the gateway runs. See GET /v1/setup and {log}.')
-PARKED = ('The Hermes profile of this agent is parked ({path}), so no Hermes gateway serves its chats. Remove that file '
+PARKED = ('The agent folder of this agent is parked ({path}), so no agent runner serves its chats. Remove that file '
           'to chat with the agent. Its routines are paused too.')
 
 
@@ -98,11 +97,6 @@ def gateway_turn_text(request) -> str | None:
         # The results of the task's background processes, and a message of the person that came with them, as the
         # worker gives them.
         text = background_results_prompt(task, text)
-    if task.get('_stopped_processes'):
-        # The background processes of the chat that a shutdown of the Hermes gateway stopped, and a message of the person
-        # that came with them (stopped_processes.py).
-        from .stopped_processes import turn_input
-        text = turn_input(task, text)
     if task.get('_source_audit_prompt') and not task.get('_background_completion'):
         # The worker's text of an audit of a work source, and a message of the person that came with it.
         text = task['_source_audit_prompt'] + ('\nNew message from the person:\n' + text if text.strip() else '')
@@ -133,7 +127,7 @@ def gateway_turn_text(request) -> str | None:
 
 
 def gateway_turn_own(request) -> str:
-    """The turn's own text, which Hermes saves in the session: the person's messages with their attached files, or the
+    """The turn's own text, which the harness saves in the session: the person's messages with their attached files, or the
     title of a turn that no message starts, for example bot traffic or an audit.
 
     The rest of the turn text is context of this turn only: the notes of the service, the rules of the turn and the live
@@ -149,10 +143,6 @@ def gateway_turn_own(request) -> str:
         # them from the session.
         from .native_conversation import background_results_prompt
         return background_results_prompt(task, text)
-    if task.get('_stopped_processes'):
-        # So are the background processes that a shutdown of the Hermes gateway stopped (stopped_processes.py).
-        from .stopped_processes import turn_input
-        return turn_input(task, text, own=True)
     return (text if text.strip() else (request.get('mail') or {}).get('text') or task.get('_routine_text')
             or task['title'])
 
@@ -162,7 +152,7 @@ def harness_mail(task: dict) -> dict | None:
     starts: the sender that the service knows (MAIL_FROM) and the whole newest message of the other agent, which takes
     the place of the title that Coconut cuts at 72 characters (Service._send). `record` is the ID of the record of that
     message: it stays with the turn, so the session holds it once, but its text does not go a second time in this turn
-    (`in_text`, runner.py). None for another turn. A turn on Hermes keeps the title."""
+    (`in_text`, runner.py). None for another turn. A turn on the harness keeps the title."""
     from .native_conversation import explicit_bot_messages, message_record_id
     messages = explicit_bot_messages(task)
     title = task.get('title') or ''
@@ -178,7 +168,7 @@ def work_notes(request) -> str:
     turn can wait for, the tracked PRs and their observations, the bot changes that the turn can make, the rules of a
     tracked assignment with its saved task list, and the pending cards.
 
-    Hermes restores the task list of a session from its history (`todo_list` results). The text repeats the saved list
+    The harness restores the task list of a session from its history (`todo_list` results). The text repeats the saved list
     because Coconut keeps the list of an assignment across its tasks.
     """
     import json
@@ -226,7 +216,7 @@ def work_notes(request) -> str:
 # Approvals still come only from the person's cards.
 MAIL_FROM = '{name}, another agent that works for the same person on this Mac, asks you:\n\n'
 # A turn that only Coconut's worker could run. With the gateway on, Coconut runs no worker (gateway_unsupported).
-UNSUPPORTED = ('Coconut no longer runs this kind of turn: it needed Coconut\'s worker, and the Hermes gateway runs each '
+UNSUPPORTED = ('Coconut no longer runs this kind of turn: it needed Coconut\'s worker, and the agent runner runs each '
                'turn now. Send the request again as a new message.')
 
 
@@ -240,7 +230,7 @@ def gateway_resume(task: dict, decision: dict, cron_session: str = '') -> bool:
     """Whether the gateway continues a task after an answered card.
 
     The task must be a chat turn that the gateway takes (plain_chat_turn), or a routine task of a gateway cron run
-    whose Hermes session is known (`cron_session`): the answer continues that session, with the routine's prompt and
+    whose session is known (`cron_session`): the answer continues that session, with the routine's prompt and
     tool results. A command approval that an earlier worker recorded allows one exact tool call of that worker, so no
     gateway turn continues it (gateway_unsupported).
     """
@@ -249,7 +239,7 @@ def gateway_resume(task: dict, decision: dict, cron_session: str = '') -> bool:
     return chat and decision.get('action_type') != 'native_approval' and not decision.get('_receipt_id')
 
 
-# The chat of a task with its own work session, or of a status question, is not the bot's chat. Hermes gives each chat
+# The chat of a task with its own work session, or of a status question, is not the bot's chat. The harness gives each chat
 # its own session, so such a turn runs beside the bot's conversation, and later turns of the same work continue it.
 WORK_CHAT = ':work:'
 STATUS_CHAT = ':status:'
@@ -266,17 +256,17 @@ PREEMPTED = ('Your earlier turn on this input stopped, so you could answer the p
 # A turn that the gateway left unfinished runs again with the same input (Service._retry_stopped_turn, resumed_note).
 RESUMED = ('Your earlier turn on this input stopped before its end. Its steps can be missing from this conversation. '
            'Check what already happened before you act, and do not repeat a step that already finished.\n')
-# The rules and the skills of a bot name the board tools of Hermes. An older build ran them on Coconut's board, for the
+# The rules and the skills of a bot name the board tools of the harness. An older build ran them on Coconut's board, for the
 # Kanban claim of the turn. Coconut has no board now, so the service refuses them (mote_tool.BLOCKED).
 OUTCOME_BOARD_TOOLS = (
-    '\nIn this chat, each Hermes board tool has a Coconut name: call coconut_kanban_show, coconut_kanban_comment, '
+    '\nIn this chat, each board tool has a Coconut name: call coconut_kanban_show, coconut_kanban_comment, '
     'coconut_kanban_heartbeat, coconut_kanban_complete, coconut_kanban_block, coconut_kanban_schedule, '
     'coconut_kanban_request_review, coconut_kanban_link, coconut_kanban_create, coconut_kanban_list and '
     'coconut_kanban_unblock for the kanban_ tool with the same ending, also when a rule or a skill names the kanban_ '
     'tool. They use the board of Coconut, where the native task of this outcome is, and act for the claim of this '
     'turn. A turn that ends without coconut_kanban_complete, coconut_kanban_block, coconut_kanban_schedule or '
-    'coconut_kanban_request_review counts as a failed run, and Hermes retries the task.')
-# The answer of a question of Hermes in a technical lane. The lane makes no card.
+    'coconut_kanban_request_review counts as a failed run, and the harness retries the task.')
+# The answer of a question of the harness in a technical lane. The lane makes no card.
 LANE_QUESTION = ('Independent technical work cannot ask the person or get an approval while its decision is pending. '
                  'Stay within the authorized local scope, and record what needs the person with kanban_comment.')
 # The Coconut tools of a gateway turn and the service events that they are. In a technical lane, the service refuses
@@ -291,7 +281,7 @@ TRACK_WORK_CHAT = ('coconut_track_work tracks the work of a work session. In the
                    'cannot finish it yourself, write one blocker file (your instructions say where and how) and go on.')
 TRACK_WORK_OUTCOME = ('A native outcome reports its progress on its card with coconut_kanban_heartbeat, and its PRs with '
                       'coconut_track_pr. coconut_track_work tracks the work of a work session.')
-# The Coconut tools that act without a turn, for the bot of a Hermes home (gateway_page_tool). A save outside a turn
+# The Coconut tools that act without a turn, for the bot of an agent folder (gateway_page_tool). A save outside a turn
 # goes to POST /v1/gateway/document, which an older service also has.
 OUTSIDE_PAGE_TOOLS = ('read_document', 'delete_document')
 
@@ -486,7 +476,7 @@ class GatewayChat:
                        silent: bool = False, **route) -> bool:
         """Run a turn in the chat of its work (gateway_claim_turn): a turn of a work session in its own chat, or a
         turn of the bot's conversation that owns a native outcome in the bot's chat. In an older build, the Kanban claim
-        held a placeholder process for the turn, and the turn stopped when Hermes ended it (_watch_claim). With
+        held a placeholder process for the turn, and the turn stopped when the harness ended it (_watch_claim). With
         `silent`, the turn may end in silence. An answer of the person to a card always needs a reply
         (run_gateway_resume). `route` goes to _run_in_gateway: the input of a mail turn on another harness (`mail`), or
         the harness of the card that the turn answers (card_route)."""
@@ -495,7 +485,7 @@ class GatewayChat:
         def wanted():
             return self._get('tasks', task['id'])['status'] == 'working'
         # The mode names the rules of the turn for the hooks (hooks.guard_tool).
-        # A technical lane (`technical`) also blocks the Hermes tools that the lane holds (hooks.guard_tool).
+        # A technical lane (`technical`) also blocks the harness tools that the lane holds (hooks.guard_tool).
         mode = ('audit' if task.get('_source_audit_prompt') else 'technical' if task.get('_technical_lane')
                 else 'outcome' if task.get('_native_outcome_id') else None)
         claim = task.get('_kanban_claim') or {}
@@ -529,7 +519,7 @@ class GatewayChat:
         (gateway_unsupported).
 
         `decision` is the stored card. The turn text is the text of the recorded answer. A dismissed card has no
-        answer, so it continues nothing. The card of a gateway cron run continues the Hermes session of that run."""
+        answer, so it continues nothing. The card of a gateway cron run continues the session of that run."""
         if decision.get('status') == 'dismissed':
             return True
         with self.lock:
@@ -547,7 +537,7 @@ class GatewayChat:
             text = note + own + work_notes(request) + self.cards_note(task)
         if gateway_claim_turn(task):
             return self._run_work_turn(task, bot, text, emit, own=own, **self.card_route(task, decision))
-        # The card of a routine run continues the Hermes session of that run, which mote does not have.
+        # The card of a routine run continues the session of that run, which mote does not have.
         return self._run_in_gateway(task, bot, text, emit, session=cron_session or None, own=own,
                                     adapter=bool(cron_session))
 
@@ -602,7 +592,7 @@ class GatewayChat:
             chat, root = self.work_chat(bot, task)
         # A check reads the conversation that made the card. A card of a turn on another harness, such as mote, in the
         # bot's chat has its check in the session of that chat on that harness, while that harness is the setting.
-        # Another card keeps its check on Hermes.
+        # Another card keeps its check on the harness.
         # A follow-up of a person on a card of mail between agents goes to the harness that made the card (card_route).
         from .runtimes import capable, card_runtime
         with self.lock:
@@ -627,7 +617,7 @@ class GatewayChat:
                         handoff=None) -> bool:
         """Give a turn to the adapter of the bot's profile. Wait for one, at most GATEWAY_WAIT_SECONDS.
 
-        The turn joins the bot's conversation, or the Hermes session `session`, for example of a cron run
+        The turn joins the bot's conversation, or the session `session`, for example of a cron run
         (hooks.join_conversation finds a session by its ID when no conversation has that root). `mail` is the input of
         a mail turn on another harness (harness_mail). `handoff` makes the record of the conversation so far
         (native_conversation.handoff_record), which a harness without the Coconut plugin reads in the first session of
@@ -637,7 +627,7 @@ class GatewayChat:
         from .mote_provider import NO_RUNNER, on_mote
         home = profile = self.profiles.home(bot)
         if on_mote(self):
-            # Each turn runs on mote. A turn that only Hermes can take has no runner here.
+            # Each turn runs on mote. A turn that only the harness can take has no runner here.
             if adapter or (mode is not None and not check_runtime) or (gateway_claim_turn(task) and not harness_work_turn(task)):
                 raise RuntimeError(NO_RUNNER)
             from .runtimes import runner
@@ -647,8 +637,8 @@ class GatewayChat:
                 raise RuntimeError(unready(self.root, 'mote') or NO_RUNNER)
         elif (mode is None or check_runtime) and not adapter and (not gateway_claim_turn(task) or harness_work_turn(task)):
             # On another harness, such as mote, an agent takes the turns of its chats and its mail from other agents in
-            # the home of that harness, which no Hermes gateway serves (harness_work_turn). Other work with a Kanban
-            # claim and a turn with a mode of its own, such as a status question, stay on Hermes (runtimes.py). A check
+            # the home of that harness, which no agent runner serves (harness_work_turn). Other work with a Kanban
+            # claim and a turn with a mode of its own, such as a status question, stay on the harness (runtimes.py). A check
             # of a card that a turn on such a harness made runs on that harness, `check_runtime` (run_gateway_context),
             # and so does an answer or a follow-up on a card of mail between agents (card_route).
             from .runtimes import turn_home
@@ -675,7 +665,7 @@ class GatewayChat:
             def wanted():
                 return self._get('tasks', task['id'])['status'] == 'working'
         # A turn with its own text gets the records that its session keeps once (turn_records): the plugin adds the
-        # records that the session does not hold yet to the text that Hermes saves (hooks.add_records).
+        # records that the session does not hold yet to the text that harness saves (hooks.add_records).
         from .native_conversation import turn_images, turn_records
         records = turn_records(task) if own is not None else []
         if own is not None:
@@ -685,14 +675,14 @@ class GatewayChat:
         elif not plugin:
             # A check of a card and a follow-up on one have no own text. A session on another harness gets the note
             # when it is due (Runner._note_due, runner.py): mote keeps the SOUL.md of its start, and Claude Code and
-            # Codex read a changed file again. On Hermes they get no record.
+            # Codex read a changed file again. On the harness they get no record.
             records = self._instructions_record(bot, '', runtime)
         if mail and not plugin and own == mail['text']:
             # The text of the turn has the whole message (harness_mail), so its record does not repeat it.
             for record in records:
                 if record.get('id') == mail['record']:
                     record['in_text'] = True
-        # The attached images of the turn go to Hermes as images, so the model sees a pasted screenshot.
+        # The attached images of the turn go to the harness as images, so the model sees a pasted screenshot.
         if images is None:
             images = turn_images(task.get('attachments', []))
         try:
@@ -714,13 +704,13 @@ class GatewayChat:
                         return True
                     except GatewayUnavailable:
                         # No adapter took the turn, so nothing ran. Wait for the next adapter.
-                        LOG.warning('No Hermes gateway took chat turn %s. It waits for the gateway.', task['id'])
+                        LOG.warning('No agent runner took chat turn %s. It waits for the gateway.', task['id'])
                     except GatewayBusy:
-                        # Hermes runs its own turn in this chat. Steering that turn with this one would end this turn
+                        # The harness runs its own turn in this chat. Steering that turn with this one would end this turn
                         # at once without its work, for example without the outcome of a Kanban claim.
                         if time.monotonic() >= busy_deadline:
                             raise RuntimeError(BUSY_TOO_LONG.format(minutes=BUSY_WAIT_SECONDS // 60)) from None
-                        LOG.info('Hermes runs another turn in the chat of task %s. The turn waits.', task['id'])
+                        LOG.info('the harness runs another turn in the chat of task %s. The turn waits.', task['id'])
                         self._gateway_wait_summary(task['id'], BUSY_WAITING)
                         if self.stopping.wait(BUSY_RETRY_SECONDS):
                             # The service stops, so the turn gives up at once, as while it waits for a gateway.
@@ -729,7 +719,7 @@ class GatewayChat:
                         continue
                 parked = Path(home) / 'gateway.parked'
                 if parked.exists():
-                    # The person parked the profile in Hermes, so no gateway serves it. Waiting does not help.
+                    # The person parked the profile in the harness, so no gateway serves it. Waiting does not help.
                     raise RuntimeError(PARKED.format(path=parked))
                 if time.monotonic() >= deadline or self.stopping.is_set():
                     raise RuntimeError(NOT_CONNECTED.format(minutes=GATEWAY_WAIT_SECONDS // 60,
@@ -741,9 +731,9 @@ class GatewayChat:
 
     def _instructions_record(self, bot: dict, own: str, runtime: str = OWN) -> list[dict]:
         """The record of the bot's SOUL.md, as a list of one record, or none without a readable SOUL.md. A continuing
-        Hermes session keeps its first system prompt, which holds SOUL.md. The plugin gives a running session the note
+        The harness session keeps its first system prompt, which holds SOUL.md. The plugin gives a running session the note
         once for each change of `revision` (hooks.add_records). A session without a revision on record gets it only
-        when it started before `changed_at`. Hermes freezes the memory of a session by design, so memory gives no note.
+        when it started before `changed_at`. The harness freezes the memory of a session by design, so memory gives no note.
         A turn on another harness gets the record of the profile's SOUL.md, which Coconut copies into the instructions
         of each turn (runtimes.instruction_files), and the runner (runner.py) applies the same rule."""
         from .native_conversation import (HARNESS_SESSION_INSTRUCTIONS_CHANGED, INSTRUCTIONS_CHANGED,
@@ -821,7 +811,7 @@ class GatewayChat:
         if data.get('turn_id') is None and 'home' in data:
             return self.gateway_page_tool(data)
         if data.get('tool') == 'todos':
-            # The plugin of an older install still reports the todo list of Hermes. Nothing keeps it.
+            # The plugin of an older install still reports the todo list of the harness. Nothing keeps it.
             return {'status': 'ignored'}
         if data.get('tool') in BLOCKED:
             # No agent makes a card, a board task or a to-do now: it writes a blocker file (blockers.py). An older
@@ -865,7 +855,7 @@ class GatewayChat:
             return self._turn_reply(data, self.resolve_chat_decision(task_id, arguments))
         if tool == 'wait':
             if arguments.get('process_id'):
-                # Hermes runs the processes of a gateway turn, and Coconut has no receipts for them.
+                # The harness runs the processes of a gateway turn, and Coconut has no receipts for them.
                 from .card_tools import GATEWAY_PROCESS_WAIT
                 raise ServiceError(400, GATEWAY_PROCESS_WAIT)
             return self.gateway_wait(data.get('turn_id'), task_id, arguments)
@@ -956,7 +946,7 @@ class GatewayChat:
         """coconut_workspace of a gateway work turn: the registry and the outcome of the worktree of its work session,
         as the worker gets them (COCONUT_WORKSPACE_ROOT and COCONUT_WORKSPACE_OUTCOME of a prepared worker).
 
-        The plugin then gets the worktree with work_workspace.acquire in the gateway, because acquire needs Hermes, and
+        The plugin then gets the worktree with work_workspace.acquire in the gateway, because acquire needs the harness, and
         sets it as the working folder of the turn's terminal. The registry has its own lock across processes. Only a
         turn of a work session has an outcome.
 
@@ -1005,7 +995,7 @@ class GatewayChat:
     def gateway_document(self, data: dict) -> dict:
         """POST /v1/gateway/document: a page that the tooling of this Mac keeps for a bot, without a turn.
 
-        The tooling names the Hermes home of the bot's profile and the page. The page follows the rules of a page
+        The tooling names the agent folder of the bot's profile and the page. The page follows the rules of a page
         that a bot saves, and the Library shows it as such, but no turn asked for it, so it shows no card in the
         chat and a save that changes nothing writes nothing.
         """
@@ -1014,23 +1004,23 @@ class GatewayChat:
     def gateway_document_delete(self, data: dict) -> dict:
         """DELETE /v1/gateway/document: the tooling of this Mac deletes a page of a bot, without a turn.
 
-        The tooling names the Hermes home of the bot's profile and the key of the page (Documents.unpublish_page).
+        The tooling names the agent folder of the bot's profile and the key of the page (Documents.unpublish_page).
         """
         return self.unpublish_page(self._gateway_home_bot(data), data)
 
     def _gateway_home_bot(self, data: dict) -> str:
-        """The bot whose active profile has the Hermes home of the request, or the reason to refuse it."""
+        """The bot whose active profile has the agent folder of the request, or the reason to refuse it."""
         from .service import ServiceError, require_text
         profile = self._gateway_profile(os.path.realpath(require_text(data, 'home', 4096)))
         if profile is None:
-            raise ServiceError(404, 'This Hermes home is not the profile of an agent.')
+            raise ServiceError(404, 'This agent folder is not the profile of an agent.')
         return profile['bot_id']
 
     def gateway_page_tool(self, data: dict) -> dict:
         """POST /v1/gateway/tools without a turn: coconut_read_document or coconut_delete_document in a conversation of
         a bot that is not a Coconut chat turn, for example a chat of another messaging app.
 
-        The plugin names the Hermes home of the profile that runs the conversation, as for POST /v1/gateway/document,
+        The plugin names the agent folder of the profile that runs the conversation, as for POST /v1/gateway/document,
         which keeps the page of a save. The home names the bot, so a bot reads and deletes only its own documents. The
         other Coconut tools act for the task of a turn, so they refuse here."""
         from .service import ServiceError
@@ -1052,14 +1042,14 @@ class GatewayChat:
 
         With `document` true the bytes can be any file of at most 4 MB, for example a PDF or a CSV. The service then
         posts the file itself in the chat of the bot as a file card that opens it: the message of the running turn
-        (`turn_id`) when there is one. Before, Hermes sent only "Couldn't deliver the file attachment."
+        (`turn_id`) when there is one. Before, the harness sent only "Couldn't deliver the file attachment."
         """
         import base64
         from .service import ServiceError, require_text
         home = os.path.realpath(require_text(data, 'home', 4096))
         chat_id = chat_bot(require_text(data, 'chat_id', 200))
         if not self._gateway_serves(home, chat_id):
-            raise ServiceError(404, 'This chat is not the agent of this Hermes profile.')
+            raise ServiceError(404, 'This chat is not the agent of this agent folder.')
         filename = os.path.basename(require_text(data, 'filename', 160)) or 'photo'
         try:
             content = base64.b64decode(data.get('content_base64', ''), validate=True)
@@ -1108,15 +1098,13 @@ class GatewayChat:
         kind, text = data.get('kind'), data.get('text', '')
         if kind not in ('send', 'edit', 'delete') or not isinstance(text, str) or len(text) > MAX_TEXT:
             raise ServiceError(400, 'Send a send, an edit or a delete with a text.')
-        # The chat and the title of a task outside a turn show clear words in place of the raw name of a notice.
-        text = readable_text(text)
         home = os.path.realpath(require_text(data, 'home', 4096))
         chat_id, message_id = require_text(data, 'chat_id', 200), require_text(data, 'message_id', 200)
         # The chat of a work session or of a status question belongs to its bot. The message goes to the bot's chat.
-        # The Hermes chat stays on the message, so a message ID belongs to one Hermes chat.
+        # The harness chat stays on the message, so a message ID belongs to one harness chat.
         turn_chat, chat_id = chat_id, chat_bot(chat_id)
         if not self._gateway_serves(home, chat_id):
-            raise ServiceError(404, 'This chat is not the agent of this Hermes profile.')
+            raise ServiceError(404, 'This chat is not the agent of this agent folder.')
         with self.transaction():
             bot = self._get('bots', chat_id)
             if bot['archived'] or bot.get('_deleted'):
@@ -1137,21 +1125,21 @@ class GatewayChat:
             if not text.strip():
                 return {'recorded': False, 'reason': 'The message has no text.'}
             task = self._gateway_outside_task(bot, text)
-            # Hermes streams no partial text to the platform, so each send is a complete message.
+            # The harness streams no partial text to the platform, so each send is a complete message.
             message = self._message(bot['id'], text, task_id=task['id'])
             message['_gateway_message_id'], message['_gateway_chat_id'] = message_id, turn_chat
             self._put('messages', message)
             self._refresh_bot(bot['id'])
-        LOG.info('The Hermes gateway sent a message to bot %s outside a Coconut turn (task %s).', chat_id, task['id'])
+        LOG.info('The agent runner sent a message to bot %s outside a Coconut turn (task %s).', chat_id, task['id'])
         return {'recorded': True, 'task_id': task['id']}
 
     def _gateway_serves(self, home: str, bot_id: str) -> bool:
-        """True when the bot runs in the profile of this Hermes home: the agent of the profile or one of its chats."""
+        """True when the bot runs in the profile of this agent folder: the agent of the profile or one of its chats."""
         row = (self.profiles.rows or {}).get(bot_id)
         return bool(row) and row.get('state') == 'active' and os.path.realpath(row['home']) == home
 
     def _gateway_profile(self, home: str, chat_id: str | None = None) -> dict | None:
-        """The active profile row of a Hermes home (a real path), or None for a home that is not a bot's profile.
+        """The active profile row of an agent folder (a real path), or None for a home that is not a bot's profile.
 
         Every chat runs on one profile, so a home has the rows of many bots. `chat_id` picks the row of that chat, for
         example the origin of a cron job. Without a match, the oldest bot answers for the home, as for its routines
@@ -1250,12 +1238,12 @@ class GatewayChat:
         for decision in self._all('decisions'):
             if (decision['task_id'] == task['id'] and decision.get('_gateway_question')
                     and decision['status'] == 'pending'):
-                decision.update(status='failed', outcome='Hermes stopped waiting for this answer.')
+                decision.update(status='failed', outcome='the harness stopped waiting for this answer.')
                 self._put('decisions', decision)
                 self._event('decision.updated', self._public(decision), decision['bot_id'], task['id'])
 
     def _start_mote_homes(self):
-        """On a service without Hermes, make the mote home of each agent at the start, in the background: the model of
+        """On a service without the harness, make the mote home of each agent at the start, in the background: the model of
         an agent is in its home, and its first turn does not wait for the home (mote_provider.py)."""
         from .mote_provider import on_mote
         if not on_mote(self):
@@ -1274,7 +1262,7 @@ class GatewayChat:
 
     def _close_gateway_chat(self):
         # The turns on other harnesses end first, with their commands (Runner.close). Then the claims of this service
-        # end with it, and Hermes runs their cards again after the restart.
+        # end with it, and the harness runs their cards again after the restart.
         from .runtimes import close_runners
         close_runners(self)
         self.gateway_bridge.close()

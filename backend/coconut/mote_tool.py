@@ -7,8 +7,8 @@
 
 The command acts for the Coconut turn that runs it. The runner (runner.py) gives the harness the ID of the turn (COCONUT_TURN) and the
 file with the address and the token of the bridge (COCONUT_BRIDGE). The service acts for the task of that turn
-(gateway_chat.gateway_tool), as for a tool of the `coconut` toolset of Hermes. The tools and their schemas are those of
-that toolset (hermes_plugin/coconut/tools.py), without coconut_workspace, which needs Hermes.
+(gateway_chat.gateway_tool), as for a tool of the `coconut` toolset of the harness. The tools and their schemas are those of
+that toolset, without coconut_workspace, which needs the harness.
 
 A recorded wait ends the turn. The answer says so, and the command writes the file
 COCONUT_PAUSE, so the runner (runner.py) stops the turn.
@@ -29,7 +29,7 @@ import urllib.error
 import urllib.request
 
 # The tools that no agent has now: an agent makes no card, no board task and no to-do. What it cannot finish is a
-# blocker file (blockers.py). The plugin of Hermes registers none of them either (hermes_plugin/coconut/tools.py).
+# blocker file (blockers.py). The plugin of the harness registers none of them either.
 BLOCKED = ('ask', 'close_card', 'suggest', 'todos', 'kanban_create', 'kanban_comment', 'kanban_list', 'kanban_show',
            'kanban_link', 'kanban_unblock', 'kanban_complete', 'kanban_block', 'kanban_schedule',
            'kanban_request_review', 'kanban_heartbeat')
@@ -71,7 +71,7 @@ def schemas() -> dict:
 def call(tool: str, arguments: dict) -> dict:
     turn, bridge = os.environ.get('COCONUT_TURN'), os.environ.get('COCONUT_BRIDGE')
     if not turn or not bridge:
-        return {'error': 'The command coconut works only in a Coconut turn outside Hermes.', 'usage': True}
+        return {'error': 'The command coconut works only in a Coconut turn.', 'usage': True}
     try:
         address = json.loads(Path(bridge).read_text())
         request = urllib.request.Request(

@@ -52,7 +52,7 @@ def env_key(text, start):
 def _env_values(path):
     """Read a .env file with the rules of python-dotenv's dotenv_values, which the worker uses.
 
-    The service uses python-dotenv when it runs in the Hermes environment. Without it, this parser follows the same
+    The service uses python-dotenv when it runs in the harness environment. Without it, this parser follows the same
     rules for the values that the service reads: an optional `export`, quoted keys and values that can span lines,
     escapes in double quotes, a comment after an unquoted value, and ${NAME} or ${NAME:-default} references. A
     reference reads earlier lines first, then the process environment. Its default applies only to an unset name.

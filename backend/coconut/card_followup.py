@@ -1,6 +1,6 @@
 """Text that a gateway turn writes after its card. Callers hold the service transaction.
 
-A card of coconut_ask ends the turn, and the task waits for the answer. Hermes can still write
+A card of coconut_ask ends the turn, and the task waits for the answer. The harness can still write
 text after the card. Mostly it only points to the card ("I asked you on a card."), and that stays out of the chat. But
 a bot can also answer the person after its card, and that answer was lost. So the text is kept while the turn ends,
 and a longer text shows as a message when the turn finishes.
