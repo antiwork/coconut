@@ -4,9 +4,9 @@ The harness owns one run of a turn. Coconut owns the files of the agent, which a
 (SOUL.md, the memory and the skills), and everything between turns: the board, the cards, the schedules and the session
 of each chat and session root.
 
-One harness runs the chats of every agent of this Mac: the setting `harness` of the service (current). It is hermes
-until the person chooses another one, with the setting `harness` of coconut_settings or with `coconut harness <name>`
-in Terminal (main), which also works while the chats fail (choose). The model can differ for each agent: it is in the
+One harness runs the chats of every agent of this Mac: the setting `harness` of the service (current). Until the person
+chooses one, it is mote on a Mac that has mote and a key for it, else hermes. The person chooses with the setting
+`harness` of coconut_settings or with `coconut harness <name>` in Terminal (main), which also works while the chats fail (choose). The model can differ for each agent: it is in the
 home of the harness in the profile folder, for example `mote/config.json`. The key of a harness is in the file ENV_FILE
 of its runner folder in the data folder, for example `<data>/mote/mote.env` (env_file). Claude Code and Codex use the
 logins of the person on this Mac.
@@ -62,6 +62,8 @@ LOG = logging.getLogger(__name__)
 # - CAPABILITIES, what it can do (HERMES names each one).
 MODULES = {'mote': 'mote_runtime', 'claude-code': 'claude_runtime', 'codex': 'codex_runtime'}
 RUNTIMES = ('hermes', *MODULES)
+# The harness of a Mac whose person never chose one, when it can take the turns there (current).
+DEFAULT = 'mote'
 # What a harness can do, as data. The service reads a capability (capable), never the name of a harness:
 # - steer: a running turn takes a new message of the person at a safe point (hooks.steer_live_message). Without it, the
 #   message waits for the end of the turn and starts the next one (message_queue.py).
@@ -245,8 +247,17 @@ def memory_text(user: str, memory: str) -> str:
 def current(service) -> str:
     """The harness of every agent: the setting `harness` of the service, else hermes. An earlier Coconut kept a choice
     for each agent in the files `runtime` and `mote.on` of its profile folder. They stay on disk, so a rollback keeps
-    them, but they choose nothing now."""
-    return _known(service._setting(SETTING, 'hermes'))
+    them, but they choose nothing now.
+
+    A Mac whose person never chose runs its agents on mote when mote can take the turns (unready), else on Hermes: the
+    Personal agent of a person is a mote home on the Mac. A choice of the person always stands."""
+    stored = service._setting(SETTING, None)
+    if stored in RUNTIMES:
+        return stored
+    try:
+        return DEFAULT if unready(service.root, DEFAULT) is None else 'hermes'
+    except Exception:
+        return 'hermes'
 
 
 def _known(value) -> str:
