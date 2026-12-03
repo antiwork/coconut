@@ -47,6 +47,13 @@ Read these before you change how data is kept or shared. If a change breaks one,
 - Only conversations, to-dos and shared pages cross between Macs. Do not change that format without a path for older
   Macs.
 - One harness runs every agent of a Mac (`coconut harness`). Add no code path for one harness.
+- A harness owns one run: the model calls, the context and its compaction, and the tools inside the run.
+- Coconut owns what outlives a run: the record of each turn, the agent's files, the calendar, the blocker files and
+  the usage. (Target: the blocker files come from code that names one harness.)
+- A harness's own store is a copy. Nothing reads it as the source, and no process of a harness rewrites an agent's
+  rules.
+- Before you add code, ask: is it still needed after a change of harness? Then it belongs in Coconut, behind one
+  interface for each harness.
 - A routine is a calendar file. Coconut's clock never runs a program.
 - A change that moves a person's data is a one-time command with a way back. It never runs by itself. A copy of a
   folder to a place outside the Mac (a git repository) is such a change: a person starts it, and a conflict is never
