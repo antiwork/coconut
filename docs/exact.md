@@ -883,7 +883,10 @@ What does not work yet in such a build:
 - A Mac with the relay seals each notification (`backend/coconut/push.py`), and the app has no notification service
   to open it. So each one reads "Coconut" and
   "Open Coconut to read this update.", and a tap opens the app where it was, with no `navigate`.
-- No widgets, Live Activity or share extension. A notification service will need its own App ID and profile.
+- No widgets, Live Activity or share extension. The App IDs and App Store profiles of the notification service and of
+  the widgets exist in the team's account, and the workflow takes their profiles. The notification service itself is
+  on a branch that is not pushed, so the app on `main` does not have it. Until it does, a notification through the
+  relay shows the fixed text above.
 - Apple has not checked the IPA: the iPad layout, the privacy manifest and the processing can each refuse the upload.
 
 ## Hot reload
