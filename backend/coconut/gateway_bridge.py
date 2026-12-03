@@ -222,6 +222,8 @@ class GatewayBridge:
         # Takes the start and the end of each tool call of a turn: (task ID, event). The service sets it
         # (turn_activity.TurnActivity.record_activity).
         self.activity = None
+        # Takes the task of each turn that ended, of any harness. The service sets it (blockers.blocker_turn_ended).
+        self.ended = None
 
     @property
     def address_file(self) -> Path:
@@ -495,6 +497,13 @@ class GatewayBridge:
             with self.lock:
                 if turn.state != 'stopping':
                     self.turns.pop(turn.id, None)
+            if self.ended is not None:
+                # Outside the lock of the bridge, as for `activity`.
+                try:
+                    self.ended(turn.task_id)
+                except Exception:
+                    import logging
+                    logging.getLogger(__name__).exception('The end of a turn did not ask for a read of the blockers.')
 
     def cancel(self, task_id: str) -> bool:
         """Stop the turns of a task. Return whether a registered turn stops."""

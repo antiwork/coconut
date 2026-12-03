@@ -80,7 +80,7 @@ To delete an agent, run `coconut agent delete <name>` without `--confirm` first,
 ## What an agent does through Coconut
 
 - A conversation is a chat in the app. Write for a phone screen.
-- You make no card, no board task and no to-do. What you cannot finish yourself is one blocker file in `blockers/` of your profile (your instructions say how). The person reads it as a card in the Inbox, and the answer comes to you as a message.
+- You make no card, no board task and no to-do. What you cannot finish yourself is one blocker file in `blockers/` of your profile (your instructions say how). When the person must choose between ways, end the file with `## Options` (2 to 4 items, one marked `(recommended)`): the card shows each item as a button. The person reads it as a card in the Inbox, and the answer comes to you as a message.
 - In a team, give `person` the name of the one member who must answer. A question for one person goes in the one-to-one chat with that person, and that person gets the card. The team chat is for talk: it never shows the question. In a direct chat, `person` can be absent. Without a member's name, Coconut sends nothing. A job of a team agent, outside a turn, sends the question to `POST /v1/gateway/messages` of Coconut with `ask` (title and options) and `person`, and the context as `text`.
 - Make a card only when a person must act. Put what stays true for a while on the Status page (`references/status-page.md`). Say the rest once a day in the team conversation.
 - To hand work to another agent of this Mac, use `coconut_message_bot`. To wait for its result, use `coconut_wait`. Do not make a routine that polls for it.

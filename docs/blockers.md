@@ -19,15 +19,47 @@ The first line is `# ` and one plain sentence that says what waits. Then: what t
 the real output, the one thing that unblocks it, and what the agent does the moment it is unblocked. A blocker of the
 Work agent has a second line `For: <name>`, the one team member who can unblock it.
 
+When the person must choose between ways, the file ends with a section `## Options` (`blockers.parse_options`):
+
+```markdown
+# Choose how to ship the fix of the login loop
+
+I fixed the loop in #812. CI is green, and the review found nothing.
+
+## Options
+
+- Merge now: The fix goes out with the next release.
+- Merge after the release (recommended): The release stays as tested; the fix goes out on Monday.
+  Your agent does: Merge #812 on Monday at 9:00 and say so in this chat.
+- Close the PR: The loop stays.
+```
+
+- Each item is one choice: `- <label>` or `- <label>: <explanation>`. The section runs to the next heading or to the end.
+- A label that ends with `(recommended)` is the recommended choice. The card lists it first, without the mark.
+- An indented line `Your agent does: <task>` under an item is the task of that choice. The card shows it under the text,
+  as on a team card. The agent gets the task with the answer only when the app sent the hash of the task that it showed.
+- The id of a choice is its place in the file: `option-1`, `option-2`. It is stable while the file does not change.
+- The card text is the file without the section. With no section, or with a section that does not fit (no item, more
+  than 4 items, a line that is not an item, a label or explanation that is too long), the card has the one choice
+  "Unblocked", and its text is the whole file.
+- A typed reply is possible on each card.
+
 ## Personal: the files of this Mac (`backend/coconut/blockers.py`)
 
-The clock of the service reads the folder of each agent, at most once each 15 seconds.
+The end of each turn of an agent, on any harness, asks for a read of the folders at once
+(`gateway_bridge.GatewayBridge.follow` calls `Blockers.blocker_turn_ended`). The clock of the service also reads the
+folder of each agent, at most once each 15 seconds.
 
-- A new file makes a card of the agent, with the one option "Unblocked". The person can also type a reply.
+- A new file makes a card, with the choices of its `## Options` or the one choice "Unblocked".
+- Several chats can share one home. A new file that the read at the end of a turn finds is a card of the chat of that
+  turn. A new file that the clock finds is a card of the first chat of the home. The card stays in its chat.
 - A file that changed changes its card.
 - A file that is gone resolves its card: the agent deletes the file when the thing is done.
-- An answer is written at the end of the file and sent to the agent as the person's message in its chat. The card stays
-  open until the agent deletes the file.
+- An answer (a choice or a typed reply) is written at the end of the file as `## Answer of <who>, <date>` and sent to
+  the agent as the person's message in its chat. The card then leaves the Inbox: a choice makes it `approved` with the
+  label of the choice, and a reply makes it `replied`. The card keeps the mark of the file with the answer, so the answer
+  does not bring the card back. When the agent changes the file later (a new question in the same file), the card is
+  pending again with a new revision. An answer to a revision that the file no longer has is refused (409).
 
 The instructions of each harness have the rule with the path of the folder (`blockers.RULE` in SOUL.md of a mote home
 and in CLAUDE.md and AGENTS.md; its short form in the hint of the Hermes plugin). No harness has `ask`, `close_card`,
@@ -36,6 +68,8 @@ registers none): a call answers with the rule, and the service refuses it (`gate
 
 Each read first moves the open cards of the time before blockers into files (`Blockers._move_cards`): the card is
 resolved with "Moved to the blocker file ...", what waited for it ends, and the file gets its card in the same pass.
+The choices of a card with 1 to 4 choices become the section `## Options`, so the card of the file has the same buttons.
+A file that an earlier run wrote with the text "The choices of the card:" stays as it is.
 The card of the spend fuse and a question of a team agent stay cards. Not moved yet: the open tasks of the board.
 
 ## Work: the files of the team agent
