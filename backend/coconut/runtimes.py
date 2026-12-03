@@ -12,21 +12,21 @@ of its runner folder in the data folder, for example `<data>/mote/mote.env` (env
 logins of the person on this Mac.
 
 A chat turn on another harness goes to the gateway bridge under the home of that harness in the profile folder, so no
-Hermes gateway takes it (gateway_chat._run_in_gateway). So does a turn of its mail from the person's other agents: a
-request, a result or a return of coconut_message_bot. Such a turn runs in the chat of its work session and starts as
-a plain turn (gateway_bridge.harness_work_turn). One runner of this
-service for each harness (runner.py) polls the bridge for these homes. A card that such a turn makes carries the name of
-its harness (`_runtime`, home_runtime). Its check runs in the same harness and in the session that made the card, while
-that harness is the setting (card_runtime).
+Hermes gateway takes it (gateway_chat._run_in_gateway). So does a turn of a work session: mail from the person's other
+agents (a request, a result or a return of coconut_message_bot), a question about a Work item, a PR review. Such a turn
+runs in the chat of its work session, with the worktrees of that session in its text (gateway_bridge.harness_work_turn).
+One runner of this service for each harness (runner.py) polls the bridge for these homes. A card that such a turn makes
+carries the name of its harness (`_runtime`, home_runtime). Its check runs in the same harness and in the session that
+made the card, while that harness is the setting (card_runtime).
 
 The routines of the agents run on Coconut's clock as calendar files of the profile folders, each run a turn of its chat
 on the harness (calendar_routines.py). The person moves the Hermes jobs to the files once, with
 `python -m coconut.calendar_routines --move`.
 
 What a harness lacks stays on Hermes: a routine that needs a feature that only Hermes has, the status questions, the
-audits of work sources, questions about a Work item, PR reviews, the checks of the other cards, the messages of other
-Macs' agents (only Hermes holds a flagged command for approval) and the turns of the team chat of a team-only Mac. A
-turn that the harness cannot take, for example on a Mac without its command, runs on Hermes.
+audits of work sources, the checks of the other cards, the messages of other Macs' agents (only Hermes holds a flagged
+command for approval; gateway_bridge.HERMES_WORK) and the turns of the team chat of a team-only Mac. A turn that the
+harness cannot take, for example on a Mac without its command, runs on Hermes.
 
 This module also holds what the harnesses share: the hint of the Coconut platform, the skill coconut-tools, the texts of
 a turn, the environment and the files of instructions.
@@ -150,9 +150,9 @@ def state(service) -> dict:
 
 def task_harness(service, task: dict) -> str:
     """The harness that runs the turns of a task: the harness of its running turn (gateway_chat._run_in_gateway), else
-    the harness of its chat (bot_harness) for a chat turn and its mail from other agents, while this Mac has the
-    command of that harness
-    (turn_home), else hermes (the work that stays on Hermes)."""
+    the harness of its chat (bot_harness) for a chat turn and a turn of a work session
+    (gateway_bridge.harness_work_turn), while this Mac has the command of that harness (turn_home), else hermes (the
+    work that stays on Hermes, gateway_bridge.HERMES_WORK)."""
     from .gateway_bridge import harness_work_turn, plain_chat_turn
     if task.get('status') == 'working' and task.get('_harness') in RUNTIMES:
         return task['_harness']
@@ -346,7 +346,7 @@ def runner(service, name: str):
 def turn_home(service, bot: dict, home, name: str | None = None):
     """The home of the bridge for a chat turn of `bot`: the home of the harness of its chat (bot_harness), else `home`,
     the Hermes home of its profile. With `name`, the home of that harness: the check of a card runs on the harness that
-    made the card (card_runtime), and so does an answer or a follow-up on a card of mail between agents
+    made the card (card_runtime), and so does an answer or a follow-up on a card of a work session
     (gateway_chat.card_route). Any trouble with the harness leaves the turn on Hermes."""
     try:
         name = name or bot_harness(service, bot.get('id'))
@@ -383,7 +383,7 @@ def close_runners(service) -> None:
 
 def card_runtime(service, decision: dict) -> str:
     """The harness that checks a card, and so whose instructions its revision hashes: the harness of the turn that made
-    the card, for a card in a chat or in mail between agents (gateway_bridge.harness_work_turn), while that harness runs
+    the card, for a card in a chat or in a work session (gateway_bridge.harness_work_turn), while that harness runs
     the chat of the card (bot_harness) and this Mac has its command. Else hermes: after a change of the setting, a card
     of the earlier harness is checked on Hermes, which cannot resume the session of the card, and its revision changes
     once.

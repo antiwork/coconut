@@ -19,7 +19,7 @@ The dispatch thread of the service reads the folders (sync_blockers), at most on
 also asks for a read at once (blocker_turn_ended), and a new file of that read is a card of the chat of the turn. A
 read that fails changes nothing. Each read first moves the open cards of the time before blockers into files
 (_move_cards): a card that an agent asked with coconut_ask or coconut_suggest becomes a file, and the file gets its card
-at once. On a service without Hermes, each read also moves the open tasks that only the board of Hermes ran into files
+at once. On a service without Hermes, each read also moves the open tasks that only Hermes runs into files
 (_move_board_tasks).
 """
 from __future__ import annotations
@@ -370,11 +370,14 @@ class Blockers:
         return moved
 
     def _move_board_tasks(self, bots: dict, callbacks: list) -> set:
-        """On a service without Hermes, write each open task that only the board of Hermes ran as a blocker file, and
-        end the task. Such a task (gateway_chat._run_in_gateway raises NO_HERMES for its turn) has no runner on mote: a
-        Work item, a PR review, a question about a Work item. The file asks the person to start the work again in the
-        chat or to drop it. A task of the chat and mail between agents run on mote and stay. The task ends as
-        cancelled, so the next read does not see it. The bots whose folder got a file."""
+        """On a service without Hermes, write each open task that only Hermes runs as a blocker file, and end the
+        task. Such a task (gateway_chat._run_in_gateway raises NO_HERMES for its turn) has no runner on mote: the work
+        of gateway_bridge.HERMES_WORK, such as a native outcome of the board of an older build, and a turn of the bot's
+        conversation that owns one. The file asks the person to start the work again in the chat or to drop it. The
+        tasks of the chats and of the work sessions that run on mote (gateway_bridge.harness_work_turn), such as a
+        question about a Work item or a PR review, stay, unless the turn answers a card that only Hermes continues
+        (gateway_chat.card_route). The task ends as cancelled, so the next read does not see it. The bots whose folder
+        got a file."""
         from .gateway_bridge import gateway_claim_turn, harness_work_turn
         from .mote_provider import NO_HERMES, on_mote
         from .service_base import now
@@ -388,9 +391,15 @@ class Blockers:
             stopped = task['status'] == 'failed'
             if stopped and NO_HERMES not in (task.get('summary') or ''):
                 continue
-            if (task.get('_work_status_only') or task['id'] in self.running
-                    or not gateway_claim_turn(task) or harness_work_turn(task)):
+            if task.get('_work_status_only') or task['id'] in self.running or not gateway_claim_turn(task):
                 continue
+            if harness_work_turn(task):
+                # It runs on mote, unless it answers a card of Hermes (gateway_chat.run_gateway_resume).
+                found = self.db.execute('SELECT data FROM decisions WHERE id=?',
+                                        (task.get('_resume_decision') or '',)).fetchone()
+                card = json.loads(found[0]) if found else None
+                if not card or card.get('status') == 'dismissed' or not self.card_route(task, card).get('hermes'):
+                    continue
             bot = bots.get(task['bot_id'])
             folder = self._blocker_home(bot) if bot else None
             if folder is None:
