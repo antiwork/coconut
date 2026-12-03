@@ -757,6 +757,37 @@ AppDrop signs each copy with the Apple ID of the person and gives it a bundle id
 the Coconut server and no app extensions (share, notification service, widgets). TestFlight stays for the real app;
 AppDrop is for previews.
 
+### Build for your own phone
+
+A build installed by cable is signed by your own Apple team, so it needs a bundle id of that team. Exact reads the id
+only from `app.json` and has no setting for it (a variant only adds a suffix to the id). `scripts/exact-own-id.sh`
+puts your id in place of both ids of `app.json`, runs `bun exact.mjs` with your arguments, and puts `app.json` back
+after the build, also after a failure or Ctrl-C.
+
+1. In the Apple Developer portal of your team, register an App ID such as `com.example.coconut` with Push
+   Notifications and App Attest. The app's grants need both, and a team wildcard profile allows neither.
+2. Make a development profile for that App ID that includes your phone, and install it (Xcode does both).
+3. Set up Exact as in this file (the pinned commit, `bun exact.mjs setup`).
+4. From the repository root, run:
+   `COCONUT_EXACT_BUNDLE_ID=com.example.coconut DEVELOPMENT_TEAM=<team id> sh scripts/exact-own-id.sh ios --device --phone "<phone name>" --extensions none --run`.
+
+Do not commit while the build runs: `app.json` holds your id until it ends. A killed shell (`kill -9`) cannot put the
+file back; then run `git checkout exact/app.json`.
+
+What follows the id, and what does not:
+
+- Exact derives the App Group, the data folders and the update store from the id. Your build is a second app on the
+  phone, with its own data, so pair it again. Over-the-air updates of `com.gumroad.coconut.exact` do not reach it.
+- The relay refuses the build: its App Attest names your team and id, and `relay/wrangler.toml` admits only
+  `com.gumroad.coconut` and `com.gumroad.coconut.exact` of team `APPLE_TEAM_ID`. The app then registers its token with
+  the Mac with no relay route (`relayOrDirect` in `exact/push.ts`).
+- A Mac sends to a token without a route itself, and only when it has its own APNs key (`scripts/push.py`). The key must
+  be of your team, and `--topic` must be your id. A cable build has a development token, so configure the
+  `development` environment. Without that key, the Mac keeps the token and queues each notification, and none reaches
+  the phone. With a key or topic of another app, Apple refuses each send.
+- A Mac has one topic for each environment, so it cannot send directly to two apps of different ids in one
+  environment.
+
 The Mac app, since 2026-12-01: `host.macos` is in `app.json`, and `bun exact.mjs mac` builds the same app for a Mac
 (checked on a Mac with Xcode 27.0: it opens on the pairing screen, and the demo loads). The workflow `Exact Mac app`
 (`.github/workflows/exact-mac.yml`) makes the build to hand out: Exact's `release` signs it with the Developer ID
