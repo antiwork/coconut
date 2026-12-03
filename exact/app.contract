@@ -496,7 +496,7 @@ component Coconut
   // The lifted group in place: the capsule 8 points above the bubble, the menu 8 points under it; moved only as far as
   // it must to stay on the screen, as Messages moves it.
   derive holdCapH = heldReacts ? 72 : 0
-  derive holdMenuH = (heldWaits ? 3 : 1) * 44 + 16 + 8
+  derive holdMenuH = ((heldReacts ? 1 : 0) + (heldWaits ? 3 : 1)) * 44 + 16 + 8
   derive holdTop = holdY - holdCapH
   derive holdBottom = holdY + holdH + holdMenuH
   derive holdLow = viewport.height > 0 ? viewport.height - 40 : 100000
@@ -1343,6 +1343,9 @@ component Coconut
   action holdReact(emoji: string)
     react(holdId, emoji, not heldReactions.includes(emoji))
     close("hold-sheet")
+  action holdReply
+    close("hold-sheet")
+    replyTo(holdId)
   action holdEdit
     close("hold-sheet")
     editHeld(holdId, heldBody)
@@ -1503,6 +1506,9 @@ component Coconut
             else
               text heldBody markup="markdown" line-clamp=12 color=(heldMine ? "light-dark(#ffffff, #1c1c1e)" : "-exact-label") class=Breaks
           column width=250 padding="8px 0px" border-radius=20 backgroundMaterial="glass" overflow="hidden" testId="hold-actions"
+            // As Messages: Reply first, for a message that takes one.
+            if heldReacts
+              HoldAction(label="Reply", symbol="symbol:icon.reply", red=false, act=holdReply)
             HoldAction(label="Copy", symbol="symbol:copy", red=false, act=copyMessage(heldBody))
             if heldWaits
               HoldAction(label="Edit", symbol="symbol:pencil", red=false, act=holdEdit)
