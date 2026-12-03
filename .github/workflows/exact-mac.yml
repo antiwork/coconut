@@ -113,6 +113,15 @@ jobs:
           xcrun notarytool store-credentials exact-notary --key "$key" --key-id "$ASC_KEY_ID" --issuer "$ASC_ISSUER_ID"
           rm -f "$key"
 
+      - name: Install the Exact packages of the app
+        working-directory: exact
+        run: |
+          set -euo pipefail
+          # package.json names the packages by a path in .exact/checkout, which is a link to the Exact checkout.
+          mkdir -p .exact
+          ln -sfn "$EXACT" .exact/checkout
+          bun install --frozen-lockfile
+
       - name: Build, sign and notarize Coconut.app
         run: |
           set -euo pipefail
