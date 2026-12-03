@@ -860,7 +860,8 @@ not run yet.
   version is the UTC date, as in `testflight.yml`. Both workflows use the concurrency group `testflight`, so they never
   upload at the same time. After the upload, `appstore.py processed` waits until Apple has processed the build, and
   fails the job when Apple marks it FAILED or INVALID. Only then does the job keep the receipt.
-  `EXACT_NON_EXEMPT_ENCRYPTION` is `false`, the answer of the Swift app (`ios/project.yml`).
+  The job does not set `EXACT_NON_EXEMPT_ENCRYPTION`, so App Store Connect asks the export question for each build:
+  the app has its own cryptography (`exact/crypto.ts`), and the answer `false` of the Swift app does not hold for it.
 - The binary starts its own update stream (`EXACT_UPDATE_GENESIS=1`). The artifact `coconut-exact-testflight-receipt`
   keeps its receipt. `push` of `exact-updates.yml` builds with the same id and reads the newest such receipt, so the
   first push after a TestFlight build starts that binary's stream. AppDrop binaries of `com.gumroad.coconut.exact` are
