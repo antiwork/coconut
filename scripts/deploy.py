@@ -164,12 +164,16 @@ def allowed_path(name):
 RETIRED_PATHS = frozenset({
     # The sprite sheet of the fruit faces of agents, which later had letters and now have no face.
     'backend/coconut/assets/agent-sprites.png',
+    # The list of the versions of the earlier harness that Coconut was tested with.
+    'backend/coconut/hermes_versions.json',
 })
+# The plugin that the earlier harness loaded. Each install before the removal lists its files.
+RETIRED_PATTERN = re.compile(r'hermes_plugin/coconut/(?:[A-Za-z_][A-Za-z0-9_]*\.py|plugin\.yaml)')
 
 
 def owned_path(name):
     """Whether a marker or journal may list this path: a current package path or a retired one."""
-    return allowed_path(name) or (isinstance(name, str) and name in RETIRED_PATHS)
+    return allowed_path(name) or (isinstance(name, str) and (name in RETIRED_PATHS or bool(RETIRED_PATTERN.fullmatch(name))))
 
 
 def file_mode(name):
