@@ -44,11 +44,7 @@ enum LiveFeed {
         for room in rooms where room.status == .active {
             for member in room.members ?? [] where member.thisMac != true && !member.isBotOnly {
                 var person: LivePerson?
-                if let notice = room.noticeList.filter({ $0.active && $0.kind == .status && $0.author == member.member })
-                    .max(by: { ($0.updatedAt ?? $0.postedAt) < ($1.updatedAt ?? $1.postedAt) }) {
-                    person = LivePerson(member: member, room: room, line: notice.text,
-                                        at: (notice.updatedAt ?? notice.postedAt).apiDate, status: true)
-                } else if let last = room.lastMessage, last.member == member.member, !last.isBot, last.thisMac != true,
+                if let last = room.lastMessage, last.member == member.member, !last.isBot, last.thisMac != true,
                           let date = last.createdAt?.apiDate, now.timeIntervalSince(date) <= activeSeconds,
                           let text = last.text, !text.isEmpty {
                     person = LivePerson(member: member, room: room, line: text, at: date, status: false)

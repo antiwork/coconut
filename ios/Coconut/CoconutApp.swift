@@ -347,7 +347,6 @@ struct CoconutHome: View {
                 .navigationDestination(for: TeamScreenRoute.self) { route in
                     TeamRoomView(roomId: route.roomId, pushed: true).inlineNavigationTitle()
                 }
-                .navigationDestination(for: NoticeBoardRoute.self) { NoticeBoardView(roomId: $0.roomId).inlineNavigationTitle() }
                 .modifier(AgentDestinations())
                 .modifier(ProfileDestinations())
                 .modifier(InAppDestinations())
@@ -380,9 +379,8 @@ struct CoconutHome: View {
             PushNotifications.shared.target = nil
             return
         }
-        // A notice opens the board of its team, which reads the team from the store, and a notification of GitHub or
-        // Gmail opens its issue, pull request or mail. Neither waits for the Mac.
-        if let place = target.sourcePlace ?? target.noticeRoom.map(NotificationDestination.notices) {
+        // A notification of GitHub or Gmail opens its issue, pull request or mail. It does not wait for the Mac.
+        if let place = target.sourcePlace {
             PushNotifications.shared.target = nil
             previewedNotification = nil
             showNotification(place)
@@ -450,7 +448,6 @@ struct CoconutHome: View {
         case .agents: path.wrappedValue.append(AgentListRoute())
         // The page of the Mac, as a tap on its row of You opens it.
         case .connection: path.wrappedValue.append(ProfileRoute.mac)
-        case .notices(let room): path.wrappedValue.append(NoticeBoardRoute(roomId: room))
         case .business(let route): path.wrappedValue.append(route)
         }
     }
@@ -494,10 +491,6 @@ struct CoconutHome: View {
         case .chatList:
             notificationDecisionId = nil
             show(.chats)
-        case .notices(let room):
-            // The board of a team is part of the stack of Chats, so Back leads to the chats with people.
-            notificationDecisionId = nil
-            show(.chats, path: NavigationPath([NoticeBoardRoute(roomId: room)]))
         case .github(let route):
             // Issues and pull requests are the work of Product.
             notificationDecisionId = nil
@@ -647,7 +640,6 @@ extension CoconutHome {
                 guard let page = store.documents?.first else { return }
                 open(.chats, store.documentPath(page.id))
             }
-        case "notices": open(.chats, [NoticeBoardRoute(roomId: room)])
         // The inbox chat Notices of the team preview (TeamInbox.swift), one notice with answers, a notice that
         // resolved, and the tap on the notification of a notice.
         case "notice-inbox":
@@ -665,8 +657,6 @@ extension CoconutHome {
         case "direct":
             let member = store.shownTeamRooms.first?.directList.first?.member
             open(.chats, [TeamChatRoute(chat: TeamChatKey(room: room, member: member))])
-        // The tap on the notification of a notice.
-        case "notice-tap": showNotification(.notices(room))
         // The taps on a notification of GitHub and of a mail, from the payload that the Mac sends.
         case "github-tap", "mail-tap":
             let item: [String: Any] = place == "github-tap"

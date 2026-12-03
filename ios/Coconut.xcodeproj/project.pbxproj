@@ -161,7 +161,6 @@
 		63432758C5476346F4222543 /* Team.swift in Sources */ = {isa = PBXBuildFile; fileRef = 89E9F80C1D8CD858F6D8D921 /* Team.swift */; };
 		65233CA8476E279647BE8BF9 /* ShareHandoff.swift in Sources */ = {isa = PBXBuildFile; fileRef = 86DE86D7E1C4BAEBB67E9284 /* ShareHandoff.swift */; };
 		65639DFCA34F1D1BF612DB84 /* AppModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 653162BFCE9CA04A3C7DCC1F /* AppModel.swift */; };
-		658A727028A33DCF26ED5E0A /* TeamNotices.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2336F49F73947060895D6AAD /* TeamNotices.swift */; };
 		65D70383FEF4B6D422526695 /* MarkdownUI in Frameworks */ = {isa = PBXBuildFile; productRef = 13B0302373EFF9F475F748F6 /* MarkdownUI */; };
 		65DA22C029F4C79CE51FFFD3 /* Usage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 733045D7C4C7256AF9744660 /* Usage.swift */; };
 		66389348A9BC6B14AB2F82EB /* push-envelope.swift in Sources */ = {isa = PBXBuildFile; fileRef = F448A74041D874CA655251FF /* push-envelope.swift */; };
@@ -341,7 +340,6 @@
 		E76E4D9425A30D709735A48A /* NewChatBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = F96F779A147806A0315D3491 /* NewChatBar.swift */; };
 		E7A2236459A678FDFAB49020 /* Business.swift in Sources */ = {isa = PBXBuildFile; fileRef = 69409F2D054CB7924336C9A0 /* Business.swift */; };
 		E84C6776DACDBC6DFC611F43 /* Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = 92F9D270338BED68C35CC516 /* Models.swift */; };
-		E9E8298FC7733957D8CCAACE /* TeamNotices.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2336F49F73947060895D6AAD /* TeamNotices.swift */; };
 		EA6609ACDBC474E3D42A6851 /* WorkActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 191044A221F1EF2F77CD37D8 /* WorkActivity.swift */; };
 		EAC04248C852201538C8E66C /* ConversationTimestamps.swift in Sources */ = {isa = PBXBuildFile; fileRef = 85FE35330C6B3578235F72A6 /* ConversationTimestamps.swift */; };
 		EAC95FE27E6D4DB7BC03C756 /* ChatGridPinch.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6D3F0213D2BAC9F6296C1275 /* ChatGridPinch.swift */; };
@@ -456,7 +454,6 @@
 		1BCCBD2348AD6BFA9CD627F6 /* ShareDirectory.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareDirectory.swift; sourceTree = "<group>"; };
 		22ECF8C307532AF3869C15F7 /* SettingsStyle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsStyle.swift; sourceTree = "<group>"; };
 		23128A0920B9862B6A642790 /* Bento.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Bento.swift; sourceTree = "<group>"; };
-		2336F49F73947060895D6AAD /* TeamNotices.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TeamNotices.swift; sourceTree = "<group>"; };
 		26B4B2C17DFF6961E99275C6 /* CoconutShare.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = CoconutShare.entitlements; sourceTree = "<group>"; };
 		279F62CC1679ABEC9CC33D12 /* ShareViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareViewController.swift; sourceTree = "<group>"; };
 		2DDEFC72969A47BA11F20390 /* OmniSearch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OmniSearch.swift; sourceTree = "<group>"; };
@@ -861,7 +858,6 @@
 				9DE255154D735C48CAE2774B /* TeamChatView.swift */,
 				0DB621874B1AF6F5054A82F5 /* TeamFiles.swift */,
 				7E8277BEC493FC3D62EB34B6 /* TeamInbox.swift */,
-				2336F49F73947060895D6AAD /* TeamNotices.swift */,
 				150449BCD1EA051889FBAC65 /* TeamViews.swift */,
 				B08638DC7DBFF79E2F881694 /* Theme.swift */,
 				7CD52514DCCAC6BD9C7B6235 /* TodoLists.swift */,
@@ -1359,7 +1355,6 @@
 				33A7251327045D42BA8DF9FD /* TeamFiles.swift in Sources */,
 				A7ABF59EB07FDA273AC7181A /* TeamInbox.swift in Sources */,
 				3C13322762D51480F45505F7 /* TeamLog.swift in Sources */,
-				658A727028A33DCF26ED5E0A /* TeamNotices.swift in Sources */,
 				5BF5A35704DB08507DD8BE49 /* TeamViews.swift in Sources */,
 				8D5D8D51030FD26735E611F5 /* TestIsolation.swift in Sources */,
 				41466C9D92D01AEF376C25A4 /* Theme.swift in Sources */,
@@ -1503,7 +1498,6 @@
 				2F72F999078924BD64076D65 /* TeamFiles.swift in Sources */,
 				39A84CFCE0E9AA3847847B7B /* TeamInbox.swift in Sources */,
 				11259085E6494667E85D3DBD /* TeamLog.swift in Sources */,
-				E9E8298FC7733957D8CCAACE /* TeamNotices.swift in Sources */,
 				F078E59879E0B4CD3F8C346E /* TeamViews.swift in Sources */,
 				D064CD6B589C01ABE7F02C1E /* TestIsolation.swift in Sources */,
 				CA614F81435252679031DB1E /* Theme.swift in Sources */,

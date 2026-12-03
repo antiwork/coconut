@@ -29,17 +29,15 @@ enum HomeUnread: Identifiable, Equatable {
     }
 }
 
-/// One row of "In progress" on Home: a turn that runs now, a To-do that is open, or an active notice of a team.
+/// One row of "In progress" on Home: a turn that runs now, or a To-do that is open.
 enum HomeProgress: Identifiable, Equatable {
     case turn(AgentTask, Bot)
     case todo(Artifact, Bot)
-    case notice(TeamRoom, WorkspaceNotice)
 
     var id: String {
         switch self {
         case .turn(let task, _): "turn-" + task.id
         case .todo(let item, _): "todo-" + item.id
-        case .notice(let room, let notice): "notice-" + room.room + "-" + notice.id
         }
     }
 
@@ -48,7 +46,6 @@ enum HomeProgress: Identifiable, Equatable {
         case .turn(let task, _): .conversation(ConversationRoute(botId: task.chatBotId))
         case .todo(let item, _):
             .conversation(ConversationRoute(botId: item.botId, workContext: WorkReference(id: item.id, title: item.title)))
-        case .notice(let room, _): .notices(room.room)
         }
     }
 }
@@ -97,9 +94,6 @@ enum HomeFeed {
         }
         return turns.compactMap { task in active[task.chatBotId].map { HomeProgress.turn(task, $0) } }
             + todos.compactMap { item in active[item.botId].map { HomeProgress.todo(item, $0) } }
-            + rooms.filter { $0.status == .active }.flatMap { room in
-                room.noticeList.filter(\.active).map { HomeProgress.notice(room, $0) }
-            }
     }
 }
 
@@ -280,11 +274,6 @@ struct HomeView: View {
                     Text(item.title).lineLimit(1)
                     Spacer(minLength: BoardStyle.Space.s)
                     progressDetail(item.status == "working" ? bot.name : AgentTodos.label(item.status) + " · " + bot.name)
-                case .notice(let room, let notice):
-                    progressSymbol(notice.kind.symbol, tint: notice.kind.tint)
-                    Text(notice.text).lineLimit(1)
-                    Spacer(minLength: BoardStyle.Space.s)
-                    progressDetail(notice.kind.label + " · " + room.name)
                 }
             }
             .padding(.horizontal, BoardStyle.Space.m).padding(.vertical, 10)

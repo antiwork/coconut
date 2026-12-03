@@ -252,7 +252,6 @@ struct MacMainWindow: View {
                 .navigationDestination(for: BotSettingsRoute.self) { BotSettingsView(botId: $0.botId) }
                 .navigationDestination(for: DocumentRoute.self) { DocumentView(documentId: $0.id) }
                 .navigationDestination(for: BusinessRoute.self) { BusinessDestinationView(route: $0) }
-                .navigationDestination(for: NoticeBoardRoute.self) { NoticeBoardView(roomId: $0.roomId) }
                 .navigationDestination(for: TeamScreenRoute.self) { TeamRoomView(roomId: $0.roomId, pushed: true) }
                 .modifier(InAppDestinations())
         }
@@ -283,7 +282,6 @@ struct MacMainWindow: View {
         case .agent(let botId): go(.agents, pushing: [AgentRoute(botId: botId)])
         case .agents: go(.agents)
         case .connection: go(.profile, pushing: [ProfileRoute.mac])
-        case .notices(let room): go(.people, pushing: [NoticeBoardRoute(roomId: room)])
         case .business(let route): go(.business, pushing: [route])
         }
     }

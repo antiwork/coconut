@@ -320,8 +320,6 @@ final class AppStore {
     /// notification of GitHub or Gmail that no alert of the Mac opens (`alerts`, nil when the app could not read them).
     /// False when the app cannot tell: a notice, a group of several chats, or a chat or a card that the app does not have.
     func notificationIsRead(_ target: NotificationTarget, alerts: [SourceAlert]? = nil) -> Bool {
-        // A notice stays until the person opens or clears it.
-        guard target.noticeRoom == nil else { return false }
         if let place = target.sourcePlace {
             guard let alerts, acceptsNotification(target) else { return false }
             return !alerts.contains { $0.place == place }
@@ -2481,61 +2479,6 @@ final class AppStore {
         return answer.chat
     }
 
-    /// Posts a notice on the board of a team (docs/team-log.md, "Notices"). Return whether the Mac posted it.
-    func postTeamNotice(_ room: TeamRoom, kind: NoticeKind, text: String, endsAt: Date?) async -> Bool {
-        await changeTeamNotices(room, path: "team/rooms/\(room.room)/notices", method: "POST",
-                                payload: TeamNoticeRequest(type: kind.rawValue, text: text,
-                                                           endsAt: endsAt.map(Self.noticeTime)),
-                                key: UUID().uuidString)
-    }
-
-    /// Closes an own notice for each member. It stays on the board as ended.
-    func closeTeamNotice(_ room: TeamRoom, notice: WorkspaceNotice) async -> Bool {
-        optimistically("team/\(room.room)", change: { transaction in
-            optimisticNotice(room.room, notice.id, \.closed, true, in: transaction)
-            optimisticNotice(room.room, notice.id, \.active, false, in: transaction)
-        }, save: { _ = await self.changeTeamNotices(room, path: "team/rooms/\(room.room)/notices/\(notice.id)", method: "PATCH", payload: TeamNoticeChange(closed: true)) })
-    }
-
-    /// Removes an own notice from the board of each member.
-    func deleteTeamNotice(_ room: TeamRoom, notice: WorkspaceNotice) async -> Bool {
-        optimistically("team/\(room.room)", change: { transaction in
-            optimisticUpdates.set("0:team/\(room.room)/notice/\(notice.id)", to: Optional<WorkspaceNotice>.none, in: transaction,
-                read: { self.team?.rooms.first { $0.room == room.room }?.notices?.first { $0.id == notice.id } },
-                write: { value in
-                    guard let i = self.team?.rooms.firstIndex(where: { $0.room == room.room }) else { return }
-                    self.team?.rooms[i].notices?.removeAll { $0.id == notice.id }
-                    if let value { self.team?.rooms[i].notices?.append(value) }
-                })
-        }, save: { _ = await self.changeTeamNotices(room, path: "team/rooms/\(room.room)/notices/\(notice.id)", method: "DELETE", payload: EmptyRequest()) })
-    }
-
-    /// Tells the team that this person has seen these notices. A notice that the person has seen writes nothing.
-    func markTeamNoticesSeen(_ room: TeamRoom, notices: [WorkspaceNotice]) async {
-        let ids = notices.filter { !$0.seen }.map(\.id)
-        guard !ids.isEmpty, !isDemo else { return }
-        optimistically("team/\(room.room)", change: { transaction in
-            for id in ids { optimisticNotice(room.room, id, \.seen, true, in: transaction) }
-        }, save: { _ = await self.changeTeamNotices(room, path: "team/rooms/\(room.room)/notices/seen", method: "POST", payload: TeamNoticesSeen(notices: ids), quiet: true) })
-    }
-
-    private func changeTeamNotices<Payload: Encodable>(_ room: TeamRoom, path: String, method: String,
-                                                       payload: Payload, key: String? = nil,
-                                                       quiet: Bool = false) async -> Bool {
-        let ticket = startTeamWrite(room.room)
-        let answer: TeamRoomAnswer? = await write(path, method: method, payload: payload, as: TeamRoomAnswer.self,
-                                                  quiet: quiet, refreshInBackground: true, idempotencyKey: key)
-        guard let answer else { return false }
-        applyTeamChange(room: answer.room, write: ticket)
-        return true
-    }
-
-    nonisolated static func noticeTime(_ date: Date) -> String {
-        let formatter = ISO8601DateFormatter()
-        formatter.formatOptions = [.withInternetDateTime]
-        return formatter.string(from: date)
-    }
-
     /// Leaves a team, or removes a team that this Mac is no longer in. The Mac deletes its copy and its keys.
     func leaveTeam(_ room: TeamRoom) async -> Bool {
         // An answer of an earlier write of the room must not bring the room back.
@@ -3898,7 +3841,6 @@ final class AppStore {
     func notificationDestination(_ target: NotificationTarget) async -> NotificationDestination? {
         guard acceptsNotification(target) else { return nil }
         if let place = target.sourcePlace { return place }
-        if let room = target.noticeRoom { return .notices(room) }
         if target.team != nil { return await teamNotificationDestination(target) }
         if target.group { return .inboxList }
         if target.decisionId == nil { return .conversation(target.conversationRoute) }
@@ -3943,7 +3885,6 @@ final class AppStore {
     /// or the conversation.
     func notificationPreview(_ target: NotificationTarget) -> NotificationDestination {
         if let place = target.sourcePlace { return place }
-        if let room = target.noticeRoom { return .notices(room) }
         return target.chat.map(teamNotificationPlace)
             ?? target.decisionId.map(NotificationDestination.inbox) ?? .conversation(target.conversationRoute)
     }
@@ -4119,9 +4060,6 @@ private struct TeamReadRequest: Encodable { let first: Int; let chat: String?; l
 private struct TeamTypingRequest: Encodable { let chat: String? }
 /// The body of a new chat and of a new name. A delete sends no name.
 private struct TeamChatRequest: Encodable { let name: String? }
-private struct TeamNoticeRequest: Encodable { let type: String; let text: String; let endsAt: String? }
-private struct TeamNoticeChange: Encodable { let closed: Bool }
-private struct TeamNoticesSeen: Encodable { let notices: [String] }
 /// The answer of a change of the named chats: the room, and the ID of the chat.
 private struct TeamChatAnswer: Decodable, Sendable { let room: TeamRoom; let chat: String }
 private struct RoutineRequest: Encodable { let name: String; let prompt: String; let cron: String; let timezone: String; let enabled: Bool }

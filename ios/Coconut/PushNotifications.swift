@@ -474,8 +474,6 @@ enum NotificationDestination: Equatable {
     case chat(TeamChatKey)
     /// The Chats list: a team notification of a team that the app no longer has.
     case chatList
-    /// The notice board of a team, by its room ID: a notification of a new notice.
-    case notices(String)
     /// The issue or pull request of a GitHub notification.
     case github(GitHubItemRoute)
     /// The thread of a Gmail notification, in the person's own Gmail.
@@ -518,8 +516,6 @@ struct NotificationTarget: Equatable, Sendable {
     /// The notice of a message of an inbox chat (docs/team-log.md, "Inbox chats"): a tap opens that notice. An older Mac
     /// sends none.
     var thread: String? = nil
-    /// The room of a new notice: a tap opens the notice board of that team.
-    var noticeRoom: String? = nil
     /// The issue or pull request of a GitHub notification.
     var github: GitHubItemRoute? = nil
     /// The thread of a Gmail notification.
@@ -540,7 +536,6 @@ struct NotificationTarget: Equatable, Sendable {
 
     func destination(pendingDecisionIds: Set<String>, snapshotReady: Bool) -> NotificationDestination? {
         if let sourcePlace { return sourcePlace }
-        if let noticeRoom { return .notices(noticeRoom) }
         if let chat { return NotificationDestination(chat: chat) }
         if group { return .inboxList }
         if let decisionId {
@@ -581,9 +576,8 @@ struct NotificationTarget: Equatable, Sendable {
             return
         }
         if data["kind"] as? String == "notice" {
-            guard let room else { return nil }
-            deviceId = device; botId = ""; taskId = ""; decisionId = nil; messageId = nil; noticeRoom = room
-            return
+            // A notification of the notice board of an older Mac: a team has no board, so a tap opens nothing.
+            return nil
         }
         if data["kind"] as? String == "team" {
             guard let room else { return nil }

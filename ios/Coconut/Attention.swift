@@ -14,8 +14,6 @@ enum HomeTarget: Equatable {
     case agents
     /// The connection to the Mac, on Profile.
     case connection
-    /// The notice board of a team, by its room ID.
-    case notices(String)
     /// A place of Grow: the Support function or a report.
     case business(BusinessRoute)
 }
@@ -23,7 +21,7 @@ enum HomeTarget: Equatable {
 /// One row of "Needs attention": a rule that breaches now, how many things breach it, and the place to fix it.
 struct AttentionItem: Identifiable, Equatable {
     enum Kind: String, CaseIterable {
-        case waiting, agents, work, stale, notices, business
+        case waiting, agents, work, stale, business
     }
 
     let kind: Kind
@@ -50,8 +48,6 @@ enum AttentionRules {
     static let workWindow: TimeInterval = 24 * 3600
     /// The data is stale when the last sync is older than this.
     static let staleSync: TimeInterval = 10 * 60
-    /// A Deadline counts when it ends within this time.
-    static let deadlineWindow: TimeInterval = 24 * 3600
     /// The states of a To-do and of a task that count as blocked or failed.
     static let stuckStates: Set<String> = ["blocked", "failed", "needs_recovery"]
 
@@ -73,7 +69,7 @@ enum AttentionRules {
     /// The rows in a fixed order: the person first, then the business, the agents, their work, the data, and the team.
     static func items(_ input: Input, now: Date = Date()) -> [AttentionItem] {
         [waiting(input, now)].compactMap { $0 } + business(input, now)
-            + [agents(input), work(input, now), stale(input, now), notices(input, now)].compactMap { $0 }
+            + [agents(input), work(input, now), stale(input, now)].compactMap { $0 }
     }
 
     /// The sum for the pill of the header.
@@ -131,19 +127,6 @@ enum AttentionRules {
         }
     }
 
-    /// The notices that hold the work of a team: an active Status or Deadline that the person has not seen, and an
-    /// active Deadline that ends within `deadlineWindow`. Each notice counts one time.
-    static func urgentNotices(_ input: Input, now: Date) -> [(room: TeamRoom, notice: WorkspaceNotice)] {
-        input.rooms.filter { $0.status == .active }.flatMap { room in
-            room.noticeList.filter { notice in
-                guard notice.active, notice.kind.isBanner else { return false }
-                if !notice.seen { return true }
-                guard notice.kind == .deadline, let end = notice.endsAt?.apiDate else { return false }
-                return end > now && end.timeIntervalSince(now) <= deadlineWindow
-            }.map { (room, $0) }
-        }
-    }
-
     private static func waiting(_ input: Input, _ now: Date) -> AttentionItem? {
         let cards = overdueCards(input, now: now)
         guard let oldest = cards.first else { return nil }
@@ -194,22 +177,6 @@ enum AttentionRules {
         return AttentionItem(kind: .stale, count: 1, value: value, label: "Data is stale",
                              detail: input.lastSync == nil ? detail + " · never synced" : detail + " · last sync \(value) ago",
                              symbol: "wifi.exclamationmark", target: .connection)
-    }
-
-    private static func notices(_ input: Input, _ now: Date) -> AttentionItem? {
-        let urgent = urgentNotices(input, now: now)
-        guard let first = urgent.first else { return nil }
-        // The Deadline that ends first names the row, because it is the one with a clock.
-        let deadline = urgent.filter { $0.notice.kind == .deadline }
-            .compactMap { item in item.notice.endsAt?.apiDate.map { (end: $0, item: item) } }
-            .min { $0.end < $1.end }
-        let named = deadline?.item ?? first
-        let text = named.notice.text.trimmingCharacters(in: .whitespacesAndNewlines)
-        let detail = deadline.map { "Ends in \(NoticeCountdown.text(until: $0.end, now: now)) · \(text)" }
-            ?? "\(named.notice.kind.label) · \(text)"
-        return AttentionItem(kind: .notices, count: urgent.count, value: "\(urgent.count)",
-                             label: urgent.count == 1 ? "Team notice" : "Team notices",
-                             detail: detail, symbol: "megaphone.fill", target: .notices(named.room.room))
     }
 
     /// A short age: "12m", "5h", "3d".

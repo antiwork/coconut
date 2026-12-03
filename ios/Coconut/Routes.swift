@@ -48,11 +48,6 @@ enum HomeDestination: Hashable {
     case inbox
 }
 
-/// The notice board of a team, by its room ID.
-struct NoticeBoardRoute: Hashable {
-    let roomId: String
-}
-
 /// The list of all agents, with the pages, the live work and the spend. The project menu of Home opens it.
 struct AgentListRoute: Hashable {}
 
