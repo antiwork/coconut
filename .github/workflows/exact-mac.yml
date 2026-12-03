@@ -44,7 +44,14 @@ jobs:
           set -euo pipefail
           git clone --quiet --filter=blob:none https://github.com/expo/exact.git "$RUNNER_TEMP/exact"
           git -C "$RUNNER_TEMP/exact" checkout --quiet "$EXACT_COMMIT"
+          # Exact refuses a release whose profile lacks App Attest, and Apple puts no App Attest entitlement in a
+          # macOS profile. The patch drops that need. macOS 27 attests without the entitlement. Written for this
+          # commit: when it no longer applies after a bump, check whether Exact still needs it.
+          git -C "$RUNNER_TEMP/exact" apply "$GITHUB_WORKSPACE/.github/exact-mac/app-attest-profile.patch"
           echo "EXACT=$RUNNER_TEMP/exact" >> "$GITHUB_ENV"
+          # The Developer ID profile of com.gumroad.coconut.exact, which allows push. It is no secret: each app
+          # carries its profile. It ends with the certificate, on 2029-12-07.
+          echo "EXACT_MAC_PROFILE=$GITHUB_WORKSPACE/.github/exact-mac/developer-id.provisionprofile" >> "$GITHUB_ENV"
 
       - name: Install Bun and rustup
         run: |

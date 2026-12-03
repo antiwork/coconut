@@ -1,0 +1,13 @@
+diff --git a/host/apple/presence.mjs b/host/apple/presence.mjs
+index 9b9a1fa66..6040aa095 100644
+--- a/host/apple/presence.mjs
++++ b/host/apple/presence.mjs
+@@ -65,6 +65,8 @@ export function signsGrant(line, compat, provisioning) {
+ export function macProfileNeeds(compat, app = null) {
+   const ceiling = compat?.inputs?.grantCeiling ?? '', needs = [];
+   for (const name of compat?.reach?.profileEntitlements ?? []) {
++    // Coconut: Apple puts no App Attest entitlement in a macOS profile, and macOS 27 attests without it.
++    if (name === 'com.apple.developer.devicecheck.appattest-environment') continue;
+     const [lines, effect, mandatory] = ROW_EFFECTS[name] ?? [name, `${name} is not signed`, true];
+     needs.push({ entitlement: name, lines, effect, mandatory });
+   }
