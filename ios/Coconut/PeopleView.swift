@@ -10,8 +10,6 @@ struct PeopleSections: Equatable {
         let members: [TeamMember]
 
         var id: String { room.room }
-        /// The team has a notice board. An older service has none.
-        var hasBoard: Bool { room.status == .active && room.notices != nil }
         /// "4 members · 2 agents".
         var detail: String {
             guard room.status == .active else { return room.summary }
@@ -33,13 +31,14 @@ struct PeopleSections: Equatable {
     init(rooms: [TeamRoom], local: [TeamChatKey: TeamLastMessage] = [:]) {
         teams = rooms.map { room in
             let active = room.status == .active
-            let chats = active && room.hasChat ? [ChatListItem.team(room)] + room.namedChatRooms.map(ChatListItem.team) : []
+            let chats = active ? room.listedChatRooms.map(ChatListItem.team) : []
             let members = room.people.sorted {
                 ($0.thisMac == true ? 0 : 1, $0.name.lowercased(), $0.member) < ($1.thisMac == true ? 0 : 1, $1.name.lowercased(), $1.member)
             }
             return Team(room: room, chats: chats, members: active ? members : [])
         }
-        directs = ChatList.people(rooms, local: local).filter { if case .direct = $0 { true } else { false } }
+        // People write to people in Messages, so a team has no direct chat of two people.
+        directs = []
     }
 }
 
@@ -83,13 +82,6 @@ struct PeopleView: View {
                     }
                 } rows: {
                     ForEach(team.chats) { item in chatRow(item) }
-                    if team.hasBoard {
-                        BoardRow(symbol: team.room.bannerNotice?.kind.symbol ?? "megaphone",
-                                 tint: team.room.bannerNotice?.kind.tint ?? .secondary, title: "Notice board",
-                                 detail: team.room.bannerNotice?.text,
-                                 value: team.room.unseenNotices > 0 ? "\(team.room.unseenNotices) new" : nil)
-                            .boardButton("people-notices-" + team.id) { pushRoute?(NoticeBoardRoute(roomId: team.id)) }
-                    }
                     ForEach(team.members) { member in memberRow(member, in: team.room) }
                     BoardRow(symbol: "gearshape", title: "Team settings", detail: team.detail)
                         .boardButton("people-team-" + team.id) { pushRoute?(TeamScreenRoute(roomId: team.id)) }

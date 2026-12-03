@@ -106,6 +106,11 @@ extension TeamRoom {
     /// The rooms of the named chats of this room (inChat), in the order of the Mac.
     var namedChatRooms: [TeamRoom] { namedChats.compactMap { inChat($0.id) } }
 
+    /// The chats of this room that a list shows: its inbox chats, which agents deliver their alerts and reports to. A
+    /// team has no chat of people: people write to people in Messages. An older Mac still sends a Team chat, a named
+    /// chat of people and direct chats of two people, and no list shows them. This is the one place of that rule.
+    var listedChatRooms: [TeamRoom] { namedChatRooms.filter(\.isInbox) }
+
     /// The key of the chat that this room shows: the Team chat, or its named chat.
     var chatKey: TeamChatKey { TeamChatKey(room: room, chat: shownChat?.id) }
 
@@ -337,17 +342,14 @@ enum TeamChatManagement {
     static let namePrompt = "Chat name"
 
     /// This person can make a chat in the team.
-    static func makes(_ room: TeamRoom) -> Bool {
-        room.status == .active && (room.canMakeChats ?? room.canManageChats) == true
-    }
+    /// Nobody: a team has no chat of people, and its inbox chats come from its agents.
+    static func makes(_ room: TeamRoom) -> Bool { false }
 
     /// This person can rename and delete the chat.
-    static func changes(_ chat: TeamNamedChat, in room: TeamRoom) -> Bool {
-        room.status == .active && (chat.mine ?? room.canManageChats) == true
-    }
+    static func changes(_ chat: TeamNamedChat, in room: TeamRoom) -> Bool { false }
 
     /// The section "Chats" of the Team screen shows while the team has a named chat, or while this person can make one.
-    static func showsSection(_ room: TeamRoom) -> Bool { !room.namedChats.isEmpty || makes(room) }
+    static func showsSection(_ room: TeamRoom) -> Bool { !room.listedChatRooms.isEmpty }
 }
 
 /// One direct chat of a room, from `directs` of the list of the teams: the other member, its last name, the unread
@@ -447,13 +449,10 @@ enum TeamDirectText {
 }
 
 extension TeamRoom {
-    /// The member that this person can send a direct message to now: another person whose `direct` is true. The
-    /// service sets `direct` only for a member that can get one, in an active team. Nil for each other member, for an
-    /// older service, and for a member that is not in the list. This is the one place of that rule: the arrow of the
-    /// Team screen, the name above a message and the composer of a direct chat read it.
-    func directMember(_ member: String?) -> TeamMember? {
-        memberList.first { $0.member == member && $0.direct == true && $0.thisMac != true && !$0.isBotOnly }
-    }
+    /// The member that this person can send a direct message to: none. People write to people in Messages, so a team
+    /// has no direct chat of two people, also when an older Mac says that a member can get one. This is the one place
+    /// of that rule: the arrow of the Team screen, the name above a message and the People page read it.
+    func directMember(_ member: String?) -> TeamMember? { nil }
 
     /// The other person of a direct chat. The name comes from the member list, else from the list of the direct
     /// chats, which keeps the last name of a member that left.
@@ -1665,9 +1664,7 @@ enum ChatList {
     static func pinnedChats(_ rooms: [TeamRoom]) -> [ChatListItem] {
         var chats: [ChatListItem] = []
         for room in rooms {
-            chats += ([room] + room.namedChatRooms).filter(\.chatPinned).map(ChatListItem.team)
-            let directs = room.directList.filter { $0.pinned == true }.sorted { $0.member < $1.member }
-            chats += directs.map { ChatListItem.direct(room, $0) }
+            chats += room.listedChatRooms.filter(\.chatPinned).map(ChatListItem.team)
             let botDirects = room.botDirectList.filter { $0.pinned == true }.sorted { $0.bot < $1.bot }
             chats += botDirects.map { ChatListItem.botDirect(room, $0) }
         }
@@ -1756,8 +1753,7 @@ enum ChatList {
 
     private static func peopleItems(_ rooms: [TeamRoom], local: [TeamChatKey: TeamLastMessage]) -> [ChatListItem] {
         rooms.flatMap { room in
-            ([.team(room)] + room.namedChatRooms.map(ChatListItem.team)).filter { !$0.isPinnedChat }
-                + room.listedDirects(local: local).filter { $0.pinned != true }.map { ChatListItem.direct(room, $0) }
+            room.listedChatRooms.map(ChatListItem.team).filter { !$0.isPinnedChat }
         }
     }
 

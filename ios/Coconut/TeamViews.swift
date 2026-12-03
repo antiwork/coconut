@@ -235,17 +235,6 @@ struct TeamRoomView: View {
             if TeamChatManagement.showsSection(room) {
                 chatsSection(room)
             }
-            // The notice board of the team, apart from its chats. Its label is "Notice board", not "Notices", because a
-            // team often names a chat Notices (the inbox of its alerts), and two rows of one name read as one list.
-            if room.notices != nil {
-                Section {
-                    NavigationLink { NoticeBoardView(roomId: room.room) } label: {
-                        Label("Notice board", systemImage: "megaphone")
-                            .badge(room.unseenNotices)
-                    }
-                    .accessibilityIdentifier("team-notices")
-                }
-            }
             Section("Members") {
                 ForEach(room.people) { member in memberRow(member, in: room) }
             }
@@ -305,7 +294,7 @@ struct TeamRoomView: View {
     /// actions on an iPhone and the menu of the row on both (TeamChatManagement).
     private func chatsSection(_ room: TeamRoom) -> some View {
         Section("Chats") {
-            ForEach(room.namedChats) { chat in
+            ForEach(room.namedChats.filter { $0.inbox == true }) { chat in
                 chatRow(chat, in: room)
                     .modifier(TeamChatActions(
                         manages: TeamChatManagement.changes(chat, in: room),

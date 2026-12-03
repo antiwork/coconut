@@ -171,14 +171,11 @@ enum MessageBanners {
     private static func chats(of room: TeamRoom) -> [Chat] {
         // The Team chat and each named chat follow the switch of the team, and a muted named chat notifies only a
         // mention (TeamRoom.chatNotifies).
-        let team = ([room] + room.namedChatRooms).map {
+        let team = room.listedChatRooms.map {
             Chat(key: $0.chatKey, room: $0, unread: $0.unread ?? 0, last: $0.lastMessage, notifies: $0.chatNotifies,
                  mentions: $0.status == .active, mentionFirst: $0.mentionFirst ?? 0)
         }
-        return team + room.directList.map {
-            Chat(key: TeamChatKey(room: room.room, member: $0.member), room: room, unread: $0.unread ?? 0,
-                 last: $0.lastMessage, notifies: room.status == .active, direct: true)
-        } + room.botDirectList.map {
+        return team + room.botDirectList.map {
             Chat(key: TeamChatKey(room: room.room, bot: $0.bot), room: room, unread: $0.unread ?? 0,
                  last: $0.lastMessage, notifies: room.status == .active, direct: true)
         }
