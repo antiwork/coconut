@@ -2606,8 +2606,8 @@ let demoPages: LvDocument[] = [
   { id: 'preview-revenue', key: 'revenue', bot_id: '00000000-0000-4000-8000-000000000003', title: 'Revenue by category', summary: '$95,000 this month, up 6%', version: 14, updated_at: '2026-09-08T11:00:00Z', teams: [] },
   { id: 'preview-summary', key: 'weekly-summary', bot_id: '00000000-0000-4000-8000-000000000002', title: 'Weekly summary', summary: null, version: 3, updated_at: '2026-09-07T06:00:00Z', teams: [] },
 ];
-// The HTML files of the pages that the phone opened, one for each version (`<id>-<version>-a2.html`: a2 is the page file
-// whose links ask the app, so a copy from an earlier app is read again). Past PAGE_FILES the folder keeps only the page
+// The HTML files of the pages that the phone opened, one for each version (`<id>-<version>-a3.html`: a3 is the page file
+// that says where its title is, so a copy from an earlier app is read again). Past PAGE_FILES the folder keeps only the page
 // that opens.
 const PAGES = `${UPLOADS}/pages`;
 const PAGE_FILES = 20;
@@ -3056,8 +3056,9 @@ const pageAskOf = (data: string, pageId = ''): PageAsk => {
     // The outer file of the page (page_index.py) says where the person scrolled, and that a new file has its height.
     if (ask.type === 'scroll' && typeof ask.y === 'number' && Number.isFinite(ask.y)) return { ...none, type: 'scroll', y: Math.max(0, Math.round(ask.y)) };
     if (ask.type === 'ready') return { ...none, type: 'ready' };
-    // Whether the large title of the page has scrolled out of sight (page.js): `y` is 1 when it has, else 0.
-    if (ask.type === 'title' && typeof ask.hidden === 'boolean') return { ...none, type: 'title', y: ask.hidden ? 1 : 0 };
+    // Whether the large title of the page has scrolled out of sight (page.js): `y` is 1 when it has, else 0; `page` is
+    // the page of the frame that said it, which can be a kept frame that no longer shows.
+    if (ask.type === 'title' && typeof ask.hidden === 'boolean') return { ...none, type: 'title', y: ask.hidden ? 1 : 0, page: pageId };
     if (ask.type === 'ask') return typeof ask.url === 'string' ? appLink(ask.url, pageId) : none;
     const found = ask.type === 'link' && typeof ask.url === 'string' && ask.url.length <= 2048 ? LINK.exec(ask.url) : null;
     const name = found ? found[1].toLowerCase() : '';
@@ -3829,7 +3830,7 @@ const sources: Sources = {
       }
       if (!page) return pageFailed(id, '', 'This page is no longer in the Library.');
       title = page.title;
-      const path = `${PAGES}/${id}-${page.version}-a2.html`;
+      const path = `${PAGES}/${id}-${page.version}-a3.html`;
       const kept = await storage.fs.stat(path).then(() => true, () => false);
       if (!kept) {
         const reply = await (tunnel as Tunnel).request('GET', `/v1/documents/${encodeURIComponent(id)}/page`, headers('GET', { 'Accept-Encoding': 'gzip' }));

@@ -829,8 +829,8 @@ component Coconut
     after(6000, endPageNote)
   action endPageNote
     pageNote = ""
-  action pageAsked(data: string)
-    send pageAsk = readPageAsk(data, pageId)
+  action pageAsked(frame: string, data: string)
+    send pageAsk = readPageAsk(data, frame)
   // A link that passed the checks of readPageAsk opens at once in the browser: a button acts, and its label says what.
   // A link of the app acts at once too, with no question: a page or a chat opens; words for an agent and the answer of
   // a to-do wait 4 seconds with Undo in one line at the bottom, then go.
@@ -839,8 +839,8 @@ component Coconut
       pageY = askedY
       pageYOf = pageId
     else if askedType == "title"
-      titleTold = [pageId].concat(titleTold.filter(p => p != pageId)).slice(0, 20)
-      titleUp = askedY == 1 ? [pageId].concat(titleUp.filter(p => p != pageId)).slice(0, 20) : titleUp.filter(p => p != pageId)
+      titleTold = [askedPage].concat(titleTold.filter(p => p != askedPage)).slice(0, 20)
+      titleUp = askedY == 1 ? [askedPage].concat(titleUp.filter(p => p != askedPage)).slice(0, 20) : titleUp.filter(p => p != askedPage)
     else if askedType == "ready"
       // A new file of the page that shows opens where the person was.
       if pageYOf == pageId and pageY > 0
@@ -2390,7 +2390,7 @@ component Coconut
                   // A page that a link of another page pushed names itself in the bar, so Back reads as a way back,
                   // unless its frame says where its large title is: then the bar names it only once that title is out
                   // of sight, as above.
-                  else if library.pages.filter(p => p.id == pageId).length > 0 or (e.name == "page" and pageDepth > 1 and firstPageId != e.params.id)
+                  else if library.pages.filter(p => p.id == pageId).length > 0 or (e.name == "page" and (titleTold.includes(e.params.id) or pageDepth > 1 and firstPageId != e.params.id))
                     header display="flex" align-items="center" padding="8px 16px"
                       text ((titleTold.includes(e.params.id) ? titleUp.includes(e.params.id) : e.name == "page" and pageDepth > 1 and firstPageId != e.params.id) ? (match library.pages.filter(p => p.id == e.params.id).at(0) { case some(p) => p.title, case none => (pageFile.id == e.params.id ? pageFile.title : "") }) : "") role="heading" aria-level=2 flex=1 testId="page-title"
                       if library.pages.filter(p => p.id == pageId).length > 0
@@ -2410,7 +2410,7 @@ component Coconut
                       button press=retryPage class=PrimaryButton testId="page-retry"
                         text "Try again" font-weight=500 color="light-dark(#ffffff, #1c1c1e)"
                   else
-                    iframe (pageFile.id == (e.name == "page" ? e.params.id : slotPageId) and pageFile.path != "" ? pageFile.path : (match pagesKept.filter(f => f.id == (e.name == "page" ? e.params.id : slotPageId)).at(0) { case some(f) => f.path, case none => "" })) id=(pageFile.id == (e.name == "page" ? e.params.id : slotPageId) ? "page-frame" : `page-frame-${e.id}`) sandbox="allow-scripts" message=pageAsked title=pageFile.title flex=1 min-height=0 width="100%" border="none" testId="page-frame"
+                    iframe (pageFile.id == (e.name == "page" ? e.params.id : slotPageId) and pageFile.path != "" ? pageFile.path : (match pagesKept.filter(f => f.id == (e.name == "page" ? e.params.id : slotPageId)).at(0) { case some(f) => f.path, case none => "" })) id=(pageFile.id == (e.name == "page" ? e.params.id : slotPageId) ? "page-frame" : `page-frame-${e.id}`) sandbox="allow-scripts" message=pageAsked(e.name == "page" ? e.params.id : slotPageId) title=pageFile.title flex=1 min-height=0 width="100%" border="none" testId="page-frame"
                   // The one line of a link of the app: what it did, Undo while it waits, and a tap opens the chat.
                   if actLine != "" and (e.name == "page" ? e.params.id : slotPageId) == pageId
                     row position="absolute" left=16 right=16 bottom="calc(var(--exact-safe-area-inset-bottom) + 12px)" gap=12 align-items="center" padding="10px 16px" border-radius=14 background-color="light-dark(#1c1c1e, #f2f2f7)" testId="page-act"
