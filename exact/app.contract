@@ -1006,7 +1006,8 @@ component Coconut
     else if url == "/do/save-name"
       saveName()
     else if url == "/?from=widget"
-      nav = select(nav, "inbox")
+      // The first select shows Inbox with the stack it kept. The second pops it to its root, where the cards wait.
+      nav = select(select(nav, "inbox"), "inbox")
     else if not (url.includes("device=") and saved.deviceId != "" and not url.includes(`device=${saved.deviceId}`))
       nav = go(nav, url)
   // You: the person's Mac, tabs, main agent and pages, a screen on the stack of the tab shown, also when another tab
