@@ -1,17 +1,25 @@
 name: Exact TestFlight
 
-# Builds Coconut's Exact iPhone app (exact/) under its own id com.gumroad.coconut.exact, signs it for the App Store and
-# uploads it to TestFlight, beside the Swift app (testflight.yml). It replaces the cable build for testers: a tester
-# installs it from TestFlight, and its notifications come through the relay with the production APNs environment.
+# Builds Coconut's Exact iPhone app (exact/) under the id com.gumroad.coconut, signs it for the App Store and uploads
+# it to TestFlight as the app 6810507745. It replaces the Swift iPhone app (testflight.yml) for testers: TestFlight
+# updates the Swift app to this app, and each tester pairs again, because the Exact app keeps its pairing in its own
+# store. The Swift widgets and the share extension go away. Notifications come through the relay with the production
+# APNs environment.
+#
+# app.json keeps com.gumroad.coconut.exact, the id of the Mac build and of a cable build. scripts/exact-own-id.sh
+# changes it to COCONUT_EXACT_BUNDLE_ID for the build and puts it back after. Exact derives the ids of the extensions
+# (com.gumroad.coconut.notifications, com.gumroad.coconut.widgets) and the App Group (group.com.gumroad.coconut) from
+# it. exact-updates.yml builds and pushes with the same id, because the stream of the updates depends on it.
 #
 # Exact signs the IPA itself (its `ios --device --archive`, with EXACT_IDENTITY and EXACT_PROFILE). Xcode's cloud
 # signing of testflight.yml needs an Xcode archive, which Exact does not make, so this job needs a distribution
-# certificate and an App Store profile of its own. docs/exact.md ("TestFlight for the Exact app, under its own id")
-# lists the steps in the Apple accounts before the first run.
+# certificate and an App Store profile of its own. docs/exact.md ("TestFlight for the Exact app") lists the steps in
+# the Apple accounts before the first run.
 #
-# The build number is the run number. The version is the UTC date, as in testflight.yml. The upload does not change
-# the TestFlight groups: an internal group with automatic distribution gets the build from Apple. Nothing sends it to
-# external testers or to review.
+# The version is the UTC date and the build number is the highest one in App Store Connect plus one, as in
+# testflight.yml. The job waits until App Store Connect lists the new build, so the next run gets a higher number. The
+# upload does not change the TestFlight groups: an internal group with automatic distribution gets the build from
+# Apple. Nothing sends it to external testers or to review.
 #
 # The binary has an update store (deploy.store.ios "A"), so it starts its stream at sequence zero
 # (EXACT_UPDATE_GENESIS=1), as `build` of exact-updates.yml does. The artifact coconut-exact-testflight-receipt keeps
@@ -20,9 +28,9 @@ name: Exact TestFlight
 # The job uses the environment mac-release (main branch only) for these secrets:
 #   ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8                   the App Store Connect API key, as testflight.yml
 #   IOS_DISTRIBUTION_P12, IOS_DISTRIBUTION_P12_PASSWORD     an Apple Distribution identity of team 66LJACJ2U7, base64 .p12
-#   EXACT_IOS_PROFILE                                       the App Store profile of com.gumroad.coconut.exact, base64
-#   EXACT_IOS_NOTIFICATIONS_PROFILE                         the profile of com.gumroad.coconut.exact.notifications, base64
-#   EXACT_IOS_WIDGETS_PROFILE                               the profile of com.gumroad.coconut.exact.widgets, base64
+#   EXACT_IOS_PROFILE                                       the App Store profile of com.gumroad.coconut, base64
+#   EXACT_IOS_NOTIFICATIONS_PROFILE                         the profile of com.gumroad.coconut.notifications, base64
+#   EXACT_IOS_WIDGETS_PROFILE                               the profile of com.gumroad.coconut.widgets, base64
 # A person starts this workflow. It does not run on push or on a schedule.
 on:
   workflow_dispatch:
@@ -30,15 +38,18 @@ on:
 permissions:
   contents: read
 
-# Two runs must not upload at the same time.
+# Two uploads to the app must not run at the same time: both would read the same highest build number. testflight.yml
+# uses the same group.
 concurrency:
-  group: exact-testflight
+  group: testflight
   cancel-in-progress: false
 
 env:
   # The same Exact as .github/workflows/exact-updates.yml. Change all three Exact workflows together.
   EXACT_COMMIT: 88fa1f1818895e776f6268caa9503b89ddf2e97b
   BUN_VERSION: 1.4.4
+  # The id of the TestFlight binary. exact-updates.yml has the same value. Change both together.
+  COCONUT_EXACT_BUNDLE_ID: com.gumroad.coconut
 
 jobs:
   upload:
@@ -93,6 +104,13 @@ jobs:
           # The cleanup step deletes the key, also when a later step fails.
           { echo "ASC_KEY=$key"; echo "ASC_KEY_ID=$ASC_KEY_ID"; echo "ASC_ISSUER_ID=$ASC_ISSUER_ID"; } >> "$GITHUB_ENV"
 
+      - name: Choose the version and the build number
+        run: |
+          set -euo pipefail
+          build="$(python3 scripts/testflight.py next-build --key "$ASC_KEY" --key-id "$ASC_KEY_ID" --issuer "$ASC_ISSUER_ID")"
+          version="$(date -u '+%Y.%-m.%-d')"
+          { echo "BUILD=$build"; echo "VERSION=$version"; } >> "$GITHUB_ENV"
+
       - name: Import the distribution identity and the profiles
         env:
           P12: ${{ secrets.IOS_DISTRIBUTION_P12 }}
@@ -140,17 +158,16 @@ jobs:
 
       # Exact refuses a profile that does not allow the entitlements of the grants (aps-environment and App Attest), and
       # an identity that the profile does not name, before it compiles. The profiles of the extensions come from
-      # EXACT_PROFILE_DIR.
+      # EXACT_PROFILE_DIR. The script runs Exact in exact/ with the id of COCONUT_EXACT_BUNDLE_ID.
       - name: Build and sign the IPA
         working-directory: exact
         run: |
           set -euo pipefail
-          version="$(date -u '+%Y.%-m.%-d')"
-          EXACT_UPDATE_GENESIS=1 EXACT_BUILD_NUMBER="$GITHUB_RUN_NUMBER" EXACT_VERSION="$version" \
+          EXACT_UPDATE_GENESIS=1 EXACT_BUILD_NUMBER="$BUILD" EXACT_VERSION="$VERSION" \
             EXACT_NON_EXEMPT_ENCRYPTION=false \
-            bun exact.mjs ios --device --archive .exact/app.ipa --json
+            sh ../scripts/exact-own-id.sh ios --device --archive .exact/app.ipa --json
           unzip -p .exact/app.ipa 'Payload/*.app/receipt.json' > "$RUNNER_TEMP/receipt.json"
-          echo "Coconut (Exact) $version ($GITHUB_RUN_NUMBER) from $GITHUB_SHA." >> "$GITHUB_STEP_SUMMARY"
+          echo "Coconut (Exact) $VERSION ($BUILD) from $GITHUB_SHA." >> "$GITHUB_STEP_SUMMARY"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -164,8 +181,13 @@ jobs:
         run: |
           set -euo pipefail
           xcrun altool --upload-package .exact/app.ipa \
-            --api-key "$ASC_KEY_ID" --api-issuer "$ASC_ISSUER_ID" --p8-file-path "$ASC_KEY" --wait
-          echo "Uploaded for internal TestFlight testing." >> "$GITHUB_STEP_SUMMARY"
+            --api-key "$ASC_KEY_ID" --api-issuer "$ASC_ISSUER_ID" --p8-file-path "$ASC_KEY"
+
+      - name: Wait for App Store Connect to list the build
+        run: |
+          set -euo pipefail
+          python3 scripts/testflight.py wait --key "$ASC_KEY" --key-id "$ASC_KEY_ID" --issuer "$ASC_ISSUER_ID" --build "$BUILD"
+          echo "Uploaded Coconut (Exact) $VERSION ($BUILD) for internal TestFlight testing." >> "$GITHUB_STEP_SUMMARY"
 
       - name: Delete the keys, the profiles and the keychain
         if: always()
