@@ -15,7 +15,7 @@ module shows each file as a card of the agent in the Inbox:
   answered. The mark of the file after the answer is the mark of the card, so only a change of the agent makes the card
   pending again.
 
-The clock of the service reads the folders (sync_blockers), at most once each SECONDS. The end of each turn of an agent
+The dispatch thread of the service reads the folders (sync_blockers), at most once each SECONDS. The end of each turn of an agent
 also asks for a read at once (blocker_turn_ended), and a new file of that read is a card of the chat of the turn. A
 read that fails changes nothing. Each read first moves the open cards of the time before blockers into files
 (_move_cards): a card that an agent asked with coconut_ask or coconut_suggest becomes a file, and the file gets its card
@@ -29,6 +29,7 @@ import logging
 import os
 import re
 from pathlib import Path
+import stat
 import time
 
 LOG = logging.getLogger(__name__)
@@ -366,14 +367,30 @@ class Blockers:
             if card['bot_id'] in homes:
                 cards[(homes[card['bot_id']], card['_blocker']['file'])] = card
         for (home, name), card in cards.items():
+            if home not in files or name in files[home][1]:
+                continue
             # A read holds at most MAX_FILES files, so the file itself says whether it is gone.
-            if home in files and name not in files[home][1] and not os.path.lexists(files[home][2] / name):
-                # The agent deleted the file: the thing is done.
+            path = files[home][2] / name
+            try:
+                gone = not stat.S_ISREG(os.lstat(path).st_mode)
+            except FileNotFoundError:
+                gone = True
+            except OSError:
+                continue
+            if gone:
+                # The agent deleted the file (or made it a link, which no answer follows): the thing is done.
                 card.update(status='resolved', resolved_at=stamp(), revision=card['revision'] + 1,
                             inbox_undo_until=None, outcome='Done: the agent removed this blocker.')
                 self._put('decisions', card)
                 self._event('decision.updated', self._public(card), card['bot_id'], card['task_id'])
-        for home, (owner, found, _) in files.items():
+                continue
+            try:
+                blocker = read_blocker(path)
+            except OSError:
+                blocker = None
+            if blocker is not None and card['_blocker'].get('mark') != blocker['mark']:
+                self._revise_blocker(card, blocker)
+        for home, (owner, found, folder) in files.items():
             for name, blocker in found.items():
                 card = cards.get((home, name))
                 if card is None:
@@ -386,9 +403,8 @@ class Blockers:
                     continue
                 # Read the file again under the lock: an answer of the person may have changed it after the read, and
                 # its own text must not bring its card back.
-                folder = self._blocker_home(bots[card['bot_id']])
                 try:
-                    blocker = read_blocker(folder / name) if folder is not None else None
+                    blocker = read_blocker(folder / name)
                 except OSError:
                     blocker = None
                 if blocker is None or card['_blocker'].get('mark') == blocker['mark']:

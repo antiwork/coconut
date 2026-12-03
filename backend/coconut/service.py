@@ -3481,6 +3481,9 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, NativeKanban, Stat
                     self.archive_idle_chats()
                 except Exception:
                     logging.getLogger(__name__).exception('The archive of idle chats failed; the next pass will retry.')
+            # The blocker files of the agents, as cards of the Inbox (blockers.py): at most once each 15 s, and at once
+            # after the end of a turn. This thread runs on every provider; the chat dispatcher runs only with a board.
+            self.sync_blockers()
             try:
                 self._dispatch_pending()
             except Exception:
@@ -3500,8 +3503,6 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, NativeKanban, Stat
     def _dispatch_conversations(self):
         while not self.stopping.is_set():
             try:
-                # The blocker files of the agents, as cards of the Inbox (blockers.py). It reads at most once each 15 s.
-                self.sync_blockers()
                 with self.changed:
                     self._dispatch_foreground()
                     # Transactions wake this condition. The timeout admits scheduled messages.
