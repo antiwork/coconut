@@ -2857,3 +2857,17 @@ component Coconut
                 text "Copy the command" font-weight=500 color="light-dark(#ffffff, #1c1c1e)"
             button press=useDemo buttonStyle="plain" width="100%" min-height=44 testId="pair-demo"
               text "Try the demo"
+
+// The widget of Needs you (app.json `widgets`, the Lock Screen): the count of the cards that wait, under its title. It
+// stands alone: the count is the one the app last wrote (needsYou in app.ts). A tap opens Inbox.
+shape NeedsYouProps
+  count: number
+
+component NeedsYou
+  props
+    count: number
+  view
+    link href="/"
+      column gap=2
+        text "Needs you" font="-exact-headline" line-clamp=1
+        text `${count}` font="-exact-title2" font-variant-numeric="tabular-nums"

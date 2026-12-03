@@ -159,7 +159,11 @@ opened payload takes the place of the relay's, so a tap opens its `navigate`. Th
 app clears none yet. The extension reads the app's Keychain
 items (service the app's bundle ID, accounts `coconut-push` and `coconut-pairing`). The
 pinned Exact gives the extension the app's Keychain group only when the app has one, that is with widgets or a Live
-Activity. This app has neither yet, so on a phone the extension finds no key and the notification keeps the fixed text.
+Activity, so the app has one widget (below). That group is `<prefix>.<bundle id>`, the app's application identifier,
+which is the group of the items that an older binary kept: a phone that updates keeps its pairing and its key, and
+the extension reads them with no move. The widget also puts the app's files and its kept states in the App Group, and
+the pinned Exact moves nothing there: after that update the cache of the Mac's state (`coconut.db`) and the kept
+states (`swipedOnce`, `mainPick`, `arrangementJson`) start empty, and the Mac fills the cache again.
 A binary without the extension (one from before it, or a build with `--extensions none`) shows the fixed text, and a
 tap opens the app where it was. A tap on a notification that the extension opened under a pairing that ended, after a
 new pairing with another Mac, opens an empty chat: Exact reads only `navigate`. An AppDrop copy gets no push from the
@@ -174,6 +178,12 @@ none`. So the source is `exact/notification-service/`, which Exact does not read
 copy. `exact-updates.yml` builds and pushes through `exact.mjs`, so it gets the extension; `exact-mac.yml` calls
 Exact's `release` on a fresh checkout, where the copy is absent. `bun exact.mjs update` writes `exact.mjs` again: put
 these lines back after it, or iOS builds lose the extension (and get a new compatibility id).
+
+The widget Needs you (`app.json` `widgets`, `NeedsYou` in `app.contract`) is on the Lock Screen
+(`accessoryRectangular`): its title and the count of the cards that wait. `loadInbox` writes the count to
+`app:/data/needs-you` when it changes, and the widget's refresh (`needsYou`) reads it. A tap opens Inbox. The Mac
+keeps only the home screen families, so the Mac app has no widget and no App Group. A home screen size
+(`systemSmall`) would give the Mac app a widget too, and with it an App Group and its files in a new place.
 
 Search copies the search of Messages (iOS 26). The tab opens its field at once with the keyboard up (`autofocus`,
 UIKit's `automaticallyActivatesSearch`, which also keeps Search apart at the end of the tab bar); the field is the
@@ -1055,12 +1065,12 @@ Native parts:
 |---|---|---|
 | Noise tunnel | `ios/Tunnel` (Noise IK and IKpsk2, 25519, ChaChaPoly, SHA-256; frames of `TunnelFrames`), `URLSessionWebSocketTask` to the relay | TypeScript in the data module (`tunnel.ts`, `crypto.ts`): a stream resource for the socket under `net.websocket`, the same frames. If a phone finds it too slow, a Swift `ExactModule` in `modules/apple/` with the same CryptoKit code. The Mac sidecar keeps `Noise.swift` unchanged |
 | Push | `PushNotifications.swift`, APNs from the service | `@exact/push`: `subscribePush()` and `pushSubscription()` give `{apple: {deviceToken}}`; the app sends it to the service, which sends APNs with `apns-topic` `com.gumroad.coconut.exact` (then the final id) and a top-level `navigate`. Grants `device.notifications purpose.notifications` and `device.push`. Needs the App ID with Push and a key valid for the topic |
-| Notification service | `CoconutNotificationService`, `PushShared` (207) | Swift in `exact/notification-service/` (copied for iOS builds to `modules/apple/notification-service`), with the `PushShared` files copied there (links are refused). It runs no Contract or TypeScript. It shares the App Group and the Keychain group of the app when the app has them (widgets), so it can read the key the app keeps |
+| Notification service | `CoconutNotificationService`, `PushShared` (207) | Swift in `exact/notification-service/` (copied for iOS builds to `modules/apple/notification-service`), with the `PushShared` files copied there (links are refused). It runs no Contract or TypeScript. It shares the App Group and the Keychain group of the app, which the widget gives, so it can read the key the app keeps |
 | Share extensions | `CoconutShare`, `ShareShared`, `CoconutMacShare` | `share_target` in `app.json` derives an Apple share extension (presentation `compose` or `confirmation`); a route such as `/share` reads `searchParam(entry, "text")` and `sharedFiles(entry, "files")`, and the app asks for the project. `apps/fieldnotes` does it. The extension of the Mac is not checked |
 | Mac menu bar | The status item of `mac/Sources` | A `button` with `-exact-menu="status"` is the status item; its `popovertarget` menu is the menu |
 | Sparkle | `mac/Sources/CoconutApp/Updater.swift`, the feed in `updates/` | Exact updates the Contract, assets and `app.ts` of an installed Mac app with signed updates (`deploy.store.macos`). A new grant or native code still needs a new binary, so Sparkle or a notarized download stays for those. Exact's recipe `docs/recipes/mac-binary-updates.md` (new at the pin of Nov 25) links Sparkle 2.10.1 through `host.macos.swiftPackages`, with an `Updates` module in `macos/modules/` |
 | Login items and the service | `CoconutKit` (`LoginItems`, `Install`, `PythonLocator`, `Launch`), `CoconutTool` (`coconut service`, `coconut sidecar`, `coconut install-source`), the two plists of `mac/LaunchAgents` and the bundled source | Not checked. The `coconut` tool can stay Swift, built apart and placed with the plists and the source by `host.macos.resources`; `SMAppService` and the menu of the login items need a Swift module in `macos/modules/` |
-| Widgets and the Live Activity | `CoconutWidgets` (the widgets, the New agent control and the one Live Activity of the working agents), fed by the glance that `HomeScreenPublisher.swift` writes (`HomeScreen`) and, after the person leaves the app, by the glance that the Mac sends through the relay (`home_screen.py`) | The `activities` extension of Exact Build for the Live Activity (not tried); the widgets are not checked |
+| Widgets and the Live Activity | `CoconutWidgets` (the widgets, the New agent control and the one Live Activity of the working agents), fed by the glance that `HomeScreenPublisher.swift` writes (`HomeScreen`) and, after the person leaves the app, by the glance that the Mac sends through the relay (`home_screen.py`) | The `activities` extension of Exact Build for the Live Activity (not tried). One widget is built: Needs you on the Lock Screen, the count of the cards that wait |
 
 Decisions the first builds should settle: whether Exact Build takes `deploy.store.ios: "A"`, whether it includes the
 notification service and the share extension, and what a build of this app costs in worker time.
