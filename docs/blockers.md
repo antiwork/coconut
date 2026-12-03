@@ -72,11 +72,13 @@ The choices of a card with 1 to 4 choices become the section `## Options`, so th
 A file that an earlier run wrote with the text "The choices of the card:" stays as it is.
 The card of the spend fuse and a question of a team agent stay cards.
 
-On a service without the harness (`--provider mote`), each read also moves the open tasks that only the board of the harness ran
-(`Blockers._move_board_tasks`): a Work item, a PR review, a question about a Work item. mote has no board, so such a
-task has no runner. Its file has the title, what the person asked, where the task stood, and two choices: "Do it now",
-which sends the work to the agent in its chat, and "Drop it". The task ends as cancelled with "Moved to the blocker
-file ...". A task of the chat and mail between the person's agents run on mote and stay tasks.
+On a service without the harness (`--provider mote`), each read also moves the open tasks that only the harness runs
+(`Blockers._move_board_tasks`, `gateway_bridge.UNSERVED_WORK`): a native outcome of the board of an older build, a message
+of another Mac's agent and the work it led to, an audit of a work source, a cron run. mote has no board and no
+approvals, so such a task has no runner. Its file has the title, what the person asked, where the task stood, and two
+choices: "Do it now", which sends the work to the agent in its chat, and "Drop it". The task ends as cancelled with
+"Moved to the blocker file ...". The tasks of the chats and of the work sessions, such as a question about a Work item
+or a PR review, run on mote and stay tasks.
 
 ## Work: the files of the team agent
 

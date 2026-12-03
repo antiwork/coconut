@@ -736,7 +736,7 @@ class NativeOutcomes:
                 _work_key='native-' + native['id'], completion_condition=title,
                 **({'_follows_task_id': owner['id']} if plain else {'_native_outcome_id': native['id']}))
         # Grouped PRs keep their own task links. Messages about them reach their Work, and a reply to the finished owner
-        # finds no single item to move, so it refuses rather than splitting them (_native_continuation_item).
+        # finds no single item to ask about, so it refuses rather than picking one (_native_continuation_item).
         if not grouped:
             owner['_work_context_id'] = item['id']
         for member in items or [item]:
@@ -771,9 +771,9 @@ class NativeOutcomes:
         from .service import ServiceError
         if task.get('_work_context_id'):
             return self._get('artifacts', task['_work_context_id'])
-        # _send retains ownership history before moving the artifact; native
-        # reconciliation then replaces its native ID with the successor's ID.
-        # Neither mutable ID alone can resolve a reply to the original owner.
+        # An older build moved the artifact to each question about it and kept its ownership history; native
+        # reconciliation then replaced its native ID with the successor's ID. Neither mutable ID alone can resolve a
+        # reply to the original owner.
         tasks = {t['id']: t for t in self._all('tasks')}
         candidates = []
         for item in self._all('artifacts'):

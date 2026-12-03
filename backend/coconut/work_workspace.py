@@ -1,8 +1,6 @@
-"""Keep one native worktree per outcome and repository.
+"""Keep one worktree per work session and repository.
 
-The worker and the coconut plugin of the agent runner call acquire for coconut_workspace (its schema is
-card_tools.WORKSPACE_SCHEMA). The plugin loads this file by its path, so it imports only the standard library, and
-The harness inside acquire.
+Before a turn of a work session, the service readies the worktrees that the session has (session_worktrees).
 """
 import contextlib
 import errno
@@ -2782,41 +2780,58 @@ def restore(binding, checked, *, retry_duplicates=False, keep_archive=False, res
                      'holds its commits. Ask the operator to restore it.')
 
 
-def chosen(root, outcome, bindings):
-    # A path hint does not restore a retired worktree. It names the path that a restore uses.
-    retired = len(bindings) == 1 and bindings[0].get('retired') or {}
-    if len(bindings) == 1 and not retired.get('restore_failed') and (Path(bindings[0]['path']).is_dir() or retired):
-        return Path(bindings[0]['path'])
-    return root / outcome
-
-
-def preferred(root, outcome, *, verify=True):
+def acquire(root, outcome, repository, *, explicit=False):
+    # Only a saved binding of the outcome is used: this makes no worktree. A failed restore keeps its fence, which only
+    # an `explicit` acquire retries (restore).
     root = Path(root)
-    manifest = root / 'worktrees.json'
-    if not verify:
-        # Native dispatch reads this path hint while it holds the service lock, so the hint does not take
-        # the registry lock. save_bindings replaces the file by an atomic rename. A read sees one complete version.
-        try:
-            return chosen(root, outcome, [v for v in json.loads(manifest.read_text()).values() if v['outcome'] == outcome])
-        except (OSError, ValueError, KeyError, TypeError, AttributeError):
-            return root / outcome
-    # The provider calls this before a turn without the service lock, so a restore can hold the registry lock.
-    if manifest.exists():
-        checked = compare_checkouts(v for v in unlocked_registry(root).values()
-                                    if isinstance(v, dict) and v.get('outcome') == outcome)
-        with (root / '.workspace.lock').open('a') as lock:
-            fcntl.flock(lock, fcntl.LOCK_EX)
-            saved = json.loads(manifest.read_text())
-            bindings = [v for v in saved.values() if v['outcome'] == outcome]
-            before = json.dumps(saved, sort_keys=True)
-            for binding in bindings:
+    repository = Path(repository).expanduser()
+    if not repository.is_absolute():
+        raise ValueError('Use an absolute repository path.')
+    common = Path(git(repository, 'rev-parse', '--path-format=absolute', '--git-common-dir')).resolve()
+    if common.name != '.git':
+        raise ValueError('Use a checkout of a non-bare Git repository.')
+    repository = common.parent
+    key = hashlib.sha256(str(repository).encode()).hexdigest()[:16]
+    identity = outcome + '-' + key
+    if '/' in outcome or outcome in ('', '.', '..'):
+        raise ValueError('Invalid work identity.')
+    root.mkdir(parents=True, exist_ok=True, mode=0o700)
+    checked = compare_checkouts([unlocked_registry(root).get(identity)])
+    with (root / '.workspace.lock').open('a') as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        manifest = root / 'worktrees.json'
+        saved = json.loads(manifest.read_text()) if manifest.exists() else {}
+        binding = saved.get(identity)
+        if binding:
+            if binding.get('outcome') != outcome or binding.get('repository') != str(repository):
+                raise ValueError('The saved workspace belongs to another owner or repository.')
+            previous = dict(binding)
+            try:
                 if binding.get('retired'):
-                    # A failed restore does not stop new work. coconut_workspace reports the archive to the bot.
-                    with contextlib.suppress(ValueError):
-                        restore(binding, checked)
+                    restore(binding, checked, retry_duplicates=explicit, residue_root=root if explicit else None,
+                            persist=lambda: save_bindings(manifest, saved))
                 else:
                     validate_binding(binding, allow_rename=True)
-            if json.dumps(saved, sort_keys=True) != before:
-                save_bindings(manifest, saved)
-            return chosen(root, outcome, bindings)
-    return root / outcome
+            finally:
+                # Save a restore or its failure mark. The bot then gets the archive path in the error.
+                if binding != previous:
+                    save_bindings(manifest, saved)
+            return binding
+        raise ValueError('This work has no worktree in this repository.')
+
+
+def session_worktrees(root, outcome):
+    """The worktrees of the work session `outcome`, ready for its turn (gateway_chat.worktree_note): for each binding of
+    the session, the binding that acquire gives, which restores a retired worktree and checks a live one, or the binding
+    with the `error` of acquire. It makes no worktree, and it retries no failed restore: that
+    fence stays for an explicit acquire or the operator. Run it without the service lock: a restore can take minutes."""
+    found = []
+    for binding in unlocked_registry(root).values():
+        if not isinstance(binding, dict) or binding.get('outcome') != outcome:
+            continue
+        try:
+            found.append(acquire(root, outcome, binding['repository'], explicit=False))
+        except RESTORE_ERRORS as error:
+            found.append({key: binding.get(key) for key in ('path', 'branch', 'repository')}
+                         | {'error': str(error) or type(error).__name__})
+    return found

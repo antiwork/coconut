@@ -204,7 +204,8 @@ WORKSPACE_SCHEMA = {'name': 'coconut_workspace', 'description':
     'parameters': {'type': 'object', 'properties': {
         'repository': {'type': 'string'}, 'existing_worktree': {'type': 'string'}}, 'required': ['repository']}}
 WORKSPACE_INSTRUCTIONS = (
-    ' When coconut_workspace is available, call it with the local repository before editing code. Otherwise use a '
+    ' When this text names a worktree of this work for a repository, edit the code of that repository there. Else, '
+    'when coconut_workspace is available, call it with the local repository before editing code. Otherwise use a '
     'separate Git worktree. For existing changes, supply existing_worktree to retain the files and branch. Reuse its '
     'returned path for commands, replies, reviews, and recovery. Keep other work items and their files unchanged. ')
 

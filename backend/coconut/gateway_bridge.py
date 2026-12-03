@@ -69,7 +69,8 @@ KINDS = ('typing', 'send', 'edit', 'delete', 'done', 'delta', 'tool', 'tool_resu
 # (conversation_outcome_turn). A status question has its own chat (gateway_chat.run_gateway_status). Attachments,
 # reactions, pending cards, the saved task list of an assignment, its dependencies, a recovery context, a direct reply,
 # the bot exchange, GitHub source activity, a PR review, the receipts of earlier turns and the bot changes of a chat go
-# to the gateway as text of the turn (gateway_chat.gateway_turn_text, work_notes).
+# to the gateway as text of the turn (gateway_chat.gateway_turn_text, work_notes), and so do the worktrees of a work
+# session (gateway_chat.worktree_note).
 #
 # The inputs of a work session: the dispatcher gives it the work session, and an older build gave it the Kanban claim of
 # its card. A question about a Work item carries that item (`_work_context_id`, `_work_context`). An audit of a work
@@ -80,6 +81,15 @@ WORK_SESSION_INPUTS = ('_execution_session_id', '_kanban_claim', '_work_context_
 # A task with one of these takes no chat turn: a routine run that an earlier version of Coconut claimed (`_native_job`),
 # which no gateway runs (gateway_chat.gateway_unsupported), and a status question (run_gateway_status).
 OTHER_PATHS = ('_native_job', '_work_status_only')
+# The work of a work session that stays on the harness (harness_work_turn). A message of another Mac's agent (`_agent_mail`)
+# comes from outside this Mac, and so do the mail that it led to and its return (`_outside_origin`,
+# Service._store_bot_message): only the harness holds a flagged command for approval, and the other harnesses run every
+# command. A native outcome of an older build (`_native_outcome_id`) has the rules and the tools of the board of the harness.
+# An audit of a work source (`_source_audit_prompt`) and a technical lane (`_technical_lane`) have the holds of the
+# hooks of the harness (hooks.guard_tool). A cron run of the harness (`_gateway_cron`) continues a session of the harness
+# (gateway_chat.run_gateway_resume).
+UNSERVED_WORK = ('_agent_mail', '_outside_origin', '_native_outcome_id', '_source_audit_prompt', '_technical_lane',
+               '_gateway_cron')
 
 # A message with one of these fields carries a Work item. It goes with a turn that has that item. A quote, a reaction
 # and a bot mention go into the text of the gateway message (native_conversation.message_content).
@@ -90,8 +100,8 @@ def gateway_work_turn(task: dict) -> bool:
     """Whether a task with its own work session runs in the gateway, in a separate chat (gateway_chat.work_chat).
 
     Such a task is not a turn of the bot's conversation (`_chat_session`), for example a scheduled message, a question
-    about a Work item or the audit of a work source. A native outcome of an older build (and a question about its Work
-    item) runs here too, and so does its technical lane, with the holds of the lane (gateway_chat.LANE_EVENTS).
+    about a Work item or the audit of a work source. A native outcome of an older build runs here too, and so does its
+    technical lane, with the holds of the lane (gateway_chat.LANE_EVENTS).
     """
     return (bool(task.get('_execution_session_id')) and not task.get('_chat_session')
             and not any(task.get(key) for key in OTHER_PATHS))
@@ -115,19 +125,16 @@ def gateway_claim_turn(task: dict) -> bool:
 
 
 def harness_work_turn(task: dict) -> bool:
-    """Whether a turn of a work session runs on the harness of the setting, such as Claude Code, when the setting names
-    one (runtimes.py): mail between the person's agents (a request, a result or a return, `source_task_id`). The turn
-    has no card, and it starts as a plain turn (plain_turns._start_contexts).
+    """Whether a turn of a work session runs on the harness of the setting, such as mote, when the setting names one
+    (runtimes.py), as the turns of the chats do: mail between the person's agents (a request, a result or a return,
+    `source_task_id`), a question about a Work item, a PR review, a scheduled message, a routine of the service, the
+    follow-up of a failed task. It runs in the chat of its work session on that harness (gateway_chat.work_chat), and
+    its text names the worktrees of that session (gateway_chat.worktree_note), which coconut_workspace gives on the harness.
+    Mail starts as a plain turn (work_capacity.mail_turn), the others when the dispatcher starts them.
 
-    These stay on the harness. A message of another Mac's agent comes from outside this Mac, and only the harness holds a flagged
-    command for approval; Claude Code and Codex run every command. A message of another Mac's agent has no
-    `source_task_id`. Mail that it led to, and its return, carry `_outside_origin` (Service._store_bot_message) and stay
-    too. A native outcome of an older build stays as well. A question about a Work item and a PR review can continue a
-    worktree that only coconut_workspace of the harness finds.
+    The work of UNSERVED_WORK stays on the harness.
     """
-    return (gateway_work_turn(task) and bool(task.get('source_task_id'))
-            and not any(task.get(key) for key in ('_outside_origin', '_native_outcome_id', '_work_context_id',
-                                                  '_pr_review')))
+    return gateway_work_turn(task) and not any(task.get(key) for key in UNSERVED_WORK)
 
 
 def plain_chat_turn(task: dict) -> bool:
