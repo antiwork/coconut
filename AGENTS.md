@@ -24,8 +24,9 @@ forward. In your report, say what you checked by hand and what you did not.
 
 GitHub runs two workflows, `testflight.yml` and `mac-release.yml`, only when the release agent starts them twice a day. Do not start it yourself.
 
-From 2026-12-14, build a new feature of the iPhone or Mac app in `exact/` first: both apps move to Exact in December
-(`docs/exact.md`, December 2026).
+The Swift apps in `ios/` and `mac/` are deprecated (the owner, 2026-12-02: "Deprecate swift to save time exact only
+Going go forward"). Build each feature and each change of an app in `exact/` only (`docs/exact.md`). Do not add a
+feature to the Swift apps and do not remove one from them to match.
 
 # Design rules
 

@@ -229,7 +229,6 @@ interface ChatState {
   // The person pinned the chat (Bot.pinned): the Pinned section of the chats tab with sections.
   pinned?: boolean;
 }
-interface Notice { id: string; type: string; text: string; at: number; author: string; seen: boolean; active: boolean }
 // A card that waits for the person, with the chat that holds it, the time it was made, and when the person kept it for
 // later (`inbox_deferred_at`, 0 for never): Inbox shows those last.
 interface Wait { ref: string; chat: string; at: number; later: number }
@@ -238,9 +237,9 @@ interface State {
   zero: number | null;
   chats: Map<string, ChatState>;
   projects: Project[];
-  notices: Notice[];
   waits: Wait[];
-  teamId: string;
+  // The name of the first team of the Mac, or empty: the title of the people in the list of agents.
+  teamName: string;
   counter: number;
   // The main agent: the bot that the Mac marks `coconut` (coconut_chat.py), or the demo's Coconut.
   mainId: string;
@@ -574,35 +573,7 @@ const build = (): State => {
     );
   }
 
-  // The team: its room, the notices on its board, and a direct chat. The notices are lines of the room here.
-  const teamId = `team-${team.room}`;
-  const notices: Notice[] = team.notices.map((n) => ({
-    id: n.id, type: n.type, text: n.text, at: -n.minutes_ago * MINUTE, author: n.author, seen: n.seen, active: n.active,
-  }));
-  chats.set(teamId, {
-    id: teamId, kind: 'team', project: '', projectName: team.name, title: team.name, label: team.name, letter: team.name.slice(0, 1).toUpperCase(),
-    face: PERSON_TONE, circle: true, run: null, unread: 0, readMark: '', queue: [],
-    coconut: false,
-    names: [...team.members.filter((m) => !m.self).map((m) => namedOf(m.id, m.name, false)),
-      ...(team.members.some((m) => m.name === team.last.name) ? [] : [namedOf(team.last.member, team.last.name, false)])].sort(byName),
-    messages: [
-      // A message with a picture above its words, as `teamRows` makes it from a message with files.
-      message(`${teamId}-table-p`, 'photos', false, -50 * MINUTE, '', {
-        author: team.last.name, from: 'team demo-table',
-        photos: [{ key: 'url:assets/demo/failed-payouts.png', file: '', url: 'assets/demo/failed-payouts.png', caption: '', width: 1260, height: 810 }],
-      }),
-      message(`${teamId}-table`, 'text', false, -50 * MINUTE, 'Failed payouts by reason, this week.', { author: team.last.name, from: 'team demo-table' }),      message(`${teamId}-last`, 'text', false, -team.last.minutes_ago * MINUTE, team.last.text, { author: team.last.name }),
-      ...notices.map((n) => message(`notice-${n.id}`, 'notice', false, n.at, n.text, { author: n.author, title: kindName(n.type) })),
-    ].sort((a, b) => a.at - b.at),
-  });
-  for (const direct of team.directs) {
-    const letter = direct.name.slice(0, 1).toUpperCase();
-    chats.set(`direct-${direct.member}`, {
-      id: `direct-${direct.member}`, kind: 'direct', project: '', projectName: direct.name, title: direct.name, label: direct.name, letter,
-      face: PERSON_TONE, circle: true, run: null, unread: direct.unread, readMark: '', queue: [], coconut: false,
-      messages: [message(`direct-${direct.member}-1`, 'text', false, -direct.minutes_ago * MINUTE, direct.text, { author: direct.name })],
-    });
-  }
+  // A team has no chat of people (people write to people in Messages): the demo has its team agent only.
   // The team agent of the team's Mac for a team only, in its one-to-one conversation (`openDirect`).
   chats.set(DEMO_TEAM_AGENT, {
     id: DEMO_TEAM_AGENT, kind: 'direct', project: '', projectName: 'Gumclaw', title: 'Gumclaw', label: 'Gumclaw', letter: 'G',
@@ -626,7 +597,7 @@ const build = (): State => {
       message(`${offsite}-5`, 'text', false, -3 * HOUR + 4 * MINUTE, 'Booked **Lakeside** for 14 and 15 May. I will send the agenda tomorrow.', { author: 'Gumclaw' }),
     ],
   });
-  return { zero: null, chats, projects, notices, waits, teamId, counter: 0, mainId: DEMO_MAIN };
+  return { zero: null, chats, projects, waits, teamName: team.name, counter: 0, mainId: DEMO_MAIN };
 };
 
 // What the demo shows besides the fixture, so its chats have the parts that the fixture lacks: a photo, a page of the
@@ -701,7 +672,7 @@ const ensure = (): State => {
   if (!demoState) demoState = build();
   return demoState;
 };
-const emptyState = (): State => ({ zero: null, chats: new Map(), projects: [], notices: [], waits: [], teamId: '', counter: 0, mainId: '' });
+const emptyState = (): State => ({ zero: null, chats: new Map(), projects: [], waits: [], teamName: '', counter: 0, mainId: '' });
 // The epoch to add to the times of a state.
 const zeroOf = (s: State, launch: number): number => s.zero ?? launch;
 // The time of a row made here, `at` milliseconds after the launch, in the times of a state.
@@ -749,14 +720,11 @@ const lastLine = (chat: ChatState): string => {
 // Messages. The fact is only about now: for the team an active Status or Deadline that the person has not seen, else
 // Working… while a turn runs. A turn that stopped is a row of its chat where it happened, never a fact of the row (the
 // owner, 2026-12-01: a failure of the morning showed "Blocked or failed." all day). A card that waits is no fact of a
-// row: it counts only in Inbox (the owner, 2026-12-01). `status` is needs_you (a notice), working or idle. A working
+// row: it counts only in Inbox (the owner, 2026-12-01). `status` is working or idle. A working
 // row times its turn (`step`), as BotContactRow does.
 const rowOf = (s: State, chat: ChatState, zero: number): Row => {
-  const urgent = chat.id === s.teamId
-    ? s.notices.filter((n) => n.active && !n.seen && (n.type === 'status' || n.type === 'deadline')).sort((a, b) => b.at - a.at) : [];
-  const status = urgent.length > 0 ? 'needs_you' : chat.run ? 'working' : 'idle';
-  const [lead, line] = urgent.length > 0 ? [`${kindName(urgent[0].type)}.`, urgent[0].text.trim()]
-    : chat.run ? ['Working…', lastLine(chat)]
+  const status = chat.run ? 'working' : 'idle';
+  const [lead, line] = chat.run ? ['Working…', lastLine(chat)]
     : ['', lastLine(chat)];
   const at = newestTalk(chat);
   return {
@@ -986,9 +954,9 @@ const readTeams = async (mac: Tunnel): Promise<void> => {
   const rooms = (((await jsonOf(reply)) as { rooms?: LvRoom[] }).rooms ?? []).filter((r) => r.state === 'active');
   const teams: LiveTeam[] = [];
   for (const r of rooms) {
-    const page = await mac.request('GET', `/v1/team/rooms/${encodeURIComponent(r.room)}/messages?limit=${TEAM_PAGE}`, headers('GET'));
-    const messages = page.status === 200 ? (((await jsonOf(page)) as { messages?: LvTeamMessage[] }).messages ?? []) : [];
-    teams.push({ room: r.room, name: r.name, unread: r.unread ?? 0, messages: messages.filter((m) => m.chat == null && !m.alert), names: namesOf(r), directs: await directsOf(mac, r) });
+    // A team has no Team chat: people write to people in Messages, and the Mac answers 404 for it. Only the chats
+    // with the agents of the team are read.
+    teams.push({ room: r.room, name: r.name, unread: 0, messages: [], names: namesOf(r), directs: await directsOf(mac, r) });
   }
   liveTeams = teams;
   teamsRead = true;
@@ -1029,8 +997,9 @@ const boldMentions = (text: string, names: string[]): string => {
   return out;
 };
 
-// The direct chats of a room: each team agent that answers direct messages, then each person this Mac can write to,
-// and each chat that has messages, with the newest page of those messages.
+// The direct chats of a room: each team agent that answers direct messages, and each chat with one that has messages,
+// with the newest page of those messages. A team has no direct chat of two people: an older Mac can still list one
+// (`directs`), and it shows nowhere.
 const directsOf = async (mac: Tunnel, r: LvRoom): Promise<LiveDirect[]> => {
   const found = new Map<string, LiveDirect>();
   const add = (other: string, name: string, agent: boolean, unread: number, typing = false): void => {
@@ -1039,10 +1008,8 @@ const directsOf = async (mac: Tunnel, r: LvRoom): Promise<LiveDirect[]> => {
     else found.set(other, { id: directChatId(r.room, other), room: r.room, other, name, agent, unread, messages: [], thread: '', title: '', typing });
   };
   for (const b of (r.bots ?? []).filter((b) => b.direct === true && !b.this_mac).sort((a, b) => a.name.localeCompare(b.name))) add(b.id, b.name, true, 0);
-  for (const m of (r.members ?? []).filter((m) => m.direct === true && !m.this_mac && !m.bot_only).sort((a, b) => a.name.localeCompare(b.name))) add(m.member, m.name, false, 0);
   for (const d of r.bot_directs ?? []) if (d.bot) add(d.bot, d.bot_name ?? d.member_name, true, d.unread ?? 0, (d.typing ?? 0) > 0);
-  for (const d of r.directs ?? []) add(d.member, d.member_name, false, d.unread ?? 0);
-  const talked = new Set([...(r.bot_directs ?? []).map((d) => d.bot ?? ''), ...(r.directs ?? []).map((d) => d.member)]);
+  const talked = new Set((r.bot_directs ?? []).map((d) => d.bot ?? ''));
   const more: LiveDirect[] = [];
   for (const d of found.values()) {
     if (!talked.has(d.other)) continue;
@@ -1438,14 +1405,6 @@ const fromSnapshot = (snap: Snapshot): State => {
       };
     }
   }
-  for (const t of liveTeams) {
-    const id = teamChatId(t.room);
-    chats.set(id, {
-      id, kind: 'team', project: '', projectName: t.name, title: t.name, label: t.name, letter: t.name.slice(0, 1).toUpperCase(),
-      face: PERSON_TONE, circle: true, run: null, unread: t.unread, readMark: '', queue: [], coconut: false, names: t.names,
-      messages: [...t.messages].sort((a, b) => a.first - b.first).flatMap((m) => teamRows(id, t.room, m, rel(m.created_at), t.names)),
-    });
-  }
   const directs = liveTeams.flatMap((t) => t.directs);
   for (const kept of archivedThreads.values()) if (!directs.some((d) => d.id === kept.id && d.messages.length > 0)) directs.push(kept);
   for (const d of directs) {
@@ -1461,7 +1420,7 @@ const fromSnapshot = (snap: Snapshot): State => {
       archived: archivedThreads.has(d.id), bot: d.agent ? d.other : undefined, thread: d.thread,
     }));
   }
-  return { zero: server, chats, projects, notices: [], waits, teamId: liveTeams[0] ? teamChatId(liveTeams[0].room) : '', counter: 0, mainId };
+  return { zero: server, chats, projects, waits, teamName: liveTeams[0]?.name ?? '', counter: 0, mainId };
 };
 
 // MARK: The pairing
@@ -3120,8 +3079,8 @@ const appLink = (url: string, pageId: string): PageAsk => {
   }
   if (kind === 'chat') {
     const agent = agentOf(s, target);
-    // A team agent opens in its one-to-one chat, or, when it takes no direct messages, in its team's chat.
-    const chat = !agent ? '' : agent.team ? directWith(s, agent) || teamChatId(agent.team) : agent.id;
+    // A team agent opens in its one-to-one chat. One that takes no direct messages opens nothing.
+    const chat = !agent ? '' : agent.team ? directWith(s, agent) : agent.id;
     return chat && s.chats.has(chat) ? { ...none, type: 'chat', url, line: '', chat } : none;
   }
   if (kind === 'ask') {
@@ -3665,7 +3624,7 @@ const sources: Sources = {
       // Ask Coconut never falls back to another agent: without the Coconut agent and a pick, `main` is empty.
       main: agents.find((p) => p.id === mainId) ?? none,
       people,
-      team: s.teamId === '' ? '' : s.chats.get(s.teamId)?.label ?? '',
+      team: s.teamName,
       mac: live ? pairing?.macName ?? 'your Mac' : '',
       connected: live && liveState !== undefined && lastError === '',
       // The conversations that need the person first, then the newest (the owner, 2026-11-30: Chats).
@@ -4191,7 +4150,6 @@ const sources: Sources = {
     // A photo that did not load gets another try.
     unloadable.clear();
     chat.unread = 0;
-    if (chat.kind === 'team') for (const n of s.notices) n.seen = true;
     if (!useLive) return { ok: true };
     try {
       const team = liveTeams.find((t) => teamChatId(t.room) === id);
