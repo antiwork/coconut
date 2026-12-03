@@ -590,7 +590,7 @@ shape PageAsk
   type: string
   url: string
   host: string
-  // Where the person scrolled the page (`scroll`).
+  // Where the person scrolled the page (`scroll`), or 1 when its large title is out of sight, else 0 (`title`).
   y: number
   // For a link of the app: the line that the app shows, the chat that it opens, the page that it opens.
   line: string

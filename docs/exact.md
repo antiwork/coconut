@@ -78,7 +78,7 @@ square, of a person or a team a circle. Each agent has one of eight soft colours
 The title is semibold only when the conversation needs the person or is unread. The one line under it starts with its
 one fact in bold ("Can't run." and "Blocked or failed." in red, "Needs you.", the kind of a team notice, "Working."),
 from the four rules of `Attention.swift`. The title "Chat" is the small one of the bar, a level-2 heading, as on every
-screen of Coconut (the person wants no large title, 2026-11-30), and the pencil is UIKit's bar button beside it. With
+screen of Coconut (the person wants no large title, 2026-11-30; a page is the one exception, see Pages), and the pencil is UIKit's bar button beside it. With
 one agent and nobody else it opens a new, empty conversation
 with that agent at once; with more it opens the system menu "New conversation with": the person's agents, the main
 agent first (the bot that the Mac marks `coconut`; the demo adds one, Coconut), then the people of the team under the
@@ -119,7 +119,10 @@ end). "Add a page as a tab" is the last row of "Your tabs".
 You (`You.dc.html`): the symbol `person.crop.circle.fill` at the top left of every tab opens a sheet (`YouButton` in
 `parts.contract`). The rule: you are at the left, the action of the screen is at the right. You is the leading item of
 UIKit's bar, in glass, on Inbox, Chats, Pages and a page pinned as a tab; the pencil of Chats is the trailing item, and
-Inbox has none. A pinned page has a bar with no title, because the page shows its own. The sheet has the paired Mac and
+Inbox has none. A page, pinned or pushed, shows its own large title (34 pt bold, as iOS) and the bar has no title;
+once that title has scrolled under the bar, the bar names the page, as Health does (2026-12-02). The change is
+instant: Exact sets the UIKit title with no animation. A page whose Mac never says (an older Mac) keeps the old bar:
+pinned with no title, pushed with its name. The sheet has the paired Mac and
 whether the app reads it now, the tabs (Inbox opens first), the main agent, People and agents, and Spend. The main
 agent is a pop-up of the person's agents; the choice stays on this phone (`mainPick`, kept with `persist`), and the
 pencil starts with it. People and agents and Spend open the pages of the Library with the keys `people` and `spend`
@@ -263,8 +266,10 @@ the app adds no style to a page. The demo pages and the two demo charts have the
 update.
 
 A page asks the app; it opens nothing itself. It posts one JSON string to its parent, `{"type": …}` with no version,
-which the iframe's `message=` hears (`readPageAsk` in `app.ts`). The one type now is `link` with `url`: the page file's
-tap on an http(s) link sends it. The app takes only http(s) with a plain host, no user name and at most 2,048
+which the iframe's `message=` hears (`readPageAsk` in `app.ts`). The type `link` with `url`: the page file's
+tap on an http(s) link sends it. The type `title` with a boolean `hidden`: the page kit sends it once at
+load and then only when its large title leaves or comes back into view; the app keeps it per page (`titleTold`,
+`titleUp`). An app from before 2026-12-02 reads it as an unknown type and does nothing. The app takes only http(s) with a plain host, no user name and at most 2,048
 characters and a host that a browser reads as written, and opens that link at once with `openURL`, in the browser.
 An unknown type or an address that fails a check does nothing. The owner's rule for every button of a page: it acts at
 once and its label says what it does; there is no confirmation alert, and an action that can be taken back has Undo.

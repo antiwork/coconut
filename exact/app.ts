@@ -3052,10 +3052,12 @@ const IPV4 = /^((25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(25[0-5]|2[0-4]\d|1\d\d|[
 const pageAskOf = (data: string, pageId = ''): PageAsk => {
   const none = { type: '', url: '', host: '', y: 0, line: '', chat: '', page: '' };
   try {
-    const ask = JSON.parse(data) as { type?: unknown; url?: unknown; y?: unknown };
+    const ask = JSON.parse(data) as { type?: unknown; url?: unknown; y?: unknown; hidden?: unknown };
     // The outer file of the page (page_index.py) says where the person scrolled, and that a new file has its height.
     if (ask.type === 'scroll' && typeof ask.y === 'number' && Number.isFinite(ask.y)) return { ...none, type: 'scroll', y: Math.max(0, Math.round(ask.y)) };
     if (ask.type === 'ready') return { ...none, type: 'ready' };
+    // Whether the large title of the page has scrolled out of sight (page.js): `y` is 1 when it has, else 0.
+    if (ask.type === 'title' && typeof ask.hidden === 'boolean') return { ...none, type: 'title', y: ask.hidden ? 1 : 0 };
     if (ask.type === 'ask') return typeof ask.url === 'string' ? appLink(ask.url, pageId) : none;
     const found = ask.type === 'link' && typeof ask.url === 'string' && ask.url.length <= 2048 ? LINK.exec(ask.url) : null;
     const name = found ? found[1].toLowerCase() : '';

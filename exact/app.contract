@@ -243,6 +243,10 @@ component Coconut
   // Where the person scrolled the open page (`pageYOf`): a newer file of the same page opens there.
   state pageY = 0
   state pageYOf = ""
+  // The pages whose frame says where their large title is (page.js of a newer Mac), and of them those whose title has
+  // scrolled out of sight: the bar then shows the title of the page. A page that never says keeps the bar of before.
+  state titleTold: string[] = []
+  state titleUp: string[] = []
   // The files of the pages that showed, so a page under another page on the stack keeps its own file.
   state pagesKept: PageFile[] = []
   // What a link of a page asks (appLink): the line at the bottom of the page, the link that waits for its Undo, the
@@ -324,7 +328,7 @@ component Coconut
   mutation told as shape Made queue refreshes chat, home then afterTell
   resource tellResult = tellAnswer(tellTask, tellAgent, live.version) when tellTask != "" and mode != "pair" as shape Told else empty()
   // What the open page asks the app, which app.ts checks: a link opens only after the person sees its host and taps Open.
-  mutation pageAsk as shape PageAsk then askPage
+  mutation pageAsk as shape PageAsk queue then askPage
   mutation pageActed as shape Edited queue then afterPageAct
   // The open page as one HTML file of the Mac (GET /v1/documents/<id>/page), or of the demo. It reads again when the
   // Mac says that a page changed, and the old file shows until the new one is ready.
@@ -834,6 +838,9 @@ component Coconut
     if askedType == "scroll"
       pageY = askedY
       pageYOf = pageId
+    else if askedType == "title"
+      titleTold = [pageId].concat(titleTold.filter(p => p != pageId)).slice(0, 20)
+      titleUp = askedY == 1 ? [pageId].concat(titleUp.filter(p => p != pageId)).slice(0, 20) : titleUp.filter(p => p != pageId)
     else if askedType == "ready"
       // A new file of the page that shows opens where the person was.
       if pageYOf == pageId and pageY > 0
@@ -2369,21 +2376,23 @@ component Coconut
               // flash shows around it.
               if e.name == "page" or (isPageSlot(e.name) and slotPageId != "")
                 column navigationKey=`${e.id}` position="absolute" inset=0 display="flex" flex-direction="column" background-color="light-dark(#f2f2f7, #000000)" padding-bottom=tellInset testId="page"
-                  // A page pinned as a tab has the bar of every tab: You at the left. The bar has no title, because the
-                  // page shows its own.
+                  // A page pinned as a tab has the bar of every tab: You at the left. The bar has a title only when the
+                  // large title of the page has scrolled out of sight, as in Health: one rule for every page.
                   // The "..." at the right opens the actions of the page (its menu above).
                   if isPageSlot(e.name)
                     header display="flex" align-items="center" padding="8px 16px"
                       button href="/you" aria-label="You" testId="you"
                         image "symbol:person-fill"
-                      text "" role="heading" aria-level=2 flex=1
+                      text (titleUp.includes(slotPageId) ? (match library.pages.filter(p => p.id == slotPageId).at(0) { case some(p) => p.title, case none => (pageFile.id == slotPageId ? pageFile.title : "") }) : "") role="heading" aria-level=2 flex=1 testId="page-tab-title"
                       if library.pages.filter(p => p.id == pageId).length > 0
                         button popovertarget=`page-menu-${pageId}` aria-label="Page actions" testId="page-actions"
                           image "symbol:ellipsis"
-                  // A page that a link of another page pushed names itself in the bar, so Back reads as a way back.
+                  // A page that a link of another page pushed names itself in the bar, so Back reads as a way back,
+                  // unless its frame says where its large title is: then the bar names it only once that title is out
+                  // of sight, as above.
                   else if library.pages.filter(p => p.id == pageId).length > 0 or (e.name == "page" and pageDepth > 1 and firstPageId != e.params.id)
                     header display="flex" align-items="center" padding="8px 16px"
-                      text (e.name == "page" and pageDepth > 1 and firstPageId != e.params.id ? (match library.pages.filter(p => p.id == e.params.id).at(0) { case some(p) => p.title, case none => (pageFile.id == e.params.id ? pageFile.title : "") }) : "") role="heading" aria-level=2 flex=1 testId="page-title"
+                      text ((titleTold.includes(e.params.id) ? titleUp.includes(e.params.id) : e.name == "page" and pageDepth > 1 and firstPageId != e.params.id) ? (match library.pages.filter(p => p.id == e.params.id).at(0) { case some(p) => p.title, case none => (pageFile.id == e.params.id ? pageFile.title : "") }) : "") role="heading" aria-level=2 flex=1 testId="page-title"
                       if library.pages.filter(p => p.id == pageId).length > 0
                         button popovertarget=`page-menu-${pageId}` aria-label="Page actions" testId="page-actions"
                           image "symbol:ellipsis"
