@@ -19,7 +19,8 @@ The dispatch thread of the service reads the folders (sync_blockers), at most on
 also asks for a read at once (blocker_turn_ended), and a new file of that read is a card of the chat of the turn. A
 read that fails changes nothing. Each read first moves the open cards of the time before blockers into files
 (_move_cards): a card that an agent asked with coconut_ask or coconut_suggest becomes a file, and the file gets its card
-at once.
+at once. On a service without Hermes, each read also moves the open tasks that only the board of Hermes ran into files
+(_move_board_tasks).
 """
 from __future__ import annotations
 
@@ -299,8 +300,15 @@ class Blockers:
                 if found is not None:
                     owner = next((asker for asker in askers if homes.get(asker, (None,))[0] == key), bot_id)
                     files[key] = (owner, found, home)
+            callbacks = []
             with self.transaction():
                 moved = self._move_cards(bots)
+                moved |= self._move_board_tasks(bots, callbacks)
+            for callback in callbacks:
+                try:
+                    callback()
+                except Exception:
+                    LOG.exception('Coconut could not stop the turn of a task that moved to a blocker file.')
             # A card that moved is a file now: read its folder again, so the file has its card in this pass.
             for bot_id in moved:
                 key, home = homes[bot_id]
@@ -358,6 +366,72 @@ class Blockers:
                                    MOVED_RESPONSE.format(path=path), 'moved_to_blocker')
             self._put('decisions', card)
             self._event('decision.updated', self._public(card), card['bot_id'], card['task_id'])
+            moved.add(bot['id'])
+        return moved
+
+    def _move_board_tasks(self, bots: dict, callbacks: list) -> set:
+        """On a service without Hermes, write each open task that only the board of Hermes ran as a blocker file, and
+        end the task. Such a task (gateway_chat._run_in_gateway raises NO_HERMES for its turn) has no runner on mote: a
+        Work item, a PR review, a question about a Work item. The file asks the person to start the work again in the
+        chat or to drop it. A task of the chat and mail between agents run on mote and stay. The task ends as
+        cancelled, so the next read does not see it. The bots whose folder got a file."""
+        from .gateway_bridge import gateway_claim_turn, harness_work_turn
+        from .mote_provider import NO_HERMES, on_mote
+        from .service_base import now
+        if not on_mote(self):
+            return set()
+        moved = set()
+        for row in self.db.execute("SELECT data FROM tasks WHERE json_extract(data,'$.status') IN "
+                                   "('queued','working','scheduled','needs_you','paused','waiting','failed')").fetchall():
+            task = json.loads(row[0])
+            # A queued task that started before this read has failed with NO_HERMES: it moves too.
+            stopped = task['status'] == 'failed'
+            if stopped and NO_HERMES not in (task.get('summary') or ''):
+                continue
+            if (task.get('_work_status_only') or task['id'] in self.running
+                    or not gateway_claim_turn(task) or harness_work_turn(task)):
+                continue
+            bot = bots.get(task['bot_id'])
+            folder = self._blocker_home(bot) if bot else None
+            if folder is None:
+                continue
+            title = ' '.join(str(task.get('title') or 'Task').split())
+            words = re.sub(r'[^a-z0-9]+', '-', title.lower()).strip('-')[:40].strip('-') or 'task'
+            name = f"{str(task.get('created_at') or '')[:10] or 'task'}-{words}-{task['id'][:6]}.md"
+            path = folder / name
+            asked = []
+            for identity in task.get('_turn_message_ids') or [task.get('_message_id')]:
+                try:
+                    message = self._get('messages', identity) if identity else None
+                except Exception:
+                    message = None
+                if message and message.get('role') == 'user' and (message.get('text') or '').strip():
+                    asked.append(message['text'].strip())
+            summary = '' if stopped else (task.get('summary') or '').strip()
+            text = '\n\n'.join(part for part in (
+                '# ' + title,
+                'What was asked:\n\n' + '\n\n'.join(asked)[:MAX_TEXT // 2] if asked else '',
+                'Where it stood: ' + summary[:1000] if summary else '',
+                f"This was a task on the board of Coconut from {str(task.get('created_at') or '')[:10] or 'before'}, in the "
+                f"state {'queued' if stopped else task['status']}. This Mac runs its agents on mote now, which has no board, so Coconut made the "
+                'task a blocker file. The work is not done.',
+                '## Options\n\n- Do it now (recommended): Your agent starts this work again in its chat.\n'
+                f'  Your agent does: Do this work now, and delete the blocker file {name} when it is done: {title[:300]}\n'
+                '- Drop it: The work stays undone.') if part)
+            try:
+                folder.mkdir(parents=True, exist_ok=True)
+                if folder.is_symlink() or path.is_symlink():
+                    continue
+                if not path.exists():
+                    path.write_text(text + '\n')
+            except OSError:
+                continue
+            if stopped:
+                task.update(summary=MOVED.format(name=name), updated_at=now())
+                self._put('tasks', task)
+                self._event('task.updated', self._public(task), task['bot_id'], task['id'])
+            else:
+                self._cancel_one(task, callbacks, summary=MOVED.format(name=name))
             moved.add(bot['id'])
         return moved
 

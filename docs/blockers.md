@@ -70,7 +70,13 @@ Each read first moves the open cards of the time before blockers into files (`Bl
 resolved with "Moved to the blocker file ...", what waited for it ends, and the file gets its card in the same pass.
 The choices of a card with 1 to 4 choices become the section `## Options`, so the card of the file has the same buttons.
 A file that an earlier run wrote with the text "The choices of the card:" stays as it is.
-The card of the spend fuse and a question of a team agent stay cards. Not moved yet: the open tasks of the board.
+The card of the spend fuse and a question of a team agent stay cards.
+
+On a service without Hermes (`--provider mote`), each read also moves the open tasks that only the board of Hermes ran
+(`Blockers._move_board_tasks`): a Work item, a PR review, a question about a Work item. mote has no board, so such a
+task has no runner. Its file has the title, what the person asked, where the task stood, and two choices: "Do it now",
+which sends the work to the agent in its chat, and "Drop it". The task ends as cancelled with "Moved to the blocker
+file ...". A task of the chat and mail between the person's agents run on mote and stay tasks.
 
 ## Work: the files of the team agent
 
