@@ -191,6 +191,23 @@ test "a swipe right on a message quotes it, and the reply carries the quote"
   expect tree missing "chat-reply"
   expect tree has "quote"
 
+// A drag of the conversation to the left shows the time of each message, and the rows spring back when let go.
+test "a drag left on the conversation shows the times of its messages"
+  tap "pair-demo"
+  clock data
+  tap "preset-maker"
+  clock data
+  tap "tab-chats"
+  clock settle
+  tap "chat-demo-coconut"
+  clock settle
+  clock data
+  expect tree has "time-demo-main-2"
+  tap "transcript" drag -150 0 from 200 120 hold 100
+  clock settle
+  expect state timePull == 0
+  expect state timeDragging == false
+
 // The long press on a message: Reply comes first in its menu, and it quotes the message in the composer.
 test "Reply in the menu of a held message quotes it"
   tap "pair-demo"
