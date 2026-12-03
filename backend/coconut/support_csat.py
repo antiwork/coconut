@@ -23,7 +23,6 @@ import re
 from datetime import date, datetime
 from pathlib import Path
 
-from .hermes_runtime import hermes_home
 
 # The two files of the CSAT lane, in the Hermes home of the Mac.
 HISTORY = 'cache/csat_sentiment_history.json'
@@ -39,7 +38,8 @@ STALE_DAYS = 1
 
 
 def _home() -> Path:
-    return hermes_home()
+    # The CSAT lane of Gumclaw still writes its files in this folder.
+    return Path(os.environ.get('HERMES_HOME') or Path.home() / '.hermes').expanduser()
 
 
 def history_path() -> Path:

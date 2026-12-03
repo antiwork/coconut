@@ -2,7 +2,6 @@
 from datetime import datetime, timedelta, timezone
 import logging
 import os
-from pathlib import Path
 import time
 import json
 from uuid import UUID, uuid5
@@ -1063,14 +1062,6 @@ class NativeRoutines:
         if len(parts) != 3:
             raise ServiceError(404, 'This routine route was not found.')
         if method == 'DELETE':
-            if routine.get('_hermes_job'):
-                # The paused Hermes job of this routine goes first, so `--back` does not bring it back. When Hermes
-                # refuses, the file stays.
-                try:
-                    self.provider.native_settings('routine_delete', [bot], bot_id=bot['id'],
-                                                  native_id=routine['_hermes_job'])
-                except Exception as error:
-                    raise ServiceError(409, f'Hermes could not delete the job of this routine: {error}') from None
             calendar.delete(home, stem)
             self.db.execute('DELETE FROM routines WHERE id=?', (routine['id'],))
             self._event('routine.deleted', {'id': routine['id']}, bot['id'])

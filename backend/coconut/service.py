@@ -161,7 +161,6 @@ from .decision_freshness import HUMAN_MESSAGE, DecisionFreshness
 from .withdrawal_corrections import WithdrawalCorrections
 from .silent_responses import SilentResponses, is_silent_message, is_silent_response
 from .technical_lane import TechnicalLane
-from .hermes_setup import HermesSetup
 from .bot_profiles import ONLY_PROJECTS, BotProfiles
 from .agent_chats import ARCHIVE_PASS_SECONDS, AgentChats
 from .gateway_chat import GatewayChat
@@ -199,7 +198,7 @@ def marked(field):
     return f"json_type(data,'$.{field}') IN ('object','true')"
 
 
-class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateSync, DecisionFreshness, WithdrawalCorrections, WorkRecovery, WorkSources, SilentResponses, TrackedWork, WorkStatus, WorkProgress, PullRequestReviews, DecisionInbox, BackgroundProcesses, StoppedProcesses, NativeExecution, NativeRoutines, ApprovalUpdates, ParallelWorkUpdates, PersonalBudget, ServiceRestart, WorkspaceRecovery, WorktreeRetirement, SessionMaintenance, DatabaseMaintenance, TechnicalLane, HermesSetup, BotProfiles, AgentChats, GatewayChat, Documents, Team, Usage, TurnActivity, MessageQueue, NotificationSettings, AgentFuse, Blockers):
+class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateSync, DecisionFreshness, WithdrawalCorrections, WorkRecovery, WorkSources, SilentResponses, TrackedWork, WorkStatus, WorkProgress, PullRequestReviews, DecisionInbox, BackgroundProcesses, StoppedProcesses, NativeExecution, NativeRoutines, ApprovalUpdates, ParallelWorkUpdates, PersonalBudget, ServiceRestart, WorkspaceRecovery, WorktreeRetirement, SessionMaintenance, DatabaseMaintenance, TechnicalLane, BotProfiles, AgentChats, GatewayChat, Documents, Team, Usage, TurnActivity, MessageQueue, NotificationSettings, AgentFuse, Blockers):
     ACTIVE = {'queued', 'working', 'scheduled', 'needs_you', 'paused', 'waiting'}
     TABLES = ('bots', 'tasks', 'messages', 'decisions', 'artifacts', 'routines')
     BOT_CHANGE_LIMIT = 8
@@ -3145,8 +3144,6 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
         self.process_poller.start()
         self.source_poller = threading.Thread(target=self._poll_work_sources, name='coconut-source-poll', daemon=True)
         self.source_poller.start()
-        self._start_hermes_entries()
-        self._start_gateway_supervisor()
         self._start_mote_homes()
         # The poller also asks the relay whether it offers the budget, so it runs before anyone signs in.
         self._start_budget_poller()
@@ -3461,7 +3458,6 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
 
     def _dispatch_pending(self):
         self.poll_service_drain()
-        self.poll_hermes_change()
         with self.dispatch_gate:
             if getattr(self, '_workspace_recovery_hold', False):
                 return

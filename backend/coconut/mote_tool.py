@@ -28,8 +28,6 @@ import sys
 import urllib.error
 import urllib.request
 
-ROOT = Path(__file__).resolve().parents[2]
-SKIPPED = ('workspace',)
 # The tools that no agent has now: an agent makes no card, no board task and no to-do. What it cannot finish is a
 # blocker file (blockers.py). The plugin of Hermes registers none of them either (hermes_plugin/coconut/tools.py).
 BLOCKED = ('ask', 'close_card', 'suggest', 'todos', 'kanban_create', 'kanban_comment', 'kanban_list', 'kanban_show',
@@ -48,21 +46,26 @@ REFUSED, USAGE, NO_ANSWER = 1, 2, 3
 ENDED = 'This ends the turn. Stop now: write nothing more and run no other command.'
 
 
-def schemas() -> dict:
-    """{tool: schema} of the coconut toolset of the Hermes plugin of this install."""
-    spec = importlib.util.spec_from_file_location('coconut_plugin_tools', ROOT / 'hermes_plugin' / 'coconut' / 'tools.py')
+def _backend(name):
+    """A module of this folder, by its path: `coconut` runs as a program, outside the package."""
+    spec = importlib.util.spec_from_file_location('coconut_' + name, Path(__file__).resolve().parent / (name + '.py'))
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    found = {}
+    return module
 
-    class Registry:
-        def register_tool(self, name, schema, **_):
-            found[name] = schema
 
-    module.register(Registry())
-    skipped = SKIPPED + BLOCKED
-    return {name[len('coconut_'):]: schema for name, schema in found.items()
-            if name.startswith('coconut_') and name[len('coconut_'):] not in skipped}
+def schemas() -> dict:
+    """{tool: schema} of the Coconut tools of a turn."""
+    cards = _backend('card_tools')
+    found = (cards.reply_schema(), cards.refresh_schema(), cards.WAIT_SCHEMA, cards.CORRECTION_SCHEMA,
+             cards.BOT_DELETION_SCHEMA, cards.TRACK_PR, cards.MESSAGE_BOT, cards.TEAM_MESSAGE, cards.TEAM_DIRECT,
+             cards.READ_USAGE, cards.READ_AGENTS, _backend('work_recovery').BLOCK_PAUSE_SCHEMA,
+             _backend('native_receipt_context').SCHEMA, _backend('technical_lane').CONTINUE_SCHEMA,
+             _backend('tracked_work').TRACK_WORK_SCHEMA, _backend('documents').SAVE_SCHEMA,
+             _backend('coconut_chat').SETTINGS_SCHEMA, _backend('documents').READ_SCHEMA,
+             _backend('documents').DELETE_SCHEMA)
+    return {schema['name'][len('coconut_'):]: schema for schema in found
+            if schema['name'][len('coconut_'):] not in BLOCKED}
 
 
 def call(tool: str, arguments: dict) -> dict:

@@ -13,12 +13,9 @@ does (agent_chats._new_chat), but only the Exact app offers them.
 from __future__ import annotations
 
 import logging
-import os
 from pathlib import Path
-import subprocess
 
 from . import profile_registry
-from .profiles import SKILLS
 
 LOG = logging.getLogger(__name__)
 COMMAND_SECONDS = 300
@@ -291,40 +288,3 @@ class BotProfiles:
                       team_agents=len({(agent['member'], agent['name']) for team in teams for agent in team['agents']
                                        if not agent['this_mac']}))
         return dict(harness=runtimes.current(self), days=30, totals=totals, agents=agents, teams=teams)
-
-    def _start_hermes_entries(self) -> None:
-        """Set Coconut's own entries in the Hermes home again, in the background, at each start.
-
-        The entries are the skills folder in `skills.external_dirs` and the `coconut` gateway platform (skill_dirs.py,
-        gateway_plugin.py), and the provider keys that the `.env` lacks (model_keys.py). Only these keys change. A
-        failure is a warning: the service starts all the same.
-        """
-        python, source = getattr(self.provider, 'python', None), getattr(self.provider, 'hermes_root', None)
-        if self.uses_hermes and python and source:
-            import threading
-            self.hermes_entries = threading.Thread(target=self._set_hermes_entries, args=(python, source),
-                                                   name='coconut-hermes-entries', daemon=True)
-            self.hermes_entries.start()
-
-    def _set_hermes_entries(self, python, source) -> bool:
-        from .hermes_runtime import NO_LAZY_INSTALLS
-        environment = {key: os.environ[key] for key in ('PATH', 'HOME', 'USER', 'LOGNAME', 'LANG', 'LC_ALL', 'TMPDIR')
-                       if key in os.environ}
-        environment.update(NO_LAZY_INSTALLS, HERMES_HOME=str(self.hermes_home), HERMES_DISABLE_TELEMETRY='1',
-                           # Earlier versions saved model keys here. The edit moves them into the Hermes profiles.
-                           COCONUT_SAVED_MODEL_KEYS=str(self.root / 'credentials.json'))
-        try:
-            result = subprocess.run([str(python), '-I', '-B', str(Path(__file__).with_name('skill_dirs.py')), 'add',
-                                     str(source), str(SKILLS), str(self.hermes_home)], env=environment,
-                                    stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=COMMAND_SECONDS)
-        except (OSError, subprocess.TimeoutExpired) as error:
-            LOG.warning('Coconut could not set its entries in the Hermes profiles: %s', error)
-            return False
-        if result.returncode:
-            LOG.warning('Coconut could not set all its entries in the Hermes profiles: %s',
-                        (result.stdout + result.stderr)[-2000:])
-            return False
-        changed = [line for line in result.stdout.splitlines() if not line.endswith('unchanged')]
-        if changed:
-            LOG.info('Coconut set its entries in the Hermes profiles again: %s', '; '.join(changed))
-        return True

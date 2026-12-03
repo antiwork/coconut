@@ -448,7 +448,7 @@ class Handler(BaseHTTPRequestHandler):
                         raise ServiceError(400, 'days must contain a number.')
                     self._json(200, service.usage(days))
                 elif url.path == '/v1/setup':
-                    self._json(200, service.hermes_setup())
+                    self._json(200, service.setup_state())
                 elif url.path == '/v1/documents':
                     self._json(200, service.documents())
                 elif url.path.startswith('/v1/documents/') and url.path.count('/') == 3:

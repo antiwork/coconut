@@ -30,12 +30,10 @@ import json
 import logging
 import os
 from pathlib import Path
-import signal
 import subprocess
 import threading
 import time
 
-from . import hermes_runtime
 from .gateway_bridge import (OTHER_PATHS, WORK_MESSAGE_FIELDS, WORK_SESSION_INPUTS, GatewayBridge, GatewayBusy,
                              GatewayUnavailable, gateway_claim_turn, gateway_work_turn, harness_work_turn,
                              plain_chat_turn)
@@ -45,22 +43,6 @@ from .native_conversation import current_messages, reaction_only_turn
 from .work_capacity import bot_input_turn
 
 LOG = logging.getLogger(__name__)
-CHECK_SECONDS = 5
-RESTART_SECONDS = 30
-STOP_SECONDS = 20
-LOG_LIMIT_BYTES = 10 * 1024 * 1024
-# `hermes <arguments>` in the Python of the person's Hermes. The source folder comes first on sys.path, as the `hermes`
-# launcher puts it.
-LAUNCH = ('import sys; sys.path.insert(0, sys.argv[1]); sys.argv = ["hermes", *sys.argv[2:]]; '
-          'from hermes_cli.main import main; sys.exit(main())')
-# The workers get the same model keys. The service sets HERMES_DISABLE_LAZY_INSTALLS for its own Hermes processes.
-ENVIRONMENT_KEYS = (*hermes_runtime.ENVIRONMENT_KEYS, 'TMPDIR', 'ANTHROPIC_API_KEY', 'OPENAI_API_KEY',
-                    'OPENROUTER_API_KEY', 'HERMES_DISABLE_LAZY_INSTALLS')
-USING = 'Coconut uses the Hermes gateway that already runs for {home} (process {pid}).'
-NOT_LOADED = ('A Hermes gateway already runs for {home} (process {pid}), but it did not load the coconut platform. '
-              'Restart that gateway after Coconut setup (hermes gateway restart), or stop it so that Coconut starts its '
-              'own. Until then, chats wait.')
-STOPPED = 'The Hermes gateway stopped with exit code {code}. Coconut starts it again soon. See {log}.'
 # Messages outside a turn that arrive this close together share one task, for example a Kanban notice and the reply of
 # the Hermes turn that it woke.
 OUTSIDE_GROUP_SECONDS = 10 * 60
@@ -341,24 +323,6 @@ def chat_bot(chat_id: str) -> str:
     return chat_id
 
 
-def live_gateway_pid(home) -> int | None:
-    """The process ID of a running gateway of this Hermes home, or None. Hermes checks the identity of the process."""
-    try:
-        from gateway.status import live_gateway_pid_for_home
-        return live_gateway_pid_for_home(Path(home))
-    except Exception:
-        pass
-    # Without the Hermes modules, the pid file of the gateway is the evidence.
-    try:
-        text = (Path(home) / 'gateway.pid').read_text().strip()
-        pid = int(json.loads(text)['pid']) if text.startswith('{') else int(text)
-        os.kill(pid, 0)
-        return pid
-    except (OSError, ValueError, KeyError, TypeError):
-        return None
-
-
-
 def is_photo_data(content: bytes) -> bool:
     """Whether the bytes start as a PNG, JPEG, GIF, WebP or HEIC image does."""
     return (content.startswith((b'\x89PNG\r\n\x1a\n', b'\xff\xd8\xff', b'GIF87a', b'GIF89a'))
@@ -366,15 +330,9 @@ def is_photo_data(content: bytes) -> bool:
             or (content[4:8] == b'ftyp' and content[8:12] in (b'heic', b'heix', b'mif1', b'msf1', b'avif')))
 
 class GatewayChat:
-    gateway_process = None
-    gateway_supervisor = None
 
     def _init_gateway_chat(self):
         self.gateway_bridge = GatewayBridge(self.root)
-        self.gateway_wake = threading.Event()
-        self.gateway_state = {'state': 'off', 'pid': None, 'reason': None}
-        self._gateway_retry_at = 0.0
-        self._gateway_exit = None
         self.gateway_cron_threads: dict[str, threading.Thread] = {}
         # The turns of runs that Hermes started by itself (gateway_hermes_run): message ID -> (turn ID, task ID).
         self.gateway_wakes: dict[str, tuple[str, str]] = {}
@@ -386,17 +344,10 @@ class GatewayChat:
         self.db.execute("DELETE FROM settings WHERE key='chat_runtime'")
 
     def gateway_enabled(self) -> bool:
-        """Whether this service runs on the person's Hermes and so has a gateway. Fixture mode has none."""
+        """Whether this service runs agents: it has the bridge and the runner of their homes. Fixture mode and a
+        team-only service have none."""
         from .mote_provider import on_mote
-        if on_mote(self):
-            # A service on mote has the bridge and the runner of the mote homes, and no Hermes gateway (hermes_gateway).
-            return True
-        return self.hermes_gateway()
-
-    def hermes_gateway(self) -> bool:
-        """Whether this service has a Hermes gateway to start and to watch."""
-        return bool(getattr(self, 'uses_hermes', False) and getattr(self.provider, 'python', None)
-                    and getattr(self.provider, 'hermes_root', None))
+        return on_mote(self)
 
     def join_conversation(self, task: dict) -> None:
         """Make the continuation of a proposal that the person accepted a turn of the bot's conversation. The caller
@@ -411,6 +362,10 @@ class GatewayChat:
         if self.gateway_enabled() and not task.get('_execution_session_id'):
             task['_chat_session'] = True
 
+    def setup_state(self) -> dict:
+        """GET /v1/setup: which homes the service runs chats in."""
+        return {'gateway': self.gateway_status()} if self.gateway_enabled() else {}
+
     def gateway_status(self) -> dict:
         homes = set(self.gateway_bridge.connected_homes())
         profiles = sorted({row['name'] for row in self.profiles.rows.values()
@@ -418,7 +373,7 @@ class GatewayChat:
         # A profile that no gateway serves has no chats, and its routines are paused (gateway_served_bots).
         unserved = sorted({row['name'] for row in self.profiles.rows.values()
                            if row.get('state') == 'active' and os.path.realpath(row['home']) not in homes})
-        return dict(self.gateway_state, connected_profiles=profiles, unserved_profiles=unserved)
+        return dict(state='running', pid=None, reason=None, connected_profiles=profiles, unserved_profiles=unserved)
 
     def gateway_served_bots(self) -> set[str]:
         """The bots whose profile a running gateway serves now: the coconut adapter of that home is connected.
@@ -861,9 +816,7 @@ class GatewayChat:
                 if time.monotonic() >= deadline or self.stopping.is_set():
                     raise RuntimeError(NOT_CONNECTED.format(minutes=GATEWAY_WAIT_SECONDS // 60,
                                                             log=self.gateway_bridge.folder / 'gateway.log'))
-                if self._gateway_wait_summary(task['id'], WAITING):
-                    # The supervisor checks the gateway now, not at its next check.
-                    self.gateway_wake.set()
+                self._gateway_wait_summary(task['id'], WAITING)
                 self.stopping.wait(1)
         finally:
             self._gateway_wait_summary(task['id'], None)
@@ -1666,22 +1619,6 @@ class GatewayChat:
                     LOG.exception('The mote home of %s could not be made.', home)
         threading.Thread(target=prepare, name='coconut-mote-homes', daemon=True).start()
 
-    def _start_gateway_supervisor(self):
-        # Only a service on the person's Hermes runs a gateway. Fixture mode has no Hermes home.
-        if self.gateway_supervisor is not None or not self.hermes_gateway():
-            return
-        self.gateway_supervisor = threading.Thread(target=self._supervise_gateway, name='coconut-gateway', daemon=True)
-        self.gateway_supervisor.start()
-
-    def _supervise_gateway(self):
-        while not self.stopping.is_set():
-            try:
-                self._check_gateway()
-            except Exception:
-                LOG.exception('The check of the Hermes gateway failed.')
-            self.gateway_wake.wait(CHECK_SECONDS)
-            self.gateway_wake.clear()
-
     def _close_gateway_chat(self):
         # The turns on other harnesses end first, with their commands (Runner.close). Then the claims of this service
         # end with it, and Hermes runs their cards again after the restart.
@@ -1690,66 +1627,3 @@ class GatewayChat:
         for identity in list(self.gateway_holders):
             self.stop_gateway_holder(identity)
         self.gateway_bridge.close()
-        self.gateway_wake.set()
-        if self.gateway_supervisor is not None:
-            self.gateway_supervisor.join(timeout=CHECK_SECONDS + 5)
-        self._stop_gateway()
-
-    def _check_gateway(self):
-        home, process = self.hermes_home, self.gateway_process
-        if process is not None and process.poll() is None:
-            self.gateway_state = {'state': 'running', 'pid': process.pid, 'reason': None}
-            return
-        if process is not None:
-            self.gateway_process, self._gateway_exit = None, process.returncode
-            self._gateway_retry_at = time.monotonic() + RESTART_SECONDS
-            LOG.warning('The Hermes gateway stopped with exit code %s.', process.returncode)
-        pid = live_gateway_pid(home)
-        if pid is not None:
-            reason = (USING if self.gateway_bridge.connected(home) else NOT_LOADED).format(home=home, pid=pid)
-            self.gateway_state = {'state': 'external', 'pid': pid, 'reason': reason}
-            return
-        if time.monotonic() < self._gateway_retry_at:
-            self.gateway_state = {'state': 'stopped', 'pid': None, 'reason': STOPPED.format(
-                code=self._gateway_exit, log=self.gateway_bridge.folder / 'gateway.log')}
-            return
-        entries = getattr(self, 'hermes_entries', None)
-        if entries is not None and entries.is_alive():
-            # The gateway loads the plugin and the platform settings at its start, so they come first. The next
-            # check starts it.
-            self.gateway_state = {'state': 'starting', 'pid': None,
-                                  'reason': 'Coconut sets its entries in the Hermes profiles first.'}
-            return
-        if self.stopping.is_set():
-            return
-        self._start_gateway(home)
-
-    def _start_gateway(self, home):
-        folder = self.gateway_bridge.folder
-        folder.mkdir(parents=True, exist_ok=True, mode=0o700)
-        log = folder / 'gateway.log'
-        if log.exists() and log.stat().st_size > LOG_LIMIT_BYTES:
-            os.replace(log, folder / 'gateway.log.1')
-        environment = {key: os.environ[key] for key in ENVIRONMENT_KEYS if key in os.environ}
-        environment.update(HERMES_HOME=str(home), HERMES_DISABLE_TELEMETRY='1', PYTHONUNBUFFERED='1')
-        with open(log, 'ab') as output:
-            os.chmod(log, 0o600)
-            self.gateway_process = subprocess.Popen(
-                [str(self.provider.python), '-c', LAUNCH, str(self.provider.hermes_root), 'gateway', 'run'],
-                cwd=folder, env=environment, stdin=subprocess.DEVNULL, stdout=output, stderr=subprocess.STDOUT,
-                start_new_session=True)
-        LOG.info('Started the Hermes gateway for %s (process %s).', home, self.gateway_process.pid)
-        self.gateway_state = {'state': 'running', 'pid': self.gateway_process.pid, 'reason': None}
-
-    def _stop_gateway(self):
-        process, self.gateway_process = self.gateway_process, None
-        if process is None or process.poll() is not None:
-            return
-        try:
-            os.killpg(process.pid, signal.SIGTERM)
-            process.wait(timeout=STOP_SECONDS)
-        except ProcessLookupError:
-            pass
-        except subprocess.TimeoutExpired:
-            os.killpg(process.pid, signal.SIGKILL)
-            process.wait(timeout=5)

@@ -34,7 +34,6 @@ a turn, the environment and the files of instructions.
 from __future__ import annotations
 
 import argparse
-import ast
 import contextlib
 import importlib
 import json
@@ -191,16 +190,10 @@ def harness_texts(label: str) -> tuple[str, str, str, dict]:
 
 
 def hint() -> str:
-    """The hint of the Coconut platform of Hermes (hermes_plugin/coconut/__init__.py, HINT), for mote's SOUL.md and for
-    the instructions of Claude Code and Codex (write_instructions)."""
-    path = Path(__file__).resolve().parents[2] / 'hermes_plugin' / 'coconut' / '__init__.py'
-    try:
-        for node in ast.parse(path.read_text()).body:
-            if isinstance(node, ast.Assign) and any(getattr(target, 'id', None) == 'HINT' for target in node.targets):
-                return ast.literal_eval(node.value) + ' ' + TOOLS_NOTE
-    except (OSError, SyntaxError, ValueError):
-        LOG.warning('The hint of the Coconut platform is missing from the instructions of the harnesses.')
-    return TOOLS_NOTE
+    """The hint of Coconut (card_tools.HINT), for mote's SOUL.md and for the instructions of Claude Code and Codex
+    (write_instructions)."""
+    from .card_tools import HINT
+    return HINT + ' ' + TOOLS_NOTE
 
 
 def read_env(path: Path) -> dict:
