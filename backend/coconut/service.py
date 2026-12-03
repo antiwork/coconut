@@ -2023,6 +2023,12 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, NativeKanban, Stat
                         _bot_messages=copy.deepcopy(continuation_owner.get('_bot_messages', [])) + [bot_message], _is_return=False)
             continuation_owner['_continued_task_id'] = task['id']
             for artifact in self._all('artifacts'):
+                # The Work item of a task with no card follows its retry now, like a person's follow-up does.
+                if (artifact['kind'] == 'work' and artifact.get('_follows_task_id') == continuation_owner['id']
+                        and not artifact.get('external_wait')):
+                    self._carry_work_history(artifact, dict(artifact))
+                    artifact.update(_follows_task_id=task['id'], task_id=task['id'])
+                    self._put('artifacts', artifact)
                 if (artifact['kind'] == 'pr' and artifact['bot_id'] == task['bot_id']
                         and artifact.get('_review_task_id') in related_ids):
                     peers = [a for a in self._all('artifacts')
