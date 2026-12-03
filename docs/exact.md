@@ -836,6 +836,50 @@ Coconut of a Mac as the phone does and installs beside the Swift app, which keep
 the menu bar until phase 5. `deploy.store.macos` is `"0"`, so the Mac app takes no update over the air yet and a
 change needs a new build.
 
+### TestFlight for the Exact app, under its own id
+
+The workflow `Exact TestFlight` (`.github/workflows/exact-testflight.yml`) builds the iPhone app under
+`com.gumroad.coconut.exact` and uploads it to TestFlight, beside the Swift app. A person starts it. It has not run yet.
+
+- Exact signs the IPA itself (`ios --device --archive`, with `EXACT_IDENTITY` and `EXACT_PROFILE`). The cloud signing
+  of `testflight.yml` needs an Xcode archive, and Exact makes none. So this job needs its own certificate and profile.
+- The build number is the run number, and the version is the UTC date. `EXACT_NON_EXEMPT_ENCRYPTION` is `false`, the
+  answer of the Swift app (`ios/project.yml`).
+- The binary starts its own update stream (`EXACT_UPDATE_GENESIS=1`), as `build` of `exact-updates.yml` does. The
+  artifact `coconut-exact-testflight-receipt` keeps its receipt. `exact-updates.yml` reads only `coconut-exact-ipa`, so
+  `push` reaches this binary only when its stream is the stream of the newest AppDrop binary. Compare `.build.compat.id`
+  of the two receipts after the first run.
+- `xcrun altool --upload-package` uploads the IPA with the App Store Connect API key. The job changes no TestFlight
+  group and writes no "What to Test" text.
+
+Before the first run, a person with the Admin role does these steps once. "Code" means that the code shows the need.
+"Assumption" means that I did not check it.
+
+1. Developer account: register the App ID `com.gumroad.coconut.exact` of team `66LJACJ2U7`, with Push Notifications and
+   App Attest. Code: the grants `device.push` and `device.attestation` in `exact/app.ts`, and "Build for your own phone".
+2. Developer account: make an Apple Distribution certificate, and export it with its private key as a `.p12`. Code:
+   Exact signs with an identity in a keychain. Assumption: the cloud-managed certificate of `testflight.yml` cannot be
+   exported.
+3. Developer account: make an App Store profile for that App ID with that certificate. Make it again after a change of
+   the capabilities. Code: Exact refuses a profile without `aps-environment` or App Attest.
+4. App Store Connect: make the app record for the bundle id, with a name that no other app uses. Code: `altool`
+   uploads to the record of the bundle id.
+5. App Store Connect: make an internal TestFlight group with automatic distribution, and add the testers. Assumption:
+   without such a group, a person adds each build by hand.
+6. GitHub, environment `mac-release`: add the secrets `IOS_DISTRIBUTION_P12` (the `.p12` in base64),
+   `IOS_DISTRIBUTION_P12_PASSWORD` and `EXACT_IOS_PROFILE` (the profile in base64). The job uses the existing
+   `ASC_KEY_ID`, `ASC_ISSUER_ID` and `ASC_KEY_P8`. Assumption: that key can upload to the new app record.
+7. Relay: nothing. `APP_BUNDLE_IDS` in `relay/wrangler.toml` admits the id. Assumption: the production APNs key of the
+   relay is a team key that is valid for the topic `com.gumroad.coconut.exact`.
+
+What does not work yet in such a build:
+
+- A Mac with the relay seals each notification (`backend/coconut/push.py`), and the app has no notification service
+  to open it. So each one reads "Coconut" and
+  "Open Coconut to read this update.", and a tap opens the app where it was, with no `navigate`.
+- No widgets, Live Activity or share extension. A notification service will need its own App ID and profile.
+- Apple has not checked the IPA: the iPad layout, the privacy manifest and the processing can each refuse the upload.
+
 ## Hot reload
 
 The target of Exact is 100 ms from saving an edit to seeing it, on the web host and the simulator. `app.json` sets

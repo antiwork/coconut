@@ -1,0 +1,162 @@
+name: Exact TestFlight
+
+# Builds Coconut's Exact iPhone app (exact/) under its own id com.gumroad.coconut.exact, signs it for the App Store and
+# uploads it to TestFlight, beside the Swift app (testflight.yml). It replaces the cable build for testers: a tester
+# installs it from TestFlight, and its notifications come through the relay with the production APNs environment.
+#
+# Exact signs the IPA itself (its `ios --device --archive`, with EXACT_IDENTITY and EXACT_PROFILE). Xcode's cloud
+# signing of testflight.yml needs an Xcode archive, which Exact does not make, so this job needs a distribution
+# certificate and an App Store profile of its own. docs/exact.md ("TestFlight for the Exact app, under its own id")
+# lists the steps in the Apple accounts before the first run.
+#
+# The build number is the run number. The version is the UTC date, as in testflight.yml. The upload does not change
+# the TestFlight groups: an internal group with automatic distribution gets the build from Apple. Nothing sends it to
+# external testers or to review.
+#
+# The binary has an update store (deploy.store.ios "A"), so it starts its stream at sequence zero
+# (EXACT_UPDATE_GENESIS=1), as `build` of exact-updates.yml does. The artifact coconut-exact-testflight-receipt keeps
+# its build receipt. exact-updates.yml does not read that artifact. This job publishes no update.
+#
+# The job uses the environment mac-release (main branch only) for these secrets:
+#   ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8                   the App Store Connect API key, as testflight.yml
+#   IOS_DISTRIBUTION_P12, IOS_DISTRIBUTION_P12_PASSWORD     an Apple Distribution identity of team 66LJACJ2U7, base64 .p12
+#   EXACT_IOS_PROFILE                                       the App Store profile of com.gumroad.coconut.exact, base64
+# A person starts this workflow. It does not run on push or on a schedule.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Two runs must not upload at the same time.
+concurrency:
+  group: exact-testflight
+  cancel-in-progress: false
+
+env:
+  # The same Exact as .github/workflows/exact-updates.yml. Change all three Exact workflows together.
+  EXACT_COMMIT: 88fa1f1818895e776f6268caa9503b89ddf2e97b
+  BUN_VERSION: 1.4.4
+
+jobs:
+  upload:
+    if: github.ref == 'refs/heads/main'
+    runs-on: xcode-27
+    timeout-minutes: 90
+    environment: mac-release
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      # The same Exact, patches included, as the `build` of exact-updates.yml, so the two binaries come from one source.
+      - name: Check out Exact at the pinned commit
+        run: |
+          set -euo pipefail
+          git clone --quiet --filter=blob:none https://github.com/expo/exact.git "$RUNNER_TEMP/exact"
+          git -C "$RUNNER_TEMP/exact" checkout --quiet "$EXACT_COMMIT"
+          git -C "$RUNNER_TEMP/exact" apply "$GITHUB_WORKSPACE"/.github/exact-patches/*.patch
+          echo "EXACT=$RUNNER_TEMP/exact" >> "$GITHUB_ENV"
+
+      - name: Install Bun and rustup
+        run: |
+          set -euo pipefail
+          curl -fsSL https://bun.sh/install | bash -s "bun-v$BUN_VERSION"
+          command -v rustup >/dev/null || curl -sSf https://sh.rustup.rs | sh -s -- -y --no-modify-path --default-toolchain none --profile minimal
+          echo "BUN=$HOME/.bun/bin/bun" >> "$GITHUB_ENV"
+          echo "$HOME/.bun/bin" >> "$GITHUB_PATH"
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+          xcodebuild -version
+
+      - name: Set up Exact for iPhones
+        working-directory: ${{ runner.temp }}/exact
+        run: |
+          set -euo pipefail
+          bun scripts/exact.mjs setup
+          bun scripts/exact.mjs setup --check --platform ios --device
+
+      - name: Write the App Store Connect API key
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          set -euo pipefail
+          if [ -z "$ASC_KEY_ID" ] || [ -z "$ASC_ISSUER_ID" ] || [ -z "$ASC_KEY_P8" ]; then
+            echo "::error::The environment mac-release needs ASC_KEY_ID, ASC_ISSUER_ID and ASC_KEY_P8."
+            exit 1
+          fi
+          key="$RUNNER_TEMP/AuthKey.p8"
+          (umask 077; printf '%s\n' "$ASC_KEY_P8" > "$key")
+          # The cleanup step deletes the key, also when a later step fails.
+          { echo "ASC_KEY=$key"; echo "ASC_KEY_ID=$ASC_KEY_ID"; echo "ASC_ISSUER_ID=$ASC_ISSUER_ID"; } >> "$GITHUB_ENV"
+
+      - name: Import the distribution identity and the profile
+        env:
+          P12: ${{ secrets.IOS_DISTRIBUTION_P12 }}
+          P12_PASSWORD: ${{ secrets.IOS_DISTRIBUTION_P12_PASSWORD }}
+          PROFILE: ${{ secrets.EXACT_IOS_PROFILE }}
+        run: |
+          set -euo pipefail
+          if [ -z "$P12" ] || [ -z "$P12_PASSWORD" ] || [ -z "$PROFILE" ]; then
+            echo "::error::The environment mac-release needs IOS_DISTRIBUTION_P12, IOS_DISTRIBUTION_P12_PASSWORD and EXACT_IOS_PROFILE."
+            exit 1
+          fi
+          keychain="$RUNNER_TEMP/coconut-signing.keychain-db"
+          keychain_password="$(uuidgen)"
+          # The cleanup step deletes this keychain and the files, also when a later command here fails.
+          echo "SIGNING_KEYCHAIN=$keychain" >> "$GITHUB_ENV"
+          (umask 077; printf '%s' "$PROFILE" | base64 --decode > "$RUNNER_TEMP/coconut-exact.mobileprovision")
+          echo "EXACT_PROFILE=$RUNNER_TEMP/coconut-exact.mobileprovision" >> "$GITHUB_ENV"
+          (umask 077; printf '%s' "$P12" | base64 --decode > "$RUNNER_TEMP/identity.p12")
+          security create-keychain -p "$keychain_password" "$keychain"
+          security set-keychain-settings -lut 5400 "$keychain"
+          security unlock-keychain -p "$keychain_password" "$keychain"
+          security import "$RUNNER_TEMP/identity.p12" -k "$keychain" -P "$P12_PASSWORD" -T /usr/bin/codesign -f pkcs12
+          rm -f "$RUNNER_TEMP/identity.p12"
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$keychain_password" "$keychain" > /dev/null
+          security list-keychains -d user -s "$keychain" "$HOME/Library/Keychains/login.keychain-db"
+          identity="$(security find-identity -v -p codesigning "$keychain" \
+            | awk '/"Apple Distribution: .*\(66LJACJ2U7\)"/ { print $2; exit }')"
+          if [ -z "$identity" ]; then
+            echo "::error::The .p12 has no Apple Distribution identity of team 66LJACJ2U7."
+            exit 1
+          fi
+          echo "EXACT_IDENTITY=$identity" >> "$GITHUB_ENV"
+
+      # Exact refuses a profile that does not allow the entitlements of the grants (aps-environment and App Attest), and
+      # an identity that the profile does not name, before it compiles.
+      - name: Build and sign the IPA
+        working-directory: exact
+        run: |
+          set -euo pipefail
+          version="$(date -u '+%Y.%-m.%-d')"
+          EXACT_UPDATE_GENESIS=1 EXACT_BUILD_NUMBER="$GITHUB_RUN_NUMBER" EXACT_VERSION="$version" \
+            EXACT_NON_EXEMPT_ENCRYPTION=false \
+            bun exact.mjs ios --device --archive .exact/app.ipa --json
+          unzip -p .exact/app.ipa 'Payload/*.app/receipt.json' > "$RUNNER_TEMP/receipt.json"
+          echo "Coconut (Exact) $version ($GITHUB_RUN_NUMBER) from $GITHUB_SHA." >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coconut-exact-testflight-receipt
+          path: ${{ runner.temp }}/receipt.json
+          retention-days: 90
+          if-no-files-found: error
+
+      - name: Upload to TestFlight
+        working-directory: exact
+        run: |
+          set -euo pipefail
+          xcrun altool --upload-package .exact/app.ipa \
+            --api-key "$ASC_KEY_ID" --api-issuer "$ASC_ISSUER_ID" --p8-file-path "$ASC_KEY" --wait
+          echo "Uploaded for internal TestFlight testing." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Delete the keys, the profile and the keychain
+        if: always()
+        run: |
+          set -euo pipefail
+          if [ -n "${SIGNING_KEYCHAIN:-}" ]; then
+            security delete-keychain "$SIGNING_KEYCHAIN" || true
+          fi
+          rm -f "$RUNNER_TEMP/AuthKey.p8" "$RUNNER_TEMP/identity.p12" "$RUNNER_TEMP/coconut-exact.mobileprovision"
