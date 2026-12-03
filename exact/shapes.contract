@@ -45,10 +45,10 @@ shape Project
   face: number
 
 // One row of Chats: one conversation. `title` is the agent's name for its main conversation, else the topic of the
-// conversation, or the name of a person or a team; `agent` names the agent under the topic of a further conversation,
-// else it is empty. `face` is the colour of the face: the agent's (0 to 7, the main agent 8), 9 for a person or a team.
-// `status` is needs_you (a notice of the team), working or idle: only what is true now. `lead` is the one fact of the
-// row in medium before the line (the kind of a team notice, Working…), or empty; `line` is what follows
+// conversation, or the name of a team agent; `agent` names the agent under the topic of a further conversation, else
+// it is empty. `face` is the colour of the face: the agent's (0 to 7, the main agent 8), 9 for a team agent.
+// `status` is working or idle: only what is true now. `lead` is the one fact of the row in medium before the line
+// (Working…), or empty; `line` is what follows
 // it, or the last message of talk: a card and its tap answer count only in Inbox. `step` is the start of the turn that a working chat runs now, or 0: the row
 // then shows the time since that turn started in place of the age of its newest message (ChatRowLayout.step).
 shape ChatRow
@@ -58,7 +58,6 @@ shape ChatRow
   agent: string
   letter: string
   face: number
-  circle: bool
   lead: string
   line: string
   status: string
@@ -242,7 +241,6 @@ shape Chat
   project: string
   letter: string
   face: number
-  circle: bool
   messages: Message[]
   turn: Turn
   toolbar: bool
@@ -255,28 +253,10 @@ shape Chat
   canRename: bool
   // The row of the newest card of this chat that waits for the person, or empty: "Waiting for you" brings it into view.
   waiting: string
-  // In a Team chat, the agents that answer a teammate and the other people (the Mac's `mentions` take their `id`), and
-  // each written form of a mention in the field (`@Name`, `@"Two Words"`, with a comma or a colon after it).
-  names: Named[]
-  atoms: NameAtom[]
   // The newest whole message from another side (empty: none). A change of it in the open chat is a message that came.
   heard: string
   // When that message was written: a change to an older one (the newest was unsent) is no message that came.
   heardAt: number
-
-// One that a message of a Team chat can name. `source` is how the field writes it.
-shape Named
-  id: string
-  name: string
-  letter: string
-  face: number
-  circle: bool
-  source: string
-
-shape NameAtom
-  id: string
-  source: string
-  label: string
 
 // A card of Inbox: the card as a chat shows it, the conversation that holds it and the row there (`row`, empty when
 // the phone does not hold it), the agent that asks, and whether the person kept it for later. `asker` is the original
@@ -560,12 +540,6 @@ shape PageShare
   shared: bool
 
 // The words of a page for the system share sheet (GET /v1/documents/<id>), or why they did not load.
-// The phone's copy of a file of a Team chat for the share sheet (`teamFile`), or why it did not load.
-shape FileCopy
-  path: string
-  name: string
-  error: string
-
 shape PageWords
   id: string
   title: string

@@ -16,7 +16,7 @@ TestFlight and Sparkle. The Python service in `backend/` is unchanged.
 | File | What |
 |---|---|
 | `app.contract` | The root: the tab bar, Inbox, Chats, Pages, Search, a new conversation, a chat, a page of the Library, the composer, You, the sheet of a tab and the menus |
-| `parts.contract` | Parts that only draw: face, unread badge, chat row, the rows of a search (the title of a group, a card, a page, a message and its words), the rows of a chat (bubble, quote, sender, the time between groups, New line, photo tile, file, Library page, background process, notice), the card with its options, draft, Undo and receipt, and the working line |
+| `parts.contract` | Parts that only draw: face, unread badge, chat row, the rows of a search (the title of a group, a card, a page, a message and its words), the rows of a chat (bubble, quote, sender, the time between groups, New line, photo tile, Library page, background process, notice), the card with its options, draft, Undo and receipt, and the working line |
 | `loader.contract` | The coconut that waits (`CoconutLoader.swift`): three dots that break from the mark into a juggle, a throw that goes wide after 20 seconds and every 30 after, and the still mark that pulses under Reduce Motion |
 | `shapes.contract` | The records `app.ts` answers |
 | `app.ts` | The data module: the pairing, the connection to the Mac, the Mac's state and its cache, the search, the queue, attachments, and the fixture for the demo |
@@ -70,19 +70,21 @@ Undo (or the first hint) above the stack keeps its height, so the stack never mo
 above the stack for 10 seconds, sends `restore` with the swipe's id. A line under the stack explains the swipes until
 the person swipes once (`swipedOnce`, kept on the phone). Empty: "Nothing needs you."
 
-Chat: one row for each conversation, never one for each agent, in one level of sections as the Swift app (#632): Working first (a chat that works), then Pinned (#631), Unread until it is read, and Chats for the rest; a chat shows once, and in each section the Coconut conversation comes first, then those that need the person, then the newest. An
+Chat: one row for each conversation, never one for each agent, in one level of sections as the Swift app (#632): Working first (a chat that works), then Pinned (#631), Unread until it is read, and Chats for the rest; a chat shows once, and in each section the Coconut conversation comes first, then the newest. An
 agent's main conversation has the agent's name as its title; a further conversation has its topic, with the agent's
-name in small type under the last message. A person or a team has their name. The face of an agent is a rounded
-square, of a person or a team a circle. Each agent has one of eight soft colours, stable for its id (`toneOf` in
-`app.ts`); the main agent is soft black and people and teams gray; every conversation of an agent shows its colour.
-The title is semibold only when the conversation needs the person or is unread. The one line under it starts with its
-one fact in bold ("Can't run." and "Blocked or failed." in red, "Needs you.", the kind of a team notice, "Working."),
+name in small type under the last message. A team agent has its name. The face of an agent is a rounded square.
+Each agent has one of eight soft colours, stable for its id (`toneOf` in `app.ts`); the main agent is soft black and
+team agents gray; every conversation of an agent shows its colour.
+The title is semibold only when the conversation is unread. The one line under it starts with its
+one fact in bold ("Can't run." and "Blocked or failed." in red, "Needs you.", "Working."),
 from the four rules of `Attention.swift`. The title "Chat" is the small one of the bar, a level-2 heading, as on every
 screen of Coconut (the person wants no large title, 2026-11-30; a page is the one exception, see Pages), and the pencil is UIKit's bar button beside it. With
 one agent and nobody else it opens a new, empty conversation
 with that agent at once; with more it opens the system menu "New conversation with": the person's agents, the main
-agent first (the bot that the Mac marks `coconut`; the demo adds one, Coconut), then the people of the team under the
-team's name, whose row opens the conversation with them. A new conversation has the field focused and a quiet hint. The first Send makes the conversation on the Mac (`POST /v1/bots/<agent>/chats`, then
+agent first (the bot that the Mac marks `coconut`; the demo adds one, Coconut), then the team agents under the
+team's name, whose row starts a new conversation with that agent. A team has no chat of people: people write to people
+in Messages (the owner, 2026-12-03), so there is no Team chat, no direct chat of two people, no named chat and no
+notice board here. A new conversation has the field focused and a quiet hint. The first Send makes the conversation on the Mac (`POST /v1/bots/<agent>/chats`, then
 the message), which takes its title from those words, and the chat takes the place of the new conversation. The old
 Home, its message box that was always open and its project picker are gone, and so is New project, which only the
 demo could use.
@@ -142,9 +144,9 @@ yet. The person's own name and face are not in the Mac's state, so the sheet sho
 A tap on a notification opens the place it names. Exact's host reads one key of the payload, the top-level `navigate`,
 and opens it as a location (warm through `goTo`, cold as the launch location). The Mac adds it only when it sends to
 Apple itself (no relay route): `/chat/<id>?from=push` with the chat ID of `app.ts`, plus `card=<decision>` for a card
-or `row=<message>` for a reply of an agent (push.py, `chat_location`). An agent chat is the bot ID, the Team chat
-`team-<room>`, a direct chat `dm-<room>-<member>` or `dm-t-<room>-<entry>`, and `-<thread>` for a further
-conversation with a team agent. A named or inbox chat, a notice, GitHub and Gmail have no screen here, so they open
+or `row=<message>` for a reply of an agent (push.py, `chat_location`). An agent chat is the bot ID, a chat with a team
+agent `dm-t-<room>-<entry>`, and `-<thread>` for a further conversation with it. A Team chat, a chat of two people, a
+named or inbox chat, a notice, GitHub and Gmail have no screen here, so they open
 the app only. With `from=push` on top, once the chat has loaded, `tapFocus` shows the row or the card and `tapRead`
 marks the chat read, as `openAt` and `openChat` do, and the first tab of the arrangement does not take its place at
 launch. The relay's
@@ -154,7 +156,7 @@ to open it.
 Search copies the search of Messages (iOS 26). The tab opens its field at once with the keyboard up (`autofocus`,
 UIKit's `automaticallyActivatesSearch`, which also keeps Search apart at the end of the tab bar); the field is the
 system's glass capsule above the keyboard with its round close button. Before the first letter the screen shows the
-faces of the newest conversations (agents as rounded squares, people as circles, 72 points, the name under each; a tap
+faces of the newest conversations (agents as rounded squares, 72 points, the name under each; a tap
 opens the conversation), then Pages and To-dos as tiles, two to a row, each with the face of its agent at the top
 right and See All when there are more than four. While the person types the field finds as before (`OmniSearch`):
 Chats, then Messages, then Pages, then To-dos, each with three rows and See All, and a group without hits does not
@@ -172,8 +174,8 @@ over 100 ms of its own time, which the web host does not, and a search in one tu
 blank (#599).
 
 Chat. The rows of `TranscriptMessageRow`, in the order and with the rules of `TranscriptPresentation`: a message with
-Markdown, a photo, a card, a file, a page of the Library, a background process of Hermes that ended, an activity line
-and the notices of a team, laid out as Messages (the owner, 2026-11-30: "more like imessage"): the bubble of the person
+Markdown, a photo, a card, a file, a page of the Library, a background process of Hermes that ended and an activity
+line, laid out as Messages (the owner, 2026-11-30: "more like imessage"): the bubble of the person
 is soft black on the right (near white in dark mode), the agent's gray on the left, rows of one side sit 2 points apart
 and 8 between sides, 16 points from the edges, round at 20, and a small grey time in the middle
 opens a group, with the day on the first row of each day (`DayPill`) and the time alone after 15 quiet minutes; no
@@ -196,7 +198,7 @@ message starts where the pressed bubble stood (1.048 from its middle) and grows 
 the dim, the reactions and the menu fade in over 200 ms; Reduce Motion plays none of it. It is the app's own overlay: UIKit adds "Ask Siri" to every
 native context menu on a device, and the contract cannot remove it. A swipe to the right on a message, or Reply in its
 menu, quotes it above the field with a cancel (`chat-reply`), and the message sent next answers it: `reply_to_message_id`
-in an agent chat, `reply_to` in a team or direct chat. The bubble follows the finger to 64 points, then with a
+in an agent chat, `reply_to` in a chat with a team agent. The bubble follows the finger to 64 points, then with a
 resistance of 0.2, an arrow comes in behind it, the host plays the selection haptic at 64 points, and it springs back
 (swipe-follow). A drag of the whole chat to the left shows the short time of each message at the right edge, as
 Messages: the rows follow with a resistance that settles near 56 points, the times fade in by the square of their
@@ -205,8 +207,7 @@ message from another side that comes into the open chat plays a soft one, not ea
 person sent from another device, not in the background nor for 3 seconds after the app comes back. A reaction shows as a small capsule on the top corner of the bubble that
 faces the middle, as a tapback of Messages, and a tap on it removes it. Each goes to `POST
 /v1/messages/<id>/reactions` with `emoji` and `active`, and an added Thumbs up or down reaches the agent as feedback.
-The reactions of a team chat (`TeamReactions`, one per person with a count) wait for the team chats, which are only
-the demo's here. Photos and cards are described below
+A chat with a team agent takes the six reactions of the service, one for the person (`PUT <chat>/messages/<entry>/reaction`). Photos and cards are described below
 (Photos and cards). The composer has the shape of Messages in iOS 26: a glass circle with the plus, 12 points to the
 left of the field, 28 points from the edges of the screen. Every text field of the app has one look (`InputBox`,
 `InputText`, `InputSend`), the composer of Messages in iOS 26: the regular Liquid Glass with no tint and no edge,
@@ -245,7 +246,7 @@ page belongs to <team>, a team you are not in." with Remove tab (the app has no 
 is the Mac's CLI). A page that Coconut makes from a guide of its skill (Spend, People and agents, Status) says "Coconut
 makes this page." with Make this page, which sends "Make my <guide> page." to Coconut as Ask Coconut does. Any other
 says "This page is not in your Library." with Remove tab. The last tab has no Remove. Pin as a tab still writes the key
-only. The demo has the Gumroad team of its team chat, so Share with Gumroad shows there.
+only. The demo has the Gumroad team of its team preview, so Share with Gumroad shows there.
 
 Pages. The tab Pages, under the small title of the bar as Chats, is a list of every page of the Library (`/pages`, as All pages
 of the Swift app): the rows of the search, in the order of the Mac (its pinned pages first), then the newest, with a loader, an empty state, Try

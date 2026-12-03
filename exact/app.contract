@@ -16,8 +16,8 @@
 // accent of the app (`accent-color` on the root) is the soft black of a control, near white in dark mode. Floating
 // controls are iOS 26's Liquid Glass (`backgroundMaterial="glass"`).
 // Colours, fonts, sizes and the safe area are the platform's unless a row says otherwise.
-use Ack, Arranged, Business, FileCopy, PageWords, Chat, DeliveryState, Draft, Edited, Found, FoundPages, Home, Inbox, Layout, Live, Told, MacFound, Made, Media, ModelOptions, PageAsk, PageFile, PageList, PairCode, PairState, Photo, Saved, Sock, Time, Viewport, Named, Notify, Page, TodoClosed from "./shapes.contract"
-use AboutLine, BarChart, BreachRow, ChatSectionHeader, CloserRow, TileView, TodoRowView, WaitRow, Breaks, ChoiceRow, Composer, HoldAction, Thumb, UndoRow, PairRow, ArtifactCard, Bubble, HandoffRow, Switch, CardView, ChatRowView, ChoiceButton, DayPill, DocumentCard, DraftBox, DraftButton, DraftEdit, Face, NewLine, NoticeCard, PhotoTile, ProcessRow, FileChip, SearchCardRow, SearchHeader, SearchMessageRow, SearchPageRow, SenderLine, WorkingLine, ReplyLine from "./parts.contract"
+use Ack, Arranged, Business, PageWords, Chat, DeliveryState, Draft, Edited, Found, FoundPages, Home, Inbox, Layout, Live, Told, MacFound, Made, Media, ModelOptions, PageAsk, PageFile, PageList, PairCode, PairState, Photo, Saved, Sock, Time, Viewport, Notify, Page, TodoClosed from "./shapes.contract"
+use AboutLine, BarChart, BreachRow, ChatSectionHeader, CloserRow, TileView, TodoRowView, WaitRow, Breaks, ChoiceRow, Composer, HoldAction, Thumb, UndoRow, PairRow, ArtifactCard, Bubble, HandoffRow, Switch, CardView, ChatRowView, ChoiceButton, DayPill, DocumentCard, DraftBox, DraftButton, DraftEdit, Face, NewLine, NoticeCard, PhotoTile, ProcessRow, SearchCardRow, SearchHeader, SearchMessageRow, SearchPageRow, SenderLine, WorkingLine, ReplyLine from "./parts.contract"
 use EmptyState from "exact:content"
 use CoconutLoader from "./loader.contract"
 use subscribePush, pushSubscription, pushPermissionState, PushSubscription, PushPermissionStatus from "@exact/push"
@@ -84,12 +84,6 @@ component Coconut
   // The words of a new conversation, before its first Send makes it.
   state newDraft = ""
   state chatDraft = ""
-  // The field of a Team chat: where its caret is, and the name whose mention Backspace took back (it is not made again
-  // by itself until the field is empty).
-  state caret = 0
-  state untagged = ""
-  // The name that the last edit made a mention by itself: the next Backspace takes the mention back.
-  state justTagged = ""
   // The message that a task holds which the sheet of Edit changes, and its words.
   state editingHeld = ""
   state heldDraft = ""
@@ -240,8 +234,6 @@ component Coconut
   state mediaRound = 0
   state viewed: Photo[] = []
   state viewAt = 0
-  // The file of a Team chat that a tap loads for the share sheet.
-  state openingFile = ""
   // Try again of the page that opens (`pageRound`), and each opening of the search or of Pages, which reads the
   // Library's list again (`libraryOpens`).
   state pageRound = 0
@@ -328,10 +320,8 @@ component Coconut
   mutation pageChanged as shape Edited queue refreshes library, pages then afterPageChange
   mutation reaction as shape Edited queue refreshes chat
   mutation pageText as shape PageWords then sharePageText
-  // A photo that did not load, tapped: the open chat or Inbox asks the Mac for it again. A file of a Team chat, tapped:
-  // the phone's copy of it goes to the share sheet.
+  // A photo that did not load, tapped: the open chat or Inbox asks the Mac for it again.
   mutation photoRetried as shape Ack refreshes chat, inbox
-  mutation fileCopy as shape FileCopy refreshes chat then shareFile
   mutation told as shape Made queue refreshes chat, home then afterTell
   resource tellResult = tellAnswer(tellTask, tellAgent, live.version) when tellTask != "" and mode != "pair" as shape Told else empty()
   // What the open page asks the app, which app.ts checks: a link opens only after the person sees its host and taps Open.
@@ -516,7 +506,7 @@ component Coconut
   derive tabPages = layout.tabs.map(t => t.page).filter(k => k != "")
   derive tabRoom = layout.tabs.length < 4
   // The lifted message and what it offers: reactions on a saved message, Edit and Delete on one that a task holds. A
-  // team chat and a direct chat take the six reactions of the service (docs/team-log.md, "Reactions").
+  // chat with a team agent takes the six reactions of the service (docs/team-log.md, "Reactions").
   derive heldMessage = chat.messages.filter(x => x.id == holdId)
   // The blocks of the one bubble of the stack that the person holds.
   derive heldParas = match heldMessage.at(0) { case some(x) => (match x.bubbles.filter(g => g.key == holdKey).at(0) { case some(g) => g.paras, case none => [] }), case none => [] }
@@ -553,22 +543,14 @@ component Coconut
   derive wordsTitle = match pageText { case some(w) => w.title, case none => "" }
   derive wordsText = match pageText { case some(w) => w.text, case none => "" }
   derive wordsError = match pageText { case some(w) => w.error, case none => "" }
-  derive copiedPath = match fileCopy { case some(f) => f.path, case none => "" }
-  derive copiedName = match fileCopy { case some(f) => f.name, case none => "" }
   // The symbols of a tab's sheet: SF Symbols that name the kinds of work of a tab.
   derive symbolChoices = ["tray", "bubble.left", "rectangle.3.group", "doc.text", "house", "star", "heart", "bookmark", "flag", "bell", "calendar", "chart.bar", "book", "folder", "person.2", "envelope", "cart", "bag", "lightbulb", "sparkles", "checklist", "list.bullet", "pin", "gearshape"]
   // The stamp of the content: change it in each commit of exact/, so the footnote of You names the content that runs.
-  derive contentStamp = "2026-12-02 o"
+  derive contentStamp = "2026-12-02 p"
   derive buildLine = `Build ${delivery.version != "" ? delivery.version : "?"} (${delivery.buildNumber != "" ? delivery.buildNumber : "?"}) · update ${delivery.seq} · content ${contentStamp}`
   derive keepsText = layout.where == "mac" ? "These choices are yours. They are saved in your own folder on your Mac, and they do not change the app of anyone else." : layout.where == "old" ? "Update Coconut on your Mac to keep your layout there. Until then this phone keeps it." : "In the demo, this phone keeps your choices."
 
   derive chatHasText = chatDraft.trim() != ""
-  // Mentions in a Team chat, as Messages: the word before the caret, from 2 letters and with or without "@", shows each
-  // agent or person whose name starts with it (two at most) in a row above the field; a tap makes it a mention.
-  derive nameFaces = chat.atoms.map(a => AtomFace(source=a.source, label=a.label, icon="", title="", color="", backgroundColor="", direction="", ariaLabel=""))
-  derive caretWord = match chatDraft.slice(0, caret).replaceAll("\n", " ").split(" ").at(-1) { case some(w) => w, case none => "" }
-  derive caretName = caretWord.startsWith("@") ? caretWord.slice(1) : caretWord
-  derive nameHints = chat.kind == "team" and viewport.keyboardHeight > 0 and caretName.length >= 2 and not caretName.startsWith("\"") and chat.atoms.filter(a => a.source == caretWord).length == 0 ? chat.names.filter(n => n.name.toLowerCase().startsWith(caretName.toLowerCase())).slice(0, 2) : []
   // The field has words, so the list shows what the search finds. A resource whose `when` turns false keeps its
   // answer, so the rows read the search only while the field has words, and they take the messages of the Mac once
   // those answer these words. An empty search says so once each list answered its words.
@@ -983,14 +965,10 @@ component Coconut
   // Mac, which takes its title from those words, and the chat takes the place of the new conversation.
   action newConversation
     newWith(home.main.id != "" ? home.main.id : (match home.agents.at(0) { case some(a) => a.id, case none => "" }))
-  // A name of the team in the pencil's menu: a team agent (`dm-t-…`) gets a new conversation, as an agent of the
-  // person does; a person opens the one conversation with that person.
+  // A team agent in the pencil's menu (`dm-t-…`) gets a new conversation, as an agent of the person does.
   action startWith(id: string)
-    if id.startsWith("dm-t-")
-      replyAgent = ""
-      newWith(id)
-    else
-      openChat(id)
+    replyAgent = ""
+    newWith(id)
   // The menu of the pencil: a new conversation with one of the person's agents.
   action newWith(agent: string)
     if agent != ""
@@ -1311,63 +1289,8 @@ component Coconut
   action endTold
     tellLine = ""
     tellTask = ""
-  // The composer of a chat. In a Team chat: Backspace into a mention takes the whole token, and the name comes back as
-  // plain words. A full name as the first word ("Gumclaw, do this", "@gumclaw ...") becomes a mention when its space
-  // is typed, only when one name fits; a name later in the words is never made a mention by itself.
-  action editChat(v: string, e: InputEvent)
-    let field = `chat-input-${top(nav).id}`
-    let removed = chatDraft.length > v.length ? chatDraft.slice(e.selectionStart, e.selectionStart + chatDraft.length - v.length) : ""
-    let gone = chat.atoms.filter(a => removed.trim() != "" and a.source == removed.trim())
-    // iOS takes one letter of a mention at a time: the letter at the mention's end takes the whole mention instead.
-    let cut = chatDraft.slice(0, e.selectionStart + 1)
-    let broken = chat.atoms.filter(a => removed.length == 1 and cut.endsWith(a.source) and (cut.length == a.source.length or cut.slice(0 - a.source.length - 1, 0 - a.source.length).trim() == ""))
-    let typed = match e.data { case some(d) => d, case none => "" }
-    let first = v.slice(0, max(e.selectionStart - 1, 0))
-    let bare = first.startsWith("@") ? first.slice(1) : first
-    let core = bare.length > 1 and ",:;.!?".includes(bare.slice(-1)) ? bare.slice(0, -1) : bare
-    let fits = chat.names.filter(n => n.name.toLowerCase() == core.toLowerCase() and not n.name.includes(" "))
-    let undo = chat.atoms.filter(a => justTagged != "" and a.id == justTagged and v == a.source)
+  action editChat(v: string)
     chatDraft = v
-    caret = e.selectionStart
-    // The words that a mention puts in come as their own edit, after which Backspace still takes the mention back.
-    justTagged = e.inputType == "insertReplacementText" ? justTagged : ""
-    if v.trim() == ""
-      untagged = ""
-    if chat.kind == "team" and e.inputType == "deleteContentBackward" and undo.length > 0
-      match undo.at(0)
-        case some(a)
-          untagged = a.id
-          setRangeText(field, a.label, 0, a.source.length, "end")
-        case none
-          caret = e.selectionStart
-    else if chat.kind == "team" and e.inputType == "deleteContentBackward" and broken.length > 0
-      match broken.at(0)
-        case some(a)
-          untagged = a.id
-          setRangeText(field, a.label, e.selectionStart + 1 - a.source.length, e.selectionStart, "end")
-        case none
-          caret = e.selectionStart
-    else if chat.kind == "team" and e.inputType == "deleteContentBackward" and gone.length > 0
-      match gone.at(0)
-        case some(a)
-          untagged = a.id
-          setRangeText(field, removed.replaceAll(a.source, a.label), e.selectionStart, e.selectionStart, "end")
-        case none
-          caret = e.selectionStart
-    else if chat.kind == "team" and typed == " " and v.indexOf(" ") == e.selectionStart - 1 and not first.includes("\n") and fits.length == 1
-      match fits.at(0)
-        case some(n)
-          if n.id != untagged and not first.startsWith(n.source)
-            setRangeText(field, n.source, 0, (first.startsWith("@") ? 1 : 0) + core.length, "preserve")
-            justTagged = n.id
-        case none
-          caret = e.selectionStart
-  // A suggestion above the field: the word before the caret becomes the mention, and a space after it. The space goes
-  // first, so the caret stays after it and the words typed next do not take the look of the mention.
-  action pickName(n: Named)
-    let field = `chat-input-${top(nav).id}`
-    setRangeText(field, " ", caret, caret, "end")
-    setRangeText(field, n.source, max(caret - caretWord.length, 0), caret, "preserve")
   // A message shows at once (`queued`), and its files and words then go to the Mac (`sent`), which can take seconds for
   // a photo. Words that start with "/" are a message like any other.
   action sendChat
@@ -1382,8 +1305,6 @@ component Coconut
       send queued = queueMessage(chat.id, chatDraft.trim(), attached, photos, performanceNow(), replying ? replyMsg : "")
       chatDraft = ""
       replyMsg = ""
-      caret = 0
-      untagged = ""
       attached = []
       photos = []
     focus(`chat-input-${top(nav).id}`)
@@ -1541,12 +1462,6 @@ component Coconut
     viewAt = at
   action retryPhoto(key: string)
     send photoRetried = retryPhoto(key)
-  action openFileOf(key: string)
-    openingFile = key
-    send fileCopy = teamFile(key)
-  action shareFile
-    if copiedPath != ""
-      share(title=copiedName, files=[copiedPath])
   // Model and Effort of the + menu: the model or the effort of every chat.
   action chooseModel(value: string)
     send modelSet = setModel(chat.id, value)
@@ -1747,13 +1662,13 @@ component Coconut
           button press=deleteChat(chat.id, chat.title) destructive=true popovertarget="agent-menu" popovertargetaction="hide" testId="agent-delete"
             image "symbol:delete"
             text "Delete agent"
-      // The pencil's menu: the person's agents, the main agent first, then the people of the team.
+      // The pencil's menu: the person's agents, the main agent first, then the team agents.
       column id="new-menu" popover="auto" role="menu" aria-label="New conversation with"
         for a in home.agents key=a.id
           button press=newWith(a.id) popovertarget="new-menu" popovertargetaction="hide" testId=`new-with-${a.id}`
             text a.name
         if home.people.length > 0
-          column role="group" aria-label=(home.team != "" ? home.team : "People")
+          column role="group" aria-label=(home.team != "" ? home.team : "Team")
             for p in home.people key=p.id
               button press=startWith(p.id) popovertarget="new-menu" popovertargetaction="hide" testId=`new-with-${p.id}`
                 text p.name
@@ -1954,7 +1869,7 @@ component Coconut
                         // The cards that wait for a choice: a row opens its conversation at the card.
                         for it in inboxItems key=it.ref
                           button press=openAt(it.chat, it.row) appearance="none" display="flex" flex-direction="row" align-items="center" gap=12 text-align="start" box-sizing="border-box" padding="10px 16px" min-height=68 width="100%" testId=`product-card-${it.ref}`
-                            Face(letter=it.letter, face=it.face, size=36, circle=false)
+                            Face(letter=it.letter, face=it.face, size=36)
                             column flex=1 min-width=0 gap=2
                               text it.card.title font="-exact-body" line-clamp=2
                               text it.agent font="-exact-subheadline" color="-exact-secondary-label" line-clamp=1
@@ -2006,7 +1921,7 @@ component Coconut
                       column padding-bottom=24
                         for it in inboxItems key=it.ref
                           button press=openAt(it.chat, it.row) appearance="none" display="flex" flex-direction="row" align-items="center" gap=12 text-align="start" box-sizing="border-box" padding="10px 16px" min-height=68 width="100%" testId=`inbox-row-${it.ref}`
-                            Face(letter=it.letter, face=it.face, size=36, circle=false)
+                            Face(letter=it.letter, face=it.face, size=36)
                             column flex=1 min-width=0 gap=2
                               text it.card.title font="-exact-body" line-clamp=2
                               text (it.later ? `${it.agent} · Kept for later` : it.agent) font="-exact-subheadline" color="-exact-secondary-label" line-clamp=1
@@ -2027,7 +1942,7 @@ component Coconut
                         column position="absolute" left=0 right=0 top=0 bottom=24 display="flex" flex-direction="column" overflow="hidden" border-radius=26 border-width=1 border-style="solid" border-color="-exact-separator" background-color="-exact-secondary-background" touch-action="pan-y" pan=dragCard panrelease=releaseCard(it.ref, it.card.revision) contextPopover=`card-menu-${it.ref}` transform-origin="50% 100%" translate=`${swipeX}px 0px` rotate=(still ? 0 : swipeX / cardW * -7) transition=(swiping ? "none" : (leaving != "" ? "translate -exact-spring(439, 40, 1), rotate -exact-spring(439, 40, 1)" : "translate -exact-spring(439, 34, 1), rotate -exact-spring(439, 34, 1)")) -exact-translate-velocity=(swiping ? none : `${flingV} 0`) testId="inbox-card"
                           // The agent's face and name open the conversation at the card, to read it.
                           button press=openAt(it.chat, it.row) appearance="none" display="flex" flex-direction="row" align-items="center" gap=10 min-height=44 padding="4px 14px 0px" text-align="start" flex-shrink=0 aria-label=`Open the conversation with ${it.agent}` testId="inbox-open-chat"
-                            Face(letter=it.letter, face=it.face, size=24, circle=false)
+                            Face(letter=it.letter, face=it.face, size=24)
                             text it.agent font="-exact-body" line-clamp=1 flex=1 min-width=0 testId="inbox-agent"
                           // The summary of the card (the owner's "Tinder approach"): the question, the start of its context,
                           // a row of small pictures and every option with its whole label, then Reply in chat at the bottom,
@@ -2177,7 +2092,7 @@ component Coconut
                               row gap=12 padding="0px 16px" testId="search-faces"
                                 for c in home.chats.filter(x => x.agent == "").slice(0, 8) key=c.id
                                   button press=openChat(c.id) appearance="none" display="flex" flex-direction="column" align-items="center" gap=6 width="5.25rem" aria-label=c.title testId=`search-face-${c.id}`
-                                    Face(letter=c.letter, face=c.face, size=72, circle=c.circle)
+                                    Face(letter=c.letter, face=c.face, size=72)
                                     text c.title font="-exact-footnote" color="-exact-label" line-clamp=1 text-align="center" width="100%"
                           if library.pages.length > 0
                             column gap=10 testId="search-pages"
@@ -2194,7 +2109,7 @@ component Coconut
                                     match home.agents.filter(x => x.name == p.owner).at(0)
                                       case some(a)
                                         column position="absolute" top=10 right=10
-                                          Face(letter=a.letter, face=a.face, size=22, circle=false)
+                                          Face(letter=a.letter, face=a.face, size=22)
                                       case none
                                         view display="none"
                                     text p.title font="-exact-subheadline" font-weight=500 color="-exact-label" line-clamp=2
@@ -2212,7 +2127,7 @@ component Coconut
                                     column flex=1 justify-content="center"
                                       image "symbol:checkmark" width=30 height=30 color="-exact-secondary-label" aria-hidden=true
                                     column position="absolute" top=10 right=10
-                                      Face(letter=it.letter, face=it.face, size=22, circle=false)
+                                      Face(letter=it.letter, face=it.face, size=22)
                                     text it.card.title font="-exact-subheadline" font-weight=500 color="-exact-label" line-clamp=2
                                     text it.agent font="-exact-footnote" color="-exact-secondary-label" line-clamp=1
                       if searching
@@ -2243,7 +2158,7 @@ component Coconut
                   if e.name == "newChat"
                     header display="flex" align-items="center" padding="8px 16px"
                       row align-items="center" gap=8 flex=1 min-width=0
-                        Face(letter=newAgent.letter, face=newAgent.face, size=30, circle=false)
+                        Face(letter=newAgent.letter, face=newAgent.face, size=30)
                         text newAgent.name role="heading" aria-level=2 line-clamp=1 testId="new-title"
                     // Reply in chat: the question that the person answers comes first, as the transcript shows the
                     // question of a team agent: a quiet card with a line around it.
@@ -2258,14 +2173,14 @@ component Coconut
                         text "New conversation" font="-exact-body" font-weight=500 text-align="center"
                         text (newIsTeam ? `${newAgent.name} starts fresh here. It still knows its own memory.` : `${newAgent.name} starts fresh here. It still knows your notes and its own memory.`) font="-exact-subheadline" color="-exact-secondary-label" text-align="center" testId="new-hint"
                     column flex-shrink=0 padding=(viewport.keyboardHeight > 0 ? "6px 28px 16px" : "6px 28px 0px") margin-bottom=(viewport.keyboardHeight > 0 ? 0 : -6)
-                      Composer(field=`new-input-${e.id}`, value=newDraft, edit=editNew, placeholder="Message", about=replyNewOpen, canSend=(newDraft.trim() != ""), send=sendNew(e.params.agent), busy=pending(started), running=false, stop=sendNew(e.params.agent), focus=true, boxTest="new-box", inputTest="new-input", sendTest="new-send", names=[], named=false)
+                      Composer(field=`new-input-${e.id}`, value=newDraft, edit=editNew, placeholder="Message", about=replyNewOpen, canSend=(newDraft.trim() != ""), send=sendNew(e.params.agent), busy=pending(started), running=false, stop=sendNew(e.params.agent), focus=true, boxTest="new-box", inputTest="new-input", sendTest="new-send")
                         if replyNewOpen
                           AboutLine(title=replyTitle, drop=dropReply, test="new-about")
                   else
                     // The face of the agent before its name, as Messages shows a contact (the bar is UIKit's, in glass).
                     header display="flex" align-items="center" padding="8px 16px"
                       row align-items="center" gap=8 flex=1 min-width=0
-                        Face(letter=chat.letter, face=chat.face, size=30, circle=chat.circle)
+                        Face(letter=chat.letter, face=chat.face, size=30)
                         text chat.title role="heading" aria-level=2 line-clamp=1 testId="chat-title"
                       if chat.canDelete or chat.canRename or not hasPagesTab
                         button popovertarget="agent-menu" aria-label=(chat.canDelete ? "Agent actions" : "Chat actions") testId="agent-actions"
@@ -2304,12 +2219,6 @@ component Coconut
                                     row gap=8
                                       for p, i in m.photos key=p.key
                                         PhotoTile(photo=p, wide=false, still=still, open=openPhotos(m.photos, i), retry=retryPhoto(p.key))
-                            else if m.kind == "file"
-                              // A file of a Team chat on its side of the chat, under the name of who sent it.
-                              column gap=2 width="87%" align-self=(m.mine ? "flex-end" : "flex-start") testId=`entry-${m.id}`
-                                if m.sender != ""
-                                  SenderLine(sender=m.sender, mine=m.mine)
-                                FileChip(m=m, busy=(pending(fileCopy) and openingFile == m.detail), open=openFileOf(m.detail))
                             else if m.kind == "activity"
                               text m.body font="-exact-footnote" color="-exact-secondary-label" padding="2px 12px" testId=`activity-${m.id}`
                             else if m.kind == "notice"
@@ -2388,13 +2297,6 @@ component Coconut
                           button press=showWaiting appearance="none" display="flex" padding=0 aria-label="Waiting for you. Show the question." testId="waiting-pill"
                             row align-items="center" padding="8px 16px" min-height=36 box-sizing="border-box" border-radius=18 backgroundMaterial="glass" aria-hidden=true
                               text "Waiting for you" font="-exact-subheadline" font-weight=500 color="-exact-label"
-                      // The names that fit the word before the caret, in a Team chat: one glass capsule each, with the face.
-                      row gap=8 padding-bottom=10 flex-wrap="wrap" display=(nameHints.length > 0 ? "flex" : "none") testId="name-hints"
-                        for n in nameHints key=n.id
-                          button press=pickName(n) retainFocus=true appearance="none" display="flex" padding=0 aria-label=`Mention ${n.name}` testId=`name-hint-${n.name}`
-                            row align-items="center" gap=8 padding="6px 14px 6px 6px" min-height=40 box-sizing="border-box" border-radius=20 backgroundMaterial="glass" aria-hidden=true
-                              Face(letter=n.letter, face=n.face, size=28, circle=n.circle)
-                              text n.name font="-exact-subheadline" font-weight=500 color="-exact-label" line-clamp=1
                       // The composer of Messages (iOS 26, measured: exact-look/metrics.md): a glass circle of 40 points with the
                       // plus, 12 points to its left, and a glass field 40 points high, round at 20, its words 16 points in.
                       // Send and Stop sit inside the field at its right edge (sendControls): Stop while the agent works, quiet
@@ -2405,7 +2307,7 @@ component Coconut
                         button appearance="none" popovertarget="plus-menu" retainFocus=true aria-label="More options" width=44 height=44 margin="-2px" display="flex" align-items="center" justify-content="center" flex-shrink=0 testId="composer-plus"
                           column width=40 height=40 border-radius=20 backgroundMaterial="glass" align-items="center" justify-content="center" aria-hidden=true
                             image "symbol:add" font-size=19 font-weight=400 color="-exact-label"
-                        Composer(field=`chat-input-${e.id}`, value=chatDraft, edit=editChat, placeholder=`Message ${chat.project}`, about=(replyOpen or replying), canSend=canSend, send=sendChat, busy=sending, running=(chat.turn.running and chat.kind != "direct"), stop=stopChat, focus=false, boxTest="composer-box", inputTest="chat-input", sendTest="composer-send", names=nameFaces, named=(chat.kind == "team"))
+                        Composer(field=`chat-input-${e.id}`, value=chatDraft, edit=editChat, placeholder=`Message ${chat.project}`, about=(replyOpen or replying), canSend=canSend, send=sendChat, busy=sending, running=(chat.turn.running and chat.kind != "direct"), stop=stopChat, focus=false, boxTest="composer-box", inputTest="chat-input", sendTest="composer-send")
                           if replyOpen
                             AboutLine(title=replyTitle, drop=dropReply, test="chat-about")
                           else if replying
@@ -2823,7 +2725,7 @@ component Coconut
       if mode != "pair" and not barHidden
         button id="tell" press=tapTell appearance="none" display="flex" flex-direction="row" align-items="center" gap=10 padding="0px 8px 0px 16px" aria-label=(tellLine != "" ? tellLine : askLabel) testId="tell"
           if tellLine != ""
-            Face(letter=home.main.letter, face=home.main.face, size=24, circle=false)
+            Face(letter=home.main.letter, face=home.main.face, size=24)
             if viewport.accessibilityTextSize
               text tellLine font-size=15 color="-exact-label" line-clamp=1 flex=1 min-width=0 text-align="start" testId="tell-line"
             else
@@ -2855,7 +2757,7 @@ component Coconut
         column flex=1 press=closeTellSheet aria-hidden=true
         column flex-shrink=0 padding=`32px 28px ${viewport.keyboardHeight + 16}px` background-image="linear-gradient(light-dark(rgba(255,255,255,0), rgba(0,0,0,0)), light-dark(#ffffff, #000000) 32px)" resize=tellSized translate=`0px ${tellPull}px` transition=(tellPulling or still ? "none" : "translate -exact-spring(600, 49, 1)") testId="tell-fade"
           row testId="tell-capsule"
-            Composer(field="tell-input", value=tellDraft, edit=editTell, placeholder=askLabel, about=(aboutKind != ""), canSend=(tellDraft.trim() != ""), send=sendTell, busy=false, running=false, stop=sendTell, focus=true, boxTest="tell-box", inputTest="tell-input", sendTest="tell-send", names=[], named=false)
+            Composer(field="tell-input", value=tellDraft, edit=editTell, placeholder=askLabel, about=(aboutKind != ""), canSend=(tellDraft.trim() != ""), send=sendTell, busy=false, running=false, stop=sendTell, focus=true, boxTest="tell-box", inputTest="tell-input", sendTest="tell-send")
               if aboutKind != ""
                 AboutLine(title=aboutTitle, drop=dropAbout, test="tell-about")
       // The tab bar (UITabBarController, iOS 26's glass): the person's tabs, then the system search tab unless the
