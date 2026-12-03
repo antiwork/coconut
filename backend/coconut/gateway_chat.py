@@ -426,6 +426,14 @@ class GatewayChat:
 
     def gateway_enabled(self) -> bool:
         """Whether this service runs on the person's Hermes and so has a gateway. Fixture mode has none."""
+        from .mote_provider import on_mote
+        if on_mote(self):
+            # A service on mote has the bridge and the runner of the mote homes, and no Hermes gateway (hermes_gateway).
+            return True
+        return self.hermes_gateway()
+
+    def hermes_gateway(self) -> bool:
+        """Whether this service has a Hermes gateway to start and to watch."""
         return bool(getattr(self, 'uses_hermes', False) and getattr(self.provider, 'python', None)
                     and getattr(self.provider, 'hermes_root', None))
 
@@ -845,8 +853,18 @@ class GatewayChat:
         the chat (Runner._process)."""
         from .native_conversation import session_root
         from .runtimes import capable, home_runtime
+        from .mote_provider import NO_HERMES, on_mote
         home = profile = self.profiles.home(bot)
-        if (mode is None or check_runtime) and not hermes and (not gateway_claim_turn(task) or harness_work_turn(task)):
+        if on_mote(self):
+            # Each turn runs on mote. A turn that only Hermes can take has no runner here.
+            if hermes or (mode is not None and not check_runtime) or (gateway_claim_turn(task) and not harness_work_turn(task)):
+                raise RuntimeError(NO_HERMES)
+            from .runtimes import runner
+            home = runner(self, 'mote').home_for(Path(home))
+            if Path(home) == Path(profile):
+                from .runtimes import unready
+                raise RuntimeError(unready(self.root, 'mote') or NO_HERMES)
+        elif (mode is None or check_runtime) and not hermes and (not gateway_claim_turn(task) or harness_work_turn(task)):
             # On another harness, such as mote, an agent takes the turns of its chats and its mail from other agents in
             # the home of that harness, which no Hermes gateway serves (harness_work_turn). Other work with a Kanban
             # claim and a turn with a mode of its own, such as a status question, stay on Hermes (runtimes.py). A check
@@ -1815,9 +1833,27 @@ class GatewayChat:
                 self._put('decisions', decision)
                 self._event('decision.updated', self._public(decision), decision['bot_id'], task['id'])
 
+    def _start_mote_homes(self):
+        """On a service without Hermes, make the mote home of each agent at the start, in the background: the model of
+        an agent is in its home, and its first turn does not wait for the home (mote_provider.py)."""
+        from .mote_provider import on_mote
+        if not on_mote(self):
+            return
+        def prepare():
+            from .runtimes import runner
+            homes = {row['home'] for row in list((self.profiles.rows or {}).values()) if row.get('state') == 'active'}
+            for home in sorted(homes):
+                if self.stopping.is_set():
+                    return
+                try:
+                    runner(self, 'mote').home_for(Path(home))
+                except Exception:
+                    LOG.exception('The mote home of %s could not be made.', home)
+        threading.Thread(target=prepare, name='coconut-mote-homes', daemon=True).start()
+
     def _start_gateway_supervisor(self):
         # Only a service on the person's Hermes runs a gateway. Fixture mode has no Hermes home.
-        if self.gateway_supervisor is not None or not self.gateway_enabled():
+        if self.gateway_supervisor is not None or not self.hermes_gateway():
             return
         self.gateway_supervisor = threading.Thread(target=self._supervise_gateway, name='coconut-gateway', daemon=True)
         self.gateway_supervisor.start()

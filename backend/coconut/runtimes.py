@@ -247,6 +247,10 @@ def current(service) -> str:
 
     A Mac whose person never chose runs its agents on mote when mote can take the turns (unready), else on Hermes: the
     Personal agent of a person is a mote home on the Mac. A choice of the person always stands."""
+    from .mote_provider import on_mote
+    if on_mote(service):
+        # A service without Hermes has one harness.
+        return 'mote'
     stored = service._setting(SETTING, None)
     if stored in RUNTIMES:
         return stored
@@ -295,6 +299,9 @@ def bucket(bot_id) -> int:
 def bot_harness(service, bot_id) -> str:
     """The harness of the chat turns of the chat `bot_id`: the harness of the trial for the chats in its share (split),
     else the harness of the setting (current)."""
+    from .mote_provider import on_mote
+    if on_mote(service):
+        return 'mote'
     trial = split(service)
     if trial and bot_id and bucket(bot_id) < trial['share']:
         return trial['harness']

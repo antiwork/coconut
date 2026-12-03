@@ -570,7 +570,7 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description='Run Coconut on this Mac.')
     parser.add_argument('--data-dir', type=Path, required=True)
     parser.add_argument('--port', type=int, default=8960, help='The port of the main listener on 127.0.0.1.')
-    parser.add_argument('--provider', choices=('fixture', 'hermes', 'agent-sdk'), default='fixture')
+    parser.add_argument('--provider', choices=('fixture', 'hermes', 'agent-sdk', 'mote'), default='fixture')
     parser.add_argument('--tunnel-port', type=int, default=0,
                         help='Also listen with plain HTTP on 127.0.0.1 at this port for the tunnel sidecar. 0 turns it off.')
     parser.add_argument('--pair', action='store_true')
@@ -596,6 +596,11 @@ def main(argv=None):
             parser.error(str(error))
         return
     hermes = None
+    if not team_only and args.provider == 'hermes':
+        # The app starts the service with `--provider hermes`. The file `provider` of the data folder, or a Mac
+        # without Hermes that has mote, makes it a service on mote (mote_provider.chosen).
+        from .mote_provider import chosen
+        args.provider = chosen(args.data_dir)
     try:
         if team_only:
             from .team_only import TeamOnlyService
@@ -609,6 +614,13 @@ def main(argv=None):
             from .agent_sdk_provider import AgentSDKProvider
             from .service import Service
             service = Service(args.data_dir, AgentSDKProvider(args.data_dir), start_workers=False)
+        elif args.provider == 'mote':
+            # The agents run on mote and the service on the Python of this Mac, without Hermes (mote_provider.py).
+            from .mote_provider import MoteProvider, agents_home
+            from .service import Service
+            home = agents_home(args.data_dir)
+            service = Service(args.data_dir, MoteProvider(args.data_dir, home=home), start_workers=False,
+                              hermes_home=home)
         else:
             from . import hermes_runtime
             from .hermes_unavailable import UnavailableService
@@ -668,6 +680,9 @@ def main(argv=None):
             print('Fixture mode uses scripted responses. It does not execute Hermes.', flush=True)
         elif args.provider == 'agent-sdk':
             print('Claude\'s Agent SDK runs each turn. Hermes is not used.', flush=True)
+        elif args.provider == 'mote':
+            print(f'mote runs each turn. The folders of the agents are in {service.hermes_home}. Hermes is not used.',
+                  flush=True)
         elif isinstance(service, UnavailableService):
             print(f'Coconut runs no agents, because Hermes is {hermes["status"]}: {hermes["reason"]}', flush=True)
         else:

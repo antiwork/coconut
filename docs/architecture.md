@@ -839,3 +839,17 @@ The iPhone decrypts previews locally. The relay owns the app's Apple credentials
 Agent execution and conversation storage stay on the user's Mac. Secure cloud artifacts remain a future service.
 A host without Hermes can run each turn with Claude's Agent SDK instead (`--provider agent-sdk`). Nothing starts it by
 default. See [Coconut in the cloud](cloud.md).
+
+## A service without Hermes
+
+`--provider mote` starts the service on the Python of the Mac, with no Hermes install, no Hermes gateway and no Hermes
+Python (`backend/coconut/mote_provider.py`). Each turn runs on mote. The folder of an agent is its profile folder, and
+its mote home is in that folder. The models come from `config.json` of the mote home. The settings that only Hermes has
+are empty.
+
+The app still starts the service with `--provider hermes`. The service then runs on mote when the file `provider` of
+the data folder says `mote` (`python -m coconut.mote_provider <data folder> mote` writes it), or when the Mac has no
+Hermes install and mote is ready. A Mac with Hermes stays on Hermes until the file says mote.
+
+Do not test a service with `--provider hermes` on a Mac that has a real Hermes home: it writes its entries into each
+profile of that home. Set `HOME` and `HERMES_HOME` to temporary folders for such a test.

@@ -25,7 +25,7 @@ class HermesSetup:
     def hermes_setup(self) -> dict:
         # A service that a tool starts directly has no checked status. Fixture mode runs no Hermes.
         hermes = self.hermes_status or {
-            'status': 'ok' if getattr(self.provider, 'name', None) == 'hermes' else 'fixture', 'version': None, 'reason': None,
+            'status': 'ok' if getattr(self.provider, 'name', None) in ('hermes', 'mote') else 'fixture', 'version': None, 'reason': None,
             'tested': None}
         if self.hermes_restart_deadline is not None:
             hermes = dict(hermes, reason=RESTARTING, restarting=True)

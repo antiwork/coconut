@@ -1163,6 +1163,12 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, NativeKanban, Stat
             row = self._read_one('SELECT value FROM settings WHERE key=?', (key,))
         return json.loads(row[0]) if row else default
 
+    def _chat_sessions(self) -> bool:
+        """Whether a message of the person is a turn of the conversation of the agent, which a harness runs through the
+        bridge (gateway_chat.run_gateway_chat): on Hermes and on mote (mote_provider.py)."""
+        return bool(getattr(self.provider, 'supports_native_outcomes', False)
+                    or getattr(self.provider, 'chat_sessions', False))
+
     def mutate(self, method: str, path: str, data: dict, key: str, device_id: str = 'local') -> dict:
         try:
             UUID(key)
@@ -2428,7 +2434,7 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, NativeKanban, Stat
             # Route from current server state. A bot exchange never owns a new human message.
             current = next((task for task in reversed(self._all('tasks'))
                             if task['bot_id'] == bot['id'] and task['conversation_bot_id'] == conversation_bot_id
-                            and (not getattr(self.provider, 'supports_native_outcomes', False) or task.get('_chat_session'))
+                            and (not self._chat_sessions() or task.get('_chat_session'))
                             and not task.get('source_bot_id') and not task.get('scheduled_at') and not task.get('_work_status_only')
                             and not task.get('_source_audit_prompt') and not task.get('_native_job')
                             # A routine run is not the person's: their message is its own turn, which runs first. So is
@@ -2479,7 +2485,7 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, NativeKanban, Stat
         task = dict(id=task_id, thread_id=thread_id or task_id, parent_task_id=parent_task_id, bot_id=bot['id'], conversation_bot_id=conversation_bot_id, session_id=bot['session_id'], source_bot_id=source_task['bot_id'] if source_task else None, source_task_id=source_task['id'] if source_task else None, exchange_id=exchange_id or self._new_exchange(), exchange_depth=source_task.get('exchange_depth', 0) + 1 if source_task else 0, title=title, status=status, summary='Waiting for its scheduled time.' if scheduled else 'Queued', created_at=now(), updated_at=now(), scheduled_at=scheduled, _attachment_ids=attachments)
         if getattr(self.provider, 'supports_native_outcomes', False) and source_task:
             task['_native_intake'] = True
-        if (getattr(self.provider, 'supports_native_outcomes', False) and human_authored
+        if (self._chat_sessions() and human_authored
                 and not work_item and not source_task and (not parent or parent.get('_chat_session')) and not scheduled):
             task['_chat_session'] = True
         if work_item:
@@ -3170,6 +3176,7 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, NativeKanban, Stat
         self.source_poller.start()
         self._start_hermes_entries()
         self._start_gateway_supervisor()
+        self._start_mote_homes()
         # The poller also asks the relay whether it offers the budget, so it runs before anyone signs in.
         self._start_budget_poller()
         self._start_team()
