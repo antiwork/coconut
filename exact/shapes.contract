@@ -436,10 +436,12 @@ shape TodoClosed
 shape Made
   id: string
 
-// The pairing that this phone keeps (app.ts keeps the keys in the Keychain): whether there is one, and the name of the Mac.
+// The pairing that this phone keeps (app.ts keeps the keys in the Keychain): whether there is one, the name of the Mac,
+// and the ID that the Mac gave this phone (a tap on a notification of an older pairing opens nothing).
 shape Saved
   paired: bool
   macName: string
+  deviceId: string
 
 // The pairing code that this phone shows: the person sends `pair <code>` to their agent, which seals a setup for the
 // rendezvous box of the code on the relay. `id` is the box.

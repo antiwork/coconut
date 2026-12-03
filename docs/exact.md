@@ -165,8 +165,9 @@ the extension reads them with no move. The widget also puts the app's files and 
 the pinned Exact moves nothing there: after that update the cache of the Mac's state (`coconut.db`) and the kept
 states (`swipedOnce`, `mainPick`, `arrangementJson`) start empty, and the Mac fills the cache again.
 A binary without the extension (one from before it, or a build with `--extensions none`) shows the fixed text, and a
-tap opens the app where it was. A tap on a notification that the extension opened under a pairing that ended, after a
-new pairing with another Mac, opens an empty chat: Exact reads only `navigate`. An AppDrop copy gets no push from the
+tap opens the app where it was. The Mac puts the device ID in `navigate` (`device`, `push.py`): after a new pairing, a
+tap on a notification of the old one opens no chat and marks nothing read (`tapOld` in `app.contract`). A Mac from
+before that sends no `device`, and its tap opens the chat as before. An AppDrop copy gets no push from the
 Coconut server. A build for your own phone gets
 no relay route, so the Mac sends it the real text and `navigate` itself when the Mac has its own APNs key. The
 extension's sources are part of the compatibility id of iOS (Exact's `bake/src/compat.rs`, `notificationService`), so
@@ -174,14 +175,20 @@ its folder and each edit of it need a new binary: `push` reaches no binary from 
 
 The pinned Exact refuses a Mac build of an app with `modules/apple/notification-service`, also with `--extensions
 none`. So the source is `exact/notification-service/`, which Exact does not read, and `exact/exact.mjs` copies it to
-`modules/apple/notification-service` (ignored by git) for every verb but `mac`, `macos` and `release`, which remove the
-copy. `exact-updates.yml` builds and pushes through `exact.mjs`, so it gets the extension; `exact-mac.yml` calls
+`modules/apple/notification-service` (ignored by git) afresh for each command, unless the verb is `mac` or `release` or
+the host is `mac` or `macos`, which remove the copy. Do not run an iPhone build and a Mac build of one checkout at the
+same time: the Mac command removes the copy that the iPhone build reads. `push --watch` copies the Swift files once,
+at its start: after an edit of them, start it again. `exact-updates.yml` builds and pushes through `exact.mjs`, so it gets the extension; `exact-mac.yml` calls
 Exact's `release` on a fresh checkout, where the copy is absent. `bun exact.mjs update` writes `exact.mjs` again: put
 these lines back after it, or iOS builds lose the extension (and get a new compatibility id).
 
 The widget Needs you (`app.json` `widgets`, `NeedsYou` in `app.contract`) is on the Lock Screen
-(`accessoryRectangular`): its title and the count of the cards that wait. `loadInbox` writes the count to
-`app:/data/needs-you` when it changes, and the widget's refresh (`needsYou`) reads it. A tap opens Inbox. The Mac
+(`accessoryRectangular`): its title and the count of the cards that wait. The resource `needsYouShared` writes the
+length of `inboxItems`, the list that Inbox shows, to the kept value `coconut-needs-you` once Inbox and its filter have loaded (an unpaired phone writes 0), and
+the widget's refresh (`needsYou`) reads it. It is a kept value, not a file, because only a write of a kept value makes
+Exact reload the widget. iOS holds back a second reload while the app is in front, so the widget shows the new count
+when the person leaves the app (seen in the simulator). A tap opens Inbox (`/?from=widget`: `goTo` warm, `openFirst` cold). An arrangement
+without Inbox (Manager) opens its first tab. The Mac
 keeps only the home screen families, so the Mac app has no widget and no App Group. A home screen size
 (`systemSmall`) would give the Mac app a widget too, and with it an App Group and its files in a new place.
 

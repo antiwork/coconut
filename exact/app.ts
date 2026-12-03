@@ -36,12 +36,11 @@ const PUSH = 'coconut-push';
 // last state of the Mac (CACHE).
 const UPLOADS = 'app:/tmp/upload';
 const CACHE = 'app:/data/coconut.db';
-// The count of Needs you for the widget (shareCount).
-const NEEDS_YOU = 'app:/data/needs-you';
+// The count of Needs you for the widget (shareNeedsYou). A kept value, because only a write of one reloads the widget.
+const NEEDS_YOU = 'coconut-needs-you';
 export const grants = [
   `net.fetch ${RELAY}`, 'net.websocket wss://coconut-push.gumroad.workers.dev', `secret.keep ${SAVED}`, `secret.keep ${PUSH}`,
-  'fs.read app:/tmp/picked', `fs.read ${UPLOADS}`, `fs.write ${UPLOADS}`, `sqlite.open ${CACHE}`,
-  `fs.read ${NEEDS_YOU}`, `fs.write ${NEEDS_YOU}`,
+  `secret.keep ${NEEDS_YOU}`, 'fs.read app:/tmp/picked', `fs.read ${UPLOADS}`, `fs.write ${UPLOADS}`, `sqlite.open ${CACHE}`,
   // Notifications through the relay (push.ts): the system prompt, the APNs token and App Attest. A binary built
   // before these grants cannot take an update that has them.
   'device.notifications purpose.notifications', 'device.push', 'device.attestation',
@@ -1377,16 +1376,6 @@ const forget = (store: Store, storage: Storage): void => {
     // Nothing kept.
   }
   void withCache(storage, (db) => db.execute('DELETE FROM snapshot')).catch(() => undefined);
-  void shareCount(storage, 0);
-};
-
-// The count of Needs you that the widget shows (NeedsYou in app.contract), written when it changes. A failed write
-// is tried again by the next read of Inbox.
-let sharedCount = -1;
-const shareCount = async (storage: Storage, count: number): Promise<void> => {
-  if (count === sharedCount) return;
-  sharedCount = count;
-  await storage.fs.atomicWriteFile(NEEDS_YOU, utf8(String(count))).catch(() => { sharedCount = -1; });
 };
 
 // The code that this phone shows, and the setup that the Mac sealed into its box.
@@ -3178,7 +3167,7 @@ const readOr = async <T>(path: string, fallback: T): Promise<T> => {
 const sources: Sources = {
   loadSaved: (_args, store) => {
     const saved = loadPairing(store);
-    return { paired: saved !== null, macName: saved?.macName ?? '' };
+    return { paired: saved !== null, macName: saved?.macName ?? '', deviceId: saved?.deviceId ?? '' };
   },
 
   // The APNs token of @exact/push to the Mac, with a route of the relay when the Mac has the relay and the relay takes
@@ -4367,18 +4356,30 @@ const sources: Sources = {
 
   // Inbox: the cards that wait, one at a time (DecisionInboxView). The oldest first, and the ones that the person kept
   // for later at the end, in the order they were kept.
-  loadInbox: async ([live, _version, _media, zero], _store, storage): Promise<Inbox> => {
+  loadInbox: ([live, _version, _media, zero]): Inbox => {
     useLive = live;
     launchAt = zero;
-    const items = inboxItems(ensure()), loaded = !live || liveState !== undefined;
-    // As Inbox counts them (inboxItems in app.contract), once there is a state: a cold launch keeps the last count.
-    if (loaded) await shareCount(storage, items.filter((i) => !i.card.waiting && !i.card.sending).length);
-    return { items, loaded };
+    return { items: inboxItems(ensure()), loaded: !live || liveState !== undefined };
   },
 
-  // The widget of Needs you: the count that the app wrote, else none.
-  needsYou: async ([date], _store, storage) => {
-    const count = await storage.fs.readFile(NEEDS_YOU).then((bytes) => Number(text(new Uint8Array(bytes))) || 0, () => 0);
+  // The count of the Inbox list that the person sees (`inboxItems` of app.contract), for the widget.
+  shareNeedsYou: ([count], store) => {
+    try {
+      store.set(NEEDS_YOU, String(count));
+    } catch {
+      // The widget keeps its last count.
+    }
+    return count;
+  },
+
+  // The widget of Needs you: the count that the app kept, else none.
+  needsYou: ([date], store) => {
+    let count = 0;
+    try {
+      count = Number(store.get(NEEDS_YOU)) || 0;
+    } catch {
+      // None kept.
+    }
     return [{ date, props: { count } }];
   },
 

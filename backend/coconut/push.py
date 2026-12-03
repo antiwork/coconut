@@ -883,6 +883,9 @@ class PushDelivery:
             if not job['envelope']:
                 items = live
             payload, subject = self._payload(job['device_id'], items, sealed=bool(route))
+            if 'navigate' in payload:
+                # The Exact app opens a tap only for the pairing that the notification was for (tapOld in app.contract).
+                payload['navigate'] += '&device=' + quote(job['device_id'], safe='')
             if route:
                 payload['aps']['badge'] = self.badge_count()
             collapse = hashlib.sha256((subject or job['id']).encode()).hexdigest()

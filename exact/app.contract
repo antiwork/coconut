@@ -300,6 +300,9 @@ component Coconut
   resource home = loadHome(mode == "live", live.version, mainPick) with time.epochAtZero when mode != "pair" as shape Home else empty()
   // Inbox: the cards that wait, in the order of the stack. Its count is the badge of the tab.
   resource inbox = loadInbox(mode == "live", live.version, inboxPhotos) with time.epochAtZero when mode != "pair" as shape Inbox else empty()
+  // The count of the widget is the length of the list that Inbox shows, once Inbox and its filter have loaded: a cold
+  // launch keeps the last. An unpaired phone (also after the demo) shows none.
+  resource needsYouShared = shareNeedsYou(mode == "pair" ? 0 : inboxItems.length) when (mode == "pair" and not pending(saved)) or (inbox.loaded and layout.tabs.length > 0) as shape number else empty()
   // The search: the chats, the cards and the messages of the phone at once (`found`), then the messages with
   // those of the Mac (`more`), 200 ms after the last key. Each answers with the words it searched (`q`).
   resource found = searchPhone(query, mode == "live", live.version) with time.epochAtZero when searching and mode != "pair" as shape Found else empty()
@@ -727,7 +730,10 @@ component Coconut
   // has loaded, since markRead knows no chat before. The first is a timer, not a change: the read moves `opened`, which
   // loads the chat again, and a change task may not do that to its own gate (analyze-change-cycle). A second run of the
   // timer writes the same values.
-  derive tapAt = top(nav).name == "chat" and searchParam(top(nav), "from") == "push" ? top(nav).url : ""
+  // A notification names the device of its pairing (`device`). After a new pairing, a tap on an older one opens nothing
+  // and marks nothing read: goTo drops it warm, and cold the chat goes back (goneChat). A Mac before that names none.
+  derive tapOld = searchParam(top(nav), "device") != "" and saved.deviceId != "" and searchParam(top(nav), "device") != saved.deviceId
+  derive tapAt = top(nav).name == "chat" and searchParam(top(nav), "from") == "push" and not tapOld ? top(nav).url : ""
   state tapLoaded = ""
   task tapFocus when tapAt != "" and chat.id == openId key=tapAt
     after(1, focusTapped)
@@ -742,7 +748,7 @@ component Coconut
   // An older Mac (before badb3497) still sends the Team chat (`team-<room>`) or a chat of two people (`dm-<room>-<member>`)
   // in a notification. Neither has a screen here, so the chat goes back to where the person was. A timer, not a change:
   // the back moves `openId`, the key of the task (analyze-change-cycle).
-  derive goneChat = openId.startsWith("team-") or (openId.startsWith("dm-") and not openId.startsWith("dm-t-"))
+  derive goneChat = tapOld or openId.startsWith("team-") or (openId.startsWith("dm-") and not openId.startsWith("dm-t-"))
   task leaveGone when goneChat key=openId
     after(1, back)
   action showWaiting
@@ -999,7 +1005,9 @@ component Coconut
       saveHeld()
     else if url == "/do/save-name"
       saveName()
-    else
+    else if url == "/?from=widget"
+      nav = select(nav, "inbox")
+    else if not (url.includes("device=") and saved.deviceId != "" and not url.includes(`device=${saved.deviceId}`))
       nav = go(nav, url)
   // You: the person's Mac, tabs, main agent and pages, a screen on the stack of the tab shown, also when another tab
   // has it on top. The button at the top left of every tab links to it, and the pencil's menu opens it.
@@ -1172,12 +1180,12 @@ component Coconut
   action keepLayout
     arrangementJson = layout.json
   // At launch the tab that the arrangement names opens first, unless a tap on a notification launched the app at its
-  // chat; a tab that the arrangement no longer has gives way to the first one.
+  // chat, or a tap on the widget at Inbox; a tab that the arrangement no longer has gives way to the first one.
   task openingFirst when not openedFirst and layout.tabs.length > 0 and mode != "pair"
     after(1, openFirst)
   action openFirst
     openedFirst = true
-    if opensSlot != nav.tab and tapAt == ""
+    if opensSlot != nav.tab and tapAt == "" and searchParam(top(nav), "from") != "widget"
       nav = select(nav, opensSlot)
   task tabGone when layout.tabs.length > 0 and nav.tab != "search" and layout.tabs.filter(b => b.slot == nav.tab).length == 0 key=layout.json
     after(1, toFirstTab)
@@ -2859,7 +2867,8 @@ component Coconut
               text "Try the demo"
 
 // The widget of Needs you (app.json `widgets`, the Lock Screen): the count of the cards that wait, under its title. It
-// stands alone: the count is the one the app last wrote (needsYou in app.ts). A tap opens Inbox.
+// stands alone: the count is the one the app last kept (needsYou in app.ts). A tap opens Inbox, also at a cold launch
+// (openFirst).
 shape NeedsYouProps
   count: number
 
@@ -2867,7 +2876,7 @@ component NeedsYou
   props
     count: number
   view
-    link href="/"
+    link href="/?from=widget"
       column gap=2
         text "Needs you" font="-exact-headline" line-clamp=1
         text `${count}` font="-exact-title2" font-variant-numeric="tabular-nums"
