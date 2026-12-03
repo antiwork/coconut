@@ -2403,10 +2403,6 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
                 raise ServiceError(400, 'Mentioned agents receive separate messages.')
             return self._dispatch_user(origin, data, recipients, thread_id=thread_id, parent_task_id=parent_task_id)
         attachments = self._validate_attachments(conversation_bot_id, data.get('attachment_ids', []))
-        if work_item and work_item.get('_native_outcome_id') and not data.get('work_status_only'):
-            owner = self._get('tasks', work_item['task_id'])
-            if owner['status'] != 'cancelled':
-                return self._reply(owner, data)
         if mode == 'auto' and not data.get('scheduled_at'):
             # Route from current server state. A bot exchange never owns a new human message.
             current = next((task for task in reversed(self._all('tasks'))
@@ -2471,13 +2467,12 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
             # Capture the owner before recovery transfers the visible work item to this task.
             self._ensure_execution_session(task)
             # An item that waits for an outside job stays with its routine check (TrackedWork._external_work_routine).
-            if (work_item.get('_native_outcome_id') or work_item.get('_follows_task_id') and not work_item.get('external_wait')
-                    ) and not data.get('work_status_only'):
-                if work_item.get('_native_outcome_id'):
-                    task['_native_outcome_id'] = work_item['_native_outcome_id']
-                else:
-                    # The item of a task with no card follows the follow-up now, which owns it (_plain_work_state).
-                    work_item['_follows_task_id'] = task['id']
+            # A question about an item of the board of an older build is a question too: it runs in the work session
+            # of the item's owner, and the item stays with that owner.
+            if (work_item.get('_follows_task_id') and not work_item.get('external_wait')
+                    and not data.get('work_status_only')):
+                # The item of a task with no card follows the follow-up now, which owns it (_plain_work_state).
+                work_item['_follows_task_id'] = task['id']
                 self._carry_work_history(work_item, dict(work_item))
                 work_item.update(task_id=task['id'], status='waiting', activity='Queued', _work_resuming=True)
                 self._put('artifacts', work_item)
@@ -2789,8 +2784,6 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
             result = self._steer_task(task, text, attachments, origin['id'])
             result['reply_status'] = 'next_safe_turn'
             return result
-        if task.get('_native_outcome_id') and task['status'] in ('completed', 'failed'):
-            task['status'] = 'waiting'
         if task['status'] in ('queued', 'paused', 'scheduled', 'waiting'):
             was_waiting = task['status'] == 'waiting'
             if was_waiting:
@@ -3771,7 +3764,12 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
                                                        '_kanban_claim': task.get('_kanban_claim'),
                                                        '_kanban_external_id': task.get('_kanban_claim', {}).get('external_id'),
                                                        '_kanban_workspace': task.get('_kanban_claim', {}).get('workspace')}
-                for field in ('_work_todos', '_work_resume', '_source_audit_prompt', '_self_recovery', '_chat_session', '_native_intake', '_native_outcome_id', '_work_context_id', '_direct_reply_message_id', '_outside_origin', '_routine_text', '_routine_folder', '_stopped_processes'):
+                # `_agent_mail` and `_outside_origin` keep the turn of another Mac's message on Hermes, and
+                # `_gateway_cron` the turn of a cron run of Hermes (gateway_bridge.HERMES_WORK).
+                for field in ('_work_todos', '_work_resume', '_source_audit_prompt', '_self_recovery', '_chat_session',
+                              '_native_intake', '_native_outcome_id', '_work_context_id', '_direct_reply_message_id',
+                              '_outside_origin', '_agent_mail', '_gateway_cron', '_routine_text', '_routine_folder',
+                              '_stopped_processes'):
                     if field in task:
                         provider_task[field] = task[field]
                 if closed_cards:

@@ -1,8 +1,9 @@
 """Keep one native Hermes worktree per outcome and repository.
 
 The worker and the coconut plugin of the Hermes gateway call acquire for coconut_workspace (its schema is
-card_tools.WORKSPACE_SCHEMA). The plugin loads this file by its path, so it imports only the standard library, and
-Hermes inside acquire.
+card_tools.WORKSPACE_SCHEMA). Before a turn of a work session, on every harness, the service readies the worktrees that
+the session has (session_worktrees). The plugin loads this file by its path, so it imports only the standard library,
+and Hermes inside acquire, only for a new worktree.
 """
 import contextlib
 import errno
@@ -2783,7 +2784,9 @@ def restore(binding, checked, *, retry_duplicates=False, keep_archive=False, res
                      'holds its commits. Ask the operator to restore it.')
 
 
-def acquire(root, outcome, repository, existing_worktree=None):
+def acquire(root, outcome, repository, existing_worktree=None, *, explicit=True):
+    # Before a turn (session_worktrees), not `explicit`: only a saved binding of the outcome is used, and a failed
+    # restore keeps its fence, which only an explicit acquire retries (restore).
     root = Path(root)
     repository = Path(repository).expanduser()
     if not repository.is_absolute():
@@ -2809,7 +2812,7 @@ def acquire(root, outcome, repository, existing_worktree=None):
             previous = dict(binding)
             try:
                 if binding.get('retired'):
-                    restore(binding, checked, retry_duplicates=True, residue_root=root,
+                    restore(binding, checked, retry_duplicates=explicit, residue_root=root if explicit else None,
                             persist=lambda: save_bindings(manifest, saved))
                 else:
                     validate_binding(binding, allow_rename=True)
@@ -2818,6 +2821,8 @@ def acquire(root, outcome, repository, existing_worktree=None):
                 if binding != previous:
                     save_bindings(manifest, saved)
             return binding
+        if not explicit:
+            raise ValueError('This work has no worktree in this repository.')
         branch = 'wt/' + identity
         target = repository
         if existing_worktree:
@@ -2845,41 +2850,18 @@ def acquire(root, outcome, repository, existing_worktree=None):
         return binding
 
 
-def chosen(root, outcome, bindings):
-    # A path hint does not restore a retired worktree. It names the path that a restore uses.
-    retired = len(bindings) == 1 and bindings[0].get('retired') or {}
-    if len(bindings) == 1 and not retired.get('restore_failed') and (Path(bindings[0]['path']).is_dir() or retired):
-        return Path(bindings[0]['path'])
-    return root / outcome
-
-
-def preferred(root, outcome, *, verify=True):
-    root = Path(root)
-    manifest = root / 'worktrees.json'
-    if not verify:
-        # Native dispatch reads this path hint while it holds the service lock, so the hint does not take
-        # the registry lock. save_bindings replaces the file by an atomic rename. A read sees one complete version.
+def session_worktrees(root, outcome):
+    """The worktrees of the work session `outcome`, ready for its turn (gateway_chat.worktree_note): for each binding of
+    the session, the binding that acquire gives, which restores a retired worktree and checks a live one, or the binding
+    with the `error` of acquire. It makes no worktree, so it needs no Hermes, and it retries no failed restore: that
+    fence stays for an explicit acquire or the operator. Run it without the service lock: a restore can take minutes."""
+    found = []
+    for binding in unlocked_registry(root).values():
+        if not isinstance(binding, dict) or binding.get('outcome') != outcome:
+            continue
         try:
-            return chosen(root, outcome, [v for v in json.loads(manifest.read_text()).values() if v['outcome'] == outcome])
-        except (OSError, ValueError, KeyError, TypeError, AttributeError):
-            return root / outcome
-    # The provider calls this before a turn without the service lock, so a restore can hold the registry lock.
-    if manifest.exists():
-        checked = compare_checkouts(v for v in unlocked_registry(root).values()
-                                    if isinstance(v, dict) and v.get('outcome') == outcome)
-        with (root / '.workspace.lock').open('a') as lock:
-            fcntl.flock(lock, fcntl.LOCK_EX)
-            saved = json.loads(manifest.read_text())
-            bindings = [v for v in saved.values() if v['outcome'] == outcome]
-            before = json.dumps(saved, sort_keys=True)
-            for binding in bindings:
-                if binding.get('retired'):
-                    # A failed restore does not stop new work. coconut_workspace reports the archive to the bot.
-                    with contextlib.suppress(ValueError):
-                        restore(binding, checked)
-                else:
-                    validate_binding(binding, allow_rename=True)
-            if json.dumps(saved, sort_keys=True) != before:
-                save_bindings(manifest, saved)
-            return chosen(root, outcome, bindings)
-    return root / outcome
+            found.append(acquire(root, outcome, binding['repository'], explicit=False))
+        except RESTORE_ERRORS as error:
+            found.append({key: binding.get(key) for key in ('path', 'branch', 'repository')}
+                         | {'error': str(error) or type(error).__name__})
+    return found

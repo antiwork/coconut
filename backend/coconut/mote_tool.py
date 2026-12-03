@@ -8,7 +8,8 @@
 The command acts for the Coconut turn that runs it. The runner (runner.py) gives the harness the ID of the turn (COCONUT_TURN) and the
 file with the address and the token of the bridge (COCONUT_BRIDGE). The service acts for the task of that turn
 (gateway_chat.gateway_tool), as for a tool of the `coconut` toolset of Hermes. The tools and their schemas are those of
-that toolset (hermes_plugin/coconut/tools.py), without coconut_workspace, which needs Hermes.
+that toolset (hermes_plugin/coconut/tools.py), without coconut_workspace: the text of a turn of a work session names
+the worktrees of that session (gateway_chat.worktree_note).
 
 A recorded wait ends the turn. The answer says so, and the command writes the file
 COCONUT_PAUSE, so the runner (runner.py) stops the turn.

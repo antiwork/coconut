@@ -668,8 +668,11 @@ files of the agent in its profile folder and everything between turns.
   `--back` pauses their files first, then enables the jobs with a future next run (the job of a one-time routine that
   ran stays disabled). A job with a feature that only Hermes has (monitor, toolsets, a limit of runs, a delivery outside
   the agent's own chat, context from a job that stays) stays on Hermes.
-- Questions about a Work item, PR reviews, audits, status questions, the checks of other cards and the team chat turns of a team-only Mac stay on Hermes. A Hermes
-  command gets a short answer. Without the command of the harness, a turn runs on Hermes.
+- Audits, status questions, the checks of other cards, the rest of the work of `gateway_bridge.HERMES_WORK` and the team
+  chat turns of a team-only Mac stay on Hermes. A turn of a work session, such as a question about a Work item or a PR
+  review, runs on the harness in the chat of its work session, and its text names the worktrees of that session
+  (`gateway_chat.worktree_note`). A Hermes command gets a short answer. Without the command of the harness, a turn
+  runs on Hermes.
 - No harness asks for approval: every command of the agent runs, whatever the access mode of Coconut says.
 - A turn that the harness does not finish shows the harness's reason on the phone (the `detail` of its `done` event),
   not the text for Hermes.
@@ -834,7 +837,10 @@ default. See [Coconut in the cloud](cloud.md).
 ## A service without Hermes
 
 The service runs on the Python of the Mac, with no Hermes install, no Hermes gateway and no Hermes Python
-(`backend/coconut/mote_provider.py`). Each turn runs on mote. An older app that starts the service with
+(`backend/coconut/mote_provider.py`). Each turn runs on mote. A turn of a work session, such as a question about a Work
+item or a PR review, runs in the chat of that session, and its text names the worktrees of that session, ready before
+the turn (`gateway_chat.worktree_note`, `work_workspace.session_worktrees`). The work of `gateway_bridge.HERMES_WORK`, a
+status question and the answer to a card of Hermes fail with "has no Hermes". An older app that starts the service with
 `--provider hermes` gets the same service. The folder of an agent is its profile folder, and its mote home is in that
 folder: `COCONUT_AGENTS_HOME`, else `~/.hermes` when it exists, so the agents that a person had on Hermes keep their
 folders, else `<data>/agents`. The models come from `config.json` of the mote home. The settings that only Hermes had

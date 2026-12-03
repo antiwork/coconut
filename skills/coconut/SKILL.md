@@ -170,7 +170,7 @@ On mote, Claude Code and Codex:
 - The model of an agent is in its agent folder: `mote/config.json` on mote, `model` in `claude/.claude/settings.json` on Claude Code. Codex uses its default model.
 - On mote, an agent's home can be a folder of a git repository: the profile's `mote-home.json` names it (`{"repository": "owner/name", "folder": "agents/<agent>"}`). Its memory, skills and routines are then files there, and each turn that changes them is one commit that Coconut pushes. Transcripts, `.env` files, stock skills and the built `SOUL.md` (it holds the private `USER.md`) stay on the Mac.
 
-The service runs every turn on mote. A turn that only Hermes could take fails with "has no Hermes": a status question, an audit of a work source, a PR review, a question about a Work item, work that a message of another Mac's agent started, and the answer to a card of a Hermes cron run. Coconut makes an open audit, PR review or question about a Work item a blocker file (`docs/blockers.md`). A Hermes cron job runs on Hermes until the person moves it with `python -m coconut.calendar_routines --move`.
+The service runs every turn on mote, a question about a Work item and a PR review too: such a turn runs in the chat of its work session, and its text names the worktrees of that session. A turn that only Hermes could take fails with "has no Hermes": a status question, an audit of a work source, work that a message of another Mac's agent started, and the answer to a card of Hermes or of a Hermes cron run. Coconut makes such an open task, other than a status question, a blocker file (`docs/blockers.md`). A Hermes cron job runs on Hermes until the person moves it with `python -m coconut.calendar_routines --move`.
 
 On Hermes only:
 
