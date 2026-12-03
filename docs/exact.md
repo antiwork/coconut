@@ -184,9 +184,20 @@ agents names its sender and the others (`Gumclaw → Coconut`), a message of the
 an answer quotes the message or the page that it answers (`MessageQuote`). A long press on a message lifts it in place, as Messages does
 (its frame, read with `frame(id)` at the press; the group moves only to stay on the screen): the screen blurs and
 dims so nothing behind reads, the reactions sit above it in one glass capsule (👍 👎 ❤️ 😄 🎉 👀, the same order each time; a
-chosen one is marked and a second tap takes it back) and its actions sit under it in one glass menu with no title (Copy,
-and Edit and Delete on a message that a task holds). It is the app's own overlay: UIKit adds "Ask Siri" to every
-native context menu on a device, and the contract cannot remove it. A reaction shows as a small capsule on the top corner of the bubble that
+chosen one is marked and a second tap takes it back) and its actions sit under it in one glass menu with no title
+(Reply, on a message that takes a reaction; Copy; and Edit and Delete on a message that a task holds). The copy of the
+message starts where the pressed bubble stood (1.048 from its middle) and grows to 1.095 from its outer edge in one
+240 ms ease-out (scale and a move of 4.75% of its width, origin in the middle, so Core Animation runs it); the blur,
+the dim, the reactions and the menu fade in over 200 ms; Reduce Motion plays none of it. It is the app's own overlay: UIKit adds "Ask Siri" to every
+native context menu on a device, and the contract cannot remove it. A swipe to the right on a message, or Reply in its
+menu, quotes it above the field with a cancel (`chat-reply`), and the message sent next answers it: `reply_to_message_id`
+in an agent chat, `reply_to` in a team or direct chat. The bubble follows the finger to 64 points, then with a
+resistance of 0.2, an arrow comes in behind it, the host plays the selection haptic at 64 points, and it springs back
+(swipe-follow). A drag of the whole chat to the left shows the short time of each message at the right edge, as
+Messages: the rows follow with a resistance that settles near 56 points, the times fade in by the square of their
+travel, and the rows spring back when let go (150/24.5/1, Expo's chat-demo). Sending plays a light tap; a whole
+message from another side that comes into the open chat plays a soft one, not each streamed piece, not one this
+person sent from another device, not in the background nor for 3 seconds after the app comes back. A reaction shows as a small capsule on the top corner of the bubble that
 faces the middle, as a tapback of Messages, and a tap on it removes it. Each goes to `POST
 /v1/messages/<id>/reactions` with `emoji` and `active`, and an added Thumbs up or down reaches the agent as feedback.
 The reactions of a team chat (`TeamReactions`, one per person with a count) wait for the team chats, which are only
@@ -822,7 +833,7 @@ a `push --watch` update.
   the field on an iPhone, Command-V on a Mac), the fifth rule of `Attention.swift` (stale data, which a preview has none of). Of the chat:
   a reply to a card in words (`DecisionReplyComposer`, which the Swift app has in its Inbox), the links of a
   card's sources and its GitHub embeds, View revised proposal, the zoom, swipe and
-  share of the photo viewer, and the hold of a message or a photo (copy, reply, reactions). Nor the hold anywhere of the
+  share of the photo viewer, and the hold of a photo (copy, reply, reactions). Nor the hold anywhere of the
   Swift iPhone app (`HoldToAsk`), which opens the message box over the screen with a screenshot that rings the finger
   and sends the screenshot, a close-up of the ring and a quote that names the page and what the ring marks. Of the queue (`MessageQueue`):
   Up Arrow in an empty box, which edits the last queued message, the buttons that show on hover on the Mac, drag to
