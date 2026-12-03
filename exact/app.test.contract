@@ -190,3 +190,23 @@ test "a swipe right on a message quotes it, and the reply carries the quote"
   clock settle
   expect tree missing "chat-reply"
   expect tree has "quote"
+
+// The long press on a message: Reply comes first in its menu, and it quotes the message in the composer.
+test "Reply in the menu of a held message quotes it"
+  tap "pair-demo"
+  clock data
+  tap "preset-maker"
+  clock data
+  tap "tab-chats"
+  clock settle
+  tap "chat-demo-coconut"
+  clock settle
+  clock data
+  tap "message-demo-main-2-0" contextmenu
+  clock settle
+  expect tree has "hold-Reply"
+  expect tree has "hold-Copy"
+  tap "hold-Reply"
+  clock settle
+  expect state replyMsg == "demo-main-2"
+  expect tree has "chat-reply"
