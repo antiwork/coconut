@@ -152,9 +152,28 @@ marks the chat read, as `openAt` and `openChat` do, and the first tab of the arr
 launch.
 
 A Mac with a relay route seals the whole payload, `navigate` too, and the relay sends a fixed text with it
-(`relay/src/apns.js`). This app has no notification service yet, so it shows the fixed text, and a tap opens the app
-where it was. For that service the app keeps the Mac's sender key and the device ID beside its key in `coconut-push`
-(`push.ts`).
+(`relay/src/apns.js`). The notification service opens it with the key that the
+app keeps as `coconut-push` (`push.ts`: the X25519 key, the Mac's sender key and the device ID) and shows the real
+title and text. The device ID must also be the one of `coconut-pairing`, so after the pairing ends nothing opens. The
+opened payload takes the place of the relay's, so a tap opens its `navigate`. The extension sets no badge, because the
+app clears none yet. The extension reads the app's Keychain
+items (service the app's bundle ID, accounts `coconut-push` and `coconut-pairing`). The
+pinned Exact gives the extension the app's Keychain group only when the app has one, that is with widgets or a Live
+Activity. This app has neither yet, so on a phone the extension finds no key and the notification keeps the fixed text.
+A binary without the extension (one from before it, or a build with `--extensions none`) shows the fixed text, and a
+tap opens the app where it was. A tap on a notification that the extension opened under a pairing that ended, after a
+new pairing with another Mac, opens an empty chat: Exact reads only `navigate`. An AppDrop copy gets no push from the
+Coconut server. A build for your own phone gets
+no relay route, so the Mac sends it the real text and `navigate` itself when the Mac has its own APNs key. The
+extension's sources are part of the compatibility id of iOS (Exact's `bake/src/compat.rs`, `notificationService`), so
+its folder and each edit of it need a new binary: `push` reaches no binary from before it.
+
+The pinned Exact refuses a Mac build of an app with `modules/apple/notification-service`, also with `--extensions
+none`. So the source is `exact/notification-service/`, which Exact does not read, and `exact/exact.mjs` copies it to
+`modules/apple/notification-service` (ignored by git) for every verb but `mac`, `macos` and `release`, which remove the
+copy. `exact-updates.yml` builds and pushes through `exact.mjs`, so it gets the extension; `exact-mac.yml` calls
+Exact's `release` on a fresh checkout, where the copy is absent. `bun exact.mjs update` writes `exact.mjs` again: put
+these lines back after it, or iOS builds lose the extension (and get a new compatibility id).
 
 Search copies the search of Messages (iOS 26). The tab opens its field at once with the keyboard up (`autofocus`,
 UIKit's `automaticallyActivatesSearch`, which also keeps Search apart at the end of the tab bar); the field is the
@@ -857,8 +876,9 @@ a `push --watch` update.
 - Exact Build builds iOS only. The Mac app needs a Mac with Xcode and Rust (`bun exact.mjs mac`).
 - Its manual lists `widgets`, `activities`, `intents` and `alarms` as `extensions`. The pinned Exact also has
   `notifications` (`host/apple/extensions.mjs`, `docs/recipes/notification-service-extension.md`) and `share`. Whether
-  the cloud build includes them is unverified. The pinned Exact refuses a Mac build of an app that has
-  `modules/apple/notification-service`, also with `--extensions none` (`host/apple/build.mjs`), so this app has none yet.
+  the cloud build includes them is unverified. The pinned Exact, and Exact's main of 2026-12-03, refuse a Mac build of
+  an app that has `modules/apple/notification-service`, also with `--extensions none` (`host/apple/build.mjs`), so
+  `exact.mjs` puts that folder in place for iOS only (above).
 - The generated `exact/AGENTS.md` tells agents to run `bun exact.mjs share`, which builds natively and locally. On the
   shared Mac use Exact Build. Edits to that file need approval, which did not come, so the note is here.
 - `exact/exact.mjs` tries the bun of this Mac (`/opt/homebrew/Cellar/bun/1.4.4`), then the one on the path. Its first
@@ -1035,7 +1055,7 @@ Native parts:
 |---|---|---|
 | Noise tunnel | `ios/Tunnel` (Noise IK and IKpsk2, 25519, ChaChaPoly, SHA-256; frames of `TunnelFrames`), `URLSessionWebSocketTask` to the relay | TypeScript in the data module (`tunnel.ts`, `crypto.ts`): a stream resource for the socket under `net.websocket`, the same frames. If a phone finds it too slow, a Swift `ExactModule` in `modules/apple/` with the same CryptoKit code. The Mac sidecar keeps `Noise.swift` unchanged |
 | Push | `PushNotifications.swift`, APNs from the service | `@exact/push`: `subscribePush()` and `pushSubscription()` give `{apple: {deviceToken}}`; the app sends it to the service, which sends APNs with `apns-topic` `com.gumroad.coconut.exact` (then the final id) and a top-level `navigate`. Grants `device.notifications purpose.notifications` and `device.push`. Needs the App ID with Push and a key valid for the topic |
-| Notification service | `CoconutNotificationService`, `PushShared` (207) | Swift in `modules/apple/notification-service/NotificationService.swift`, with the `PushShared` files copied there (links are refused). It runs no Contract or TypeScript. It shares the App Group and the Keychain group of the app, so it can read the key the app keeps |
+| Notification service | `CoconutNotificationService`, `PushShared` (207) | Swift in `exact/notification-service/` (copied for iOS builds to `modules/apple/notification-service`), with the `PushShared` files copied there (links are refused). It runs no Contract or TypeScript. It shares the App Group and the Keychain group of the app when the app has them (widgets), so it can read the key the app keeps |
 | Share extensions | `CoconutShare`, `ShareShared`, `CoconutMacShare` | `share_target` in `app.json` derives an Apple share extension (presentation `compose` or `confirmation`); a route such as `/share` reads `searchParam(entry, "text")` and `sharedFiles(entry, "files")`, and the app asks for the project. `apps/fieldnotes` does it. The extension of the Mac is not checked |
 | Mac menu bar | The status item of `mac/Sources` | A `button` with `-exact-menu="status"` is the status item; its `popovertarget` menu is the menu |
 | Sparkle | `mac/Sources/CoconutApp/Updater.swift`, the feed in `updates/` | Exact updates the Contract, assets and `app.ts` of an installed Mac app with signed updates (`deploy.store.macos`). A new grant or native code still needs a new binary, so Sparkle or a notarized download stays for those. Exact's recipe `docs/recipes/mac-binary-updates.md` (new at the pin of Nov 25) links Sparkle 2.10.1 through `host.macos.swiftPackages`, with an `Updates` module in `macos/modules/` |
