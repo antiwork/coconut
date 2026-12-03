@@ -5,7 +5,11 @@ client to Exact, Exact Build and AppDrop. The Swift app in `ios/` and `mac/` is 
 TestFlight and Sparkle. The Python service in `backend/` is unchanged.
 
 - Exact: github.com/expo/exact at `88fa1f1818895e776f6268caa9503b89ddf2e97b` (2026-11-25). Build with that value as `exact`.
-- Name Coconut, bundle id `com.gumroad.coconut.exact`. Never `com.gumroad.coconut` or `com.gumroad.coconut.mac`.
+- Name Coconut. The iPhone app on TestFlight has the bundle id `com.gumroad.coconut`, the id of the Swift iPhone app,
+  so it replaces that app for testers. `exact-testflight.yml` gives it that id through `scripts/exact-own-id.sh`. The
+  Mac build, a cable build and AppDrop use `com.gumroad.coconut.exact`, the id in `app.json`. Never
+  `com.gumroad.coconut.mac`, the id of the Swift Mac app. Phase 6 below still plans the Exact Mac app as
+  `com.gumroad.coconut.mac`. That conflicts with this rule and is not settled.
 - Data: the Mac's Coconut once the phone is paired, read through the relay with the tunnel of the Swift app (see Live
   data). Before a pairing, "Try the demo" shows the preview fixture of the Swift app
   (`ios/Coconut/Fixtures/PreviewState.json`, copied to `exact/preview.json`) and the Gumroad team of its team preview
@@ -816,7 +820,8 @@ file back; then run `git checkout exact/app.json`.
 What follows the id, and what does not:
 
 - Exact derives the App Group, the data folders and the update store from the id. Your build is a second app on the
-  phone, with its own data, so pair it again. Over-the-air updates of `com.gumroad.coconut.exact` do not reach it.
+  phone, with its own data, so pair it again. Over-the-air updates of the TestFlight app (`com.gumroad.coconut`) do not
+  reach it.
 - The relay refuses the build: its App Attest names your team and id, and `relay/wrangler.toml` admits only
   `com.gumroad.coconut` and `com.gumroad.coconut.exact` of team `APPLE_TEAM_ID`. The app then registers its token with
   the Mac with no relay route (`relayOrDirect` in `exact/push.ts`).
@@ -836,29 +841,40 @@ Coconut of a Mac as the phone does and installs beside the Swift app, which keep
 the menu bar until phase 5. `deploy.store.macos` is `"0"`, so the Mac app takes no update over the air yet and a
 change needs a new build.
 
-### TestFlight for the Exact app, under its own id
+### TestFlight for the Exact app
 
 The workflow `Exact TestFlight` (`.github/workflows/exact-testflight.yml`) builds the iPhone app under
-`com.gumroad.coconut.exact` and uploads it to TestFlight, beside the Swift app. A person starts it. It has not run yet.
+`com.gumroad.coconut` and uploads it to the App Store Connect record of the Swift iPhone app (app 6810507745). It has
+not run yet.
 
+- The ids. The app is `com.gumroad.coconut`. Exact derives the others from it: the notification service
+  `com.gumroad.coconut.notifications`, the widgets `com.gumroad.coconut.widgets` and the App Group
+  `group.com.gumroad.coconut`. `app.json` keeps `com.gumroad.coconut.exact`, and `scripts/exact-own-id.sh` puts
+  `COCONUT_EXACT_BUNDLE_ID` in its place for the build only. The Mac build keeps `com.gumroad.coconut.exact`.
+- For testers. TestFlight updates the Swift app to the Exact app. Each tester pairs again: the Exact app keeps its
+  pairing in its own store, not in the Keychain items of the Swift app. The Swift widgets and the share extension go
+  away, because the Exact app has neither.
 - Exact signs the IPA itself (`ios --device --archive`, with `EXACT_IDENTITY` and `EXACT_PROFILE`). The cloud signing
-  of `testflight.yml` needs an Xcode archive, and Exact makes none. So this job needs its own certificate and profile.
-- The build number is the run number, and the version is the UTC date. `EXACT_NON_EXEMPT_ENCRYPTION` is `false`, the
-  answer of the Swift app (`ios/project.yml`).
-- The binary starts its own update stream (`EXACT_UPDATE_GENESIS=1`), as `build` of `exact-updates.yml` does. The
-  artifact `coconut-exact-testflight-receipt` keeps its receipt. `exact-updates.yml` reads only `coconut-exact-ipa`, so
-  `push` reaches this binary only when its stream is the stream of the newest AppDrop binary. Compare `.build.compat.id`
-  of the two receipts after the first run.
+  of `testflight.yml` needs an Xcode archive, and Exact makes none. So this job needs its own certificate and profiles.
+- The build number is the highest one in App Store Connect plus one (`scripts/testflight.py next-build`), and the
+  version is the UTC date, as in `testflight.yml`. Both workflows use the concurrency group `testflight`, so they never
+  upload at the same time. After the upload, `testflight.py wait` waits until App Store Connect lists the build.
+  `EXACT_NON_EXEMPT_ENCRYPTION` is `false`, the answer of the Swift app (`ios/project.yml`).
+- The binary starts its own update stream (`EXACT_UPDATE_GENESIS=1`). The artifact `coconut-exact-testflight-receipt`
+  keeps its receipt. `push` of `exact-updates.yml` builds with the same id and reads the newest such receipt, so the
+  first push after a TestFlight build starts that binary's stream. AppDrop binaries of `com.gumroad.coconut.exact` are
+  on other streams, and `push` no longer reaches them.
 - `xcrun altool --upload-package` uploads the IPA with the App Store Connect API key. The job changes no TestFlight
   group and writes no "What to Test" text.
 
 Before the first run, a person with the Admin role does these steps once. "Code" means that the code shows the need.
 "Assumption" means that I did not check it.
 
-1. Developer account: register three App IDs of team `66LJACJ2U7`. The app `com.gumroad.coconut.exact` has Push
-   Notifications and App Attest. Code: the grants `device.push` and `device.attestation` in `exact/app.ts`, and "Build
-   for your own phone". The extensions are `com.gumroad.coconut.exact.notifications` and
-   `com.gumroad.coconut.exact.widgets`. All three have the App Group `group.com.gumroad.coconut.exact`.
+1. Developer account: the App IDs of team `66LJACJ2U7`. `com.gumroad.coconut` exists (the Swift app) and needs Push
+   Notifications, App Attest and the App Group `group.com.gumroad.coconut`. Code: the grants `device.push` and
+   `device.attestation` in `exact/app.ts`, and "Build for your own phone". `com.gumroad.coconut.widgets` exists (the
+   Swift widgets) and needs the same App Group. `com.gumroad.coconut.notifications` is new (the Swift notification
+   service is `com.gumroad.coconut.notification-service`) and needs the same App Group.
 2. Developer account: make an Apple Distribution certificate, and export it with its private key as a `.p12`. Code:
    Exact signs with an identity in a keychain. Assumption: the cloud-managed certificate of `testflight.yml` cannot be
    exported.
@@ -866,17 +882,18 @@ Before the first run, a person with the Admin role does these steps once. "Code"
    Store", "Coconut Exact Notifications App Store" and "Coconut Exact Widgets App Store". Make a profile again after a
    change of the capabilities of its App ID. Code: Exact refuses an app profile without `aps-environment` or App
    Attest, and finds the profiles of the extensions in `EXACT_PROFILE_DIR`.
-4. App Store Connect: make the app record for the bundle id, with a name that no other app uses. Code: `altool`
-   uploads to the record of the bundle id.
-5. App Store Connect: make an internal TestFlight group with automatic distribution, and add the testers. Assumption:
-   without such a group, a person adds each build by hand.
+4. App Store Connect: nothing. The record 6810507745 of `com.gumroad.coconut` exists. Code: `altool` uploads to the
+   record of the bundle id.
+5. App Store Connect: an internal TestFlight group with automatic distribution gets the build. Assumption: the group
+   of the Swift app does this.
 6. GitHub, environment `mac-release`: add the secrets `IOS_DISTRIBUTION_P12` (the `.p12` in base64) and
    `IOS_DISTRIBUTION_P12_PASSWORD`. Add the three profiles in base64: `EXACT_IOS_PROFILE` holds "Coconut Exact App
    Store", `EXACT_IOS_NOTIFICATIONS_PROFILE` holds "Coconut Exact Notifications App Store", and
    `EXACT_IOS_WIDGETS_PROFILE` holds "Coconut Exact Widgets App Store". The job uses the existing `ASC_KEY_ID`,
-   `ASC_ISSUER_ID` and `ASC_KEY_P8`. Assumption: that key can upload to the new app record.
-7. Relay: nothing. `APP_BUNDLE_IDS` in `relay/wrangler.toml` admits the id. Assumption: the production APNs key of the
-   relay is a team key that is valid for the topic `com.gumroad.coconut.exact`.
+   `ASC_ISSUER_ID` and `ASC_KEY_P8`.
+7. Relay: nothing. `APP_BUNDLE_IDS` in `relay/wrangler.toml` admits `com.gumroad.coconut`, and the app sends the id of
+   the installed binary (`pushSubscription().apple.appId`). The relay already sends to the topic `com.gumroad.coconut`
+   for the Swift app.
 
 What does not work yet in such a build:
 
@@ -902,13 +919,15 @@ The target of Exact is 100 ms from saving an edit to seeing it, on the web host 
    `push` publishes the Contract, the assets and `app.ts` to every installed binary that can take them, which takes
    them the next time the app comes to the foreground (`deploy.activate` is `immediate`) and no request runs: the app
    starts no read while an update waits, and a launch boots one that could not apply; `check` prints what `push`
-   would publish and publishes nothing. A stream is one binary's line of updates (a compatibility id). The first push
-   after a build starts the stream of the new binary from its build receipt (`receipt.json` in the IPA, taken from the
-   newest artifact), and later pushes find it on the origin. Its first update reloads the app once, as every update
-   does, so the build leaves that to the next push and a first launch can pair undisturbed. A binary built before a
-   grant cannot take a module that declares it, so it keeps what it has: since 88fa1f18, Exact's `push` leaves a stream
-   that provably needs a new binary as it is (LLP 1156.006.000 D25), so Coconut's patch for that is gone. CI applies
-   `.github/exact-patches/push-dry-run.patch`, the dry run of `check`; when `EXACT_COMMIT` moves, check that it applies.
+   would publish and publishes nothing. A stream is one binary's line of updates (a compatibility id), and the
+   compatibility id depends on the app id, so all three actions run with the id of the TestFlight binary. The first push
+   after a TestFlight build starts the stream of the new binary from its build receipt (the newest artifact
+   `coconut-exact-testflight-receipt`), and later pushes find it on the origin. Its first update reloads the app once,
+   as every update does, so the build leaves that to the next push and a first launch can pair undisturbed. A binary
+   built before a grant cannot take a module that declares it, so it keeps what it has: since 88fa1f18, Exact's `push`
+   leaves a stream that provably needs a new binary as it is (LLP 1156.006.000 D25), so Coconut's patch for that is
+   gone. CI applies `.github/exact-patches/push-dry-run.patch`, the dry run of `check`; when `EXACT_COMMIT` moves, check
+   that it applies.
    Icons: a system symbol and an SVG path icon go over the air. Exact records only whether the app has any icon with
    `fill-rule="evenodd"`, and a binary takes no update that changes this. `assets/icons/tray.svg` and `pages.svg` are
    such icons since build 41, so do not remove the last one. A raster icon that is new or changed needs a new binary.
