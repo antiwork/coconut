@@ -1962,7 +1962,7 @@ const none: Project = { id: '', name: '', letter: '', face: 0 };
 const idle: Turn = { running: false, startedAt: 0, stepAt: 0, phase: '', writing: false, detail: '', model: '' };
 const emptyChat: Chat = {
   id: '', kind: 'agent', title: '', project: '', letter: '', face: 0, circle: false, messages: [], turn: idle, toolbar: false, live: false, missing: 0, muted: false, canDelete: false, canRename: false, waiting: '',
-  names: [], atoms: [],
+  names: [], atoms: [], heard: '',
 };
 const rowDefaults: Message = {
   id: '', kind: 'text', mine: false, author: '', at: 0, title: '', body: '', detail: '', failed: false, startsDay: false, stamped: false, follows: false, newLine: false, sender: '',
@@ -3966,6 +3966,8 @@ const sources: Sources = {
       // The newest card of this chat that waits for the person, which "Waiting for you" brings into view.
       waiting: [...lines].reverse().find((l) => l.kind === 'decision' && l.card.some((c) => c.pending && !c.waiting && !c.sending))?.id ?? '',
       names: chat.names ?? [], atoms: atomsOf(chat.names ?? []),
+      // The newest message that came from another side and is whole: when it changes in the open chat, the phone taps.
+      heard: [...chat.messages].reverse().find((m) => !m.mine && !m.streaming && m.kind !== 'activity')?.id ?? '',
     };
   },
 

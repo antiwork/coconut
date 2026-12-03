@@ -255,6 +255,8 @@ shape Chat
   // each written form of a mention in the field (`@Name`, `@"Two Words"`, with a comma or a colon after it).
   names: Named[]
   atoms: NameAtom[]
+  // The newest whole message from another side (empty: none). A change of it in the open chat is a message that came.
+  heard: string
 
 // One that a message of a Team chat can name. `source` is how the field writes it.
 shape Named
@@ -392,6 +394,10 @@ shape Told
 shape Arranged
   json: string
   error: string
+
+// Whether the app is in front: a message that comes while it is in the background plays no tap (`hearing`).
+shape Page
+  visibilityState: string
 
 // The facts of the screen that the app reads: Reduce Motion keeps the coconut that waits still (CoconutLoader).
 shape Viewport

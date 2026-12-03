@@ -16,7 +16,7 @@
 // accent of the app (`accent-color` on the root) is the soft black of a control, near white in dark mode. Floating
 // controls are iOS 26's Liquid Glass (`backgroundMaterial="glass"`).
 // Colours, fonts, sizes and the safe area are the platform's unless a row says otherwise.
-use Ack, Arranged, Business, FileCopy, PageWords, Chat, DeliveryState, Draft, Edited, Found, FoundPages, Home, Inbox, Layout, Live, Told, MacFound, Made, Media, ModelOptions, PageAsk, PageFile, PageList, PairCode, PairState, Photo, Saved, Sock, Time, Viewport, Named, Notify from "./shapes.contract"
+use Ack, Arranged, Business, FileCopy, PageWords, Chat, DeliveryState, Draft, Edited, Found, FoundPages, Home, Inbox, Layout, Live, Told, MacFound, Made, Media, ModelOptions, PageAsk, PageFile, PageList, PairCode, PairState, Photo, Saved, Sock, Time, Viewport, Named, Notify, Page from "./shapes.contract"
 use AboutLine, BarChart, BreachRow, ChatSectionHeader, CloserRow, TileView, TodoRowView, WaitRow, Breaks, ChoiceRow, Composer, HoldAction, Thumb, UndoRow, PairRow, ArtifactCard, Bubble, HandoffRow, Switch, CardView, ChatRowView, ChoiceButton, DayPill, DocumentCard, DraftBox, DraftButton, DraftEdit, Face, NewLine, NoticeCard, PhotoTile, ProcessRow, FileChip, SearchCardRow, SearchHeader, SearchMessageRow, SearchPageRow, SenderLine, WorkingLine, ReplyLine from "./parts.contract"
 use EmptyState from "exact:content"
 use CoconutLoader from "./loader.contract"
@@ -262,6 +262,7 @@ component Coconut
   resource delivery = exactDelivery() as shape DeliveryState
   // Reduce Motion, which keeps the coconut that waits still.
   resource viewport = exactViewport() as shape Viewport
+  resource page = exactPage() as shape Page
   resource saved = loadSaved(pairsRead) as shape Saved else empty()
   resource code = pairCode(codeRound, time.epochAtZero) when mode == "pair" as shape PairCode else empty()
   resource pairing = pairWait(code.id, poll) when mode == "pair" and code.id != "" as shape PairState else empty()
@@ -544,6 +545,24 @@ component Coconut
 
   task clock mount
     every(1000, tick)
+  // Messages taps once when a message comes into the open chat: a whole message from another side, not each piece of
+  // one that streams, nor one this person sent from another device (that one is theirs). The first look at a chat,
+  // a chat just opened, and the three seconds after the app comes back to the front, when what came while it slept
+  // lands, play nothing; nor does a chat behind another screen.
+  state heardChat = ""
+  state heardId = ""
+  state awakeAt = 0
+  task hearing when chat.id != "" key=`${chat.id} ${chat.heard}`
+    after(1, hear)
+  action hear
+    if heardChat == chat.id and chat.heard != heardId and chat.heard != "" and page.visibilityState == "visible" and top(nav).name == "chat" and performanceNow() - awakeAt > 3000
+      haptic("impact-soft")
+    heardChat = chat.id
+    heardId = chat.heard
+  task waking when page.visibilityState == "visible"
+    after(1, wake)
+  action wake
+    awakeAt = performanceNow()
   action tick
     since = performanceNow()
 
@@ -930,6 +949,7 @@ component Coconut
     newDraft = v
   action sendNew(agent: string)
     if newDraft.trim() != "" and not pending(started)
+      haptic("impact-light")
       send started = startChat(agent, newDraft.trim(), performanceNow(), replyNewOpen ? replyRef : "")
   action afterStart
     if startedId != "" and top(nav).name == "newChat"
@@ -1245,10 +1265,13 @@ component Coconut
   // a photo. Words that start with "/" are a message like any other.
   action sendChat
     if replyOpen and chatHasText and attached.length == 0 and photos.length == 0 and not pending(repliedCard)
+      haptic("impact-light")
       send repliedCard = replyCard(replyRef, chatDraft.trim(), replyRev)
       chatDraft = ""
       replyRef = ""
     else if canSend and not sending
+      // A sent message taps lightly, as in Messages.
+      haptic("impact-light")
       send queued = queueMessage(chat.id, chatDraft.trim(), attached, photos, performanceNow(), replying ? replyMsg : "")
       chatDraft = ""
       replyMsg = ""
