@@ -31,6 +31,7 @@ This guide names the Coconut tools by their long names, such as `coconut_save_do
 | The person's layout: their tabs, which tab opens first, Inbox as a list (`layout.json`) | `references/layout.md` |
 | A note from the person (a voice note, a quote, a link for later, "note ..."): where to save it, sort it and find it | `references/notes.md` |
 | The limits of parallel work, the task data of Coconut | `references/work-queues.md` |
+| The private folder of a team member, the record of decisions and actions (`record/`) | `references/record.md` |
 | A change to the Coconut app or service code | `references/app-changes.md` |
 
 ## Prerequisites
