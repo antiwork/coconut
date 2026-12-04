@@ -3305,7 +3305,13 @@ component Coconut
       // their to-dos and their lines past the limit; Chat with sections its unread chats. It hides under a chat, a new
       // conversation, a page and the photos.
       row role="tablist" navigationTabAccessory=(mode != "pair" and not barHidden ? "tell" : "") display=(barHidden or mode == "pair" ? "none" : "flex") testId="tabs"
-        if layout.tabs.length == 0
+        // The one bar has one route, Home in the inbox slot, also when the saved tabs have no Inbox (Manager); the
+        // saved tabs stay in the file for when it turns off.
+        if oneBar
+          button role="tab" aria-controls="panel-inbox" aria-selected=true press=pick("inbox") testId="tab-inbox" flex=1
+            image "symbol:icon.tray"
+            text "Home"
+        else if layout.tabs.length == 0
           button role="tab" aria-controls="panel-inbox" aria-selected=(nav.tab == "inbox") press=pick("inbox") testId="tab-inbox" flex=1
             image "symbol:icon.tray"
             text "Inbox"
