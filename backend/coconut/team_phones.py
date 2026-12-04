@@ -496,8 +496,8 @@ class TeamPhones:
             page = {'after': after, 'cursor': cursor, 'server_time': now(), 'collection_deltas': True}
             if cursor != after:
                 page['team_changed'] = True
-        if cursor != after:
-            # The cards of the member, as a whole list (team_phone_cards.py): the app takes it in place of its own.
-            with self.lock:
-                page.update(collection_deltas=False, decisions=self._phone_cards(room, member))
+        # The cards of the member, as a whole list (team_phone_cards.py): the app takes it in place of its own. Each
+        # page has it, also with no change: a card that expires (ASK_SECONDS) moves no cursor.
+        with self.lock:
+            page.update(collection_deltas=False, decisions=self._phone_cards(room, member))
         return page
