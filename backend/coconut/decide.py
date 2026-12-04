@@ -129,7 +129,7 @@ def _settings(root, name: Path = SETTINGS) -> dict:
     """The url, the model and the key of the settings file `name` (also connections/title.json of agent_chats.py), or
     503. A file or a key file that others can read, or that is not a regular file, does not count. The key is `key`, or
     the text of `key_file`. With `key_name`, `key_file` is an env file, and the key is the value of that name
-    (env_value). No message names the key."""
+    (runtime_environment._env_values). No message names the key."""
     path = Path(root) / name
 
     def private(file: Path, name: str) -> str:
@@ -149,11 +149,17 @@ def _settings(root, name: Path = SETTINGS) -> dict:
         key = data.get('key')
         if key is None and isinstance(data.get('key_file'), str):
             key_file = Path(data['key_file']).expanduser()
-            key = private(key_file if key_file.is_absolute() else path.parent / key_file, 'the key file')
+            key_file = key_file if key_file.is_absolute() else path.parent / key_file
+            key = private(key_file, 'the key file')
             env_name = data.get('key_name')
             if env_name is not None and not isinstance(env_name, str):
                 raise ValueError
-            key = key.strip() if env_name is None else env_value(key, env_name)
+            if env_name is not None:
+                # After the checks of the file: the rules of a .env file of the harness (runtime_environment.py).
+                from .runtime_environment import _env_values
+                key = _env_values(key_file).get(env_name)
+            else:
+                key = key.strip()
     except (ValueError, UnicodeDecodeError):
         raise ServiceError(503, f'{path} or its key file is not valid.') from None
     url, model = data.get('url'), data.get('model')
@@ -164,18 +170,6 @@ def _settings(root, name: Path = SETTINGS) -> dict:
             and isinstance(key, str) and key):
         raise ServiceError(503, f'{path} needs a url (https), a model, and a key or a key_file.')
     return {'url': url, 'model': model, 'key': key}
-
-
-def env_value(text: str, name: str) -> str | None:
-    """The value of the last line `NAME=value` of an env file, with an optional `export ` and optional quotes, or
-    None."""
-    value = None
-    for line in text.splitlines():
-        found, equals, rest = line.strip().removeprefix('export ').partition('=')
-        if equals and found.strip() == name:
-            rest = rest.strip()
-            value = rest[1:-1] if len(rest) >= 2 and rest[0] == rest[-1] and rest[0] in '"\'' else rest
-    return value
 
 
 def _lines(value: str) -> list[list[str]]:
