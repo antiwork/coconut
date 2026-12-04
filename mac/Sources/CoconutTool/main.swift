@@ -127,7 +127,8 @@ let commands = [
                     again: a folder when it ends with /, else a prefix of file names. The run has no bridge. It is not
                     a guard against code that a run leaves for later (docs/install-and-update.md). Nothing runs when
                     the sandbox does not start.
-        """, example: "coconut confine --member <member ID> --store \"$MOTE_HOME/sessions\" -- mote --json", flags: nil),
+        """, example: "coconut confine --member <member ID> --store <home>/sessions --store <home>/spill "
+            + "--own <home>/sessions/<session>. --own <home>/spill/<session>/ -- <command>", flags: nil),
     Command(name: "version", text: """
           version [--json]
                     Print the version of Coconut.app. --json prints the version and the build.

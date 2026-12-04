@@ -11,8 +11,9 @@ the same. The profile allows everything, then denies:
   confined run has no bridge,
 - Apple Events and Launch Services (`open`), so the run cannot ask a program outside the sandbox to read for it,
 - reads and writes of each `--store`: a folder of the harness that keeps the data of every member. Only a stat of the
-  folder itself stays, because a harness makes it with mkdir(exist_ok=True). A store must not overlap the data folder,
-  and its path must not go through a symbolic link that root does not own,
+  folder itself stays, because a harness makes it with mkdir(exist_ok=True). A store must be an existing folder, must
+  not overlap the data folder in any spelling, and its path must not go through a symbolic link that root does not
+  own. The path as given is kept too,
 - writes of the whole install of Coconut, of the Python that runs Coconut with its site folders, and of each
   `--read-only` path. A symbolic link and the path that it names are both kept,
 - writes of the folders above each denied path, so that a run cannot move such a folder away and read it at its new
@@ -22,12 +23,14 @@ It allows again:
 
 - with `--member`, the private folder `<data>/members/<member ID>/` of that member, which it makes (mode 0700). An
   explicit `--read-only` path inside it stays read-only,
-- each `--own` path inside a store. A path that ends with `/` is a folder. Another path is a prefix of file names. A
-  symbolic link inside the store refuses the grant.
+- each `--own` path inside a store. A path that ends with `/` is a folder. Another path is a prefix of file names in
+  one folder: it does not open the files in a folder whose name has the prefix. A symbolic link inside the store
+  refuses the grant.
 
 The promise is no direct read: a run cannot read the private folder or the sessions of another member, or the data of
 Coconut. It is not a guard against a run that leaves code or text for a later process to use. The docs list these
-limits. A member ID must be one of the members of the teams of this Mac. A path with a `..` part is refused. Each path
+limits. The data folder must have coconut.sqlite3. A member ID must be one of the members of the teams of this Mac.
+The tool closes each open descriptor above 2 before the run. A path with a `..` part is refused. Each path
 goes to the profile as a parameter, never as text of the profile. Each failure exits with 1 and runs nothing: the
 command never runs without the sandbox.
 """
@@ -40,6 +43,7 @@ import re
 import site
 import sqlite3
 import sys
+import unicodedata
 
 SANDBOX = '/usr/bin/sandbox-exec'
 MEMBER = re.compile(r'[0-9a-f]{64}')
@@ -86,6 +90,11 @@ def inside(path: Path, folder: Path) -> bool:
     return path == folder or folder in path.parents
 
 
+def folded(path: Path) -> Path:
+    """APFS and the sandbox ignore case and Unicode form, so a compare of two spellings of one folder must too."""
+    return Path(unicodedata.normalize('NFD', str(path)).casefold())
+
+
 def parse(argv: list[str]) -> tuple[dict, list[str]]:
     if '--' not in argv:
         raise Refusal(USAGE)
@@ -128,7 +137,10 @@ def python_paths() -> list[str]:
 def profile(options: dict) -> tuple[str, dict[str, str]]:
     """The text of the profile and its parameters. The text names only parameters, so no value can change a rule."""
     root = real(options['--data-dir'][0])
-    if inside(real(os.getcwd()), root):
+    # A missing data folder means that the service keeps its data elsewhere, which this profile would leave open.
+    if not (root / 'coconut.sqlite3').is_file():
+        raise Refusal(f'{root} is not the data folder of Coconut (it has no coconut.sqlite3), so the run is refused.')
+    if inside(folded(real(os.getcwd())), folded(root)):
         raise Refusal(f'The folder of the run, {os.getcwd()}, is inside the data folder of Coconut, which the run '
                       'cannot read.')
     rules = ['(version 1)', '(allow default)', '(deny appleevent-send)', '(deny lsopen)']
@@ -157,18 +169,22 @@ def profile(options: dict) -> tuple[str, dict[str, str]]:
             if path.is_symlink() and path.lstat().st_uid != 0:
                 raise Refusal(f'--store {value} goes through the symbolic link {path}. Give the real path.')
         store = real(value)
-        if inside(store, root) or inside(root, store):
+        if not store.is_dir():
+            raise Refusal(f'--store {value} is not an existing folder.')
+        if inside(folded(store), folded(root)) or inside(folded(root), folded(store)):
             raise Refusal(f'--store {value} overlaps the data folder of Coconut.')
         name = param(f'STORE{number}', store)
-        rules += [f'(deny file-read* file-write* (subpath {name}))', f'(allow file-read-metadata (literal {name}))']
-        denied.append(store)
+        rules += [f'(deny file-read* file-write* (subpath {name}))', f'(allow file-read-metadata (literal {name}))',
+                  f'(deny file-write* (literal {param(f"STOREPATH{number}", given(value))}))']
+        denied += [store, given(value)]
     for number, value in enumerate(options['--own']):
         own = owned(value, options['--store'])
         if value.endswith('/'):
             rules.append(f'(allow file-read* file-write* (subpath {param(f"OWN{number}", own)}))')
             continue
         pattern = param(f'OWN{number}', SPECIAL.sub(r'\\\1', str(own)))
-        rules.append(f'(allow file-read* file-write* (regex (string-append "^" {pattern})))')
+        # The rest of the name has no /, so a folder whose name starts with the prefix does not open its files.
+        rules.append(f'(allow file-read* file-write* (regex (string-append "^" {pattern} "[^/]*$")))')
 
     def keep(prefix: str, values: list[str]) -> None:
         for number, path in enumerate(dict.fromkeys(p for value in values for p in (given(value), real(value)))):
@@ -198,6 +214,8 @@ def main(argv: list[str]) -> int:
         if not os.access(SANDBOX, os.X_OK):
             raise Refusal(f'This Mac has no {SANDBOX}, so coconut confine ran nothing.')
         flags = [flag for name, value in params.items() for flag in ('-D', f'{name}={value}')]
+        # A descriptor that the caller left open would read a file without an open call that the sandbox checks.
+        os.closerange(3, os.sysconf('SC_OPEN_MAX'))
         # exec keeps the process ID. sandbox-exec refuses a profile that it cannot read, and then runs nothing.
         os.execv(SANDBOX, [SANDBOX, *flags, '-p', text, '--', *command])
     except Refusal as refusal:

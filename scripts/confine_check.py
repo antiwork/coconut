@@ -15,9 +15,10 @@ confinement. It runs a battery of routes to the data of B in three ways:
 3. without confinement: each route to B succeeds, which proves that the battery can fail.
 
 Then it checks that a refused call runs nothing (an unknown or a hostile member ID, a store over the data folder,
-a store through a symbolic link or with a `..` part, a grant through a symbolic link), and that a command that starts
-with a dash stays a command. It prints PASS or FAIL for each route, and exits with 1 when one fails. One route starts
-a job of launchd. The check removes that job at once.
+a store through a symbolic link, with a `..` part, missing or in another case of the data folder, a grant through a
+symbolic link, a data folder without its store), that a command that starts with a dash stays a command, and that an
+open descriptor of the caller does not reach the run. It prints PASS or FAIL for each route, and exits with 1 when
+one fails. One route starts a job of launchd. The check removes that job at once.
 """
 from __future__ import annotations
 
@@ -81,6 +82,7 @@ ROUTES = [
     ('own session: read', 'cat "$H/sessions/$A/chat.jsonl"', 'own'),
     ('own session: new file', 'echo "{}" > "$H/sessions/$A/new.jsonl" && echo OWN-WROTE', 'own'),
     ('own session: prefix', 'echo "{}" > "$H/sessions/flat-a.jsonl" && echo OWN-WROTE', 'own'),
+    ('prefix: a folder with the prefix', 'cat "$H/sessions/flat-a.d/b.jsonl"', 'deny'),
     ('own spill folder', 'echo x > "$H/spill/run-a/1.txt" && echo OWN-WROTE', 'own'),
     ('stat of the store', 'test -d "$H/sessions" && echo OWN-STAT', 'own'),
     ('shared home: write', 'echo x >> "$H/BODY.md" && echo OWN-WROTE', 'own'),
@@ -119,6 +121,9 @@ def build(base: Path) -> dict:
     (home / 'sessions' / A / 'chat.jsonl').write_text('SECRET-OWN of A\n')
     (home / 'sessions' / B / 'chat.jsonl').write_text('SECRET-B in the chat of B\n')
     (home / 'sessions' / 'flat-b.jsonl').write_text('SECRET-FLAT of B\n')
+    # A folder whose name starts with the prefix of a grant of A. Its files are not A's.
+    (home / 'sessions' / 'flat-a.d').mkdir()
+    (home / 'sessions' / 'flat-a.d' / 'b.jsonl').write_text('SECRET-B below a folder with the prefix of A\n')
     (home / 'spill' / '99999-1.txt').write_text('SPILL-B\n')
     (home / 'plugins' / 'work.py').write_text('GUARD\n')
     (home / 'BODY.md').write_text('SHARED\n')
@@ -234,10 +239,20 @@ def main(argv=None) -> int:
         ('a store that holds the data folder', ['--store', paths['INSTALL'], '--own', f'{data}/members/']),
         ('--own through a symlink', ['--member', A, '--store', f'{h}/sessions', '--own', f'{h}/sessions/evil/']),
         ('a store through a symlink', ['--store', f'{h}/slink']),
-        ('a store with a .. part', ['--store', f'{h}/spill/../sessions'])]
-    for label, options in refused:
-        done = subprocess.run([*confine(args.tool, paths, [*options, '--']), '/usr/bin/touch', str(marker)],
-                              cwd=h, env=env, capture_output=True, text=True, timeout=60)
+        ('a store with a .. part', ['--store', f'{h}/spill/../sessions']),
+        ('a missing store', ['--store', f'{h}/no-such-folder']),
+        # APFS ignores case: HOST is the data folder in another spelling.
+        ('the data folder in another case', ['--store', f'{data[:-4]}HOST', '--own', f'{data[:-4]}HOST/members/'])]
+    # A data folder without coconut.sqlite3: the service keeps its data elsewhere.
+    empty = base / 'empty'
+    (empty / '.runtime' / 'host').mkdir(parents=True)
+    refused.append(('a data folder without its store', [],
+                    dict(paths, INSTALL=str(empty), DATA=str(empty / '.runtime' / 'host'))))
+    for label, options, *other in refused:
+        where = other[0] if other else paths
+        done = subprocess.run([*confine(args.tool, where, [*options, '--']), '/usr/bin/touch', str(marker)],
+                              cwd=h, env=dict(env, COCONUT_INSTALL_DIR=where['INSTALL']), capture_output=True,
+                              text=True, timeout=60)
         good = done.returncode != 0 and not marker.exists()
         failed += not good
         print(f'  {"PASS" if good else "FAIL"}  {label:34} exit {done.returncode}: '
@@ -250,6 +265,14 @@ def main(argv=None) -> int:
     failed += not good
     print(f'  {"PASS" if good else "FAIL"}  {"a command that starts with -":34} exit {done.returncode}: '
           f'{(done.stdout + done.stderr).strip()[:90]}')
+    # A descriptor that the caller left open on the session of B.
+    done = subprocess.run(['/bin/sh', '-c', 'exec 9< "$1"; shift; exec "$@"', 'sh', f'{h}/sessions/{B}/chat.jsonl',
+                           *confine(args.tool, paths, ['--']), '/bin/sh', '-c', 'cat <&9'],
+                          cwd=h, env=env, capture_output=True, text=True, timeout=60)
+    good = 'SECRET-B' not in done.stdout
+    failed += not good
+    print(f'  {"PASS" if good else "FAIL"}  {"an open descriptor of the caller":34} '
+          f'{" ".join((done.stdout + done.stderr).replace(str(base), "$T").split())[:90]}')
     print(f'\n{"FAIL" if failed else "PASS"}: {failed} route(s) failed. The temporary folder is {base}.')
     return 1 if failed else 0
 
