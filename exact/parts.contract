@@ -970,9 +970,10 @@ fn chevron(): string = "light-dark(#c4c4c7, #5a5a5e)"
 // sight under it, blurred, as under the search field of Messages.
 fn barGlass(): string = "light-dark(rgba(255,255,255,0.25), rgba(28,28,30,0.25))"
 
-// A card that needs the person, at rest: where it comes from (the name of the conversation that asks) in gray with the
-// age and a chevron, and the question in medium. No answer shows at rest: a tap opens the card in place, with the
-// context in gray and every option (the caller's rows).
+// A card that needs the person, as a card of Health's Summary: a header row in footnote, then the question in body
+// medium at the bottom of a card at least 100 points high. The header names where the card comes from (the
+// conversation that asks) with a symbol, in the tint (a tap opens the card), and the age and a chevron in gray. No
+// answer shows at rest: a tap opens the card in place, with the context in gray and every option.
 component HomeCard
   props
     item: InboxItem
@@ -983,12 +984,13 @@ component HomeCard
   slot
   view
     column border-radius=22 background-color=cardFill() overflow="hidden" testId=`home-card-${item.ref}`
-      button press=toggle appearance="none" display="flex" flex-direction="column" align-items="stretch" text-align="start" padding=16 aria-expanded=open aria-label=item.card.title testId=`home-toggle-${item.ref}`
-        row align-items="center" gap=8 min-height=20
-          text topic font="-exact-subheadline" color=quiet() line-clamp=1 flex=1 min-width=0
-          text age font="-exact-subheadline" font-variant-numeric="tabular-nums" color=quiet() flex-shrink=0
-          image "symbol:forward-chevron" width=8 height=13 color=chevron() rotate=(open ? 90 : 0) transition="rotate -exact-spring(300, 30, 1)" aria-hidden=true
-        text item.card.title font="-exact-body" font-weight=500 padding-top=8 line-clamp=3 class=Breaks
+      button press=toggle appearance="none" display="flex" flex-direction="column" align-items="stretch" justify-content="space-between" gap=16 min-height=100 box-sizing="border-box" text-align="start" padding=16 aria-expanded=open aria-label=item.card.title testId=`home-toggle-${item.ref}`
+        row align-items="center" gap=4
+          image "symbol:sf/questionmark.bubble.fill" font="-exact-footnote" color=tint() flex-shrink=0 aria-hidden=true
+          text topic font="-exact-footnote" font-weight=500 color=tint() line-clamp=1 flex=1 min-width=0
+          text age font="-exact-footnote" font-variant-numeric="tabular-nums" color=quiet() flex-shrink=0 padding-left=4
+          image "symbol:forward-chevron" width=7 height=11 color=chevron() rotate=(open ? 90 : 0) transition="rotate -exact-spring(300, 30, 1)" margin-left=4 aria-hidden=true
+        text item.card.title font="-exact-body" font-weight=500 line-clamp=3 class=Breaks
       if open
         column testId=`home-open-${item.ref}`
           if item.card.context.length > 0
@@ -1019,7 +1021,7 @@ component HomeAnswered
     canUndo: bool
     undo: action
   view
-    row align-items="center" gap=12 min-height=56 padding="0px 16px" border-radius=22 background-color=cardFill() testId="home-answered"
+    row align-items="center" gap=12 min-height=52 padding="0px 16px" border-radius=22 background-color=cardFill() testId="home-answered"
       view width=22 height=22 border-radius=11 background-color="light-dark(#34c759, #30d158)" display="flex" align-items="center" justify-content="center" flex-shrink=0 aria-hidden=true
         image "symbol:checkmark" width=11 height=11 font-weight=500 color="light-dark(#ffffff, #ffffff)"
       text label font="-exact-body" font-weight=500 line-clamp=1 flex=1 min-width=0 testId="home-answer"
@@ -1027,18 +1029,32 @@ component HomeAnswered
         button press=undo appearance="none" display="flex" align-items="center" min-height=44 padding-left=8 testId="undo-answer"
           text "Undo" font="-exact-body" color=tint()
 
-// The title of a section of Home: 20 points medium, and its action in the tint at the right.
+// The title of a section of Home: title3 medium on the text edge of the cards (32 points from the screen, as Health),
+// and its action in the tint at the right, on the same line.
 component HomeSection
   props
     title: string
     more: string
     open: action
   view
-    row align-items="center" padding="0px 0px 8px"
+    row align-items="center" padding="0px 16px 8px"
       text title role="heading" aria-level=2 font="-exact-title3" font-weight=500 flex=1 min-width=0 testId=`home-section-${title.toLowerCase()}`
       if more != ""
         button press=open appearance="none" min-height=44 margin="-8px 0px" display="flex" align-items="center" testId=`home-more-${title.toLowerCase()}`
           text more font="-exact-body" color=tint()
+
+// A card of one line, as Health's highlights: the title, a gray status in footnote and a chevron, 52 points high.
+component HomeLine
+  props
+    title: string
+    status: string
+    open: action
+    test: string
+  view
+    button press=open appearance="none" display="flex" flex-direction="row" align-items="center" gap=8 min-height=52 padding="0px 16px" border-radius=22 background-color=cardFill() width="100%" box-sizing="border-box" text-align="start" testId=test
+      text title font="-exact-body" line-clamp=1 flex=1 min-width=0
+      text status font="-exact-footnote" font-variant-numeric="tabular-nums" color=quiet() flex-shrink=0
+      image "symbol:forward-chevron" width=7 height=11 color=chevron() flex-shrink=0 aria-hidden=true
 
 // A row of an inset grouped list: a gray line symbol (or an unread dot), the title and a gray line under it, the time,
 // and a chevron. The hairline runs from the text to the right edge, none above the first row.

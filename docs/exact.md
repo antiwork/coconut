@@ -716,13 +716,16 @@ agents of `GET /v1/team/rooms`). A Mac with no team gives the person's main agen
 
 What each part does:
 
-- Home ("Inbox"): a wash of colour at the top, Needs you, and In progress, with no count under the title. Needs you is the
-  cards of Inbox (`inboxItems`). A card shows, in gray, the name of the conversation that asks (the conversation of
-  the agent that asked, `asker`, else the conversation that holds the card; nothing when the phone does not know it),
-  the age of its conversation and the question, with no answer at rest. A tap on the card opens it in place with every
+- Home ("Inbox"), as Health's Summary: the large title of the bar, which goes into the bar on a scroll, a wash of one
+  hue that fades into the gray ground by a third of the screen, Needs you, and In progress, with no count under the
+  title. Needs you is the cards of Inbox (`inboxItems`). A card has a header row in footnote: a symbol and the name of
+  the conversation that asks in the tint (the conversation of the agent that asked, `asker`, else the conversation
+  that holds the card; nothing when the phone does not know it), then the age of its conversation and a chevron in
+  gray. The question is under it in body medium, with no answer at rest. A tap on the card opens it in place with every
   option. A tap on an option answers at once through the path of Inbox (`inboxPick`, then `answerCard` after 10
   seconds), and the line "✓ <answer>" shows for 10 seconds with Undo while the answer waits (`undoAnswer`). The demo
-  answers at once, as before, so it has no Undo. In progress is the conversations whose agent runs a turn now (`step > 0`); Show All opens Recent.
+  answers at once, as before, so it has no Undo. In progress is the conversations whose agent runs a turn now (`step > 0`),
+  each a card of one line, as Health's highlights; Show All opens Recent.
 - The bar: a round plus (Photo library, Attach file), the field "Ask <agent>" ("Reply to <agent>" in the conversation)
   and Send. Each is a piece of glass that floats over the screen, as in Messages: no band behind it, and the screen
   shows under and around it to the foot of the screen. A colour says one thing only: blue is a tap, red a danger, green
@@ -749,11 +752,12 @@ What each part does:
 The app has two weights, regular (400) and medium (500), and one type scale: footnote 13, subheadline 15, body 17,
 title 3 20, title 1 28 and large title 34 (the Exact roles, so Dynamic Type still counts). A heading of a native bar
 names medium too, because UIKit draws its titles semibold or bold. Space comes from one scale: 4, 8, 12, 16, 24, 32.
-Three vertical lines hold on every screen of the one bar: the screen margin (16 points: the large title, a section
-title, the edge of a card, the pins, the plus of the bar), the card text edge (16 points inside a card or a row) and,
-on the right, the same two lines (the field of the bar and Show All on the margin, a time and a chevron on the card
-text edge). A card and a row are round at 22, a capsule is round at half its height. 8 points separate the label line
-of a card from its question, 4 separate two lines of one row, 12 separate two cards and 24 come before a section title.
+Three vertical lines hold on every screen of the one bar: the screen margin (16 points: the large title, the edge of
+a card, the pins, the plus of the bar), the card text edge (16 points inside a card or a row) and,
+on the right, the same two lines (the field of the bar on the margin; a section title, Show All, a time and a chevron
+on the card text edge, as Health). A card and a row are round at 22, a capsule is round at half its height. A card of
+Home is at least 100 points high and a card of one line 52. At least 16 points separate the header row of a card from
+its question, 4 separate two lines of one row, 12 separate two cards and 32 come before a section title, 8 after it.
 
 ### The one Decisions call: what the app does
 

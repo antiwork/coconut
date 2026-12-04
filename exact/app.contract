@@ -17,7 +17,7 @@
 // controls are iOS 26's Liquid Glass (`backgroundMaterial="glass"`).
 // Colours, fonts, sizes and the safe area are the platform's unless a row says otherwise.
 use Ack, Arranged, AskMark, Decided, Business, PageWords, Chat, DeliveryState, Draft, Edited, Found, FoundPages, Home, Inbox, Layout, Live, Told, MacFound, Made, Media, ModelOptions, PageAsk, PageFile, PageList, PairCode, PairState, Photo, Saved, Sock, Time, Viewport, Notify, Page, TodoClosed from "./shapes.contract"
-use AskBar, ParaText, Working, FileChips, FileChip, fadeIn, riseIn, HomeCard, HomeOption, HomeAnswered, HomeSection, HomeRow, PinCapsule, BarLayer, tint, ground, cardFill, quiet, compactAge, AboutLine, BarChart, BreachRow, ChatSectionHeader, CloserRow, TileView, TodoRowView, WaitRow, Breaks, ChoiceRow, Composer, HoldAction, Thumb, UndoRow, PairRow, ArtifactCard, Bubble, HandoffRow, Switch, CardView, ChatRowView, ChoiceButton, DayPill, DocumentCard, DraftBox, DraftButton, DraftEdit, Face, NewLine, NoticeCard, PhotoTile, ProcessRow, SearchCardRow, SearchHeader, SearchMessageRow, SearchPageRow, SenderLine, WorkingLine, ReplyLine from "./parts.contract"
+use AskBar, ParaText, Working, FileChips, FileChip, fadeIn, riseIn, HomeCard, HomeOption, HomeAnswered, HomeSection, HomeLine, HomeRow, PinCapsule, BarLayer, tint, ground, cardFill, quiet, compactAge, AboutLine, BarChart, BreachRow, ChatSectionHeader, CloserRow, TileView, TodoRowView, WaitRow, Breaks, ChoiceRow, Composer, HoldAction, Thumb, UndoRow, PairRow, ArtifactCard, Bubble, HandoffRow, Switch, CardView, ChatRowView, ChoiceButton, DayPill, DocumentCard, DraftBox, DraftButton, DraftEdit, Face, NewLine, NoticeCard, PhotoTile, ProcessRow, SearchCardRow, SearchHeader, SearchMessageRow, SearchPageRow, SenderLine, WorkingLine, ReplyLine from "./parts.contract"
 use EmptyState from "exact:content"
 use CoconutLoader from "./loader.contract"
 use subscribePush, pushSubscription, pushPermissionState, PushSubscription, PushPermissionStatus from "@exact/push"
@@ -2123,7 +2123,7 @@ component Coconut
               // it and so do the two layers behind it; inside, only fills part one surface from another. The title
               // says how many are left.
               if e.name == "inbox"
-                column navigationKey=`${e.id}` navigationScroll=(layout.inboxAs == "list" ? "inbox-scroll" : "") position="absolute" inset=0 display="flex" flex-direction="column" background-color=(oneBar ? ground() : "-exact-background") padding-bottom=tellInset testId="inbox"
+                column navigationKey=`${e.id}` navigationScroll=(oneBar ? "home-scroll" : layout.inboxAs == "list" ? "inbox-scroll" : "") position="absolute" inset=0 display="flex" flex-direction="column" background-color=(oneBar ? ground() : "-exact-background") padding-bottom=tellInset testId="inbox"
                   // You at the left, the action of the screen at the right (Inbox has none). While Ask Coconut is open the
                   // bar goes, as the bar of the search does, and the card rises under the status bar.
                   if not tellOpen and not oneBar
@@ -2147,22 +2147,21 @@ component Coconut
                   // Before the first swipe one line explains the swipes; after it the card takes the whole height.
                   if not tellOpen and not oneBar and not swipedOnce and layout.inboxAs != "list" and inboxItems.length > 0
                     text "Swipe right to dismiss. Swipe left to keep it for later." font="-exact-footnote" color="-exact-secondary-label" text-align="center" padding="0px 16px 8px" testId="inbox-hint"
-                  // The one bar's Home, as Health's Summary: the large title, the count of what needs the person, the cards
-                  // that need the person, then the work in progress. A card answers with its pill, or opens in place to
-                  // show every option. The wash of colour stays behind the list, and fades in under the status bar, so the
-                  // list never reads through the clock (the canvas, Main.dc.html, `wash`: 320 points, blue to clear).
+                  // The one bar's Home, as Health's Summary: the large title of the bar, which goes into the bar on a scroll,
+                  // the cards that need the person, then the work in progress. A card opens in place to show every option.
+                  // The wash of one hue stays behind the list and fades smoothly into the gray ground by a third of the
+                  // screen, as Health's.
                   if oneBar
-                    view position="absolute" left=0 right=0 top=0 height=320 background-image="linear-gradient(light-dark(#d5ddf7, #161b30), light-dark(rgba(242,242,247,0), rgba(0,0,0,0)))" pointer-events="none" aria-hidden=true
-                    view position="absolute" top=0 left=0 right=0 height="calc(var(--exact-safe-area-inset-top) + 8px)" z-index=2 pointer-events="none" background-image="linear-gradient(light-dark(#d5ddf7, #161b30) 78%, light-dark(rgba(213,221,247,0), rgba(22,27,48,0)))" aria-hidden=true
+                    header display="flex" align-items="center" padding="8px 16px"
+                      text "Inbox" role="heading" font-weight=500 aria-level=1 flex=1 testId="inbox-title"
+                    view position="absolute" left=0 right=0 top=0 height=300 background-image="linear-gradient(light-dark(#d5ddf7, #161b30), light-dark(rgba(213,221,247,0.72), rgba(22,27,48,0.72)) 30%, light-dark(rgba(213,221,247,0.36), rgba(22,27,48,0.36)) 58%, light-dark(rgba(213,221,247,0.1), rgba(22,27,48,0.1)) 82%, light-dark(rgba(213,221,247,0), rgba(22,27,48,0)))" pointer-events="none" aria-hidden=true
                     scroll id="home-scroll" flex=1 min-height=0 keyboardDismissMode="on-drag" testId="home"
                       column position="relative" padding-bottom=(barOpen ? 140 : 88)
-                        row align-items="center" min-height=44 padding="8px 16px 0px" position="relative"
-                          text "Inbox" role="heading" aria-level=1 font="-exact-large-title" font-weight=500 flex=1 min-width=0 testId="inbox-title"
                         // No count under the title: "Needs you" heads the cards (the owner, 2026-12-03). The line says only
                         // that nothing needs the person while work is in progress.
                         if inboxItems.length == 0 and inbox.loaded and barAnswerRef == "" and progChats.length > 0
                           text "Nothing needs you" font="-exact-subheadline" color=quiet() padding="0px 16px" min-height=20 position="relative" testId="inbox-need"
-                        column padding="24px 16px 0px" position="relative"
+                        column padding="8px 16px 0px" position="relative"
                           if barAnswerRef != "" or inboxItems.length > 0
                             HomeSection(title="Needs you", more="", open=openRecent)
                             column gap=12 testId="home-cards"
@@ -2176,11 +2175,11 @@ component Coconut
                             column align-items="center" padding="120px 16px 0px" testId="home-loading"
                               CoconutLoader(coconut=12, still=still, label="Loading")
                           if progChats.length > 0
-                            view height=24 aria-hidden=true
+                            view height=32 aria-hidden=true
                             HomeSection(title="In progress", more="Show All", open=openRecent)
-                            column border-radius=22 background-color=cardFill() overflow="hidden" testId="home-progress"
-                              for c, i in progChats key=c.id
-                                HomeRow(symbol="", color="", title=c.title, detail=`Working · ${max(floor((now - c.step) / 60000), 1)} min`, time="", dot=false, pinned=false, first=(i == 0), open=openChat(c.id), test=`progress-${c.id}`)
+                            column gap=12 testId="home-progress"
+                              for c in progChats key=c.id
+                                HomeLine(title=c.title, status=`Working · ${max(floor((now - c.step) / 60000), 1)} min`, open=openChat(c.id), test=`progress-${c.id}`)
                           if inbox.loaded and barAnswerRef == "" and inboxItems.length == 0 and progChats.length == 0
                             column align-items="center" gap=4 padding="152px 16px 0px" testId="home-empty"
                               text "Nothing needs you" font="-exact-title3" font-weight=500 text-align="center"
