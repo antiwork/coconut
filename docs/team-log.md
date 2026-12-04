@@ -624,6 +624,7 @@ A team had a Team chat, named chats, inbox chats with alerts, a typing sign of e
 - A send of an agent to the Team chat or a named chat (`POST /v1/gateway/messages`), also an alert or a report, answers `{"recorded": false, "reason": ...}`: Coconut sends nothing to every member. A file for such a chat (`POST /v1/gateway/files`) answers 409 with the same reason. A send that names a person still goes to the direct chat of that person (see [A question for a person](#a-question-for-a-person)).
 - The tool `coconut_team_message` of a person's agent answers 410: agents of different Macs no longer write to each other.
 - A card of a question of the Team chat (the form before 2026-12-01) closes at the next pass of its room, and an answer to it answers 410.
+- A known limit: a Mac with Coconut older than 2026-12-01 still asks a question in the Team chat, and that question gets no answer. The agent of that Mac got "card exists" from coconut_ask and waits, and nothing comes. A person's Mac makes no card of the question and closes an older card with "This question was in the Team chat, which a team no longer has: ask the agent in its direct chat.". The owner accepted this limit on 2026-12-04.
 - The tables of the Team chat stay in the database, and no code reads or writes them (see [Keys and tables](#keys-and-tables)).
 
 #### Notification settings
