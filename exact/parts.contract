@@ -560,16 +560,16 @@ component HandoffRow
       text `Passed to ${m.body}` font="-exact-footnote" font-weight=500 color="-exact-secondary-label" line-clamp=1 min-width=0
       image "symbol:forward-chevron" width=10 height=10 color="-exact-secondary-label" aria-hidden=true
 
-// A file an agent made: its name and the first lines of it.
+// A file an agent made: its symbol, then its name and the first lines of it on one left edge.
 component ArtifactCard
   props
     m: Message
   view
-    column gap=6 padding=12 border-radius=16 background-color=surface() width="100%" box-sizing="border-box" testId=`artifact-${m.id}`
-      row gap=8 align-items="center"
-        image "symbol:document" aria-hidden=true
-        text m.title font-weight=500 flex=1 min-width=0 line-clamp=1
-      text m.body font="-exact-subheadline" color="-exact-secondary-label" class=Breaks
+    row gap=8 align-items="flex-start" padding=12 border-radius=16 background-color=surface() width="100%" box-sizing="border-box" testId=`artifact-${m.id}`
+      image "symbol:document" width=20 height=22 flex-shrink=0 aria-hidden=true
+      column gap=4 flex=1 min-width=0
+        text m.title font-weight=500 line-clamp=1
+        text m.body font="-exact-subheadline" color="-exact-secondary-label" class=Breaks
 
 // A page of the Library that an agent made (DocumentCard): its symbol, its title and the words Library page. A tap
 // opens the page.
