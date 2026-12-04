@@ -9,7 +9,7 @@ test "the demo opens on Home with the bar"
   expect tree has "home"
   expect tree has "bar-field"
 
-// The pins over the field open All pages and Recent; the last row of Recent opens You.
+// The pins over the field open All pages and Recent. Recent holds only chats.
 test "the pin All pages opens every page"
   tap "pair-demo"
   clock data
@@ -20,7 +20,7 @@ test "the pin All pages opens every page"
   clock data
   expect text "pages-title" == "All pages"
 
-test "the pin Recent opens Recent, and its last row opens You"
+test "the pin Recent opens Recent, which holds only chats"
   tap "pair-demo"
   clock data
   tap "bar-field"
@@ -29,25 +29,36 @@ test "the pin Recent opens Recent, and its last row opens You"
   clock settle
   clock data
   expect tree has "recent-title"
-  tap "recent-you"
+  expect tree missing "recent-you"
+
+// The space button at the top of Home names the space, and its menu opens Settings.
+test "the space menu of Home opens Settings"
+  tap "pair-demo"
+  clock data
+  clock settle
+  expect text "space-button" == "Demo"
+  tap "space-button"
+  clock settle
+  tap "space-settings"
   clock settle
   clock data
-  expect tree has "you-title"
+  expect text "settings-title" == "Settings"
+  expect tree has "settings-build"
+  expect tree missing "settings-people"
 
-// Notifications in the demo: the row of You says the work hours, the screen shows the demo's choices, and a choice and
+// Notifications in the demo: the row of Settings says the work hours, the screen shows the demo's choices, and a choice and
 // a pause go at once, with no Save.
 test "Notifications show the demo's settings and a pause goes at once"
   tap "pair-demo"
   clock data
-  tap "bar-field"
   clock settle
-  tap "pin-recent"
+  tap "space-button"
   clock settle
-  tap "recent-you"
+  tap "space-settings"
   clock settle
   clock data
-  expect text "you-notifications-detail" == "Work hours 9:00–18:00, every day"
-  tap "you-notifications"
+  expect text "settings-notifications-detail" == "Work hours 9:00–18:00, every day"
+  tap "settings-notifications"
   clock settle
   clock data
   expect tree has "notify-agents"

@@ -14,6 +14,8 @@ shape Notify
   ready: bool
   error: string
   known: bool
+  // A Mac for a team only: no settings and no work hours, only iOS's permission.
+  teamOnly: bool
   pauseEnd: number
   pauseText: string
   people: string
@@ -82,9 +84,11 @@ shape Home
   teamFiles: number
   team: string
   mac: string
+  // A Mac for a team only (503 `team_only`): its space is its team.
+  teamOnly: bool
   connected: bool
   chats: ChatRow[]
-  // The chats and agents that the person deleted (archived on the Mac), the newest first: You restores them.
+  // The chats and agents that the person deleted (archived on the Mac), the newest first: Settings restores them.
   deleted: ChatRow[]
   live: bool
   banner: string

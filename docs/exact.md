@@ -18,7 +18,7 @@ in `backend/` is unchanged.
 
 | File | What |
 |---|---|
-| `app.contract` | The root: Home, the page of a question, a chat, a page of the Library, All pages, Recent, You, Notifications, the bar and its conversation, the composer and the menus |
+| `app.contract` | The root: Home, the page of a question, a chat, a page of the Library, All pages, Recent, the space menu, Settings, Notifications, the bar and its conversation, the composer and the menus |
 | `parts.contract` | Parts that only draw: face, the rows of a chat (bubble, quote, sender, the time between groups, New line, photo tile, Library page, background process, notice), the card with its options, draft, Undo and receipt, the working line, and the rows of Home and Recent |
 | `loader.contract` | The coconut that waits (`CoconutLoader.swift`): three dots that break from the mark into a juggle, a throw that goes wide after 20 seconds and every 30 after, and the still mark that pulses under Reduce Motion |
 | `shapes.contract` | The records `app.ts` answers |
@@ -31,7 +31,7 @@ in `backend/` is unchanged.
 
 The app has one layout, the one bar (below): Home at the root, and every other screen on its stack. There is no tab
 bar (the owner, 2026-12-04: "delete tab layout"). A chat, a page, the photos, the editor of a draft, All pages,
-Recent, You and the page of a question open on that stack (`push`). A swipe right goes back.
+Recent, Settings and the page of a question open on that stack (`push`). A swipe right goes back.
 
 Recent lists the conversations (One bar). The face of an agent is a rounded square. Each agent has one of eight soft
 colours, stable for its id (`toneOf` in `app.ts`); the main agent is soft black and team agents gray. A team has no
@@ -49,17 +49,27 @@ layout on the phone. The file is the place for the app's options (Sahil, 2026-12
 tiktok tons of flags and then things can be dynamically changed OTA easily and per user etc"): a new option is a field
 with a default there, not a release.
 
-You (`You.dc.html`): the last row of Recent opens it on the stack. A page shows its own large title (34 pt, in the
-weight of the page kit) and the bar has no title; once that title has scrolled under the bar, the bar names the page,
-as Health does (2026-12-02). The change is instant: Exact sets the UIKit title with no animation. A page whose Mac
-never says (an older Mac) names itself in the bar only when a link of another page pushed it. You has the paired Mac
-and whether the app reads it now, Notifications, the main agent, People and agents, Spend, and Deleted chats. The main
-agent is a pop-up of the person's agents; the choice stays on this phone (`mainPick`, kept with `persist`), and the
-bar talks to it when the Mac has no team. People and agents and Spend open the pages of the Library with the keys
-`people` and `spend` (`key` of `GET /v1/documents`); without one, the row is dimmed and the footer says "Ask Coconut to
-write the … page."
+The space button (the owner, 2026-12-04: "antiwork > personal | settings"). The top left of Home names the space in
+plain text with a small chevron (`spaceName`): "Demo" in the demo, the team name on a Mac for a team only (`team` of
+`GET /v1/team/rooms`), else the name of the paired Mac (`macName` of the pairing), else "Your Mac". A tap opens a
+native menu: the present space with a checkmark, "Add a space", a divider, and Settings. "Add a space" is dimmed with
+"Not available yet": the phone keeps one pairing, and the state of the app, its cache and its files are not kept per
+Mac, so a second Mac is not a small change.
+
+Settings: the space menu opens it on the stack (`/settings`). It replaces the You page (2026-12-04). It shows only what
+works for this phone: the paired Mac and whether the app reads it now, Notifications, and the build line. On a full
+Mac it also shows the main agent and Deleted chats, as they have no other place; a Mac for a team only shows neither.
+The main agent is a pop-up of the person's agents; the choice stays on this phone (`mainPick`, kept with `persist`),
+and the bar talks to it when the Mac has no team. People and agents and Spend are not rows: they are pages, and All
+pages opens them. There is no text size row: a sentence in the bar changes the size.
+A page shows its own large title (34 pt, in the weight of the page kit) and the bar has no title; once that title has
+scrolled under the bar, the bar names the page, as Health does (2026-12-02). The change is instant: Exact sets the
+UIKit title with no animation. A page whose Mac never says (an older Mac) names itself in the bar only when a link of
+another page pushed it.
 The row Notifications says the pause while it lasts, else the work hours of this iPhone, and opens the Notifications
-screen on the stack (`/you/notifications`, PushNotificationSettingsView's words). What notifies and the pause are
+screen on the stack (`/settings/notifications`, PushNotificationSettingsView's words). A Mac for a team only keeps no
+notification settings (its routes answer 503 `team_only`), so the screen says only that each message of a team agent
+notifies this iPhone, with no error. What notifies and the pause are
 the person's, on the Mac: `notifications` of `GET /v1/state/settings`, changed with `PUT /v1/settings/notifications`,
 which answers all of them. GitHub shows when the Mac has the setting and `GET /v1/settings/github` does not say
 `connected: false`; Gmail only when `GET /v1/settings/google` says `connected: true`. The work hours are this
@@ -611,7 +621,7 @@ What each part does:
   to it. The x (`aboutOffAt`, the route entry of that visit) makes the words generic, as from Home: no page, no
   question, the field says "Ask <agent>", and the options of a question still work by tap. A new visit of the
   screen brings the pill back; nothing is stored.
-- All pages: the pages of the Library, the pinned ones first. Recent: the newest 20 conversations, then You.
+- All pages: the pages of the Library, the pinned ones first. Recent: the newest 20 conversations, and nothing else.
   A conversation row copies the Messages list: a blue dot in the left padding when it is unread, the name in body
   medium with the time and a chevron, and up to two gray lines of the last message. The agent's face shows only when
   the person has more than one agent (`ChatLine`).
@@ -1082,8 +1092,6 @@ a `push --watch` update.
   interface.
 - A message of the person with only attachments and no words has no bubble in the chat, so the long press that edits
   or deletes a held message cannot reach it.
-- The key of a page is unique only for one agent. When two agents have a page with the same key, the People and
-  agents and Spend rows of You take the first one of the Library.
 - A sheet that is open while the phone changes between light and dark keeps its old look until it opens again.
 - The hand-off row shows in the conversation of the agent that the Mac marks as Coconut. Another main agent's
   conversation shows a hand-off as a plain message.

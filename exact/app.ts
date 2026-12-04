@@ -2716,7 +2716,8 @@ const timesOf = (s: Schedule): { value: string; title: string; chosen: boolean }
 const readOr = async <T>(path: string, fallback: T): Promise<T> => {
   try {
     return (await write('GET', path, new Uint8Array())) as T;
-  } catch {
+  } catch (error) {
+    teamOnlyMac = teamOnlyMac || (error as { code?: string }).code === 'team_only';
     return fallback;
   }
 };
@@ -2773,6 +2774,12 @@ const sources: Sources = {
         githubConnected = (await readOr<{ connected?: boolean } | null>('/v1/settings/github', null))?.connected;
         googleConnected = (await readOr<{ connected?: boolean } | null>('/v1/settings/google', null))?.connected;
       }
+      // A Mac for a team only keeps no settings and no work hours: each message of a team agent notifies
+      // (team_phone_push.py). Only iOS's permission is the person's there.
+      if (teamOnlyMac) {
+        return { ready: true, error: '', known: false, teamOnly: true, pauseEnd: 0, pauseText: '', people: 'all', agents: 'all', github: '', mail: '',
+          registered: lastPush !== null, outside: 'same', start: '09:00', end: '18:00', hours: '', times: [], days: [], detail: '' };
+      }
       settings = macNotify;
       if (settings === undefined) error = lastError || 'Your Mac is not connected.';
       schedule = macSchedule ?? { enabled: false, start: '09:00', end: '18:00', timezone: zone, weekdays: [1, 2, 3, 4, 5, 6, 7], outside: 'urgent' };
@@ -2784,7 +2791,7 @@ const sources: Sources = {
     const outside = schedule.enabled ? schedule.outside : 'same';
     const hours = hoursText(schedule, zone);
     return {
-      ready: settings !== undefined, error, known: settings != null, pauseEnd, pauseText: pauseEnd ? pauseTextOf(pauseEnd, now, zone, locale) : '',
+      ready: settings !== undefined, error, known: settings != null, teamOnly: false, pauseEnd, pauseText: pauseEnd ? pauseTextOf(pauseEnd, now, zone, locale) : '',
       people: settings?.people ?? 'all', agents: settings?.agents ?? 'all',
       github: github ? settings?.github ?? 'mentions' : '', mail: mail ? settings?.mail ?? 'important' : '',
       registered, outside, start: schedule.start, end: schedule.end, hours, times: timesOf(schedule),
@@ -3087,6 +3094,7 @@ const sources: Sources = {
       teamFiles: people.length > 0 ? fileLimit(people[0].id, 'direct', live) : 0,
       team: s.teamName,
       mac: live ? pairing?.macName ?? 'your Mac' : '',
+      teamOnly: live && teamOnlyMac,
       connected: live && liveState !== undefined && lastError === '',
       // The Coconut conversation is always the first row; then the newest (the owner, 2026-11-30: Chats).
       // A direct chat shows once it holds talk: a card question or its tap answer makes no row.

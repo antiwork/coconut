@@ -26,8 +26,8 @@ routes nav
     photo "/photo"
     page "/page/:id"
     file "/file/:id"
-    you "/you"
-    notifications "/you/notifications"
+    settings "/settings"
+    notifications "/settings/notifications"
     library "/library"
     // The conversation of the bar with its agent (`id` is the agent's chat), and the recent conversations.
     ask "/ask/:id"
@@ -106,11 +106,13 @@ component Coconut
   // Each photo that the phone kept while the page of a question shows: the cards read again (a state, not media.n,
   // which would make a cycle through the photos that the page asks for).
   state inboxPhotos = 0
-  // You: whether its screen is on the stack, which reads the Library's list for its pages, and the main agent that the
-  // person chose on this phone (empty: the one that the Mac marks).
-  derive youShown = stack(nav).filter(e => e.name == "you").length > 0
+  // Settings: whether its screen is on the stack, and the main agent that the person chose on this phone (empty: the one
+  // that the Mac marks).
+  derive settingsShown = stack(nav).filter(e => e.name == "settings").length > 0
   state mainPick = "" persist
-  // Notifications (PushNotificationSettingsView): a screen on the stack above You. Each opening of You or of it reads
+  // The space of the button at the top of Home: the team of a Mac for a team only, else the name of the paired Mac.
+  derive spaceName = mode == "demo" ? "Demo" : (home.teamOnly and home.team != "" ? home.team : (home.mac != "" ? home.mac : "Your Mac"))
+  // Notifications (PushNotificationSettingsView): a screen on the stack above Settings. Each opening of Settings or of it reads
   // the work hours of this iPhone again (`notifyRound`), and the footer says why the last choice did not go.
   derive notifyShown = stack(nav).filter(e => e.name == "notifications").length > 0
   state notifyRound = 0
@@ -185,7 +187,7 @@ component Coconut
   state mediaRound = 0
   state viewed: Photo[] = []
   state viewAt = 0
-  // Try again of the page that opens (`pageRound`), and each opening of All pages or You, which reads the Library's list
+  // Try again of the page that opens (`pageRound`), and each opening of All pages, which reads the Library's list
   // again (`libraryOpens`).
   state pageRound = 0
   state libraryOpens = 0
@@ -248,7 +250,7 @@ component Coconut
   // The count of the widget is the number of cards on Home, once they have loaded: a cold launch keeps the last. An
   // unpaired phone (also after the demo) shows none.
   resource needsYouShared = shareNeedsYou(mode == "pair" ? 0 : cardItems.length) when (mode == "pair" and not pending(saved)) or inbox.loaded as shape number else empty()
-  // Every page of the Library: the pins, All pages and You read it. It waits for the Mac's connection, and its rows show
+  // Every page of the Library: the pins and All pages read it. It waits for the Mac's connection, and its rows show
   // only for the pairing that read them (`pairs`).
   resource library = loadPages(mode == "live", libraryOpens, pairsRead) with time.epochAtZero when mode != "pair" as shape PageList else empty()
   // The layout: the Mac's layout.json (arrangement.json before), read again for each round of the connection, or the phone's copy.
@@ -258,7 +260,7 @@ component Coconut
   mutation askMarked as shape AskMark queue then afterMark
   mutation decided as shape Decided queue then afterDecide
   mutation demoAnswered as shape Ack queue refreshes chat, home
-  resource notify = loadNotify(mode == "live", live.version, notifyRound, floor(since / 60000), time.timeZone, time.formatLocale) with time.epochAtZero when (youShown or notifyShown) and mode != "pair" as shape Notify else empty()
+  resource notify = loadNotify(mode == "live", live.version, notifyRound, floor(since / 60000), time.timeZone, time.formatLocale) with time.epochAtZero when (settingsShown or notifyShown) and mode != "pair" as shape Notify else empty()
   mutation notifyChanged as shape Edited queue refreshes notify then afterNotify
   mutation pageChanged as shape Edited queue refreshes library then afterPageChange
   mutation reaction as shape Edited queue refreshes chat
@@ -398,9 +400,6 @@ component Coconut
   derive markAfter = match askMarked { case some(a) => a.after, case none => "" }
   derive markChat = match askMarked { case some(a) => a.chat, case none => "" }
   derive markWords = match askMarked { case some(a) => a.words, case none => "" }
-  // The pages that You opens by their keys, when the Library has them.
-  derive peoplePage = match library.pages.filter(p => p.key == "people").at(0) { case some(p) => p.id, case none => "" }
-  derive spendPage = match library.pages.filter(p => p.key == "spend").at(0) { case some(p) => p.id, case none => "" }
   // The cards that wait for the person, from every agent.
   derive cardItems = inbox.items.filter(i => not i.card.waiting and not i.card.sending)
   // The card that the one Decisions call names: the question of the page on top (`card`); none elsewhere. Home is a
@@ -455,8 +454,8 @@ component Coconut
   derive wordsTitle = match pageText { case some(w) => w.title, case none => "" }
   derive wordsText = match pageText { case some(w) => w.text, case none => "" }
   derive wordsError = match pageText { case some(w) => w.error, case none => "" }
-  // The stamp of the content: change it in each commit of exact/, so the footnote of You names the content that runs.
-  derive contentStamp = "2026-12-04 one bar"
+  // The stamp of the content: change it in each commit of exact/, so the footnote of Settings names the content that runs.
+  derive contentStamp = "2026-12-04 space menu"
   derive buildLine = `Build ${delivery.version != "" ? delivery.version : "?"} (${delivery.buildNumber != "" ? delivery.buildNumber : "?"}) · update ${delivery.seq} · content ${contentStamp}`
 
   derive chatHasText = chatDraft.trim() != ""
@@ -732,7 +731,7 @@ component Coconut
     after(5000, endPageAct)
   action endPageAct
     actLine = ""
-  // Delete in the "..." of an agent's conversation: no question, and the chat goes back. Restore in You brings it back.
+  // Delete in the "..." of an agent's conversation: no question, and the chat goes back. Restore in Settings brings it back.
   action deleteChat(id: string)
     send archived = archiveChat(id, true)
     if openId == id
@@ -746,7 +745,7 @@ component Coconut
   // A bar button of the release binary drops its `press` (Exact's BarPress sends it through the element hatches, and a
   // binary with no native module has none), but it follows a link. So each bar button links to "/do/<what>", and this
   // handler does it. Each other location, also the platform's Back, goes as the router's own `go`: Back from
-  // Notifications pops to You.
+  // Notifications pops to Settings.
   action goTo(url: string)
     // The widget opens Home, where the cards wait.
     if url == "/?from=widget"
@@ -761,17 +760,19 @@ component Coconut
       saveName()
     else if not (url.includes("device=") and saved.deviceId != "" and not url.includes(`device=${saved.deviceId}`))
       nav = go(nav, url)
-  // You: the person's Mac, notifications, main agent and pages, a screen on the stack. The last row of Recent opens it.
-  action openYou
-    libraryOpens = libraryOpens + 1
+  // Settings: the Mac of this phone and its notifications, a screen on the stack. The space menu of Home opens it.
+  action openSettings
     notifyRound = notifyRound + 1
-    if top(nav).name != "you"
-      nav = push(nav, "/you")
+    if top(nav).name != "settings"
+      nav = push(nav, "/settings")
+  // The present space in the space menu: a tap keeps it, on Home. (iOS shows a row of a menu only with a press.)
+  action keepSpace
+    nav = open(nav, "/")
   action openNotifications
     notifyRound = notifyRound + 1
     notifyError = ""
     if top(nav).name != "notifications"
-      nav = push(nav, "/you/notifications")
+      nav = push(nav, "/settings/notifications")
   // A choice of the Notifications screen goes at once: what notifies, the pause, and the work hours of this iPhone.
   action chooseNotify(key: string, value: string)
     notifyError = ""
@@ -789,8 +790,6 @@ component Coconut
     notifyError = notifyOk ? "" : (notifyFailure != "" ? notifyFailure : "Your Mac did not change this.")
   action pickMain(id: string)
     mainPick = id
-  action openYouPage(id: string)
-    openPage(id)
   // A reply from the page of a question to a team agent starts the answer to its question (afterDecide).
   action afterStart
     if startedId == ""
@@ -1371,6 +1370,19 @@ component Coconut
         button press=pickFile popovertarget="bar-plus-menu" popovertargetaction="hide" testId="bar-attach-file"
           image "symbol:sf/paperclip"
           text "Attach file"
+      // The space menu of Home: the space of this phone, checked; Add a space, which waits for a second pairing of the
+      // phone; Settings.
+      column id="space-menu" popover="auto" role="menu" aria-label="Space"
+        button role="menuitemradio" aria-checked=true press=keepSpace popovertarget="space-menu" popovertargetaction="hide" testId="space-current"
+          text spaceName
+        button press=keepSpace disabled=true testId="space-add"
+          image "symbol:add"
+          text "Add a space"
+          text "Not available yet"
+        hr
+        button press=openSettings popovertarget="space-menu" popovertargetaction="hide" testId="space-settings"
+          image "symbol:settings"
+          text "Settings"
       column id="plus-menu" popover="auto" role="menu" aria-label="More options"
         button press=pickFile popovertarget="plus-menu" popovertargetaction="hide" testId="attach-file-item"
           image "symbol:sf/paperclip"
@@ -1432,6 +1444,12 @@ component Coconut
             view position="absolute" top=0 left=0 right=0 height="calc(var(--exact-safe-area-inset-top) + 16px)" z-index=2 pointer-events="none" background-image="linear-gradient(light-dark(#d5ddf7, #12151f) 60%, light-dark(rgba(213,221,247,0), rgba(18,21,31,0)))" aria-hidden=true
             scroll id="home-scroll" flex=1 min-height=0 keyboardDismissMode="on-drag" testId="home"
               column position="relative" padding-bottom=(barOpen ? 140 : 88)
+                // The space of this phone, as a menu button: its name and a small chevron. A tap opens the space menu.
+                // A phone that is not paired has no space yet: the pair screen covers Home.
+                if mode != "pair"
+                  button popovertarget="space-menu" appearance="none" display="flex" flex-direction="row" align-items="center" gap=4 align-self="flex-start" min-height=44 padding="0px 32px" position="relative" testId="space-button"
+                    text spaceName font="-exact-headline" color=primary() line-clamp=1
+                    image "symbol:sf/chevron.down" width=12 height=12 color="-exact-secondary-label" aria-hidden=true
                 // No count under the title: "Needs you" heads the cards (the owner, 2026-12-03). The line says only
                 // that nothing needs the person while work is in progress.
                 if cardItems.length == 0 and inbox.loaded and barAnswerRef == "" and progChats.length > 0
@@ -1563,7 +1581,7 @@ component Coconut
                     if home.banner != ""
                       text home.banner font="-exact-footnote" color="-exact-secondary-label" text-align="center"
         // The recent conversations, newest first, as an inset grouped list under a large title; a dot marks an unread
-        // one. You (the Mac, notifications and the layout) is the last row, since the app has no tab bar.
+        // one. Recent holds only chats.
         if e.name == "recent"
           column navigationKey=`${e.id}` navigationScroll="recent-scroll" position="absolute" inset=0 display="flex" flex-direction="column" background-color=ground() color=primary() testId="recent"
             ::view-transition-new
@@ -1576,8 +1594,8 @@ component Coconut
                   column border-radius=22 background-color=cardFill() overflow="hidden"
                     for c, i in recentChats key=c.id
                       ChatLine(letter=(manyAskers ? c.letter : ""), face=c.face, title=c.title, preview=(c.lead != "" ? `${c.lead} ${c.line}` : c.line), time=compactAge(c.at, now, time.utcOffset), unread=(c.unread > 0), first=(i == 0), open=openChat(c.id), test=`recent-${c.id}`)
-                column border-radius=22 background-color=cardFill() overflow="hidden"
-                  HomeRow(symbol="symbol:person-fill", color=quiet(), title="You", detail="Your Mac, notifications and layout", time="", pinned=false, first=true, open=openYou, test="recent-you")
+                else
+                  text "No chats yet" font="-exact-body" color=quiet() text-align="center" padding-top=120 testId="recent-empty"
             column class=BarLayer
               AskBar(value=tellDraft, edit=editBar, began=barBegan, ended=barEnded, send=barSend, canSend=barCanSend, placeholder=`Ask ${agentName}`, keys=(viewport.keyboardHeight > 0), menu="bar-plus-menu", note=barNote, busy=pending(decided), canUndo=(layoutBefore != ""), undo=undoLayout)
                 FileChips(count=attached.length)
@@ -1776,64 +1794,49 @@ component Coconut
                 FileChips(count=attached.length)
                   for n in attached key=n.path
                     FileChip(name=n.name, remove=detach(n.path))
-        // You (You.dc.html): what is the person's own, on the stack, with the row of Notifications. Another
-        // Mac is not in this app yet.
-        if e.name == "you"
-          column navigationKey=`${e.id}` navigationScroll="you-list" position="absolute" inset=0 display="flex" flex-direction="column" background-color="-exact-background" testId="you-sheet"
+        // Settings: only what works for the Mac of this phone. The Mac with its connection, Notifications, then on a
+        // full Mac the main agent and the deleted chats (Restore has no other place). The build line at the foot.
+        if e.name == "settings"
+          column navigationKey=`${e.id}` navigationScroll="settings-list" position="absolute" inset=0 display="flex" flex-direction="column" background-color="-exact-background" testId="settings-sheet"
             header display="flex" align-items="center" padding="8px 16px"
-              text "You" role="heading" font-weight=500 aria-level=2 flex=1 testId="you-title"
-            list id="you-list" appearance="auto" listStyle="inset-grouped" width="100%" flex=1 min-height=0
+              text "Settings" role="heading" font-weight=500 aria-level=2 flex=1 testId="settings-title"
+            list id="settings-list" appearance="auto" listStyle="inset-grouped" width="100%" flex=1 min-height=0
               section
-                row align-items="center" gap=12 padding-top=6 padding-bottom=6
-                  image "symbol:person-fill" width=44 height=44 color="-exact-secondary-label" aria-hidden=true
-                  column flex=1 min-width=0 gap=2
-                    text (home.mac != "" ? home.mac : "Demo data") font="-exact-body" font-weight=500 line-clamp=1 testId="you-mac"
-                    text (mode == "demo" ? "Not paired with a Mac" : home.connected ? "Connected" : "Not connected") font="-exact-subheadline" color="-exact-secondary-label"
+                column gap=2 padding-top=6 padding-bottom=6
+                  text (home.mac != "" ? home.mac : "Demo data") font="-exact-body" font-weight=500 line-clamp=1 testId="settings-mac"
+                  text (mode == "demo" ? "Not paired with a Mac" : home.connected ? "Connected" : "Not connected") font="-exact-subheadline" color="-exact-secondary-label" testId="settings-connection"
                 // Notifications (ProfileView's row): the pause while it lasts, else the work hours of this iPhone.
-                button press=openNotifications testId="you-notifications"
+                button press=openNotifications testId="settings-notifications"
                   image "symbol:notifications" width=22 height=22 color="-exact-label" aria-hidden=true
                   column flex=1 min-width=0 gap=2
                     text "Notifications"
                     if notifyDetail != ""
-                      text notifyDetail font="-exact-footnote" color="-exact-secondary-label" line-clamp=1 testId="you-notifications-detail"
+                      text notifyDetail font="-exact-footnote" color="-exact-secondary-label" line-clamp=1 testId="settings-notifications-detail"
                   image "symbol:forward-chevron" width=12 height=12 color="-exact-tertiary-label" aria-hidden=true
-              section
-                header
-                  text "Your agents"
-                row
-                  text "Main agent" flex=1
-                  select value=home.main.id change=pickMain aria-label="Main agent" field-sizing="content" testId="you-main"
-                    for a in home.agents key=a.id
-                      option a.name value=a.id
-                button press=openYouPage(peoplePage) disabled=(peoplePage == "") testId="you-people"
-                  text "People and agents" flex=1
-                  if peoplePage != ""
-                    image "symbol:forward-chevron" width=12 height=12 color="-exact-tertiary-label" aria-hidden=true
-                button press=openYouPage(spendPage) disabled=(spendPage == "") testId="you-spend"
-                  text "Spend" flex=1
-                  if spendPage != ""
-                    image "symbol:forward-chevron" width=12 height=12 color="-exact-tertiary-label" aria-hidden=true
-                footer
-                  text (peoplePage == "" and spendPage == "" ? "Ask Coconut to write the People and agents page and the Spend page." : peoplePage == "" ? "Ask Coconut to write the People and agents page." : spendPage == "" ? "Ask Coconut to write the Spend page." : "")
-              // The chats and agents that the person deleted: Restore brings one back, with its routines.
-              section
-                header
-                  text "Deleted chats"
-                if home.deleted.length == 0
+              if not home.teamOnly and home.agents.length > 1
+                section
                   row
-                    text "Nothing deleted" color="-exact-secondary-label"
-                for d in home.deleted key=d.id
-                  row align-items="center" gap=12 testId=`you-deleted-${d.id}`
-                    column flex=1 min-width=0 gap=2
-                      text d.title line-clamp=1
-                      if d.agent != ""
-                        text d.agent font="-exact-footnote" color="-exact-secondary-label" line-clamp=1
-                    button press=restoreChat(d.id) testId=`you-restore-${d.id}`
-                      text "Restore"
+                    text "Main agent" flex=1
+                    select value=home.main.id change=pickMain aria-label="Main agent" field-sizing="content" testId="settings-main"
+                      for a in home.agents key=a.id
+                        option a.name value=a.id
+              // The chats and agents that the person deleted: Restore brings one back, with its routines.
+              if not home.teamOnly and home.deleted.length > 0
+                section
+                  header
+                    text "Deleted chats"
+                  for d in home.deleted key=d.id
+                    row align-items="center" gap=12 testId=`settings-deleted-${d.id}`
+                      column flex=1 min-width=0 gap=2
+                        text d.title line-clamp=1
+                        if d.agent != ""
+                          text d.agent font="-exact-footnote" color="-exact-secondary-label" line-clamp=1
+                      button press=restoreChat(d.id) testId=`settings-restore-${d.id}`
+                        text "Restore"
               // Which binary and which content this phone runs, so the person can say it when something is wrong.
               section
                 footer
-                  text buildLine testId="you-build"
+                  text buildLine testId="settings-build"
         // Notifications (PushNotificationSettingsView): what notifies, when, and a pause. A choice goes at once. What
         // notifies and the pause are the person's, on the Mac; the work hours are this iPhone's, in its zone.
         if e.name == "notifications"
@@ -1867,6 +1870,11 @@ component Coconut
                 section
                   row
                     text (notify.error != "" ? notify.error : "Loading") color="-exact-secondary-label" testId="notify-loading"
+              else if notify.teamOnly
+                // A Mac for a team only keeps no settings and no work hours (team_phone_push.py).
+                section
+                  row
+                    text "Each message of a team agent notifies this iPhone." testId="notify-team"
               else if not notify.known
                 section
                   row
@@ -1901,33 +1909,34 @@ component Coconut
                         option "All new mail" value="all"
                         option "Important mail only" value="important"
                         option "Nothing" value="nothing"
-              section
-                header
-                  text "When"
-                row
-                  text "Outside work hours" flex=1
-                  select value=notify.outside change=chooseNotify("outside") disabled=(not notify.registered) aria-label="Outside work hours" field-sizing="content" testId="notify-outside"
-                    option "Only urgent" value="urgent"
-                    option "Nothing" value="nothing"
-                    option "Same as work hours" value="same"
-                // Work hours (WorkHoursView), here in the same group. "Same as work hours" has none.
-                if notify.outside != "same"
+              if not notify.teamOnly
+                section
+                  header
+                    text "When"
                   row
-                    text "Start" flex=1
-                    select value=notify.start change=chooseNotify("start") disabled=(not notify.registered) aria-label="Work hours start" field-sizing="content" testId="notify-start"
-                      for t in notify.times key=t.value
-                        option t.title value=t.value
-                  row
-                    text "End" flex=1
-                    select value=notify.end change=chooseNotify("end") disabled=(not notify.registered) aria-label="Work hours end" field-sizing="content" testId="notify-end"
-                      for t in notify.times key=t.value
-                        option t.title value=t.value
-                  for d in notify.days key=d.value
+                    text "Outside work hours" flex=1
+                    select value=notify.outside change=chooseNotify("outside") disabled=(not notify.registered) aria-label="Outside work hours" field-sizing="content" testId="notify-outside"
+                      option "Only urgent" value="urgent"
+                      option "Nothing" value="nothing"
+                      option "Same as work hours" value="same"
+                  // Work hours (WorkHoursView), here in the same group. "Same as work hours" has none.
+                  if notify.outside != "same"
                     row
-                      text d.title flex=1
-                      Switch(on=d.chosen, change=workDay(d.value), label=d.title, id=`notify-day-${d.value}`)
-                footer
-                  text (notifyError != "" ? notifyError : not notify.registered ? "Turn on notifications to choose when this iPhone notifies." : notify.outside == "same" ? "This iPhone notifies at any time." : `Work hours ${notify.hours}`) testId="notify-when-footer"
+                      text "Start" flex=1
+                      select value=notify.start change=chooseNotify("start") disabled=(not notify.registered) aria-label="Work hours start" field-sizing="content" testId="notify-start"
+                        for t in notify.times key=t.value
+                          option t.title value=t.value
+                    row
+                      text "End" flex=1
+                      select value=notify.end change=chooseNotify("end") disabled=(not notify.registered) aria-label="Work hours end" field-sizing="content" testId="notify-end"
+                        for t in notify.times key=t.value
+                          option t.title value=t.value
+                    for d in notify.days key=d.value
+                      row
+                        text d.title flex=1
+                        Switch(on=d.chosen, change=workDay(d.value), label=d.title, id=`notify-day-${d.value}`)
+                  footer
+                    text (notifyError != "" ? notifyError : not notify.registered ? "Turn on notifications to choose when this iPhone notifies." : notify.outside == "same" ? "This iPhone notifies at any time." : `Work hours ${notify.hours}`) testId="notify-when-footer"
         // All pages (LibraryView, canvas v5): every page of the Library, the pinned ones first, then the newest. A row
         // opens its page.
         if e.name == "library"
