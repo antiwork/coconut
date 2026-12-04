@@ -25,7 +25,10 @@ MEMORY.md, and skills/, which gets each skill file of the profile that is missin
 Coconut's own skills, such as `coconut`, are an exact copy in skills/ that Coconut rebuilds before each turn
 (runtimes.place_skills). mote lists no skill: the agent finds one with `mote recall`, which greps the home.
 mote builds its system prompt once for each new session, so a change reaches a chat at its next new session. The
-first turn also runs `mote --json` once, which writes mote's config.json.
+first turn also runs `mote --json` once, which writes mote's config.json. Since slavingia/mote 037ecb9 (2026-12-03) mote
+runs no turn for a home whose config.json names no owner, and it asks for one only at a terminal, which that command
+has not. So each turn names the person who runs this Mac as the owner of a home that names none (fill_owner), the
+homes of an earlier mote too, and an owner that is there stays.
 
 An earlier Coconut copied SOUL.md into the home once, and the agent edited that copy. The first build renames such a
 SOUL.md, which has no MARKER line, to SOUL.before-one-copy.md, which the person can delete.
@@ -219,11 +222,36 @@ def write_soul(profile: Path, home: Path) -> None:
     write_safe(home / 'SOUL.md', '\n\n'.join(part for part in parts if part) + '\n', profile)
 
 
+def owner() -> str:
+    """The owner that a mote home names when it names none: the full name of this Mac's account, else its login name.
+    mote asks for a name and an organization; Coconut knows only the person (fill_owner)."""
+    import pwd
+    try:
+        account = pwd.getpwuid(os.getuid())
+    except KeyError:
+        return os.environ.get('USER') or 'the person who runs this Mac'
+    return account.pw_gecos.split(',')[0].strip() or account.pw_name
+
+
+def fill_owner(home: Path) -> None:
+    """Name the owner in the config.json of a home that names none (owner), as mote's setup would at a terminal
+    (mote/home.py, ask_owner). A file that is not a JSON object stays as it is, for mote to report at the turn."""
+    path = home / 'config.json'
+    try:
+        config = json.loads(read_file(path) or 'null')
+    except ValueError:
+        return
+    if isinstance(config, dict) and not str(config.get('owner') or '').strip():
+        config['owner'] = owner()
+        write_file(path, json.dumps(config, indent=2) + '\n')
+
+
 def prepare(profile) -> Path:
     """The mote home of a profile folder, ready for a turn. The first call runs `mote --json`, which writes mote's own
-    files, and seeds BODY.md with the profile's MEMORY.md. Each call builds SOUL.md and brings the profile's skills and
-    Coconut's (place_skills). A home in a git repository (mote_repo) is cloned, pulled and given the routines of the
-    profile first; a link in its path raises, as in the profile."""
+    files, and seeds BODY.md with the profile's MEMORY.md. Each call names an owner where config.json has none
+    (fill_owner), builds SOUL.md and brings the profile's skills and Coconut's (place_skills). A home in a git
+    repository (mote_repo) is cloned, pulled and given the routines of the profile first; a link in its path raises, as
+    in the profile."""
     from . import mote_repo
     from .profiles import _safe
     profile = Path(profile).expanduser().absolute()
@@ -256,6 +284,7 @@ def prepare(profile) -> Path:
     elif (home / 'SOUL.md').is_file() and not read_file(home / 'SOUL.md').startswith(MARKER) \
             and not (home / 'SOUL.before-one-copy.md').exists():
         os.rename(home / 'SOUL.md', home / 'SOUL.before-one-copy.md')
+    fill_owner(home)
     write_soul(profile, home)
     write_skills(profile, home)
     place_skills(profile, home / 'skills')
