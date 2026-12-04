@@ -2,7 +2,7 @@
 // of the Library, a background process, a notice, the day and the New line), the working line, and the parts of Home
 // and the bar. A part draws what it is given. An action is the caller's: a part takes one as a prop, already bound to
 // its item (`choose=openChat(c.id)`), as ItemSections does in the list-detail pattern.
-use Card, Choice, Draft, InboxItem, Message, Photo, Turn, Group, Para from "./shapes.contract"
+use Card, Choice, Draft, InboxItem, LinkRow, Message, Photo, Turn, Group, Para from "./shapes.contract"
 use CoconutLoader from "./loader.contract"
 
 // The time of a turn to the second, without leading zeros: 9s, 4m 5s, 1h 2m 5s (ConversationActivity.elapsed).
@@ -601,6 +601,7 @@ component CardView
     card: Card
     dismiss: action
     undo: action
+    link: action
   slot
   derive closed = not card.pending and not card.refreshing
   derive tasks = card.options.filter(o => o.task != "")
@@ -625,10 +626,16 @@ component CardView
                   text s font="-exact-footnote" color="-exact-secondary-label" class=Breaks
             if card.diff != ""
               text card.diff font="-exact-footnote" font-variant-numeric="tabular-nums" color="-exact-secondary-label" testId=`card-diff-${card.ref}`
-          if card.pending and card.context.length > 0
+          // The words as the page of the question shows them (cardBody): Markdown with its line breaks, and without
+          // the asker line and the option lines, which the options show.
+          if card.pending and card.body.length > 0
             column gap=8
-              for p in card.context key=p
-                text p font="-exact-subheadline" color="-exact-secondary-label" class=Breaks
+              for b in card.body key=b.key
+                if b.kind == "text"
+                  Paras(paras=b.paras)
+                else
+                  for l in b.links key=l.key
+                    RefRow(row=l, open=link(l.url), test=`chat-link-${card.ref}-${b.key}-${l.key}`)
           // The task of an option for the person's own agent, whole and outside its button, so a tap while reading
           // chooses nothing. With two tasks or more, each line names its option.
           if card.pending and tasks.length > 0
@@ -664,32 +671,6 @@ component CardView
         if closed and card.revised
           text "A newer card replaced this one." font="-exact-footnote" color="-exact-secondary-label"
 
-// One option of a card (DecisionChoiceContent): a white row on the card's gray with no line around it, the label with
-// Recommended at the right, what it does and its risk. An option that approves waits for the previews of its card.
-component ChoiceButton
-  props
-    option: Choice
-    // A, B, C… before the label in a chat (Grok Bot), or empty.
-    letter: string
-    disabled: bool
-    pick: action
-  view
-    button press=pick disabled=disabled appearance="none" display="flex" flex-direction="row" align-items="flex-start" gap=10 padding="12px 14px" min-height=44 width="100%" box-sizing="border-box" text-align="start" border-radius=14 background-color=raised() opacity=(disabled ? 0.5 : 1) aria-label=`${option.label}${option.recommended ? ", Recommended" : ""}${option.task != "" ? ". Your agent does the task above" : ""}` testId=`option-${option.id}`
-      if letter != ""
-        column width=22 height=22 border-radius=11 flex-shrink=0 align-items="center" justify-content="center" background-color="light-dark(#e9e9eb, #48484a)" margin-top=1 aria-hidden=true
-          text letter font="-exact-footnote" font-weight=500 color="-exact-secondary-label"
-      column flex=1 min-width=0 gap=2
-        row align-items="baseline" gap=8
-          text option.label font="-exact-body" font-weight=500 flex=1 min-width=0 class=Breaks
-          if option.recommended
-            text "Recommended" font="-exact-footnote" font-weight=500 flex-shrink=0
-        if option.explanation != ""
-          text option.explanation font="-exact-subheadline" color="-exact-secondary-label" class=Breaks
-        if option.reason != ""
-          column gap=4 padding-top=4
-            text option.risk font="-exact-subheadline" font-weight=500 class=Breaks
-            text option.reason font="-exact-subheadline" color="-exact-secondary-label" class=Breaks
-
 // The message of a draft card (MessageDraftContent): Via, From, To, Reply to and Subject, a rule, and the body.
 component DraftBox
   props
@@ -717,17 +698,7 @@ component DraftField
       text label font="-exact-subheadline" color="-exact-secondary-label" width="3.7rem" flex-shrink=0
       text value font="-exact-subheadline" flex=1 min-width=0 overflow-wrap="anywhere"
 
-// Send and Discard of a draft card (MessageDraftActions): Send fills the ink of a control, Discard is quiet.
-component DraftButton
-  props
-    label: string
-    primary: bool
-    pick: action
-  view
-    button press=pick appearance="none" display="flex" align-items="center" justify-content="center" min-height=44 padding="0px 16px" border-radius=22 background-color=(primary ? ink() : "transparent") testId=`draft-${label}`
-      text label font="-exact-body" font-weight=(primary ? 500 : 400) color=(primary ? onInk() : "-exact-secondary-label")
-
-// Edit of a draft card (MessageDraftActions): between Send and Discard, plain, in the ink of a label.
+// Edit of a draft card (MessageDraftActions): under the options, plain, in the ink of a label.
 component DraftEdit
   props
     edit: action
@@ -830,7 +801,7 @@ component CardPage
   view
     column gap=16 padding="8px 16px 0px" testId=`card-page-${item.ref}`
       column gap=8
-        text item.card.title role="heading" aria-level=1 font="-exact-title1" font-weight=500 class=Breaks testId="card-title"
+        text item.card.title role="heading" aria-level=1 font="-exact-title1" font-weight=500 text-wrap="balance" class=Breaks testId="card-title"
         text (agent != "" ? `${agent} · ${age}` : age) font="-exact-footnote" color=quiet()
       if item.card.earlier != ""
         text item.card.earlier font="-exact-footnote" color=quiet() class=Breaks
@@ -842,14 +813,9 @@ component CardPage
             text item.card.diff font="-exact-footnote" font-variant-numeric="tabular-nums" color=quiet()
       for b in item.card.body key=b.key
         if b.kind == "links"
-          // Links that the agent wrote as paragraphs of their own: one list, a row each, which opens the address in the
-          // browser. The row shows the agent's words only.
-          column border-radius=22 background-color=cardFill() overflow="hidden" testId=`card-links-${b.key}`
-            for l, i in b.links key=l.key
-              button press=link(l.url) appearance="none" display="flex" flex-direction="row" align-items="center" gap=12 min-height=44 padding="11px 16px" box-sizing="border-box" text-align="start" border-top-width=(i == 0 ? 0 : 0.5) border-top-style="solid" border-top-color=hair() aria-label=`${l.title}, opens in the browser` testId=`card-link-${b.key}-${l.key}`
-                image "symbol:link" width=17 height=17 color=quiet() flex-shrink=0 aria-hidden=true
-                text l.title font="-exact-body" color=primary() line-clamp=2 flex=1 min-width=0 class=Breaks
-                image "symbol:sf/arrow.up.right" width=12 height=12 color=chevron() flex-shrink=0 aria-hidden=true
+          column gap=8 testId=`card-links-${b.key}`
+            for l in b.links key=l.key
+              RefRow(row=l, open=link(l.url), test=`card-link-${b.key}-${l.key}`)
         else if b.kind == "photos"
           scroll overflow-x="auto" overflow-y="hidden" scrollbar-width="none" margin="0px -16px" padding="0px 16px"
             row gap=8
@@ -864,6 +830,25 @@ component CardPage
           text item.card.risk font="-exact-subheadline" font-weight=500 class=Breaks
           text item.card.reason font="-exact-subheadline" color=quiet() class=Breaks
       children
+
+// A link that an agent wrote on a line of its own (LinkRow): a button of its own on the surface of the options, its
+// words, and under them what its address says and the size of a change, the plus in green and the minus in red. A tap
+// opens the address in the browser.
+component RefRow
+  props
+    row: LinkRow
+    open: action
+    test: string
+  view
+    button press=open appearance="none" display="flex" flex-direction="row" align-items="center" gap=12 min-height=44 padding="11px 16px" box-sizing="border-box" width="100%" text-align="start" border-radius=22 background-color=graySoft() aria-label=`${row.title}, ${row.detail}${row.plus != "" ? `, ${row.plus} added, ${row.minus} removed` : ""}, opens in the browser` testId=test
+      column flex=1 min-width=0 gap=2
+        text row.title font="-exact-body" font-weight=500 color=primary() line-clamp=3 class=Breaks
+        row gap=8 flex-wrap="wrap" align-items="baseline"
+          text row.detail font="-exact-subheadline" color=quiet() font-variant-numeric="tabular-nums" class=Breaks
+          if row.plus != ""
+            text `+${row.plus}` font="-exact-subheadline" color="-exact-system-green" font-variant-numeric="tabular-nums"
+            text `−${row.minus}` font="-exact-subheadline" color="-exact-system-red" font-variant-numeric="tabular-nums"
+      image "symbol:sf/arrow.up.right" width=12 height=12 color=chevron() flex-shrink=0 aria-hidden=true
 
 // One option of a question: a button of its own, the full width, one under the other (the options never share a row).
 // The recommended option is the one prominent button, filled in the tint; the others are iOS's gray button, the tint

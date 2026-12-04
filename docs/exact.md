@@ -601,8 +601,9 @@ What each part does:
   line of the list reads through the clock. With no card, a gray line "Nothing needs you" stands where Needs you would
   be. Needs you is the cards that wait (`cardItems`), each a row of the list. A row shows the question in body medium,
   up to three lines, with the age of its conversation and a chevron in gray on its first line, and no answer and no
-  button. The name of the agent that asks shows above the question in footnote gray only when the questions come
-  from more than one agent (`manyAskers`). Why the Mac refused the last answer shows in red under it. A tap on a row
+  button. Above the question in footnote gray: the list of the question (`Card.list`, from the field `kind` of the
+  decision: finance, support or product, first letter upper case); with no list, the name of the agent that asks,
+  only when the questions come from more than one agent (`manyAskers`). Why the Mac refused the last answer shows in red under it. A tap on a row
   opens the question as a page (below). After an answer, Home shows the line "✓ <answer>" for 10 seconds, with Undo
   while a tapped answer waits (`inboxPick`, then `answerCard` after 10 seconds; `undoAnswer`). Undo brings the row
   back. The Mac cannot take an answer back, so the answer waits on the phone; it goes at once when the app leaves the
@@ -610,11 +611,14 @@ What each part does:
 - The page of a question (`card`, `/card/<card>`): the question as the title of a page (title 1), who asks and its
   age, then what the full card shows in its order: the earlier card, the sources and the size of a pull request, the
   context, the risk, the pictures, the drafts and the error. The context (`cardBody`) leaves out the line "<agent>
-  asks you in <team>." and draws its paragraphs as a bubble does (bold, code, links). A paragraph that is one Markdown
-  link is a row with a link symbol and an outside arrow, which opens the browser; one that is one Markdown image is a
-  photo. Rows or photos that follow each other make one list or one gallery. A line "- <label>: <explanation>" whose
+  asks you in <team>." and draws its paragraphs as a bubble does (bold, code, links, line breaks). A line that is one
+  Markdown link, with at most the size of a change after it (`[PR 9381: Title](https://host/owner/repo/pull/9381)
+  +1 −1`), is a reference row (`refOf`, `RefRow`): the words as the title without the leading "PR 9381: ", under them
+  "owner/repo #9381" from any address (the host when the path has fewer than three parts) and the plus in green and
+  the minus in red; an outside arrow; a tap opens the browser. A link inside a sentence stays a link. A paragraph that
+  is one Markdown image is a photo. The chat card draws the same words and rows. A line "- <label>: <explanation>" whose
   label is an option's goes under that option. The options come last, stacked: each a full-width button of 44 points
-  or more, the recommended one filled, the others the system's gray filled button (a blue label on the tertiary fill)
+  or more (`HomeOption`, also on the card in a chat, where `ChoiceButton` and the side-by-side Send and Discard went), the recommended one filled, the others the system's gray filled button (a blue label on the tertiary fill)
 in both themes. The header says "<n> of <m>" in the order of Home, with Up
   and Down (Mail's), each disabled at its end; a flick to the left shows the next question (UIKit's flick: nothing
   follows the finger), and a flick to the right is iOS's Back. A flick never answers. The bar says "Answer or reply".

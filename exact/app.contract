@@ -12,7 +12,7 @@
 // token name as a colour. Floating controls are iOS 26's Liquid Glass (`backgroundMaterial="glass"`).
 // Colours, fonts, sizes and the safe area are the platform's unless a row says otherwise.
 use Ack, Arranged, AskMark, Decided, PageWords, Chat, DeliveryState, Draft, Edited, Home, Inbox, Layout, Live, Made, Media, ModelOptions, PageAsk, PageFile, PageList, PairCode, PairState, Photo, Saved, Sock, Time, Viewport, Notify, Page from "./shapes.contract"
-use AskBar, BarNote, Paras, Working, FileChips, FileChip, fadeIn, riseIn, HomeCard, CardPage, HomeOption, HomeAnswered, HomeSection, HomeLine, HomeRow, ChatLine, PinCapsule, BarLayer, tint, tintFill, ground, cardFill, primary, quiet, compactAge, AboutLine, Breaks, Composer, HoldAction, PairRow, ArtifactCard, Bubble, HandoffRow, Switch, CardView, ChoiceButton, DayPill, DocumentCard, DraftBox, DraftButton, DraftEdit, Face, NewLine, NoticeCard, PhotoTile, ProcessRow, SenderLine, WorkingLine, TypingDots, ReplyLine, chevron, attention from "./parts.contract"
+use AskBar, BarNote, Paras, Working, FileChips, FileChip, fadeIn, riseIn, HomeCard, CardPage, HomeOption, HomeAnswered, HomeSection, HomeLine, HomeRow, ChatLine, PinCapsule, BarLayer, tint, tintFill, ground, cardFill, primary, quiet, compactAge, AboutLine, Breaks, Composer, HoldAction, PairRow, ArtifactCard, Bubble, HandoffRow, Switch, CardView, DayPill, DocumentCard, DraftBox, DraftEdit, Face, NewLine, NoticeCard, PhotoTile, ProcessRow, SenderLine, WorkingLine, TypingDots, ReplyLine, chevron, attention from "./parts.contract"
 use EmptyState from "exact:content"
 use CoconutLoader from "./loader.contract"
 use subscribePush, pushSubscription, pushPermissionState, PushSubscription, PushPermissionStatus from "@exact/push"
@@ -1490,7 +1490,7 @@ component Coconut
                       if barAnswerRef != ""
                         HomeAnswered(label=barAnswer, canUndo=(undoRef == barAnswerRef and undoIsAnswer), undo=undoBar)
                       for it in cardItems key=it.ref
-                        HomeCard(item=it, agent=(manyAskers ? it.agent : ""), age=compactAge(it.at, now, time.utcOffset), open=openCard(it.ref))
+                        HomeCard(item=it, agent=(it.card.list != "" ? it.card.list : manyAskers ? it.agent : ""), age=compactAge(it.at, now, time.utcOffset), open=openCard(it.ref))
                   else if not inbox.loaded
                     column align-items="center" padding="120px 16px 0px" testId="home-loading"
                       CoconutLoader(coconut=12, still=still, label="Loading")
@@ -1576,8 +1576,8 @@ component Coconut
             match cardItems.filter(i => i.ref == e.params.id).at(0)
               case some(it)
                 scroll id="card-scroll" flex=1 min-height=0 keyboardDismissMode="on-drag" testId="card-scroll"
-                  column padding-bottom=(barNote != "" or barAnswerRef != "" ? 128 : 88)
-                    CardPage(item=it, agent=(manyAskers ? it.agent : ""), age=compactAge(it.at, now, time.utcOffset), still=still, photo=openPhotos, retry=retryPhoto, link=openLink)
+                  column padding-bottom=(barNote != "" or barAnswerRef != "" ? "7.5rem" : "5.2rem")
+                    CardPage(item=it, agent=(it.card.list != "" ? it.card.list : manyAskers ? it.agent : ""), age=compactAge(it.at, now, time.utcOffset), still=still, photo=openPhotos, retry=retryPhoto, link=openLink)
                       // The pictures that an approval needs; one that failed offers Try again.
                       if it.card.previews.length > 0
                         scroll overflow-x="auto" overflow-y="hidden" scrollbar-width="none" margin="0px -16px" padding="0px 16px"
@@ -1729,7 +1729,7 @@ component Coconut
                         if m.sender != ""
                           SenderLine(sender=m.sender, mine=m.mine)
                         for c in m.card key=c.ref
-                          CardView(card=c, dismiss=closeCard(c.ref, c.revision), undo=takeBack(c.ref))
+                          CardView(card=c, dismiss=closeCard(c.ref, c.revision), undo=takeBack(c.ref), link=openLink)
                             if c.previews.length == 1
                               for p in c.previews key=p.key
                                 PhotoTile(photo=p, wide=true, still=still, open=openPhotos(c.previews, 0), retry=retryPhoto(p.key))
@@ -1741,19 +1741,13 @@ component Coconut
                             for d in c.drafts key=d.to
                               DraftBox(draft=d)
                             if c.pending and c.chosen == ""
-                              if c.drafts.length > 0
-                                row gap=8 align-items="center" flex-wrap="wrap"
-                                  // Send, Edit and Discard (MessageDraftActions): Edit opens the message in a sheet.
-                                  for o in c.options.slice(0, 1) key=o.id
-                                    DraftButton(label=o.label, primary=true, pick=pickOption(chat.id, c.ref, o.id, c.revision))
-                                  for d in c.drafts key=d.to
-                                    DraftEdit(edit=openDraftOf(chat.id, c.ref, d, c.revision))
-                                  for o in c.options.slice(1) key=o.id
-                                    DraftButton(label=o.label, primary=false, pick=pickOption(chat.id, c.ref, o.id, c.revision))
-                              else
-                                column gap=8
-                                  for o, i in c.options key=o.id
-                                    ChoiceButton(option=o, letter="ABCDEFGHIJ".slice(i, i + 1), disabled=(o.approve and not c.previewsReady), pick=pickOption(chat.id, c.ref, o.id, c.revision))
+                              // One rule for every question, as on its page: a button for each option, the full width,
+                              // one under the other (HomeOption). Edit of a draft follows them.
+                              column gap=8
+                                for o in c.options key=o.id
+                                  HomeOption(option=o, disabled=(o.approve and not c.previewsReady), pick=pickOption(chat.id, c.ref, o.id, c.revision))
+                                for d in c.drafts key=d.to
+                                  DraftEdit(edit=openDraftOf(chat.id, c.ref, d, c.revision))
                     // A team agent's chat shows its typing sign; an agent of the Mac its phase and time.
                     else if chat.kind == "direct"
                       TypingDots(still=still)

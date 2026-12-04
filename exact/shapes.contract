@@ -168,6 +168,8 @@ shape Card
   revision: number
   // The words of the question as its page shows them (cardBody in app.ts).
   body: Block[]
+  // The list of the question (finance, support or product, first letter upper case), or empty.
+  list: string
 
 // A part of the words of a question: Markdown paragraphs (`text`), the paragraphs of one Markdown link each in a row
 // in sequence (`links`), or the paragraphs of one Markdown image each in a row of photos (`photos`).
@@ -178,11 +180,15 @@ shape Block
   links: LinkRow[]
   photos: Photo[]
 
-// A link that an agent wrote as a paragraph of its own: its words and its address.
+// A link that an agent wrote on a line of its own (refOf in app.ts): its words, its address, what the address says
+// ("owner/repo #9375", or the host) and the size of a change, when the line gives one.
 shape LinkRow
   key: string
   title: string
   url: string
+  detail: string
+  plus: string
+  minus: string
 
 // A row of a chat. `kind` is text, photos, activity, decision, artifact, document, process, notice, status, asked (the
 // question of a card of a team agent: `title` and its options in `body`) or chose (the option that was tapped); the

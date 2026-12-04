@@ -22,7 +22,7 @@ import { noPause, random, type Pause } from './crypto.ts';
 import { elementOf, matchLocally } from './layout-map.ts';
 import { registerPush, relayOrDirect, type PushConfig, type PushSubscription, type RelayRoute } from './push.ts';
 import {
-  MAX_PAYLOAD, clientToken, connect, fromBase64Url, newBox, newKeys, openBox, pairingPsk, relayTicket, text, toBase64Url, utf8,
+  MAX_PAYLOAD, PATIENCE, clientToken, connect, fromBase64Url, newBox, newKeys, openBox, pairingPsk, relayTicket, text, toBase64Url, utf8,
   type Box, type Keys, type Link, type Reply, type Setup, type Tunnel,
 } from './tunnel.ts';
 import preview from './preview.json';
@@ -157,6 +157,8 @@ interface CardData {
   outcome: string; earlier: string; revised: boolean; revision: number; draftHash: string; previewsHash: string; agentTask?: string;
   // The kind of the decision (`action_type`): a native approval needs a tap for any choice but no.
   kind?: string;
+  // The list of the question (`RawDecision.kind`): finance, support or product.
+  list?: string;
 }
 // A row of a chat. `from` joins the photos that one agent sent one after another into one row (Message.photoSender).
 // `reads` marks words that the person wrote in the chat, which read it (`unread.mark_read`): not a file, a photo or the
@@ -266,6 +268,8 @@ interface RawDecision {
   draft?: RawDraft | null; draft_hash?: string | null; previews?: RawPreview[] | null; previews_hash?: string | null;
   agent_task_id?: string | null; selected_option_id?: string | null; selected_option_label?: string | null; outcome?: string | null; decided_by?: string | null;
   previous_decision_id?: string | null; replaced_by_decision_id?: string | null; source_refreshing?: boolean | null;
+  // The list of the question that its blocker file names (`Kind: finance|support|product`).
+  kind?: string | null;
 }
 
 // DecisionRisk.label.
@@ -347,7 +351,7 @@ const cardOf = (d: RawDecision, all: Map<string, RawDecision>): CardData => {
     draft, options: optionsOf(d), status: d.status, refreshing: d.status === 'refreshing' || (d.status === 'pending' && d.source_refreshing === true),
     decidedBy: d.decided_by ?? '', selected: d.selected_option_label ?? '', outcome: said(d.outcome),
     earlier: previous && previous.status !== 'replied' && previous.selected_option_label ? `Earlier choice: ${previous.selected_option_label}` : '',
-    revised: !!d.replaced_by_decision_id, revision: d.revision ?? 0, draftHash: d.draft_hash ?? '', previewsHash: d.previews_hash ?? '', agentTask: d.agent_task_id ?? '', kind: d.action_type ?? '',
+    revised: !!d.replaced_by_decision_id, revision: d.revision ?? 0, draftHash: d.draft_hash ?? '', previewsHash: d.previews_hash ?? '', agentTask: d.agent_task_id ?? '', kind: d.action_type ?? '', list: said(d.kind),
   };
 };
 
@@ -509,7 +513,7 @@ const build = (): State => {
       message('demo-main-7', 'decision', false, -12 * MINUTE, '', {
         quiet: true,
         card: {
-          ref: 'demo-team-ask', title: 'Refund the two orders of Studio A?', sources: [], diff: '', context: ['Gumclaw asks you in Antiwork.', 'Two refunds wait. Both are under $50.'],
+          ref: 'demo-team-ask', list: 'support', title: 'Refund the two orders of Studio A?', sources: [], diff: '', context: ['Gumclaw asks you in Antiwork.', 'Two refunds wait. Both are under $50.'],
           risk: '', reason: '', stale: false, previews: [], draft: null, status: 'pending', refreshing: false, decidedBy: '', selected: '', outcome: '', earlier: '',
           revised: false, revision: 1, draftHash: '', previewsHash: '',
           options: [
@@ -592,7 +596,7 @@ const build = (): State => {
 };
 
 // What the demo shows besides the fixture, so its chats have the parts that the fixture lacks: a photo, a page of the
-// Library and a draft card in Payouts, and a background process that finished and a card with a source, a risk, a recommended option and a
+// Library, a draft card and two long questions in Payouts, and a background process that finished and a card with a source, a risk, a recommended option and a
 // preview in a chat of Releases. The pictures are in the app's assets (assets/demo), charts of the numbers that the
 // fixture's messages give.
 const demoExtras = (chats: Map<string, ChatState>, rel: (iso: string) => number, waits: Wait[]): void => {
@@ -617,7 +621,7 @@ const demoExtras = (chats: Map<string, ChatState>, rel: (iso: string) => number,
   }));
   add(payouts, message('demo-card-payouts', 'decision', false, rel('2026-09-08T11:26:00Z'), '', {
     card: card('demo-draft-payouts', {
-      title: 'Reply to the seller about the missing payout?',
+      title: 'Reply to the seller about the missing payout?', list: 'support',
       context: ['A seller asked why today\'s payout did not arrive. Their bank rejected the account number on file, so the reply says how to fix it before the next run.'],
       draft: {
         via: 'Gmail', from: 'payouts@example.com', to: 'seller@example.com', replyTo: '', subject: 'Re: Where is my payout?',
@@ -627,6 +631,38 @@ const demoExtras = (chats: Map<string, ChatState>, rel: (iso: string) => number,
         { id: 'send', label: 'Send', explanation: 'Send this exact message.', recommended: false, risk: '', reason: '', answer: 'approve' },
         { id: 'discard', label: 'Discard', explanation: 'Send nothing.', recommended: false, risk: '', reason: '', answer: 'reject' },
       ],
+    }),
+  }));
+  // A long question in the form that the Mac sends (team_phone_cards): who asks, then the agent's words with their
+  // line breaks and a link, then one line "- <option>: <what the agent then does>" for each option.
+  add(payouts, message('demo-card-merge', 'decision', false, rel('2026-09-08T11:30:00Z'), '', {
+    card: card('demo-team-merge', {
+      list: 'finance', title: 'Merge the payout retry fix now, or wait until the Friday payout run has finished?', sources: [], diff: '',
+      context: ['Gumclaw asks you in Antiwork.',
+        'The retry fix is ready, and all 212 payout specs pass.\nIt keeps the idempotency key after a timeout, so a second try pays once.\n'
+        + 'The Friday run starts at 14:00 UTC and pays about 1,200 sellers.\nA deploy during the run restarts the payout workers once.\n'
+        + 'Review it here: [PR 9375: Keep the idempotency key on retry](https://example.com/pull/9375)',
+        '- Merge it: I merge the pull request now, watch the deploy and the first hundred payouts, and close this card when the run is clean.\n'
+        + '- Wait for the run: I hold the merge until the Friday run ends, then merge it and tell you how the deploy went.\n'
+        + '- Split it: I ask the author to split the change into two smaller pull requests and send you both links to review.\n'
+        + '- Leave the page: I keep the pull request open and ask you again tomorrow morning with fresh numbers.'],
+      options: ['Merge it', 'Wait for the run', 'Split it', 'Leave the page'].map((label, i) => ({ id: `${i}`, label, explanation: '', recommended: i === 0, risk: '', reason: '', answer: 'approve' })),
+    }),
+  }));
+  // A question about a pull request: a short body, and the link with the size of the change on a line of its own,
+  // which shows as a reference row.
+  add(payouts, message('demo-card-fees', 'decision', false, rel('2026-09-08T11:55:00Z'), '', {
+    card: card('demo-team-fees', {
+      list: 'product', title: 'Merge the one-sentence fix of the fees page?', sources: [], diff: '',
+      context: ['Gumclaw asks you in Antiwork.',
+        'The fees page says the fee is 10% plus 50¢.\nThe checkout takes 10% plus 30¢.\nThe fix changes one sentence of the page.\n'
+        + 'Two sellers asked about it this week. The checks are green.\n'
+        + '[PR 9381: Correct the fixed fee on the fees page](https://example.com/acme/storefront/pull/9381) +1 −1',
+        '- Merge it: I merge the pull request now and tell you when the page shows the new sentence.\n'
+        + '- Reword it: I ask you for the words you want, change the pull request and ask you again.\n'
+        + '- Build the email: I write an email to the two sellers about the fee and show it to you before it goes.\n'
+        + '- Leave the page: I close the pull request and keep the page as it is.'],
+      options: ['Merge it', 'Reword it', 'Build the email', 'Leave the page'].map((label, i) => ({ id: `${i}`, label, explanation: '', recommended: i === 0, risk: '', reason: '', answer: 'approve' })),
     }),
   }));
   const sidekiq = '00000000-0000-4000-8000-000000000004';
@@ -640,7 +676,7 @@ const demoExtras = (chats: Map<string, ChatState>, rel: (iso: string) => number,
   }));
   add(sidekiq, message('demo-card-webhooks', 'decision', false, rel('2026-09-08T09:07:00Z'), '', {
     card: card('demo-webhooks', {
-      title: 'Turn off webhooks for the seller\'s endpoint?',
+      title: 'Turn off webhooks for the seller\'s endpoint?', list: 'support',
       sources: ['Issue · Webhook retries fill the low queue'],
       context: ['The paused retries go to one seller\'s endpoint, which answers 502. Turning off its webhooks drops the 41 retries for good, and the store emails the seller how to turn them back on.'],
       risk: 'Medium risk', reason: 'The seller gets no sale webhooks until they turn them back on.',
@@ -2139,11 +2175,32 @@ const typedOk = (c: CardData, o: Opt): boolean => !(
   || (o.answer === 'approve' && (c.previews.length > 0 || c.draft !== null || (c.kind ?? 'question') !== 'question')));
 // The words of a question as its page shows them. The line that names who asks ("<agent> asks you in <team>.", which
 // askerOf reads) does not show. A line "- <option>: <what it does>" of an option without an explanation becomes that
-// option's explanation and leaves the words. A paragraph of one Markdown link is a row that opens it; one of a
-// Markdown image is a photo; such paragraphs in sequence are one list or one row of photos. Other words stay Markdown.
+// option's explanation and leaves the words. A line of one Markdown link, with at most the size of a change after it
+// ("+12 −3"), is a reference row that opens it (refOf); a paragraph of one Markdown image is a photo; such rows or
+// photos in sequence are one list or one row of photos. A link inside a sentence and other words stay Markdown.
 const ASKED_LINE = /^.+? asks you in [^\n]+\.$/;
 const OPTION_LINE = /^[-*]\s+(?:\*\*)?(.+?)(?:\*\*)?:\s+(.+)$/;
-const LINK_LINE = /^\[((?:\\.|[^\]\\])+)\]\(<?([^\s<>]+?)>?\)$/;
+const LINK_LINE = /^\[((?:\\.|[^\]\\])+)\]\(<?([^\s<>]+?)>?\)\s*(.*)$/;
+const DIFF = /\+\s?([\d,]+)\s+[−-]\s?([\d,]+)/;
+// A reference row by what any address says, for every host: the title is the link's words without a leading name of
+// the number ("PR 9375: "); the line under it is the first two parts of the path as "owner/repo" when the path has
+// three parts or more, else the host, then the last number of the path as "#9375"; the size of the change comes from
+// the words or the rest of the line.
+const refOf = (line: string): Card['body'][number]['links'][number] | null => {
+  const m = LINK_LINE.exec(line);
+  const host = m ? hostOf(m[2]) : '';
+  if (!m || host === '' || (m[3] !== '' && !new RegExp(`^[(,·]?\\s*${DIFF.source}\\s*\\)?\\.?$`).test(m[3]))) return null;
+  const words = m[1].replace(/\\(.)/g, '$1');
+  const parts = m[2].replace(/^[a-z]+:\/\/[^/]+/i, '').split(/[?#]/)[0].split('/').filter((x) => x !== '');
+  const number = [...parts].reverse().find((x) => /^\d+$/.test(x)) ?? '';
+  const named = new RegExp(`^[A-Za-z]{0,12}\\s*#?${number}\\s*[:—–-]\\s+(.+)$`).exec(words);
+  const diff = DIFF.exec(m[3]) ?? DIFF.exec(words);
+  return {
+    key: '', url: m[2], title: number !== '' && named ? named[1] : words,
+    detail: [parts.length >= 3 ? `${parts[0]}/${parts[1]}` : host, number !== '' ? `#${number}` : ''].filter((x) => x !== '').join(' '),
+    plus: diff ? diff[1] : '', minus: diff ? diff[2] : '',
+  };
+};
 const cardBody = (c: CardData): { blocks: Card['body']; explained: Map<string, string> } => {
   const open = new Map(c.options.filter((o) => o.explanation === '').map((o) => [o.label.trim().toLowerCase(), o.id]));
   const explained = new Map<string, string>();
@@ -2158,15 +2215,34 @@ const cardBody = (c: CardData): { blocks: Card['body']; explained: Map<string, s
       return false;
     }).join('\n').trim();
     if (text === '') return;
-    const link = LINK_LINE.exec(text);
-    const url = link && hostOf(link[2]) !== '' ? link[2] : '';
-    const photo = url ? null : photoIn(text);
-    const kind = url ? 'links' : photo ? 'photos' : 'text';
-    const last = blocks[blocks.length - 1];
-    const block = last && last.kind === kind && kind !== 'text' ? last : { key: `${blocks.length}`, kind, paras: kind === 'text' ? parasOf(text) : [], links: [], photos: [] };
-    if (block !== last) blocks.push(block);
-    if (url) block.links.push({ key: `${block.links.length}`, title: (link as RegExpExecArray)[1].replace(/\\(.)/g, '$1'), url });
-    if (photo) block.photos.push(photoOf(photoRef(photo.address, photo.caption)));
+    const push = (kind: string, words: string): Card['body'][number] => {
+      const last = blocks[blocks.length - 1];
+      const block = last && last.kind === kind && kind !== 'text' ? last : { key: `${blocks.length}`, kind, paras: kind === 'text' ? parasOf(words) : [], links: [], photos: [] };
+      if (block !== last) blocks.push(block);
+      return block;
+    };
+    const photo = photoIn(text);
+    if (photo) {
+      push('photos', '').photos.push(photoOf(photoRef(photo.address, photo.caption)));
+      return;
+    }
+    // The lines between reference rows stay one paragraph of words.
+    let words: string[] = [];
+    const flush = (): void => {
+      if (words.join('').trim() !== '') push('text', words.join('\n').trim());
+      words = [];
+    };
+    for (const line of text.split('\n')) {
+      const ref = refOf(line.trim());
+      if (!ref) {
+        words.push(line);
+        continue;
+      }
+      flush();
+      const block = push('links', '');
+      block.links.push({ ...ref, key: `${block.links.length}` });
+    }
+    flush();
   });
   return { blocks, explained };
 };
@@ -2187,7 +2263,7 @@ const cardView = (c: CardData): Card => {
     pending: open, refreshing: c.refreshing && !gone, dismissible: open && !holding, chosen: holding?.option ?? '', chosenLabel: holding?.label ?? '',
     waiting: !!holding && !holding.sending, sending: !!holding?.sending, receipt: receipt.label, mark: receipt.mark, dim: receipt.dim, note: receipt.note,
     outcome: c.status === 'failed' ? c.outcome : '', earlier: c.earlier, revised: c.revised, error: failures.get(c.ref) ?? '',
-    revision: c.revision,
+    revision: c.revision, list: (c.list ?? '').replace(/^./, (x) => x.toUpperCase()),
   };
 };
 
@@ -2977,7 +3053,7 @@ const sources: Sources = {
         next = { kind: 'token', route: saved.route, macKey, keys: { privateKey, publicKey }, psk: null };
         authorization = `Bearer ${saved.client}`;
       }
-      const minted = await fetch(`${RELAY}/v1/tunnels/${next.route}/client-ticket`, { method: 'POST', headers: { Authorization: authorization } });
+      const minted = await fetch(`${RELAY}/v1/tunnels/${next.route}/client-ticket`, { method: 'POST', headers: { Authorization: authorization }, exactTimeout: PATIENCE });
       if (minted.status === 401 || minted.status === 404) {
         if (next.kind === 'token') forget(store, storage);
         throw new Error(next.kind === 'token' ? 'This phone is no longer paired with your Mac.' : 'This code no longer works.');
@@ -3005,7 +3081,10 @@ const sources: Sources = {
     plan = entry.plan;
     tunnel = null;
     tunnelKey = '';
+    // A socket that hears nothing for 90 seconds ends (`exactIdleTimeout`): one that never opened, or one that died
+    // with no close event while the phone slept or lost its network, gave no task a reason to connect again.
     return fetch(`wss://coconut-push.gumroad.workers.dev/v1/tunnels/${entry.plan.route}/client?ticket=${entry.ticket}`, {
+      exactIdleTimeout: 2 * LONG_POLL,
       exactStream(event: StreamEvent, socket?: StreamSocket): Sock {
         if (socket) c.socket = socket;
         if (event.type === 'open') {
