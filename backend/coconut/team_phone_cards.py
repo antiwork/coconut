@@ -22,9 +22,10 @@ from .team_asks import ASK_SECONDS, CHOSE, ask_context, ask_fields, ask_options
 from .team_pages import team_id, team_ids
 
 # The questions of the agents of this Mac in the chats of one member, oldest first, without a reply of the member and
-# without a newer line of the same key.
+# without a newer line of the same key. The last argument is the second of the cutoff (ASK_SECONDS) as text: a time of
+# that second or later sorts after it.
 OPEN = ("SELECT d.entry, d.bot, d.text, d.ask, d.created_at FROM team_directs d JOIN team_rooms r ON r.room=d.room "
-        "WHERE d.room=? AND d.member=? AND d.writer=r.member AND d.ask IS NOT NULL "
+        "WHERE d.room=? AND d.member=? AND d.writer=r.member AND d.ask IS NOT NULL AND d.created_at>=? "
         "AND NOT EXISTS (SELECT 1 FROM team_directs a WHERE a.room=d.room AND a.member=d.member AND a.bot=d.bot "
         "AND a.writer=d.member AND a.reply_to=d.entry) "
         "AND NOT EXISTS (SELECT 1 FROM team_directs n WHERE n.room=d.room AND n.member=d.member AND n.bot=d.bot "
@@ -44,7 +45,8 @@ class TeamPhoneCards:
         room_row = self.team_store.room(room)
         names = self._phone_names(room_row) if room_row else {}
         cards = []
-        for entry, share, text, raw, created in self.db.execute(OPEN, (room, member)).fetchall():
+        cutoff = time.strftime('%Y-%m-%dT%H:%M:%S', time.gmtime(time.time() - ASK_SECONDS))
+        for entry, share, text, raw, created in self.db.execute(OPEN, (room, member, cutoff)).fetchall():
             ask = ask_fields(json.loads(raw))
             moment = instant(created)
             if (ask is None or 'closed' in ask or share not in names or moment is None
