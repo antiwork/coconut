@@ -1003,6 +1003,12 @@ An update over the air (loop 2), measured on 2026-11-19 with the update that add
 `gh workflow run` to the publish (the publish itself took 18 s), then it showed on Gianfranco's iPhone within a minute
 of opening the app, without a relaunch.
 
+On 2026-12-04 a cold `push` spent 40 s on the checkout of Exact, 533 s on `setup` and 14 minutes on the release build
+of push's own tools (`exact-bake` and `exact-js-bake`), before a bake of about 16 s and a publish of about 8 s. Since
+then the workflow keeps those in a cache keyed by `EXACT_COMMIT`, the patches, Xcode and Bun, and skips `setup` when
+its check passes. Expected for a warm `push`: about 2 minutes from the start of the job to the publish to the phone.
+Not measured yet: the first run after a bump of `EXACT_COMMIT` is cold and saves the cache, and the run after it is warm.
+
 On the web host a save reaches the screen in about 3 seconds (the plan rebuilt in 2.6 s, 2026-11-26). Not yet measured:
 a `push --watch` update.
 

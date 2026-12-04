@@ -33,6 +33,13 @@ name: Exact updates
 # The channel is "appdrop": AppDrop's origin for the signing key, with no server and no account. The private key is the
 # secret EXACT_SIGNING_KEY of the environment exact-updates (main only); its public half is deploy.signing.keys.coconut
 # in exact/app.json, and a binary takes only updates signed by it.
+#
+# One cache keeps what depends only on the pinned Exact, its patches, Xcode and Bun: the patched checkout of Exact with
+# its node_modules and setup's builds, the Cargo registry, the Hermes bundles, the pinned Rust toolchain with its Apple
+# targets, and the release build of push's own tools (exact/target/push-tools, 9 to 14 minutes cold). With the cache,
+# push and check skip setup when `setup --check` passes, and Cargo finds the tools current. No cached path is in
+# ~/.config/exact, where the signing key is, and the job saves the cache only after it removes the key. Only runs on
+# main restore or save it: GitHub gives a cache only to the ref that saved it and to runs on the default branch.
 on:
   workflow_dispatch:
     inputs:
@@ -69,13 +76,48 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Check out Exact at the pinned commit
+      # The key names every input of what the cache holds. Change "v1" to drop the cache by hand.
+      - name: Name the cache
+        id: key
+        env:
+          PATCHES: ${{ hashFiles('.github/exact-patches/*.patch') }}
         run: |
           set -euo pipefail
-          git clone --quiet --filter=blob:none https://github.com/expo/exact.git "$RUNNER_TEMP/exact"
-          git -C "$RUNNER_TEMP/exact" checkout --quiet "$EXACT_COMMIT"
-          # Written for this commit: a patch that no longer applies after a bump fails here, so check it upstream.
-          git -C "$RUNNER_TEMP/exact" apply "$GITHUB_WORKSPACE"/.github/exact-patches/*.patch
+          xcode=$(xcodebuild -version | tr -cs 'A-Za-z0-9.' '-')
+          echo "key=exact-updates-v1-$RUNNER_OS-$RUNNER_ARCH-$xcode-bun$BUN_VERSION-$EXACT_COMMIT-$PATCHES" >> "$GITHUB_OUTPUT"
+
+      # The same paths as "Save the cache of Exact".
+      - name: Restore the cache of Exact
+        id: cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          key: ${{ steps.key.outputs.key }}
+          path: |
+            ${{ runner.temp }}/exact
+            !${{ runner.temp }}/exact/game/target
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            ~/.cargo/hermes-lean-sys
+            ~/.rustup/toolchains/1.*
+            exact/target/push-tools
+
+      # A cache hit holds this checkout with the patches applied and with its file times, so Cargo finds its builds
+      # current. A miss fetches the one commit, not the whole history.
+      - name: Check out Exact at the pinned commit
+        env:
+          CACHE_HIT: ${{ steps.cache.outputs.cache-hit }}
+        run: |
+          set -euo pipefail
+          if [ "$CACHE_HIT" != true ]; then
+            git init --quiet "$RUNNER_TEMP/exact"
+            git -C "$RUNNER_TEMP/exact" remote add origin https://github.com/expo/exact.git
+            git -C "$RUNNER_TEMP/exact" fetch --quiet --depth 1 origin "$EXACT_COMMIT"
+            git -C "$RUNNER_TEMP/exact" checkout --quiet --detach FETCH_HEAD
+            # Written for this commit: a patch that no longer applies after a bump fails here, so check it upstream.
+            git -C "$RUNNER_TEMP/exact" apply "$GITHUB_WORKSPACE"/.github/exact-patches/*.patch
+          fi
+          test "$(git -C "$RUNNER_TEMP/exact" rev-parse HEAD)" = "$EXACT_COMMIT"
           echo "EXACT=$RUNNER_TEMP/exact" >> "$GITHUB_ENV"
 
       - name: Install Bun and rustup
@@ -88,12 +130,20 @@ jobs:
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
           xcodebuild -version
 
+      # A full setup takes about 9 minutes. push and check skip it when the check passes, as it does after a cache hit.
+      # build always runs it, because a release binary can need a tool that the cache does not keep.
       - name: Set up Exact for iPhones
+        id: setup
         working-directory: ${{ runner.temp }}/exact
+        env:
+          ACTION: ${{ inputs.action }}
         run: |
           set -euo pipefail
-          bun scripts/exact.mjs setup
-          bun scripts/exact.mjs setup --check --platform ios --device
+          check() { bun scripts/exact.mjs setup --check --platform ios --device; }
+          if [ "$ACTION" = build ] || ! check; then
+            bun scripts/exact.mjs setup
+            check
+          fi
 
       - name: Write the update signing key
         env:
@@ -187,3 +237,24 @@ jobs:
       - name: Remove the signing key
         if: always()
         run: rm -f ~/.config/exact/keys/coconut.pem
+
+      # After the key is removed. Only when setup passed and push built both of its tools: a key is saved once, and no
+      # later run adds to it. build makes no push tools, so it saves nothing. The same paths as the restore.
+      - name: Save the cache of Exact
+        if: >-
+          !cancelled() && steps.setup.outcome == 'success' && inputs.action != 'build' &&
+          steps.cache.outputs.cache-hit != 'true' &&
+          hashFiles('exact/target/push-tools/release/exact-bake') != '' &&
+          hashFiles('exact/target/push-tools/release/exact-js-bake') != ''
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          key: ${{ steps.key.outputs.key }}
+          path: |
+            ${{ runner.temp }}/exact
+            !${{ runner.temp }}/exact/game/target
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            ~/.cargo/hermes-lean-sys
+            ~/.rustup/toolchains/1.*
+            exact/target/push-tools
