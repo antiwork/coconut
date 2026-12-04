@@ -1390,7 +1390,7 @@ component Coconut
         askAfter = markAfter
         blur("bar-field")
         nav = push(nav, path("ask", markChat))
-        send read = markRead(markChat, opened + 1)
+        // No read mark: Ask shows only what comes after its start, and earlier replies stay unread for the chat.
         opened = opened + 1
       haptic("impact-light")
       send queued = queueMessage(markChat, markWords, barFiles, barPhotos, performanceNow(), "")
