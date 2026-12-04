@@ -946,8 +946,9 @@ fn hair(): string = "light-dark(rgba(60,60,67,0.29), rgba(84,84,88,0.6))"
 fn tintSoft(): string = "light-dark(rgba(0,122,255,0.12), rgba(10,132,255,0.24))"
 fn graySoft(): string = "light-dark(rgba(118,118,128,0.12), rgba(118,118,128,0.24))"
 fn chevron(): string = "light-dark(#c4c4c7, #5a5a5e)"
-// The tint of the glass of the one bar: the list stays in sight under it, and its words stay readable over any line.
-fn barGlass(): string = "light-dark(rgba(255,255,255,0.75), rgba(28,28,30,0.75))"
+// A light tint of the glass of the one bar, as little as keeps its words readable over a busy list: the list stays in
+// sight under it, blurred, as under the search field of Messages.
+fn barGlass(): string = "light-dark(rgba(255,255,255,0.25), rgba(28,28,30,0.25))"
 
 // A card that needs the person, at rest: where it comes from (the name of the conversation that asks) in gray with the
 // age and a chevron, the question in semibold, and one tinted capsule for the quick answer. Open in place: the context
@@ -1060,8 +1061,9 @@ component HomeRow
           image "symbol:pin" width=13 height=17 color="light-dark(#8e8e93, #8e8e93)" aria-label="Pinned"
         image "symbol:forward-chevron" width=8 height=13 color=chevron() flex-shrink=0 aria-hidden=true
 
-// A pinned page, All pages or Recent above the bar: a glass capsule of the bar's glass, its symbol and words in the
-// label colour, in reach of the thumb.
+// A pinned page, All pages or Recent above the bar: a capsule of the thin system material, its symbol and words in the
+// label colour, in reach of the thumb. Not glass: glass in a sideways scroller draws a pale band the size of the row
+// on iOS (Exact's native glass in a UIScrollView), and the material does not.
 component PinCapsule
   props
     symbol: string
@@ -1069,6 +1071,6 @@ component PinCapsule
     open: action
     test: string
   view
-    button press=open appearance="none" display="flex" flex-direction="row" align-items="center" gap=7 height=44 padding="0px 16px 0px 12px" border-radius=22 backgroundMaterial="glass" -exact-glass-tint=barGlass() flex-shrink=0 testId=test
+    button press=open appearance="none" display="flex" flex-direction="row" align-items="center" gap=7 height=44 padding="0px 16px 0px 12px" border-radius=22 backgroundMaterial="thin" border-width=0.5 border-style="solid" border-color="light-dark(rgba(255,255,255,0.7), rgba(255,255,255,0.14))" box-shadow="0px 4px 14px rgba(0,0,0,0.08)" flex-shrink=0 testId=test
       image symbol width=17 height=17 color="-exact-label" aria-hidden=true
       text label font="-exact-subheadline" font-weight=600 color="-exact-label" line-clamp=1

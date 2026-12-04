@@ -2281,7 +2281,7 @@ component Coconut
                   if oneBar
                     column class=BarLayer
                       if barOpen
-                        scroll overflow-x="auto" scrollbar-width="none" height=60 margin-bottom=2 pointer-events="auto" -exact-scroll-edge-effect-hidden="top right bottom left" testId="pins"
+                        scroll overflow-x="auto" scrollbar-width="none" height=60 margin-bottom=2 pointer-events="auto" testId="pins"
                           row gap=8 padding="8px 0px 8px 16px"
                             for p in pinPages key=p.id
                               PinCapsule(symbol="symbol:document", label=p.title, open=openPin(p.id), test=`pin-${p.id}`)
