@@ -19,16 +19,18 @@ offers files only here.
 """
 from __future__ import annotations
 
+import hashlib
 import os
 import re
 from pathlib import Path
 from secrets import token_hex
 import time
+from uuid import UUID
 
-from .service_base import ServiceError, uid
+from .service_base import ServiceError, digest, uid
 from .team_files import DRAFT_SECONDS, FILE_BUDGET, GONE_DRAFT, GONE_FILE, SPACE_FULL, SPACE_SECONDS, FileContent, \
     checked_file
-from .team_store import MAX_FILES, MAX_TEXT, entry_id, unicode_text
+from .team_store import ACTIVE, MAX_FILES, MAX_TEXT, entry_id, unicode_text
 from .team_turns import reply_entry
 
 SCHEMA = '''
@@ -39,6 +41,7 @@ CREATE INDEX IF NOT EXISTS team_phone_files_entry ON team_phone_files (member, e
 '''
 FIELDS = ('id', 'name', 'type', 'size', 'width', 'height')
 NO_FILES = 'Coconut sends files in team chats only.'
+REPEATED = 'This idempotency key belongs to a different request.'
 
 
 class TeamPhoneFiles:
@@ -54,9 +57,16 @@ class TeamPhoneFiles:
         return self.root / 'members' / member / 'files' / (file + (suffix if re.fullmatch(r'\.\w{1,10}', suffix,
                                                                                         re.ASCII) else ''))
 
-    def _phone_file_keep(self, room: str, member: str, data: dict, file: str, entry: str | None = None) -> dict:
-        """Check an upload and keep its bytes and its row. The caller holds the transaction."""
-        item, content = checked_file(data, file)
+    def _phone_file_keep(self, room: str, member: str, item: dict, content: bytes, entry: str | None = None) -> dict:
+        """Keep the bytes and the row of a checked upload (team_files.checked_file). A file ID that the member has
+        already is a repeat: the same file answers its draft, and another one 409. The caller holds the transaction."""
+        found = self.db.execute('SELECT name, type, size, hash, width, height FROM team_phone_files WHERE member=? '
+                                'AND id=?', (member, item['id'])).fetchone()
+        if found is not None:
+            if tuple(found) != tuple(item[name] for name in ('name', 'type', 'size', 'hash', 'width', 'height')):
+                raise ServiceError(409, REPEATED)
+            return {name: item[name] for name in FIELDS}
+        file = item['id']
         cutoff = time.time() - DRAFT_SECONDS
         for old, name, owner in self.db.execute('SELECT id, name, member FROM team_phone_files WHERE entry IS NULL '
                                                 'AND created<?', (cutoff,)).fetchall():
@@ -92,6 +102,23 @@ class TeamPhoneFiles:
                 AND entry IS NULL AND created>?''', (entry, member, room, file, time.time() - DRAFT_SECONDS)).rowcount:
                 raise ServiceError(400, GONE_DRAFT)
 
+    def _phone_files_same(self, member: str, entry: str, ids) -> bool:
+        """True when a repeated send names the files of its first write. The caller holds the transaction."""
+        bound = sorted(row[0] for row in self.db.execute('SELECT id FROM team_phone_files WHERE member=? AND entry=?',
+                                                         (member, entry)))
+        return bound == sorted(map(str, ids if isinstance(ids, list) else []))
+
+    def _phone_file_bytes(self, path: Path, size: int, hash_: str) -> bytes | None:
+        """The bytes of a stored file while they are still the bytes that were sent: no symbolic link, the same size
+        and the same hash. The agent can write in the folder of the member, so a changed file is gone."""
+        try:
+            handle = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
+            with os.fdopen(handle, 'rb') as stream:
+                content = stream.read(size + 1)
+        except OSError:
+            return None
+        return content if len(content) == size and hashlib.sha256(content).hexdigest() == hash_ else None
+
     def _phone_files_of(self, member: str, entries: list[str]) -> dict[str, list[dict]]:
         """The files of the messages of a member, by entry, in the order of their upload. The caller holds the lock."""
         found: dict[str, list[dict]] = {}
@@ -108,22 +135,47 @@ class TeamPhoneFiles:
         if method == 'POST' and parts[:3] == ['v1', 'team', 'rooms'] and parts[4:] == ['files']:
             if parts[3] != room:
                 raise ServiceError(404, 'This phone is not in this team.')
+            if repeat:
+                try:
+                    UUID(repeat)
+                except ValueError:
+                    raise ServiceError(400, 'Supply a UUID in Idempotency-Key.') from None
+            item, content = checked_file(data, digest(f'{room}:phone-file:{member}:{repeat}')[:32] if repeat
+                                         else token_hex(16))
             with self.transaction():
-                return {'room': room, 'file': self._phone_file_keep(room, member, data, token_hex(16))}
+                row = self.team_store.room(room)
+                if row is None or row['state'] != ACTIVE or not self.db.execute(
+                        'SELECT 1 FROM team_phones WHERE room=? AND member=?', (room, member)).fetchone():
+                    raise ServiceError(409, 'This team is not active on this Mac now.')
+                return {'room': room, 'file': self._phone_file_keep(room, member, item, content)}
         if (method == 'GET' and len(parts) == 10 and parts[:3] == ['v1', 'team', 'rooms'] and parts[4] == 'directs'
                 and parts[6] == 'messages' and parts[8] == 'files'):
             if parts[3] != room:
                 raise ServiceError(404, 'This phone is not in this team.')
             share = self._phone_share(room, parts[5])
             with self.lock:
-                row = self.db.execute('''SELECT f.name, f.type FROM team_phone_files f JOIN team_directs d
+                row = self.db.execute('''SELECT f.name, f.type, f.size, f.hash FROM team_phone_files f JOIN team_directs d
                     ON d.room=f.room AND d.entry=f.entry AND d.member=f.member WHERE f.member=? AND f.room=? AND f.entry=?
                     AND f.id=? AND d.bot=?''', (member, room, parts[7], parts[9], share)).fetchone()
-            path = row and self._phone_file_path(member, parts[9], row[0])
-            if row is None or not path.is_file():
+            content = row and self._phone_file_bytes(self._phone_file_path(member, parts[9], row[0]), row[2], row[3])
+            if content is None:
                 raise ServiceError(404, GONE_FILE)
-            return FileContent(path.read_bytes(), row[0], row[1] or 'application/octet-stream')
+            return FileContent(content, row[0], row[1] or 'application/octet-stream')
         return super().phone_request(method, path, data, place, repeat)
+
+    def _team_forget(self, room_id: str) -> None:
+        """The rows and the bytes of the files of a room that this Mac forgets, also while the setting is off. The rows
+        of a room that an earlier forget left go too."""
+        super()._team_forget(room_id)
+        with self.transaction():
+            if not self.db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='team_phone_files'"
+                                   ).fetchone():
+                return
+            gone = self.db.execute('SELECT member, id, name FROM team_phone_files WHERE room NOT IN '
+                                   '(SELECT room FROM team_rooms)').fetchall()
+            self.db.execute('DELETE FROM team_phone_files WHERE room NOT IN (SELECT room FROM team_rooms)')
+        for member, file, name in gone:
+            self._phone_file_path(member, file, name).unlink(missing_ok=True)
 
     def _phone_room(self, room: dict, member: str) -> dict:
         return dict(super()._phone_room(room, member), direct_files=True)
@@ -174,12 +226,28 @@ class TeamPhoneFiles:
         upload = {'name': name, 'content': data.get('content_base64'),
                   'type': mimetypes.guess_type(name)[0] if isinstance(name, str) else None}
         file, entry = reply_entry(room, trigger, bot_id, 'file'), reply_entry(room, trigger, bot_id, 0)
+        item, content = checked_file(upload, file)
         with self.transaction():
-            if not self.db.execute('SELECT 1 FROM team_directs WHERE room=? AND entry=?', (room, entry)).fetchone():
+            first = self.db.execute('SELECT member, text FROM team_directs WHERE room=? AND entry=?',
+                                    (room, entry)).fetchone()
+            if first is not None:
+                # A repeat of the same delivery: the same person, caption and file.
+                bound = self.db.execute('SELECT id, name, hash FROM team_phone_files WHERE member=? AND entry=?',
+                                        (direct, entry)).fetchall()
+                if tuple(first) != (direct, text) or [tuple(row) for row in bound] != [(file, item['name'],
+                                                                                        item['hash'])]:
+                    raise ServiceError(409, 'This delivery ID already belongs to another message.')
+            else:
+                if turn is not None:
+                    # The turn can stop between its check above and this write.
+                    with self.gateway_bridge.lock:
+                        active = turn.state == 'active' and self.gateway_bridge.turns.get(turn_id) is turn
+                    if not active or self._turns_current.get((room, bot_id)) != current:
+                        raise ServiceError(409, 'The request for this file has stopped.')
                 share = self._team_share(room, bot_id, request, direct)
                 if share is None:
                     raise ServiceError(409, 'Coconut could not send the file to this team chat.')
-                self._phone_file_keep(room, direct, upload, file, entry)
+                self._phone_file_keep(room, direct, item, content, entry)
                 self._phone_write(room, entry, self.team_store.room(room)['member'], direct, share, text)
         if turn is not None:
             with self.gateway_bridge.lock:

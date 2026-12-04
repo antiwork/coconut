@@ -385,7 +385,8 @@ class TeamPhones:
         with self.transaction():
             first = self.db.execute('''SELECT member, writer, bot, text, reply_to FROM team_directs WHERE room=?
                 AND entry=?''', (room, entry)).fetchone()
-            if first is not None and tuple(first) != (member, member, share, text, reply_to):
+            if first is not None and (tuple(first) != (member, member, share, text, reply_to)
+                                      or not self._phone_files_same(member, entry, files)):
                 raise ServiceError(409, 'This idempotency key belongs to a different request.')
             if first is None:
                 room_row = self.team_store.room(room)
