@@ -292,7 +292,7 @@ def related(item: dict, name: str) -> str | None:
 
 def review_build(api: Api, number: int | None) -> tuple[dict, str]:
     """The build for App Review and its version: the given build number, else the newest valid build that App Review
-    takes. A TestFlight run without `public` makes an internal-only build, which App Review never takes."""
+    takes. App Review never takes a build for internal testers only."""
     filters = {'filter[app]': APP_ID, 'sort': '-uploadedDate', 'limit': 50, 'include': 'preReleaseVersion',
                'fields[builds]': 'version,processingState,expired,buildAudienceType,preReleaseVersion'}
     if number:
@@ -465,8 +465,7 @@ def public_testflight(api: Api, number: int | None) -> None:
     if attributes.get('expired'):
         raise SystemExit(f'Build {number} has expired.')
     if attributes.get('buildAudienceType') != 'APP_STORE_ELIGIBLE':
-        raise SystemExit(f'Build {number} is for internal testers only. A TestFlight run with public uploads a build '
-                         'for the public group.')
+        raise SystemExit(f'Build {number} is for internal testers only. App Review does not take it.')
 
     code, _ = patient(api, 'POST', f'/betaGroups/{PUBLIC_GROUP}/relationships/builds',
                       {'data': [{'type': 'builds', 'id': build['id']}]})

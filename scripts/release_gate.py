@@ -11,10 +11,7 @@ import subprocess
 
 CHANNELS = {
     'mac': ('coconut-mac-update', 'mac-release.yml', 'Deploy the feed to the Worker coconut-updates'),
-    'iphone': ('coconut-iphone-update', 'testflight.yml', 'Sign for distribution and upload'),
 }
-IPHONE_INPUTS = ('ios/', 'scripts/iphone.py', 'scripts/push-envelope.swift', 'scripts/testflight.py',
-                 'scripts/release_gate.py', '.github/workflows/testflight.yml')
 MAC_INPUTS = ('backend/', 'ios/', 'mac/', 'scripts/', 'skills/', 'updates/',
               '.github/workflows/mac-release.yml')
 
@@ -55,8 +52,7 @@ def cooling_down(last, now):
 def should_release(channel, last, now, changed, urgent=False):
     if not urgent and cooling_down(last, now):
         return False, 'The previous update is less than one hour old.'
-    inputs = MAC_INPUTS if channel == 'mac' else IPHONE_INPUTS
-    if last and last['state'] == 'success' and not any(path.startswith(inputs) for path in changed):
+    if last and last['state'] == 'success' and not any(path.startswith(MAC_INPUTS) for path in changed):
         return False, 'No app inputs changed since the published build.'
     return True, 'Build the latest main.'
 
@@ -86,7 +82,7 @@ def main():
     now = datetime.now(timezone.utc)
     sha = subprocess.check_output(['git', 'rev-parse', 'HEAD'], text=True).strip()
     if args.command == 'plan':
-        changed = ['ios/', 'backend/']
+        changed = ['backend/']
         if last and last['state'] == 'success':
             diff = subprocess.run(['git', 'diff', '--name-only', last['sha'], sha], capture_output=True, text=True)
             if diff.returncode == 0:

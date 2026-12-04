@@ -11,7 +11,7 @@ name: App Store
 # public TestFlight run does, for a build that a run left without a review. `rename` gives the app the name of the input
 # `app_name` on the App Store and in TestFlight.
 #
-# The build must come from a TestFlight run with `public`: App Review does not take an internal-only build.
+# App Review does not take a build for internal testers only (buildAudienceType). exact-testflight.yml uploads the build.
 # The logs of this repository are public, so scripts/appstore.py prints no personal data.
 #
 # The job uses the environment `mac-release` (main branch only) for these secrets:
