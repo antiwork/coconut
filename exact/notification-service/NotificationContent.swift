@@ -1,5 +1,5 @@
-// A copy of NotificationContent.swift of the former Swift app (PushShared). It sets no badge: this app does not
-// clear one yet.
+// A copy of ios/PushShared/NotificationContent.swift, because the build refuses links. That file goes when the Swift
+// app stops shipping. It sets no badge: this app does not clear one yet.
 import Foundation
 import UserNotifications
 

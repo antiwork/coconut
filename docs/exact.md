@@ -102,6 +102,8 @@ Coconut server. A build for your own phone gets
 no relay route, so the Mac sends it the real text and `navigate` itself when the Mac has its own APNs key. The
 extension's sources are part of the compatibility id of iOS (Exact's `bake/src/compat.rs`, `notificationService`), so
 its folder and each edit of it need a new binary: `push` reaches no binary from before it.
+A change of any byte in `exact/notification-service/`, a comment too, needs a new TestFlight binary before a push
+can reach phones.
 
 The pinned Exact refuses a Mac build of an app with `modules/apple/notification-service`, also with `--extensions
 none`. So the source is `exact/notification-service/`, which Exact does not read, and `exact/exact.mjs` copies it to
