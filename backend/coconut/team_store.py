@@ -541,20 +541,6 @@ def piece_fields(fields: dict) -> dict | None:
     return dict(file=file, index=index, data=data) if 0 < len(data) <= CHUNK else None
 
 
-def stored_piece(fields: dict, piece: dict | None) -> str:
-    """The text of the payload of a `file` entry in `team_entries`: the payload without `data`, and with `size`, the
-    number of bytes of a piece that fits. The bytes go into `team_file_pieces`, so they are not in the store two
-    times, and the count of the space of a member (team_files.py) reads `size`.
-
-    The other fields are as the member wrote them, and a field that this version does not read can hold a lone
-    surrogate, in a value or in a key, at any depth. SQLite cannot store such a str (unicode_text), so the text is
-    ASCII: the serializer writes each other character as an escape, and the text reads back to the same fields."""
-    stored = {name: value for name, value in fields.items() if name not in ('data', 'size')}
-    if piece is not None:
-        stored['size'] = len(piece['data'])
-    return json.dumps(stored, separators=(',', ':'))
-
-
 def shown_text(text: str, files: str | None) -> str:
     """The text that the chat list and a notification show for a message: its text, or for a message with an empty
     text "Photo" when its first file is an image, else the name of its first file. `files` is the column `files`."""
@@ -1139,9 +1125,6 @@ class TeamStore:
         # A `key` entry that does not fit never gives a key, so the store does not keep it (TeamEpochs reads the rest).
         if fields['kind'] == 'key' and shown is None:
             return REFUSED, 'key'
-        # The bytes of a piece go into team_file_pieces (_show_piece), not into the payload.
-        if fields['kind'] == 'file':
-            text = stored_piece(fields, shown)
         # Rule 5. An entry of an unknown kind goes into the store as each other entry, and nothing reads it.
         self.db.execute('''INSERT INTO team_entries (room, id, seq, first, member, kind, rev, at, kept, payload, epoch)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (room, id) DO UPDATE SET seq=excluded.seq,
