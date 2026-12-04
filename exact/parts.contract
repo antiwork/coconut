@@ -240,7 +240,7 @@ component Bubble
     // The one bar (canvas v5 "Plain talk"): the talk reads as a page. The person's lines are quiet gray capsules
     // at the right; the agent's words stand on the ground with no bubble.
     plain: bool
-    // The screen names the agent itself, above its words (the one bar's conversation): no author line.
+    // No author line: one agent writes, so its name is implied (the one bar's conversations).
     titled: bool
   // The reactions on the bubble, which the screen draws with their taps.
   slot
@@ -428,7 +428,9 @@ component Composer
               image "symbol:stop-fill" font-size=13 color="light-dark(#ffffff, #1c1c1e)"
 
 // The one bar (layout field `oneBar`): the one control at the foot of every screen of it, above the keys as the chat's
-// composer is, with a fade of the ground behind it. The plus is its own round glass button at the left of the field, as
+// composer is. It floats over the screen in a BarLayer, as the bar of the conversations of Messages in iOS 26: no band
+// and no fade behind it, so the list shows around each piece of glass to the foot of the screen, and only the glass
+// takes a touch. The plus is its own round glass button at the left of the field, as
 // in Messages: 48 points at rest, 40 in a target of 44 while the keys are up. It opens the app's two choices (`menu`, a
 // popover). The field is a glass capsule; the files that it holds sit in it as chips (the caller's slot). The field says
 // when it is in use (`began`, `ended`), so the screen above can change. Send is a filled circle in the tint, with words
@@ -444,7 +446,6 @@ component AskBar
     canSend: bool
     placeholder: string
     keys: bool
-    ground: string
     menu: string
     note: string
     busy: bool
@@ -452,21 +453,21 @@ component AskBar
     undo: action
   slot
   view
-    column flex-shrink=0 margin-top=-16 padding=(keys ? "22px 16px 8px 14px" : "22px 24px 0px 24px") margin-bottom=(keys ? 0 : -6) background-image=`linear-gradient(rgba(0,0,0,0), ${ground} 16px)` testId="one-bar"
+    column position="relative" top=(keys ? 0 : 6) padding=(keys ? "0px 16px 8px 14px" : "0px 24px") pointer-events="none" testId="one-bar"
       if busy
-        row justify-content="center" padding-bottom=10
+        row align-self="center" padding="6px 14px" margin-bottom=10 border-radius=20 backgroundMaterial="glass" -exact-glass-tint=barGlass()
           Working(word="Thinking")
       else if note != ""
-        row align-self="center" align-items="center" gap=8 min-height=40 padding=(canUndo ? "0px 4px 0px 14px" : "0px 14px") margin-bottom=10 border-radius=20 backgroundMaterial="glass" testId="bar-note"
+        row align-self="center" align-items="center" gap=8 min-height=40 padding=(canUndo ? "0px 4px 0px 14px" : "0px 14px") margin-bottom=10 border-radius=20 backgroundMaterial="glass" -exact-glass-tint=barGlass() pointer-events="auto" testId="bar-note"
           text note font="-exact-subheadline" font-weight=600 line-clamp=2 class=Breaks
           if canUndo
             button press=undo appearance="none" display="flex" align-items="center" min-height=44 padding="0px 10px" testId="bar-undo"
               text "Undo" font="-exact-subheadline" font-weight=600 color=tint()
-      row align-items="flex-end" gap=(keys ? 6 : 10)
+      row align-items="flex-end" gap=(keys ? 6 : 10) pointer-events="auto"
         button appearance="none" popovertarget=menu retainFocus=true aria-label="Attach" aria-haspopup="menu" width=(keys ? 44 : 48) height=(keys ? 44 : 48) margin-bottom=(keys ? -2 : 0) display="flex" align-items="center" justify-content="center" flex-shrink=0 testId="bar-plus"
-          column width=(keys ? 40 : 48) height=(keys ? 40 : 48) border-radius=24 backgroundMaterial="glass" align-items="center" justify-content="center" aria-hidden=true
+          column width=(keys ? 40 : 48) height=(keys ? 40 : 48) border-radius=24 backgroundMaterial="glass" -exact-glass-tint=barGlass() align-items="center" justify-content="center" aria-hidden=true
             image "symbol:add" font-size=19 font-weight=500 color="-exact-label"
-        column class=InputBox flex=1 min-width=0 min-height=(keys ? 40 : 48) border-radius=(keys ? 20 : 24) testId="one-bar-box"
+        column class=InputBox flex=1 min-width=0 min-height=(keys ? 40 : 48) border-radius=(keys ? 20 : 24) -exact-glass-tint=barGlass() testId="one-bar-box"
           children
           row align-items="center" min-height=(keys ? 40 : 48)
             input id="bar-field" value=value input=edit focus=began blur=ended submit=send placeholder=placeholder enterkeyhint="send" aria-label=placeholder autocorrect="off" spellcheck=false class=InputText testId="bar-field"
@@ -474,6 +475,15 @@ component AskBar
               button press=send retainFocus=true aria-label="Send" appearance="none" width=44 height=44 margin="-2px 0px" display="flex" align-items="center" justify-content="center" flex-shrink=0 testId="bar-send"
                 column width=30 height=30 border-radius=15 background-color=tint() align-items="center" justify-content="center" aria-hidden=true
                   image "symbol:sf/arrow.up" font-size=15 font-weight=700 color="light-dark(#ffffff, #ffffff)"
+
+// The layer of the one bar over a screen: at its foot, the width of the screen. It takes no touch of its own.
+style BarLayer
+  position="absolute"
+  left=0
+  right=0
+  bottom=0
+  z-index=3
+  pointer-events="none"
 
 // The one load state of the one bar: the system spinner and one gray word, Thinking. It fades in, and out when the
 // answer comes.
@@ -926,8 +936,8 @@ component WaitRow
 
 // The one bar (the canvas "Coconut: one bar" v5, accepted 2026-12-03): the look of Apple Health. These values are
 // written out here and only the views of the one bar use them, so the default app keeps its black and white
-// (app.forma). Ground #f2f2f7, white cards round at 22 with no line, the system blue for every action, labels in a
-// topic's darker colour that reaches 4.5:1 on white.
+// (app.forma). Ground #f2f2f7, white cards round at 22 with no line. A colour says one thing only: the system blue is
+// what a tap does, red is a danger, green is done. Every other mark, a topic's too, is in the label's gray or black.
 fn tint(): string = "light-dark(#007aff, #0a84ff)"
 fn ground(): string = "light-dark(#f2f2f7, #000000)"
 fn cardFill(): string = "light-dark(#ffffff, #1c1c1e)"
@@ -936,18 +946,16 @@ fn hair(): string = "light-dark(rgba(60,60,67,0.29), rgba(84,84,88,0.6))"
 fn tintSoft(): string = "light-dark(rgba(0,122,255,0.12), rgba(10,132,255,0.24))"
 fn graySoft(): string = "light-dark(rgba(118,118,128,0.12), rgba(118,118,128,0.24))"
 fn chevron(): string = "light-dark(#c4c4c7, #5a5a5e)"
-// The topic of a card (the agent that asks): its colour and line symbol follow its face (0 to 9), so no name is in the code.
-fn topicCol(i: number): string = i % 8 == 0 ? "light-dark(#5856d6, #5e5ce6)" : i % 8 == 1 ? "light-dark(#30b0c7, #40cbe0)" : i % 8 == 2 ? "light-dark(#af52de, #bf5af2)" : i % 8 == 3 ? "light-dark(#34c759, #30d158)" : i % 8 == 4 ? "light-dark(#ff9500, #ff9f0a)" : i % 8 == 5 ? "light-dark(#ff3b30, #ff453a)" : i % 8 == 6 ? "light-dark(#ff2d55, #ff375f)" : "light-dark(#007aff, #0a84ff)"
-fn topicText(i: number): string = i % 8 == 0 ? "light-dark(#5856d6, #7d7aff)" : i % 8 == 1 ? "light-dark(#0071a4, #5ac8f5)" : i % 8 == 2 ? "light-dark(#8944ab, #da8fff)" : i % 8 == 3 ? "light-dark(#248a3d, #30d158)" : i % 8 == 4 ? "light-dark(#c93400, #ff9f0a)" : i % 8 == 5 ? "light-dark(#d70015, #ff6961)" : i % 8 == 6 ? "light-dark(#d30f45, #ff6482)" : "light-dark(#007aff, #0a84ff)"
-fn topicSymbol(i: number): string = i % 8 == 0 ? "symbol:sf/shippingbox" : i % 8 == 1 ? "symbol:sf/envelope" : i % 8 == 2 ? "symbol:sf/doc.text" : i % 8 == 3 ? "symbol:sf/chart.bar" : i % 8 == 4 ? "symbol:sf/externaldrive" : i % 8 == 5 ? "symbol:sf/list.bullet" : i % 8 == 6 ? "symbol:sf/arrow.left.arrow.right" : "symbol:sf/bubble.left"
+// The tint of the glass of the one bar: the list stays in sight under it, and its words stay readable over any line.
+fn barGlass(): string = "light-dark(rgba(255,255,255,0.75), rgba(28,28,30,0.75))"
 
-// A card that needs the person, at rest: the topic in its colour with the age and a chevron, the question in semibold,
-// and one tinted capsule for the quick answer. Open in place: the context in gray and the options (the caller's rows).
+// A card that needs the person, at rest: where it comes from (the name of the conversation that asks) in gray with the
+// age and a chevron, the question in semibold, and one tinted capsule for the quick answer. Open in place: the context
+// in gray and the options (the caller's rows).
 component HomeCard
   props
     item: InboxItem
     topic: string
-    face: number
     age: string
     open: bool
     toggle: action
@@ -958,8 +966,7 @@ component HomeCard
     column border-radius=22 background-color=cardFill() overflow="hidden" testId=`home-card-${item.ref}`
       button press=toggle appearance="none" display="flex" flex-direction="column" align-items="stretch" text-align="start" padding="14px 16px 0px" aria-expanded=open aria-label=item.card.title testId=`home-toggle-${item.ref}`
         row align-items="center" gap=6 min-height=20
-          image topicSymbol(face) width=18 height=18 color=topicCol(face) aria-hidden=true
-          text topic font="-exact-subheadline" font-weight=600 color=topicText(face) line-clamp=1 flex=1 min-width=0
+          text topic font="-exact-subheadline" color=quiet() line-clamp=1 flex=1 min-width=0
           text age font="-exact-subheadline" color=quiet() flex-shrink=0
           image "symbol:forward-chevron" width=8 height=13 color=chevron() rotate=(open ? 90 : 0) transition="rotate -exact-spring(300, 30, 1)" aria-hidden=true
         text item.card.title font="-exact-body" font-weight=600 padding-top=8 line-clamp=3 class=Breaks
@@ -991,7 +998,8 @@ component HomeOption
       if option.explanation != ""
         text option.explanation font="-exact-subheadline" color=quiet() line-clamp=3 class=Breaks
 
-// A card that the person answered: the tint check, the answer, and Undo in a gray capsule while the answer waits.
+// A card that the person answered: the green check of done, the answer, and Undo in a gray capsule while the answer
+// waits.
 component HomeAnswered
   props
     label: string
@@ -999,7 +1007,7 @@ component HomeAnswered
     undo: action
   view
     row align-items="center" gap=10 min-height=60 padding="0px 10px 0px 16px" border-radius=22 background-color=cardFill() testId="home-answered"
-      view width=22 height=22 border-radius=11 background-color=tint() display="flex" align-items="center" justify-content="center" flex-shrink=0 aria-hidden=true
+      view width=22 height=22 border-radius=11 background-color="light-dark(#34c759, #30d158)" display="flex" align-items="center" justify-content="center" flex-shrink=0 aria-hidden=true
         image "symbol:checkmark" width=11 height=11 font-weight=700 color="light-dark(#ffffff, #ffffff)"
       text label font="-exact-subheadline" font-weight=600 line-clamp=1 flex=1 min-width=0 testId="home-answer"
       if canUndo
@@ -1020,7 +1028,7 @@ component HomeSection
         button press=open appearance="none" min-height=44 margin="-8px 0px" display="flex" align-items="center" testId=`home-more-${title.toLowerCase()}`
           text more font="-exact-body" color=tint()
 
-// A row of an inset grouped list: a coloured line symbol (or an unread dot), the title and a gray line under it, the time,
+// A row of an inset grouped list: a gray line symbol (or an unread dot), the title and a gray line under it, the time,
 // and a chevron. The hairline runs from the text to the right edge, none above the first row.
 component HomeRow
   props
@@ -1052,25 +1060,15 @@ component HomeRow
           image "symbol:pin" width=13 height=17 color="light-dark(#8e8e93, #8e8e93)" aria-label="Pinned"
         image "symbol:forward-chevron" width=8 height=13 color=chevron() flex-shrink=0 aria-hidden=true
 
-// A pinned page, All pages or Recent above the bar: a glass capsule with a coloured symbol, in reach of the thumb.
+// A pinned page, All pages or Recent above the bar: a glass capsule of the bar's glass, its symbol and words in the
+// label colour, in reach of the thumb.
 component PinCapsule
   props
     symbol: string
-    color: string
     label: string
     open: action
     test: string
   view
-    button press=open appearance="none" display="flex" flex-direction="row" align-items="center" gap=7 height=44 padding="0px 16px 0px 12px" border-radius=22 backgroundMaterial="glass" flex-shrink=0 testId=test
-      image symbol width=17 height=17 color=color aria-hidden=true
+    button press=open appearance="none" display="flex" flex-direction="row" align-items="center" gap=7 height=44 padding="0px 16px 0px 12px" border-radius=22 backgroundMaterial="glass" -exact-glass-tint=barGlass() flex-shrink=0 testId=test
+      image symbol width=17 height=17 color="-exact-label" aria-hidden=true
       text label font="-exact-subheadline" font-weight=600 color="-exact-label" line-clamp=1
-
-// The round face of the agent of the bar: its gradient, with a white letter.
-component RoundFace
-  props
-    letter: string
-    face: number
-    size: number
-  view
-    column width=size height=size border-radius=(size / 2) background-color=faceBase(face) background-image=faceFill(face) color="light-dark(#ffffff, #ffffff)" align-items="center" justify-content="center" flex-shrink=0 aria-hidden=true
-      text letter font-size=(size * 0.47) font-weight=600

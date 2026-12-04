@@ -17,7 +17,7 @@
 // controls are iOS 26's Liquid Glass (`backgroundMaterial="glass"`).
 // Colours, fonts, sizes and the safe area are the platform's unless a row says otherwise.
 use Ack, Arranged, AskMark, Decided, Business, PageWords, Chat, DeliveryState, Draft, Edited, Found, FoundPages, Home, Inbox, Layout, Live, Told, MacFound, Made, Media, ModelOptions, PageAsk, PageFile, PageList, PairCode, PairState, Photo, Saved, Sock, Time, Viewport, Notify, Page, TodoClosed from "./shapes.contract"
-use AskBar, Working, FileChips, FileChip, fadeIn, riseIn, HomeCard, HomeOption, HomeAnswered, HomeSection, HomeRow, PinCapsule, RoundFace, tint, ground, cardFill, quiet, topicCol, topicText, topicSymbol, compactAge, AboutLine, BarChart, BreachRow, ChatSectionHeader, CloserRow, TileView, TodoRowView, WaitRow, Breaks, ChoiceRow, Composer, HoldAction, Thumb, UndoRow, PairRow, ArtifactCard, Bubble, HandoffRow, Switch, CardView, ChatRowView, ChoiceButton, DayPill, DocumentCard, DraftBox, DraftButton, DraftEdit, Face, NewLine, NoticeCard, PhotoTile, ProcessRow, SearchCardRow, SearchHeader, SearchMessageRow, SearchPageRow, SenderLine, WorkingLine, ReplyLine from "./parts.contract"
+use AskBar, Working, FileChips, FileChip, fadeIn, riseIn, HomeCard, HomeOption, HomeAnswered, HomeSection, HomeRow, PinCapsule, BarLayer, tint, ground, cardFill, quiet, compactAge, AboutLine, BarChart, BreachRow, ChatSectionHeader, CloserRow, TileView, TodoRowView, WaitRow, Breaks, ChoiceRow, Composer, HoldAction, Thumb, UndoRow, PairRow, ArtifactCard, Bubble, HandoffRow, Switch, CardView, ChatRowView, ChoiceButton, DayPill, DocumentCard, DraftBox, DraftButton, DraftEdit, Face, NewLine, NoticeCard, PhotoTile, ProcessRow, SearchCardRow, SearchHeader, SearchMessageRow, SearchPageRow, SenderLine, WorkingLine, ReplyLine from "./parts.contract"
 use EmptyState from "exact:content"
 use CoconutLoader from "./loader.contract"
 use subscribePush, pushSubscription, pushPermissionState, PushSubscription, PushPermissionStatus from "@exact/push"
@@ -502,6 +502,8 @@ component Coconut
   derive pinPages = library.pages.filter(p => p.pinned)
   derive progChats = home.chats.filter(c => c.step > 0)
   derive recentChats = home.chats.slice(0, 20)
+  // The one bar names who writes only in a conversation where more than one other party writes (a team chat).
+  derive oneVoice = oneBar and chat.messages.filter(m => not m.mine and m.author != "" and m.author != (match chat.messages.filter(x => not x.mine and x.author != "").at(0) { case some(x) => x.author, case none => "" })).length == 0
   // The conversation of the bar: the words of the person and the agent since the first question, and how many other
   // rows (a card, a file, a page) came, which the whole conversation shows.
   derive askMessages = chat.id == askChat ? chat.messages.filter(m => m.at > askFrom and m.kind == "text") : []
@@ -2153,7 +2155,7 @@ component Coconut
                     view position="absolute" left=0 right=0 top=0 height=320 background-image="linear-gradient(light-dark(#d5ddf7, #161b30), light-dark(rgba(242,242,247,0), rgba(0,0,0,0)))" pointer-events="none" aria-hidden=true
                     view position="absolute" top=0 left=0 right=0 height="calc(var(--exact-safe-area-inset-top) + 8px)" z-index=2 pointer-events="none" background-image="linear-gradient(light-dark(#d5ddf7, #161b30) 78%, light-dark(rgba(213,221,247,0), rgba(22,27,48,0)))" aria-hidden=true
                     scroll id="home-scroll" flex=1 min-height=0 keyboardDismissMode="on-drag" testId="home"
-                      column position="relative" padding-bottom=24
+                      column position="relative" padding-bottom=(barOpen ? 140 : 88)
                         row align-items="center" min-height=44 padding="8px 20px 0px" position="relative"
                           text "Inbox" role="heading" aria-level=1 font="-exact-large-title" font-weight=700 flex=1 min-width=0 testId="inbox-title"
                         text (inboxItems.length == 0 ? (inbox.loaded and barAnswerRef == "" and progChats.length > 0 ? "Nothing needs you" : "") : inboxItems.length == 1 ? "1 needs you" : `${inboxItems.length} need you`) font="-exact-subheadline" color=quiet() padding="0px 20px" min-height=20 position="relative" testId="inbox-need"
@@ -2164,7 +2166,7 @@ component Coconut
                               if barAnswerRef != ""
                                 HomeAnswered(label=barAnswer, canUndo=(undoRef == barAnswerRef and undoIsAnswer), undo=undoBar)
                               for it in inboxItems key=it.ref
-                                HomeCard(item=it, topic=it.agent, face=it.face, age=(match home.chats.filter(c => c.id == it.chat).at(0) { case some(c) => compactAge(c.at, now, time.utcOffset), case none => "" }), open=(cardOpen == it.ref), toggle=toggleCard(it.ref), quick=quickPick(it.chat, it.ref, (match it.card.options.filter(o => o.recommended).concat(it.card.options).at(0) { case some(o) => o.id, case none => "" }), it.card.revision, (match it.card.options.filter(o => o.recommended).concat(it.card.options).at(0) { case some(o) => o.label, case none => "" }), (match it.card.options.filter(o => o.recommended).concat(it.card.options).at(0) { case some(o) => o.approve == false or it.card.previewsReady, case none => false })), quickLabel=(match it.card.options.filter(o => o.recommended).concat(it.card.options).at(0) { case some(o) => o.label, case none => "Open" }))
+                                HomeCard(item=it, topic=(match home.chats.filter(c => c.id == (it.asker != "" ? it.asker : it.chat)).at(0) { case some(c) => c.title, case none => "" }), age=(match home.chats.filter(c => c.id == it.chat).at(0) { case some(c) => compactAge(c.at, now, time.utcOffset), case none => "" }), open=(cardOpen == it.ref), toggle=toggleCard(it.ref), quick=quickPick(it.chat, it.ref, (match it.card.options.filter(o => o.recommended).concat(it.card.options).at(0) { case some(o) => o.id, case none => "" }), it.card.revision, (match it.card.options.filter(o => o.recommended).concat(it.card.options).at(0) { case some(o) => o.label, case none => "" }), (match it.card.options.filter(o => o.recommended).concat(it.card.options).at(0) { case some(o) => o.approve == false or it.card.previewsReady, case none => false })), quickLabel=(match it.card.options.filter(o => o.recommended).concat(it.card.options).at(0) { case some(o) => o.label, case none => "Open" }))
                                   for o in it.card.options key=o.id
                                     HomeOption(option=o, disabled=(o.approve and not it.card.previewsReady), pick=barPick(it.chat, it.ref, o.id, it.card.revision, o.label))
                           else if not inbox.loaded
@@ -2175,7 +2177,7 @@ component Coconut
                             HomeSection(title="In progress", more="Show All", open=openRecent)
                             column border-radius=22 background-color=cardFill() overflow="hidden" testId="home-progress"
                               for c, i in progChats key=c.id
-                                HomeRow(symbol=topicSymbol(c.face), color=topicCol(c.face), title=c.title, detail=`Working · ${max(floor((now - c.step) / 60000), 1)} min`, time="", dot=false, pinned=false, first=(i == 0), open=openChat(c.id), test=`progress-${c.id}`)
+                                HomeRow(symbol="", color="", title=c.title, detail=`Working · ${max(floor((now - c.step) / 60000), 1)} min`, time="", dot=false, pinned=false, first=(i == 0), open=openChat(c.id), test=`progress-${c.id}`)
                           if inbox.loaded and barAnswerRef == "" and inboxItems.length == 0 and progChats.length == 0
                             column align-items="center" gap=4 padding="150px 12px 0px" testId="home-empty"
                               text "Nothing needs you" font="-exact-title2" font-weight=700 text-align="center"
@@ -2274,36 +2276,36 @@ component Coconut
                             column position="absolute" top=24 left=(swipeX > 0 ? 24 : "auto") right=(swipeX > 0 ? "auto" : 24) gap=8 align-items=(swipeX > 0 ? "flex-start" : "flex-end") max-width="9rem" opacity=min(mag(swipeX) / 60, 1) pointer-events="none" aria-hidden=true testId="inbox-swipe-hint"
                               image (swipeX > 0 ? "symbol:close" : "symbol:history") width=34 height=34 color=(swipeX > 0 ? "light-dark(#ffffff, #ffffff)" : "light-dark(#ffffff, #1c1c1e)")
                               text (swipeX > 0 ? "Dismiss" : "Later") font="-exact-title3" font-weight=500 color=(swipeX > 0 ? "light-dark(#ffffff, #ffffff)" : "light-dark(#ffffff, #1c1c1e)")
-                  // The pins over the bar while its field is in use with no words: the pinned pages, All pages, Recent.
+                  // The pins over the bar while its field is in use with no words: the pinned pages, All pages, Recent. They
+                  // sit 10 points over the field and never move it; the row scrolls sideways to its last pin.
                   if oneBar
-                    if barOpen
-                      scroll overflow-x="auto" overflow-y="hidden" scrollbar-width="none" flex-shrink=0 margin-bottom=-12 position="relative" z-index=1 testId="pins"
-                        row gap=8 padding="8px 16px"
-                          for p, i in pinPages key=p.id
-                            PinCapsule(symbol="symbol:document", color=topicCol(i + 3), label=p.title, open=openPin(p.id), test=`pin-${p.id}`)
-                          PinCapsule(symbol="symbol:sf/square.grid.2x2", color=tint(), label="All pages", open=openAllPages, test="pin-all-pages")
-                          PinCapsule(symbol="symbol:sf/clock", color=tint(), label="Recent", open=openRecent, test="pin-recent")
-                    AskBar(value=tellDraft, edit=editBar, began=barBegan, ended=barEnded, send=barSend, canSend=barCanSend, placeholder=`Ask ${agentName}`, keys=(viewport.keyboardHeight > 0), ground=ground(), menu="bar-plus-menu", note=barNote, busy=pending(decided), canUndo=(layoutBefore != ""), undo=undoLayout)
-                      FileChips(count=attached.length)
-                        for n in attached key=n.path
-                          FileChip(name=n.name, remove=detach(n.path))
+                    column class=BarLayer
+                      if barOpen
+                        scroll overflow-x="auto" scrollbar-width="none" height=60 margin-bottom=2 pointer-events="auto" -exact-scroll-edge-effect-hidden="top right bottom left" testId="pins"
+                          row gap=8 padding="8px 0px 8px 16px"
+                            for p in pinPages key=p.id
+                              PinCapsule(symbol="symbol:document", label=p.title, open=openPin(p.id), test=`pin-${p.id}`)
+                            PinCapsule(symbol="symbol:sf/square.grid.2x2", label="All pages", open=openAllPages, test="pin-all-pages")
+                            PinCapsule(symbol="symbol:sf/clock", label="Recent", open=openRecent, test="pin-recent")
+                            view width=8 height=1 flex-shrink=0 aria-hidden=true
+                      AskBar(value=tellDraft, edit=editBar, began=barBegan, ended=barEnded, send=barSend, canSend=barCanSend, placeholder=`Ask ${agentName}`, keys=(viewport.keyboardHeight > 0), menu="bar-plus-menu", note=barNote, busy=pending(decided), canUndo=(layoutBefore != ""), undo=undoLayout)
+                        FileChips(count=attached.length)
+                          for n in attached key=n.path
+                            FileChip(name=n.name, remove=detach(n.path))
               // The conversation of the one bar, as a page: the person's words in a gray capsule at the right, the
-              // agent's name over its answer, which stands on the ground with no bubble, and Thinking with one spinner
-              // while the agent works. Earlier questions of this visit stay above. Back, or a swipe right, returns Home.
+              // agent's answer on the ground with no bubble and no name (the one agent writes here, so its name is
+              // implied, as in Messages), and Thinking with one spinner while the agent works. Earlier questions of this
+              // visit stay above. Back, or a swipe right, returns Home.
               if e.name == "ask"
                 column navigationKey=`${e.id}` navigationScroll="answer" position="absolute" inset=0 display="flex" flex-direction="column" background-color=ground() testId="ask-screen"
                   ::view-transition-new
                     animation=(still ? "fadeIn 150ms ease both" : "riseIn 200ms ease both")
                   header display="flex" align-items="center" padding="8px 16px"
                     text "" role="heading" aria-level=2 flex=1
-                  scroll id="answer" flex=1 min-height=0 testId="answer"
-                    column gap=12 padding="10px 20px 24px"
+                  scroll id="answer" flex=1 min-height=0 keyboardDismissMode="on-drag" testId="answer"
+                    column gap=12 padding="10px 20px 88px"
                       for m in askMessages key=m.id
                         column gap=6 testId=`ask-${m.id}`
-                          if not m.mine and not m.follows
-                            row gap=6 align-items="center" min-height=20 testId="answer-state"
-                              RoundFace(letter=barAgent.letter, face=barAgent.face, size=18)
-                              text agentName font="-exact-subheadline" font-weight=600 line-clamp=1 flex=1 min-width=0
                           Bubble(m=m, hold=holdMessage(m.id), reply=replyTo(m.id), still=still, plain=true, titled=true)
                       if thinking
                         Working(word="Thinking")
@@ -2311,10 +2313,11 @@ component Coconut
                         button press=openChat(e.params.id) appearance="none" display="flex" flex-direction="row" align-items="center" gap=6 min-height=44 testId="ask-whole"
                           text "Open the whole conversation" font="-exact-subheadline" color=tint()
                           image "symbol:forward-chevron" width=7 height=11 color=tint() aria-hidden=true
-                  AskBar(value=tellDraft, edit=editBar, began=barBegan, ended=barEnded, send=barSend, canSend=barCanSend, placeholder=`Reply to ${agentName}`, keys=(viewport.keyboardHeight > 0), ground=ground(), menu="bar-plus-menu", note=barNote, busy=pending(decided), canUndo=(layoutBefore != ""), undo=undoLayout)
-                    FileChips(count=attached.length)
-                      for n in attached key=n.path
-                        FileChip(name=n.name, remove=detach(n.path))
+                  column class=BarLayer
+                    AskBar(value=tellDraft, edit=editBar, began=barBegan, ended=barEnded, send=barSend, canSend=barCanSend, placeholder=`Reply to ${agentName}`, keys=(viewport.keyboardHeight > 0), menu="bar-plus-menu", note=barNote, busy=pending(decided), canUndo=(layoutBefore != ""), undo=undoLayout)
+                      FileChips(count=attached.length)
+                        for n in attached key=n.path
+                          FileChip(name=n.name, remove=detach(n.path))
               // The recent conversations of the one bar, newest first, as an inset grouped list under a large title; a dot
               // marks an unread one. You (the Mac, notifications and the layout) is the last row, since the one bar has
               // no tab bar.
@@ -2325,17 +2328,18 @@ component Coconut
                   header display="flex" align-items="center" padding="8px 16px"
                     text "Recent" role="heading" aria-level=1 flex=1 testId="recent-title"
                   scroll id="recent-scroll" flex=1 min-height=0
-                    column gap=24 padding="0px 20px 24px"
+                    column gap=24 padding="0px 20px 88px"
                       if recentChats.length > 0
                         column border-radius=22 background-color=cardFill() overflow="hidden"
                           for c, i in recentChats key=c.id
                             HomeRow(symbol="", color="", title=c.title, detail=(c.lead != "" ? `${c.lead} ${c.line}` : c.line), time=compactAge(c.at, now, time.utcOffset), dot=(c.unread > 0), pinned=false, first=(i == 0), open=openChat(c.id), test=`recent-${c.id}`)
                       column border-radius=22 background-color=cardFill() overflow="hidden"
                         HomeRow(symbol="symbol:person-fill", color=quiet(), title="You", detail="Your Mac, notifications and layout", time="", dot=false, pinned=false, first=true, open=openYou, test="recent-you")
-                  AskBar(value=tellDraft, edit=editBar, began=barBegan, ended=barEnded, send=barSend, canSend=barCanSend, placeholder=`Ask ${agentName}`, keys=(viewport.keyboardHeight > 0), ground=ground(), menu="bar-plus-menu", note=barNote, busy=pending(decided), canUndo=(layoutBefore != ""), undo=undoLayout)
-                    FileChips(count=attached.length)
-                      for n in attached key=n.path
-                        FileChip(name=n.name, remove=detach(n.path))
+                  column class=BarLayer
+                    AskBar(value=tellDraft, edit=editBar, began=barBegan, ended=barEnded, send=barSend, canSend=barCanSend, placeholder=`Ask ${agentName}`, keys=(viewport.keyboardHeight > 0), menu="bar-plus-menu", note=barNote, busy=pending(decided), canUndo=(layoutBefore != ""), undo=undoLayout)
+                      FileChips(count=attached.length)
+                        for n in attached key=n.path
+                          FileChip(name=n.name, remove=detach(n.path))
               // Chats: one row for each conversation, those that need the person first, then the newest. The title is
               // the small one of the bar (a level-2 heading), as on every screen: the person wants no large title. The
               // pencil is UIKit's bar button beside it. With sections (the Manager preset, ChatList.sections) the rows
@@ -2535,7 +2539,7 @@ component Coconut
                             if m.kind == "text"
                               // The reactions sit on the top corner of the bubble that faces the middle, as a tapback of
                               // Messages: a small capsule with a line around it. A tap on one removes it.
-                              Bubble(m=m, hold=holdMessage(m.id), reply=replyTo(m.id), still=still, plain=oneBar, titled=false)
+                              Bubble(m=m, hold=holdMessage(m.id), reply=replyTo(m.id), still=still, plain=oneBar, titled=oneVoice)
                                 if m.reactions.length > 0
                                   row position="absolute" top=-14 left=(m.mine ? -10 : "auto") right=(m.mine ? "auto" : -10) gap=2 padding="2px 6px" border-radius=14 background-color="light-dark(#ffffff, #2c2c2e)" border-width=1 border-style="solid" border-color="-exact-separator" testId=`reactions-${m.id}`
                                     for r in m.reactions key=r
@@ -2693,7 +2697,7 @@ component Coconut
                       button press=retryPage class=PrimaryButton testId="page-retry"
                         text "Try again" font-weight=500 color="light-dark(#ffffff, #1c1c1e)"
                   else
-                    iframe (pageFile.id == (e.name == "page" ? e.params.id : slotPageId) and pageFile.path != "" ? pageFile.path : (match pagesKept.filter(f => f.id == (e.name == "page" ? e.params.id : slotPageId)).at(0) { case some(f) => f.path, case none => "" })) id=(pageFile.id == (e.name == "page" ? e.params.id : slotPageId) ? "page-frame" : `page-frame-${e.id}`) sandbox="allow-scripts" message=pageAsked(e.name == "page" ? e.params.id : slotPageId) title=pageFile.title flex=1 min-height=0 width="100%" border="none" testId="page-frame"
+                    iframe (pageFile.id == (e.name == "page" ? e.params.id : slotPageId) and pageFile.path != "" ? pageFile.path : (match pagesKept.filter(f => f.id == (e.name == "page" ? e.params.id : slotPageId)).at(0) { case some(f) => f.path, case none => "" })) id=(pageFile.id == (e.name == "page" ? e.params.id : slotPageId) ? "page-frame" : `page-frame-${e.id}`) sandbox="allow-scripts" message=pageAsked(e.name == "page" ? e.params.id : slotPageId) title=pageFile.title flex=1 min-height=0 width="100%" border="none" margin-bottom=(oneBar ? "calc(0px - var(--exact-safe-area-inset-bottom))" : 0) testId="page-frame"
                   // The one line of a link of the app: what it did, Undo while it waits, and a tap opens the chat.
                   if actLine != "" and (e.name == "page" ? e.params.id : slotPageId) == pageId
                     row position="absolute" left=16 right=16 bottom="calc(var(--exact-safe-area-inset-bottom) + 12px)" gap=12 align-items="center" padding="10px 16px" border-radius=14 background-color="light-dark(#1c1c1e, #f2f2f7)" testId="page-act"
@@ -2705,10 +2709,11 @@ component Coconut
                         button press=undoPageAct appearance="none" testId="page-act-undo"
                           text "Undo" font="-exact-subheadline" font-weight=500 color="light-dark(#64d2ff, #0a84ff)"
                   if oneBar
-                    AskBar(value=tellDraft, edit=editBar, began=barBegan, ended=barEnded, send=pageSend, canSend=barCanSend, placeholder=`Ask ${agentName}`, keys=(viewport.keyboardHeight > 0), ground=ground(), menu="bar-plus-menu", note=barNote, busy=pending(decided), canUndo=(layoutBefore != ""), undo=undoLayout)
-                      FileChips(count=attached.length)
-                        for n in attached key=n.path
-                          FileChip(name=n.name, remove=detach(n.path))
+                    column class=BarLayer
+                      AskBar(value=tellDraft, edit=editBar, began=barBegan, ended=barEnded, send=pageSend, canSend=barCanSend, placeholder=`Ask ${agentName}`, keys=(viewport.keyboardHeight > 0), menu="bar-plus-menu", note=barNote, busy=pending(decided), canUndo=(layoutBefore != ""), undo=undoLayout)
+                        FileChips(count=attached.length)
+                          for n in attached key=n.path
+                            FileChip(name=n.name, remove=detach(n.path))
     
               // A page tab whose page is not there: a page of a team that the person is not in, a page that Coconut makes
               // from a guide, or a page that no one keeps. Each says so in one line, with one action; a failed read of the
@@ -2959,22 +2964,23 @@ component Coconut
                       if library.pages.length == 0
                         EmptyState(symbol="symbol:document", title="No pages yet", message="Ask an agent to write one.")
                       else if oneBar
-                        // The one bar (canvas v5 "All pages"): the pinned pages first, each with its coloured glyph.
-                        column padding="0px 20px 24px"
+                        // The one bar (canvas v5 "All pages"): the pinned pages first, each with its gray glyph.
+                        column padding="0px 20px 88px"
                           text (library.pages.length == 1 ? "1 page" : `${library.pages.length} pages`) font="-exact-subheadline" color=quiet() padding-bottom=16
                           column border-radius=22 background-color=cardFill() overflow="hidden"
                             for p, i in library.pages.filter(x => x.pinned).concat(library.pages.filter(x => not x.pinned)) key=p.id
-                              HomeRow(symbol="symbol:document", color=topicCol(i + 3), title=p.title, detail=compactAge(p.at, now, time.utcOffset), time="", dot=false, pinned=p.pinned, first=(i == 0), open=openPage(p.id), test=`all-page-${p.id}`)
+                              HomeRow(symbol="symbol:document", color=quiet(), title=p.title, detail=compactAge(p.at, now, time.utcOffset), time="", dot=false, pinned=p.pinned, first=(i == 0), open=openPage(p.id), test=`all-page-${p.id}`)
                       else
                         column padding="4px 0px 24px"
                           for p in library.pages key=p.id
                             column contextPopover=`page-menu-${p.id}`
                               SearchPageRow(page=p, now=now, offset=time.utcOffset, choose=openPage(p.id))
                   if oneBar
-                    AskBar(value=tellDraft, edit=editBar, began=barBegan, ended=barEnded, send=barSend, canSend=barCanSend, placeholder=`Ask ${agentName}`, keys=(viewport.keyboardHeight > 0), ground=ground(), menu="bar-plus-menu", note=barNote, busy=pending(decided), canUndo=(layoutBefore != ""), undo=undoLayout)
-                      FileChips(count=attached.length)
-                        for n in attached key=n.path
-                          FileChip(name=n.name, remove=detach(n.path))
+                    column class=BarLayer
+                      AskBar(value=tellDraft, edit=editBar, began=barBegan, ended=barEnded, send=barSend, canSend=barCanSend, placeholder=`Ask ${agentName}`, keys=(viewport.keyboardHeight > 0), menu="bar-plus-menu", note=barNote, busy=pending(decided), canUndo=(layoutBefore != ""), undo=undoLayout)
+                        FileChips(count=attached.length)
+                          for n in attached key=n.path
+                            FileChip(name=n.name, remove=detach(n.path))
               // The detail of a tile of Support (SupportDetailView): the open conversations under the volume of each day, or the
               // conversations closed in 24 hours, how fast and by whom. The page scrolls.
               if e.name == "detail"

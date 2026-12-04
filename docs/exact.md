@@ -717,27 +717,31 @@ agents of `GET /v1/team/rooms`). A Mac with no team gives the person's main agen
 What each part does:
 
 - Home ("Inbox"): a wash of colour at the top, the count ("2 need you"), Needs you, and In progress. Needs you is the
-  cards of Inbox (`inboxItems`). A card shows the agent that asks as its topic, the age of its conversation, the
-  question and one pill: the recommended option, else the first. The pill answers at once through the path of Inbox
+  cards of Inbox (`inboxItems`). A card shows, in gray, the name of the conversation that asks (the conversation of
+  the agent that asked, `asker`, else the conversation that holds the card; nothing when the phone does not know it),
+  the age of its conversation, the question and one pill: the recommended option, else the first. The pill answers at once through the path of Inbox
   (`inboxPick`, then `answerCard` after 10 seconds), and the line "✓ <answer>" shows for 10 seconds with Undo while the
   answer waits (`undoAnswer`). The demo answers at once, as before, so it has no Undo. A tap on the card opens it in
   place with every option. A card whose answer waits for its previews, or that has no option, opens instead. In
   progress is the conversations whose agent runs a turn now (`step > 0`); Show All opens Recent.
 - The bar: a round plus (Photo library, Attach file), the field "Ask <agent>" ("Reply to <agent>" in the conversation)
-  and Send. Over the field: the pins (the pages pinned in the Library, All pages, Recent) while the field is in use and
+  and Send. Each is a piece of glass that floats over the screen, as in Messages: no band behind it, and the screen
+  shows under and around it to the foot of the screen. A colour says one thing only: blue is a tap, red a danger, green
+  done. Over the field: the pins (the pages pinned in the Library, All pages, Recent) while the field is in use and
   empty; Thinking while the app decides; one line of what happened, with Undo after a change of the layout.
 - Words alone on Home, a page, All pages or Recent go first to the one Decisions call (below). Words in the
   conversation, and words with files, go to the agent at once. A team agent takes no file yet, so the bar says so and
   keeps the words.
 - The conversation (`ask`): the words go to the agent's one-to-one chat by the path of a chat's Send (`queueMessage`,
   then `sendMessage`). Before the first question, `askMark` takes the time of the chat's newest message, and the
-  conversation shows the texts that come after it: the person's words in a gray capsule, the agent's name over its
-  answer in plain text. Thinking shows while the words go, while the agent's turn runs (`turn.running`; a team agent's
+  conversation shows the texts that come after it: the person's words in a gray capsule, the agent's answer in
+  plain text with no name: one agent writes there. A whole conversation names who writes only when more than one other
+  party writes. Thinking shows while the words go, while the agent's turn runs (`turn.running`; a team agent's
   typing sign), and until an answer follows the person's last words, for at most five minutes. A card, a file or a page
   of the agent gives a link to the whole conversation. The demo's agent answers after 1.5 seconds that it is the demo
   (`demoAnswer`).
-- A page: the page full screen with the bar under it. Words there name the page to the agent, as Ask Coconut does
-  (`aboutLine`).
+- A page: the page to the foot of the screen, with the bar over it. Words there name the page to the agent, as Ask
+  Coconut does (`aboutLine`). The page's own bottom room decides whether its last line can scroll clear of the bar.
 - All pages: the pages of the Library, the pinned ones first. Recent: the newest 20 conversations, then You.
 - A swipe right goes back, as on every stack screen.
 
