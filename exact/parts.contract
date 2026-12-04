@@ -1024,7 +1024,7 @@ component CardPage
   slot
   view
     column gap=16 padding="8px 16px 0px" testId=`card-page-${item.ref}`
-      column gap=4
+      column gap=8
         text item.card.title role="heading" aria-level=1 font="-exact-title1" font-weight=500 class=Breaks testId="card-title"
         text (agent != "" ? `${agent} · ${age}` : age) font="-exact-footnote" color=quiet()
       if item.card.earlier != ""
