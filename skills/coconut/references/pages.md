@@ -160,7 +160,7 @@ A save of a Markdown page always works. When the page breaks one of five rules, 
 
 ## Pages as files
 
-On a Mac where the person turned on pages as files, each page is a folder in your agent folder: `pages/<key>/page.json` (the title, the format, the version and the other fields) and `pages/<key>/page.md` or `page.html` (the content). On a Mac that runs Coconut for a team only, the pages are the team's: they are in the folder of the team, not in your agent folder. You can edit `page.md` or `page.html` directly. A direct edit becomes a new version when Coconut next reads the page: the Library, the apps and the copy of a team then show it. Do not edit `page.json`, and do not add a page folder yourself: save a new page with the tool.
+On a Mac where the person turned on pages as files, each page is a folder in your agent folder: `pages/<key>/page.json` (the title, the format, the version and the other fields) and `pages/<key>/page.md` or `page.html` (the content). On a Mac that runs Coconut for a team only, the pages are the team's: they are in `pages/` of the folder of the team. When no team folder is set, they are in `pages/` of your own agent folder. You can edit `page.md` or `page.html` directly. A direct edit becomes a new version when Coconut next reads the page: the Library, the apps and the copy of a team then show it. Do not edit `page.json`, and do not add a page folder yourself: save a new page with the tool.
 
 The folder also has `index.html`, the page as one file. A browser opens it from the disk with no network, so you can send the file or open it yourself. Coconut writes `index.html` again after each change, so do not edit it.
 

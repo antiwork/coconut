@@ -289,14 +289,14 @@ def write(home, document: dict, content: str | None = None, index=None) -> None:
     _write_index(folder, document, index)
 
 
-def remove(home, key: str) -> None:
+def remove(home, key: str, index: bool = True) -> None:
     """Remove a page: its content first, then page.json. A path that is a link or not a file raises PageError before
     anything goes. Other files of the folder stay."""
     home = Path(home)
     folder = home / PAGES / key
     with _CACHE_LOCK:
         _CACHE.pop(folder / META, None)
-    paths = [folder / name for name in (*CONTENT.values(), META, INDEX)]
+    paths = [folder / name for name in (*CONTENT.values(), META, *[INDEX][:index])]
     for path in paths:
         _check(path, home)
         if _lstat(path)[0] and not S_ISREG(_lstat(path)[0]):
@@ -327,6 +327,10 @@ class FilePages:
             return self.service.profiles.home(bot)
         except (ServiceError, ValueError, KeyError):
             return None
+
+    def _missing(self, home: Path) -> bool:
+        """True for a team folder that is gone: a read failure, so the sync keeps its entries and a save waits."""
+        return getattr(self.service, 'team_only', False) and not home.is_dir()
 
     def _adopt(self) -> bool:
         """Write the version of a direct edit only under the lock of saves and deletes. A read view computes the same
@@ -363,7 +367,7 @@ class FilePages:
         documents, ids, self.failed = [], set(), set()
         for bot_id, home in self._agents():
             pages, problems = scan(home, self._adopt(), self._index(bot_id))
-            if problems:
+            if problems or self._missing(home):
                 self.failed.add(bot_id)
             for page in pages:
                 if page['id'] not in ids:
@@ -385,7 +389,7 @@ class FilePages:
         if home is None or agent != bot_id and not reader:
             return []
         pages, problems = scan(home, self._adopt(), self._index(agent))
-        self.failed = {agent} if problems else set()
+        self.failed = {agent} if problems or self._missing(home) else set()
         return [dict(sorted(dict(page, bot_id=agent).items())) for page in pages]
 
     def of_key(self, bot_id: str, key: str) -> dict | None:
@@ -404,8 +408,11 @@ class FilePages:
     def _write(self, document: dict, content: str | None) -> None:
         from .service_base import ServiceError
         agent, home = self._folder(document['bot_id'])
-        if home is None:
+        if home is None or self._missing(home):
             raise ServiceError(409, 'The agent has no folder for its pages. Restore its agent folder.')
+        if document['version'] == 1 and _lstat(home / PAGES / document['key'])[0]:
+            raise ServiceError(409, f'{home / PAGES / document["key"]} holds files that are not a page. Choose another '
+                                    'key.')
         try:
             write(home, document, content, self._index(agent))
         except (OSError, PageError) as error:
@@ -423,7 +430,7 @@ class FilePages:
         from .service_base import ServiceError
         if home is not None:
             try:
-                remove(home, document['key'])
+                remove(home, document['key'], not getattr(self.service, 'team_only', False))
             except PageError as error:
                 raise ServiceError(409, f'Coconut did not delete the page. {error}') from None
 
@@ -484,8 +491,10 @@ def _move(db, bots: dict, home, write_files: bool, team: bool = False) -> list[s
     known = {document['id']: (bots.get(document['bot_id']) or {}).get('chat_of') or document['bot_id']
              for document in rows}
     for agent, folder in owners.values():
+        found, problems = scan(folder, False)
+        lines += [f'  PROBLEM {problem}' for problem in problems]
         lines += [f'  PROBLEM {folder / PAGES / page["key"]}: a page that Coconut no longer has, or a page of another '
-                  'agent, for example one deleted after --back. Remove the folder.' for page in scan(folder, False)[0]
+                  'agent, for example one deleted after --back. Remove the folder.' for page in found
                   if known.get(page['id']) != agent]
     for document in rows:
         bot = bots.get(document['bot_id'])
