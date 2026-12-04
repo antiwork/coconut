@@ -822,7 +822,8 @@ interface LvTeamBot { id: string; name: string; this_mac?: boolean; direct?: boo
 // an agent is the seconds left of the agent's typing sign, which its Mac writes while a turn runs (docs/team-log.md, rule
 // 12 of "The Mac for a team only"), or null.
 interface LvDirectSummary { member: string; member_name: string; bot?: string; bot_name?: string; unread: number; typing?: number | null }
-interface LvRoom { room: string; name: string; state: string; bots?: LvTeamBot[]; bot_directs?: LvDirectSummary[] }
+// `direct_files`: the chats with its agents take photos and files (a phone member of a Mac for a team only).
+interface LvRoom { room: string; name: string; state: string; bots?: LvTeamBot[]; bot_directs?: LvDirectSummary[]; direct_files?: boolean }
 interface LiveTeam { room: string; name: string; directs: LiveDirect[] }
 // A direct chat of this Mac's person with a team agent of a Mac for a team only (docs/team-log.md, "Direct chat with an
 // agent"). `other` is its team bot ID. Its route is /v1/team/rooms/<room>/directs/<other>.
@@ -830,6 +831,8 @@ interface LiveTeam { room: string; name: string; directs: LiveDirect[] }
 interface LvDirectMessage {
   id: string; first: number; this_mac: boolean; text: string; created_at: string; card?: string | null; reply?: { this_mac: boolean; text: string } | null;
   reactions?: LvReaction[] | null;
+  // The photos and files of the message, from a Mac that takes them in this chat (`direct_files` of the room).
+  files?: Array<{ id: string; name: string; type: string | null; size: number; width: number | null; height: number | null }> | null;
 }
 // A conversation with a team agent of `GET <chat>/threads`, newest first.
 interface LvThread { id: string; title: string | null; unread: number }
@@ -837,7 +840,7 @@ interface LvThread { id: string; title: string | null; unread: number }
 // (`thread`: `main` or the ID that the person started, `title` its first line); an older Mac has one ('').
 interface LiveDirect {
   id: string; room: string; other: string; name: string; unread: number; messages: LvDirectMessage[]; thread: string; title: string;
-  typing: boolean;
+  typing: boolean; files?: boolean;
 }
 let liveTeams: LiveTeam[] = [];
 const TEAM_PAGE = 50;
@@ -904,7 +907,7 @@ const directsOf = async (mac: Tunnel, r: LvRoom): Promise<LiveDirect[]> => {
   const add = (other: string, name: string, unread: number, typing = false): void => {
     const known = found.get(other);
     if (known) Object.assign(known, { unread, typing });
-    else found.set(other, { id: threadChatId(other, ''), room: r.room, other, name, unread, messages: [], thread: '', title: '', typing });
+    else found.set(other, { id: threadChatId(other, ''), room: r.room, other, name, unread, messages: [], thread: '', title: '', typing, files: r.direct_files === true });
   };
   for (const b of (r.bots ?? []).filter((b) => b.direct === true && !b.this_mac).sort((a, b) => a.name.localeCompare(b.name))) add(b.id, b.name, 0);
   for (const d of r.bot_directs ?? []) if (d.bot) add(d.bot, d.bot_name ?? d.member_name, d.unread ?? 0, (d.typing ?? 0) > 0);
@@ -956,6 +959,26 @@ const directRow = (d: LiveDirect, m: LvDirectMessage, at: number): Msg => {
   const seat = m.this_mac ? SEAT.exec(m.text) : null;
   if (seat) return message(id, 'text', true, at, m.text.slice(seat[0].length), { author: seat[1], entry: m.id, ...quote });
   return message(id, 'text', m.this_mac, at, m.text, { author: m.this_mac ? '' : d.name, entry: m.id, ...quote });
+};
+// The route of each photo of a chat with a team agent, by its file key: the phone loads it from there (fetchPhoto).
+const directPaths = new Map<string, string>();
+// A message of a direct chat with its files: its words, one row of its photos, and a card for each other file.
+const directRows = (d: LiveDirect, m: LvDirectMessage, at: number): Msg[] => {
+  const files = m.files ?? [];
+  if (files.length === 0) return [directRow(d, m, at)];
+  const base = `/v1/team/rooms/${encodeURIComponent(d.room)}/directs/${encodeURIComponent(d.other)}/messages/${encodeURIComponent(m.id)}/files/`;
+  const pictures = files.filter((f) => (f.type ?? '').startsWith('image/') || IMAGE_NAME.test(f.name));
+  const photos = pictures.map((f): PhotoRef => {
+    const file = `d${m.id}${f.id}`;
+    directPaths.set(file, base + encodeURIComponent(f.id));
+    return { key: `file:${file}`, file, url: '', caption: '', width: f.width ?? 0, height: f.height ?? 0 };
+  });
+  const author = m.this_mac ? '' : d.name;
+  return [
+    ...(m.text === '' ? [] : [directRow(d, m, at)]),
+    ...(photos.length === 0 ? [] : [message(`${d.id}-${m.id}-p`, 'photos', m.this_mac, at, '', { author, entry: m.id, photos })]),
+    ...files.filter((f) => !pictures.includes(f)).map((f) => message(`${d.id}-${m.id}-${f.id}`, 'artifact', m.this_mac, at, bytesText(f.size), { author, entry: m.id, title: f.name })),
+  ];
 };
 
 // The values of `updates` over those of `values`, by id: a known one in its place, a new one at the end.
@@ -1315,7 +1338,7 @@ const fromSnapshot = (snap: Snapshot): State => {
     chats.set(d.id, named({
       id: d.id, kind: 'direct', project: '', projectName: d.name, title: label, label, letter: letterOf('', d.name),
       face: PERSON_TONE, run, unread: d.unread, readMark: '', queue: [], coconut: false,
-      messages: [...d.messages].sort((a, b) => a.first - b.first).map((m) => directRow(d, m, rel(m.created_at))),
+      messages: [...d.messages].sort((a, b) => a.first - b.first).flatMap((m) => directRows(d, m, rel(m.created_at))),
       archived: archivedThreads.has(d.id), bot: d.other, thread: d.thread,
     }));
   }
@@ -1590,6 +1613,8 @@ const SIZE_TEXT = 'Choose a file between 1 byte and 4 MB.';
 const CANNOT_SEND = 'This file cannot be sent.';
 // `_validate_attachments`: a message takes at most 20 files.
 const MOST_FILES = 20;
+// A message of a chat with a team agent takes at most 4 files (MAX_FILES in backend/coconut/team_store.py).
+const TEAM_FILES = 4;
 // What one answer may send on a socket in all its turns: 1 MiB (Exact, LLP 1016.000 D7, `socket answer exceeds 1 MiB`).
 // A message and its files go in one answer (`sendMessage`), so they share it: the files of a message can take about
 // 750 KB, as base64 in frames of the tunnel, and a photo becomes a JPEG that fits what is left. Sending files in parts
@@ -2167,7 +2192,7 @@ const download = async (path: string): Promise<Uint8Array> => {
 const fetchPhoto = async (storage: Storage, file: string): Promise<void> => {
   let bytes: Uint8Array;
   try {
-    bytes = await download(`/v1/artifacts/${file}/content`);
+    bytes = await download(directPaths.get(file) ?? `/v1/artifacts/${file}/content`);
   } catch {
     if (connected()) unloadable.add(file);
     return;
@@ -4170,10 +4195,12 @@ const sources: Sources = {
       return { id: chatId };
     }
     if (chat.kind === 'direct') {
-      // A chat with a team agent takes no file yet.
-      if (files.length > 0 || words === '') return { id: '' };
+      // A chat with a team agent takes files only when its Mac says so (`direct_files`).
+      if (files.length > 0 && directOf(chatId)?.files !== true) return { id: '' };
       sends += 1;
-      chat.messages = [...chat.messages, message(`out-${sends}`, 'text', true, launchAt + at, words, quoted)];
+      chat.messages = [...chat.messages, ...(words === '' ? [] : [message(`out-${sends}`, 'text', true, launchAt + at, words, quoted)]),
+        ...photoRow(`out-${sends}-p`, launchAt + at),
+        ...others.map((f, i) => message(`out-${sends}-${i}`, 'artifact', true, launchAt + at, bytesText(f.size), { title: f.name }))];
       unsent.set(chatId, { words, files, photos, at, send: null, reply });
       return { id: chatId };
     }
@@ -4209,10 +4236,18 @@ const sources: Sources = {
     if (!send) return { ok: false };
     const direct = useLive ? directOf(chatId) : undefined;
     if (direct) {
-      // A message to a team agent starts its turn on its Mac; a direct chat takes no file yet.
+      // A message to a team agent starts its turn on its Mac. Its files go up first, one upload each, when the Mac
+      // takes them (`direct_files`), and the message names them.
       try {
-        await write('POST', `/v1/team/rooms/${encodeURIComponent(direct.room)}/directs/${encodeURIComponent(direct.other)}/messages`, {
-          text: send.words, ...threadOf(direct), ...(send.reply !== '' ? { reply_to: send.reply } : {}),
+        if (send.files.length > TEAM_FILES) throw new Error(`A message to a team agent takes at most ${TEAM_FILES} files.`);
+        const room = `/v1/team/rooms/${encodeURIComponent(direct.room)}`;
+        const ids = await upload(storage, send.words, send.files, send.photos, async (fit, bytes, file) => {
+          const type = fit.path !== file.path ? 'image/jpeg' : file.type;
+          const made = (await write('POST', `${room}/files`, await attachmentBody({ name: fit.name, ...(type ? { type } : {}) }, 'content', bytes))) as { file?: { id?: string } };
+          return made.file?.id ?? '';
+        });
+        await write('POST', `${room}/directs/${encodeURIComponent(direct.other)}/messages`, {
+          text: send.words, ...threadOf(direct), ...(send.reply !== '' ? { reply_to: send.reply } : {}), ...(ids.length > 0 ? { files: ids } : {}),
         });
         await readTeams(tunnel as Tunnel);
         if (latest) liveState = fromSnapshot(latest);
