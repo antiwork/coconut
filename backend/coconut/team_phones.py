@@ -130,11 +130,12 @@ class TeamPhones:
         if not phones:
             return
         migrate(self.db)
-        # The changes that a phone asks for (GET /v1/updates) live in memory. The cursor starts at the clock of the
-        # start in milliseconds, so it grows across a restart, and each phone reads its chats again after a restart.
+        # The changes that a phone asks for (GET /v1/updates) live in memory: the number of the last change of each
+        # member and of each room. The numbers start at the clock of the start in milliseconds, so they grow across a
+        # restart, and each phone reads its chats again after a restart.
         self._phones_changes = threading.Condition()
-        self._phones_cursor = self._phones_everyone = int(time.time() * 1000)
-        self._phones_changed: dict[str, int] = {}
+        self._phones_number = self._phones_start = int(time.time() * 1000)
+        self._phones_changed: dict[tuple[str, str], int] = {}
 
     # What TeamTurns asks
 
@@ -211,12 +212,12 @@ class TeamPhones:
         parts = path.strip('/').split('/')
         if (method, path) == ('GET', '/v1/state'):
             with self._phones_changes:
-                cursor = self._phones_cursor
+                cursor = self._phones_cursor(room, member)
             # A phone of a member has no agent, task or card of this Mac: only its chats with the agents of the team.
             return {'server_time': now(), 'cursor': cursor, 'model': None, 'bots': [], 'messages': [], 'tasks': [],
                     'decisions': [], 'artifacts': []}
         if (method, path) == ('GET', '/v1/updates'):
-            return self._phone_updates(member, data)
+            return self._phone_updates(room, member, data)
         if (method, path) == ('GET', '/v1/team/rooms'):
             with self.lock:
                 row = self.team_store.room(room)
@@ -397,33 +398,36 @@ class TeamPhones:
                         (room, entry, first, writer, member, text, reply_to, at, at, share, thread))
         self._phones_tell(member)
 
-    def _phones_tell(self, member: str | None) -> None:
-        """Note a change for the phones of a member, or of each member (None), and wake their long polls."""
+    def _phones_tell(self, member: str | None = None, room: str | None = None) -> None:
+        """Note a change for the phones of a member, or of each member of a room, and wake the long polls."""
         if not self.team_phones:
             return
         with self._phones_changes:
-            self._phones_cursor += 1
-            if member is None:
-                self._phones_everyone = self._phones_cursor
-            else:
-                self._phones_changed[member] = self._phones_cursor
+            self._phones_number += 1
+            self._phones_changed[('member', member) if member else ('room', room)] = self._phones_number
             self._phones_changes.notify_all()
 
-    def _phone_updates(self, member: str, data: dict) -> dict:
-        """GET /v1/updates?after=<cursor>&wait=<seconds>: the cursor, and `team_changed` when a chat of the member or a
-        team changed after `after`. The app then reads the teams again (exact/app.ts). It waits up to `wait` seconds
-        for a change. A cursor from before a restart is older than each change, so the app reads its chats again."""
+    def _phones_cursor(self, room: str, member: str) -> int:
+        """The cursor of a phone: the number of the last change that its member sees, in its chats or its room. A
+        change of another member or room never moves it. The caller holds `_phones_changes`."""
+        return max(self._phones_start, self._phones_changed.get(('member', member), 0),
+                   self._phones_changed.get(('room', room), 0))
+
+    def _phone_updates(self, room: str, member: str, data: dict) -> dict:
+        """GET /v1/updates?after=<cursor>&wait=<seconds>: the cursor of the phone (_phones_cursor), and `team_changed`
+        when it is not `after`: a chat of the member or its room changed. The app then reads the teams again
+        (exact/app.ts). It waits up to `wait` seconds for a change. A cursor from before a restart is not the cursor
+        of now, so the app reads its chats again."""
         try:
             after, wait = int(data.get('after', '0')), float(data.get('wait', '0'))
         except ValueError:
             raise ServiceError(400, 'after and wait must contain numbers.')
         deadline = time.monotonic() + min(max(wait, 0), WAIT_SECONDS)
         with self._phones_changes:
-            def changed():
-                return max(self._phones_changed.get(member, 0), self._phones_everyone) > after
-            while after <= self._phones_cursor and not changed() and time.monotonic() < deadline:
+            while self._phones_cursor(room, member) == after and time.monotonic() < deadline:
                 self._phones_changes.wait(deadline - time.monotonic())
-            page = {'after': after, 'cursor': self._phones_cursor, 'server_time': now(), 'collection_deltas': True}
-            if changed():
+            cursor = self._phones_cursor(room, member)
+            page = {'after': after, 'cursor': cursor, 'server_time': now(), 'collection_deltas': True}
+            if cursor != after:
                 page['team_changed'] = True
         return page

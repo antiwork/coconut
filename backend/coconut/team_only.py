@@ -194,10 +194,10 @@ class TeamOnlyService(TeamPhones, TeamTurns, Documents, Team):
 
     def _event(self, event_type: str, data: dict, bot_id: str | None = None, task_id: str | None = None):
         """No event. On a full Mac the events table feeds the phone (GET /v1/updates). A phone of a member reads only
-        its chats, so it learns only that a team changed (team_phones.py), and a table that only grows would fill the
-        disk of a Mac that runs for months."""
+        its chats, so it learns only that its team changed (team_phones.py), and a table that only grows would fill
+        the disk of a Mac that runs for months."""
         if event_type == TEAM_EVENT:
-            self._phones_tell(None)
+            self._phones_tell(room=data.get('team'))
 
     # The process
 
