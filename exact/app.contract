@@ -33,6 +33,7 @@ routes nav
     draft "/draft"
     photo "/photo"
     page "/page/:id"
+    file "/file/:id"
     you "/you"
     notifications "/you/notifications"
     library "/library"
@@ -370,6 +371,8 @@ component Coconut
   mutation pageActed as shape Edited queue then afterPageAct
   // The open page as one HTML file of the Mac (GET /v1/documents/<id>/page), or of the demo. It reads again when the
   // Mac says that a page changed, and the old file shows until the new one is ready.
+  // A file of a chat with a team agent, full screen (openFile).
+  resource fileShown = openFile(fileId, mode == "live") when fileId != "" and mode != "pair" as shape PageFile else empty()
   resource pageFile = openPage(pageId, mode == "live", pageRound, live.pages) when pageId != "" and mode != "pair" as shape PageFile else empty()
   // A chat reads its rows again for each photo that the phone kept (`media.n`), and its days in the zone of the person.
   resource chat = loadChat(time.epochAtZero, openId, mode == "live", live.version, time.utcOffset, opened, media.n) when openId != "" and mode != "pair" as shape Chat else empty()
@@ -431,6 +434,7 @@ component Coconut
   derive slotTab = match layout.tabs.filter(b => b.slot == nav.tab and b.kind == "page").at(0) { case some(b) => b.id, case none => "" }
   derive slotName = match layout.tabs.filter(b => b.slot == nav.tab and b.kind == "page").at(0) { case some(b) => b.name, case none => "" }
   derive slotGuide = match layout.tabs.filter(b => b.slot == nav.tab and b.kind == "page").at(0) { case some(b) => b.guide, case none => "" }
+  derive fileId = match stack(nav).filter(e => e.name == "file").at(-1) { case some(e) => e.params.id, case none => "" }
   derive pageId = match stack(nav).filter(e => e.name == "page").at(-1) { case some(e) => e.params.id, case none => onPageTab ? slotPageId : "" }
   // The Library shows as the Pages tab, or on the stack (`library`) for an arrangement without that tab.
   derive onPages = nav.tab == "pages" or top(nav).name == "library"
@@ -490,7 +494,7 @@ component Coconut
   derive canSaveDraft = editTo.trim() != "" and editBody.trim() != "" and not pending(draftSaved)
   // The tab bar hides under a chat, a new conversation and the photos, which have their own bars. A page is a place
   // inside its tab, as a note in Notes, so the tab bar and Ask Coconut stay over it.
-  derive barHidden = top(nav).name == "chat" or top(nav).name == "newChat" or top(nav).name == "photo" or oneBar
+  derive barHidden = top(nav).name == "chat" or top(nav).name == "newChat" or top(nav).name == "photo" or top(nav).name == "file" or oneBar
   // The one bar (docs/exact.md, One bar): the layout field, never in the pairing. Its agent is the agent of the
   // person's team (the first team agent of the Mac), else the person's main agent; `barChat` is its one-to-one chat.
   derive oneBar = layout.oneBar and mode != "pair"
@@ -852,6 +856,8 @@ component Coconut
     searchMore = searchMore == section ? "" : section
   action openPage(id: string)
     nav = push(nav, path("page", id))
+  action openFile(id: string)
+    nav = push(nav, path("file", id))
   action retryPage
     pageRound = pageRound + 1
   // Pull to refresh and Try again of Pages: each reads the Library's list again.
@@ -2635,7 +2641,10 @@ component Coconut
                               column gap=2 max-width="87%" testId=`entry-${m.id}`
                                 if m.sender != ""
                                   SenderLine(sender=m.sender, mine=m.mine)
-                                if m.kind == "artifact"
+                                if m.kind == "artifact" and chat.kind == "direct"
+                                  button press=openFile(m.id) appearance="none" aria-label=`Open ${m.title}` text-align="start" testId=`open-${m.id}`
+                                    ArtifactCard(m=m, card=oneBar)
+                                else if m.kind == "artifact"
                                   ArtifactCard(m=m, card=oneBar)
                                 else if m.kind == "document"
                                   DocumentCard(m=m, open=openPage(m.detail))
@@ -3158,6 +3167,22 @@ component Coconut
                         image "symbol:back" width=18 height=18 color="-exact-label"
                       button press=showPhoto(viewAt + 1) disabled=(viewAt >= viewed.length - 1) appearance="none" aria-label="Next photo" width=44 height=44 border-radius=22 backgroundMaterial="glass" display="flex" align-items="center" justify-content="center" opacity=(viewAt >= viewed.length - 1 ? 0.3 : 1) testId="viewer-next"
                         image "symbol:forward-chevron" width=18 height=18 color="-exact-label"
+              // A file of a chat with a team agent, full screen: Close, its name, and the file in a web view with no
+              // scripts, or why it did not open.
+              if e.name == "file"
+                column navigationKey=`${e.id}` navigationPresentation="fullscreen" position="absolute" inset=0 display="flex" flex-direction="column" background-color="-exact-background" testId="file-viewer"
+                  row align-items="center" gap=8 padding-top="env(safe-area-inset-top)" padding-left=8 padding-right=8 flex-shrink=0
+                    button press=back appearance="none" aria-label="Close" width=44 height=44 border-radius=22 backgroundMaterial="glass" display="flex" align-items="center" justify-content="center" testId="file-close"
+                      image "symbol:close" width=18 height=18 color="-exact-label"
+                    text fileShown.title flex=1 text-align="center" font="-exact-subheadline" font-weight=500 line-clamp=1 testId="file-title"
+                    view width=44 height=44
+                  if fileShown.id == e.params.id and fileShown.path != ""
+                    iframe fileShown.path sandbox="" title=fileShown.title flex=1 min-height=0 width="100%" border="none" testId="file-frame"
+                  else if fileShown.id == e.params.id and fileShown.error != ""
+                    EmptyState(symbol="symbol:document", title="This file did not open.", message=fileShown.error)
+                  else
+                    column flex=1 align-items="center" justify-content="center"
+                      progress width=20 height=20 aria-label="Opening the file"
       // Ask Coconut on every tab: UIKit's tab bar accessory on iOS 26 (a glass capsule above the tab bar). It looks like a
       // field but is a button: the accessory cannot rise above the keyboard or grow, so the field is in a small sheet.
       // After a send it shows one line of what happened, which opens that place. iOS 17 to 25 have no accessory, and

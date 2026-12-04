@@ -970,6 +970,8 @@ const directRow = (d: LiveDirect, m: LvDirectMessage, at: number): Msg => {
 };
 // The route of each photo of a chat with a team agent, by its file key: the phone loads it from there (fetchPhoto).
 const directPaths = new Map<string, string>();
+// The route and the name of each other file of a chat with a team agent, by the id of its row (openFile).
+const directFiles = new Map<string, { path: string; name: string }>();
 // A message of a direct chat with its files: its words, one row of its photos, and a card for each other file.
 const directRows = (d: LiveDirect, m: LvDirectMessage, at: number): Msg[] => {
   const files = m.files ?? [];
@@ -985,7 +987,11 @@ const directRows = (d: LiveDirect, m: LvDirectMessage, at: number): Msg[] => {
   return [
     ...(m.text === '' ? [] : [directRow(d, m, at)]),
     ...(photos.length === 0 ? [] : [message(`${d.id}-${m.id}-p`, 'photos', m.this_mac, at, '', { author, entry: m.id, photos, from: m.this_mac ? 'user' : `assistant ${d.other}` })]),
-    ...files.filter((f) => !pictures.includes(f)).map((f) => message(`${d.id}-${m.id}-${f.id}`, 'artifact', m.this_mac, at, bytesText(f.size), { author, entry: m.id, title: f.name })),
+    ...files.filter((f) => !pictures.includes(f)).map((f) => {
+      const id = `${d.id}-${m.id}-${f.id}`;
+      directFiles.set(id, { path: base + encodeURIComponent(f.id), name: f.name });
+      return message(id, 'artifact', m.this_mac, at, bytesText(f.size), { author, entry: m.id, title: f.name });
+    }),
   ];
 };
 
@@ -2523,6 +2529,8 @@ let demoPages: LvDocument[] = [
 // that says where its title is, so a copy from an earlier app is read again). Past PAGE_FILES the folder keeps only the page
 // that opens.
 const PAGES = `${UPLOADS}/pages`;
+// The files of chats with team agents that the phone opened (openFile).
+const FILES = `${UPLOADS}/files`;
 const PAGE_FILES = 20;
 // The Library list of the Mac, read again each time the search or Pages opens (`opens`) and for each page that opens.
 // Each key of a search and Pages wait for the read of their opening, which they do not start again. The read answers
@@ -3794,6 +3802,28 @@ const sources: Sources = {
 
   // A page as one HTML file (DocumentPage): the demo's from the app's assets, the Mac's from GET /v1/documents/<id>/page
   // into the phone's scratch folder, once for each version. A Mac without that route is older than this app.
+  // A file of a chat with a team agent, full screen: the phone reads it from the Mac once, keeps it with the extension
+  // of its name, so the web view knows its type, and shows it with no scripts. A PDF, a text or an HTML file shows.
+  openFile: async ([id, live], _store, storage): Promise<PageFile> => {
+    useLive = live;
+    const file = directFiles.get(id);
+    if (!live || !file) return pageFailed(id, file?.name ?? '', 'This file is not on this phone.');
+    if (!connected()) return pageFailed(id, file.name, lastError || 'Your Mac is not connected.');
+    const path = `${FILES}/${id.replace(/[^A-Za-z0-9-]/g, '')}${/\.[A-Za-z0-9]{1,8}$/.exec(file.name)?.[0].toLowerCase() ?? ''}`;
+    try {
+      if (!(await storage.fs.stat(path).then(() => true, () => false))) {
+        const reply = await (tunnel as Tunnel).request('GET', file.path, headers('GET'));
+        if (reply.status !== 200) return pageFailed(id, file.name, failureOf(reply));
+        await makeFolder(storage, UPLOADS);
+        await makeFolder(storage, FILES);
+        await storage.fs.atomicWriteFile(path, reply.body);
+      }
+      return { id, key: '', title: file.name, path, error: '', old: false };
+    } catch (error) {
+      return pageFailed(id, file.name, (error as Error).message || 'The file did not open.');
+    }
+  },
+
   openPage: async ([id, live, _round, _changed], _store, storage): Promise<PageFile> => {
     useLive = live;
     if (!live) {
