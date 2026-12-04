@@ -1315,14 +1315,16 @@ component Coconut
         tellDraft = ""
   // The words go to the agent's one-to-one chat. A new conversation of the bar starts at the newest message of the
   // chat; a question in it goes on. The words and the files go as they were at Send: what the person writes or picks
-  // after it is the next draft, which this never clears.
+  // after it is the next draft, which this never clears. Words that did not go come back to the field only when they
+  // left it just now (`withFiles`): after the Decisions call the field may hold the next draft.
   action toAgent(words: string, title: string, key: string, withFiles: bool)
     if barChat == ""
       barNote = "Pair this iPhone with your Mac to ask an agent."
-      tellDraft = tellDraft == "" ? words : tellDraft
+      if withFiles
+        tellDraft = words
     else if withFiles and barTeam and attached.length > home.teamFiles
       barNote = home.teamFiles == 0 ? `${agentName} takes no files yet. Send the words alone.` : `${agentName} takes at most ${home.teamFiles} ${home.teamFiles == 1 ? "file" : "files"} in one message.`
-      tellDraft = tellDraft == "" ? words : tellDraft
+      tellDraft = words
     else
       barFiles = withFiles ? attached : []
       barPhotos = withFiles ? photos : []
