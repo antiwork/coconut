@@ -1,0 +1,110 @@
+"""`coconut phones` of a team-only Mac: list the phone members and their phones, and remove one phone or one member.
+
+The command writes the store directly, so it works while the service runs or is stopped, and with the setting
+`team-phones` on or off. A removal takes effect at once: the service reads the device of each request from the store
+(team_phones.phone_member), so the token of a removed phone answers 401 on the next request, also after the setting
+goes off and on again.
+
+- `remove <device ID>` deletes the row of that phone in `devices`. The member and the other phones of the member stay.
+- `remove <member ID>` deletes the member: the rows of its phones in `devices`, its unused codes in `pairing`, and its
+  row in `team_phones`. Its chat stays in `team_directs`, and its name in `team_names`, as the record of what the agent
+  was told. Nobody can read that chat again: a new pairing makes a new member (team_phones.phone_pairing).
+
+The relay sidecar keeps the phone key of a removed phone in its list until a newer phone takes its place
+(scripts/tunnel-sidecar.swift, addClient). That key opens a tunnel, but each request of it answers 401.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import sqlite3
+import sys
+from contextlib import closing
+from pathlib import Path
+
+from .service_base import TEAM_MODE, folder_mode
+
+
+def phones(db) -> list[dict]:
+    """The phone members of each team of this Mac, with their phones, oldest first."""
+    if not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='team_phones'").fetchone():
+        return []
+    members = []
+    for room, team, member, name, created in db.execute('''SELECT p.room, r.name, p.member, p.name, p.created_at
+            FROM team_phones p LEFT JOIN team_rooms r ON r.room=p.room ORDER BY p.created_at, p.member'''):
+        devices = [dict(id=row[0], name=row[1], paired_at=row[2]) for row in db.execute(
+            'SELECT id, name, created_at FROM devices WHERE member=? ORDER BY created_at, id', (member,))]
+        members.append(dict(team=team, room=room, member=member, name=name, created_at=created, phones=devices))
+    return members
+
+
+def remove(db, target: str) -> dict:
+    """Remove the phone or the member that `target` names, in one transaction. Return what it deleted. Raise
+    LookupError when no phone and no phone member has this ID."""
+    db.execute('BEGIN IMMEDIATE')
+    try:
+        listed = phones(db)
+        member = next((item for item in listed if item['member'] == target), None)
+        if member is not None:
+            deleted = {'devices': db.execute('DELETE FROM devices WHERE member=?', (target,)).rowcount,
+                       'pairing': db.execute('DELETE FROM pairing WHERE member=?', (target,)).rowcount,
+                       'team_phones': db.execute('DELETE FROM team_phones WHERE member=?', (target,)).rowcount}
+            result = {'removed': 'member', 'member': target, 'name': member['name'], 'deleted': deleted}
+        elif any(phone['id'] == target for item in listed for phone in item['phones']):
+            owner = next(item for item in listed if any(phone['id'] == target for phone in item['phones']))
+            deleted = {'devices': db.execute('DELETE FROM devices WHERE id=?', (target,)).rowcount}
+            result = {'removed': 'phone', 'device': target, 'member': owner['member'], 'name': owner['name'],
+                      'deleted': deleted}
+        else:
+            raise LookupError('No phone and no phone member of this Mac has this ID. Run coconut phones.')
+        db.execute('COMMIT')
+    except BaseException:
+        db.execute('ROLLBACK')
+        raise
+    return result
+
+
+def main(arguments: list[str]) -> int:
+    """`coconut phones [--json]` and `coconut phones remove <device ID or member ID> [--json]`."""
+    parser = argparse.ArgumentParser(prog='coconut phones')
+    parser.add_argument('--data-dir', required=True)
+    parser.add_argument('action', nargs='?', choices=['remove'])
+    parser.add_argument('target', nargs='?')
+    parser.add_argument('--json', action='store_true', help='Print the result as JSON.')
+    args = parser.parse_args(arguments)
+    if (args.action is None) != (args.target is None):
+        parser.error('Give remove and one device ID or member ID, or nothing.')
+    path = Path(args.data_dir).expanduser() / 'coconut.sqlite3'
+    if not path.is_file():
+        print(f'Coconut has no store in {path.parent} yet. Start Coconut once, then try again.', file=sys.stderr)
+        return 1
+    with closing(sqlite3.connect(path, timeout=10, isolation_level=None)) as db:
+        if folder_mode(db) != TEAM_MODE:
+            print('coconut phones works only on a Mac that runs Coconut for a team only.', file=sys.stderr)
+            return 1
+        if args.action is None:
+            listed = phones(db)
+            if args.json:
+                print(json.dumps({'members': listed}))
+            for item in [] if args.json else listed:
+                print(f"{item['name']} ({item['team'] or 'a team that this Mac left'}), member ID {item['member']}")
+                for phone in item['phones'] or [{'id': None}]:
+                    print(f"  phone {phone['id']}: {phone['name']}, paired {phone['paired_at']}" if phone['id']
+                          else '  no phone')
+            if not listed and not args.json:
+                print('This Mac has no phone member.')
+            return 0
+        try:
+            result = remove(db, args.target.strip().lower())
+        except LookupError as error:
+            print(error, file=sys.stderr)
+            return 1
+    if args.json:
+        print(json.dumps(result))
+    else:
+        what = 'the member' if result['removed'] == 'member' else 'a phone of'
+        print(f"Removed {what} {result['name']}. Deleted rows: "
+              + ', '.join(f'{table} {count}' for table, count in result['deleted'].items()) + '.')
+        if result['removed'] == 'member':
+            print('The chat of the member stays in the store. A new pairing makes a new member.')
+    return 0

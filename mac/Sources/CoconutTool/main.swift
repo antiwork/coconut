@@ -57,6 +57,14 @@ let commands = [
                     one. The member then writes to the agents of this Mac in a private chat. A new name makes a
                     new member. For one more phone of a member, give its member ID (coconut phones) as <member>.
         """, example: "coconut pair <the code on the iPhone>", arguments: 0...3),
+    Command(name: "phones", text: """
+          phones [--json]
+                    On a Mac that runs Coconut for a team only: print each phone member of its teams, with the
+                    member ID and the ID of each phone.
+          phones remove <phone ID or member ID> [--json]
+                    Remove one phone, or a member with all of its phones. The phone gets no answer from the next
+                    request on, also after team-phones goes off and on. The chat of a removed member stays.
+        """, example: "coconut phones remove <member ID>", flags: ["--json"], arguments: 0...2),
     Command(name: "agent", text: """
           agent [--json]
                     Print the agents of this Mac: the name, the ID, the state (active or deleted) and the folder.
@@ -725,6 +733,17 @@ case "harness":
     let environment = commandEnvironment(loginPath: LoginEnvironment.loginPath())
     guard let python = PythonLocator(environment: environment, mode: mode).locate() else { fail(noPython) }
     run(.harness(install: install, python: python, environment: environment, arguments: rest))
+case "phones":
+    guard install.isInstalled() else { fail("Coconut is not installed in \(install.root.path).") }
+    takeModeFromFolder()
+    guard mode == .team else { fail("coconut phones works only on a Mac that runs Coconut for a team only.") }
+    guard arguments.isEmpty || (arguments.count == 2 && arguments[0] == "remove") else {
+        fail("coconut phones: the form is coconut phones, or coconut phones remove <ID>.", code: 64)
+    }
+    let environment = commandEnvironment(loginPath: nil)
+    guard let python = PythonLocator(environment: environment, mode: mode).locate() else { fail(noPython) }
+    run(.phones(install: install, python: python, environment: environment,
+                arguments: arguments + (flags.contains("--json") ? ["--json"] : [])))
 case "version":
     let info = appInfo()
     if flags.contains("--json") {
