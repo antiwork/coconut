@@ -1558,14 +1558,15 @@ component Coconut
   action keepLayout
     arrangementJson = layout.json
   // At launch the tab that the arrangement names opens first, unless a tap on a notification launched the app at its
-  // chat, or a tap on the widget at Inbox; a tab that the arrangement no longer has gives way to the first one.
+  // chat, or a tap on the widget at Inbox; a tab that the arrangement no longer has gives way to the first one. One bar
+  // has no tab bar, so there every tab but Inbox gives way, Search too.
   task openingFirst when not openedFirst and layout.tabs.length > 0 and mode != "pair"
     after(1, openFirst)
   action openFirst
     openedFirst = true
     if opensSlot != nav.tab and tapAt == "" and searchParam(top(nav), "from") != "widget"
       nav = select(nav, opensSlot)
-  task tabGone when layout.tabs.length > 0 and nav.tab != "search" and (oneBar ? nav.tab != "inbox" : layout.tabs.filter(b => b.slot == nav.tab).length == 0) key=`${layout.json}|${oneBar}`
+  task tabGone when layout.tabs.length > 0 and (oneBar ? nav.tab != "inbox" : (nav.tab != "search" and layout.tabs.filter(b => b.slot == nav.tab).length == 0)) key=`${layout.json}|${oneBar}`
     after(1, toFirstTab)
   action toFirstTab
     nav = select(nav, opensSlot)
