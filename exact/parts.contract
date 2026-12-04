@@ -491,15 +491,18 @@ component AskBar
 
 // The layer of the one bar over a screen: at its foot, the width of the screen. It takes no touch of its own. The
 // ground fades in behind the pins and the field, so the content under them never shows sharp: UIKit draws no edge
-// effect for a layer that floats over the scroller.
+// effect for a layer that floats over the scroller. The screen of the one bar ends over the home indicator and the
+// scroller does not, so the layer reaches down past that end to the foot of the screen.
 style BarLayer
   position="absolute"
   left=0
   right=0
   bottom=0
+  margin-bottom="calc(0px - var(--exact-safe-area-inset-bottom))"
   z-index=3
   pointer-events="none"
   padding-top=24
+  padding-bottom="var(--exact-safe-area-inset-bottom)"
   background-image="linear-gradient(light-dark(rgba(242,242,247,0), rgba(0,0,0,0)), light-dark(#f2f2f7, #000000) 45%)"
 
 // The one load state of the one bar: the system spinner and one gray word, Thinking. It fades in, and out when the
