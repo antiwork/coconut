@@ -1409,6 +1409,9 @@ const forget = (store: Store, storage: Storage): void => {
   pageListOpens = -1;
   liveTeams = [];
   teamsRead = false;
+  directFiles.clear();
+  directPaths.clear();
+  void storage.fs.readdir(FILES).then((names) => Promise.all(names.map((name) => storage.fs.rm(`${FILES}/${name}`)))).catch(() => undefined);
   pairs += 1;
   try {
     store.forget(SAVED);
@@ -3808,7 +3811,8 @@ const sources: Sources = {
     const file = directFiles.get(id);
     if (!live || !file) return pageFailed(id, file?.name ?? '', 'This file is not on this phone.');
     if (!connected()) return pageFailed(id, file.name, lastError || 'Your Mac is not connected.');
-    const path = `${FILES}/${id.replace(/[^A-Za-z0-9-]/g, '')}${/\.[A-Za-z0-9]{1,8}$/.exec(file.name)?.[0].toLowerCase() ?? ''}`;
+    // The name starts with the count of pairings, so a copy of an earlier pairing is never read.
+    const path = `${FILES}/${pairs}-${id.replace(/[^A-Za-z0-9-]/g, '')}${/\.[A-Za-z0-9]{1,8}$/.exec(file.name)?.[0].toLowerCase() ?? ''}`;
     try {
       if (!(await storage.fs.stat(path).then(() => true, () => false))) {
         const reply = await (tunnel as Tunnel).request('GET', file.path, headers('GET'));
