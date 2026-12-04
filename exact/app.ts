@@ -19,6 +19,7 @@
 import type { Answer, Database, NativeModule, Result, Sources, Storage, StreamEvent, StreamSocket, Store } from './app.contract.d.ts';
 import { attest, resetAttestation } from '@exact/attestation';
 import { noPause, random, type Pause } from './crypto.ts';
+import { COLORS, ELEMENTS, elementOf, matchLocally, type Decision } from './proto/layout-map.ts';
 import { registerPush, relayOrDirect, type PushConfig, type PushSubscription, type RelayRoute } from './push.ts';
 import {
   MAX_PAYLOAD, clientToken, connect, fromBase64Url, newBox, newKeys, openBox, pairingPsk, relayTicket, text, toBase64Url, utf8,
@@ -26,6 +27,8 @@ import {
 } from './tunnel.ts';
 import preview from './preview.json';
 import team from './team-preview.json';
+// PROTOTYPE (one bar): the person's spaces, as data of the prototype's fixture, never constants of the app.
+import spacesFixture from './proto/spaces.json';
 
 // The relay of Coconut. A pairing setup that names another relay is refused, because the grants name this one.
 const RELAY = 'https://coconut-push.gumroad.workers.dev';
@@ -44,6 +47,8 @@ export const grants = [
   // Notifications through the relay (push.ts): the system prompt, the APNs token and App Attest. A binary built
   // before these grants cannot take an update that has them.
   'device.notifications purpose.notifications', 'device.push', 'device.attestation',
+  // PROTOTYPE (proto-live-layout): the local decision server of proto/decide.mjs. A new grant needs a new binary.
+  'net.fetch http://127.0.0.1:8790',
 ].join('\n');
 // How long a read of updates waits for each frame of its answer: the Mac holds it up to 25 seconds (the Swift app
 // gives a long poll 45).
@@ -512,14 +517,13 @@ const build = (): State => {
       message('demo-main-1', 'text', true, -20 * HOUR, 'Water the plants tonight', { reads: true }),
       message('demo-main-2', 'text', false, -20 * HOUR + MINUTE, 'Added to your to-dos for tonight.'),
       message('demo-main-3', 'text', true, -50 * MINUTE, 'Find out which sellers the Friday refunds touched.', { reads: true }),
-      message('demo-main-4', 'text', false, -49 * MINUTE, 'Passed to Support. It is matching the refunds to their sellers now.'),
-      message('demo-main-5', 'handoff', false, -49 * MINUTE, 'Support', { title: 'Which sellers did the Friday refunds touch?', detail: SUPPORT }),
+      message('demo-main-4', 'text', false, -49 * MINUTE, 'I am matching the refunds to their sellers now.'),
       message('demo-main-6', 'document', false, -48 * MINUTE, '', { title: 'Revenue by category', detail: 'preview-revenue' }),
       // The card of a question of the team agent Gumclaw, as the Mac makes it in the Coconut conversation.
       message('demo-main-7', 'decision', false, -12 * MINUTE, '', {
         quiet: true,
         card: {
-          ref: 'demo-team-ask', title: 'Refund the two orders of Lee Studio?', sources: [], diff: '', context: ['Gumclaw asks you in Gumroad.', 'Two refunds wait. Both are under $50.'],
+          ref: 'demo-team-ask', title: 'Refund the two orders of Studio A?', sources: [], diff: '', context: ['Gumclaw asks you in Antiwork.', 'Two refunds wait. Both are under $50.'],
           risk: '', reason: '', stale: false, previews: [], draft: null, status: 'pending', refreshing: false, decidedBy: '', selected: '', outcome: '', earlier: '',
           revised: false, revision: 1, draftHash: '', previewsHash: '',
           options: [
@@ -577,9 +581,9 @@ const build = (): State => {
     face: PERSON_TONE, run: null, unread: 1, readMark: '', queue: [], coconut: false, bot: DEMO_TEAM_AGENT.slice(3), thread: 'main',
     messages: [
       message(`${DEMO_TEAM_AGENT}-1`, 'text', true, -26 * MINUTE, 'Which sellers got the Friday refund twice?', { reads: true }),
-      message(`${DEMO_TEAM_AGENT}-2`, 'text', false, -25 * MINUTE, 'Two: **Lee Studio** and **Paper Goods**. I reversed the second refund of each and wrote to both.', { author: 'Gumclaw' }),
+      message(`${DEMO_TEAM_AGENT}-2`, 'text', false, -25 * MINUTE, 'Two: **Studio A** and **Studio B**. I reversed the second refund of each and wrote to both.', { author: 'Gumclaw' }),
       // A question of a card, which waits in Inbox (`demo-team-ask` of the Coconut conversation).
-      message(`${DEMO_TEAM_AGENT}-3`, 'asked', false, -12 * MINUTE, '- Refund both\n- Wait for Monday', { title: 'Refund the two orders of Lee Studio?', author: 'Gumclaw', quiet: true, entry: 'demo-ask-refund' }),
+      message(`${DEMO_TEAM_AGENT}-3`, 'asked', false, -12 * MINUTE, '- Refund both\n- Wait for Monday', { title: 'Refund the two orders of Studio A?', author: 'Gumclaw', quiet: true, entry: 'demo-ask-refund' }),
     ],
   });
   // A conversation that the person started with the team agent, with a card that the person answered by a tap.
@@ -623,11 +627,11 @@ const demoExtras = (chats: Map<string, ChatState>, rel: (iso: string) => number,
   }));
   add(payouts, message('demo-card-payouts', 'decision', false, rel('2026-09-08T11:26:00Z'), '', {
     card: card('demo-draft-payouts', {
-      title: 'Reply to Jordan about the missing payout?',
-      context: ['Jordan Lee asked Support why today\'s payout did not arrive. Their bank rejected the account number on file, so the reply says how to fix it before the next run.'],
+      title: 'Reply to the seller about the missing payout?',
+      context: ['A seller asked why today\'s payout did not arrive. Their bank rejected the account number on file, so the reply says how to fix it before the next run.'],
       draft: {
-        via: 'Gmail', from: 'payouts@gumroad.com', to: 'jordan@leestudio.co', replyTo: '', subject: 'Re: Where is my payout?',
-        body: 'Hi Jordan,\n\nYour bank rejected the account number on file, so today\'s payout did not reach you. Update it in Settings → Payments, and the next payout run will send the money.\n\nThe Gumroad team',
+        via: 'Gmail', from: 'payouts@example.com', to: 'seller@example.com', replyTo: '', subject: 'Re: Where is my payout?',
+        body: 'Hello,\n\nYour bank rejected the account number on file, so today\'s payout did not reach you. Update it in Settings → Payments, and the next payout run will send the money.\n\nThe payouts team',
       },
       options: [
         { id: 'send', label: 'Send', explanation: 'Send this exact message.', recommended: false, risk: '', reason: '', answer: 'approve' },
@@ -638,17 +642,17 @@ const demoExtras = (chats: Map<string, ChatState>, rel: (iso: string) => number,
   const sidekiq = '00000000-0000-4000-8000-000000000004';
   // A long reply of Releases, in several bubbles: a line, a list with its lead-in, a code block and a closing question.
   add('00000000-0000-4000-8000-000000000001', message('demo-long-releases', 'text', false, rel('2026-09-08T11:40:00Z'),
-    'Here is the retry fix.\n\nWhat changed:\n- The job keeps its idempotency key after a timeout.\n- A second try reuses the key, so Stripe pays once.\n\n'
+    'Here is the retry fix.\n\nWhat changed:\n- The job keeps its idempotency key after a timeout.\n- A second try reuses the key, so the payment goes out once.\n\n'
     + '```ruby\nkey = payout.idempotency_key ||= SecureRandom.uuid\n```\n\nAll 212 payout specs pass.\n\nShall I open the pull request?'));
-  add(sidekiq, message('demo-process-queues', 'process', false, rel('2026-09-08T09:00:00Z'), 'Finished in gumroad · 4s', {
-    title: 'bin/rails runner Sidekiq::Queue.all', detail: 'cd ~/gumroad && bin/rails runner \'Sidekiq::Queue.all.each { |q| puts "#{q.name} #{q.size}" }\'',
+  add(sidekiq, message('demo-process-queues', 'process', false, rel('2026-09-08T09:00:00Z'), 'Finished in store · 4s', {
+    title: 'bin/rails runner Jobs.queues', detail: 'cd ~/store && bin/rails runner \'Jobs.queues.each { |q| puts "#{q.name} #{q.size}" }\'',
     from: `assistant:${sidekiq}`,
   }));
   add(sidekiq, message('demo-card-webhooks', 'decision', false, rel('2026-09-08T09:07:00Z'), '', {
     card: card('demo-webhooks', {
       title: 'Turn off webhooks for the seller\'s endpoint?',
       sources: ['Issue · Webhook retries fill the low queue'],
-      context: ['The paused retries go to one seller\'s endpoint, which answers 502. Turning off its webhooks drops the 41 retries for good, and Gumroad emails the seller how to turn them back on.'],
+      context: ['The paused retries go to one seller\'s endpoint, which answers 502. Turning off its webhooks drops the 41 retries for good, and the store emails the seller how to turn them back on.'],
       risk: 'Medium risk', reason: 'The seller gets no sale webhooks until they turn them back on.',
       previews: [{ key: 'url:assets/demo/webhook-answers.png', file: '', url: 'assets/demo/webhook-answers.png', caption: 'Answers of the endpoint, last 24 hours', width: 1260, height: 810 }],
       options: [
@@ -2459,6 +2463,9 @@ interface LvDocument {
 // The pages of the demo (BotDocument.previews), which page_index.py wrote into assets/demo/pages from Library.swift.
 // Delete and a share change the demo's list for the launch, as the Swift app's demo does.
 let demoPages: LvDocument[] = [
+  // PROTOTYPE (proto-live-layout): a page in the newest look (tiles, a chart, a table, a callout), baked with the kit of
+  // this branch, whose look the person changes by a sentence.
+  { id: 'preview-week', key: 'revenue-week', bot_id: '00000000-0000-4000-8000-000000000003', title: 'Revenue this week', summary: '$95,000, up 6% on last week', version: 1, updated_at: '2026-11-30T12:00:00Z', teams: [] },
   { id: 'preview-revenue', key: 'revenue', bot_id: '00000000-0000-4000-8000-000000000003', title: 'Revenue by category', summary: '$95,000 this month, up 6%', version: 14, updated_at: '2026-09-08T11:00:00Z', teams: [] },
   { id: 'preview-summary', key: 'weekly-summary', bot_id: '00000000-0000-4000-8000-000000000002', title: 'Weekly summary', summary: null, version: 3, updated_at: '2026-09-07T06:00:00Z', teams: [] },
 ];
@@ -2739,7 +2746,10 @@ const demoBusiness = (zero: number): Business => ({
 // each field it knows and keeps its default for the rest. The demo, and a Mac without the route, keep it on the phone.
 interface Block { kind: string; page?: string; owner?: string; as?: string; from?: string | string[]; later?: string; sections?: boolean }
 interface RawTab { name: string; symbol: string; blocks: Block[] }
-interface RawArrangement { version: number; preset?: string; opens: string; search?: string; tabs: RawTab[] }
+// PROTOTYPE (proto-live-layout): `hidden` names elements of proto/layout-map.ts that the person hid, `text` the step of
+// the text size, `searchAt` the place of the search tab (`first` or the default, last), `look` the small options of a
+// view (`chats.rows: compact`, `page.color: purple`), each a field with a default: a missing key is the default.
+interface RawArrangement { version: number; preset?: string; opens: string; search?: string; tabs: RawTab[]; hidden?: string[]; text?: string; searchAt?: string; look?: Record<string, string>; oneBar?: boolean }
 // Grow, Support and Ship keep the code names of the Swift app's tabs: finance, support and product.
 const KINDS = ['finance', 'support', 'product', 'inbox', 'chats', 'pages', 'page'];
 const MOST_TABS = 4;
@@ -2831,7 +2841,16 @@ const arrangementOf = (value: unknown): RawArrangement => {
   const preset = textOf(v.preset, 20);
   // The search sits under the title of the chats tab only while there is one; a file without `search` keeps the tab.
   const search = v.search === 'chats' && seen.has('chats') ? 'chats' : 'tab';
-  return { version: 1, ...(PRESETS.includes(preset) ? { preset } : {}), opens: seen.has(opens) ? opens : tabId(tabs[0]), search, tabs };
+  const p = value as { hidden?: unknown; text?: unknown; searchAt?: unknown; look?: unknown; oneBar?: unknown };
+  const look = Object.fromEntries(Object.entries(typeof p.look === 'object' && p.look !== null ? p.look : {})
+    .filter(([k, v]) => typeof v === 'string' && v !== '' && LOOK_KEYS.includes(k) && /^[a-z]{1,12}$/.test(v)));
+  const hidden = Array.isArray(p.hidden) ? p.hidden.filter((h): h is string => typeof h === 'string' && !!elementOf(h)) : [];
+  const text = TEXT_STEPS.includes(String(p.text)) && p.text !== 'normal' ? String(p.text) : '';
+  return {
+    version: 1, ...(PRESETS.includes(preset) ? { preset } : {}), opens: seen.has(opens) ? opens : tabId(tabs[0]), search, tabs,
+    ...(hidden.length > 0 ? { hidden } : {}), ...(text !== '' ? { text } : {}), ...(p.searchAt === 'first' ? { searchAt: 'first' } : {}),
+    ...(Object.keys(look).length > 0 ? { look } : {}), ...(p.oneBar === true ? { oneBar: true } : {}),
+  };
 };
 const parsedOf = (json: string): RawArrangement => {
   try {
@@ -2846,15 +2865,25 @@ const parsedOf = (json: string): RawArrangement => {
 const layoutOf = (a: RawArrangement, where: string, ask = false): Layout => {
   const inbox = a.tabs.find((t) => t.blocks[0].kind === 'inbox')?.blocks[0];
   const chats = a.tabs.find((t) => t.blocks[0].kind === 'chats')?.blocks[0];
+  // PROTOTYPE: a hidden tab stays in the file and leaves the tab bar; the last tab never goes.
+  const hidden = a.hidden ?? [];
+  const shown = a.tabs.filter((t) => !hidden.includes(TAB_ELEMENT[t.blocks[0].kind] ?? ''));
+  const visible = shown.length > 0 ? shown : a.tabs.slice(0, 1);
   return {
+    hidden, textSize: TEXT_SIZES[a.text ?? 'normal'] ?? 'medium', searchFirst: a.searchAt === 'first',
+    // The views read one list: each hidden element, and each option of `look` as `key:value`. A page gets its options
+    // as words for page.css (`color-purple numbers-big`).
+    flags: [...hidden, ...Object.entries(a.look ?? {}).map(([k, v]) => `${k}:${v}`)],
+    oneBar: a.oneBar === true,
+    pageStyle: Object.entries(a.look ?? {}).filter(([k]) => k.startsWith('page.')).map(([k, v]) => `${k.slice(5)}-${v}`).join(' '),
     // A page's tab takes the slot page1 to page4 of the routes, in the order of the tabs.
-    tabs: a.tabs.map((t, i) => ({
+    tabs: visible.map((t, i) => ({
       id: tabId(t), kind: t.blocks[0].kind, name: shortName(t.name), symbol: t.symbol, page: t.blocks[0].page ?? '',
       // Coconut makes the person's own page from a guide, never a team's.
       owner: t.blocks[0].owner ?? '', guide: t.blocks[0].owner || !Object.hasOwn(GUIDES, t.blocks[0].page ?? '') ? '' : GUIDES[t.blocks[0].page ?? ''],
-      slot: t.blocks[0].kind !== 'page' ? t.blocks[0].kind : `page${a.tabs.slice(0, i + 1).filter((o) => o.blocks[0].kind === 'page').length}`,
+      slot: t.blocks[0].kind !== 'page' ? t.blocks[0].kind : `page${visible.slice(0, i + 1).filter((o) => o.blocks[0].kind === 'page').length}`,
     })),
-    opens: a.opens, inboxAs: inbox?.as ?? 'stack', inboxFrom: Array.isArray(inbox?.from) ? inbox.from : [],
+    opens: visible.some((t) => tabId(t) === a.opens) ? a.opens : tabId(visible[0]), inboxAs: inbox?.as ?? 'stack', inboxFrom: Array.isArray(inbox?.from) ? inbox.from : [],
     // While the app asks, the file stays empty, so the phone keeps no copy of the arrangement behind the question.
     json: ask ? '' : JSON.stringify(a), where,
     search: a.search === 'chats' ? 'chats' : 'tab', sections: chats?.sections === true, preset: a.preset ?? '', ask,
@@ -2895,6 +2924,93 @@ const arranged = (a: RawArrangement, op: string, x: string, y: string): RawArran
   return arrangementOf({ ...a, tabs });
 };
 
+// MARK: PROTOTYPE: a sentence changes the layout (branch proto-live-layout, never main)
+
+// The steps of the text size, as percentages of the host's size (Exact's setRootFontSize), so Dynamic Type still counts.
+const TEXT_STEPS = ['smaller', 'normal', 'bigger', 'biggest'];
+const TEXT_SIZES: Record<string, string> = { smaller: '87.5%', normal: 'medium', bigger: '115%', biggest: '130%' };
+const TAB_ELEMENT: Record<string, string> = Object.fromEntries(ELEMENTS.filter((e) => e.tab).map((e) => [e.tab as string, e.id]));
+const DECIDE_URL = 'http://127.0.0.1:8790/decide';
+const PROTO_URL = 'http://127.0.0.1:8790';
+const LOOK_KEYS = ELEMENTS.filter((e) => e.look).map((e) => e.look as string);
+
+// One operation on one element. The answer is the new file, or a reason why the change cannot happen.
+const applyLayout = (a: RawArrangement, element: string, op: string, color = 'none'): RawArrangement | string => {
+  // Reset shows every tab again and puts the tabs of the starting arrangement back in its order; a tab that the person
+  // added keeps its place after them.
+  if (op === 'reset_all') {
+    const order = presetOf(a.preset ?? 'maker').tabs.map(tabId);
+    const rank = (t: RawTab): number => (order.includes(tabId(t)) ? order.indexOf(tabId(t)) : order.length);
+    const tabs = a.tabs.map((t, i) => ({ t, i })).sort((x, y) => rank(x.t) - rank(y.t) || x.i - y.i).map((x) => x.t);
+    const inbox = tabs.map((t) => (t.blocks[0].kind === 'inbox' ? { ...t, blocks: [{ ...t.blocks[0], as: 'stack' }] } : t));
+    return arrangementOf({ ...a, tabs: inbox, hidden: [], text: 'normal', searchAt: '', look: {} });
+  }
+  const e = elementOf(element);
+  if (!e) return 'I did not find that part of the screen.';
+  // The one bar: a field of its own, which a reset keeps.
+  if (e.id === 'tab_bar') return arrangementOf({ ...a, oneBar: op === 'hide' });
+  if (!(e.ops as string[]).includes(op)) return `${e.name} cannot ${op.replace('_', ' ')}.`;
+  const hidden = a.hidden ?? [];
+  // The Inbox as a stack or a list is a field that the arrangement has already (`as` of its block).
+  if (e.id === 'inbox_cards') {
+    const at = a.tabs.findIndex((t) => t.blocks[0].kind === 'inbox');
+    if (at < 0) return 'Your tab bar has no Inbox.';
+    const tabs = [...a.tabs];
+    tabs[at] = { ...tabs[at], blocks: [{ ...tabs[at].blocks[0], as: op === 'as_list' ? 'list' : 'stack' }] };
+    return arrangementOf({ ...a, tabs });
+  }
+  // An option of a view: one field of `look`. Hide and show of an element with no value for them hide it.
+  const values = (e.values ?? {}) as Record<string, string>;
+  if (e.look && (op === 'recolor' || values[op] !== undefined)) {
+    const value = op === 'recolor' ? ((COLORS as readonly string[]).includes(color) ? color : '') : values[op] ?? '';
+    if (op === 'recolor' && value === '') return 'Which color?';
+    const look = { ...(a.look ?? {}) };
+    if (value === '') delete look[e.look];
+    else look[e.look] = value;
+    return arrangementOf({ ...a, look, hidden: op === 'show' ? hidden.filter((h) => h !== e.id) : hidden });
+  }
+  if (e.id === 'text_size') {
+    const at = TEXT_STEPS.indexOf(a.text ?? 'normal') + (op === 'bigger' ? 1 : -1);
+    if (at < 0 || at >= TEXT_STEPS.length) return `The text is already at its ${op === 'bigger' ? 'largest' : 'smallest'} size.`;
+    return arrangementOf({ ...a, text: TEXT_STEPS[at] });
+  }
+  if (e.tab === 'search') {
+    if (op === 'hide' || op === 'show') return arrangementOf({ ...a, hidden: op === 'hide' ? [...hidden, e.id] : hidden.filter((h) => h !== e.id) });
+    return arrangementOf({ ...a, hidden: hidden.filter((h) => h !== e.id), searchAt: op === 'move_first' ? 'first' : '' });
+  }
+  if (e.tab) {
+    const at = a.tabs.findIndex((t) => t.blocks[0].kind === e.tab);
+    // A tab that the arrangement does not have yet: Show adds it, when there is room.
+    if (at < 0) {
+      if (op === 'hide') return `${e.name} is not in your tab bar.`;
+      if (a.tabs.length >= MOST_TABS) return 'The tab bar holds four tabs and Search.';
+      const tab: RawTab = { name: NAMES[e.tab], symbol: SYMBOLS[e.tab], blocks: [{ kind: e.tab }] };
+      return arrangementOf({ ...a, tabs: op === 'move_first' ? [tab, ...a.tabs] : [...a.tabs, tab] });
+    }
+    if (op === 'hide') {
+      const left = a.tabs.filter((t) => t !== a.tabs[at] && !hidden.includes(TAB_ELEMENT[t.blocks[0].kind] ?? ''));
+      if (left.length === 0) return 'The last tab stays.';
+      return arrangementOf({ ...a, hidden: [...hidden, e.id] });
+    }
+    const rest = a.tabs.filter((_, i) => i !== at);
+    const tabs = op === 'move_first' ? [a.tabs[at], ...rest] : op === 'move_last' ? [...rest, a.tabs[at]] : a.tabs;
+    return arrangementOf({ ...a, tabs, hidden: hidden.filter((h) => h !== e.id) });
+  }
+  return arrangementOf({ ...a, hidden: op === 'hide' ? [...new Set([...hidden, e.id])] : hidden.filter((h) => h !== e.id) });
+};
+
+// The decision: the local server of proto/decide.mjs (the model, or its fallback without a key), else the keyword
+// matcher here, marked as the fallback.
+const decided = async (sentence: string, screen: string): Promise<Decision> => {
+  try {
+    const reply = await fetch(DECIDE_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sentence, screen }) });
+    if (reply.ok) return (await reply.json()) as Decision;
+  } catch {
+    // No server: the matcher below.
+  }
+  return matchLocally(sentence, 'fallback (no server)');
+};
+
 // The task that the Mac made for the last send of each chat (Ask Coconut reads it), and the demo's answer.
 const sentTasks = new Map<string, string>();
 let demoTold: { line: string; chat: string; done: boolean } = { line: '', chat: '', done: false };
@@ -2903,6 +3019,9 @@ let demoTold: { line: string; chat: string; done: boolean } = { line: '', chat: 
 let macArranges = true;
 // The file that the last change wrote, until the next read of the Mac's file.
 let lastArranged: string | null = null;
+// PROTOTYPE (one bar): the router's answer at the last pause in typing. Return with the same words on the same screen
+// uses it, so Return does what the rows showed.
+let lastPeek: { key: string; r: Record<string, unknown> } | null = null;
 
 // What a page asks the app: one JSON object with a `type`. A link is an http(s) address of at most 2,048 characters,
 // with a host and no user name, spaces or control characters. The host is a name whose last label starts with a letter,
@@ -4611,6 +4730,128 @@ const sources: Sources = {
       return { number, ok: true, error: '' };
     } catch (error) {
       return { number, ok: false, error: failed(error) };
+    }
+  },
+
+  // PROTOTYPE: one sentence, one decision, one change of the layout. The line says what changed and the time of the
+  // model call (measured by the server); the contract adds the time from Send to the commit that shows the change. A
+  // data source of Exact has no clock, so the time of the round trip is the contract's.
+  askLayout: async ([sentence, json, live, screen]) => {
+    const d = await decided(sentence, screen);
+    const base = lastArranged ?? json;
+    const next = d.isLayout >= 0.5 ? applyLayout(parsedOf(base), d.element, d.operation, d.color ?? 'none') : 'not a change';
+    console.log(`[proto-layout] ${JSON.stringify({ sentence, ...d, applied: typeof next !== 'string' ? true : next })}`);
+    // A sentence that changes nothing on the screen goes on to Coconut, as before (the contract sends it).
+    if (typeof next === 'string') return { json: base, applied: false, sentence };
+    const text = JSON.stringify(next);
+    if (live) {
+      try {
+        await write('PUT', '/v1/arrangement', { arrangement: next });
+      } catch {
+        return { json: base, applied: false, sentence };
+      }
+    }
+    lastArranged = text;
+    return { json: text, applied: true, sentence };
+  },
+
+
+  // PROTOTYPE (one bar): the router. One decision call (proto/route.mjs) says what the words want: answer the open card,
+  // open a place, change the layout, ask, or show the list. `peek` is the same call at a pause in typing, which only
+  // orders the rows. A call over 600 ms, or one that fails, gives way to a local match of the names.
+  routeBar: async ([sentence, json, live, screen, card, options, go, peek]) => {
+    const base = lastArranged ?? json;
+    const empty = { json: base, applied: false, sentence, action: 'choose', reason: 'unsure', intent: 'none', option: '', target: '', targetKind: '', targetName: '', scores: '', modelMs: 0, local: false };
+    const key = [sentence, screen, card, options, go].join('\u0001');
+    let r: Record<string, unknown> | null = null;
+    if (!peek && lastPeek?.key === key) r = lastPeek.r;
+    else try {
+      const stop = new AbortController();
+      const timer = setTimeout(() => stop.abort(), 600);
+      const reply = await fetch(`${PROTO_URL}/route`, { method: 'POST', signal: stop.signal, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sentence, screen, card, options, go, peek }) });
+      r = (await reply.json()) as Record<string, unknown>;
+      clearTimeout(timer);
+      if (r.error) r = null;
+    } catch {
+      r = null;
+    }
+    if (peek && r) lastPeek = { key, r };
+    if (!r) {
+      // The local match: a place whose name holds a word of the sentence opens; anything else shows the list.
+      const words = sentence.toLowerCase().split(/\W+/).filter((w) => w.length > 3);
+      const hit = go.split('\n').map((l) => l.split('\t')).find(([, , name]) => name && words.some((w) => name.toLowerCase().includes(w)));
+      const out = hit ? { ...empty, action: 'open', reason: '', intent: 'open', target: hit[1], targetKind: hit[0], targetName: hit[2] } : empty;
+      return { ...out, local: true };
+    }
+    const scores = r.scores as Record<string, number> | undefined;
+    const out = {
+      ...empty, action: String(r.action), reason: String(r.reason ?? ''), intent: String(r.intent ?? 'none'), option: String(r.option ?? ''),
+      target: String(r.target ?? ''), targetKind: String(r.targetKind ?? ''), targetName: String(r.targetName ?? ''),
+      scores: scores ? Object.entries(scores).map(([k, v]) => `${k} ${v}`).join(' · ') : '', modelMs: Number(r.ms ?? 0),
+    };
+    console.log(`[proto-route] ${JSON.stringify({ sentence, peek, action: out.action, intent: out.intent, scores: out.scores, modelMs: out.modelMs })}`);
+    if (peek || out.action !== 'layout') return out;
+    const next = applyLayout(parsedOf(base), String(r.element), String(r.operation), String(r.color ?? 'none'));
+    if (typeof next === 'string') return { ...out, action: 'choose', reason: next };
+    const text = JSON.stringify(next);
+    if (live) {
+      try {
+        await write('PUT', '/v1/arrangement', { arrangement: next });
+      } catch {
+        return { ...out, action: 'choose', reason: 'The Mac did not keep the change.' };
+      }
+    }
+    lastArranged = text;
+    return { ...out, json: text, applied: true };
+  },
+
+  // The top blocks of a page, from its own file (the decision server reads the demo's page files).
+  topOfPage: async ([id]) => {
+    try {
+      const reply = await fetch(`${PROTO_URL}/top`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id }) });
+      const t = (await reply.json()) as { tiles?: { id: string; label: string; value: string; note: string; to: string }[]; line?: string };
+      return { id, tiles: t.tiles ?? [], line: t.line ?? '' };
+    } catch {
+      return { id, tiles: [], line: '' };
+    }
+  },
+
+  // PROTOTYPE (one bar): the spaces of the space control. The first is the demo's data; another is its name only.
+  spacesOf: async () => ({ spaces: spacesFixture.spaces }),
+
+  // An edit of the open page by one sentence (proto/answer.mjs): the server writes the page's file, and the new Markdown
+  // goes to the page as a message. `undo` is the Markdown before it; an edit with no sentence writes that back.
+  editPage: async ([page, sentence, markdown]) => {
+    const empty = { page, post: '', undo: '', markdown, summary: '', ms: 0, error: '' };
+    try {
+      const reply = await fetch(`${PROTO_URL}/edit`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ page, sentence, markdown }) });
+      const e = (await reply.json()) as { markdown?: string; summary?: string; before?: string; ms?: number; error?: string };
+      if (!e.markdown) return { ...empty, error: e.error || 'The page did not change.' };
+      const message = (md: string): string => JSON.stringify({ type: 'markdown', markdown: md });
+      return { page, post: message(e.markdown), undo: sentence === '' ? '' : e.before ?? '', markdown: e.markdown, summary: e.summary ?? '', ms: e.ms ?? 0, error: '' };
+    } catch (error) {
+      return { ...empty, error: failed(error) };
+    }
+  },
+
+  // The content of an answer: a slower model writes every block (proto/answer.mjs). Only what came shows.
+
+  fillAnswer: async ([sentence, page]) => {
+    const empty = { sentence, text: '', tiles: [], chartTitle: '', bars: [], question: '', options: [], error: '' };
+    try {
+      const reply = await fetch(`${PROTO_URL}/fill`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ question: sentence, page }) });
+      const f = (await reply.json()) as { content?: { text: string; tiles: { label: string; value: string }[]; chart_title: string; bars: { label: string; value: number }[]; question: string; options: { label: string; recommended: boolean }[] }; error?: string };
+      const c = f.content;
+      if (!c) return { ...empty, error: f.error || 'No answer came.' };
+      const most = Math.max(1, ...c.bars.map((b) => b.value));
+      return {
+        sentence, text: c.text, error: '', chartTitle: c.chart_title, question: c.question,
+        tiles: c.tiles.slice(0, 3).map((t, i) => ({ id: `a${i}`, label: t.label, value: t.value, note: '', to: '' })),
+        bars: c.bars.slice(0, 5).map((b, i) => ({ id: `a${i}`, label: b.label, short: b.value.toLocaleString('en-US'), count: Math.round(b.value), share: Math.round((b.value / most) * 100), late: false })),
+        options: (c.question === '' ? [] : c.options.slice(0, 2)).map((o, i) => ({ id: `a${i}`, label: o.label, explanation: '', recommended: o.recommended, risk: '', reason: '', approve: false, task: '' })),
+      };
+    } catch (error) {
+      return { ...empty, error: failed(error) };
     }
   },
 

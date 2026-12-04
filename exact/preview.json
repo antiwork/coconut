@@ -18,11 +18,11 @@
       "color": "AA79C2",
       "created_at": "2026-09-07T12:00:00Z",
       "id": "00000000-0000-4000-8000-000000000001",
-      "instructions": "Ship gumroad/web to production. Run the specs first. Ask before every deploy.",
+      "instructions": "Ship store/web to production. Run the specs first. Ask before every deploy.",
       "last_message": "The fix is ready. One decision needs you.",
       "name": "Releases",
       "pinned": false,
-      "role": "Ships Gumroad to production",
+      "role": "Ships the store to production",
       "session_id": "00000000-0000-4000-8000-000000000011",
       "status": "needs_you",
       "unread_count": 1,
@@ -43,7 +43,7 @@
       "last_message": "The refund summary is ready. Matching sellers now.",
       "name": "Support",
       "pinned": false,
-      "role": "Gumroad support inbox",
+      "role": "The support inbox",
       "session_id": "00000000-0000-4000-8000-000000000012",
       "status": "working",
       "unread_count": 0,
@@ -79,15 +79,15 @@
       "archived": false,
       "avatar": "letter.R",
       "chat_of": "00000000-0000-4000-8000-000000000001",
-      "chat_title": "Check the Sidekiq queues after the deploy",
+      "chat_title": "Check the job queues after the deploy",
       "color": "AA79C2",
       "created_at": "2026-09-08T08:56:00Z",
       "id": "00000000-0000-4000-8000-000000000004",
-      "instructions": "Ship gumroad/web to production. Run the specs first. Ask before every deploy.",
-      "last_message": "Paused. The retries start again once the endpoint answers 200. I will name the seller and the endpoint in the release notes, so Support can write to them.",
+      "instructions": "Ship store/web to production. Run the specs first. Ask before every deploy.",
+      "last_message": "Paused. The retries start again once the endpoint answers 200. I will name the seller and the endpoint in the release notes, so we can write to them.",
       "name": "Releases",
       "pinned": false,
-      "role": "Ships Gumroad to production",
+      "role": "Ships the store to production",
       "session_id": "00000000-0000-4000-8000-000000000014",
       "status": "idle",
       "unread_count": 0,
@@ -110,7 +110,7 @@
       "last_message": "Saved as Refund request after 30 days. It names the receipt link and the seller contact.",
       "name": "Support",
       "pinned": false,
-      "role": "Gumroad support inbox",
+      "role": "The support inbox",
       "session_id": "00000000-0000-4000-8000-000000000015",
       "status": "idle",
       "unread_count": 0,
@@ -129,12 +129,12 @@
       "bot_id": "00000000-0000-4000-8000-000000000001",
       "consequences": "Creates the local file you choose. No remote repository changes.",
       "created_at": "2026-09-08T11:42:00Z",
-      "explanation": "The payout job reuses its idempotency key after a Stripe timeout. All 212 payout specs pass.",
+      "explanation": "The payout job reuses its idempotency key after a payment timeout. All 212 payout specs pass.",
       "id": "00000000-0000-4000-8000-000000000031",
       "options": [
         {
           "action": {
-            "content": "--- a/app/jobs/payout_job.rb\n+++ b/app/jobs/payout_job.rb\n@@ -8,1 +8,1 @@\n-    Stripe::Payout.create(params, idempotency_key: SecureRandom.uuid)\n+    Stripe::Payout.create(params, idempotency_key: payout.external_id)\n",
+            "content": "--- a/app/jobs/payout_job.rb\n+++ b/app/jobs/payout_job.rb\n@@ -8,1 +8,1 @@\n-    Payout.create(params, idempotency_key: SecureRandom.uuid)\n+    Payout.create(params, idempotency_key: payout.external_id)\n",
             "filename": "payout-retry-fix.patch",
             "type": "create_file"
           },
@@ -145,7 +145,7 @@
         },
         {
           "action": {
-            "content": "# Payout retry fix\n\nReuse the idempotency key after a Stripe timeout. All 212 payout specs pass.\n\n--- a/app/jobs/payout_job.rb\n+++ b/app/jobs/payout_job.rb\n@@ -8,1 +8,1 @@\n-    Stripe::Payout.create(params, idempotency_key: SecureRandom.uuid)\n+    Stripe::Payout.create(params, idempotency_key: payout.external_id)\n",
+            "content": "# Payout retry fix\n\nReuse the idempotency key after a payment timeout. All 212 payout specs pass.\n\n--- a/app/jobs/payout_job.rb\n+++ b/app/jobs/payout_job.rb\n@@ -8,1 +8,1 @@\n-    Payout.create(params, idempotency_key: SecureRandom.uuid)\n+    Payout.create(params, idempotency_key: payout.external_id)\n",
             "filename": "payout-retry-fix-notes.md",
             "type": "create_file"
           },
@@ -155,10 +155,10 @@
           "label": "Patch with notes"
         }
       ],
-      "proposal_preview": "--- a/app/jobs/payout_job.rb\n+++ b/app/jobs/payout_job.rb\n@@ -8,1 +8,1 @@\n-    Stripe::Payout.create(params, idempotency_key: SecureRandom.uuid)\n+    Stripe::Payout.create(params, idempotency_key: payout.external_id)\n",
+      "proposal_preview": "--- a/app/jobs/payout_job.rb\n+++ b/app/jobs/payout_job.rb\n@@ -8,1 +8,1 @@\n-    Payout.create(params, idempotency_key: SecureRandom.uuid)\n+    Payout.create(params, idempotency_key: payout.external_id)\n",
       "recommended": "approve",
       "recommended_option_id": "00000000-0000-4000-8000-000000000061",
-      "resource": "gumroad/web",
+      "resource": "store/web",
       "revision": 1,
       "status": "pending",
       "task_id": "00000000-0000-4000-8000-000000000021",
@@ -287,7 +287,7 @@
       "role": "user",
       "streaming": false,
       "task_id": "00000000-0000-4000-8000-000000000023",
-      "text": "Find the affected sellers while Releases waits.",
+      "text": "Find the affected sellers while the fix waits.",
       "thread_id": "00000000-0000-4000-8000-000000000023"
     },
     {
@@ -319,7 +319,7 @@
       "kind": "text",
       "role": "user",
       "streaming": false,
-      "text": "Did the 8:45 deploy clear the Sidekiq queues?"
+      "text": "Did the 8:45 deploy clear the job queues?"
     },
     {
       "bot_id": "00000000-0000-4000-8000-000000000004",
@@ -346,7 +346,7 @@
       "kind": "text",
       "role": "assistant",
       "streaming": false,
-      "text": "Paused. The retries start again once the endpoint answers 200. I will name the seller and the endpoint in the release notes, so Support can write to them."
+      "text": "Paused. The retries start again once the endpoint answers 200. I will name the seller and the endpoint in the release notes, so we can write to them."
     },
     {
       "bot_id": "00000000-0000-4000-8000-000000000005",
@@ -364,7 +364,7 @@
       "kind": "text",
       "role": "assistant",
       "streaming": false,
-      "text": "Refunds are the seller's call, not Gumroad's. The buyer should write to the seller from the receipt. I drafted a reply that says so and links the receipt page."
+      "text": "Refunds are the seller's call, not ours. The buyer should write to the seller from the receipt. I drafted a reply that says so and links the receipt page."
     },
     {
       "bot_id": "00000000-0000-4000-8000-000000000005",
