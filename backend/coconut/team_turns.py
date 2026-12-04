@@ -423,10 +423,9 @@ class TeamTurns:
             # A message of a phone about an open card names its question in `page` (TeamPhones._phone_about).
             card = direct['page'] and self.team_store.bot_direct(room, direct['page'])
             card = card if card and card['ask'] else None
-            context = '\n\n'.join(part for part in (
-                quoted([dict(row, bot_name=row['bot_name'] if row['writer'] == room_row['member'] else None)
-                        for row in rows]),
-                None if card else self._team_page_context(room, bot, direct['page'], name)) if part) or None
+            # The page is read at the handoff (_team_turn): its audience or its end can change while the turn waits.
+            context = quoted([dict(row, bot_name=row['bot_name'] if row['writer'] == room_row['member'] else None)
+                              for row in rows])
             answered = self.team_store.bot_direct(room, direct['reply_to']) if direct['reply_to'] else card
         # The member folder is a file system step, so it runs outside the lock. Each read of the store below holds the
         # lock: another turn thread and the sync use the same connection.
@@ -454,7 +453,7 @@ class TeamTurns:
                                     'own': answered['writer'] == room_row['member']}
         return {'number': row['number'], 'room': room, 'bot': bot, 'entry': row['entry'], 'home': record['home'],
                 'text': request['text'], 'chat_name': chat_name, 'direct': person, 'thread': thread,
-                'team': team}
+                'team': team, 'page': None if card else direct['page']}
 
     def _team_page_context(self, room: str, bot: str, page: str | None, name: str) -> str | None:
         """The page that a direct message is about, as quoted context: the title, the key and the current text of the
@@ -508,13 +507,17 @@ class TeamTurns:
                         return False
                     if not self._team_still_asked(room, bot, turn['entry'], turn['direct']):
                         return True
+                    with self.lock:
+                        page = self._team_page_context(room, bot, turn.get('page'), turn['team']['member_name'])
+                    context = '\n\n'.join(filter(None, (turn['team']['context'], page))) or None
+                    team = dict(turn['team'], context=context)
                     # The bridge lock holds until the reply is registered: an adapter that takes the turn and
                     # sends a file or a tool call at once finds its reply.
                     with self.gateway_bridge.lock:
                         turn_id = self.gateway_bridge.submit_turn(
                             f'team:{room}:{bot}', home,
                             chat_id(room, bot, turn['direct'], turn['thread']), turn['text'],
-                            chat_name=turn['chat_name'], team=turn['team'], deadline=time.monotonic() + TURN_SECONDS)
+                            chat_name=turn['chat_name'], team=team, deadline=time.monotonic() + TURN_SECONDS)
                         reply.gateway_turn = turn_id
                         self._turns_replies[turn_id] = reply
                 typing = BotTyping(self, room, bot, lambda: self._team_turn_shown(turn_id), turn['direct']).start()
