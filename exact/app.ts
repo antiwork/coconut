@@ -1101,6 +1101,8 @@ let launchAt = 0;
 // `files` counts its files.
 interface Outgoing { id: string; rows: Msg[]; text: string; files: number; before: Set<string>; went: boolean; states: number; failed: boolean }
 const outgoing = new Map<string, Outgoing[]>();
+// The messages to a team agent that its Mac accepted and that no read of the chat holds yet.
+const accepted = (chatId: string): Outgoing[] => (outgoing.get(chatId) ?? []).filter((o) => o.went);
 // The number of the last send, for the ids of its rows (`out-<n>`). Each state of the Mac counts its own rows from 0
 // again, and the rows of a send outlive states.
 let sends = 0;
@@ -1342,6 +1344,7 @@ const fromSnapshot = (snap: Snapshot): State => {
   for (const kept of archivedThreads.values()) if (!directs.some((d) => d.id === kept.id && d.messages.length > 0)) directs.push(kept);
   for (const d of directs) {
     const label = d.title || d.name;
+    outgoing.set(d.id, (outgoing.get(d.id) ?? []).filter((o) => !o.went || !d.messages.some((m) => m.id === o.id)));
     // A team agent of another Mac works while its typing sign shows. The sign names the agent, not one conversation, so
     // the line shows in each conversation of it whose newest message is the person's, timed from that message.
     const newest = [...d.messages].sort((a, b) => b.first - a.first)[0];
@@ -4344,8 +4347,9 @@ const sources: Sources = {
         ...photoRow(`out-${sends}-p`, launchAt + at),
         ...others.map((f, i) => message(`out-${sends}-${i}`, 'artifact', true, launchAt + at, bytesText(f.size), { title: f.name }))];
       chat.messages = [...chat.messages, ...rows];
-      // Its rows go to `outgoing` only when it fails (sendMessage), so they stay with the reason; a new send drops them.
-      outgoing.delete(chatId);
+      // Its rows go to `outgoing` when the Mac accepts it, until a read holds it, or when it fails, so they stay with the
+      // reason; a new send drops the failed ones.
+      outgoing.set(chatId, accepted(chatId));
       unsent.set(chatId, { words, files, photos, at, send: { id: `out-${sends}`, rows, text: words, files: files.length, before: new Set(), went: false, states: 0, failed: false }, reply });
       return { id: chatId };
     }
@@ -4391,12 +4395,14 @@ const sources: Sources = {
           const made = (await write('POST', `${room}/files`, await attachmentBody({ name: fit.name, ...(type ? { type } : {}) }, 'content', bytes))) as { file?: { id?: string } };
           return made.file?.id ?? '';
         });
-        await write('POST', `${room}/directs/${encodeURIComponent(direct.other)}/messages`, {
+        const made = (await write('POST', `${room}/directs/${encodeURIComponent(direct.other)}/messages`, {
           text: send.words, ...threadOf(direct), ...(send.reply !== '' ? { reply_to: send.reply } : {}), ...(ids.length > 0 ? { files: ids } : {}),
-        });
+        })) as { message?: { id?: string } };
+        // The accepted message keeps its rows (`went`, with the Mac's ID) until a read of the chat holds that ID.
+        if (send.send && made.message?.id) outgoing.set(chatId, [...accepted(chatId), { ...send.send, id: made.message.id, went: true }]);
       } catch (error) {
         lastError = failed(error);
-        if (send.send) outgoing.set(chatId, [send.send]);
+        if (send.send) outgoing.set(chatId, [...accepted(chatId), send.send]);
         notSent(chatId, send.send, send.at, error);
         return { ok: false };
       }
