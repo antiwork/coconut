@@ -33,7 +33,7 @@ waits on this Mac, and the sync writes it when the bot is shared. The tooling de
 Routes, each with the token of the bridge file:
 
 - `GET /v1/team/status`: the mode, the version of the code, whether the helper is there, the count of the bots and of
-  the bots that answer in the team chat, and the rooms in short form.
+  the bots that answer in their direct chats, and the rooms in short form.
 - `GET /v1/team/bots`, `POST /v1/team/bots` with `{name, avatar, color, home}`,
   `PATCH /v1/team/bots/<bot>` with `{name, avatar, color, chat, plugin}`, `DELETE /v1/team/bots/<bot>`. `plugin` is
   true while the agent folder of the bot has, or may have, the changes of `coconut team connect-chat`. Each bot in `GET`

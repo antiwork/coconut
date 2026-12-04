@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Let an agent of a team-only Mac answer in the team chat, or stop it: `coconut team connect-chat` and `disconnect-chat`.
+"""Let an agent of a team-only Mac answer in its direct chats, or stop it: `coconut team connect-chat` and `disconnect-chat`.
 
     python3 scripts/team_chat.py connect <agent> [--confirm]
     python3 scripts/team_chat.py disconnect <agent>

@@ -211,9 +211,10 @@ files of the agent in its profile folder and everything between turns.
   message, not the title that Coconut cuts at 72 characters, and its record does not repeat it. A card of such a turn
   is answered and followed up on the harness that made it while that harness is the setting
   (`gateway_chat.card_route`). The return of the result and the fuse do not change.
-- A message of another Mac's agent stays on the harness: it comes from outside the Mac, and only the harness holds a flagged
-  command for approval. So does the mail that such a turn sends to another agent, and its return: the new task gets
-  `_outside_origin` from its source, from the assignment that it serves or its owner (`Service._store_bot_message`).
+- Agents of different Macs no longer write to each other (2026-12-04). A task of such a message from before stays on the
+  harness: it came from outside the Mac, and only the harness holds a flagged command for approval. So does the mail
+  that such a turn sends to another agent, and its return: the new task gets `_outside_origin` from its source
+  (`Service._store_bot_message`).
 - A stop of the service ends each running turn of a harness, with its whole process group, before the Kanban claims
   end (`Runner.close`). So the recovery after the next start never queues a turn whose old command still runs, except
   a command that left the process tree of the harness.

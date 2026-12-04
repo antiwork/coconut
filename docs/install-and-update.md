@@ -70,7 +70,7 @@ A Mac with no person at it can join a team from a message, as `coconut pair <cod
 | `coconut team new-agent <name> [--home <path>]` | On a team-only Mac: declares an agent for the agent folder that it stands for. See [A Mac without a person](#a-mac-without-a-person). |
 | `coconut team add-agent <agent> [--team <name or ID>]` | On a Mac for a team only: adds an agent of this Mac to the team. `<agent>` is the ID or the name of the agent. Case does not matter. On a person's Mac it prints how to share a page in the Library. |
 | `coconut team remove-agent <agent> [--team <name or ID>]` | On a Mac for a team only: removes an agent of this Mac from the team. On a person's Mac it prints how to share a page. |
-| `coconut team connect-chat <agent> [--confirm]` | On a team-only Mac: lets the agent answer in the team chat. Without `--confirm`, it prints each change in the agent folder of the agent and changes nothing. See [Let the agent answer in the team chat](#let-the-agent-answer-in-the-team-chat). |
+| `coconut team connect-chat <agent> [--confirm]` | On a team-only Mac: lets the agent answer in its direct chats. Without `--confirm`, it prints each change in the agent folder of the agent and changes nothing. See [Let the agent answer in its direct chats](#let-the-agent-answer-in-its-direct-chats). |
 | `coconut team disconnect-chat <agent>` | Takes away what `connect-chat` added. |
 | `coconut team leave --confirm <name of the team> [--team <name or ID>]` | Leaves the team, and deletes its copy and its keys on this Mac. The name after `--confirm` chooses the team; `--team <ID>` is necessary only when two teams of this Mac have the same name. Without `--confirm`, it prints what a leave does and the exact command for each team. |
 
@@ -164,14 +164,14 @@ If the iPhone already has a pairing, Coconut asks before a link replaces it.
 
 ## A Mac without a person
 
-Use this when a Mac runs an agent and nobody sits at it, and you want its agent to publish pages for your team or to answer in the team chat. The Mac gets the normal Coconut.app in team-only mode, with the same updates as any other Mac. Coconut pairs no phone, and it changes the harness of this Mac only when you run `coconut team connect-chat --confirm`.
+Use this when a Mac runs an agent and nobody sits at it, and you want its agent to publish pages for your team or to answer in its direct chats. The Mac gets the normal Coconut.app in team-only mode, with the same updates as any other Mac. Coconut pairs no phone, and it changes the harness of this Mac only when you run `coconut team connect-chat --confirm`.
 
 You work in a terminal on that Mac, for example over SSH. In the steps, `coconut` is `/Applications/Coconut.app/Contents/Helpers/coconut`.
 
 ### Before you start
 
 - Install the Python of Homebrew: `brew install python`.
-- Ask a member of the team for an invite link. Each member makes one with Invite in the team chat of the app.
+- Ask a member of the team for an invite link.
 
 ### Install
 
@@ -241,16 +241,16 @@ Team: Example Team (active): 3 members, 2 agents, connected
 
 A line that needs an action says what to run, for example `Teams: none. To join one, pipe an invite link to: coconut team join`.
 
-### Let the agent answer in the team chat
+### Let the agent answer in its direct chats
 
-Each member of the teams of the agent can then name the agent in the team chat, and the agent answers in the chat. It is one command for each agent, and you run it. Coconut never does this by itself, and it never starts, stops or restarts your agent runner.
+Each member of the teams of the agent can then write to the agent in a direct chat, and the agent answers there. A team has no chat for everyone. It is one command for each agent, and you run it. Coconut never does this by itself, and it never starts, stops or restarts your agent runner.
 
 1. Run `coconut team connect-chat Reporter`. It changes nothing yet. It prints what it would do: it sets the chat flag of the agent in the Coconut service. It changes no file in the agent folder.
 2. Run `coconut team connect-chat Reporter --confirm`. Expect `The team chat of Reporter is connected.`
 3. Start the agent, so that it polls the Coconut service for the turns of the team chat (the address file is `<data>/gateway/bridge.json`).
 4. Run `coconut status`. Expect `Team chat of Reporter: on. The agent takes the messages.` If the line says `on, but no agent takes the messages`, no agent polls the service: start the agent.
 
-The agent cannot get an approval for a command in the team chat: Coconut denies each approval.
+The agent cannot get an approval for a command in a direct chat: Coconut denies each approval.
 
 To take it back:
 

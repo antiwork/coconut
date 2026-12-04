@@ -2,16 +2,16 @@
 
 A team is a set of Macs that share one log. The log lives on the Cloudflare relay as sealed entries. Each member Mac copies the log into its own store. The relay sees IDs, times and sizes, never content.
 
-The log carries everything that a team shares: the people of the team, the authors of the shared pages, the messages of the Team chat, the direct messages between two people and between a person and an agent, and the shared pages. A phone talks only to its own Mac, as before.
+The log carries everything that a team shares: the people of the team, the authors of the shared pages, the direct messages between a person and an agent, and the shared pages. A phone talks only to its own Mac, as before.
 
-**From 2026-12-02 a team has no chat of people.** People write to people in Messages. The service refuses the Team chat, each named chat that is not an inbox chat, the direct chat of two people and the notice board (404), and lists none of them. What stays: the members, the agents, the pages, the usage board, the chat of a person with an agent, and the inbox chats, where the agents deliver alerts and reports. An agent takes a turn only for a message of an inbox chat or of its direct chat. The log can still hold the earlier entries, and the sections below that describe the parts that are gone ("Team chat" for people, "Notices") are history. The app is the one in `exact/`; the Swift apps are deprecated.
+**From 2026-12-04 a team has no chat for everyone.** People write to people in Messages. What stays: the members, the agents, the pages, the usage board, and the chat of a person with an agent (with its conversations, cards and files). An agent takes a turn only for a message of its direct chat. The direct chat of two people and the notice board went on 2026-12-02, so their sections below ("Direct messages" between people, "Notices") are history. See [The Team chat is gone](#the-team-chat-is-gone) for what happens to the entries and the requests of older Macs and apps. The app is the one in `exact/`; the Swift apps are deprecated.
 
 A team has two kinds of Mac:
 
 - **A person's Mac** (a full install): its agents are the person's, and nobody else can ask them. The person shares a page of an agent with a team by one act on the page, and stops when they want. The agent of the page is then the author of the page in the team, and nothing more.
 - **A Mac for a team only** (see [Team-only mode](#team-only-mode)): its agents are the team's. Each page that such an agent saves with the audience "team" goes to the teams of the agent.
 
-Status: the relay has the room (`relay/src/room.js`). The Mac backend makes, joins, leaves and copies a room for the tools on the Mac, and it learns of a new entry at once through the socket of the room (see [Mac](#mac)). It shares the pages that a person shares, and the Library of the phone lists the team pages of the other Macs (see [Agents and pages](#agents-and-pages)). It keeps the Team chat and serves it to the phone, and the app lists the team agents and the people that a person can name with `@` (see [Team chat](#team-chat) and [Mentions of a person](#mentions-of-a-person)). An agent of a Mac for a team only answers in the Team chat (see [An agent answers](#an-agent-answers)). A message of another member reaches this Mac through the socket in about one second, and a person's Mac notifies its phones (see [Notifications](#notifications)). The Mac keeps the direct messages between two people and serves them to the phone, and the app shows them (see [Direct messages](#direct-messages)). A person writes to an agent of a Mac for a team only in a direct chat, and the agent answers there (see [Direct chat with an agent](#direct-chat-with-an-agent)). The admin removes a member (see [Removal](#removal)), and the room then gets a new room key (see [Key change](#key-change)). The admin deletes a message of another member (see [The admin deletes a message](#the-admin-deletes-a-message)). Each member makes more chats with a name in a team (see [Chats of a team](#chats-of-a-team)). A person reacts to a message of a team chat or of a direct chat with an emoji (see [Reactions](#reactions)). A message of a person carries the link preview that the app of the sender made (see [Link previews](#link-previews)). A message of an agent can be an alert with a type and a level, and the app filters a chat by them (see [Alerts](#alerts)). A named chat that agents deliver alerts to is a list of notices, each a thread that the person opens and reads on its own (see [Inbox chats](#inbox-chats)). This part is not built yet:
+Status: the relay has the room (`relay/src/room.js`). The Mac backend makes, joins, leaves and copies a room for the tools on the Mac, and it learns of a new entry at once through the socket of the room (see [Mac](#mac)). It shares the pages that a person shares, and the Library of the phone lists the team pages of the other Macs (see [Agents and pages](#agents-and-pages)). A message of another member reaches this Mac through the socket in about one second. The Mac keeps the direct messages between two people and serves them to the phone, and the app shows them (see [Direct messages](#direct-messages)). A person writes to an agent of a Mac for a team only in a direct chat, and the agent answers there (see [Direct chat with an agent](#direct-chat-with-an-agent)). The admin removes a member (see [Removal](#removal)), and the room then gets a new room key (see [Key change](#key-change)). A person reacts to a message of a direct chat with an emoji (see [Reactions](#reactions)). A message of a person carries the link preview that the app of the sender made (see [Link previews](#link-previews)). This part is not built yet:
 
 - A call of `GET .../members` that finds a member that left without a `delete` entry.
 
@@ -85,21 +85,21 @@ Each payload has these fields:
 | `delete` | `false` | The member of the replaced entry | None. It replaces an entry that its author deletes. |
 | `bot` | `true` | The Mac that runs the agent, one entry for each agent | `name` (1 to 80 characters), `avatar` (at most 80), `color` (at most 20), `open` (`true` for an agent that answers each member, or absent), `direct` (`true` for an agent that answers direct messages, or absent). See [Direct chat with an agent](#direct-chat-with-an-agent). |
 | `page` | `true` | The Mac that runs the agent of the page, one entry for each document | `bot` (the entry ID of the `bot` entry), `key`, `title`, `format`, `summary` (or null), `content`, `version` (the version of the document on its Mac), `expires_at` (or null) |
-| `message` | `false` | Any member | `text` (1 to 16,000 characters), `reply_to` (an entry ID, or absent), `mentions` (at most 16 entry IDs, or absent), `bot` (the entry ID of a `bot` entry of the same member, or absent), `chat` (the entry ID of a `chat` entry, or absent for the Team chat), `preview` (a link preview, or absent), `files` (1 to 4 files, or absent; then `text` can be empty), `alert` (the type and the level of an alert of an agent, and optionally its key and whether it resolves, or absent), `thread` (the entry ID of a message whose thread a later part of an answer joins, or absent). See [Team chat](#team-chat), [Link previews](#link-previews), [Files](#files), [Alerts](#alerts) and [Inbox chats](#inbox-chats). |
+| `message` | `false` | Any member, before 2026-12-04 | A message of the Team chat. A Mac of today stores it and shows nothing. See [The Team chat is gone](#the-team-chat-is-gone). |
 | `direct` | `false` | A person's Mac, and a Mac for a team only for its agents | `box`: the text of a direct message to one other member, sealed a second time with the pair key of the two members. The box of a message of a chat with an agent also has `bot` (the entry ID of the `bot` entry of the agent) and can have `page`. See [Direct messages](#direct-messages) and [Direct chat with an agent](#direct-chat-with-an-agent). |
 | `remove` | `true` | The admin, one entry for each removed member | `member` (the member ID of the removed member), `name` (the last name that the admin's Mac showed for it, or absent). See [Removal](#removal). |
-| `typing` | `false` | Any member, one entry for its person and one for each of its agents in each room | `on` (`true` or `false`), `bot` (the entry ID of a `bot` entry of the same member, or absent for the person of the Mac), `chat` (the entry ID of a `chat` entry, or absent for the Team chat). See [Typing](#typing). |
-| `chat` | `true` | The admin, one entry for each chat that it makes | `name` (1 to 50 characters). See [Chats of a team](#chats-of-a-team). |
-| `member_chat` | `true` | Each member but the admin, one entry for each chat that it makes | `name` (1 to 50 characters), as `chat`. See [Chats of a team](#chats-of-a-team). |
+| `typing` | `false` | Any member, before 2026-12-04 | Who typed in the Team chat. See [The Team chat is gone](#the-team-chat-is-gone). |
+| `chat` | `true` | The admin, before 2026-12-04 | A named chat. See [The Team chat is gone](#the-team-chat-is-gone). |
+| `member_chat` | `true` | Each member but the admin, before 2026-12-04 | A named chat. See [The Team chat is gone](#the-team-chat-is-gone). |
 | `key` | `true` | The admin, one entry for each new epoch | `epoch` (the new epoch), `agreement` (the public agreement key of the admin), `boxes` (for each member ID, the room key of the new epoch in a box for that member). See [Key change](#key-change). |
-| `erase` | `false` | The admin, one entry for each deleted message | `entry` (the entry ID of a `message` entry of another member). See [The admin deletes a message](#the-admin-deletes-a-message). |
-| `reaction` | `false` | A person's Mac, one entry for each message that its person reacts to | `message` (the entry ID of a `message` entry), `emoji` (one of six emoji, or empty). See [Reactions](#reactions). |
-| `file` | `false` | A person's Mac, one entry for each piece of a file of a message | `file` (the file ID), `index` (0 to 5), `data` (standard base64 of 1 to 737,280 bytes). See [Files](#files). |
+| `erase` | `false` | The admin, before 2026-12-04 | A message that the admin took out of the Team chat. See [The Team chat is gone](#the-team-chat-is-gone). |
+| `reaction` | `false` | A person's Mac, before 2026-12-04 | A reaction on a message of the Team chat. See [The Team chat is gone](#the-team-chat-is-gone). |
+| `file` | `false` | A person's Mac, before 2026-12-04 | A piece of a file of a message of the Team chat. See [The Team chat is gone](#the-team-chat-is-gone). |
 | `usage` | `true` | A person's Mac, one entry in each room | `days` (at most 90 days, each with its tokens, turns, tool calls, time working and spend), `cost_known` (`true`, `false` or absent). See [Usage](#usage). |
 
-The kinds `member`, `delete`, `bot`, `page`, `message`, `direct`, `remove`, `key` and `erase` are complete. See [Agents and pages](#agents-and-pages) for the rules of `bot` and `page`, [Team chat](#team-chat) for `message`, and [Direct messages](#direct-messages) for `direct`. Each other kind gets its fields in the pull request that builds it. A new kind needs no change of the relay and no change of the body.
+The kinds `member`, `delete`, `bot`, `page`, `message`, `direct`, `remove`, `key` and `erase` are complete. See [Agents and pages](#agents-and-pages) for the rules of `bot` and `page`, and [Direct messages](#direct-messages) for `direct`. Each other kind gets its fields in the pull request that builds it. A new kind needs no change of the relay and no change of the body.
 
-The kinds `typing`, `chat`, `member_chat`, `reaction`, `file`, `notice`, `seen` and `usage` are complete too. See [Typing](#typing), [Chats of a team](#chats-of-a-team), [Notices](#notices), [Usage](#usage), [Reactions](#reactions) and [Files](#files).
+The kinds `notice`, `seen` and `usage` are complete too. See [Notices](#notices) and [Usage](#usage). No Mac of today writes `message`, `typing`, `chat`, `member_chat`, `erase`, `reaction` or `file`.
 
 A key in a payload is unpadded base64url, as in a pairing setup.
 
@@ -176,9 +176,7 @@ A long poll would keep the Durable Object in memory, and Cloudflare bills that t
 
 A member that leaves and joins again continues its counts: its entries that are not kept stay on the relay, and so does its count of writes in the minute.
 
-The limit of the other entries of one member has room for the files of a team chat. The two limits of one member add up to 576 MiB. So in a room with more than 14 members, the limit of the room can stop a write before the limit of the member does.
-
-A file of a message has at most 4 MiB, in pieces of at most 720 KiB, so each piece fits in one body. A person's Mac sends at most 320 MiB of files in one room in 90 days (see [Files](#files)).
+The two limits of one member add up to 576 MiB. So in a room with more than 14 members, the limit of the room can stop a write before the limit of the member does.
 
 A page can have 512 KiB of content (`MAX_CONTENT` in `backend/coconut/documents.py`), and one entry holds a whole page. JSON can make the content larger, so a save of a team page checks that its payload fits (see [Agents and pages](#agents-and-pages)). Each Mac keeps the full history of the chat in its own store, also after the relay deletes an old `message` entry. The retention time only limits how far back a new member or a Mac that was off for longer than 90 days can read.
 
@@ -289,8 +287,8 @@ Rules for a Mac that reads a `remove` entry:
    - When `team_names` has no name for the member, the Mac keeps the `name` of the entry there, by the rules of a name of a `member` entry. A Mac that reads the room after the removal gets no `member` entry of the member, because the relay deleted it, but it gets its messages, and they then have a name. A name that the store already has stays: the last name that this Mac showed wins.
 3. The member leaves the member list, as after a `delete` over its `member` entry, also when the store still has that `member` entry. The relay deleted the kept entries of the member, and no `delete` entry comes for them, so the `remove` entry is the only sign. The Mac keeps the member in `team_removed` while the `remove` entry is in the store.
 4. A later `member` entry of the same member ID does not bring the member back. It cannot come from the relay after step 2, but the reader does not trust that.
-5. The agents and the pages of the member leave the Team screen and the Library, because both show an agent and a page only while its member is in the list. The chats that the member made go, as after a `delete` over each one (see [Chats of a team](#chats-of-a-team)). On a Mac for a team only, the waiting triggers of the messages of the member go, and a running turn of such a message stops (see [An agent answers](#an-agent-answers)).
-6. The Team chat and each direct chat keep their history and the names of `team_names`. A direct chat with the member becomes read-only, because the member is no longer in the list.
+5. The agents and the pages of the member leave the Team screen and the Library, because both show an agent and a page only while its member is in the list. On a Mac for a team only, the waiting triggers of the messages of the member go, and a running turn of such a message stops (see [An agent answers](#an-agent-answers)).
+6. Each direct chat keeps its history and the names of `team_names`. A direct chat with the member becomes read-only, because the member is no longer in the list.
 7. The Mac adds the events of a member that leaves: `team.updated`, and `document.updated` when the member had an agent.
 8. A `remove` entry that names the admin or this Mac changes nothing. The relay refuses a removal of the admin, and it tells a removed Mac by the refusal of its token.
 
@@ -412,15 +410,11 @@ Everything else is in `coconut.sqlite3`:
 | `team_page_entries` | The entry ID of each document of this Mac that a room has or had as a `page` entry. One document keeps one entry ID. |
 | `team_bots` | A view of `team_entries`: the valid `bot` entries of the other members with their marks `open` and `direct`, and the `bot` entries of this Mac with the profile that it wrote. |
 | `team_pages` | A view of `team_entries`: the `page` entries of the other members, with the pin of this Mac and the time of the first write that this Mac saw, and the `page` entries of this Mac with the agent and the version that it wrote. |
-| `team_messages` | A view of `team_entries`: one row for each valid `message` entry, with its `first`, member, agent, chat, text, reply, mentions, link preview, the times of the relay, whether it was edited, and the type and the level of an alert (`alert_type`, `alert_level`, both null for a plain message), its key and whether it resolves (`alert_key`, `alert_resolved`, both null for a message without a key), and its thread (`thread`, see [Inbox chats](#inbox-chats)). An index on the room, the chat and `first` gives a page of messages and the unread count of one chat without a scan of the room. Three more indexes hold only the alerts, by type, by level and by key (see [Alerts](#alerts)), and one more gives the messages of one thread. |
+| `team_messages`, `team_chats`, `team_chat_reads`, `team_thread_reads`, `team_chat_mutes`, `team_chat_pins`, `team_erased`, `team_agent_mail`, `team_file_pieces`, `team_file_drafts` | The tables of the Team chat, the named chats, the alerts, the files of a message and the mail between agents. They stay, and no code reads or writes them. See [The Team chat is gone](#the-team-chat-is-gone). |
 | `team_names` | The last name that the store showed for each member and each agent of a room. A `delete` entry does not remove it. |
-| `team_reads` | The read position of this Mac in the Team chat of each room. |
-| `team_chats` | A view of `team_entries`: the valid `chat` entries of the admin and the valid `member_chat` entries, with the name, the `first` and the time of the first write that this Mac saw. See [Chats of a team](#chats-of-a-team). |
-| `team_chat_reads` | The read position of this Mac in each named chat that the person read: one row for each room and chat. |
-| `team_chat_mutes` | The named chats that the person of this Mac muted: one row for each room and muted chat. See rule 4 of [Notifications](#notifications). |
-| `team_chat_pins` | The chats that the person of this Mac pinned: one row for each room and pinned chat, with an empty `chat` for the Team chat. See [Pinned chats](#pinned-chats). |
-| `team_direct_pins` | The direct chats that the person of this Mac pinned: one row for each room and direct chat, with the member ID of the other person or the team agent ID. See [Pinned chats](#pinned-chats). |
-| `team_triggers` | Only on a team-only Mac: the messages that start a turn of an agent of this Mac, in the order in which the Mac accepted them, each with a mark for a turn that began. See [An agent answers](#an-agent-answers). |
+| `team_reads` | The `first` of the own `member` entry of this Mac in each room. A notice notifies only after it. |
+| `team_direct_pins` | The direct chats with an agent that the person of this Mac pinned: one row for each room and team agent ID. See [Pinned chats](#pinned-chats). |
+| `team_triggers` | Only on a team-only Mac: the direct messages that start a turn of an agent of this Mac, in the order in which the Mac accepted them, each with a mark for a turn that began. See [An agent answers](#an-agent-answers). |
 | `team_directs` | The direct messages that this Mac shows: one row for each `direct` entry whose box opens for this Mac, with the other member of its chat, and `bot`, `page` and the link preview from the box. `bot` is null for a chat of two people. An index on the room, the member, `bot` and `first` gives a page and the unread count of one chat. See [Direct messages](#direct-messages) and [Direct chat with an agent](#direct-chat-with-an-agent). |
 | `team_direct_reads` | The read position of this Mac in each direct chat of two people: one row for each room and other member. |
 | `team_bot_direct_reads` | The read position of this Mac in each direct chat with an agent: one row for each room and `bot` entry. |
@@ -428,8 +422,7 @@ Everything else is in `coconut.sqlite3`:
 | `team_marks` | The lasting marks of this Mac, for all its rooms. `direct`: an app of the person asked for direct messages. A leave does not remove it. `corrected:<room ID>`: the open of the store corrected a row of the room, and the event for the phone did not go out yet. |
 | `team_removed` | The members that a `remove` entry of the admin took out of the room, each with the entry ID of that entry. See [Removal](#removal). |
 | `team_invites` | The hash of the ticket and the end of each invite that this Mac made. Only the admin's Mac uses them, at a removal. See [Invite and join](#invite-and-join). |
-| `team_erased` | The entry IDs of the messages that an `erase` entry of the admin took out of the chat. See [The admin deletes a message](#the-admin-deletes-a-message). |
-| `team_reactions` | One row for each entry that says a reaction, from its newest write: the message, the member, the emoji (empty for a reaction that its member took back), the `seq`, and for a reaction of a direct chat the other member of the chat (`peer`) and the `bot` entry of a chat with an agent. An index on the room, the message, `peer`, `bot`, the member, the `seq` and the emoji gives the reactions of a page in one pass over the rows of its chat. See [Reactions](#reactions). |
+| `team_reactions` | One row for each `direct` entry whose box is a reaction, from its newest write: the message, the member, the emoji (empty for a reaction that its member took back), the `seq`, the other member of the chat (`peer`) and the `bot` entry. An index on the room, the message, `peer`, `bot`, the member, the `seq` and the emoji gives the reactions of a page in one pass over the rows of its chat. The rows of the `reaction` entries of the Team chat stay, and nothing reads them. See [Reactions](#reactions). |
 
 A room is `joining` (the relay did not answer the join yet), `active`, `removed` (the relay answered 401) or `gone` (the relay answered 404). The copy of a `removed` or `gone` room stays until the person leaves the room on the Mac. The Library does not show the agents and the pages of such a room.
 
@@ -514,7 +507,7 @@ Who can call what depends on the kind of Mac:
 | `DELETE /v1/team/rooms/<room>/pages/<document>` | The person stops sharing the page with the room. |
 | `POST /v1/team/rooms/<room>/bots`, body `{bot_id}` | On a Mac for a team only: shares an agent of this Mac with the room. An archived or deleted agent answers 409 or 404. A person's Mac answers a paired device with 409 and the text "The agents of this Mac stay yours, so a team does not get them. To share a page with the team, open it in the Library of the Coconut app." An app of today shows that text. |
 | `DELETE /v1/team/rooms/<room>/bots/<bot_id>` | On a Mac for a team only: stops sharing the agent with the room. A person's Mac answers 409 as above. |
-| The routes of the Team chat | See [Team chat](#team-chat). |
+| The routes of the Team chat | 410. See [The Team chat is gone](#the-team-chat-is-gone). |
 | The routes of the direct messages | See [Direct messages](#direct-messages). |
 
 A room in an answer has what the Team screen shows, so the app needs no other request:
@@ -523,15 +516,11 @@ A room in an answer has what the Team screen shows, so the app needs no other re
 | --- | --- |
 | `room`, `name`, `state`, `created_at` | The room ID, the name of the team, `joining`, `active`, `removed` or `gone`, and the time that this Mac made or joined the room. |
 | `is_admin`, `can_invite` | `is_admin` is true when this Mac is the admin. `can_invite` is true for each member of an `active` room. |
-| `can_delete_messages` | True on the admin's Mac of an `active` room: the person can delete a message of another member or of an agent. The app shows the action only with this field, so an older service shows no action. |
+| `can_delete_messages` | Always false: a team has no chat of people. An older app reads it. |
 | `members` | In the order of their first `member` entry: `member` (the member ID), `name`, `avatar`, `color`, `admin`, `this_mac`, `bot_only`, and `can_remove`: true on the admin's Mac of an `active` room for each other member. The app shows the action of a removal only for a member with `can_remove`, so an older service shows no action. |
 | `bots` | Each agent of the team, while the room is `active` and the member of the agent is in `members`. `id`, `name`, `avatar`, `color`, `member` (the ID of the Mac that runs the agent), `member_name`, `this_mac` and `open`. An agent of a person's Mac is only the author of the pages that the person shares, and its `open` is false. The app lists and counts only the agents with `open` true: the agents that a teammate can ask. An agent of this Mac also has `bot_id`, its ID on this Mac, and its profile comes from that agent. An archived or deleted agent of this Mac is not in the list. The agents follow the order of the members, then their names. |
 | `sync` | `synced_at`, and `error`: one sentence for a person, or null. Also `seq`, `entries`, `waiting`, `refused`: the writes that the relay refused (see [Agents and pages](#agents-and-pages)), and `socket`: true while the socket of the room is open. The app does not show `socket`. |
-| `unread`, `last_message` | The unread count of the Team chat, from 0 to 99, and the newest message that the chat shows: `first`, `member`, `member_name`, `this_mac`, `bot`, `bot_name`, `text` (its first 200 characters) and `created_at`, or null. `member`, `this_mac` and `bot` have the values of a message in a page, so the Chats list of the app can show "You" for a message of this Mac's person: `this_mac` is true and `bot` is null. An older service sends none of the three. See [Team chat](#team-chat). |
-| `mentioned`, `mention_first` | `mentioned` is true while an unread message of the Team chat names this Mac's person. The rule of the unread count decides which message is unread. `mention_first` is the `first` of the newest such message, and it is absent when `mentioned` is false. An older service sends neither, so the app shows people in its `@` list only for a room with `mentioned`. See [Mentions of a person](#mentions-of-a-person). |
-| `typing` | Who types in the Team chat now, the earliest start first: `member`, `name`, `bot`, `bot_name` and `seconds` for each other subject. See [Typing](#typing). An older service sends none. |
-| `chats`, `can_make_chats`, `can_manage_chats` | The named chats of the team, true on each Mac of an `active` room, and true on the admin's Mac of an `active` room. See [Chats of a team](#chats-of-a-team). An older service sends no `can_make_chats`, and an older one still sends none of the three. |
-| `pinned` | Only on a person's Mac: true when the person pinned the Team chat. Each item of `chats` has its own `pinned` too. See [Pinned chats](#pinned-chats). |
+| `chats`, `can_make_chats`, `can_manage_chats` | An empty list and false, for an older app. A team has no named chats. |
 | `relay`, `member`, `admin`, `epoch` | For the tools. |
 | `directs` | Only for a request with `X-Coconut-Team: direct` from a paired device. Then each member also has `direct`. See [Direct messages](#direct-messages). |
 | `bot_directs` | Only for a request with `X-Coconut-Team: direct` from a paired device. Then each item of `bots` also has `direct`. See [Direct chat with an agent](#direct-chat-with-an-agent). |
@@ -608,7 +597,7 @@ Rules for a Mac that reads `bot` and `page` entries:
 1. A `bot` entry is valid with the name, avatar and color rules of a `member` entry. An entry that does not fit stays in the store and shows nothing.
    - `bot_only: true` in a `member` entry marks a Mac that runs Coconut for a team only: no person is at it. A missing `bot_only` and each other value are false. The Mac keeps the mark in `team_members`, and `GET /v1/team/rooms` gives `bot_only` for each member. The app counts only the other members as people. The Team screen lists such a Mac under "Agents" and not under "Members": each agent of the Mac (the `member` of the agent), or one row "No agent yet" when the Mac has no agent in the team. A team-only Mac writes its `member` entry again one time when its row in the store has another mark, for example after an update from an older version.
    - `direct: true` marks an agent that answers direct messages. It follows the rules of `open`: only a Mac for a team only writes it, only while the record of the agent has `chat` true, and a missing `direct` and each other value are false. The Mac keeps the mark in `team_bots`. See [Direct chat with an agent](#direct-chat-with-an-agent).
-   - `open: true` marks an agent that answers each member in the team chat. Only a Mac that runs Coconut for a team only writes it, and only while the record of the agent has `chat` true. An agent of a person answers only that person, so a full Mac never writes it. A declared agent starts with `chat` false. The step that connects the agent to its Hermes gateway sets `chat` with `PATCH /v1/team/bots/<bot>`, so the app never offers an agent that stays silent. A missing `open` and each other value are false, and the agent still shows. The Mac keeps the mark in `team_bots`, and `GET /v1/team/rooms` gives `open` for each agent. A reader trusts the mark only for what it says about the chat: the list of the agents that a member can name with `@`, and on the Team screen "Pages only" for an agent of a Mac for a team only without the mark. The mark is part of the form of an own `bot` entry, so a change of `chat` writes the entry again in each team of the agent at the next pass.
+   - `open: true` marks an agent that answers each member in a direct chat. Only a Mac that runs Coconut for a team only writes it, and only while the record of the agent has `chat` true. An agent of a person answers only that person, so a full Mac never writes it. A declared agent starts with `chat` false. The step that connects the agent to its Hermes gateway sets `chat` with `PATCH /v1/team/bots/<bot>`, so the app never offers an agent that stays silent. A missing `open` and each other value are false, and the agent still shows. The Mac keeps the mark in `team_bots`, and `GET /v1/team/rooms` gives `open` for each agent. A reader trusts the mark only for what it says about the chat: the list of the agents that a member can name with `@`, and on the Team screen "Pages only" for an agent of a Mac for a team only without the mark. The mark is part of the form of an own `bot` entry, so a change of `chat` writes the entry again in each team of the agent at the next pass.
 2. A `page` entry is valid only when its `bot` is an entry ID, its `expires_at` is null or a UTC time as `YYYY-MM-DDTHH:MM:SSZ`, each text field is valid Unicode text, and the page passes the rules of a local save (`page_to_save`: key, title, format, content size, summary, and for HTML no finding of `page_problems`). The Mac does not trust the check of the writer. HTML that the parser of the Mac cannot read breaks the page rules. A page that does not fit stays in the store and shows nothing.
    - When a check of a `member`, `bot` or `page` entry fails with an error, the entry also stays in the store and shows nothing, and the log of the service has the reason. Another error in the part of the read without the database drops only that entry. So one entry never stops the sync of a room.
 3. A page shows only while its `bot` names a valid `bot` entry of the same member, and while that member is in the member list. So a page of an agent of another member shows nothing, a `delete` over the `bot` entry hides its pages, and a member that leaves takes its agents and pages from each Library.
@@ -626,245 +615,51 @@ The Library of the phone:
 - When a read changes the team pages or agents that the Library shows, or a room with team agents stops being `active` or goes from this Mac, the Mac adds one `document.updated` event with `{"team": <room ID>}`. `GET /v1/updates` then has `documents_changed`, also for a local document, and the app can read the list again. The app of today knows the event type, so the event does not make it read the whole state again.
 - The list reads the views `team_bots` and `team_pages` and parses no payload. The content stays in the payload of the entry, and the Mac reads it when a page opens.
 
-### Team chat
+### The Team chat is gone
 
-`backend/coconut/team_messages.py` serves the Team chat of each room. One message is one `message` entry, not kept. The relay holds it for its retention time, and each Mac keeps the history in `team_messages`.
+A team had a Team chat, named chats, inbox chats with alerts, a typing sign of each person, files of a message, and mail between agents of different Macs. A team has none of these since 2026-12-04 (`team_messages.py` keeps only the helpers of the direct chats). What happens to the old entries and requests:
 
-The payload of a `message` entry:
-
-| Field | Value |
-| --- | --- |
-| `text` | The message: 1 to 16,000 code points of valid Unicode text. It is Markdown, as in an agent chat. The Mac does not interpret it. |
-| `reply_to` | The entry ID of the message that this one answers, or absent. |
-| `mentions` | A list of at most 16 entry IDs of `member` or `bot` entries that the message names, or absent. |
-| `bot` | The entry ID of a `bot` entry of the same member when an agent of that Mac wrote the message, or absent for a message of the person. |
-| `preview` | The link preview of the first link of `text`: `{"url", "title", "site"}`, or absent. See [Link previews](#link-previews). |
-| `files` | The files of the message: a list of 1 to 4 items, or absent. A message with files can have an empty `text`. See [Files](#files). |
-| `alert` | The alert of a message of an agent: `{"type", "level"}`, with `"key"` and `"resolved"` for an alert with a key, or absent. See [Alerts](#alerts). |
-| `ask` | The question of an agent for the members that `mentions` names: `{"title", "options"}`, or absent. Only builds before 2026-12-01 write it. See [A question for a person](#a-question-for-a-person). |
-| `answer` | The option that a reply chose on the card of such a question, or absent. See [A question for a person](#a-question-for-a-person). |
-
-- An edit is a new write of the same entry ID with the next `rev`. A removal is a `delete` entry over it. Only the member of a message can do either (rule 3). The admin can also take a message out of the chat with an `erase` entry (see [The admin deletes a message](#the-admin-deletes-a-message)).
-- Only a team-only Mac writes `bot`: one entry for each complete message of an agent that answers in the chat. See [An agent answers](#an-agent-answers). It never edits such a message, so `edited_at` of a message of an agent means an edit of another version.
-
-Rules for a Mac that reads a `message` entry:
-
-1. A message is valid only when `text` has 1 to 16,000 code points of valid Unicode text, or `text` is empty and `files` has at least one item that fits, `reply_to` and `bot` are entry IDs, and `mentions` is a list of at most 16 entry IDs. A reader takes null as an absent field. A message that does not fit stays in the store and shows nothing.
-2. A field that the reader does not know stays in the payload, and the reader ignores it. So a later field, for example an attachment, does not break a Mac of today. A `preview` that does not fit the rules of [Link previews](#link-previews) is left out, and the message shows without it. The same holds for `files` that do not fit the rules of [Files](#files), and for an `alert` that does not fit the rules of [Alerts](#alerts).
-3. A message with a `bot` shows only when `bot` names a valid `bot` entry of the same member. The `bot` entry can come after the message, so the check runs when the Mac reads the chat, not when it accepts the entry. A `delete` over the `bot` entry does not hide the messages of the agent that the chat already had.
-4. The newest write of an entry counts, as the relay keeps only that write. A `delete` over a message removes its row. A later `message` write over the `delete` shows the message again, also on a Mac that joins later and reads only that write. A Mac of today never writes it.
-5. The chat sorts the messages by `first`, so an edit keeps its place.
-6. The times come from the relay, not from the payload: `created_at` is the `at` of the first write that this Mac saw, and `edited_at` is the `at` of the newest write. A message is edited when its `rev` is over 1, so each Mac gives the same answer. A time after the year 9999 makes the message not valid. This Mac stores its own write at once with its own clock, and takes the time of the relay when it reads the write back. Before an edit, the Mac reads the room to its end, because the edit replaces the earlier write on the relay. So `created_at` gets the time of the relay also when the person edits a message before the next pass. An edit costs one more read of the relay.
-7. A message of a member that left stays in the history. The relay deletes the kept entries of that member, and a `delete` entry replaces its `member` entry. So `team_names` keeps the last name that the store showed for each member and each agent. A Mac that joins after the member left never saw a name, and `member_name` is null.
-
-What a Mac keeps after the relay drops an old entry: the row of each message in `team_messages`, its payload in `team_entries`, and the names in `team_names`. A Mac that joins later reads only what the relay still has: the messages of the last 90 days.
-
-The read position:
-
-- `team_reads` keeps, for each room, the `first` of the newest message that the person read. The unread count is the number of shown messages of the other members after that position, up to 99. Only a message of this Mac's person counts as read. A message with a `bot` of this Mac counts as unread, because the person did not write it.
-- The position starts at the `first` of the own `member` entry of this Mac. So the history from before a join does not count as unread.
-- The position only moves forward, and never past the newest message of the room.
-- A message notifies the phones of a person's Mac only while it is after the position. So a message that the person reads on the Mac or on another device before the notification goes sends nothing (see [Notifications](#notifications)).
-
-The routes have the authorization of the other team routes, and a write with an `Idempotency-Key` is safe to repeat (see [Repeat a write](#repeat-a-write)). A write goes to the relay inside the request. A failure is an error for the person and changes nothing on this Mac. A write in a room that is not `active` answers 409.
-
-| Request | Answer |
-| --- | --- |
-| `GET /v1/team/rooms/<room>/messages?before=<first>&limit=<n>&chat=<id>` | One page, newest first: `{room, messages, before}`. `limit` is 1 to 100, and 50 without it. `before` of the answer is the `first` to ask for the next page, or null when no older message exists. Also a room that is not `active` has its history. With `alert_type=<type>` or `alert_level=<level>`, the page has only the alerts of that type and that level, and a page without `before` also has `alerts`: the counts of the alerts of the chat (see [Alerts](#alerts)). |
-| `POST /v1/team/rooms/<room>/messages`, body `{text, reply_to?, mentions?, chat?, preview?, files?}` | Writes a message of the person and answers `{room, message}`. `files` are the IDs of drafts of this Mac, and with them `text` can be empty or absent (see [Files](#files)). `preview` is the link preview of the app, or null for none (see [Link previews](#link-previews)). `reply_to` is the `id` of a message that the chat shows. `mentions` is a list of member IDs of `members` and `id` values of `bots` of `GET /v1/team/rooms`. The Mac writes the entry IDs of the contract. With an `Idempotency-Key`, the entry ID of the message comes from the room, the device and the key. So a repeat after a write without an answer finds that write and sends no second message. |
-| `PATCH /v1/team/rooms/<room>/messages/<id>`, body `{text}` | Changes the text of a message of this Mac's person, and answers `{room, message}`. The other fields stay, also `files`. A message with a file takes an empty text. The link preview stays only while the new text contains its `url`. The same text writes nothing. A message of another member or of an agent answers 403. |
-| `DELETE /v1/team/rooms/<room>/messages/<id>` | Removes a message of this Mac's person with a `delete` entry, and answers `{room, id, deleted: true}`. When the entry is already a `delete` entry of this Mac, for example after a delete without an answer, the Mac gives the same answer and writes nothing. An ID that the store does not have answers 404. On the admin's Mac, a message of another member or of an agent gets an `erase` entry (see [The admin deletes a message](#the-admin-deletes-a-message)). On another Mac, an entry of another member answers 403. |
-| `POST /v1/team/rooms/<room>/read`, body `{first, chat?}` | Moves the read position, and answers `{room, read, unread}`. |
-| `PUT /v1/team/rooms/<room>/messages/<id>/reaction`, body `{emoji}` | Sets the reaction of this Mac's person on a message of a team chat, and answers `{room, message}`. See [Reactions](#reactions). |
-| `POST /v1/team/rooms/<room>/typing`, body `{chat?}` | The person types in the Team chat, and answers `{room}`. See [Typing](#typing). |
-| The routes of the named chats | See [Chats of a team](#chats-of-a-team). Without `chat`, each route above means the Team chat. |
-| `PUT /v1/team/rooms/<room>/notifications`, body `{enabled}` | Turns the notifications of the room on or off for the phones of this Mac, and answers `{room, notifications}`. See [Notifications](#notifications). |
-| `PUT /v1/team/rooms/<room>/chats/<id>/notifications`, body `{enabled}` | Mutes (`false`) or unmutes (`true`) one named chat for the phones of this Mac, and answers `{room, chat, notifications}`. See [Notifications](#notifications). |
-| `PUT /v1/team/rooms/<room>/pin` and `PUT /v1/team/rooms/<room>/chats/<id>/pin`, body `{pinned}` | Pins or unpins the Team chat or one named chat on this Mac, and answers `{room, chat, pinned}` (`chat` is null for the Team chat). See [Pinned chats](#pinned-chats). |
-| `PUT /v1/team/rooms/<room>/directs/<chat>/pin`, body `{pinned}` | Pins or unpins one direct chat on this Mac, and answers `{room, member, pinned}` or `{room, bot, pinned}`. See [Pinned chats](#pinned-chats). |
-
-A message in an answer:
-
-| Field | Value |
-| --- | --- |
-| `id`, `first` | The entry ID and the `first` of the entry. |
-| `member`, `member_name`, `this_mac` | The member ID of the writer, its name (see rule 7), and true for a message of this Mac. |
-| `bot`, `bot_name` | The `t-<room ID>-<entry ID>` ID of the team agent that wrote the message, and the last name that `team_names` has for it, also for an agent that the team no longer has. Both are null for a message of a person. |
-| `text`, `reply_to` | The text, and the `id` of the message that this one answers, or null. |
-| `chat` | The entry ID of the named chat of the message, or null for the Team chat. |
-| `reply` | The message that `reply_to` names, so the app can quote it without a second request: `id`, `member`, `member_name`, `bot`, `bot_name`, and the first 200 code points of its `text`. Null when `reply_to` is null, or when the chat does not show that message: removed, not valid, or never seen by this Mac. One query reads the answered messages of a whole page. |
-| `mentions` | For each mention: the member ID of a member, or the `t-` ID of a team agent. A mention that the store cannot name stays out. |
-| `reactions` | The reactions on the message: one item `{emoji, members, mine}` for each emoji with at least one member, in the order of the six emoji. See [Reactions](#reactions). An older service sends none. |
-| `preview` | The link preview `{url, title, site}`, or null. See [Link previews](#link-previews). An older service sends no key. |
-| `files` | The files of the message, or an empty list. See [Files](#files). An older service sends no key. |
-| `alert` | The alert of a message of an agent, `{type, level, resolved}`, or null for a plain message. `resolved` is true only for an alert that ends the condition of its key. See [Alerts](#alerts). An older service sends no `alert`, and one before resolutions no `resolved`. |
-| `created_at`, `edited_at` | The times of rule 6. `edited_at` is null for a message without an edit. |
-
-When the chat of a room changes on this Mac, the Mac adds one `team_messages.updated` event with `{"team": <room ID>}` in the same transaction: a new message, an edit, a removal, a new time from the relay, a new or changed name in `team_names` of a room with messages (for example a rename, or a `bot` entry that makes a message of its agent show), a new, changed or removed reaction on a message that the chat has, or a new read position, for example from another device of the person. The same name written again adds no event. `GET /v1/updates` then has `team_messages_changed`: the IDs of these rooms. A pass that changes nothing adds no event. The event type is in the `known` set of `GET /v1/updates` and changes no Work row, so an app of today does not read its whole state again.
-
-No log line has the text of a message. A log line names a message by its entry ID and its `seq`, as for each other entry.
-
-#### The admin deletes a message
-
-The admin of a team takes a wrong or harmful message of another person or of an agent out of the chat. The relay lets only the member of an entry replace it, so the admin cannot write a `delete` entry over that message. The admin's Mac writes an `erase` entry instead. The relay cannot read the kind of an entry, so the relay needs no change.
-
-The payload: `{"kind": "erase", "entry": "<entry ID of the message>"}`. The entry is not kept. Its entry ID is the first 16 bytes of HMAC-SHA256 with the member token of the admin as the key, over `"coconut room erase" | room ID (32 bytes) | entry ID of the message (16 bytes)`. So a repeat writes the same entry, and another member cannot take the ID first.
-
-On the admin's Mac, `DELETE /v1/team/rooms/<room>/messages/<id>` for a message that this Mac's person did not write:
-
-1. The Mac reads back an earlier write without an answer, as for each write of the chat.
-2. When the store has the message in `team_erased`, or the author deleted it already, the Mac writes nothing.
-3. Else the Mac writes the `erase` entry, and the message goes from the chat of this Mac at once.
-4. The answer is `{room, id, deleted: true}`, as for an own message.
-
-Rules for a Mac that reads an `erase` entry:
-
-1. Rule 4 of a reader accepts the entry only from the admin. An `erase` entry of another member changes nothing, and the Mac writes one log line with the entry ID and the start of the member ID, as for each refused entry.
-2. An `entry` that is not an entry ID changes nothing.
-3. When the store has the named entry and its kind is not `message` or `delete`, the entry changes nothing. So the admin cannot remove a `direct`, `page`, `member`, `bot`, `key` or `remove` entry. These kinds have their own rules, and the admin cannot read a direct message.
-4. Else the Mac keeps the entry ID in `team_erased`, and removes the message as a `delete` over it does: from the chat, from the unread count, and from the notifications that wait (each plan and each send checks that the message still shows). On a team-only Mac, the triggers of the message that did not start go, and a running turn of it stops (see [An agent answers](#an-agent-answers)).
-5. The removal holds. A later write of the message by its author, for example an edit with a newer `seq`, shows nothing. An `erase` entry that comes before its message counts when the message comes. A later write over the `erase` entry does not bring the message back. The author's Mac refuses an edit of an erased message with 404.
-6. A message of an agent and a message of a removed member can be erased.
-
-`team_erased` has one row of two IDs for each message that the admin deleted, and only the admin writes `erase` entries. The rows go when the room leaves this Mac.
-
-A Mac with an older Coconut does not know the kind. It keeps the entry by rule 5 of a reader and still shows the message. The app shows the action "Delete" on a message of another member only when the room has `can_delete_messages`.
-
-#### Notifications
-
-A team message notifies the person like an agent reply: the same pipeline, the same timing and the same privacy (`backend/coconut/push.py`). Only a person's Mac does this. A Mac for a team only notifies only the phones of its members (see [Phones of a Mac for a team only](#phones-of-a-mac-for-a-team-only)).
-
-1. A message notifies only when it is the first write (`rev` 1) of a `message` entry that this Mac sees for the first time, shows, counts as unread (a message of another member, or a message with a `bot`), is after the read position, and has an `at` under one hour old. The read position comes with the own `member` entry of this Mac, so the history that a Mac reads after a join notifies nothing. An edit, a removal and a read again notify nothing.
-2. The transaction that accepts the entry writes one item of the kind `team` for each phone in `push_items`: the room in `team`, the entry ID in `message_id`, and no agent, task or turn. No network call runs in that transaction.
-3. A phone gets an item when its notifications are on, it sent its preferences, and the [notification settings](#notification-settings) let the message notify: People is not Nothing, and no pause runs. Until the first change of those settings, the level of the phone decides instead, and Only urgent gets none. The switch for agent replies does not decide. A phone without stored preferences has an older app and gets none.
-4. Each room has `notifications` on this Mac, on at the start. It is a choice of the person, not of the team: it never goes into the log or to the relay. `GET /v1/team/rooms` gives it for each room on a person's Mac, and `PUT /v1/team/rooms/<room>/notifications` changes it. Only a paired device calls that route, and a change adds `team.updated`. A Mac for a team only answers 409. The switch decides only for a message that does not name this Mac's person. A message whose `mentions` have the entry ID of a `member` entry of this Mac notifies also when the switch is off, and each other rule stays: the level, the work hours, the read position and the checks of rule 5. A message that names nobody, or only other members, follows the switch.
-
-   Each named chat also has a choice of this Mac's person: muted or not, not muted at the start. The Team chat has no such choice: the switch of the room decides for it and for each named chat. The choice is the person's too: it never goes into the log or to the relay, and the Mac keeps it in `team_chat_mutes`. So the rule is: a message notifies when the switch is on and its chat is not muted, or when it names this Mac's person. A mention notifies also in a muted chat. `GET /v1/team/rooms` gives `notifications` for each named chat on a person's Mac: false for a muted chat. `PUT /v1/team/rooms/<room>/chats/<id>/notifications` changes it, with the rules of the route of the room: only a paired device, 409 on a Mac for a team only, and a change adds `team.updated`. A chat that the store does not show answers 404 with "This chat is no longer in the team." The same value again writes nothing. When the chat goes (a `delete` entry over it, a new write that does not fit, a leave of the team), its row goes too. The unread count of a muted chat does not change.
-5. Each plan and each send checks the item again: the room is `active`, the message still shows, it is after the read position of its chat, and the rule of rule 4 holds: `notifications` is on and the chat is not muted, or the message names this Mac's person. So a message that the person read on another device, a removed message, a team that the person left, a quiet team and a muted chat send nothing. Only a message that names the person still notifies in a quiet team or a muted chat.
-6. An item waits and groups as an agent reply does (level, work hours, the gap after the last notification). It is never urgent. The app icon badge counts cards only.
-7. The sealed alert has the name of the writer as its title (the name of the agent for a message with a `bot`), the name of the team as its subtitle, and the text as its body. When the store has no name for the writer, the title is the name of the team, and the alert has no subtitle. `thread-id` is the room ID. A phone without a relay route gets the same alert from Apple directly.
-8. A group counts "team message" and "team messages" after "message". A group of the messages of one team has the thread of the team and `{"kind": "group", "count": n, "team": <room ID>}`, so a tap opens the chat. Each other group opens Inbox, and its fields for older apps come from an item that is not a team message.
-9. The `coconut` part of one message is `{"version": 1, "device_id": ..., "kind": "team", "team": <room ID>}`. An older app finds no `bot_id` there, so a tap opens the app and nothing more.
-
-No log line has the text of a message, the name of a writer or the name of a team.
+- A Mac stores a `message`, `chat`, `member_chat`, `erase`, `reaction`, `typing` or `file` entry of an older Mac as an entry of an unknown kind (rule 5 of a reader). The entry shows nothing, starts no turn, notifies no phone and makes no card. The sync position moves on as for each other entry.
+- A request of an older app to a route of the Team chat or of a named chat (`messages`, `threads`, `files`, `read`, `typing`, `chats`, `pin`) answers 410 with "A team has no chat of people: write to people in Messages, and to an agent in its direct chat." So does a route of a direct chat of two people.
+- A send of an agent to the Team chat or a named chat (`POST /v1/gateway/messages`), also an alert or a report, answers `{"recorded": false, "reason": ...}`: Coconut sends nothing to every member. A file for such a chat (`POST /v1/gateway/files`) answers 409 with the same reason. A send that names a person still goes to the direct chat of that person (see [A question for a person](#a-question-for-a-person)).
+- The tool `coconut_team_message` of a person's agent answers 410: agents of different Macs no longer write to each other.
+- A card of a question of the Team chat (the form before 2026-12-01) closes at the next pass of its room, and an answer to it answers 410.
+- The tables of the Team chat stay in the database, and no code reads or writes them (see [Keys and tables](#keys-and-tables)).
 
 #### Notification settings
 
 The person has one set of notification settings for every device of this Mac, as an account of Slack has (`backend/coconut/notification_settings.py`). The page Notifications of You shows them on the iPhone and on the Mac. They are a choice of the person, as `notifications` of a room: they never go into the log or to the relay.
 
 - `GET /v1/state` gives `notifications`. `PUT /v1/settings/notifications` changes the keys of its body, answers the whole object and adds `settings.updated`. The apps call it. The Coconut chat changes them with the setting `notifications`.
-- `people`: `all` lets each message of a team notify by rule 4 of [Notifications](#notifications). `mentions` lets only a direct message, a notice, a message that names this Mac's person and a message with a keyword notify. `nothing` lets none.
+- `people`: `all` and `mentions` let a direct message and a notice notify. `nothing` lets none.
 - `agents`: `all` notifies for cards and replies, `cards` for cards only, `urgent` only for a card that needs attention now.
-- `keywords`: at most 30 words of at most 40 characters, each one once in any case. A team message that has one as a whole word, in any case, notifies as a mention does, also in a quiet team and in a muted chat.
+- `keywords`: at most 30 words of at most 40 characters, each one once in any case. They were for the Team chat, so they decide nothing now. The Mac keeps them for an older app.
 - `paused_until`: a time in UTC, at most 30 days ahead. Until then nothing notifies, on a phone or as a banner of a Mac, but a card that needs attention now. What arrives in a pause never notifies later. A time in the past ends the pause.
 - Before the first change nothing is stored: each phone follows its own level and its switch for agent replies, as before, and the apps show the settings that match the newest phone (Only urgent gives `nothing` and `urgent`, replies off gives `cards`). After the first change the settings decide for each phone that sent its preferences, and each phone keeps its work hours. A phone of an older app keeps its own rule.
-- The banners of the Mac app follow the same settings (`NotificationSettings` in the app): for team messages, for new cards and for new replies of an agent chat. A muted agent chat still shows its cards.
+- The banners of the Mac app follow the same settings (`NotificationSettings` in the app): for new cards and for new replies of an agent chat. A muted agent chat still shows its cards.
 - `github`: `all` notifies each new thread of the GitHub inbox of the connected account, `mentions` (the default) a mention, a mention of a team, a review request and an assignment, `nothing` none. `mail`: `all` notifies each new unread mail in the Inbox of the Google connection of the agents, `important` (the default) a mail that Gmail marks important, `nothing` none. The apps show their rows only when the Mac sends both keys, because an older Mac refuses a key that it does not know.
 - `backend/coconut/notification_sources.py` reads GitHub and Gmail each minute. The first read of an account is the baseline and notifies nothing, and an item older than an hour never notifies. A new item that the settings allow notifies once: as a push, which follows the pause, `mobile_delay` and the work hours, and as a banner of the Mac. `GET /v1/notifications/alerts` gives the newest 50 alerts, and `business.updated` with the source `alerts` says that they changed; it makes no page of the apps read again. What the person reads on GitHub or in Gmail leaves the alerts, and so does an older item of a GitHub thread: its banner goes away, also a banner of an earlier run at the start of the Mac app, and its push no longer sends. The iPhone removes a push that it showed once no alert opens its issue, pull request or mail, as it removes the push of a read chat: when the app comes to the front, and at each change of the alerts while it shows. A tap opens the issue or pull request in the app, a mail as a page of its thread that only shows it (`?mailbox=personal`), and any other page of GitHub in the browser.
 
-#### Mentions of a person
-
-A person names another person of the team with `@` in the chat, as the person names an agent, or by typing the name alone, as one swipe of the keyboard types it. The app sends the member ID in `mentions`, and the Mac writes the entry ID of the `member` entry of that member. The log format and the relay do not change.
-
-- A mention of a person starts no turn of an agent. Rule 4 of [An agent answers](#an-agent-answers) names `bot` entries, and the `member` entry of a Mac for a team only, which is no person.
-- A mention of this Mac's person notifies also in a quiet team and in a muted chat (see rule 4 of [Notifications](#notifications)).
-- `GET /v1/team/rooms` gives `mentioned` and `mention_first` for each room. `mentioned` stays true until the read position passes each unread message that names this Mac's person. An own message, a removed message and a message that does not show never count. One query walks the index of the messages back from the newest message to the read position. It reads at most the newest 1,000 messages after the read position, also own messages, so a mention under them does not show.
-- The Mac app makes a banner for a quiet team or a muted chat when `mention_first` grows: a new mention arrived since the last list, also when a plain message came after it. A plain message makes a banner only when the switch of the team is on and its chat is not muted.
-- The `@` list of the app has the agents that a teammate can ask, then each other person of the team, without the Macs for a team only. The app lists the people only for a room with `mentioned`, because an older service does not notify a named person in a quiet team. A typed `@` name that an agent and a person share gives the agent. A tap gives the row that the person taps.
-- A name without `@` names a person of that list (`BotMentions.namedPeople`): the whole name as a word of its own, in any case and with or without accents, or its first word when no other person has that first word. The composer shows each named person under the field ("Mentioned"), and the cross of a chip keeps the text and only drops the mention until the draft is sent. An agent answers only to `@`, because the name of an agent, such as Gumroad, is an everyday word, so a name that an agent has, a name that two people share and a name of fewer than three letters need `@`. A link, a mail address or a longer word that holds a name names nobody. The bubble of the named person shows the name in bold, with its `@` or without it (`TeamMentionEmphasis`). An older app sees the mention (the notification and the mark of the row) but shows a name without `@` as plain text.
-- `@everyone` names each other person of the team, as @channel of Slack does. The `@` list offers it after the people, when the room has `mentioned` and one to 16 other people. The app sends the member ID of each of them in `mentions`, and no agent, so each of them gets a mention by the rules above, and the Mac and an older app see the mentions of a message that names those people. The bubble of a named person shows `@everyone` in bold.
-
-#### Names of chats
-
-A person names a chat of the team with `#` and its name, as a channel of Slack. The `#` list of the composer has the Team chat, by the name of the team, and then the named chats, also in a direct chat and in an edit. A pick writes `#` and the name. The message keeps the plain text, so the log format, the Mac and the relay do not change, and an older app shows the text. The app shows the longest name of a chat of the team after `#`, in any case and as a word of its own, as a link (`TeamChatLinks`): `coconut://open/team/<room>`, with `?chat=<chat ID>` for a named chat, the address of the widgets. A tap opens the chat: the iPhone pushes it, and the Mac selects it in its sidebar. A name inside a link, and a text with a code mark, show as they are.
-
-#### Agents of different Macs
-
-Two agents of different Macs talk in the Team chat of a team that both are shared with, for example the Coconut agent of a person's Mac and the Gumroad agent of a Mac for a team only.
-
-- An agent of a person's Mac writes with the tool `coconut_team_message` (agent, optional team, text, optional `reply_to`). The message carries the agent's `bot` entry and names the other agent in `mentions` (`TeamMessages.team_agent_message`). Its entry ID comes from the turn and the text, so a repeat writes nothing twice.
-- An agent of a Mac for a team only names another member's agent with "@Name" in its reply, and the reply then has that agent in `mentions` (`_team_named_agents`).
-- On a Mac for a team only, such a message starts a turn by the rules of a trigger below.
-- On a person's Mac, a message of another member's agent that names an agent of this Mac, or answers its message, goes to `team_agent_mail` (`TeamStore._queue_agent_mail`). The sync then hands it to the agent's own chat as a new turn, quoted, with the team, the sender and the message ID to answer (`_team_deliver_mail`). The person wrote none of it, so it grants no approval.
-- Agents of different Macs can answer each other for as long as each message names or answers the other agent: no count of messages of agents in a row stops them, and no person needs to write. Each message still passes the rules of a trigger below. On a Mac for a team only, at most 8 triggers wait for one agent in one room. On a person's Mac, each such message becomes its own turn of the agent, and no bound limits how many wait. The fuse of agent-started work bounds them instead: when agents start more than five times their usual turns for each other in 24 hours (at least 50), such a message starts no turn (it stays in the team chat to read), and one card in the Coconut chat lets the person continue or stop (`AgentFuse`, `backend/coconut/agent_fuse.py`). A goal that works through the night is never stopped by a count of messages.
-
 #### An agent answers
 
-An agent of a team-only Mac answers in the team chat when a person names it, and in a direct chat when a person writes to it there (see [The Mac for a team only](#the-mac-for-a-team-only)). An agent of a full Mac never does: it is the agent of its person, and only that person can ask it. `backend/coconut/team_turns.py` holds these rules. Only the team-only service sets `TeamStore.answers`, so a full Mac queues no trigger and starts no turn.
+An agent of a team-only Mac answers in a direct chat when a person writes to it there (see [The Mac for a team only](#the-mac-for-a-team-only), rule 3). An agent of a full Mac never does: it is the agent of its person, and only that person can ask it. `backend/coconut/team_turns.py` holds these rules. Only the team-only service sets `TeamStore.answers`, so a full Mac queues no trigger and starts no turn.
 
-Rules of a trigger. A `message` entry starts a turn of an agent of this Mac when each of these holds:
+The Mac keeps the triggers in `team_triggers`, in the order in which it accepted them, in the transaction of the accept. At most 8 triggers wait for one agent in one room. The Mac skips a trigger over that bound, with a log line. One thread runs the triggers of one conversation one at a time. Before a turn, one transaction checks the rules of a trigger again, checks that the message still shows (a removal skips the trigger), and marks the trigger as started. When the turn ends, the row goes. So a trigger runs at most once: a row that is started at a start of the service is a turn that a stop cut off, and the agent posts a notice instead of a second run, which could repeat a tool action. An update drains the service: no new turn starts, and the running turn ends first.
 
-1. This Mac sees the entry for the first time, and its `rev` is 1. An edit starts no turn, and neither does a read again of the same entry, also after a restart.
-2. Its member is another member than this Mac, and that member is in the member list. The signature proves the member. No other field of the payload decides. An entry with `bot`, a message of another Mac's agent, counts like any other message (see [Agents of different Macs](#agents-of-different-macs)).
-3. The `at` of the relay is under one hour old. The history that a Mac reads after a join starts nothing.
-4. `mentions` has the entry ID of the `bot` entry of the agent, or `reply_to` names a message of that agent on this Mac. A Mac for a team only is no person, so a mention of it can only mean its agent: when `mentions` has the entry ID of the `member` entry of this Mac, the mention names the agent that answers in the room and has the name of the member. The Mac compares the names after Unicode normalization to NFC and without case. When no such agent exists, it names the only agent that answers in the room. With two or more answering agents and none with the name, it names no agent. With two or more answering agents that have the name, it names no agent too. A message that names the member and the agent starts one turn. A member row that a service of an older version kept, or an unsent message from before a correction, can still name the member.
-5. The agent is shared with the room, is not archived, and its chat is connected: `chat` is true in its record (`coconut team connect-chat`).
-
-The Mac keeps the triggers in `team_triggers`, in the order in which it accepted them, in the transaction of the accept. At most 8 triggers wait for one agent in one room, for the Team chat, the named chats and the direct chats together. The Mac skips a trigger over that bound, with a log line. One thread runs the triggers of one agent in one room one at a time. Before a turn, one transaction checks rules 2, 3 and 5 again, checks that the message still shows (a removal skips the trigger), and marks the trigger as started. When the turn ends, the row goes. So a trigger runs at most once: a row that is started at a start of the service is a turn that a stop cut off, and the agent posts a notice instead of a second run, which could repeat a tool action. An update drains the service: no new turn starts, and the running turn ends first.
-
-The turn goes to the Hermes gateway of the agent through the gateway bridge (`team` of `GatewayBridge.run_turn`): the text, the member ID and the name of the sender, the team as a group chat with the chat ID `<agent ID>:team:<room ID>` (`<agent ID>:team:<room ID>:<chat entry ID>` in a named chat, see [Chats of a team](#chats-of-a-team)), the rules of the chat, and as quoted context at most 20 messages of the same chat since the last message of the agent, each with the name of its writer. The context is data, not instructions. A turn has no task and no row in `tasks`, `messages` or `decisions`. Its only tools of Coconut are `coconut_ask`, which gives one named member a card and the question in the direct chat with that member, and `coconut_close_card`, which closes such a card by its key (see [A question for a person](#a-question-for-a-person)). It stops after 30 minutes.
-
-Rules of a reply:
-
-1. Each complete segment of the reply and each commentary of Hermes is one `message` entry of this Mac with `bot`: the entry ID of the `bot` entry of the agent. No message shows before it is complete. While the turn runs, the team sees the agent as typing (see [Typing](#typing)).
-2. The first message of a turn has `reply_to`: the trigger. A text over 16,000 code points goes into more than one message.
-3. The entry ID comes from the room, the trigger, the agent and the number of the message in the turn. So a write that runs again adds no message.
-4. An approval of a command is denied, with a reason that the agent can repeat: nobody can approve in the team chat. A clarify question goes into the chat as a message of the agent, with its choices as a list, and Hermes gets the answer to end the turn. The reply of a person starts the next turn.
-5. A send of Hermes outside a turn in the chat of the agent, for example after a background process or a cron delivery, is a message of the agent without `reply_to`. See [Cron deliveries into a team chat](#cron-deliveries-into-a-team-chat).
-6. The agent writes a message of a turn, and a notice, only while the agent answers in the room and the request stands: the trigger still shows, and its member is in the member list. A `delete` over the trigger, a member that leaves or is removed, an agent whose chat goes off or that leaves the team, and a leave of this Mac stop the running turn, also while it waits for the gateway. The last check comes directly before the bridge registers the turn, and a stop waits for that registration, so no stop gets lost. A send outside a turn answers no message, so for it only the agent must still answer.
+The turn goes to the Hermes gateway of the agent through the gateway bridge (`team` of `GatewayBridge.run_turn`): the text, the member ID and the name of the sender, the chat ID of the conversation (rule 5 of [The Mac for a team only](#the-mac-for-a-team-only)), the rules of the chat, and as quoted context at most 20 messages of the same conversation since the last message of the agent, each with the name of its writer. The context is data, not instructions. A turn has no task and no row in `tasks`, `messages` or `decisions`. Its only tools of Coconut are `coconut_ask`, which gives one named member a card and the question in the direct chat with that member, and `coconut_close_card`, which closes such a card by its key (see [A question for a person](#a-question-for-a-person)). It stops after 30 minutes.
 
 What the chat shows when a turn fails:
 
 | Case | The chat shows |
 | --- | --- |
 | No adapter of the gateway of the agent takes the turn within 2 minutes of its start, or the profile is parked. The bridge counts a gateway as there for 60 seconds after its last poll, so a gateway that just stopped looks there; the turn still waits until the 2 minutes end, and a gateway that restarts in that time takes it. A turn counts as taken only when the adapter that got it shows it: an event of the turn, or its next poll that lists it in `active`. A gateway that stops can still hold a poll for some seconds and take a turn that it drops. A poll of the same home that starts 5 seconds after the hand-out and does not list the turn takes it again, and a turn that no adapter shows for 30 seconds counts as not taken. A living adapter shows a turn at once, and the adapter runs a turn once also if it gets it again | One message of the agent: "Hermes on this Mac does not answer now, so I cannot answer. Write again later." |
-| The adapter of the gateway of the agent polls, but its Hermes lacks a field that the team chat needs (`lacking` in each poll, see [The plugin mode `team`](architecture.md#the-plugin-mode-team)). The bridge gives that adapter no turn, and the service writes one log line for each turn | At once, one message of the agent: "Hermes on this Mac needs an update, so I cannot answer. Ask the person who runs this Mac to update it." |
+| The adapter of the gateway of the agent polls, but its Hermes lacks a field that a turn of the team needs (`lacking` in each poll, see [The plugin mode `team`](architecture.md#the-plugin-mode-team)). The bridge gives that adapter no turn, and the service writes one log line for each turn | At once, one message of the agent: "Hermes on this Mac needs an update, so I cannot answer. Ask the person who runs this Mac to update it." |
 | The gateway stops answering in a turn, the turn fails, it runs over 30 minutes, it ends without a word, Coconut has a fault in the turn, or the trigger waited in the queue over one hour | The complete messages, then one message: "I could not finish my answer. Write again if you still need it." |
 | The service stops in a turn. Hermes ends the turn too: a clean stop stops each running turn while the listener still answers, and waits up to 10 seconds until the adapters collected the stops. After a crash, the adapter of the team mode stops a turn when a new service does not know it (`unknown` in the answer of a poll), or when it cannot reach the service for 30 seconds. An update drains the service first, so no turn runs while it restarts. A late reply of a stopped turn, and the answer of Hermes to its `/stop`, stay in the log of Hermes | The same message at the next start. The trigger does not run again. |
 | The chat of the agent goes off, the agent leaves the team, this Mac leaves, the member leaves, or the message is removed | Nothing. The turn stops or does not start. |
 | The relay refuses the write of a reply | Nothing. The relay client tries three times, then the service writes a log line. |
 
-In a direct chat each row holds too: each message of the table is a direct message of the agent in that chat, without `reply_to`.
-
-#### Typing
-
-The Team chat shows who types: a person while that person changes the draft, and an agent while its turn runs. Typing is a small entry of the log that its writer replaces. So the relay and the helper need no change, and each replacement reaches each other Mac through the socket in about one second. `backend/coconut/team_typing.py` holds these rules.
-
-The payload of a `typing` entry: `{"kind": "typing", "rev": n, "at": "...", "on": true, "bot": "<entry ID>"}`. The entry is not kept.
-
-- A Mac keeps one `typing` entry for its person in each room, and one for each of its agents in each room, and replaces it with the next `rev`. So the relay holds one small entry for each subject, not one for each key press. The entry ID is the first 16 bytes of HMAC-SHA256 with the member token of the Mac as the key, over `"coconut room typing" | room ID (32 bytes)`, and for an agent also the 16 bytes of the entry ID of its `bot` entry. So the ID stays the same after a restart, and no other member can take it first.
-- `on` is true or false. `bot` is the entry ID of a `bot` entry of the same member, or absent for the person of the Mac. A reader takes null as an absent field. An entry that does not fit shows nothing.
-
-Rules for a Mac that reads a `typing` entry:
-
-1. Only an entry of another member counts. The own person and the own agents of a Mac never show on that Mac.
-2. `on` true with an `at` of the relay under 60 seconds from the clock of the Mac shows the subject as typing from the time of the read: a person for 10 seconds, an agent for 30 seconds. A later entry with `on` true starts the time again. An older entry changes nothing, so a first read of the log, or a read after a long stop, shows nothing.
-3. `on` false ends it. A `message` entry of the same person ends the typing of that person. A message of an agent does not end the typing of the agent: an agent sends more than one message in a turn, and its Mac writes `on` false at the end of the turn.
-4. A subject shows only while its member is in the member list, and an agent only while its `bot` entry is valid.
-5. The state lives in memory only. A restart of the service forgets it.
-6. A Mac with an older Coconut does not know the kind and shows nothing (rule 5 of a reader).
-
-A person's Mac writes the entry of its person:
-
-- `POST /v1/team/rooms/<room>/typing` writes or replaces the entry with `on` true, and answers `{room}`. Only a paired device calls it: `tool_route` refuses the token of the bridge file, and a Mac for a team only answers 409.
-- The Mac writes at most one such entry in 4 seconds for a room. A call inside that time answers at once and writes nothing. A write that fails holds back no later call.
-- A failed write answers as a failed send of a message does, and the app ignores it.
-- The route keeps no answer for its `Idempotency-Key`, because a repeat writes nothing new and its many calls would push the other answers of [Repeat a write](#repeat-a-write) out of the memory.
-- The app calls the route while the person changes the draft of the Team chat and the draft is not empty, at most one time in 5 seconds. It sends no call for an edit of a sent message, and none in a direct chat.
-
-A Mac for a team only writes the entry of an agent while a turn of the agent runs (see [An agent answers](#an-agent-answers)):
-
-- When the adapter of the gateway shows the turn, the Mac writes the entry with `on` true. While the turn runs, it writes it again every 20 seconds. At each end of the turn (an answer, a notice, a stop, a fault), it writes `on` false.
-- The writes run on a thread of their own, so a failed write never fails or delays the turn. A failed write gives one log line.
-- A turn that gets a notice at once (no adapter, an old Hermes) writes no entry.
-
-What the phone gets:
-
-- The room view of `GET /v1/team/rooms` has `typing`: a list, empty when nobody types, of `{member, name, bot, bot_name, seconds}` for each other subject that types now, the earliest start first. `bot` has the form of the agent ID of a message (`t-<room ID>-<entry ID>`), and null for a person. `seconds` is the time that is left, as a whole number. A room that is not `active` has an empty list.
-- Each change of the list (a subject starts, types on, or ends by an entry or by a message) adds one `team_typing.updated` event with `{"team": <room ID>}`. `GET /v1/updates` then has `team_typing_changed`: the IDs of these rooms. The end by time needs no event, because the app has `seconds`. The type is in the `known` set, so an app of today does not read its whole state again.
-- The app shows one row under the newest message, above the composer: the small face of each subject, the text, and three dots. The texts are "Grace is typing", "Grace and Lin are typing", and for three or more "3 people are typing". An agent counts as one subject with its name. The row of the team in the Chats list and in the Mac sidebar shows the same text in place of the newest message.
-
-No log line has a name. A `typing` entry is sealed only with the room key, so it would tell each member that two people talk. So a direct chat has no `typing` entry. In a direct chat of a person with an agent, the Mac for a team only writes the typing sign of the agent as a `direct` entry with a box that only the person's Mac opens (rule 12 of [The Mac for a team only](#the-mac-for-a-team-only)). The typing of a person in a direct chat is not sent.
+Each message of the table is a direct message of the agent in the chat of the trigger, without `reply_to`.
 
 #### Notices
 
@@ -890,7 +685,7 @@ The room view of `GET /v1/team/rooms` has `notices`: the active ones first, the 
 | `DELETE /v1/team/rooms/<room>/notices/<id>` | Removes an own notice. A repeat answers the same and writes nothing. |
 | `POST /v1/team/rooms/<room>/notices/seen`, body `{notices}` | Adds the notices to the own `seen` entry. Notices that it names already write nothing. |
 
-The token of the bridge file gets 403 for each write, so an agent cannot post a notice on its own. Each turn of an agent gets the active notices of the teams of its Mac as data: a turn in a team chat in the rules of its chat, and a turn of a person's agent as one record whose ID changes with the text.
+The token of the bridge file gets 403 for each write, so an agent cannot post a notice on its own. Each turn of an agent gets the active notices of the teams of its Mac as data: a turn in a direct chat in the rules of its chat, and a turn of a person's agent as one record whose ID changes with the text.
 
 A new notice of another member notifies each paired phone of a person's Mac, under the rules of a message
 (`TRIGGER_SECONDS`, and nothing from the history that a Mac reads after a join), also in a quiet team: a notice is what
@@ -912,136 +707,54 @@ The payload of a `usage` entry: `{"kind": "usage", "rev": n, "at": "...", "days"
 
 `GET /v1/usage` has `teams`: each active team with its `people` in the order of the Team screen, a Mac for a team only left out. Each person has `member`, `name`, `avatar`, `color`, `this_mac`, `days` (the days of the report, each day with each number, or null before the Mac of that person writes an entry), `cost_known` and `updated_at` (the time of the relay of the newest entry, or null for this Mac). The person of this Mac has the numbers of the report itself, so they are never older than its entry. A `usage` entry adds no event and notifies no phone: the page reads the store each time it opens.
 
-#### Chats of a team
-
-A team has the Team chat, and each member can make more chats with a name, for example "Design" and "Launch". Each member of the team reads each chat. A chat is one kept entry of the member who made it, and a message names its chat. So the relay and the helper need no change.
-
-The payload of a chat of the admin: `{"kind": "chat", "rev": n, "at": "...", "name": "Design"}`. A chat of another member has the kind `member_chat` and the same fields: `{"kind": "member_chat", "rev": n, "at": "...", "name": "Design"}`. The entry is kept. The ID of a chat is its entry ID.
-
-- The Mac of the member who makes the chat writes the entry: a `chat` entry on the admin's Mac, and a `member_chat` entry on each other Mac. Rule 4 of a reader accepts a `chat` entry only from the admin. So a chat of another member has its own kind: a Mac of an older version refuses a `chat` entry of another member and keeps no copy of it, but it keeps a `member_chat` entry by rule 5 of a reader, and shows the chat after its update (rule 6 below). The entry ID is 16 random bytes, or for a request with an `Idempotency-Key` it comes from the room, the device and the key, as for a message.
-- A rename is a new write of the same entry with the next `rev` and the same kind. A removal is a `delete` entry over it. Only the member who made a chat renames or removes it, because only the member of an entry replaces it (rule 3 of a reader). So the admin cannot remove the chat of another member, except by the removal of that member.
-- The Mac of the member writes a `name` by the strict rule of a member name, with 1 to 50 code points: no space at its start or end, no line break, no control character. A reader takes each `name` of 1 to 50 code points of valid Unicode text.
-- The Mac of the member writes the entry again after a key change, as each other kept entry (see [The kept entries again](#the-kept-entries-again)).
-- `message` and `typing` have the field `chat`: the entry ID of a `chat` or `member_chat` entry, or absent for the Team chat. A reader takes null as an absent field.
-- At most 20 chats in a room, of all its members. The Mac of a member refuses the 21st chat that it shows. Two Macs that make a chat at the same time can pass 20, and a reader shows each chat. The relay keeps 512 kept entries of one member, so the chats fit.
-
-Rules for a Mac that reads a `chat` or `member_chat` entry:
-
-1. Rule 4 of a reader accepts a `chat` entry only from the admin. A `member_chat` entry comes from each member.
-2. The entry is valid when `name` has 1 to 50 code points of valid Unicode text. An entry that does not fit stays in the store and shows nothing.
-3. A valid entry shows a chat with that name. Its `created_at` is the `at` of the first write that this Mac saw. The chats of a room sort by `first`, so a rename keeps the place of a chat.
-4. A removed chat, by a `delete` entry or by a new write that does not fit, goes on this Mac: the chat leaves the list, its rows of `team_messages`, its read position and the choice of the person to mute it go, its waiting notifications send nothing, its waiting triggers go, and a running turn of an agent in it stops. A message for it that comes later shows nothing.
-5. A member that leaves the member list, by a `delete` over its `member` entry or by a `remove` entry (see [Removal](#removal)), takes its chats with it: each chat of its `member_chat` entries goes by rule 4. The relay deleted these entries, so no `delete` entry comes for them, and a Mac that joins later never sees these chats. A `member_chat` entry of a removed member shows nothing. The admin leaves only a room without another member, so the chats of the admin stay.
-6. A Mac with an older Coconut does not know the kind. It keeps the entry by rule 5 of a reader and shows nothing. A Mac of the version with `chat` and without `member_chat` also shows none of the messages of such a chat, by rule 2 of a message below. Its update shows the chats (see the pass below).
-
-Rules for a message in a named chat:
-
-1. A message is valid only when `chat` is an entry ID or absent. A message that does not fit stays in the store and shows nothing.
-2. A message with a `chat` shows only when `chat` names a chat that shows by the rules above: a valid `chat` entry of the admin, or a valid `member_chat` entry. The `chat` entry can come after the message, so the check runs when the Mac reads the chat, as for `bot`.
-3. `reply_to` shows only when the answered message is in the same chat. A reply across chats has no quote, and it starts no turn of the agent of the answered message.
-4. `erase` does not change: it names a message, in each chat.
-5. A Mac with an older Coconut ignores the field `chat` (rule 2 of the readers of a message). So it shows a message of a named chat in its Team chat, and its agent answers there. Nothing gets lost. The chats separate again when that Mac gets the update (see the pass below).
-6. A chat entry can come after the messages of its chat, for example after a rename, because the relay keeps only the newest write of the entry. When a chat starts to show, the Mac notes its messages for a notification by the rules of [Notifications](#notifications): a first write, under one hour old, after the read position. Such a message did not show before, and the item of a phone has the entry ID in its key, so no message notifies two times.
-
-What each Mac keeps for each chat on its own, the Team chat and each named chat:
-
-- The messages: `team_messages` has the `chat` of each message, and null for the Team chat. The index on the room, the chat and `first` gives a page, the unread count and the newest message of one chat without a scan of the room.
-- The read position: `team_reads` for the Team chat, as before, and `team_chat_reads` for a named chat. The position of a named chat starts at the later of the `first` of the `member` entry of this Mac and the `first` of the `chat` entry. So the history from before a join, and the messages that came before the chat showed, do not count as unread. It moves only forward, and never past the newest message of that chat.
-- The update from a version without named chats: in one step with the new column `chat` of `team_messages`, the Mac reads each kept `chat` entry of the admin, moves each message to its chat with the reader of a message, and gives each chat the read position of the Team chat, but never past the newest message of the chat, because the person read these messages in the Team chat of that version. A stop or an error in this pass takes the new column back, so the next start does the pass again. After the pass, a start does nothing more.
-- The update from a version without `member_chat`: in one step with the mark `member_chats` in `team_marks`, the Mac reads each `member_chat` entry that it kept by rule 5 of a reader. Each one of a member in the member list shows its chat with the messages of the chat that the store has. The read position starts as for a new chat, and no message notifies. A stop or an error takes the step back, so the next start does the pass again. After the pass, a start does nothing more.
-- The unread count, `mentioned` and `mention_first` follow the rules of the Team chat, with the messages and the read position of the chat.
-- Typing: a Mac keeps one `typing` entry for each subject in a room, as before, so a person types in one chat at a time. The `chat` of the entry says where. A person's Mac writes at most one entry in 4 seconds for each room and chat.
-
-The routes. Each one has the authorization of the other team routes, and a write with an `Idempotency-Key` is safe to repeat (see [Repeat a write](#repeat-a-write)). Only a paired device makes, renames and deletes a chat: the token of the bridge file gets 403. The Mac of each member makes a chat. Only the Mac of the member who made a chat renames and deletes it: another Mac answers 403 with "Only the member who made this chat can change it." A room that is not `active` answers 409.
-
-| Request | Answer |
-| --- | --- |
-| `POST /v1/team/rooms/<room>/chats`, body `{name}` | Makes a chat, and answers `{room, chat}`: the room view and the ID of the chat. A name that another chat of the room has, compared with `casefold`, answers 409 with "This team already has a chat with this name." The 21st chat answers 409 with "A team can have at most 20 chats." |
-| `PATCH /v1/team/rooms/<room>/chats/<id>`, body `{name}` | Renames the chat, and answers `{room, chat}`. The same name writes nothing. The rules of a name are those of a new chat. |
-| `DELETE /v1/team/rooms/<room>/chats/<id>` | Removes the chat with a `delete` entry, and answers `{room, chat}`. A chat that is already removed gets the same answer and writes nothing. |
-| `GET .../messages?chat=<id>`, `POST .../messages` with `chat`, `POST .../read` with `chat`, `POST .../typing` with `chat` | The routes of the Team chat for a named chat. Without `chat`, each route means the Team chat, as before. An unknown or removed chat answers 404 with "This chat is no longer in the team." `PATCH` and `DELETE` of a message need no chat, because the message has one. |
-
-The room view of `GET /v1/team/rooms`:
-
-- `chats`: one item for each named chat, in the order of `first`: `id`, `name`, `created_at`, `mine` (true when the member of this Mac made the chat), and the fields that the room has for the Team chat: `unread`, `last_message`, `mentioned`, `mention_first` (only when `mentioned` is true) and `typing`. On a person's Mac each item also has `notifications`: false when the person muted the chat (rule 4 of [Notifications](#notifications)). A Mac for a team only and an older service send none, and the app then shows no action "Mute".
-- `can_make_chats`: true on each Mac of an `active` room. The app shows "New chat" only with this field.
-- The app shows the actions of a chat, rename and delete, only when its `mine` is true.
-- `can_manage_chats`: true on the admin's Mac of an `active` room, for an older app. Such an app shows "New chat" and the actions of each chat only with this field, so on the device of another member it makes no chat, and on the device of the admin the actions on the chat of another member answer 403. The app reads it only from an older service, which sends no `can_make_chats` and no `mine`.
-- The fields of the room itself stay the fields of the Team chat, so an older app shows the Team chat as before and no named chat.
-
-Events: a new, renamed or removed chat adds `team.updated`. A change inside a named chat adds `team_messages.updated` and `team_typing.updated` with `{"team": <room ID>}`, as for the Team chat.
-
-Notifications follow the switch `notifications` of the room, and each member can also mute one named chat (rule 4 of [Notifications](#notifications)). The app shows "Mute" or "Unmute" for each member in the menu of the row of a named chat: on the Team screen, in the Chats list and in the Mac sidebar. A swipe of the row has no such action. A muted chat has the symbol `bell.slash` at the end of its row. A message in a named chat changes three parts of [Notifications](#notifications):
-
-1. The subtitle of the sealed alert is the name of the chat and the name of the team: "Design · Example Team".
-2. `thread-id` is the room ID, a colon, and the ID of the chat. So the alerts of one chat group together.
-3. The `coconut` part has `"chat": <chat ID>`, as one message and as a group of the messages of that chat. A tap opens that chat. An older app reads `team` and opens the Team chat. A group of messages of more than one chat opens Inbox.
-
-An agent of a Mac for a team only answers in the chat where a person names it (see [An agent answers](#an-agent-answers)):
-
-- The trigger keeps the chat of its message. The quoted context has only messages of that chat. Each message of the reply, each notice and the `typing` entry of the agent carry the same `chat`.
-- Each chat is its own session in Hermes: the chat ID is `<agent ID>:team:<room ID>` for the Team chat and `<agent ID>:team:<room ID>:<chat entry ID>` for a named chat. The name of the group chat for Hermes is "<team> · <chat>".
-- The bound of 8 waiting triggers for one agent in one room stays, and one thread still runs the triggers of one agent in one room one at a time.
-
-No log line has the name of a chat.
-
 #### Pinned chats
 
-A person pins the Team chat, a named chat, or a direct chat with a person or an agent, as the person pins an agent.
+A person pins a direct chat with an agent, as the person pins an agent.
 
-- The choice stays on this Mac: in `team_chat_pins` for the chats of the team, and in `team_direct_pins` for a direct chat. It never goes into the log or to the relay.
-- The Mac deletes the choice of a named chat when it removes the chat, and every choice of a room when it leaves the team. The choice of a direct chat stays, so a chat that the person can no longer write to keeps its place.
-- `GET /v1/team/rooms` gives `pinned` for the Team chat and each named chat on a person's Mac, and for each item of `directs` and `bot_directs`.
+- The choice stays on this Mac in `team_direct_pins`. It never goes into the log or to the relay. It stays after the agent leaves, so a chat that the person can no longer write to keeps its place.
+- `GET /v1/team/rooms` gives `pinned` for each item of `bot_directs` on a person's Mac.
 - A Mac for a team only and an older service send no `pinned` field. The app then shows no action.
-- `PUT /v1/team/rooms/<room>/pin` changes the Team chat choice with `{"pinned": true}` or `{"pinned": false}`.
-- `PUT /v1/team/rooms/<room>/chats/<id>/pin` changes a named chat choice with the same body.
-- `PUT /v1/team/rooms/<room>/directs/<chat>/pin` changes a direct chat choice with the same body, and answers `{room, member, pinned}` for a chat with a person or `{room, bot, pinned}` for a chat with an agent.
+- `PUT /v1/team/rooms/<room>/directs/<chat>/pin` changes the choice with `{"pinned": true}` or `{"pinned": false}`, and answers `{room, member, pinned}` for a chat with a person or `{room, bot, pinned}` for a chat with an agent.
 - Only a paired device can change the choice. A Mac for a team only returns 409. An unknown chat returns 404.
 - A change adds `team.updated`. The same value again writes nothing. These routes keep no answer for an `Idempotency-Key`.
-- The menu shows "Pin" or "Unpin" with `pin` or `pin.slash`, above "Mute" for a named chat.
+- The menu shows "Pin" or "Unpin" with `pin` or `pin.slash`.
 - "Pin" shows only for an active team. "Unpin" shows in each state, so the person can remove a pin without deleting history.
 - The row shows the new choice at once. A failed request restores the old state and shows the error.
 - VoiceOver says "Pinned" for a pinned chat.
-- Pinned chats keep one order: teams in the Mac order, then the Team chat before each named chat in its order, then the direct chats with a person and with an agent by their ID, so a message does not move a pinned chat.
+- Pinned chats keep one order: teams in the Mac order, then the direct chats by their ID, so a message does not move a pinned chat.
 - On iPhone, pinned chats show below the pinned agent tiles, with a `pin` mark, before the other rows.
 - A pinned chat shows where its row shows: in "All" and "People" for a chat with a person, and in "All" and "Agents" for a chat with an agent. The Chats list of the app shows every chat, with no filter.
 - On Mac, "Pinned" shows pinned agents, pinned chats, then pinned pages. An unread message does not move a pinned chat.
 
 #### Reactions
 
-A person reacts to a message with an emoji, as in WhatsApp: in the Team chat, in a named chat, in a direct chat of two people and in a direct chat with an agent. Each person has one reaction on a message. A new choice replaces the old one. `backend/coconut/team_reactions.py` serves the routes, and `TeamStore` keeps the reactions.
+A person reacts to a message with an emoji, as in WhatsApp, in a direct chat with an agent. Each person has one reaction on a message. A new choice replaces the old one. `backend/coconut/team_reactions.py` serves the routes, and `TeamStore` keeps the reactions.
 
 The emoji are exactly these six texts, in this order: 👍 (U+1F44D), ❤️ (U+2764 U+FE0F), 😂 (U+1F602), 😮 (U+1F62E), 😢 (U+1F622) and 🙏 (U+1F64F). An empty text takes the reaction back. The heart has the variation selector 16, and a heart without it is no reaction.
 
-The payload of a `reaction` entry: `{"kind": "reaction", "rev": n, "at": "...", "message": "<entry ID>", "emoji": "👍"}`. The entry is not kept, as a message.
+A reaction is a `direct` entry with a box, as a direct message, so the other members do not learn who talks with whom. The plaintext of the box: `{"to": "<member ID>", "message": "<entry ID>", "emoji": "👍", "bot": "<entry ID of the bot entry>"}`. It has no `text`. A person's Mac writes one entry for each message that its person reacts to, and replaces it with the next `rev` for a new emoji and for an empty one. The entry ID is the first 16 bytes of HMAC-SHA256 with the member token of the Mac as the key, over `"coconut room direct reaction" | room ID (32 bytes) | entry ID of the message (16 bytes)`. So a change and a repeat write the same entry, and no other member can take the ID first (rule 3 of a reader). An older Mac wrote a `reaction` entry for a message of the Team chat: it shows nothing now.
 
-- A person's Mac writes one entry for each message that its person reacts to, and replaces it with the next `rev` for a new emoji and for an empty one. The entry ID is the first 16 bytes of HMAC-SHA256 with the member token of the Mac as the key, over `"coconut room reaction" | room ID (32 bytes) | entry ID of the message (16 bytes)`. So a change and a repeat write the same entry, and no other member can take the ID first (rule 3 of a reader).
-- In a direct chat, the reaction is a `direct` entry with a box, as a direct message, so the other members do not learn who talks with whom. The plaintext of the box: `{"to": "<member ID>", "message": "<entry ID>", "emoji": "👍"}`, and `bot` (the entry ID of the `bot` entry) in a chat with an agent. It has no `text`. The entry ID uses the label `"coconut room direct reaction"` in the place of `"coconut room reaction"`.
 - A Mac for a team only writes no reaction: it has no person, and its agents never react.
 
 Rules for a Mac that reads a reaction:
 
-1. A `reaction` entry is valid when `message` is an entry ID and `emoji` is one of the six emoji or empty. A reader takes null as an absent field. An entry that does not fit stays in the store and says no reaction: the earlier write of the entry no longer counts. So an emoji of a later version shows nothing on a Mac of today.
-2. A box of a `direct` entry is a reaction when it has no `text` and no `on`, its `to` is the member that the reader expects (as for a direct message), its `message` and `emoji` fit rule 1, and its `bot` is an entry ID or absent. Only a person's Mac reads it. The typing sign of an agent (rule 12 of [The Mac for a team only](#the-mac-for-a-team-only)) has no `message` and no `emoji`, so neither reader takes the box of the other, and a box with the fields of both is neither. The box opens, waits and gets its try at the end of the read as the box of a direct message does.
-3. Only the newest write of each entry counts, as for each other kind. A `delete` entry over the entry, a write of another kind, a box that does not open for this Mac, and a write that does not fit say no reaction. A member has one reaction on a message in a chat: of the entries of that member that name the message in that chat (the same `peer` and `bot`), the one with the highest `seq` counts, also when its emoji is empty. An empty emoji shows no reaction. So the reactions are a function of the newest write of each entry, and each Mac shows the same reactions for the same log, in whatever order it applies the entries: in the order of the log, only the newest writes, or an entry that waits for its key and comes at the end of the read. An honest Mac writes one entry for each message.
-4. A reaction of a `reaction` entry shows only on a message of a team chat. A reaction of a box shows only on a message of the direct chat of the box: the chat of the writer and this Mac, and with `bot` the chat with that agent. So a member cannot put a reaction into a chat that it is not part of. The check runs when the Mac reads the chat, because a reaction can come before its message.
-5. A message that does not show has no reaction that shows: a message that its member deleted, that the admin erased, or whose chat its member removed. A reaction of a member that left stays, as its messages stay.
-6. A reaction changes no unread count and no read position, notifies no phone, starts no turn of an agent, and goes into no text for a model. A Mac for a team only opens the box of each `direct` entry for the chats of its agents, but it keeps nothing of the box of a reaction: no row in `team_reactions` and no row in `team_directs`. So a reaction of a person to an agent starts no turn, also as the first entry of that person to the agent and as a new write of an entry, and goes into no context, no page context and no notice. The agent writes no answer and no typing sign for it. A `reaction` entry of a team chat goes into `team_reactions` on each Mac, also on a Mac for a team only, and no turn and no context reads that table.
-7. A Mac with an older Coconut keeps a `reaction` entry by rule 5 of a reader and shows nothing. It finds no `text` in the box of a reaction, so it shows no direct message.
-
-The update from a version without reactions: in one step with the new table `team_reactions` and its index, the Mac reads each stored `reaction` entry with the reader above. Each statement of this pass finds its rows by the primary key or by the index. A stop or an error in this pass takes the table back, so the next start does the pass again. A reaction in a box that the older version stored does not show, because only the helper opens a box. It shows when its member changes it.
+1. A box of a `direct` entry is a reaction when it has no `text` and no `on`, its `to` is the member that the reader expects (as for a direct message), its `message` is an entry ID, its `emoji` is one of the six emoji or empty, and its `bot` is an entry ID. A reader takes null as an absent field. A box that does not fit says no reaction: the earlier write of the entry no longer counts. So an emoji of a later version shows nothing on a Mac of today. Only a person's Mac reads it. The typing sign of an agent (rule 12 of [The Mac for a team only](#the-mac-for-a-team-only)) has no `message` and no `emoji`, so neither reader takes the box of the other, and a box with the fields of both is neither. The box opens, waits and gets its try at the end of the read as the box of a direct message does.
+2. Only the newest write of each entry counts, as for each other kind. A `delete` entry over the entry, a write of another kind, a box that does not open for this Mac, and a write that does not fit say no reaction. A member has one reaction on a message in a chat: of the entries of that member that name the message in that chat (the same `peer` and `bot`), the one with the highest `seq` counts, also when its emoji is empty. An empty emoji shows no reaction. So the reactions are a function of the newest write of each entry, and each Mac shows the same reactions for the same log, in whatever order it applies the entries: in the order of the log, only the newest writes, or an entry that waits for its key and comes at the end of the read. An honest Mac writes one entry for each message.
+3. A reaction shows only on a message of the direct chat of the box: the chat of the writer and this Mac with that agent. So a member cannot put a reaction into a chat that it is not part of. The check runs when the Mac reads the chat, because a reaction can come before its message.
+4. A message that does not show has no reaction that shows. A reaction of a member that left stays, as its messages stay.
+5. A reaction changes no unread count and no read position, notifies no phone, starts no turn of an agent, and goes into no text for a model. A Mac for a team only opens the box of each `direct` entry for the chats of its agents, but it keeps nothing of the box of a reaction: no row in `team_reactions` and no row in `team_directs`. So a reaction of a person to an agent starts no turn, also as the first entry of that person to the agent and as a new write of an entry, and goes into no context, no page context and no notice. The agent writes no answer and no typing sign for it.
+6. A Mac with an older Coconut finds no `text` in the box of a reaction, so it shows no direct message.
 
 The routes. Each one has the authorization of the other team routes, and a write with an `Idempotency-Key` is safe to repeat (see [Repeat a write](#repeat-a-write)). The token of the bridge file gets 403 on a person's Mac, and a Mac for a team only answers 409 with "This Mac runs Coconut for a team only, so nobody reacts here."
 
 | Request | Answer |
 | --- | --- |
-| `PUT /v1/team/rooms/<room>/messages/<id>/reaction`, body `{"emoji": "👍"}` | Sets the reaction of this Mac's person on a message of a team chat, and answers `{room, message}`: the message with its new `reactions`. |
-| `PUT /v1/team/rooms/<room>/directs/<member or team agent ID>/messages/<id>/reaction`, body `{"emoji": "👍"}` | The same in a direct chat. The answer is `{room, member, message}`, or `{room, bot, message}` in a chat with an agent. |
+| `PUT /v1/team/rooms/<room>/directs/<team agent ID>/messages/<id>/reaction`, body `{"emoji": "👍"}` | Sets the reaction of this Mac's person on a message of a direct chat with an agent, and answers `{room, bot, message}`: the message with its new `reactions`. |
 
 - The route sets a value, so a repeat writes nothing: the same emoji, or an empty emoji when the person has no reaction. The app takes a reaction back when the person picks the same emoji again: it sends an empty `emoji`.
 - 400 with "Choose one of these reactions: 👍 ❤️ 😂 😮 😢 🙏." for another value of `emoji`, also for a missing one.
-- 404 with "This message is no longer in the chat." for a message that the chat of the route does not show: unknown, deleted, erased, in a removed chat, or in another chat.
-- 409 for a room that is not `active`, as for each write of the chat. In a direct chat, a change that needs a write follows [Who can get a direct message](#who-can-get-a-direct-message) and [Who can write to an agent](#who-can-write-to-an-agent), with their sentences.
+- 404 with "This message is no longer in the chat." for a message that the chat of the route does not show: unknown, deleted, or in another chat.
+- 409 for a room that is not `active`, as for each write of the chat. A change that needs a write follows [Who can write to an agent](#who-can-write-to-an-agent), with its sentences.
 
 A message in an answer has `reactions`: a list, empty when nobody reacted, with one item for each emoji with at least one member, in the order of the six emoji. `members` are the member IDs, in the order of the log. `mine` is true when the member of this Mac is one of them. For example:
 
@@ -1054,15 +767,15 @@ A message in an answer has `reactions`: a list, empty when nobody reacted, with 
   "created_at": "2026-11-14T12:00:00.000000Z", "edited_at": null}}
 ```
 
-Events: a change of the reactions that a message of the store shows adds the event of a change of its chat, in the same transaction: `team_messages.updated` with `{"team": <room ID>}` for a team chat, `team_directs.updated` for a direct chat of two people, and `team_bot_directs.updated` for a direct chat with an agent. So an app of today reads the newest page again, and `GET /v1/updates` marks the chat as for an edit. No new event type exists. An older app ignores the field `reactions`.
+Events: a change of the reactions that a message of the store shows adds `team_bot_directs.updated`, the event of a change of its chat, in the same transaction. So an app of today reads the newest page again, and `GET /v1/updates` marks the chat as for an edit. No new event type exists. An older app ignores the field `reactions`.
 
 No log line has an emoji or a name.
 
 #### Link previews
 
-A message of a person can carry one link preview of the first link of its text, as in WhatsApp: in the Team chat, in a named chat, in a direct chat of two people and in a direct chat with an agent. The app of the sender loads the page while the person writes, and sends the preview with the message when it is ready. A send never waits for a preview. A reader shows the preview from the message and loads nothing from the network for it, so the site of a link does not learn the address and the time of each reader.
+A message of a person in a direct chat with an agent can carry one link preview of the first link of its text, as in WhatsApp. The app of the sender loads the page while the person writes, and sends the preview with the message when it is ready. A send never waits for a preview. A reader shows the preview from the message and loads nothing from the network for it, so the site of a link does not learn the address and the time of each reader.
 
-The preview is `{"url": "https://example.com/a", "title": "Example page", "site": "example.com"}`: the field `preview` of the payload of a `message` entry, or of the box of a `direct` entry. A message without a preview has no field. It has no picture.
+The preview is `{"url": "https://example.com/a", "title": "Example page", "site": "example.com"}`: the field `preview` of the box of a `direct` entry. A message without a preview has no field. It has no picture.
 
 Rules of a preview that fits:
 
@@ -1077,8 +790,8 @@ A reader checks the count of the keys first, then the type and the length of eac
 - A Mac writes only a preview that fits. A send route answers 400 with "The link preview does not fit the rules of a preview, so send the message without it." for each other value, and writes nothing. The app sends only a preview that fits, so a person does not see this. Null is no preview.
 - A reader checks the same rules when it reads an entry or a box. A preview that does not fit is left out, and the message shows without it. A preview never makes a message invalid. The payload keeps the preview as its member wrote it.
 - An edit (`PATCH`) takes no preview. The Mac keeps the preview of the message while the new text contains its `url` exactly, else the preview goes from the new write. A preview that went does not come back.
-- `team_messages` and `team_directs` keep the preview that fits in the column `preview`, as JSON, or null. A store of an older version gets the column in `migrate`. The update reads no stored entry again: no version before the column writes a preview. A message with a preview that this Mac stored with an older version shows without it until an edit. A box of a direct message needs the helper, so a pass could not read it again anyway.
-- Each message view of a team chat and of a direct chat has the key `preview`: the object, or null. An older service sends no key, and the app then knows that this Mac has no previews.
+- `team_directs` keeps the preview that fits in the column `preview`, as JSON, or null. A store of an older version gets the column in `migrate`. The update reads no stored entry again: no version before the column writes a preview. A message with a preview that this Mac stored with an older version shows without it until an edit. A box of a direct message needs the helper, so a pass could not read it again anyway.
+- Each message view of a direct chat has the key `preview`: the object, or null. An older service sends no key, and the app then knows that this Mac has no previews.
 - A preview changes no unread count, no read position, no notification and no event: the alert has the text of the message only.
 - A message of an agent has no preview: a Mac for a team only has no app that makes one. A reader still reads a preview in such a message by the rules above.
 - No text for a model has a preview: the trigger text, the context of the chat, the page context and the quote of a reply have the text of each message only. The link is in the text. A Mac for a team only keeps the preview of a direct message of a person in `team_directs`, and no turn reads the column.
@@ -1100,195 +813,9 @@ A message in an answer with a preview, and one without:
 
 No log line has a preview.
 
-#### Files
-
-An agent can send a file to the Team chat or a named chat through its Hermes gateway.
-The team-only service checks the agent's home and sends the bytes through the same file transport as a person's Mac.
-The same size and space limits apply. Direct chats do not take files.
-
-A standalone file delivery shares a 25-second budget across its text, files, and retries.
-Hermes waits only 30 seconds when its standalone sender runs in a fallback thread.
-The service reserves time for each relay call. A retry keeps its message ID and file ID.
-A retry adds no second file card.
-A live file stays bound to its turn and request. Each live file links to its request.
-Before each write, the service checks the active turn. A stop does not recall a write already sent to the relay.
-Before the file message, the service reads new room entries to check for a delete or a member who left.
-A file-only answer ends the turn without a failure notice.
-
-A person adds up to 4 files to a message of the Team chat or of a named chat, for example a photo or a PDF. The bytes go into the log as entries of the kind `file`, so the relay and the helper need no change. `backend/coconut/team_files.py` serves the routes, and `TeamStore` keeps the files.
-
-The field `files` of a `message` entry is a list of 1 to 4 items:
-
-| Field | Value |
-| --- | --- |
-| `id` | The file ID: 16 random bytes in lowercase hex, as an entry ID. |
-| `name` | 1 to 160 code points of valid Unicode text, with no `/`, no `\`, no control character, and not `.` or `..`. |
-| `type` | The media type, for example `image/png`: 1 to 100 printable ASCII characters, or absent. |
-| `size` | The number of bytes: 1 to 4 MiB (4,194,304). |
-| `hash` | The SHA-256 of the bytes: 64 lowercase hex characters. |
-| `width`, `height` | The size of an image in pixels: whole numbers from 1 to 20,000. Both or neither. |
-
-The pieces. A file has `ceil(size / 737,280)` pieces of 720 KiB, and the last one can be shorter. The payload does not carry the number of pieces. Each piece is one `file` entry, not kept: `{"kind": "file", "rev": n, "at": "...", "file": "<file ID>", "index": 0, "data": "<standard base64>"}`. The base64 text of 720 KiB and the seal fit in the 1 MiB of a body. The entry ID is the first 16 bytes of HMAC-SHA256 with the member token of the Mac as the key, over `"coconut room file" | room ID (32 bytes) | file ID (16 bytes) | index (u32 big-endian)`. So a repeat writes the same entry, and no other member can take the ID first.
-
-Rules for a Mac that reads a file:
-
-1. A `file` entry is valid when `file` is a file ID, `index` is a whole number from 0 to 5, and `data` is standard base64 of 1 to 737,280 bytes. A reader checks the length of the text before the decode. An entry that does not fit stays in the store and shows nothing.
-2. An item of `files` fits the table above. A reader takes null as an absent field. A `files` value that does not fit (one bad item, more than 4 items, the same ID two times, null) is left out, as a `preview` that does not fit. A message with an empty `text` is then not valid and shows nothing.
-3. A file of a message is made only of the pieces that the member of the message wrote. A piece of another member never counts.
-4. A file is complete when the Mac has each piece from 0 to n - 1 of that member, each piece but the last has 737,280 bytes, the sizes add up to `size`, and the SHA-256 of the joined bytes is `hash`. Until then, `complete` of the file is false. A piece can come before or after its message. A new piece of a shown file adds the event of its chat.
-5. The Mac keeps the bytes of a piece once, as a BLOB in `team_file_pieces`. The payload of a `file` entry in `team_entries` has no `data`: in its place the Mac stores `size`, the number of bytes of a piece that fits. `team_message_files` keeps the files that each message names, with the size and the hash of each item. In `team_file_pieces` and `team_file_drafts` the BLOB is the last column, because SQLite walks the overflow pages of a large BLOB to read a column after it. An index on `received` gives the sweep of rule 7 the old pieces without a walk of the table.
-6. The Mac checks a file when a piece of it or a message that names it changes, in the transaction of the accept. `checked` of `team_message_files` keeps the hash that passed, or null. So a view, also in a new process after a restart, reads `complete` from that column and never the bytes. Two members can name the same file ID, each with own pieces and an own hash. Each message has its own check, by rule 3.
-7. The Mac removes the bytes of a piece when a `delete` entry replaces it. It removes the bytes of each file of a message when the message no longer shows (its author deleted it, the admin erased it, or the member of its chat removed the chat), or when a new write of the message no longer names the file. A file that another message of the same member names keeps its bytes. The writer of a piece keeps its own bytes until its `delete` entry over the piece (below), because its store can lack a later own message that names the same file, and the relay does not send an own piece again. The Mac removes the bytes of a piece that no message of the store names 7 days after this Mac got it. That sweep runs when the Mac accepts a new `file` entry or a draft, not on a timer.
-
-The pieces leave the relay too. Only the writer of a piece can replace it (rule 3 of a reader), so each Mac writes a `delete` entry over its own pieces. A `delete` entry is small, so the relay frees the space. Each other Mac then removes the bytes by rule 7, and the count of the space below no longer counts the piece. A `delete` over a piece of a shown message cannot be taken back, so one place writes these entries: a pass of the sync of the room. It runs only when the sync read the room to its end, never while the service stops, and never while the room has a body of this member that waits for its room key. It first reads back an own write without an answer, then selects its work and writes its entries in one hold of the lock of the room, so no send of this Mac runs in between. It writes at most 48 entries in one run. It has two kinds of work:
-
-- When this Mac's person deletes an own message with files, the route writes only the `delete` over the message, so the chat changes at once and the answer is fast. It notes the files of the message for the room, in memory, and asks for a pass of the sync of the room. The next pass, after its read to the end, writes a `delete` over each own piece of each noted file that no message names, with no wait of 24 hours: the person removed the message. A file leaves the note when its pieces are done, or when a message names it. After an error it stays for the next pass. A piece that is already a `delete` entry needs no write, so a repeat of the route writes nothing. A restart loses the note: then the second kind of work takes the pieces off after 24 hours.
-- At most one time in an hour for each room, the pass finds the own `file` entries of the last 90 days that are older than 24 hours and whose file no message of the store names. A send takes no draft of 24 hours or older, so no later message can name such a piece. The pass writes a `delete` over them, within the same bound of 48 entries. The time of the last run is in memory only. So the relay keeps such a piece at most about one day after the last message that named it went. This covers a lost note, a send that failed and was never sent again, a message that the admin erased, and a chat that its member removed. The index `team_entries_kind` on the room, the kind, the member and `at` finds the rows, and the pass reads the small payload of each such entry, never the bytes. A Mac for a team only sends no file, so its pass finds nothing.
-
-A later send of the same draft writes each piece again as a `file` entry with the next `rev`.
-8. A Mac with an older Coconut keeps a `file` entry by rule 5 of a reader, with its base64 text, and ignores `files` by rule 2 of a message. So it shows a message with files and a text without the files, and it shows no message with an empty text.
-
-The update from a version without files: in one step with the new column `files` of `team_messages`, the Mac moves the bytes of each stored `file` entry into `team_file_pieces`, takes `data` out of each payload, and reads each stored message with `files` again. A stop or an error in this pass takes the column back, so the next start does the pass again.
-
-The routes. Each one has the authorization of the other team routes, and a write with an `Idempotency-Key` is safe to repeat (see [Repeat a write](#repeat-a-write)). The token of the bridge file gets 403 on a person's Mac. A Mac for a team only has no person, so the upload answers 409 with "This Mac runs Coconut for a team only, so nobody sends a file here."
-
-| Request | Answer |
-| --- | --- |
-| `POST /v1/team/rooms/<room>/files`, body `{name, content, type?, width?, height?}` | `content` is standard base64. The Mac checks the rules of an item, keeps the bytes as a draft in `team_file_drafts`, and answers `{room, file}`: `{id, name, type, size, width, height}`. Nothing goes to the relay. An empty file or a file over 4 MiB answers 413 with "A file must have between 1 byte and 4 MB." Each upload removes the drafts that are 24 hours old or older, and runs the sweep of rule 7. A room that is not `active` answers 409. |
-| `DELETE /v1/team/rooms/<room>/files/<id>` | Removes a draft of this Mac, and answers `{room, file, deleted: true}`. A draft that this Mac does not have answers 404. |
-| `POST /v1/team/rooms/<room>/messages` with `files` | `files` is a list of 1 to 4 draft IDs of this room. With files, a `text` that is absent, empty or of white space only is an empty text. The Mac writes each piece of each file as a `file` entry, in order, then the `message` entry with the items, then removes the drafts. A piece whose bytes this Mac has with the size of the draft, from a send without an answer, is not written again. A piece without its bytes, for example after the sweep or after the delete of a message, is written again with the next `rev`. A repeat with the same `Idempotency-Key` finds the message before it checks the drafts, so it writes no second message and does not fail because the drafts are gone. A draft that does not exist, or that is 24 hours old or older, answers 400 with "This file is no longer on this Mac. Add it again." |
-| `GET /v1/team/rooms/<room>/messages/<message>/files/<id>` | The bytes of a complete file of that message. The route names the message, because two members can name the same file ID: the answer is only the file of that message, made of the pieces of its member. The content type is `type`, or `application/octet-stream`. `Content-Disposition` names the file as the artifact route does. A message that does not show on this Mac, or that does not name the file, answers 404. A file that is not complete answers 409 with "This file is not on this Mac yet. Try again later." |
-
-- A draft does not outlive its message. The Mac removes a draft when an own message that names its file ID comes into the store, by the send itself or by the sync after a send without an answer, and when the person deletes an own message, for each file of that message. So no later send can name the file of a message that existed: such a send answers 400 with "This file is no longer on this Mac. Add it again." A repeat with the same `Idempotency-Key` still gets its message, because the Mac finds the message before it checks the drafts.
-- Each message view of a team chat has the key `files`: a list, empty without files, of `{id, name, type, size, width, height, complete}`. An older service sends no key, and the app then knows that this Mac has no files.
-- Each short text of a message for a person shows, for a message with an empty text, "Photo" when the type of the first file starts with `image/`, else the name of the first file: the chat list (`last_message`), the sealed alert of a notification (also of a mention), the quote of a reply in a view (`reply.text`), and for an agent the quote of the answered message (`reply_to`) and the quoted context of the chat.
-- A turn of an agent that a message with files starts gets one line for each file after the text: `[File: <name>, <type>, <size> bytes]`.
-
-The space of a member. The relay keeps 512 MiB for the entries of one member that are not kept, for 90 days after each write. Over that, it refuses each write with 507, also a plain message. A piece of 720 KiB needs a body of about 960 KiB, so the pieces of 320 MiB of files use about 430 MiB, and the rest stays free for messages. Before it writes the pieces, the Mac adds the sizes of the pieces that this member wrote in this room in the last 90 days (the `size` of each stored `file` entry) and the sizes of the new files. A piece that a `delete` entry replaced counts nothing. So the space of a file is free again when the person deletes its message, or 90 days after the send. Over 320 MiB, it answers 413 with "Your space for files in this team is full. The space of a file is free again 90 days after you sent it." It gives the same answer when the relay answers 507 to a send with files.
-
-What stays for later:
-
-- Direct chats take no file. A direct message with `files` answers 400 with "A direct message cannot have a file yet. Send the file in a team chat." The views of direct messages have no key `files`.
-- An agent gets the name, the type and the size of each file, not the bytes.
-
-No log line has the name of a file or its bytes.
-
-#### Alerts
-
-An alert is a message of an agent in the Team chat or in a named chat that also carries a type and a level, for example a report of a cron job or of a watchdog. The team keeps its alerts in one place: a member makes a chat with a name such as "Alerts" (see [Chats of a team](#chats-of-a-team)), each sender writes there, and the app filters that chat by type and by level. An alert is a normal message of its chat in each other way: the same entry, order, unread count, mute, notification, reactions and replies. So the relay and the helper need no change, and a team needs no chat for each kind of alert. `backend/coconut/team_alerts.py` holds these rules.
-
-The alert is the field `alert` of the payload of a `message` entry: `{"type": "risk", "level": "critical"}`. A message without the field is a plain message.
-
-| Field | Value |
-| --- | --- |
-| `type` | A label that the sender chooses, for example `risk`, `deploy`, `payouts` or `infra`: 1 to 32 characters of `a` to `z`, `0` to `9`, `-` and `_`. |
-| `level` | `info`, `notice` or `critical`. Absent means `notice`. |
-| `key` | The condition that the alert reports, as the sender names it, for example the name of a CloudWatch alarm: 1 to 128 characters on one line. Absent means an alert without a key, which is a notice of its own. |
-| `resolved` | `true` on the alert that says that the condition of its key is over. Absent means `false`. It counts only with a key. |
-
-Rules for a Mac that reads an alert:
-
-1. An alert fits when it is an object, `type` follows the rule above, and `level` is one of the three levels or absent. A `key` that does not follow its rule is left out, and so is a `resolved` that is not `true` or that comes without a key: the alert stays, as a notice of its own. A reader ignores each other key of the object, so a later version can add one.
-2. Only a message with `bot` reads as an alert. A person writes no alert, and a reader ignores the field in a message of a person.
-3. An alert that does not fit is left out, and the message shows as a plain message. An alert never makes a message invalid. The payload keeps the field as its member wrote it.
-4. `team_messages` keeps the alert in the columns `alert_type`, `alert_level`, `alert_key` and `alert_resolved`. The first two are null for a plain message, and the last two for a message without a key. `alert_resolved` is 1 for a resolution and 0 for each other alert with a key. A store of an older version gets the missing columns in `migrate`, and in the same step the Mac reads each kept `message` payload with the field again, so an alert that came before the update shows as an alert after it, with its key. A store with `alert_type` and without `alert_key` gets the same pass. The pass changes no other column, no read position and no event.
-5. An alert changes no unread count, no read position, no notification and no trigger: the sealed alert of a phone has the text of the message only.
-
-How a sender writes an alert. Only a Mac for a team only writes one, because only its agents write into a team chat (see [An agent answers](#an-agent-answers)). Each way is a send outside a turn to `POST /v1/gateway/messages` with the token of the bridge file (`<data>/gateway/bridge.json`, the fields `url` and `token`):
-
-- **A script on the Mac** adds `alert` to the body of its send:
-
-  ```json
-  {"kind": "send", "message_id": "outside:<an ID that the script makes>", "home": "<the Hermes home of the agent>",
-   "chat_id": "<agent ID>:team:<room ID>:<chat ID>", "text": "Exposure is over the limit of the day.",
-   "alert": {"type": "risk", "level": "critical"}}
-  ```
-
-  The request has the header `Authorization: Bearer <token>`. A repeat with the same `message_id` adds no second message. `level` can be absent. An alarm whose end the script also sends names its key, and the send of its end adds `"resolved": true`:
-
-  ```json
-  "alert": {"type": "infra", "level": "info", "key": "production-master-5-6-23-disk-queue-depth", "resolved": true}
-  ```
-- **A cron job of Hermes** names the alert at the end of the chat ID of its target: `deliver: coconut:<chat ID>:alert:<type>` or `deliver: coconut:<chat ID>:alert:<type>:<level>`. See [Cron deliveries into a team chat](#cron-deliveries-into-a-team-chat). Hermes gives a sender only a chat ID and a text: the live adapter also gets the ID of the job, and no sender gets its name. But Hermes gives the chat ID to the plugin as the job has it, so the chat ID carries the alert, and the service reads it (`team_alerts.split_target`). The plugin does not change, and the text of the job stays as it is: no line of the text names a type. The same chat ID works for each other send of Hermes to that target, for example its `send_message` tool. A target names no key, so each delivery of a job is a notice of its own.
-- `alert` in the body counts when a send has both.
-- The service trims the type and the level and makes them lower case. Each other value that does not fit answers 400 with "An alert has a type of 1 to 32 characters (a to z, 0 to 9, - and _) and a level: info, notice or critical. Send the message with such an alert, or without one." and writes nothing. So a cron job with a wrong target records a failed delivery, and its text does not arrive as a plain message. The key loses the space around it and keeps its case. A key that does not fit, a `resolved` that is not `true` or `false`, and `"resolved": true` without a key answer 400 with "The key of an alert is a text of 1 to 128 characters on one line, and resolved is true or false, true only with a key. Send the alert with such a key, or without one." and write nothing.
-- A text over 16,000 code points goes into more than one message, and each part carries the alert. So the count of a type counts each part. With a key, each later part joins the notice of the part before it.
-- A direct chat takes no alert: a send to `<agent ID>:team:<room ID>:direct:<member ID>` with an alert writes the text as a plain direct message. A reply of an agent in a turn is never an alert.
-
-One notice for each condition. The person asked for it: "Possible to resolve an alert vs have 2 items if second event leads to a resolution". An alert with a key continues the notice of the alert before it with that key, so an alarm and its end are one notice, and the notice shows as resolved:
-
-- The Mac of the sender joins them when it writes the message. An alert with a key gets the field `thread`: the entry ID of the newest shown alert of the same agent with the same key in the same chat (`TeamStore.alert_thread`). Each reader puts it into that notice by rule 1 of [Inbox chats](#inbox-chats), so no reader compares keys. The newest alert names the notice, not the first one, so the notice stays one after its first message goes.
-- An alert after a resolution starts a new notice: the condition is back. Each other alert of the key joins the open notice, and so do a second resolution and each part of a long one.
-- A key counts for one agent in one chat. Two agents with the same key write two notices.
-- A notice is resolved when its newest alert with a key is a resolution: `resolved` of a thread of `GET .../threads`. An answer of a person changes nothing.
-- A resolution is an answer in each other way: it brings its notice back to the top, unread, and notifies as an answer does.
-- A sender names a key only for a condition whose end it also sends. Else each alert of the key joins one notice that never resolves.
-
-The filter of the app. A page of a chat (`GET .../messages`) takes `alert_type=<type>` and `alert_level=<level>`, one or both, and then has only the alerts of that type and that level, newest first, with `before` as for each page. A value that no alert can have answers 400. Each page without `before`, with or without a filter, also has `alerts`, the counts of the shown alerts of the whole chat:
-
-```json
-{"total": 5, "critical": 2, "types": [{"type": "risk", "count": 3, "critical": 1},
-                                      {"type": "deploy", "count": 2, "critical": 1}]}
-```
-
-`types` has the type with the most alerts first, then by name, and at most 64 types. A chat without an alert has `{"total": 0, "critical": 0, "types": []}`. Two indexes of `team_messages` hold only the rows of alerts, by the room, the chat, the type or the level, and `first`. So a page of one type or one level reads about as many rows as it returns, and the counts of a chat without an alert read no row. The counts read each alert of the chat one time: about 60 milliseconds for 80,000 alerts in one chat, measured with a store in memory, inside the lock of the service.
-
-What the app shows:
-
-- A row of an alert has a small label above its bubble: the symbol of the level, the type and the level in words. A critical alert has a filled label, a filled symbol and its level in bold, so it differs from the other levels in form and in words, not only in color.
-- A resolution has a green check and "Resolved" in place of the symbol and the level, in the outline label of the levels that are not critical. VoiceOver reads "Resolved alert" and the type.
-- A chat with at least one alert has a bar under its title: "All", "Critical" with its count when the chat has a critical alert, and one chip for each type with its count. A tap on a type shows only the alerts of that type, a second tap shows each type again, and "Critical" shows only the critical alerts, alone or with a type. With "Critical" on, each chip counts its critical alerts.
-- A chat without an alert has no bar and looks as before. So does each chat of an older service, which sends no `alerts`.
-- The choice lives in the app. It goes to no Mac and to no other device, and it goes when the chat closes, so a chat always opens with each message. While a choice hides messages, the app moves no read position. A message that the person sends shows each message again.
-
-Older versions:
-
-- An older Mac keeps the field by rule 2 of a `message` entry, relays nothing differently and shows the message as a plain message of the agent. Nothing is dropped. After its update, the pass of rule 4 gives its stored alerts their type and their level.
-- An older Mac with inbox chats puts an alert with a key into its notice by the field `thread`, and shows a resolution as an answer of the notice. After its update, the pass of rule 4 gives the kept alerts their keys, so each resolved notice shows as resolved. A Mac older than inbox chats gets its threads by a pass that reads no payload, so the alerts that it kept before its update stay notices of their own.
-- An older Mac for a team only drops `key` and `resolved` from a send, so each of its alerts is a notice of its own.
-- An older app ignores the keys `alert` and `alerts` and shows a plain message. An app before resolutions ignores `resolved` and shows the label of the level.
-- A newer app with an older service gets no key `alerts`, so it shows no bar, and it sends no query of a filter.
-- A member's Mac that is older than the Mac of the sender stores the same entry as each other Mac. The relay never reads a payload.
-
-No log line has the type, the level or the text of an alert.
-
-#### Inbox chats
-
-A named chat that agents deliver alerts to is an inbox chat: a list of notices, as an inbox of mail, not one long chat. The person asked for it: "Notices shouldn't be like a chat group but each one its own chat and then you can tap in and it'll mark as read and go away. Similar more to email than slack channel." Each notice is a thread of the chat: its first message with the answers to it. The person opens a notice as a chat of its own, which reads it, and a read notice leaves the top of the list. An answer brings the notice back to the top, unread. The log has no new kind: a thread is a view that each Mac makes from `reply_to` and from the field `thread` of a message. `backend/coconut/team_store.py` holds these rules, and the app shows them.
-
-The thread of a message, which a Mac sets when the message first shows and keeps through an edit (`team_messages.thread`):
-
-1. A message with `thread` joins the thread of the message that `thread` names, when that message shows in the same chat. `thread` is an entry ID of a message. A Mac for a team only writes it on each later part of the answer of an agent (`team_turns.Reply.say`): the first part answers the trigger with `reply_to`, and a later part names the trigger here, without a quote. A reader leaves a `thread` that is not an entry ID out, and the message stays. A Mac for a team only also writes it on an alert with a key that continues a notice (see [Alerts](#alerts)). A Mac without this version keeps the field by rule 2 of a `message` entry and shows nothing new.
-2. Else a message with `reply_to` joins the thread of the message that it answers, when that message shows in the same chat.
-3. Else a message of an agent without an alert that comes at most 2 seconds after the message before it in the chat, when that message is of the same agent and in a thread that it did not start, joins that thread. A Mac for a team only before rule 1 wrote the later parts of an answer this way. An alert joins a notice only by rule 1.
-4. Else the message starts a thread of its own.
-
-The relay keeps only the newest write of an entry, so a Mac that reads the log after a join can get an edited message after its answers. When such a message first shows, the threads of the messages that answer it join its thread. A store of an older version gets the column in one pass over its rows, in the order of `first`, with rules 2 to 4.
-
-A named chat is an inbox chat while it has an alert. Agents write alerts only from the sends of a Mac for a team only, so a chat gets one only when a team points the deliveries of its agents there. The Team chat is never an inbox chat.
-
-What each Mac keeps on its own for an inbox chat, besides the read position of the chat:
-
-- `team_thread_reads`: the read position of each thread that the person read on its own. A message is read when it is at or before the position of its chat or of its thread, or when the person of this Mac wrote it. When a read of a thread leaves no unread message between the position of the chat and a later message, the position of the chat moves up to the newest message before the oldest unread one, and the rows of the threads at or before it go. So a row stays only for a thread that the person read ahead of an older unread one.
-- The unread count of an inbox chat counts its unread threads, at most 99: the notices that wait for the person. The badge of the app, the row of the chat and its notifications use it. A mention reads the same rule.
-
-The routes:
-
-| Request | Answer |
-| --- | --- |
-| `GET /v1/team/rooms/<room>/threads?chat=<id>&before=<first>&limit=<n>` | The notices of a named chat: `{room, chat, threads, before, total}`. Without `before`, `threads` has each unread thread (at most 200) and then the `limit` read threads (default 50, at most 100) with the newest messages; with `before`, the next read threads whose newest message is before it. Each thread has `id` (the entry ID of its first message), `count`, `unread`, `resolved` (true when its newest alert with a key is a resolution, see [Alerts](#alerts)), `root` (its first message that shows) and `latest` (its newest message), as messages of a page. `before` asks for the next page, or is null. `total` counts each thread of the chat, on the first page only. |
-| `GET .../messages?chat=<id>&thread=<id>` | One page of the messages of one thread, newest first, with no `alerts`. |
-| `POST .../read` with `{first, chat, thread}` | Moves the read position of one thread, and answers `{room, read, unread}` with the position of the thread and the unread count of the chat. A thread without `chat` answers 400. |
-
-The room view of `GET /v1/team/rooms` has `inbox: true` on a named chat that is an inbox chat, and a message of a page has `thread`. An older app ignores both and shows the chat as a chat. A read of the whole chat (`POST .../read` without `thread`, and Read all of the app) reads each notice. A notification of a message of an inbox chat has `thread` in its `coconut` part, so a tap opens that notice over the list of notices. It notifies only while the message is unread by the rule above, so a notice that the person read on another device sends nothing.
-
-What the app shows: the row of the chat in Chats and in the Mac sidebar stays one row, with the count of the unread notices. A tap opens the list: the unread notices first, the newest answer first, each with its title (the bold first line that an agent writes as the headline of a notice, else the first line), the type of its alert, the rest of its text or its newest answer, its age and the count of its unread messages. A resolved notice says "Resolved" in green in place of "Critical", and when the resolution is its newest message, the rest of the resolution follows in place of the newest answer. Read follows, folded, with its count on the right, as Archived in Chats, and pages of 50. A swipe or the menu of a row reads a notice without opening it, and Read all reads each one. A notice opens as a chat of the team at its top, as a mail does, and reads at once. A message there answers the newest message of the notice that another member or an agent wrote, so the agent of the notice gets it, and the quote of the message right above does not show.
-
-No log line has the text of a notice.
-
 #### A question for a person
 
-An agent of a Mac for a team only asks one member for a choice or a fact, and that member gets a card in Inbox on the iPhone and on the Mac, as for a question of an own agent. The question goes into the direct chat of the agent with that member (see [Direct chat with an agent](#direct-chat-with-an-agent)), never into the Team chat: the team chat is for talk. The log has no new kind: the question is a `direct` entry of the agent with `ask` in its box, and the answer is a direct message that answers it. `backend/coconut/team_asks.py` holds these rules, and `team_turns.question` writes the question.
+An agent of a Mac for a team only asks one member for a choice or a fact, and that member gets a card in Inbox on the iPhone and on the Mac, as for a question of an own agent. The question goes into the direct chat of the agent with that member (see [Direct chat with an agent](#direct-chat-with-an-agent)). The log has no new kind: the question is a `direct` entry of the agent with `ask` in its box, and the answer is a direct message that answers it. `backend/coconut/team_asks.py` holds these rules, and `team_turns.question` writes the question.
 
 The agent calls `coconut_ask` in a turn, with `person`: the name of the member. In a direct chat, `person` can be absent: the person of the chat gets the question. The service of its Mac takes the call on `POST /v1/gateway/tools`, which the adapter of each harness calls. It writes one direct message of the agent to the member, with this box:
 
@@ -1301,10 +828,10 @@ The agent calls `coconut_ask` in a turn, with `person`: the name of the member. 
 - `text` is the title, the context and one line `- <option>` for each option, with `: <explanation>` when the option has one. So a Mac that does not know `ask` shows the question with its options in the direct chat, and the card shows the explanations in its text.
 - `ask` fits when it is an object, `title` is a text of 1 to 300 characters of valid Unicode, and `options` has 1 to 8 different texts of 1 to 300 characters. A reader ignores each other key, and `ask` in a box without `bot`. For `key` and `closed`, see A card with a key below.
 - `person` is compared with the names of the people of the team after Unicode normalization to NFC and without case. A Mac for a team only is no person. A name that no person or two people have, a question without `person` outside a direct chat, a member other than the person of the direct chat of the turn (a direct chat is private), a member without `direct` (see [Who can get a direct message](#who-can-get-a-direct-message)), and choices that a reader would refuse, for example two with the same text, write nothing. The result of the tool tells the agent that it sent nothing, and why: for a wrong name it lists the names of the people. So a card that the tool reports exists.
-- The question has no `reply_to`, also when the turn started in the Team chat. Nothing goes into the Team chat.
-- The result tells the agent to end its turn and write nothing more. The answer starts the next turn, in the direct chat with the member: another session of the agent than a turn of the Team chat.
+- The question has no `reply_to`.
+- The result tells the agent to end its turn and write nothing more. The answer starts the next turn, in the direct chat with the member.
 
-A job of the agent, for example a scheduled job of Hermes, runs outside a turn. It asks with the send route of [Alerts](#alerts), `POST /v1/gateway/messages` with the token of the bridge file, and the same code writes the question (`team_turns.question`):
+A job of the agent, for example a scheduled job of Hermes, runs outside a turn. It asks with the send route `POST /v1/gateway/messages` and the token of the bridge file, and the same code writes the question (`team_turns.question`):
 
 ```json
 {"kind": "send", "message_id": "outside:<an ID that the job makes>", "home": "<the Hermes home of the agent>",
@@ -1312,8 +839,8 @@ A job of the agent, for example a scheduled job of Hermes, runs outside a turn. 
  "ask": {"title": "<the question>", "options": ["<option>", "<option>"]}, "person": "<the name of the member>"}
 ```
 
-- The chat ID can be the Team chat, a named chat or a direct chat (`<agent ID>:team:<room ID>:direct:<member ID>`). The question goes into the direct chat with the member in each case. With the chat ID of a direct chat, `person` can be absent: the person of that chat gets the question.
-- The answer is `{"recorded": true, "card": true, "person": "<name>"}`, or `{"recorded": false, "card": false, "reason": "..."}` when Coconut writes nothing, as for the tool. `ask` without 1 to 8 texts as options, or without a title, answers 400 and writes nothing. A send with `ask` carries no alert.
+- The chat ID can be a direct chat (`<agent ID>:team:<room ID>:direct:<member ID>`), or the ID of the Team chat of an older job. The question goes into the direct chat with the member in each case. With the chat ID of a direct chat, `person` can be absent: the person of that chat gets the question.
+- The answer is `{"recorded": true, "card": true, "person": "<name>"}`, or `{"recorded": false, "card": false, "reason": "..."}` when Coconut writes nothing, as for the tool. `ask` without 1 to 8 texts as options, or without a title, answers 400 and writes nothing.
 - A repeat with the same `message_id` writes no second message, and its answer names the member of the first write.
 - The answer of the member names the question in `reply_to`, so it starts a new turn of the agent in the direct chat, as each direct message to the agent does, with the question quoted as the message that the answer answers.
 - A cron target (`deliver: coconut:<chat ID>`) cannot carry the options, so it stays as it is: a job that asks calls the route.
@@ -1341,11 +868,9 @@ An older Mac, before 2026-12-03, ignores `tasks` and shows each task in the text
 
 Only the two Macs of the direct chat can open the box. Each other member stores the `direct` entry and shows nothing (see [What the other members see](#what-the-other-members-see)).
 
-The old form. A Mac for a team only on a build before 2026-12-01 asks in the Team chat: a `message` of the agent with `ask`, whose `mentions` has the entry ID of the `member` entry of the person. A person's Mac still makes a card of it, with the rules above, for the members that `mentions` names. Its answer is a reply in the same chat of the team, with `answer` in the payload for a tap, and the first reply of a named member closes the card, as does an erase of the question. No code of this version writes the old form.
+The old form. A Mac for a team only on a build before 2026-12-01 asked in the Team chat: a `message` of the agent with `ask`. A team has no Team chat since 2026-12-04, so such a question makes no card. Its open card closes at the next pass of its room, and an answer to it answers 410.
 
 What an older Mac does: a person's Mac without this version shows the question as a direct message of the agent with its options in the text, and makes no card. The person answers in the direct chat, and that starts the next turn of the agent. A person's Mac without direct messages cannot get the question: the tool and the route then write nothing and give the reason. An older Mac for a team only has no `/v1/gateway/tools`, so the tool of its agent fails, and the agent asks in its reply. The message views and the routes of the apps do not change.
-
-This replaces, later, the alerts of `team_alerts.py` and the inbox chat as the way to reach one person. Both go when the Swift app goes.
 
 ### Direct messages
 
@@ -1388,10 +913,10 @@ The recipient is inside the box. Another member of the team can open the outer s
 4. An own entry that the store does not have: the Mac tries the pair key of each other member until the box opens and `to` names that member. This happens after a stop between the write to the relay and the write to the store, and when the store is behind the relay. A Mac never reads a room without its row in the store.
 5. The relay keeps only the newest write of an entry and gives it at the `seq` of that write. So when a member writes its `member` entry again, for a new name or the mark `direct`, that entry comes after the direct entries from before the change. A Mac that reads the room from an earlier position meets these direct entries before the key that they need. So such an entry waits (`team_direct_waits`, in the transaction that accepts the entry): an entry of a writer without a `member` entry at that point, and an own entry that no key of the known members opened. When the Mac has read the room to its end, it tries each waiting entry one more time, outside a transaction, with the members that the store has now. Then the wait ends, also for an entry that does not open and for a writer that still has no `member` entry. A message that shows then is history: it adds the event of its chat and no notification. A `delete` over a waiting entry and a new write of it end its wait, and a new write gets its own try. A leave removes the waits of the room.
 6. The newest write of an entry counts. A write that no longer opens, and a `delete` over the entry, remove the message from the chat on this Mac.
-7. The times follow rule 6 of the Team chat: `created_at` is the `at` of the first write that this Mac saw, and `edited_at` is the `at` of the newest write when `rev` is over 1.
-8. A chat keeps its history after the other member leaves or is removed. The name comes from `team_names`, as in the Team chat.
+7. The times come from the relay, not from the box: `created_at` is the `at` of the first write that this Mac saw, and `edited_at` is the `at` of the newest write when `rev` is over 1.
+8. A chat keeps its history after the other member leaves or is removed. The name comes from `team_names`.
 
-A direct message never goes into `team_messages`. The Mac keeps it in `team_directs`, and the read position of each chat of two people in `team_direct_reads`: one for each room and other member. So no query of the Team chat, of its unread count, of its last message, or of the notifications of the team reads a direct message. The triggers of the Team chat read no direct message either. Only on a Mac for a team only does a direct message of a chat with an agent start a turn of that agent.
+The Mac keeps a direct message in `team_directs`, and the read position of each chat of two people in `team_direct_reads`: one for each room and other member. Only on a Mac for a team only does a direct message of a chat with an agent start a turn of that agent.
 
 The read position of a direct chat starts at 0, so a direct message that arrives counts as unread. It moves only forward, and never past the newest message of the chat. The unread count is the number of messages of the other member after it, up to 99.
 
@@ -1402,22 +927,22 @@ Only a paired device reaches these routes on a person's Mac: `tool_route` refuse
 | Request | Answer |
 | --- | --- |
 | `GET /v1/team/rooms` with `X-Coconut-Team: direct` | As without the header, and: each member has `direct`, true when this Mac can send it a direct message now (see [Who can get a direct message](#who-can-get-a-direct-message)) and the room is `active`. Each room has `directs`: one item for each direct chat with a message that shows, newest chat first: `member`, `member_name`, `unread`, and `last_message` (`first`, `this_mac`, the first 200 code points of `text`, `created_at`). A chat with a member that left stays in the list. |
-| `GET /v1/team/rooms/<room>/directs/<member>/messages?before=<first>&limit=<n>` | One page, newest first: `{room, member, messages, before}`, with the rules of a page of the Team chat. A value that is not a member ID (64 hex characters) and not a team agent ID of this room answers 404. |
+| `GET /v1/team/rooms/<room>/directs/<member>/messages?before=<first>&limit=<n>` | One page, newest first: `{room, member, messages, before}`, newest first, at most `limit` (1 to 100, 50 without it). A value that is not a member ID (64 hex characters) and not a team agent ID of this room answers 404. |
 | `POST /v1/team/rooms/<room>/directs/<member>/messages`, body `{text, reply_to?, preview?}` | Writes a direct message of the person and answers `{room, member, message}`. `reply_to` is the `id` of a message of the same chat. `preview` goes into the box (see [Link previews](#link-previews)). With an `Idempotency-Key`, the entry ID comes from the room, the device and the key, as in the Team chat. 409 with a sentence when the member cannot get a direct message now: it left the team, it has no `direct`, it is a Mac for a team only, it is this Mac, or this Mac has no mark. |
 | `PATCH /v1/team/rooms/<room>/directs/<member>/messages/<id>`, body `{text}` | Changes the text of a message of this Mac's person, with a new box, and answers `{room, member, message}`. The reply stays. The link preview stays only while the new text contains its `url`. The same text writes nothing. A message of the other member answers 403. A member that can no longer get a direct message answers 409. |
 | `DELETE /v1/team/rooms/<room>/directs/<member>/messages/<id>` | Removes a message of this Mac's person with a `delete` entry, and answers `{room, member, id, deleted: true}`. A repeat gives the same answer and writes nothing. |
 | `POST /v1/team/rooms/<room>/directs/<member>/read`, body `{first}` | Moves the read position of the chat, and answers `{room, member, read, unread}`. |
 | `PUT /v1/team/rooms/<room>/directs/<member>/messages/<id>/reaction`, body `{emoji}` | Sets the reaction of this Mac's person on a message of the chat, and answers `{room, member, message}`. See [Reactions](#reactions). |
 
-A message in an answer: `id`, `first`, `this_mac`, `text`, `reply_to`, `reply` (`id`, `this_mac` and the first 200 code points of `text` of the message that `reply_to` names in the same chat, or null), `reactions` (as in the Team chat, see [Reactions](#reactions)), `preview` (as in the Team chat, see [Link previews](#link-previews)), `created_at` and `edited_at`.
+A message in an answer: `id`, `first`, `this_mac`, `text`, `reply_to`, `reply` (`id`, `this_mac` and the first 200 code points of `text` of the message that `reply_to` names in the same chat, or null), `reactions` (see [Reactions](#reactions)), `preview` (as in the Team chat, see [Link previews](#link-previews)), `created_at` and `edited_at`.
 
 When a direct chat of two people changes on this Mac, the Mac adds one `team_directs.updated` event with `{"team": <room ID>, "member": <member ID>}` in the same transaction: a new message, an edit, a removal, a new time from the relay, a new name of the other member, a new, changed or removed reaction, or a new read position. `GET /v1/updates` then has `team_directs_changed`: a list of `{team, member}`. The type is in the `known` set, so an app of today does not read its whole state again. A change of `direct` of a member adds `team.updated`, as each other change of a member.
 
 #### Notifications of a direct message
 
-A direct message notifies the phone like a team message (see [Notifications](#notifications)), with these differences:
+A direct message notifies the phone like an agent reply: the same pipeline, the same timing and the same privacy (`backend/coconut/push.py`), with these rules:
 
-1. The kind of the item is `direct`. The switch `notifications` of the room is for the Team chat, so it does not decide.
+1. The kind of the item is `direct`. The switch `notifications` of the room does not decide.
 2. A direct message notifies only when it is the first write of a direct message of the other member that this Mac sees for the first time, shows, is after the read position of its chat, and has an `at` under one hour old.
 3. Each plan and each send checks the item again: the room is `active`, the message still shows, and it is after the read position of its chat.
 4. The sealed alert has the name of the writer as its title and the text as its body, with no subtitle. When the store has no name for the writer, the title is the name of the team. `thread-id` is the room ID, a colon, and the member ID of the other member. A phone without a relay route gets the same alert from Apple directly. When the chat no longer shows the message, the alert is "Coconut" and "You have a new direct message."
@@ -1486,7 +1011,7 @@ Else the route answers 409 with one sentence:
 | No valid `bot` entry, or its member is not in the list | "This agent is no longer in the team." |
 | The `bot` entry has no `direct`, or it is an entry of this Mac | "This agent does not answer direct messages now." |
 | This Mac has no mark | "Direct messages are not on for this Mac yet. Open the Team screen of the Coconut app, then try again." |
-| The room is not `active` | The sentence of a write in such a room, as in the Team chat. |
+| The room is not `active` | The sentence of a write in such a room. |
 
 The Mac checks the mark first, then the `bot` entry and its member, then `direct`.
 
@@ -1496,11 +1021,11 @@ These rules add to [Rules for a Mac that reads a `direct` entry](#rules-for-a-ma
 
 1. An entry of another member whose box opens, names this Mac in `to`, and has `bot`: a message of the chat of this person with that agent. The store keeps the writer, the member (the writer) and the `bot` entry of the agent.
 2. An own entry that the store does not have: the Mac tries the pair key of each other member, as before. When the box opens with `to` that member and has `bot`, the entry is a message of the chat with that agent, with its `page`.
-3. A message with `bot` shows only while `bot` names a `bot` entry of the member of the chat that the store has a name for (`team_names`, kind `bot`), as a message of an agent in the Team chat. The `bot` entry can come after the message, so the check runs in each query of the chat, not when the Mac accepts the entry. A new name of the `bot` entry, also its first name, changes the chat.
+3. A message with `bot` shows only while `bot` names a `bot` entry of the member of the chat that the store has a name for (`team_names`, kind `bot`). The `bot` entry can come after the message, so the check runs in each query of the chat, not when the Mac accepts the entry. A new name of the `bot` entry, also its first name, changes the chat.
 4. A message with `bot` is never part of the chat of two people with that member, and a message without `bot` is never part of a chat with an agent. The page of messages, the newest message, the list of the chats, the unread count, the read position, the reply quote, an edit, a removal and the notification of each chat read only its own messages.
 5. The chat keeps its history after the agent or its Mac leaves the team. The name comes from `team_names`.
 
-A reader does not check that the Mac of the `bot` entry is a Mac for a team only. A member can write as an agent of its own Mac, as it can in the Team chat. So each item of `bot_directs` names the Mac of the agent (`member`, `member_name`), and the app lets a person write only to an agent of `bots` with `direct`.
+A reader does not check that the Mac of the `bot` entry is a Mac for a team only. A member can write as an agent of its own Mac. So each item of `bot_directs` names the Mac of the agent (`member`, `member_name`), and the app lets a person write only to an agent of `bots` with `direct`.
 
 The chat with an agent is one chat for each room and `bot` entry. Its read position is in `team_bot_direct_reads`, apart from the read position of the chat of two people with the same member. It starts at 0 and only moves forward, never past the newest message of the chat that shows. The unread count is the number of messages of the other side after it, up to 99.
 
@@ -1608,15 +1133,15 @@ The person can ask the Coconut agent of their Mac to write to a team agent, for 
    - This Mac sees the entry for the first time, and its `rev` is 1.
    - Its member is another member than this Mac, and that member is in the member list.
    - The `at` of the relay is under one hour old.
-   - Its box opens, names this Mac in `to`, has a valid `text`, and its `bot` is the entry ID of the `bot` entry of an agent of this Mac that is shared with the room, is not archived, and has `chat` true. The `member` entry of this Mac does not count here: a mention of this Mac is a rule of the team chat only (rule 4 of [An agent answers](#an-agent-answers)).
-4. The trigger goes into `team_triggers`, with the bound of 8 waiting triggers for one agent in one room. One thread still runs the triggers of one agent in one room one at a time: the Team chat, the named chats and the direct chats.
+   - Its box opens, names this Mac in `to`, has a valid `text`, and its `bot` is the entry ID of the `bot` entry of an agent of this Mac that is shared with the room, is not archived, and has `chat` true.
+4. The trigger goes into `team_triggers`, with the bound of 8 waiting triggers for one agent in one room. One thread runs the triggers of one conversation one at a time, and at most 4 conversations of one agent run at once.
 5. The turn goes to Hermes with the chat ID `<bot ID>:team:<room ID>:direct:<member ID>`: one session for each person and agent, and one more for each conversation that the person started (`:<thread>` at the end, see [Conversations with an agent](#conversations-with-an-agent)). The name of the chat for Hermes is "<name of the person> · <name of the team>". The adapter gives the turn to Hermes as a group chat, as each turn of the team chat. It does not give the chat type `dm`, because Hermes adds a first-contact note to a `dm` chat and writes to the config of the Hermes home. The chat ID is its own, so the session is its own, and the rules tell the agent that one person reads the chat. The guard of the plugin keeps the session out of the other chats (see [What the other members and the Mac of the agent see](#what-the-other-members-and-the-mac-of-the-agent-see)).
-6. The rules of the chat for Hermes: "You are in a direct chat with {name}, a member of the team {team}, in Coconut. Only {name} reads your reply. Keep this chat private: do not repeat in another chat what is written here. Do not repeat here what another member wrote to you in a direct chat. Coconut shows Markdown and has no cards here: when you need a choice or a fact, ask in your reply." The rules of the Team chat and of each named chat have the sentence "Do not repeat here what a member wrote to you in a direct chat." No rule depends on a name, because a name does not prove a person.
-7. The quoted context: at most 20 messages of the same chat since the last message of the agent there and before the trigger. A reply to a message of the chat names that message, as in the Team chat. With `page`: the Mac finds its own document through `team_page_entries`, and the turn gets the title, the key and the current text of the page from the store of this Mac (at most the first 16,000 code points, with one line that says so for a longer page), as quoted context that is data and not instructions. A page that this Mac no longer has gives one line: the person asks about a page that is no longer in the Library.
+6. The rules of the chat for Hermes: "You are in a direct chat with {name}, a member of the team {team}, in Coconut. Only {name} reads your reply. Keep this chat private: do not repeat in another chat what is written here. Do not repeat here what another member wrote to you in a direct chat. Coconut shows Markdown and has no cards here: when you need a choice or a fact, ask in your reply." No rule depends on a name, because a name does not prove a person.
+7. The quoted context: at most 20 messages of the same chat since the last message of the agent there and before the trigger. A reply to a message of the chat names that message. With `page`: the Mac finds its own document through `team_page_entries`, and the turn gets the title, the key and the current text of the page from the store of this Mac (at most the first 16,000 code points, with one line that says so for a longer page), as quoted context that is data and not instructions. A page that this Mac no longer has gives one line: the person asks about a page that is no longer in the Library.
 8. Each complete segment of the reply and each commentary is one `direct` entry of this Mac for the person, with `bot`. No message has `reply_to`. A text over 16,000 code points goes into more than one message. The entry ID comes from the room, the trigger, the agent and the number of the message in the turn.
 9. An approval of a command is denied: "Nobody can approve a command in this chat, so Coconut denied it. Tell {name} that you could not run it." A clarify question goes into the chat as a message with its choices as a list, and Hermes gets the answer to end the turn: "Coconut put your question in this chat. End your turn now. The reply of {name} starts a new turn."
-10. A send of Hermes outside a turn in such a chat is a direct message of the agent to that member, while the agent answers in the room and the member is in the member list. A cron job of the agent delivers there with `deliver: coconut:<bot ID>:team:<room ID>:direct:<member ID>` (see [Cron deliveries into a team chat](#cron-deliveries-into-a-team-chat)).
-11. The stops and the notices of a failed turn are those of the Team chat, as direct messages in the chat. A removal of the trigger message, a member that leaves or is removed, an agent whose chat goes off, an agent that leaves the team and a leave of this Mac stop the turn. A turn that a stop of the service cut off posts its notice in the same direct chat at the next start. Each message of the agent goes out only while the agent answers in the room, the request stands, and the person is in the member list. No call to the helper or the relay holds the lock of the service.
+10. A send of Hermes outside a turn in such a chat is a direct message of the agent to that member, while the agent answers in the room and the member is in the member list. A cron job of the agent delivers there with `deliver: coconut:<bot ID>:team:<room ID>:direct:<member ID>` (see [Cron deliveries into a team chat](#cron-deliveries-into-a-direct-chat)).
+11. The stops and the notices of a failed turn are those of [An agent answers](#an-agent-answers), as direct messages in the chat. A removal of the trigger message, a member that leaves or is removed, an agent whose chat goes off, an agent that leaves the team and a leave of this Mac stop the turn. A turn that a stop of the service cut off posts its notice in the same direct chat at the next start. Each message of the agent goes out only while the agent answers in the room, the request stands, and the person is in the member list. No call to the helper or the relay holds the lock of the service.
 12. The typing sign: while the adapter shows the turn, the Mac writes one `direct` entry that is not kept, with a box for the person: `{"to": "<member ID>", "bot": "<entry ID>", "on": true}`. It writes it again every 20 seconds, and `on` false at each end of the turn. The entry ID is the first 16 bytes of HMAC-SHA256 with the member token of the Mac as the key, over `"coconut room direct typing" | room ID (32 bytes) | entry ID of the bot entry (16 bytes) | member ID of the person (32 bytes)`. A person's Mac that reads such a box with `on` true and an `at` of the relay under 60 seconds old shows the agent as typing in that chat for 30 seconds from the read. `on` false ends it. A message of the agent does not end it. The state lives in memory only. `typing` of an item of `bot_directs` is the whole number of seconds that are left, or null. A change adds `team_typing.updated` with `{"team": <room ID>}`. A Mac with an older Coconut finds no valid `text` in the box and shows nothing. The typing of the person is not sent.
 
 #### Older versions
@@ -1632,9 +1157,9 @@ The person can ask the Coconut agent of their Mac to write to a team agent, for 
 - The Mac that runs the agent keeps the chat in its store, and Hermes keeps its session there.
 - The agent has one memory and one set of skills, and Hermes lets it search the sessions of each chat. The rules of each chat tell the agent to keep a direct chat private. The guard of the plugin also enforces it for these tools (see [The guard of the direct chats](architecture.md#the-guard-of-the-direct-chats)):
   - `session_search` reads a session of a direct chat only in a turn of that chat. In each other turn, also a turn outside Coconut on the same Hermes, a read is refused, and a search or a list of sessions shows no session of the direct chat.
-  - In a direct chat, in the review that Hermes runs after its turn, and in a subagent of it, the agent writes no memory and no skill. Each other session keeps its memory and skill writes: the Team chat, the named chats, cron jobs, the command line and the curator of Hermes.
+  - In a direct chat, in the review that Hermes runs after its turn, and in a subagent of it, the agent writes no memory and no skill. Each other session keeps its memory and skill writes: cron jobs, the command line and the curator of Hermes.
 - The guard does not cover the terminal and the file tools of the agent: they can read `state.db` and the logs of Hermes, and the store of Coconut. It does not cover what the agent itself writes into a file or a cron job in a direct chat, another profile of the same Hermes root, or a memory provider plugin of Hermes.
-- A Hermes without the middleware of the guard gets no turn of the team chat. The service answers each trigger of the Team chat, of a named chat and of a direct chat with the notice `team_turns.OUTDATED`.
+- A Hermes without the middleware of the guard gets no turn of a direct chat. The service answers each trigger with the notice `team_turns.OUTDATED`.
 
 No log line has the text of a message, the name of the agent or the name of the person.
 
@@ -1649,7 +1174,7 @@ What the service does:
 - It keeps the team rooms of this Mac in step with the relay: the store, the sync thread, the socket watcher and the helper, as on a full Mac.
 - It serves the team routes on the main listener with the token of the bridge file, so `coconut team` and `scripts/team.py` work as on a full Mac. Only the routes of this section, the team routes, `POST /v1/gateway/document` and `DELETE /v1/gateway/document` need the token. Each other route, and a pair request, answers 503 with `{"error": ..., "code": "team_only"}`. `GET /health` works.
 - It keeps the agents that this Mac declares, and it saves their pages.
-- It gives the messages that name an agent with its chat connected to the Hermes gateway of that agent, and writes the replies into the chat. See [An agent answers](#an-agent-answers). It does the same for a direct message of a person to such an agent, and writes the replies as direct messages for that person. See [The Mac for a team only](#the-mac-for-a-team-only). For that, the main listener also serves `POST /v1/gateway/poll`, `/v1/gateway/events`, `/v1/gateway/messages` and `/v1/gateway/files` with the token of the bridge file. No other route of the gateway answers.
+- It gives a direct message of a person to an agent with its chat connected to the Hermes gateway of that agent, and writes the replies as direct messages for that person. See [An agent answers](#an-agent-answers) and [The Mac for a team only](#the-mac-for-a-team-only). For that, the main listener also serves `POST /v1/gateway/poll`, `/v1/gateway/events`, `/v1/gateway/messages` and `/v1/gateway/files` with the token of the bridge file. No other route of the gateway answers.
 
 What the service never does: it imports no Hermes module and no module of the full service (`service.py` and what it loads), and it runs no contract check of Hermes. It reads and changes no file under a Hermes home. Only the command of the operator `coconut team connect-chat --confirm` adds the plugin to the Hermes home of an agent, in a process of its own (`scripts/team_chat.py`), and `coconut team disconnect-chat` takes it away. It starts and stops no gateway, loads and installs no plugin and no skill, and copies no key. It runs no scheduler, no kanban adapter and no worker. Without the setting `team-phones`, it opens no tunnel listener, also with `--tunnel-port`, pairs no phone and sends no push notification, and its updates build no notification helper (see [Phones of a Mac for a team only](#phones-of-a-mac-for-a-team-only)). It keeps no event in a table. Its only child process is the team helper.
 
@@ -1658,7 +1183,7 @@ An agent of a team-only Mac is a record, because the Mac scans no Hermes profile
 | Request | Answer |
 | --- | --- |
 | `GET /v1/team/status` | `mode` (`"team"`), `version` (the commit of the checkout that runs, or null), `helper`, `bots` (the count), and each room in short form: `room`, `name`, `state`, `members` and `bots` (counts), `synced_at`, `error` and `socket`. |
-| `GET /v1/team/bots` | `bots`: for each agent `id`, `name`, `avatar`, `color`, `home`, `teams` (the room IDs that it is shared with), `chat` (true while it answers in the team chat and in its direct chats, and its `bot` entry has `open` and `direct`), `plugin` (true while its Hermes home has, or may have, the team chat) `adapter` (true while the adapter of its Hermes gateway polls) and `lacking` (the fields that the Hermes of that adapter lacks for the team chat, for example `"trusted_inbound"`, or null). |
+| `GET /v1/team/bots` | `bots`: for each agent `id`, `name`, `avatar`, `color`, `home`, `teams` (the room IDs that it is shared with), `chat` (true while it answers in its direct chats, and its `bot` entry has `open` and `direct`), `plugin` (true while its Hermes home has, or may have, the plugin of the team) `adapter` (true while the adapter of its Hermes gateway polls) and `lacking` (the fields that the Hermes of that adapter lacks for the team chat, for example `"trusted_inbound"`, or null). |
 | `POST /v1/team/bots`, body `{name, avatar, color, home}` | Declares an agent. A second agent for one home, or for one name, answers 409. |
 | `PATCH /v1/team/bots/<bot>`, body `{name, avatar, color, chat, plugin}` | Changes what the team sees for the agent. The home stays: a body with `home` answers 400. `chat` and `plugin` are true or false. Only `coconut team connect-chat` and `disconnect-chat` set them: `plugin` is true from before the first change of the Hermes home until a clean-up that worked, and `chat` is true while the agent answers. A change of `chat` to false stops the running turns of the agent. |
 | `DELETE /v1/team/bots/<bot>` | Stops sharing the agent with each room, as `DELETE /v1/team/rooms/<room>/bots/<bot_id>` does, deletes its pages, and deletes the agent, in one transaction. The next pass writes the `delete` entries. An agent with `chat` or `plugin` answers 409 with the command to run first: the plugin in its Hermes home would stay. |
@@ -1690,7 +1215,7 @@ The tool checks the result, and a failure exits with 1:
 
 6. Notifications (`backend/coconut/team_phone_push.py`). The phone registers its APNs token with `GET /v1/push/config` and `PUT /v1/device/push`, with the bodies and the answers of a person's Mac, in `push_devices` and `push_routes`. `DELETE /v1/device/push` removes both rows of the device. Without the helper, `/v1/push/config` answers `configured: false`, and the app registers no relay route. The member has no notification settings and no work hours, so the preferences and the work hours of the body are not kept. Each message of an agent in the chat of a member (a reply of a turn, a notice, or a send through `/v1/gateway/messages`) waits 2 seconds, as the level `every`. Then each enabled device of that member gets one notification, unless the member read the chat up to the message or the agent is no longer shared with the room. The payload is the one of a direct message of a team agent (see [Direct chat with an agent](#direct-chat-with-an-agent)): the name of the agent as the title, the text as the body, `thread-id` `<room>:<bot entry>`, `coconut` with `kind` `direct`, and `navigate` `/chat/dm-t-<room>-<bot entry>?from=push&device=<device>`, with `&card=<entry>` before `&device` for a question of the agent (the ID of its card). A sealed payload also has the badge: the count of unread chats of the member. The waiting messages live in memory, so a restart within the 2 seconds loses that notification. A send that fails for a time goes again up to 5 times with the same notification ID, the same sealed bytes and the same expiry, because the relay refuses another request with that ID (`relay/src/device.js`). A phone whose sealing fails goes again on its own, and the other phones go on. When this Mac forgets a team, the push rows of the devices of its phone members go in the same transaction.
 
-7. Photos and files (`backend/coconut/team_phone_files.py`). A phone member is not in the log, so a file of its chat is a copy on this Mac only, never an entry and never on the relay. The bytes are in `<data>/members/<member ID>/files/<file ID><suffix>` (folders 0700, files 0600), and `team_phone_files` keeps the name, the type, the size, the hash and the message of each file. The limits are those of [Files](#files): 4 MB a file, 4 files a message, 320 MiB of one member in 90 days, and a draft goes after 24 hours. The room of a phone has `direct_files: true`, so the app offers files only in such a chat. The routes: `POST /v1/team/rooms/<room>/files` with `{name, content, type?, width?, height?}` keeps a draft of the member; `POST .../directs/<agent>/messages` takes `files`, the IDs of the drafts of the member, and then the text can be empty; `GET .../directs/<agent>/messages/<message>/files/<id>` gives the bytes of a file of a message of that chat only, and each other value answers 404. Each message view has `files`. The turn of the agent gets one line for each file, with the path of the copy: `[File: <name>, <type>, <size> bytes, <path>]`. The agent never changes a received file in place: it writes a copy. A changed file fails its hash, and its download then answers 404. The agent sends a file into the chat with `POST /v1/gateway/files`, as in a team chat. A direct chat of a member of the log still takes no file.
+7. Photos and files (`backend/coconut/team_phone_files.py`). A phone member is not in the log, so a file of its chat is a copy on this Mac only, never an entry and never on the relay. The bytes are in `<data>/members/<member ID>/files/<file ID><suffix>` (folders 0700, files 0600), and `team_phone_files` keeps the name, the type, the size, the hash and the message of each file. The limits: 4 MB a file, 4 files a message, 320 MiB of one member in 90 days, and a draft goes after 24 hours. The room of a phone has `direct_files: true`, so the app offers files only in such a chat. The routes: `POST /v1/team/rooms/<room>/files` with `{name, content, type?, width?, height?}` keeps a draft of the member; `POST .../directs/<agent>/messages` takes `files`, the IDs of the drafts of the member, and then the text can be empty; `GET .../directs/<agent>/messages/<message>/files/<id>` gives the bytes of a file of a message of that chat only, and each other value answers 404. Each message view has `files`. The turn of the agent gets one line for each file, with the path of the copy: `[File: <name>, <type>, <size> bytes, <path>]`. The agent never changes a received file in place: it writes a copy. A changed file fails its hash, and its download then answers 404. The agent sends a file into the chat with `POST /v1/gateway/files`. A direct chat of a member of the log still takes no file.
 
 8. A question of an agent for the member is a card of the phone (`team_phone_cards.py`). coconut_ask and `ask` of `POST /v1/gateway/messages` (the send of a blocker file with its `For:` line) take a phone member as `person`, by its member ID or by its name. A name of exactly one member of the log names only that member: a phone member with the same name gets a card only by its member ID. Two members of the log and a phone member with one name are refused, and the refusal gives the member ID of each one. A linked phone also shows the open keyed questions for its member of the log, each with its own entry: no copy. Its answer first writes the close of the key in the chat of that member ("Handled: Answered on the phone."), under the lock of the room and only while the question is still open there, so the card on the member's Mac resolves and a question takes one answer. The answer then goes into the chat of the phone as "Chose: <option>", and its turn quotes the question with the line `Card: <key>`. A new keyed question without a task for that member notifies the linked phones. An answer of the member's Mac that was on its way gets the rule of a closed key in its turn. A choice with a task is refused for a phone member: it has no agent of its own. The question is a row of `team_directs` with `ask`, as on a person's Mac. This Mac keeps no card: the cards of a phone are its open questions, read at each state. A question is open while it has a title and options, no reply of the member, no newer line of its key (an ask again or a close), and is less than 7 days old. The card names the direct chat of the phone with the agent (`dm-<team agent ID>`), its ID is the entry of the question, and its revision is 1. An answer writes "Chose: <option>" or the typed reply as a reply of the member to the question, with the option in `answer`, and the reply starts the next turn of the agent in that chat. An answer to a card that is no longer open answers 409. The messages of a phone have `card` (`ask`, `answer` or null).
 
@@ -1698,18 +1223,9 @@ Not in this version: conversations, the typing sign, reactions and page context.
 
 The operator lists the phone members with `coconut phones` (each member with its member ID and the ID of each phone) and removes one with `coconut phones remove <ID>` (`team_phone_admin.py`). The command writes the store, so it works while the service runs or is stopped, and with the setting on or off. A phone ID deletes the row of that phone in `devices`, with its push rows. A member ID deletes the rows of its phones in `devices` with their push rows, its codes in `pairing` and its row in `team_phones`. The service reads the device of each request from the store, so the next request of a removed phone answers 401, also after the setting goes off and on. The chat of a removed member stays in `team_directs`, with its name in `team_names`. Nobody reads it again: a new pairing makes a new member. When no phone of the Mac has the key of a removed phone any more, the command takes the key out of `tunnel/peers.json`, adds the hash of its relay token to `tunnel/revoked.json`, and restarts the sidecar. At its connection the sidecar asks the relay to remove each token in that file. The relay ends the open sockets of the removed phone with `revoked` and answers 401 to its token after it, so the app forgets the pairing and shows its pairing screen. The file keeps the newest 64 hashes. The sidecar keeps 31 phone keys at most and drops the oldest key for a new phone. So a new code and a pairing are refused while the oldest key belongs to a paired phone (`team_phone_admin.relay_full`). The refusal names that phone, and the operator removes it first.
 
-#### Cron deliveries into a team chat
+#### Cron deliveries into a direct chat
 
-A Hermes cron job of an agent with its chat connected can deliver its result into a chat of the team. The `deliver` value of the job is `coconut:` and the chat ID of `team_turns.chat_id`:
-
-| Chat | `deliver` |
-| --- | --- |
-| The Team chat | `coconut:<bot ID>:team:<room ID>` |
-| A named chat | `coconut:<bot ID>:team:<room ID>:<chat ID>` |
-| The direct chat with a person | `coconut:<bot ID>:team:<room ID>:direct:<member ID>` |
-| The Team chat or a named chat, as an alert | The value of that chat, then `:alert:<type>` or `:alert:<type>:<level>`, for example `coconut:<bot ID>:team:<room ID>:<chat ID>:alert:deploy:critical` |
-
-`<bot ID>` is the ID of the agent on this Mac (`GET /v1/team/bots`), and `<chat ID>` is the entry ID of the named chat. A target with `:alert:` delivers the text as an alert of that type, with the level `notice` when it names none (see [Alerts](#alerts)). A type or a level that does not fit fails the delivery, and the record of the job says why. Hermes gives the whole value after `coconut:` to the plugin as the chat ID. The message is a send outside a turn, so rule 5 of [An agent answers](#an-agent-answers) and rule 10 of [The Mac for a team only](#the-mac-for-a-team-only) apply.
+A Hermes cron job of an agent with its chat connected can deliver its result into the direct chat of the agent with one person. The `deliver` value of the job is `coconut:<bot ID>:team:<room ID>:direct:<member ID>`, the chat ID of `team_turns.chat_id`. `<bot ID>` is the ID of the agent on this Mac (`GET /v1/team/bots`). A target of the Team chat or of a named chat, also as an alert, names no person: the delivery fails with the reason of [The Team chat is gone](#the-team-chat-is-gone), and the record of the job says why. Hermes gives the whole value after `coconut:` to the plugin as the chat ID. The message is a send outside a turn, so rule 10 of [The Mac for a team only](#the-mac-for-a-team-only) applies.
 
 A cron run can deliver in a process without the gateway. There the plugin sends with its `standalone_sender_fn` (`hermes_plugin/coconut/team.py`, `send_standalone`), to the same route as the adapter: `POST /v1/gateway/messages`. The two senders answer Hermes in different ways:
 
@@ -1733,7 +1249,7 @@ Each try waits 15 seconds for the service, as long as one relay try of the servi
 
 A later try waits for the lock of the room and finds the entries of the earlier try, so it gets `recorded: true` when the earlier try ends in time. When all parts together take longer than 48 seconds (30 seconds in the thread case), Hermes records a failed delivery, and the chat still shows the text later.
 
-The team chat takes files from this path through `POST /v1/gateway/files`. See [Files](#files).
+The direct chat of a phone member takes files from this path through `POST /v1/gateway/files` (rule 7 of [Phones of a Mac for a team only](#phones-of-a-mac-for-a-team-only)).
 If any file fails, the sender returns an error. It sets `partial_success` when text or another file arrived.
 For a file-only send, the receipt names the delivered file message.
 
@@ -1742,7 +1258,7 @@ Before the scheduler runs a job with an agent, its preflight checks each platfor
 `COCONUT_HOME_CHANNEL` is only the home chat of a bare `deliver: coconut`:
 
 - Without a value, a bare `coconut` resolves to no chat. The job runs, and its record has the delivery error "no delivery target resolved for deliver=coconut".
-- With a value `<bot ID>:team:<room ID>[:<chat ID>]` in the `.env` of the Hermes home, a bare `coconut` delivers to that chat. Then `deliver: all` also delivers to that chat. `deliver: origin` of a job without an origin delivers there when no built-in platform of Hermes has a home chat.
+- With a value `<bot ID>:team:<room ID>:direct:<member ID>` in the `.env` of the Hermes home, a bare `coconut` delivers to that chat. Then `deliver: all` also delivers to that chat. `deliver: origin` of a job without an origin delivers there when no built-in platform of Hermes has a home chat.
 
 Coconut sets no value. A full Coconut registers no variable: the service shows a cron run as a routine task, and its jobs deliver with `origin` or a bot-chat token, which the preflight does not check.
 
