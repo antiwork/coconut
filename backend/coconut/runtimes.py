@@ -91,6 +91,13 @@ INHERITED = ('HOME', 'USER', 'LOGNAME', 'PATH', 'SHELL', 'TMPDIR', 'LANG', 'TERM
 SKILL = 'coconut-tools'
 TOOLS_NOTE = ('Here the tools of Coconut are the shell command `coconut` (skill coconut-tools): `coconut save_document` '
               'for coconut_save_document, and so on. `coconut tools` lists them.')
+# Where the memory of the space is, in the instructions of each harness (hint). mote lists no guide, and an agent that
+# got only the name of the guide did not find it, so the sentence names the guide by its full path.
+MEMORY_NOTE = ('What the person gives you to keep (a note, a capture, "remember ...", a decision or a preference that they '
+               'state) goes into the folders `memory/` and `sources/` of your home: on mote, the folder that `mote home` '
+               'prints, and not your profile folder. Read the guide {guide} first, and follow it. Before you answer a '
+               'question that the facts, people, plans, preferences or earlier decisions of the person can change, '
+               'search `memory/` as that guide says. When the search finds nothing, say that you have no note on it.')
 # The skill coconut-tools on the harness {label}.
 SKILL_TEMPLATE = """---
 name: coconut-tools
@@ -192,7 +199,8 @@ def hint() -> str:
     """The hint of Coconut (card_tools.HINT), for mote's SOUL.md and for the instructions of Claude Code and Codex
     (write_instructions)."""
     from .card_tools import HINT
-    return HINT + ' ' + TOOLS_NOTE
+    from .profiles import SKILLS
+    return f"{HINT} {TOOLS_NOTE} {MEMORY_NOTE.format(guide=SKILLS / 'coconut' / 'references' / 'memory.md')}"
 
 
 def read_env(path: Path) -> dict:
