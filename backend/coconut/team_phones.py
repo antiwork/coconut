@@ -30,6 +30,7 @@ import time
 from contextlib import closing
 from pathlib import Path
 from secrets import token_hex
+from uuid import UUID
 
 from .pairing import SCHEMA as PAIRING_SCHEMA, device_for_token, issue_pairing_code, migrate_device_peers, pair_device
 from .service_base import TEAM_MODE, ServiceError, digest, folder_mode, instant, now
@@ -333,15 +334,25 @@ class TeamPhones:
 
     def _phone_send(self, room: str, member: str, share: str, data: dict, repeat: str) -> dict:
         """A message of the member to the agent, and its trigger. With an `Idempotency-Key`, the entry ID comes from
-        the room, the member and the key, so a repeat finds the first write. `thread` and `about_document_id` are
-        ignored: this Mac has one conversation with each agent, and the phone has no Library."""
+        the room, the member and the key, so a repeat finds the first write. A key of another message (other text,
+        reply or agent) answers 409, as in team.team_request. `thread` and `about_document_id` are ignored: this Mac
+        has one conversation with each agent, and the phone has no Library."""
         text = message_text(data.get('text'))
         reply_to = data.get('reply_to')
         if reply_to is not None and not entry_id(reply_to):
             raise ServiceError(400, GONE_MESSAGE)
+        if repeat:
+            try:
+                UUID(repeat)
+            except ValueError:
+                raise ServiceError(400, 'Supply a UUID in Idempotency-Key.') from None
         entry = digest(f'{room}:phone:{member}:{repeat}')[:32] if repeat else token_hex(16)
         with self.transaction():
-            if not self._phone_rows(room, member, share, 'AND d.entry=?', (entry,)):
+            first = self.db.execute('''SELECT member, writer, bot, text, reply_to FROM team_directs WHERE room=?
+                AND entry=?''', (room, entry)).fetchone()
+            if first is not None and tuple(first) != (member, member, share, text, reply_to):
+                raise ServiceError(409, 'This idempotency key belongs to a different request.')
+            if first is None:
                 room_row = self.team_store.room(room)
                 if room_row is None or room_row['state'] != ACTIVE:
                     raise ServiceError(409, NOT_ACTIVE)
