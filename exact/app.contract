@@ -1356,6 +1356,10 @@ component Coconut
           else if it.card.drafts.length > 0 or it.card.options.filter(o => o.id == decidedOption and o.task != "").length > 0
             cardOpen = it.ref
             barNote = "Read what this does on the card, then choose it there."
+          // An approval waits for the pictures of its card, as its button on Home does.
+          else if not it.card.previewsReady and it.card.options.filter(o => o.id == decidedOption and o.approve).length > 0
+            cardOpen = it.ref
+            barNote = "Look at the pictures on the card, then choose it there."
           else
             barPick(it.chat, it.ref, decidedOption, decideRev, it.card.options.filter(o => o.id == decidedOption).map(o => o.label).join(""))
         case none
