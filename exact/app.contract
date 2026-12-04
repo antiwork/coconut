@@ -2524,7 +2524,7 @@ component Coconut
                       if chat.canDelete or chat.canRename or not hasPagesTab
                         button popovertarget="agent-menu" aria-label=(chat.canDelete ? "Agent actions" : "Chat actions") testId="agent-actions"
                           image "symbol:ellipsis"
-                    list id="transcript" appearance="none" virtualized=true scroll-start="end" scrollFollowEnd=true keyboardDismissMode="interactive" flex=1 min-height=0 overflow-x="hidden" touch-action="pan-y" pan=dragTimes panrelease=releaseTimes testId="transcript"
+                    list id="transcript" appearance="none" -exact-scroll-edge-effect-style="top hard" virtualized=true scroll-start="end" scrollFollowEnd=true keyboardDismissMode="interactive" flex=1 min-height=0 overflow-x="hidden" touch-action="pan-y" pan=dragTimes panrelease=releaseTimes testId="transcript"
                       for m in chat.messages key=m.id
                         // Rows of one side sit 2 points apart; a new side, a card or a time opens 8 points (Message.follows),
                         // 16 points from the edges of the screen, as Messages (exact-look/metrics.md).

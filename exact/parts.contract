@@ -475,7 +475,9 @@ component AskBar
                 column width=30 height=30 border-radius=15 background-color=tint() align-items="center" justify-content="center" aria-hidden=true
                   image "symbol:send" font-size=15 font-weight=500 color="light-dark(#ffffff, #ffffff)"
 
-// The layer of the one bar over a screen: at its foot, the width of the screen. It takes no touch of its own.
+// The layer of the one bar over a screen: at its foot, the width of the screen. It takes no touch of its own. The
+// ground fades in behind the pins and the field, so the content under them never shows sharp: UIKit draws no edge
+// effect for a layer that floats over the scroller.
 style BarLayer
   position="absolute"
   left=0
@@ -483,6 +485,7 @@ style BarLayer
   bottom=0
   z-index=3
   pointer-events="none"
+  background-image="linear-gradient(light-dark(rgba(242,242,247,0), rgba(0,0,0,0)), light-dark(#f2f2f7, #000000) 40%)"
 
 // The one load state of the one bar: the system spinner and one gray word, Thinking. It fades in, and out when the
 // answer comes.
