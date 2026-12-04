@@ -3805,14 +3805,16 @@ const sources: Sources = {
   },
 
   // A file of a chat with a team agent, full screen: the phone reads it from the Mac once, keeps it with the extension
-  // of its name, so the web view knows its type, and shows it with no scripts. A PDF, a text or an HTML file shows.
+  // of its name, so the web view knows its type, and shows it with no scripts. A PDF or a picture shows as itself, and
+  // every other file as its text: an HTML file can load from the web, and opening it must tell no server.
   openFile: async ([id, live], _store, storage): Promise<PageFile> => {
     useLive = live;
     const file = directFiles.get(id);
     if (!live || !file) return pageFailed(id, file?.name ?? '', 'This file is not on this phone.');
     if (!connected()) return pageFailed(id, file.name, lastError || 'Your Mac is not connected.');
     // The name starts with the count of pairings, so a copy of an earlier pairing is never read.
-    const path = `${FILES}/${pairs}-${id.replace(/[^A-Za-z0-9-]/g, '')}${/\.[A-Za-z0-9]{1,8}$/.exec(file.name)?.[0].toLowerCase() ?? ''}`;
+    const ext = /\.[A-Za-z0-9]{1,8}$/.exec(file.name)?.[0].toLowerCase() ?? '';
+    const path = `${FILES}/${pairs}-${id.replace(/[^A-Za-z0-9-]/g, '')}${/^\.(pdf|png|jpe?g|gif|heic|webp)$/.test(ext) ? ext : '.txt'}`;
     try {
       if (!(await storage.fs.stat(path).then(() => true, () => false))) {
         const reply = await (tunnel as Tunnel).request('GET', file.path, headers('GET'));
