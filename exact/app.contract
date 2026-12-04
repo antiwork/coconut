@@ -1322,21 +1322,24 @@ component Coconut
   // The words go to the agent's one-to-one chat. A new conversation of the bar starts at the newest message of the
   // chat; a question in it goes on. The words and the files go as they were at Send: what the person writes or picks
   // after it is the next draft, which this never clears. Words that did not go come back to the field only when they
-  // left it just now (`withFiles`): after the Decisions call the field may hold the next draft.
+  // left it just now (`withFiles`): after the Decisions call the field may hold the next draft. A reply in Ask goes to
+  // the agent of its route, even when another agent became the bar's since.
   action toAgent(words: string, title: string, key: string, withFiles: bool)
-    if barChat == ""
+    let to = onAsk ? top(nav).params.id : barChat
+    let most = onAsk ? chat.files : home.teamFiles
+    if to == ""
       barNote = "Pair this iPhone with your Mac to ask an agent."
       if withFiles
         tellDraft = words
-    else if withFiles and barTeam and attached.length > home.teamFiles
-      barNote = home.teamFiles == 0 ? `${agentName} takes no files yet. Send the words alone.` : `${agentName} takes at most ${home.teamFiles} ${home.teamFiles == 1 ? "file" : "files"} in one message.`
+    else if withFiles and (onAsk or barTeam) and attached.length > most
+      barNote = most == 0 ? `${agentName} takes no files yet. Send the words alone.` : `${agentName} takes at most ${most} ${most == 1 ? "file" : "files"} in one message.`
       tellDraft = words
     else
       barFiles = withFiles ? attached : []
       barPhotos = withFiles ? photos : []
       attached = withFiles ? [] : attached
       photos = withFiles ? [] : photos
-      send askMarked = askMark(barChat, time.epochAtZero, words, title, key)
+      send askMarked = askMark(to, time.epochAtZero, words, title, key)
   // What the app does with each decision (docs/exact.md, "POST /v1/decide").
   action afterDecide
     if decision == "layout" and decidedJson != ""
