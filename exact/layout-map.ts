@@ -22,7 +22,7 @@ export const ELEMENTS: Element[] = [
   { id: 'tab_grow', name: 'the Grow tab (finance)', says: ['grow', 'finance', 'revenue tab'], ops: TAB_OPS, tab: 'finance' },
   { id: 'tab_support', name: 'the Support tab', says: ['support', 'help desk'], ops: TAB_OPS, tab: 'support' },
   { id: 'tab_ship', name: 'the Ship tab (product)', says: ['ship', 'product tab'], ops: TAB_OPS, tab: 'product' },
-  { id: 'tab_search', name: 'the Search tab', says: ['search', 'find', 'magnifying glass'], ops: TAB_OPS, tab: 'search' },
+  { id: 'tab_search', name: 'the Search tab', says: ['search', 'magnifying glass'], ops: TAB_OPS, tab: 'search' },
   { id: 'tab_bar', name: 'the tab bar at the bottom; hide leaves only the Inbox and the Ask Coconut bar', says: ['tab bar', 'tabs at the bottom', 'one bar'], ops: SEEN },
   { id: 'ask_bar', name: 'the Ask Coconut bar above the tab bar', says: ['ask coconut', 'ask bar', 'the bar at the bottom', 'prompt bar'], ops: SEEN },
   { id: 'inbox_hint', name: 'the hint line under the Inbox cards ("Swipe right to dismiss")', says: ['hint', 'swipe hint', 'instructions', 'the help line', 'swipe right to dismiss'], ops: SEEN },
@@ -42,19 +42,20 @@ export const ELEMENTS: Element[] = [
 
 export const elementOf = (id: string): Element | undefined => ELEMENTS.find((e) => e.id === id);
 
-// The words that name an operation, for the fallback only.
+// The words that name an operation, for the fallback only. A word that is common in a question or a request for work
+// ("default", "start", "end", "add") names no operation alone: a reset names the look, and "add" is "add back".
 const OP_WORDS: [Operation, RegExp][] = [
-  ['reset_all', /\b(show everything|put everything back|reset|restore|undo all|back to normal|default)\b/i],
+  ['reset_all', /\b(show everything|put everything back|undo all|(reset|restore) (the )?(layout|look|screen|app|everything|text size)|back to (the )?(normal|default) (layout|look|text size))\b/i],
   ['compact', /\b(compact|denser|tighter)\b/i],
   ['roomy', /\b(roomy|more space|airy)\b/i],
   ['as_list', /\b(as a list|in a list)\b/i],
   ['recolor', /\b(blue|purple|orange|pink|red|green)\b/i],
-  ['move_first', /\b(first|leftmost|start|front|primero|primera|al principio)\b/i],
-  ['move_last', /\b(last|rightmost|end|ultimo|último|ultima|última|al final)\b/i],
+  ['move_first', /\b(first|leftmost|front|primero|primera|al principio)\b/i],
+  ['move_last', /\b(last|rightmost|ultimo|último|ultima|última|al final)\b/i],
   ['bigger', /\b(bigger|larger|increase|grande|mas grande|más grande|aumentar)\b/i],
   ['smaller', /\b(smaller|tiny|decrease|pequeña|pequeño|mas chica|más chica|reducir)\b/i],
   ['hide', /\b(hide|remove|get rid|don'?t show|do not show|no quiero|ocultar|oculta|quitar|quita|sacar|saca|esconde)\b/i],
-  ['show', /\b(show|bring back|put back|add|mostrar|muestra|vuelve|agrega)\b/i],
+  ['show', /\b(show|bring back|put back|add back|mostrar|muestra|vuelve|agrega)\b/i],
 ];
 
 export interface Decision {
@@ -62,10 +63,15 @@ export interface Decision {
   probabilities: { element: number; operation: number }; ms: number; source: string;
 }
 
+// A question is never a change of the look ("What is our default refund policy?"); a request that ends with a
+// question mark ("Can you make the text bigger?") still is.
+const asks = (t: string): boolean => /^(how|what|why|when|who|whom|whose|which|where|is|are|was|were|do|does|did|has|have)\b/i.test(t)
+  || (t.endsWith('?') && !/^(can|could|would|will|please)\b/i.test(t));
+
 // The fallback: a keyword table, not a model. It takes no measurable time (a data source of Exact has no clock).
 export const matchLocally = (sentence: string, source: string): Decision => {
   const s = ` ${sentence.toLowerCase()} `;
-  const operation = OP_WORDS.find(([, re]) => re.test(s))?.[0] ?? 'none';
+  const operation = asks(sentence.trim()) ? 'none' : OP_WORDS.find(([, re]) => re.test(s))?.[0] ?? 'none';
   let element = 'none';
   if (operation !== 'reset_all') {
     let best = 0;
