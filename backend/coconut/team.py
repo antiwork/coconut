@@ -168,11 +168,10 @@ def tool_route(method: str, parts: list[str]) -> bool:
 
 
 def switch_route(method: str, parts: list[str]) -> bool:
-    """True for a PUT of a choice of the person: `rooms/<room>/notifications`, or the pin of a direct chat. `parts`
-    are the parts of the route after `/v1/team`, as _team_route reads them. A repeat of such a request keeps no saved
-    answer (team_request)."""
-    return method == 'PUT' and (len(parts) == 3 and parts[0] == 'rooms' and parts[2] == 'notifications'
-                                or len(parts) == 5 and parts[0] == 'rooms' and parts[4] == 'pin')
+    """True for a PUT of a choice of the person: `rooms/<room>/notifications`. `parts` are the parts of the route after
+    `/v1/team`, as _team_route reads them. A repeat of such a request keeps no saved answer (team_request). The pin of
+    a direct chat keeps the saved answer of its key."""
+    return method == 'PUT' and len(parts) == 3 and parts[0] == 'rooms' and parts[2] == 'notifications'
 
 
 def removal_entry(token: str, room: str, member: str) -> str:
@@ -277,8 +276,8 @@ class Team(TeamSync, TeamSocket, TeamPages, TeamMessages, TeamDirects, TeamEpoch
         waits for it. A failure keeps no answer, because the person tries again. A request without a key, for example
         of a tool on this Mac, runs as before. `POST /v1/team/sync` and the reads need no key. The route of typing needs
         none too: a repeat writes nothing new, and its many calls would push the other answers out of the memory. The
-        routes of a choice of the person, `.../notifications` and `.../pin` (switch_route), keep no answer either: a PUT of a state is safe to repeat by itself, and a saved
-        answer would cancel a later request with the same key and body after a change back (the app sends the key of
+        route of a choice of the person, `.../notifications` (switch_route), keeps no answer either: a PUT of a state
+        is safe to repeat by itself, and a saved answer would cancel a later request with the same key and body after a change back (the app sends the key of
         a write whose answer did not arrive again).
         """
         from .service_base import ServiceError
