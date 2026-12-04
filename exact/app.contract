@@ -1413,7 +1413,7 @@ component Coconut
     else if decision == "layout"
       barNote = decidedReason
     else if decision == "answer"
-      match inboxItems.filter(i => i.ref == decideRef).at(0)
+      match cardItems.filter(i => i.ref == decideRef).at(0)
         // Words choose only an option that the Mac takes from words (`typed`), on a card that did not change while the
         // call ran. Else the page of the question stays, and a tap there chooses.
         case some(it)
