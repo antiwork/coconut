@@ -138,18 +138,23 @@ def app_rebuild(data_dir: Path) -> None:
 
     The app replaces its sidecar with each app update, so nothing compiles here.
     """
-    route(data_dir)
+    register(data_dir)
     if launchctl('kickstart', '-k', f'gui/{os.getuid()}/{APP_LABEL}').returncode:
         raise SystemExit(f'launchctl did not restart {APP_LABEL}. Open Coconut.app and turn on Start at Login.')
     print('Restarted the tunnel sidecar of Coconut.app.')
 
 
+def register(data_dir: Path) -> None:
+    """Register a route with the relay once."""
+    if not (data_dir.resolve() / 'tunnel/route.json').is_file():
+        setup(data_dir, saved_relay(data_dir) or RELAY_URL)
+
+
 def route(data_dir: Path) -> None:
     """Register a route with the relay once. `coconut settings team-phones on` runs this on a team-only Mac. It also
     gives the Mac the sender key of its notifications (`<data>/push/sender.key`), as push.py --rebuild does on a full
-    Mac (backend/coconut/team_phone_push.py)."""
-    if not (data_dir.resolve() / 'tunnel/route.json').is_file():
-        setup(data_dir, saved_relay(data_dir) or RELAY_URL)
+    Mac (backend/coconut/team_phone_push.py). An update of a full Mac (app_rebuild) registers only the route."""
+    register(data_dir)
     try:
         build_encryption(data_dir.resolve() / 'push')
     except (OSError, subprocess.SubprocessError, SystemExit):
