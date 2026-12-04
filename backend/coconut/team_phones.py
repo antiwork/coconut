@@ -80,19 +80,20 @@ def migrate(db) -> None:
             if statement.strip():
                 db.execute(statement)
         migrate_device_peers(db)
-        for table in ('devices', 'pairing'):
-            if 'member' not in {row[1] for row in db.execute(f'PRAGMA table_info({table})')}:
-                db.execute(f'ALTER TABLE {table} ADD COLUMN member TEXT')
+        for table, column in (('devices', 'member'), ('pairing', 'member'), ('team_phones', 'of')):
+            if column not in {row[1] for row in db.execute(f'PRAGMA table_info({table})')}:
+                db.execute(f'ALTER TABLE {table} ADD COLUMN {column} TEXT')
         db.execute('COMMIT')
     except BaseException:
         db.execute('ROLLBACK')
         raise
 
 
-def phone_pairing(data_dir, name: str, team: str | None = None, lifetime: int = 600) -> tuple[str, int]:
-    """The operator command: a version 2 pairing secret for the phone of a member of a team of this Mac, and its
-    expiry in Unix seconds. `team` is the room ID or the name of the team; without it, this Mac must have one active
-    team. The store keeps only the hash of the secret.
+def phone_pairing(data_dir, name: str, team: str | None = None, lifetime: int = 600,
+                  of: str | None = None) -> tuple[str, int, str | None]:
+    """The operator command: a version 2 pairing secret for the phone of a member of a team of this Mac, its expiry
+    in Unix seconds, and a line for the operator or None. `team` is the room ID or the name of the team; without it,
+    this Mac must have one active team. The store keeps only the hash of the secret.
 
     The rule of the identity (docs/team-log.md, "Phones of a Mac for a team only"):
     - A new name makes a new member, with a new member ID.
@@ -100,7 +101,9 @@ def phone_pairing(data_dir, name: str, team: str | None = None, lifetime: int = 
       the name pairs one more phone of that member, so only an explicit ID reads an existing chat.
     - A name of a member of the log (a member with a Mac of their own) makes a new member with the same name. The
       chat of the phone starts empty, and the old direct chat stays on that Mac. The agent gets one note
-      (team_phone_people.py)."""
+      (team_phone_people.py).
+    - `of`, the member ID of a member of the log, links a new member to that person: the phone shows and answers the
+      cards of that member too (team_phone_cards.py). Only the operator makes a link, never a name."""
     from .team import checked_name
     given = name.strip().lower() if isinstance(name, str) and MEMBER_ID.fullmatch(name.strip().lower()) else None
     name = name if given else checked_name(name, 'the name of the member', person=True)
@@ -129,7 +132,10 @@ def phone_pairing(data_dir, name: str, team: str | None = None, lifetime: int = 
                                    else 'This Mac has no active team with this ID or name.')
             room = rooms[0][0]
             phones = db.execute('SELECT member, name FROM team_phones WHERE room=?', (room,)).fetchall()
+            note = None
             if given:
+                if of:
+                    raise ServiceError(409, 'Link only a new member: give a name, not a member ID, with --of.')
                 member = given
             else:
                 found = [row for row in phones if same_name(row[1], name)]
@@ -137,9 +143,15 @@ def phone_pairing(data_dir, name: str, team: str | None = None, lifetime: int = 
                     raise ServiceError(409, f'A phone member of this team has the name {found[0][1]}: member ID '
                                             f'{found[0][0]}. To pair one more phone of that member, give this member ID '
                                             'in place of the name. For another person, choose another name.')
+                linked = of and db.execute('SELECT name FROM team_members WHERE room=? AND member=? AND member!=? '
+                                           'AND bot_only=0', (room, of, rooms[0][2])).fetchone()
+                if of and not linked:
+                    raise ServiceError(409, 'No member of this team with a Mac has the member ID of --of.')
                 member = token_hex(32)
-                db.execute('INSERT INTO team_phones (room, member, name, created_at) VALUES (?, ?, ?, ?)',
-                           (room, member, name, now()))
+                db.execute('INSERT INTO team_phones (room, member, name, created_at, of) VALUES (?, ?, ?, ?, ?)',
+                           (room, member, name, now(), of))
+                note = linked and (f'This phone of {name} is linked to {linked[0]}, a member of this team with a Mac: '
+                                   f'it shows and answers each card of the agents for {linked[0]}.')
                 # The turn and the quoted context take the name of the person from team_names, as for a member of
                 # the log. The entry is the member ID: no entry of the log has 64 characters.
                 db.execute("INSERT OR REPLACE INTO team_names (room, entry, member, kind, name) "
@@ -153,7 +165,7 @@ def phone_pairing(data_dir, name: str, team: str | None = None, lifetime: int = 
         except BaseException:
             db.execute('ROLLBACK')
             raise
-    return code, expires
+    return code, expires, note
 
 
 class TeamPhones:
@@ -410,7 +422,8 @@ class TeamPhones:
         the room, the member and the key, so a repeat finds the first write. A key of another message (other text,
         reply or agent) answers 409, as in team.team_request. `thread` and `about_document_id` are ignored: this Mac
         has one conversation with each agent, and the phone has no Library. A card answer (team_phone_cards.py) gives
-        the option in `answer`, and `check` runs in the transaction before the write."""
+        the option in `answer`, and `check` runs in the transaction before the write, in place of the check that the
+        answered message is in this chat: the card of a linked member is in the chat of that member."""
         # With files (team_phone_files.py), the text can be empty.
         files = data.get('files')
         text = '' if files and not str(data.get('text') or '').strip() else message_text(data.get('text'))
@@ -436,7 +449,8 @@ class TeamPhones:
                 bots = [bot for bot, entry_of in self.team_store.answering(room) if entry_of == share]
                 if not bots:
                     raise ServiceError(409, BOT_SILENT)
-                if reply_to is not None and not self._phone_rows(room, member, share, 'AND d.entry=?', (reply_to,)):
+                if reply_to is not None and not check and not self._phone_rows(room, member, share, 'AND d.entry=?',
+                                                                                (reply_to,)):
                     raise ServiceError(409, 'The message that you answer is no longer in the chat.')
                 if check:
                     check()

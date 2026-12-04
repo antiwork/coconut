@@ -50,13 +50,15 @@ def validate(payload: dict) -> dict:
     return dict(payload, name=name.strip())
 
 
-def local_payload(member: str | None = None, team: str | None = None) -> dict:
+def local_payload(member: str | None = None, team: str | None = None, of: str | None = None) -> dict:
     """The setup of this Mac. `member` and `team` name the member of a team whose phone pairs with a team-only Mac
-    (backend/coconut/team_phones.py). That phone pairs only by its code (`coconut pair <code> <member>`): no link."""
+    (backend/coconut/team_phones.py). That phone pairs only by its code (`coconut pair <code> <member>`): no link.
+    `of` is the member ID of a member with a Mac whose cards the phone shows too."""
     data = host.DEFAULT_DATA
     if not (data / "tunnel/route.json").is_file():
         raise SystemExit("Install the relay tunnel with scripts/setup_coconut.py before pairing.")
-    options = ["--team-only", "--member", member, *(["--team", team] if team else [])] if member else []
+    options = ["--team-only", "--member", member, *(["--team", team] if team else []),
+               *(["--of", of] if of else [])] if member else []
     return tunnel_payload(data, options)
 
 
@@ -92,6 +94,8 @@ def tunnel_payload(data: Path, member: list[str] | None = None) -> dict:
     result = subprocess.run([sys.executable, "-m", "coconut", "--data-dir", str(data), "--pair", "--tunnel",
                              *(member or [])], cwd=ROOT / "backend", check=True, capture_output=True, text=True)
     secret, expires = result.stdout.split()
+    # A line of the backend for the operator: the link of a phone (team_phones.phone_pairing).
+    sys.stderr.write(result.stderr)
     expires = int(expires)
     ticket_hash, psk = tunnel_ticket(secret)
     tickets = data / "tunnel/tickets"

@@ -22,10 +22,14 @@ NO_TASK = '{name} uses a phone of this Mac and has no agent of their own, so a c
 
 
 def pick(members: list[dict], person: str) -> list[dict]:
-    """The members that `person` names: the member whose member ID it is, else each member with that name."""
+    """The members that `person` names: the member whose member ID it is, else each member with that name. A name
+    of one member of the log names only that member: a phone member with the same name gets a card by its member ID
+    only, or as a phone linked to that member (team_phone_cards.py)."""
     person = person.strip()
-    return [member for member in members if member['member'] == person] or [
+    found = [member for member in members if member['member'] == person] or [
         member for member in members if same_name(member['name'], person)]
+    log = [member for member in found if not member.get('phone')]
+    return log if len(log) == 1 else found
 
 
 class TeamPhonePeople:
@@ -38,6 +42,12 @@ class TeamPhonePeople:
             return []
         return [{'member': member, 'name': name, 'bot_only': False, 'direct': True, 'phone': True}
                 for member, name in self.db.execute('SELECT member, name FROM team_phones WHERE room=?', (room,))]
+
+    def _team_phone_of(self, room: str, member: str) -> str | None:
+        """The member of the log that a phone member is linked to (`of`), or None. The caller holds the service lock."""
+        row = self.team_phones and self.db.execute('SELECT of FROM team_phones WHERE room=? AND member=?',
+                                                   (room, member)).fetchone()
+        return row[0] if row else None
 
     def _team_person_note(self, room: str, member: str, share: str) -> str:
         """The note of SAME_NAME for the first turn of a direct chat of a phone member, else ''. The first turn is a

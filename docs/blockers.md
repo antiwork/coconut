@@ -87,8 +87,9 @@ The program that runs the Work agent sends each file to the person of its `For:`
 each key, so a send of a changed file changes that card. When the file is gone, the program sends `close` with the key,
 one line of reason and `person`, which resolves the card. The person answers the card in the direct chat with the Work
 agent, and the answer starts a turn there. A phone member of a team-only Mac gets the card on the phone (docs/team-log.md, "Phones of
-a Mac for a team only"). `person` is a name or a member ID. A name that a phone member and another member have is
-refused, with the member ID of each one.
+a Mac for a team only"). `person` is a name or a member ID. A name of one member with a Mac names that member, also when a
+phone member has the same name. A phone that the operator linked to that member (`coconut pair ... --of`) shows the card
+too, and its answer closes the card on the member's Mac.
 
 ## The team: blocker files as to-dos (`backend/coconut/github_todos.py`)
 

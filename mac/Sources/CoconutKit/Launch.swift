@@ -69,7 +69,9 @@ public struct Launch: Equatable {
             import pairing
             failed = 'Coconut could not create a setup. Check that the service runs, then try again.'
             try:
-                payload = pairing.local_payload(*sys.argv[2:4])
+                words = sys.argv[2:]
+                of, words = (words[1], words[2:]) if words[:1] == ['--of'] else (None, words)
+                payload = pairing.local_payload(*words[:2], of=of)
             except subprocess.CalledProcessError as error:
                 lines = (error.stderr or '').strip().splitlines()
                 sys.exit(lines[-1].split('error: ', 1)[-1] if len(sys.argv) > 2 and lines else failed)

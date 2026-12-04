@@ -573,6 +573,8 @@ def main(argv=None):
                                          'whose phone pairs.')
     parser.add_argument('--team', help='With --member: the room ID or the name of the team. Needed only when this Mac '
                                        'has more than one active team.')
+    parser.add_argument('--of', help='With --member and a new name: the member ID of a member of the team with a Mac. '
+                                     'The phone shows and answers the cards of that member too.')
     args = parser.parse_args(sys.argv[1:] if argv is None else argv)
     mode = os.environ.get('COCONUT_MODE', '')
     if mode not in ('', 'team'):
@@ -584,7 +586,7 @@ def main(argv=None):
         from .team_phones import phones_on
         phones = phones_on(args.data_dir)
     # Each check comes before a secret is made: a member option never falls through to the pairing of a person's Mac.
-    if (args.member is not None or args.team is not None) and not (team_only and phones):
+    if (args.member is not None or args.team is not None or args.of) and not (team_only and phones):
         parser.error('--member and --team work only on a team-only service with its phones on.')
     if team_only and args.pair and not phones:
         parser.error('A team-only service pairs no phone.')
@@ -593,7 +595,10 @@ def main(argv=None):
             parser.error('Give --pair --tunnel --member <name>: a member pairs only a phone, through the tunnel.')
         from .team_phones import phone_pairing
         try:
-            print(*phone_pairing(args.data_dir, args.member, args.team))
+            code, expires, note = phone_pairing(args.data_dir, args.member, args.team, of=args.of)
+            if note:
+                print(note, file=sys.stderr)
+            print(code, expires)
         except ServiceError as error:
             parser.error(str(error))
         return

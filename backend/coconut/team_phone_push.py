@@ -38,7 +38,9 @@ from .push_relay import (APNsTransport, RelayTransport, chat_location, direct_ta
                          validate_route)
 from .service_base import ServiceError
 from .team_directs import card_kind
+from .team_phone_cards import linked_card
 from .team_store import ACTIVE
+from .team_turns import SAID, reply_entry
 
 # The same tables as PushDelivery (push.py): a Mac keeps one form of each.
 SCHEMA = '''
@@ -97,6 +99,20 @@ class TeamPhonePush:
         if writer != member:
             self._push_later(SETTLE, room, member, share, entry, None, 0)
 
+    def _team_say(self, room, bot, trigger, part, text, reply_to=None, request=True, chat=None, direct=None,
+                  **options) -> str:
+        # A question for a member of the log notifies the phones linked to that member (team_phone_cards.py).
+        result = super()._team_say(room, bot, trigger, part, text, reply_to, request, chat, direct, **options)
+        ask = options.get('ask') or {}
+        if result == SAID and direct and linked_card(ask) and self.team_phones:
+            with self.lock:
+                share = dict(self.team_store.answering(room)).get(bot)
+                phones = self.db.execute('SELECT member FROM team_phones WHERE room=? AND of=?',
+                                         (room, direct)).fetchall()
+            for (phone,) in phones:
+                self._push_later(SETTLE, room, phone, share, reply_entry(room, trigger, bot, part), None, 0)
+        return result
+
     # Steps
 
     def _push_register(self, device: str, data: dict) -> dict:
@@ -153,12 +169,15 @@ class TeamPhonePush:
         if self.stopping.is_set() or not self._push_configured():
             return
         with self.lock:
-            rows = self._phone_rows(room, member, share, 'AND d.entry=?', (entry,))
+            # A card of the member of the log of a linked phone is in the chat of that member.
+            rows = self._phone_rows(room, member, share, 'AND d.entry=?', (entry,)) or self._phone_rows(
+                room, self._team_phone_of(room, member), share, 'AND d.entry=?', (entry,))
             found = self.team_store.room(room)
             # The member read the chat up to the message, the message is gone, or the agent is no longer shared with
             # the room (_phone_share): nothing notifies.
             if (not rows or found is None or found['state'] != ACTIVE or share not in self._phone_names(found)
-                    or rows[0]['first'] <= self._phone_read_position(room, member, share)):
+                    or rows[0]['member'] == member
+                    and rows[0]['first'] <= self._phone_read_position(room, member, share)):
                 return
             badge = sum(1 for chat in self._phone_room(found, member)['bot_directs'] if chat['unread'])
             devices = self.db.execute('''SELECT p.device_id, p.token, p.environment, p.updated, r.data

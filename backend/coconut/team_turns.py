@@ -450,9 +450,13 @@ class TeamTurns:
         rules += self._team_person_note(room, person, share) if direct is not None else ''
         team = {'member': request['member'], 'member_name': name, 'context': context, 'rules': rules}
         if direct is not None:
-            # A quote only of a message of the same chat: the same person and the same bot.
-            if answered is not None and answered['member'] == person and answered['bot'] == share:
-                team['reply_to'] = {'id': answered['entry'], 'text': answered['text'],
+            # A quote only of a message of the same chat: the same person and the same bot. A linked phone answers
+            # the cards of its member of the log (team_phone_cards.py), and its quote names the key of the card.
+            of = self._team_phone_of(room, person)
+            if answered is not None and answered['member'] in (person, of) and answered['bot'] == share:
+                key = answered['member'] == of and json.loads(answered['ask'] or '{}').get('key')
+                team['reply_to'] = {'id': answered['entry'], 'text': answered['text'] + (f'\n\nCard: {key}' if key
+                                                                                         else ''),
                                     'own': answered['writer'] == room_row['member']}
         elif answered is not None and answered['chat'] == chat:
             team['reply_to'] = {'id': answered['entry'], 'text': shown_text(answered['text'], answered['files']),

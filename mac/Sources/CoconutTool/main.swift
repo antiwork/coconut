@@ -52,11 +52,13 @@ let commands = [
           pair      Print a one-time iPhone setup link. Not on a Mac that runs Coconut for a team only.
           pair <code>
                     Pair the iPhone that shows this code. The harness runs this from the iPhone's message.
-          pair <code> <member> [<team>]
+          pair <code> <member> [<team>] [--of <member ID>]
                     On a Mac that runs Coconut for a team only, with the phones of the members on: pair the phone
                     that shows this code for this member of a team. <team> names the team when the Mac has more than
                     one. The member then writes to the agents of this Mac in a private chat. A new name makes a
                     new member. For one more phone of a member, give its member ID (coconut phones) as <member>.
+                    --of with the member ID of a member of the team with a Mac links a new member to that person:
+                    the phone also shows and answers the cards of the agents for that member.
         """, example: "coconut pair <the code on the iPhone>", arguments: 0...3),
     Command(name: "phones", text: """
           phones [--json]
@@ -686,7 +688,14 @@ var noPython: String { PythonLocator.missingLine(mode: mode) }
 
 let words = Array(CommandLine.arguments.dropFirst())
 let name = words.first ?? ""
-let rest = Array(words.dropFirst())
+var rest = Array(words.dropFirst())
+// `--of <member ID>` of `pair` is the one option with a value: the member with a Mac that a new phone is linked to.
+var linkedTo: [String] = []
+if name == "pair", let index = rest.firstIndex(of: "--of") {
+    guard index + 1 < rest.count else { fail("coconut pair: give a member ID after --of.", code: 64) }
+    linkedTo = ["--of", rest[index + 1]]
+    rest.removeSubrange(index...index + 1)
+}
 if ["", "-h", "--help"].contains(name) {
     print(usage)
     exit(0)
@@ -742,8 +751,11 @@ case "pair":
     guard let code = PairingCode(word) else {
         fail("This is not a Coconut pairing code. Copy the message from the iPhone again.")
     }
+    guard linkedTo.isEmpty || arguments.count >= 2 else {
+        fail("coconut pair: --of works only with a member.", code: 64)
+    }
     pairPhone(code: code, launch: .pairingSetup(install: install, python: python, environment: environment,
-                                                member: Array(arguments.dropFirst())))
+                                                member: linkedTo + Array(arguments.dropFirst())))
 case "install-source":
     let resources = helpers.deletingLastPathComponent().appendingPathComponent("Resources")
     guard let source = BundledSource(resources: resources) else { fail("This app has no Coconut source.") }
