@@ -77,8 +77,10 @@ class TeamPhoneCards:
         names = self._phone_names(room_row) if room_row else {}
         cards = []
         cutoff = ask_cutoff()
-        # The cards of the member of the log of a linked phone (linked_card) that the phone did not answer.
+        # The cards of the member of the log of a linked phone (linked_card) that the phone did not answer, while that
+        # member is in the team.
         of = self._team_phone_of(room, member)
+        of = of if of and self.team_store.member(room, of) else None
         rows = [(False, *row) for row in self.db.execute(OPEN, (room, member, cutoff))] + (
             [(True, *row) for row in self.db.execute(OPEN, (room, of, cutoff))] if of else [])
         for linked, entry, share, text, raw, created in rows:
