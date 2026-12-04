@@ -758,6 +758,15 @@ What each part does:
   (`demoAnswer`).
 - A page: the page to the foot of the screen, with the bar over it. Words there name the page to the agent, as Ask
   Coconut does (`aboutLine`). The page's own bottom room decides whether its last line can scroll clear of the bar.
+- The About pill: while the field has focus on a page or on the page of a question, one pill floats over the field,
+  centred as the notice, on the surface and in the words of the bar's notice (`BarNote`), with the line of Ask Coconut
+  in it (`AboutLine`, `pill`):
+  "About: <title>" on one line with an ellipsis, and an x with a 44-point tap area. Top to bottom: the pill, the
+  notice line (with its Undo) or Thinking, the field. Home, Recent and a conversation show none, so the pill never
+  meets the pins. With the pill, words go as before: the page names itself, and on a question they answer or reply
+  to it. The x (`aboutOffAt`, the route entry of that visit) makes the words generic, as from Home: no page, no
+  question, the field says "Ask <agent>", and the options of a question still work by tap. A new visit of the
+  screen brings the pill back; nothing is stored.
 - All pages: the pages of the Library, the pinned ones first. Recent: the newest 20 conversations, then You.
   A conversation row copies the Messages list: a blue dot in the left padding when it is unread, the name in body
   medium with the time and a chevron, and up to two gray lines of the last message. The agent's face shows only when

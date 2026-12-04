@@ -350,17 +350,18 @@ component Switch
 
 // The About line at the top of a field, inside it, as Messages shows a reply: what the words are about (a page, a
 // card) in the secondary colour on one line, and an x with a 44-point tap area that sends them without it. Ask
-// Coconut and the composer of a conversation opened by Reply in chat show it. It is part of the field, not a shape of
-// its own.
+// Coconut and the composer of a conversation opened by Reply in chat show it in the field. The one bar shows it as a
+// pill (`pill`) on the surface of its notice (BarNote) over the field, in the words of that notice.
 component AboutLine
   props
     title: string
     drop: action
     test: string
+    pill: bool
   view
-    row align-items="center" gap=4 padding="2px 0px 0px 16px" min-height=28 flex-shrink=0 min-width=0 testId=test
-      text `About: ${title}` font="-exact-footnote" color="-exact-secondary-label" line-clamp=1 flex=1 min-width=0
-      button press=drop appearance="none" aria-label="Send without it" width=44 height=44 margin="-8px 0px" display="flex" align-items="center" justify-content="center" flex-shrink=0 testId=`${test}-drop`
+    row align-items="center" gap=4 padding=(pill ? "2px 0px 0px 0px" : "2px 0px 0px 16px") min-height=28 flex-shrink=0 min-width=0 testId=test
+      text `About: ${title}` font=(pill ? "-exact-subheadline" : "-exact-footnote") color=(pill ? "-exact-label" : "-exact-secondary-label") line-clamp=1 flex=1 min-width=0
+      button press=drop appearance="none" aria-label="Send without it" width=44 height=44 margin=(pill ? "-8px -14px -8px 0px" : "-8px 0px") display="flex" align-items="center" justify-content="center" flex-shrink=0 testId=`${test}-drop`
         image "symbol:close" width=10 height=10 color="-exact-secondary-label"
 
 // The reply line at the top of the composer, as AboutLine: the arrow of Reply, who wrote the message and its first line
@@ -496,7 +497,7 @@ component BarNote
     undo: action
   slot
   view
-    row align-self="center" align-items="center" gap=8 min-height=40 padding=(canUndo ? "0px 4px 0px 16px" : "0px 16px") margin-bottom=8 border-radius=20 backgroundMaterial="glass" -exact-glass-tint=barGlass() pointer-events="auto" testId="bar-note"
+    row align-self="center" align-items="center" gap=8 min-height=40 min-width=0 max-width="calc(100% - 32px)" box-sizing="border-box" padding=(canUndo ? "0px 4px 0px 16px" : "0px 16px") margin-bottom=8 border-radius=20 backgroundMaterial="glass" -exact-glass-tint=barGlass() pointer-events="auto" testId="bar-note"
       children
       if canUndo
         button press=undo appearance="none" display="flex" align-items="center" min-height=44 padding="0px 12px" testId="bar-undo"

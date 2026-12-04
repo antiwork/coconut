@@ -225,6 +225,7 @@ component Coconut
   state askAfter = ""
   state barAnswer = ""
   state barAnswerRef = ""
+  state aboutOffAt = -1
   state barNote = ""
   // The one Decisions call (`decideWords`): the card it was asked about and its revision then, and the page that the
   // words came from (its title and key name it to the agent); the layout before a change by a sentence, for its Undo;
@@ -527,6 +528,10 @@ component Coconut
   derive barCanSend = tellDraft.trim() != "" or attached.length > 0
   derive onAsk = top(nav).name == "ask"
   derive onCard = top(nav).name == "card"
+  // What the words of the one bar are about while its field has focus: the question of its page, or the page shown.
+  // Its x (`aboutOffAt`) makes the words of that visit of the screen generic, as from Home; a new visit brings it back.
+  derive barCard = onCard and aboutOffAt != top(nav).id
+  derive barAbout = not oneBar or not barFocus or aboutOffAt == top(nav).id ? "" : (onCard ? (match cardItems.filter(i => i.ref == top(nav).params.id).at(0) { case some(i) => i.card.title, case none => "" }) : aboutPageTitle)
   // The field in sight: a chat's, an Ask's, a page's, else the bar. A photo or a file over it keeps it.
   derive attachPlace = match stack(nav).filter(e => e.name != "photo" and e.name != "file").at(-1) { case some(e) => e.name == "chat" or e.name == "ask" or e.name == "card" ? `${e.name}:${e.params.id}` : (shownPage != "" ? `page:${shownPage}` : "bar"), case none => "bar" }
   derive filesHere = attachedAt == attachPlace
@@ -579,10 +584,10 @@ component Coconut
   // The cards name the agent that asks only when they come from more than one agent.
   // The card that the one Decisions call names: the question of the page on top (`card`); the top card of the stack of
   // Inbox with one bar off; none elsewhere. Home is a list, so its words answer no card.
-  derive decideItems = onCard ? cardItems.filter(i => i.ref == top(nav).params.id) : top(nav).name == "inbox" and not oneBar ? inboxItems.slice(0, 1) : []
+  derive decideItems = barCard ? cardItems.filter(i => i.ref == top(nav).params.id) : top(nav).name == "inbox" and not oneBar ? inboxItems.slice(0, 1) : []
   derive manyAskers = inboxItems.filter(i => i.agent != (match inboxItems.at(0) { case some(f) => f.agent, case none => "" })).length > 0
   // The photos to load: the open chat's, else the previews of the question on top (else the top card) while it shows.
-  derive mediaItem = decideItems.concat(inboxItems).at(0)
+  derive mediaItem = cardItems.filter(i => onCard and i.ref == top(nav).params.id).concat(decideItems).concat(inboxItems).at(0)
   derive inboxMissing = match mediaItem { case some(i) => i.card.previews.filter(p => p.state == "loading").length, case none => 0 }
   derive mediaChat = openId != "" ? openId : (nav.tab == "inbox" and inboxMissing > 0 ? (match mediaItem { case some(i) => i.chat, case none => "" }) : "")
   // The card's width (16 points from each edge) and how far it travelled, 0 to 1: the layers behind rise with it.
@@ -1341,7 +1346,9 @@ component Coconut
     barAsk("", "")
   // A page names itself by the route, not by the last page file, which can still be the page before.
   action pageSend
-    barAsk(aboutPageTitle, aboutPageKey)
+    barAsk(aboutOffAt == top(nav).id ? "" : aboutPageTitle, aboutOffAt == top(nav).id ? "" : aboutPageKey)
+  action dropBarAbout
+    aboutOffAt = top(nav).id
   // Words alone, away from the conversation, go to the one Decisions call first: a change of the layout, the answer
   // of the top card, a place to open, or work for the agent. A reply in the conversation, and words with files, go to
   // the agent at once.
@@ -1352,10 +1359,10 @@ component Coconut
       askTitle = title
       askKey = key
       barTo = onAsk ? top(nav).params.id : barChat
-      sendPlace = attachPlace
+      sendPlace = onCard and not barCard ? "bar" : attachPlace
       barWords = tellDraft.trim()
       // Words with files on the page of a question go to its conversation as a reply to the card, as there.
-      if onCard and attached.length > 0
+      if barCard and attached.length > 0
         match decideItems.at(0)
           case some(it)
             send queued = queueMessage(it.chat, tellDraft.trim(), filesHere ? attached : [], filesHere ? photos : [], performanceNow(), it.row)
@@ -2557,7 +2564,10 @@ component Coconut
                       // The ground covers the status bar and Back, so the title that scrolls up does not read through them.
                       view position="absolute" top=0 left=0 right=0 height="calc(var(--exact-safe-area-inset-top) + 16px)" z-index=1 pointer-events="none" background-image="linear-gradient(light-dark(#f2f2f7, #0f0f11) 80%, light-dark(rgba(242,242,247,0), rgba(15,15,17,0)))" aria-hidden=true
                       column class=BarLayer
-                        AskBar(value=tellDraft, edit=editBar, began=barBegan, ended=barEnded, send=barSend, canSend=barCanSend, placeholder="Answer or reply", keys=(viewport.keyboardHeight > 0), menu="bar-plus-menu", note=barNote, busy=(pending(decided) or pending(repliedCard) or pending(started)), canUndo=false, undo=undoLayout)
+                        if barAbout != ""
+                          BarNote(canUndo=false, undo=dropBarAbout)
+                            AboutLine(title=barAbout, drop=dropBarAbout, test="bar-about", pill=true)
+                        AskBar(value=tellDraft, edit=editBar, began=barBegan, ended=barEnded, send=barSend, canSend=barCanSend, placeholder=(barCard ? "Answer or reply" : `Ask ${agentName}`), keys=(viewport.keyboardHeight > 0), menu="bar-plus-menu", note=barNote, busy=(pending(decided) or pending(repliedCard) or pending(started)), canUndo=false, undo=undoLayout)
                           FileChips(count=attached.length)
                             for n in attached key=n.path
                               FileChip(name=n.name, remove=detach(n.path))
@@ -2766,7 +2776,7 @@ component Coconut
                     column flex-shrink=0 padding=(viewport.keyboardHeight > 0 ? "8px 16px 16px" : "8px 16px 0px") margin-bottom=(viewport.keyboardHeight > 0 ? 0 : -6)
                       Composer(field=`new-input-${e.id}`, value=newDraft, edit=editNew, placeholder="Message", about=replyNewOpen, canSend=(newDraft.trim() != ""), send=sendNew(e.params.agent), busy=pending(started), running=false, stop=sendNew(e.params.agent), focus=true, boxTest="new-box", inputTest="new-input", sendTest="new-send")
                         if replyNewOpen
-                          AboutLine(title=replyTitle, drop=dropReply, test="new-about")
+                          AboutLine(title=replyTitle, drop=dropReply, test="new-about", pill=false)
                   else
                     // The face of the agent before its name, as Messages shows a contact (the bar is UIKit's, in glass).
                     header display="flex" align-items="center" padding="8px 16px"
@@ -2904,7 +2914,7 @@ component Coconut
                             image "symbol:add" font-size=19 font-weight=400 color="-exact-label"
                         Composer(field=`chat-input-${e.id}`, value=chatDraft, edit=editChat, placeholder=`Message ${chat.project}`, about=(replyOpen or replying), canSend=canSend, send=sendChat, busy=sending, running=(chat.turn.running and chat.kind != "direct"), stop=stopChat, focus=false, boxTest="composer-box", inputTest="chat-input", sendTest="composer-send")
                           if replyOpen
-                            AboutLine(title=replyTitle, drop=dropReply, test="chat-about")
+                            AboutLine(title=replyTitle, drop=dropReply, test="chat-about", pill=false)
                           else if replying
                             ReplyLine(who=replyWho, words=replyQuote, drop=dropMsgReply)
                           if attached.length > 0
@@ -2962,6 +2972,9 @@ component Coconut
                     PageActLine(line=actLine, toChat=(actChat != ""), canUndo=(actUrl != ""), tap=tapPageAct, undo=undoPageAct)
                   if oneBar
                     column class=BarLayer
+                      if barAbout != ""
+                        BarNote(canUndo=false, undo=dropBarAbout)
+                          AboutLine(title=barAbout, drop=dropBarAbout, test="bar-about", pill=true)
                       if actLine != "" and (e.name == "page" ? e.params.id : slotPageId) == pageId
                         BarNote(canUndo=(actUrl != ""), undo=undoPageAct)
                           button press=tapPageAct appearance="none" display="flex" align-items="center" gap=6 min-width=0 text-align="start" testId="page-act-line"
@@ -3401,7 +3414,7 @@ component Coconut
           row testId="tell-capsule"
             Composer(field="tell-input", value=tellDraft, edit=editTell, placeholder=askLabel, about=(aboutKind != ""), canSend=(tellDraft.trim() != ""), send=sendTell, busy=false, running=false, stop=sendTell, focus=true, boxTest="tell-box", inputTest="tell-input", sendTest="tell-send")
               if aboutKind != ""
-                AboutLine(title=aboutTitle, drop=dropAbout, test="tell-about")
+                AboutLine(title=aboutTitle, drop=dropAbout, test="tell-about", pill=false)
       // The tab bar (UITabBarController, iOS 26's glass): the person's tabs, then the system search tab unless the
       // search sits under the title of the chats tab. Badges: Inbox counts the cards that wait; Grow, Support and Ship
       // their to-dos and their lines past the limit; Chat with sections its unread chats. It hides under a chat, a new
