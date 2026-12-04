@@ -110,6 +110,15 @@ Encode the words of `text` (a space is `%20`). The words arrive as a normal mess
 
 In an HTML page, a field and a button send what the person typed: `<input id="ask">` and `<a href="coconut://ask?text=" data-input="ask">Send to Desk</a>`. The words end the link.
 
+One button can send several fields: name their IDs in `data-input`, with a space between them. The words are the text of the button, then one line `name: value` for each field with a value (the `name` of the field, else its ID). A check box or a radio button counts only when it is checked. When the words are too long for the app, nothing goes and the fields keep their text:
+
+```
+<input id="amount" name="amount"> <input id="reason" name="reason">
+<a href="coconut://ask?text=" data-input="amount reason">Refund the order</a>
+```
+
+The tap sends "Refund the order", "amount: 20" and "reason: damaged" as one message. Keep local state, such as a counter or a toggle, in a script of the page: only a tap on a button reaches you.
+
 ## An HTML page
 
 Use HTML only when no block can show the thing, for example a game or a custom drawing. Coconut refuses the save of an HTML page that sets a font, writes a color as a value (hex, name or function), uses a color scheme of d3, loads another file, or uses the network. Write each color as a token: `var(--c1)` to `var(--c6)`, `var(--text)`, `var(--text-2)`, `var(--bg)`, `var(--surface)` or `var(--line)`, or `coconut.palette` (the six chart colors) in a script. The page has d3 and Plot (Observable Plot), and the same stylesheet and blocks as Markdown: a table, a chart in `<figure class="chart" data-spec='...'>`, `<p class="lead">`, `<aside class="callout tip">` and `<pre class="mermaid">`. Light and dark mode come from the tokens.
