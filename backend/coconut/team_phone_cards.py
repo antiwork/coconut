@@ -13,11 +13,12 @@ each state.
   (TeamPhones._phone_send), in the conversation of the card (TeamPhones._phone_card_thread), and the reply starts
   the next turn of the agent in that conversation.
 - A phone member linked to a member of the log (`of`, team_phones.phone_pairing) also has the open keyed questions of
-  that member, with their own entry: one record for each card. Its answer first closes the card for that member
-  through the log ("Handled: Answered on the phone."), under the lock of the room and only while the question is still
-  open there. So the card of the member's Mac resolves, and one question takes one answer. The answer then goes into
-  the chat of the phone, and the quote of its turn names the key of the card. An answer of the member's Mac that was
-  on its way gets the rule STALE_CLOSED in its turn (team_turns.py).
+  that member, with their own entry: one record for each card. Its answer goes into the chat of the phone first,
+  with its trigger, and the quote of its turn names the key of the card. The phone then no longer shows the card. Then
+  the answer closes the card for that member through the log ("Handled: Answered on the phone."), under the lock of the
+  room and only while the question is still open there (_phone_card_close). So the card of the member's Mac resolves.
+  A close that does not reach the relay answers 503, and a repeat of the answer sends it again. An answer of the
+  member's Mac that was on its way gets the rule STALE_CLOSED in its turn (team_turns.py).
 """
 from __future__ import annotations
 
@@ -26,7 +27,6 @@ import time
 
 from .service_base import ServiceError, digest, instant
 from .team_asks import ASK_SECONDS, CHOSE, ask_context, ask_fields, ask_labels, ask_options
-from .team_messages import message_text
 from .team_pages import team_id, team_ids
 
 # The questions of the agents of this Mac in the chats of one member, oldest first, without a reply of the member and
@@ -41,9 +41,21 @@ OPEN = ("SELECT d.entry, d.bot, d.text, d.ask, d.created_at FROM team_directs d 
         "AND json_extract(n.ask,'$.key')=json_extract(d.ask,'$.key')) ORDER BY d.first")
 # The first answer of a repeat: the reply of the member to the card with the entry of the Idempotency-Key.
 FIRST = 'SELECT answer FROM team_directs WHERE room=? AND entry=? AND writer=? AND reply_to=?'
+# An answer of a linked phone to a card of its member of the log: the room, the phone member and the card.
+ANSWERED = 'SELECT 1 FROM team_directs WHERE room=? AND writer=? AND reply_to=?'
 CLOSED = 'This decision is no longer pending.'
 CHANGED = 'This decision changed. Review it before answering.'
 ON_PHONE = 'Answered on the phone'
+NOT_CLOSED = 'Your answer is in the chat. The card on the Mac of the member did not close yet. Send the answer again.'
+
+
+def ask_cutoff() -> str:
+    """The second of the cutoff of an open question (ASK_SECONDS) as text, for OPEN."""
+    return time.strftime('%Y-%m-%dT%H:%M:%S', time.gmtime(time.time() - ASK_SECONDS))
+
+
+class Closed(Exception):
+    """The card of the member of the log closed before the close of a linked phone (_phone_card_close)."""
 
 
 def linked_card(ask: dict) -> bool:
@@ -60,8 +72,8 @@ class TeamPhoneCards:
         room_row = self.team_store.room(room)
         names = self._phone_names(room_row) if room_row else {}
         cards = []
-        cutoff = time.strftime('%Y-%m-%dT%H:%M:%S', time.gmtime(time.time() - ASK_SECONDS))
-        # The cards of the member of the log of a linked phone (linked_card).
+        cutoff = ask_cutoff()
+        # The cards of the member of the log of a linked phone (linked_card) that the phone did not answer.
         of = self._team_phone_of(room, member)
         rows = [(False, *row) for row in self.db.execute(OPEN, (room, member, cutoff))] + (
             [(True, *row) for row in self.db.execute(OPEN, (room, of, cutoff))] if of else [])
@@ -69,7 +81,7 @@ class TeamPhoneCards:
             ask = ask_fields(json.loads(raw))
             moment = instant(created)
             if (ask is None or 'closed' in ask or share not in names or moment is None
-                    or linked and not linked_card(ask)
+                    or linked and (not linked_card(ask) or self.db.execute(ANSWERED, (room, member, entry)).fetchone())
                     or time.time() - moment.timestamp() >= ASK_SECONDS):
                 continue
             context = ask_context(text, ask)
@@ -84,13 +96,14 @@ class TeamPhoneCards:
     def _phone_answer(self, room: str, member: str, card: str, data: dict, repeat: str) -> dict:
         """POST /v1/decisions/<card>/answer: the reply of the member to the question of the card, as a message of the
         member (TeamPhones._phone_send). A repeat with the same Idempotency-Key finds the first write: its entry is
-        the one of _phone_send."""
+        the one of _phone_send, and sends the close of a linked card again (_phone_card_close)."""
         with self.lock:
             found = next((item for item in self._phone_cards(room, member) if item['id'] == card), None)
             first = self.db.execute(FIRST, (room, digest(f'{room}:phone:{member}:{repeat}')[:32], member, card)
                                     ).fetchone() if repeat else None
         done = dict(id=card, outcome='Your answer is in your chat with the agent.')
         if first is not None:
+            self._phone_card_close(room, member, card)
             return dict(done, status='approved' if first[0] else 'replied', selected_option_label=first[0])
         if found is None:
             raise ServiceError(409, CLOSED)
@@ -103,58 +116,57 @@ class TeamPhoneCards:
         check = self._phone_card_check(room, member, card, data.get('revision'))
         self._phone_send(room, member, share, {'text': text, 'reply_to': card}, repeat,
                          answer=option and option['label'], check=check)
+        self._phone_card_close(room, member, card)
         return dict(found, **done, status='approved' if option else 'replied',
                     selected_option_id=option and option['id'], selected_option_label=option and option['label'])
 
     def _phone_reply(self, room: str, member: str, share: str, data: dict, repeat: str) -> dict:
         """POST .../messages. A quote of an open card ("Reply in chat" of the app) answers that card as _phone_answer
-        does (_phone_card_check): the write checks that the card is still open, so a second device gets 409, and a card
-        of the member of the log of a linked phone closes there first. The text and the drafts are checked before that
-        close, so a send that they would refuse closes nothing."""
-        card, check = data.get('reply_to'), None
+        does: the write checks that the card is still open (_phone_card_check), so a second device gets 409. Then a
+        card of the member of the log of a linked phone closes there (_phone_card_close), also for a repeat."""
+        card = data.get('reply_to')
         with self.lock:
-            # A repeat finds the first write in _phone_send.
-            answers = not (repeat and self.db.execute('SELECT 1 FROM team_directs WHERE room=? AND entry=?', (
-                room, digest(f'{room}:phone:{member}:{repeat}')[:32])).fetchone()) and any(
-                item['id'] == card and item['bot_id'] == f'dm-{team_id(room, share)}'
-                for item in self._phone_cards(room, member))
-            if answers:
-                # The rules of the text and the drafts of _phone_send.
-                self._phone_files_bind(room, member, None, data.get('files'))
-                if not data.get('files') or str(data.get('text') or '').strip():
-                    message_text(data.get('text'))
-        if answers:
-            check = self._phone_card_check(room, member, card)
-        return self._phone_send(room, member, share, data, repeat, check=check)
+            answers = any(item['id'] == card and item['bot_id'] == f'dm-{team_id(room, share)}'
+                          for item in self._phone_cards(room, member))
+        result = self._phone_send(room, member, share, data, repeat,
+                                  check=self._phone_card_check(room, member, card) if answers else None)
+        if card is not None:
+            self._phone_card_close(room, member, card)
+        return result
 
     def _phone_card_check(self, room: str, member: str, card: str, revision=1):
         """The check of an answer to an open card, which _phone_send runs in the transaction of the write: the card is
-        still open, and it is the card that the phone showed. A card of the member of the log of a linked phone closes
-        there first (the module docstring), so its check is then empty. The turn of the answer gets the key in its
-        quote (team_turns.py)."""
+        still open, and it is the card that the phone showed."""
         def still_open():
             current = next((item for item in self._phone_cards(room, member) if item['id'] == card), None)
             if current is None:
                 raise ServiceError(409, CLOSED)
             if revision != current['revision']:
                 raise ServiceError(409, CHANGED)
+        return still_open
 
+    def _phone_card_close(self, room: str, member: str, card: str) -> None:
+        """After the answer of a linked phone to a card of its member of the log is kept: close that card through the
+        log ("Handled: Answered on the phone."), under the lock of the room and only while it is still open there.
+        The entry ID of the close comes from the card, so a repeat writes it once. Nothing for any other message."""
+        from .team_turns import SAY_FAILED
         with self.lock:
-            owner, thread, ask, share = self.db.execute(
-                'SELECT member, thread, ask, bot FROM team_directs WHERE room=? AND entry=?', (room, card)).fetchone()
-            bots = [bot for bot, entry in self.team_store.answering(room) if entry == share]
-            busy = not bots or any(self.team_store.full(room, bot) for bot in bots)
-        if owner == member:
-            return still_open
-        from .team_turns import SAID
+            of = self._team_phone_of(room, member)
+            row = self.db.execute('SELECT member, thread, ask, bot FROM team_directs WHERE room=? AND entry=? '
+                                  'AND ask IS NOT NULL', (room, card)).fetchone()
+            ask = ask_fields(json.loads(row[2])) if row else None
+            bots = [bot for bot, entry in self.team_store.answering(room) if row and entry == row[3]]
+        if of is None or not ask or row[0] != of or not linked_card(ask) or not bots:
+            return
 
         def open_there(refresh):
             with self.lock:
-                still_open()
-        if busy:
-            raise ServiceError(503, 'The agent does not take messages now. Try again in a minute.')
-        if self._team_say(room, bots[0], card, 'phone', f'Handled: {ON_PHONE}.', request=False, direct=owner,
-                          ask={'key': json.loads(ask)['key'], 'closed': ON_PHONE}, thread=thread,
-                          check=open_there) != SAID:
-            raise ServiceError(503, 'Coconut could not answer the card. Try again in a minute.')
-        return lambda: None
+                if not any(entry == card for entry, *_ in self.db.execute(OPEN, (room, of, ask_cutoff()))):
+                    raise Closed
+        try:
+            said = self._team_say(room, bots[0], card, 'phone', f'Handled: {ON_PHONE}.', request=False, direct=of,
+                                  ask={'key': ask['key'], 'closed': ON_PHONE}, thread=row[1], check=open_there)
+        except Closed:
+            return
+        if said == SAY_FAILED:
+            raise ServiceError(503, NOT_CLOSED)
