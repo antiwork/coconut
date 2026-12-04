@@ -972,7 +972,23 @@ component ChatLine
           text time font="-exact-subheadline" font-variant-numeric="tabular-nums" color=quiet() flex-shrink=0
           image "symbol:forward-chevron" width=7 height=11 color=chevron() flex-shrink=0 aria-hidden=true
         if preview != ""
-          text preview font="-exact-subheadline" color=quiet() line-clamp=2 class=Breaks
+          text preview font="-exact-subheadline" color=quiet() line-clamp=2 min-height="2.4em" class=Breaks
+
+// A page in the band of Recent: the picture of its first screen that the phone took while it was open, drawn small from
+// the top; a page with no picture yet shows its title. The edge of hairline width keeps a white page apart from the
+// ground. The width grows with the text size up to 44% of the screen, so a part of the next tile always shows.
+component PageTile
+  props
+    title: string
+    picture: string
+    open: action
+    test: string
+  view
+    button press=open appearance="none" display="flex" flex-direction="column" align-items="stretch" text-align="start" width="min(8.75rem, 44vw)" aspect-ratio="5 / 6" flex-shrink=0 border-radius=16 overflow="hidden" background-color=cardFill() border-width=0.5 border-style="solid" border-color=hair() box-sizing="border-box" aria-label=title testId=test
+      if picture != ""
+        image picture width="100%" height="100%" object-fit="cover" object-position="top" aria-hidden=true
+      else
+        text title font="-exact-headline" padding=12 line-clamp=5 class=Breaks
 
 // A pinned page, All pages or Recent above the bar: a glass capsule, as the plus button, the field and the space
 // button (one material for every floating control; the owner, 2026-12-04), its symbol and words in the label colour,

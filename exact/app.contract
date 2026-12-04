@@ -12,7 +12,7 @@
 // token name as a colour. Floating controls are iOS 26's Liquid Glass (`backgroundMaterial="glass"`).
 // Colours, fonts, sizes and the safe area are the platform's unless a row says otherwise.
 use Ack, Arranged, AskMark, Decided, PageWords, Chat, DeliveryState, Draft, Edited, Home, Inbox, Layout, Live, Made, Media, ModelOptions, PageAsk, PageFile, PageList, PairCode, PairState, Photo, Saved, Sock, Time, Viewport, Notify, Page from "./shapes.contract"
-use AskBar, BarNote, Paras, Working, FileChips, FileChip, fadeIn, riseIn, HomeCard, CardPage, HomeOption, HomeAnswered, HomeSection, HomeLine, HomeRow, ChatLine, PinCapsule, BarLayer, tint, tintFill, ground, cardFill, primary, quiet, compactAge, AboutLine, Breaks, Composer, HoldAction, PairRow, ArtifactCard, Bubble, HandoffRow, Switch, CardView, DayPill, DocumentCard, DraftBox, DraftEdit, Face, NewLine, NoticeCard, PhotoTile, ProcessRow, SenderLine, WorkingLine, TypingDots, ReplyLine, chevron, attention from "./parts.contract"
+use AskBar, BarNote, Paras, Working, FileChips, FileChip, fadeIn, riseIn, HomeCard, CardPage, HomeOption, HomeAnswered, HomeSection, HomeLine, HomeRow, ChatLine, PinCapsule, BarLayer, tint, tintFill, ground, cardFill, primary, quiet, compactAge, AboutLine, Breaks, Composer, HoldAction, PairRow, ArtifactCard, Bubble, HandoffRow, Switch, CardView, DayPill, DocumentCard, DraftBox, DraftEdit, Face, NewLine, NoticeCard, PhotoTile, ProcessRow, SenderLine, WorkingLine, TypingDots, ReplyLine, chevron, attention, PageTile from "./parts.contract"
 use EmptyState from "exact:content"
 use CoconutLoader from "./loader.contract"
 use subscribePush, pushSubscription, pushPermissionState, PushSubscription, PushPermissionStatus from "@exact/push"
@@ -37,6 +37,8 @@ routes nav
 
 // One field of a line of the Decisions context: a tab or a line break inside a value becomes a space, so a label of
 // two lines makes no second field or row.
+// The picture of the first screen of a page, which the frame of the open page writes (`pictured`).
+fn picturePath(id: string): string = `app:/data/pictures/${id}.png`
 fn field(s: string): string = s.replaceAll("\t", " ").replaceAll("\u{d}", " ").replaceAll("\n", " ")
 
 // One look for a main action of a screen, as iOS 26 draws a large button (the Continue of the Health welcome sheet:
@@ -200,6 +202,12 @@ component Coconut
   state titleUp: string[] = []
   // The files of the pages that showed, so a page under another page on the stack keeps its own file.
   state pagesKept: PageFile[] = []
+  // The pages that the person opened on this phone, newest first (the band of Recent), and of them the pages whose first
+  // screen the phone keeps as a picture (`picturePath`). Both stay across launches in the phone's own store.
+  state pagesOpened: string[] = [] persist
+  state pagesPictured: string[] = [] persist
+  // The page whose picture the frame takes now.
+  state picturing = ""
   // What a link of a page asks (appLink): the line at the bottom of the page, the link that waits for its Undo, the
   // page that asked, and the chat that a tap on the line opens.
   state actLine = ""
@@ -366,6 +374,7 @@ component Coconut
   // newest conversations by their last message, with none that has no message yet (the list of Home puts the main conversation first, whatever its age).
   derive pinPages = library.pages.filter(p => p.pinned)
   derive progChats = home.chats.filter(c => c.step > 0)
+  derive openedPages = sortBy(library.pages.filter(p => pagesOpened.includes(p.id)), p => pagesOpened.indexOf(p.id), "asc")
   derive recentChats = sortBy(home.chats.filter(c => not c.empty), c => c.at, "desc").slice(0, 20)
   // A face tells rows apart only when Recent holds the conversations of more than one agent.
   derive manyAgents = recentChats.filter(c => `${c.letter}${c.face}` != (match recentChats.at(0) { case some(f) => `${f.letter}${f.face}`, case none => "" })).length > 0
@@ -633,6 +642,7 @@ component Coconut
   // A page of the Library full screen (DocumentPage), from a pin, All pages, its card in a chat or a link.
   action openPage(id: string)
     nav = push(nav, path("page", id))
+    pagesOpened = [id].concat(pagesOpened.filter(p => p != id)).slice(0, 20)
   action openFile(id: string)
     nav = push(nav, path("file", id))
   action retryPage
@@ -675,6 +685,20 @@ component Coconut
     after(6000, endPageNote)
   action endPageNote
     pageNote = ""
+  // Half a second after the file of the open page loads, the phone keeps a picture of its first screen for its tile in
+  // Recent: as wide as the screen, 6 high for 5 wide. A page that opens where the person left it is not taken.
+  state pageLoads = 0
+  action pageLoaded
+    pageLoads = pageLoads + 1
+  task picturingPage when pageLoads > 0 key=pageLoads
+    after(500, takePicture)
+  action takePicture
+    if pageId != "" and pageFile.id == pageId and not (pageYOf == pageId and pageY > 0)
+      picturing = pageId
+      captureScreenshot("page-frame", picturePath(pageId), clip=DOMRect(x=0, y=0, width=viewport.width, height=viewport.width * 1.2))
+  action pictured(e: FrameCapture)
+    if e.error == "" and picturing != ""
+      pagesPictured = [picturing].concat(pagesPictured.filter(p => p != picturing)).slice(0, 20)
   action pageAsked(frame: string, data: string)
     send pageAsk = readPageAsk(data, frame)
   // A link that passed the checks of readPageAsk opens at once in the browser: a button acts, and its label says what.
@@ -1625,8 +1649,9 @@ component Coconut
                     CoconutLoader(coconut=12, still=still, label="Loading")
                     if home.banner != ""
                       text home.banner font="-exact-footnote" color="-exact-secondary-label" text-align="center"
-        // The recent conversations, newest first, as an inset grouped list under a large title; a dot marks an unread
-        // one. Recent holds only chats.
+        // The pages that the person opened, newest first, as a band of tiles that scrolls sideways (no band before the
+        // first page); then the recent conversations, newest first, as an inset grouped list under a large title; a dot
+        // marks an unread one.
         if e.name == "recent"
           column navigationKey=`${e.id}` navigationScroll="recent-scroll" position="absolute" inset=0 display="flex" flex-direction="column" background-color=ground() color=primary() testId="recent"
             ::view-transition-new
@@ -1635,10 +1660,22 @@ component Coconut
               text "Recent" role="heading" font-weight=500 aria-level=1 flex=1 testId="recent-title"
             scroll id="recent-scroll" flex=1 min-height=0
               column gap=24 padding="0px 16px 88px"
+                if openedPages.length > 0
+                  column testId="recent-pages"
+                    HomeSection(title="Pages", more="", open=openAllPages)
+                    scroll overflow-x="auto" overflow-y="hidden" scrollbar-width="none" margin="0px -16px" padding="0px 16px"
+                      row gap=12
+                        for p in openedPages key=p.id
+                          PageTile(title=p.title, picture=(pagesPictured.includes(p.id) ? picturePath(p.id) : ""), open=openPage(p.id), test=`recent-page-${p.id}`)
+                        // The end of the band keeps the margin of the screen, as the pins do.
+                        view width=4 height=1 flex-shrink=0 aria-hidden=true
                 if recentChats.length > 0
-                  column border-radius=22 background-color=cardFill() overflow="hidden"
-                    for c, i in recentChats key=c.id
-                      ChatLine(letter=(manyAgents ? c.letter : ""), face=c.face, title=c.title, preview=(c.lead != "" ? `${c.lead} ${c.line}` : c.line), time=compactAge(c.at, now, time.utcOffset), unread=(c.unread > 0), first=(i == 0), open=openChat(c.id), test=`recent-${c.id}`)
+                  column
+                    if openedPages.length > 0
+                      HomeSection(title="Conversations", more="", open=openRecent)
+                    column border-radius=22 background-color=cardFill() overflow="hidden"
+                      for c, i in recentChats key=c.id
+                        ChatLine(letter=(manyAgents ? c.letter : ""), face=c.face, title=c.title, preview=(c.lead != "" ? `${c.lead} ${c.line}` : c.line), time=compactAge(c.at, now, time.utcOffset), unread=(c.unread > 0), first=(i == 0), open=openChat(c.id), test=`recent-${c.id}`)
                 else
                   text "No chats yet" font="-exact-body" color=quiet() text-align="center" padding-top=120 testId="recent-empty"
             column class=BarLayer
@@ -1828,7 +1865,7 @@ component Coconut
                 button press=retryPage class=PrimaryButton testId="page-retry"
                   text "Try again" font-weight=500 color="light-dark(#ffffff, #1c1c1e)"
             else
-              iframe (pageFile.id == e.params.id and pageFile.path != "" ? pageFile.path : (match pagesKept.filter(f => f.id == e.params.id).at(0) { case some(f) => f.path, case none => "" })) id=(pageFile.id == e.params.id ? "page-frame" : `page-frame-${e.id}`) sandbox="allow-scripts" message=pageAsked(e.params.id) title=pageFile.title flex=1 min-height=0 width="100%" border="none" margin-bottom="calc(0px - var(--exact-safe-area-inset-bottom))" testId="page-frame"
+              iframe (pageFile.id == e.params.id and pageFile.path != "" ? pageFile.path : (match pagesKept.filter(f => f.id == e.params.id).at(0) { case some(f) => f.path, case none => "" })) id=(pageFile.id == e.params.id ? "page-frame" : `page-frame-${e.id}`) sandbox="allow-scripts" message=pageAsked(e.params.id) load=pageLoaded capture=pictured title=pageFile.title flex=1 min-height=0 width="100%" border="none" margin-bottom="calc(0px - var(--exact-safe-area-inset-bottom))" testId="page-frame"
             // The one line of a link of the app: what it did, Undo while it waits, and a tap opens the chat. It sits
             // in the bar's layer above the field, so the field never covers it.
             column class=BarLayer

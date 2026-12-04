@@ -33,7 +33,14 @@ The app has one layout, the one bar (below): Home at the root, and every other s
 bar (the owner, 2026-12-04: "delete tab layout"). A chat, a page, the photos, the editor of a draft, All pages,
 Recent, Settings and the page of a question open on that stack (`push`). A swipe right goes back.
 
-Recent lists the conversations (One bar). A row shows the face of its agent only when Recent holds the
+Recent shows the pages that the person opened on this phone, newest first, as a band of tiles that scrolls sideways
+under "Pages", and then the conversations under "Conversations" (One bar). With no page opened, the band and both
+titles are absent. The phone keeps the order of opening (`pagesOpened`, a persisted state). Half a second after the file
+of an open page loads, the frame takes a picture of the first screen of the page (`captureScreenshot` to
+`app:/data/pictures/<id>.png`, `pagesPictured`), and the tile draws it small. A page with no picture shows its title in
+its tile. A picture keeps the theme and the text size it was taken in, until the page opens again at its top. Each row
+of a conversation is as high as two lines of its preview. Conversations older than the 20 newest need a route of the
+service that does not exist yet. A row shows the face of its agent only when Recent holds the
 conversations of more than one agent (`manyAgents`). An unread row has a dot of 9 points in the tint, centred on the
 line of the name, in a margin of 24 points. The face of an agent is a rounded square. Each agent has one of eight soft
 colours, stable for its id (`toneOf` in `app.ts`); the main agent is soft black and team agents gray. A team has no
