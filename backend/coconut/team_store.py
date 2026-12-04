@@ -1059,6 +1059,10 @@ def read_entry(opened: dict) -> dict:
 
 
 class TeamStore:
+    # True on a team-only Mac with its phones on (team_phones.py): then `team_directs` also holds the chats of phone
+    # members, which are on this Mac only.
+    phones = False
+
     def __init__(self, db):
         self.db = db
         # The rooms whose Library rows `accept` changed, the rooms whose members or team bots it changed, and the rooms
@@ -2376,6 +2380,10 @@ class TeamStore:
         before = self.db.execute('SELECT member, bot FROM team_directs WHERE room=? AND entry=?',
                                  (room, entry['id'])).fetchone()
         changed = {tuple(before)} if before else set()
+        # A row of a phone member is never an entry of the log: an entry of the log with its ID changes nothing.
+        if before and self.phones and self.db.execute('SELECT 1 FROM team_phones WHERE member=?',
+                                                      (before[0],)).fetchone():
+            return set()
         at = relay_time(entry['at'])
         if direct is None or at is None:
             self.db.execute('DELETE FROM team_directs WHERE room=? AND entry=?', (room, entry['id']))

@@ -167,6 +167,7 @@ class TeamPhones:
         if not phones:
             return
         migrate(self.db)
+        self.team_store.phones = True
         # The changes that a phone asks for (GET /v1/updates) live in memory: the number of the last change of each
         # member and of each room. The numbers start at the clock of the start in milliseconds, so they grow across a
         # restart, and each phone reads its chats again after a restart.
