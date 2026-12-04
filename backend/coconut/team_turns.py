@@ -383,6 +383,9 @@ class TeamTurns:
                 return
             with self.transaction():
                 self.team_store.drop_trigger(turn['number'])
+            if turn['direct']:
+                # A phone member reads the end of the typing sign (TeamPhones._phone_typing).
+                self._phones_tell(turn['direct'])
 
     def _team_take(self, room: str, bot: str):
         """Begin the oldest trigger of the bot in the room. None when no trigger waits, False for a trigger that no
@@ -412,6 +415,8 @@ class TeamTurns:
                 self.team_store.drop_trigger(row['number'])
                 log.info('coconut.team_turns room %s: the entry %s no longer starts a turn of the bot %s.', room[:8],
                          row['entry'], bot)
+                if direct is not None:
+                    self._phones_tell(direct['member'])
                 return False
             chat, person = (message['chat'], None) if message else (None, direct['member'])
             # A conversation that the person started is a session of its own (chat_id) with its own context.

@@ -19,8 +19,9 @@ none of its tables. `coconut settings team-phones on|off` of the Mac app writes 
 
 A question of an agent for the member is a card of the phone (team_phone_cards.py).
 
-Not in this version: conversations (`thread`), the typing sign of the agent and reactions. Photos and files are in
-team_phone_files.py, notifications in team_phone_push.py.
+While a turn of an agent for the member waits or runs, the chat has `typing` (_phone_typing). Not in this version:
+conversations (`thread`) and reactions. Photos and files are in team_phone_files.py, notifications in
+team_phone_push.py.
 """
 from __future__ import annotations
 
@@ -43,8 +44,8 @@ from .team_phone_admin import relay_full
 from .team_messages import GONE_MESSAGE, MAX_PAGE, PAGE, PREVIEW, message_text, query_number
 from .team_pages import team_id, team_ids
 from .team_relay import MAX_NUMBER, number
-from .team_store import ACTIVE, DIRECT_FIELDS, OWN_BOT_DIRECT, TeamStore, entry_id, same_name
-from .team_turns import NOT_SAID, SAID, reply_entry
+from .team_store import ACTIVE, DIRECT_FIELDS, OWN_BOT_DIRECT, TRIGGER_SECONDS, TeamStore, entry_id, same_name
+from .team_turns import ADAPTER_SECONDS, NOT_SAID, SAID, TURN_SECONDS, reply_entry
 
 # The setting: the phones of the members are on while this file is in the data folder. server.main reads it, and the
 # Mac app reads it for the relay login item (TeamPhones in mac/Sources/CoconutKit/InstallMode.swift).
@@ -384,10 +385,23 @@ class TeamPhones:
                               'unread': self._phone_unread(room['room'], member, share),
                               'last_message': {'first': last['first'], 'this_mac': last['writer'] == member,
                                                'text': last['text'][:PREVIEW], 'created_at': last['created_at']},
-                              'typing': None})
+                              'typing': self._phone_typing(room['room'], member, share)})
         chats.sort(key=lambda chat: (chat['last_message']['created_at'], chat['bot']), reverse=True)
         return {'room': room['room'], 'name': room['name'], 'state': room['state'], 'member': member, 'members': [],
                 'bots': bots, 'directs': [], 'bot_directs': chats, 'chats': []}
+
+    def _phone_typing(self, room: str, member: str, share: str) -> int | None:
+        """The typing sign of the agent in the chat: the seconds that the newest turn of a message of the member can
+        still last, while its trigger waits or runs (team_triggers), else None. A trigger starts its turn only while its
+        message is under TRIGGER_SECONDS old, and a turn ends after ADAPTER_SECONDS and TURN_SECONDS, so an older
+        trigger shows nothing. TeamTurns._turns_run tells the phone at the end of each turn. The caller holds the
+        service lock."""
+        row = self.db.execute('''SELECT MAX(d.created_at) FROM team_triggers t JOIN team_directs d ON d.room=t.room
+            AND d.entry=t.entry WHERE t.room=? AND d.member=? AND d.writer=? AND d.bot=?''',
+                              (room, member, member, share)).fetchone()
+        moment = instant(row[0]) if row[0] else None
+        left = moment and moment.timestamp() + TRIGGER_SECONDS + ADAPTER_SECONDS + TURN_SECONDS - self.team_store.clock()
+        return math.ceil(left) if left and left > 0 else None
 
     def _phone_view(self, room: str, member: str, share: str, rows: list[dict]) -> list[dict]:
         """The messages as the app gets them. The views of a person's Mac (TeamDirects._team_direct_views) take the
