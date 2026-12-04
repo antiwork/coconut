@@ -1593,8 +1593,8 @@ component Coconut
                         text it.card.error font="-exact-footnote" color=attention() class=Breaks testId=`card-error-${it.ref}`
                       // Each option is a button of its own, one under the other (HomeOption).
                       column gap=8 testId="card-options"
-                        for o in it.card.options key=o.id
-                          HomeOption(option=o, disabled=(o.approve and not it.card.previewsReady), pick=barPick(it.chat, it.ref, o.id, it.card.revision, o.label))
+                        for o, i in it.card.options key=o.id
+                          HomeOption(option=o, first=(i == 0), disabled=(o.approve and not it.card.previewsReady), pick=barPick(it.chat, it.ref, o.id, it.card.revision, o.label))
                 // The ground covers the status bar and Back, so the title that scrolls up does not read through them.
                 view position="absolute" top=0 left=0 right=0 height="calc(var(--exact-safe-area-inset-top) + 16px)" z-index=1 pointer-events="none" background-image="linear-gradient(light-dark(#f2f2f7, #0f0f11) 80%, light-dark(rgba(242,242,247,0), rgba(15,15,17,0)))" aria-hidden=true
                 column class=BarLayer
@@ -1746,8 +1746,8 @@ component Coconut
                               // One rule for every question, as on its page: a button for each option, the full width,
                               // one under the other (HomeOption). Edit of a draft follows them.
                               column gap=8
-                                for o in c.options key=o.id
-                                  HomeOption(option=o, disabled=(o.approve and not c.previewsReady), pick=pickOption(chat.id, c.ref, o.id, c.revision))
+                                for o, i in c.options key=o.id
+                                  HomeOption(option=o, first=(i == 0), disabled=(o.approve and not c.previewsReady), pick=pickOption(chat.id, c.ref, o.id, c.revision))
                                 for d in c.drafts key=d.to
                                   DraftEdit(edit=openDraftOf(chat.id, c.ref, d, c.revision))
                     // A team agent's chat shows its typing sign; an agent of the Mac its phase and time.

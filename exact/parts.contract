@@ -851,22 +851,24 @@ component RefRow
       image "symbol:sf/arrow.up.right" width=12 height=12 color=chevron() flex-shrink=0 aria-hidden=true
 
 // One option of a question: a button of its own, the full width, one under the other (the options never share a row).
-// The recommended option is the one prominent button, filled in the tint; the others are iOS's gray button, the tint
-// on the tertiary system fill, so they read as buttons and not as cards in both themes. Under the label: what the option does, the whole task that a tap gives the person's own agent,
+// The first option (the recommended one, which Decision.cardOptions puts first) is the one prominent button, filled in
+// the tint, its words in white at full strength; the others are iOS's gray button, the tint on the tertiary system fill,
+// so they read as buttons and not as cards in both themes. Under the label: what the option does, the whole task that a tap gives the person's own agent,
 // and its risk, as before. At least 44 points high; a long label wraps inside. A tap answers at once; Undo takes it
 // back.
 component HomeOption
   props
     option: Choice
+    first: bool
     disabled: bool
     pick: action
   view
-    button press=pick disabled=disabled appearance="none" display="flex" flex-direction="column" align-items="stretch" gap=2 text-align="start" padding="11px 16px" min-height=44 box-sizing="border-box" border-radius=22 background-color=(option.recommended ? tintFill() : graySoft()) color=(option.recommended ? "light-dark(#ffffff, #ffffff)" : primary()) aria-label=(option.recommended ? `${option.label}, recommended` : option.label) testId=`home-option-${option.id}`
-      text option.label font="-exact-body" font-weight=500 color=(option.recommended ? "light-dark(#ffffff, #ffffff)" : tint()) class=Breaks
+    button press=pick disabled=disabled appearance="none" display="flex" flex-direction="column" align-items="stretch" gap=2 text-align="start" padding="11px 16px" min-height=44 box-sizing="border-box" border-radius=22 background-color=(first ? tintFill() : graySoft()) color=(first ? "light-dark(#ffffff, #ffffff)" : primary()) aria-label=(option.recommended ? `${option.label}, recommended` : option.label) testId=`home-option-${option.id}`
+      text option.label font="-exact-body" font-weight=500 color=(first ? "light-dark(#ffffff, #ffffff)" : tint()) class=Breaks
       if option.explanation != ""
-        text option.explanation font="-exact-subheadline" opacity=(option.recommended ? 0.85 : 0.6) class=Breaks
+        text option.explanation font="-exact-subheadline" opacity=(first ? 1 : 0.6) class=Breaks
       if option.task != ""
-        text `Your agent does: ${option.task}` font="-exact-subheadline" opacity=(option.recommended ? 0.85 : 0.6) class=Breaks testId=`home-task-${option.id}`
+        text `Your agent does: ${option.task}` font="-exact-subheadline" opacity=(first ? 1 : 0.6) class=Breaks testId=`home-task-${option.id}`
       if option.reason != ""
         text `${option.risk}: ${option.reason}` font="-exact-subheadline" class=Breaks testId=`home-option-risk-${option.id}`
 

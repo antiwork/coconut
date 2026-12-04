@@ -620,7 +620,7 @@ What each part does:
   the minus in red; an outside arrow; a tap opens the browser. A link inside a sentence stays a link. A paragraph that
   is one Markdown image is a photo. The chat card draws the same words and rows. A line "- <label>: <explanation>" whose
   label is an option's goes under that option. The options come last, stacked: each a full-width button of 44 points
-  or more (`HomeOption`, also on the card in a chat, where `ChoiceButton` and the side-by-side Send and Discard went), the recommended one filled, the others the system's gray filled button (a blue label on the tertiary fill)
+  or more (`HomeOption`, also on the card in a chat, where `ChoiceButton` and the side-by-side Send and Discard went), the first one (the recommended one, which comes first) filled in the tint with white words, the others the system's gray filled button (a blue label on the tertiary fill)
 in both themes. The header says "<n> of <m>" in the order of Home, with Up
   and Down (Mail's), each disabled at its end; a flick to the left shows the next question (UIKit's flick: nothing
   follows the finger), and a flick to the right is iOS's Back. A flick never answers. The bar says "Answer or reply".
