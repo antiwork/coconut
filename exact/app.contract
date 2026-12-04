@@ -1433,9 +1433,11 @@ component Coconut
             // The wash of one hue stays behind the list and fades smoothly into the gray ground by a third of the
             // screen, as Health's.
             view position="absolute" left=0 right=0 top=0 height=300 background-image="linear-gradient(light-dark(#d5ddf7, #12151f), light-dark(rgba(213,221,247,0.72), rgba(18,21,31,0.72)) 30%, light-dark(rgba(213,221,247,0.36), rgba(18,21,31,0.36)) 58%, light-dark(rgba(213,221,247,0.1), rgba(18,21,31,0.1)) 82%, light-dark(rgba(213,221,247,0), rgba(18,21,31,0)))" pointer-events="none" aria-hidden=true
-            // UIKit draws no edge effect where no bar is, so the wash covers the status bar and fades out under it:
-            // no line of the list reads through the clock.
-            view position="absolute" top=0 left=0 right=0 height="calc(var(--exact-safe-area-inset-top) + 16px)" z-index=2 pointer-events="none" background-image="linear-gradient(light-dark(#d5ddf7, #12151f) 60%, light-dark(rgba(213,221,247,0), rgba(18,21,31,0)))" aria-hidden=true
+            // The soft top edge, as iOS 26 draws one under a bar: the wash covers the status bar, so no line of the
+            // list reads through the clock, and fades out across the row of the space capsule, so the list goes soft
+            // under its glass and no line runs sharp into its edge. UIKit draws no edge effect for a floating
+            // control (a control bar in the flow lost its capsule and drew a hard band, 2026-12-04).
+            view position="absolute" top=0 left=0 right=0 height="calc(var(--exact-safe-area-inset-top) + 60px)" z-index=2 pointer-events="none" background-image="linear-gradient(light-dark(#d5ddf7, #12151f) 50%, light-dark(rgba(213,221,247,0.7), rgba(18,21,31,0.7)) 72%, light-dark(rgba(213,221,247,0), rgba(18,21,31,0)))" aria-hidden=true
             // The toolbar of Home: the space of this phone at the trailing side, as Health puts the account (the
             // leading side of iOS is for Back). A glass capsule as the plus button, the name and a small chevron; a
             // tap opens the space menu under it. It floats: the list scrolls under its glass. A phone that is not

@@ -256,7 +256,10 @@ draws it for the bar items (Back, Done, Cancel and Save of the sheets), the shee
 space capsule of Home, and Close and the arrows of the photo viewer. On iOS 26 it is UIKit's regular `UIGlassEffect`,
 interactive only on a control with a press. It has no tint and no fill behind it: a white tint and a solid fade under
 the bar made it a flat fill (the owner, 2026-12-04: "They don't look like glass to me"). The space capsule floats over
-the list of Home, so the list scrolls under it. Under the bar, only the last 34 points fade to the ground. A control that sits on a surface is not glass, as in iOS: the options of a
+the list of Home, so the list scrolls under it. Two soft scroll edges keep the glass legible, as iOS 26 does: at the
+top, the wash covers the clock and fades out across the row of the capsule; at the foot, the ground starts at the
+field's lower edge after a fade of 4 points, so nothing reads between the field and the keys. UIKit's own edge
+effect draws only for a control bar in the flow, and the bar's sideways row of pins is not one. A control that sits on a surface is not glass, as in iOS: the options of a
 card, Send, Edit and Discard of a draft, and Send inside a field.
 
 ## Photos and cards
