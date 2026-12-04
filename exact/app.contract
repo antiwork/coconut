@@ -1353,7 +1353,7 @@ component Coconut
   // of the top card, a place to open, or work for the agent. A reply in the conversation, and words with files, go to
   // the agent at once.
   action barAsk(title: string, key: string)
-    if barCanSend and not sending and not pending(askMarked) and not pending(decided)
+    if barCanSend and not sending and not pending(askMarked) and not pending(decided) and not pending(started) and not pending(repliedCard)
       barNote = ""
       layoutBefore = ""
       askTitle = title
@@ -2567,7 +2567,7 @@ component Coconut
                         if barAbout != ""
                           BarNote(canUndo=false, undo=dropBarAbout)
                             AboutLine(title=barAbout, drop=dropBarAbout, test="bar-about", pill=true)
-                        AskBar(value=tellDraft, edit=editBar, began=barBegan, ended=barEnded, send=barSend, canSend=barCanSend, placeholder=(barCard ? "Answer or reply" : `Ask ${agentName}`), keys=(viewport.keyboardHeight > 0), menu="bar-plus-menu", note=barNote, busy=(pending(decided) or pending(repliedCard) or pending(started)), canUndo=false, undo=undoLayout)
+                        AskBar(value=tellDraft, edit=editBar, began=barBegan, ended=barEnded, send=barSend, canSend=(barCanSend and not pending(started) and not pending(repliedCard)), placeholder=(barCard ? "Answer or reply" : `Ask ${agentName}`), keys=(viewport.keyboardHeight > 0), menu="bar-plus-menu", note=barNote, busy=(pending(decided) or pending(repliedCard) or pending(started)), canUndo=false, undo=undoLayout)
                           FileChips(count=attached.length)
                             for n in attached key=n.path
                               FileChip(name=n.name, remove=detach(n.path))
