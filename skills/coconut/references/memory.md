@@ -37,7 +37,7 @@ Search before you answer a question that the facts, people, plans, preferences o
 
 1. Search by words in `memory/` of your home: `grep -ril <word> <home>/memory`. Try a second word for the same thing. Use `mote recall <words>` only when your harness is mote: on another harness it searches the home of another agent.
 2. When the words find nothing, read the index: `head -n 1 <home>/memory/*.md` prints each name and its first line.
-3. Read the files that fit. An answer comes from a file of `memory/`. For the exact words of a fact, search the conversation of its date with the session search of your harness. When you do not find the words, say that the person can read them in the chat of that date. Do not write the words from memory.
+3. Read the files that fit. An answer comes from a file of `memory/`. Never search the session store of your harness for a note or for the words of a person: on a Mac for a team it holds the chats of other members. When the person asks for the exact words of a fact, say that they can read them in the chat of that date. Do not write the words from memory.
 4. Use what you found, and name the file in one short phrase: "from your note on Ana".
 5. Before you say that nothing is there, search two more places, and only read them: the folder `notes/` of your profile folder when it exists (notes from before this guide), and, in a direct chat that names a private folder of the member, that folder.
 6. When the search finds nothing, and your instructions do not hold the fact, say that you have no note on it. Never fill the gap with a guess.
