@@ -216,6 +216,9 @@ interface ChatState {
   // "Conversations with an agent"): `main`, the ID of one that the person started, or '' on a Mac without them.
   bot?: string;
   thread?: string;
+  // The Mac's mark of a card conversation: true for one, false for a conversation about a page, absent from an older
+  // Mac (cardTitleOf then reads the old rule).
+  card?: boolean;
 }
 // A card that waits for the person, with the chat that holds it, the time it was made, and when the person kept it for
 // later (`inbox_deferred_at`, 0 for never): Inbox shows those last.
@@ -592,6 +595,21 @@ const build = (): State => {
       message(`${offsite}-5`, 'text', false, -3 * HOUR + 4 * MINUTE, 'Booked **Lakeside** for 14 and 15 May. I will send the agenda tomorrow.', { author: 'Gumclaw' }),
     ],
   });
+  // A card conversation that the Mac marks (`card: true`), which waits for nothing: leaving it closes it. And a
+  // conversation about a page (`card: false`), which stays.
+  for (const [thread, title, card, asked, told] of [
+    ['democard', 'Pause the payout emails?', true, 'Pause them until Monday.', 'Paused until Monday at 9.'],
+    ['demopage', 'Weekly summary', false, 'Add the refunds to the weekly summary.', 'Added. The page shows them under Highlights.'],
+  ] as const) {
+    const id = `${DEMO_TEAM_AGENT}-${thread}`;
+    chats.set(id, {
+      ...(chats.get(DEMO_TEAM_AGENT) as ChatState), id, title, label: title, unread: 0, thread, card,
+      messages: [
+        message(`${id}-1`, 'text', true, -5 * HOUR, asked, { reads: true }),
+        message(`${id}-2`, 'text', false, -5 * HOUR + MINUTE, told, { author: 'Gumclaw' }),
+      ],
+    });
+  }
   return { zero: null, chats, projects, waits, teamName: team.name, counter: 0, mainId: DEMO_MAIN };
 };
 
@@ -870,13 +888,14 @@ interface LvDirectMessage {
   files?: Array<{ id: string; name: string; type: string | null; size: number; width: number | null; height: number | null }> | null;
 }
 // A conversation with a team agent of `GET <chat>/threads`, newest first.
-// `typing`: the seconds left of the agent's sign in this conversation; `card`: the conversation came from a card.
+// `typing`: the seconds left of the agent's sign in this conversation; `card`: true for a card conversation, false for
+// a conversation about a page, absent from an older Mac.
 interface LvThread { id: string; title: string | null; unread: number; typing?: number | null; card?: boolean }
 // One conversation with a team agent. A Mac with conversations names each of them
 // (`thread`: `main` or the ID that the person started, `title` its first line); an older Mac has one ('').
 interface LiveDirect {
   id: string; room: string; other: string; name: string; unread: number; messages: LvDirectMessage[]; thread: string; title: string;
-  typing: boolean; files?: boolean;
+  typing: boolean; files?: boolean; card?: boolean;
 }
 let liveTeams: LiveTeam[] = [];
 const TEAM_PAGE = 50;
@@ -893,11 +912,13 @@ const hasThreads = (c: ChatState): boolean => c.kind === 'direct' && c.bot !== u
 const isAgentMain = (c: ChatState): boolean => c.kind === 'direct' && c.id.startsWith('dm-t-') && !isAgentThread(c);
 // A further conversation with a team agent, which the person started.
 const isAgentThread = (c: ChatState): boolean => c.kind === 'direct' && c.thread !== undefined && c.thread !== '' && c.thread !== 'main';
-// A card conversation: a further conversation with a team agent that Reply in chat of a card started. Its first message
-// (the conversation is the entry ID of that message) is the person's answer to a question of the agent, so it quotes
-// the question, whose first line is the card's title. The question is its name. '' for any other chat, and for one
+// A card conversation: a further conversation with a team agent that Reply in chat of a card started. The Mac marks it
+// (`card`), and its title is its name; `card: false` is a conversation about a page. A Mac that sends no mark keeps the
+// old rule: the first message (the conversation is the entry ID of that message) is the person's answer to a question
+// of the agent, so it quotes the question, whose first line is the card's title. '' for any other chat, and for one
 // whose first message is older than the page that the phone read.
 const cardTitleOf = (c: ChatState): string => {
+  if (c.card !== undefined) return c.card ? c.title : '';
   const first = isAgentThread(c) ? c.messages.find((m) => m.entry === c.thread) : undefined;
   return first && first.mine && first.quote !== '' && first.quoteAuthor === c.projectName ? first.quote : '';
 };
@@ -973,6 +994,7 @@ const directsOf = async (mac: Tunnel, r: LvRoom): Promise<LiveDirect[]> => {
       // A Mac that names the typing of each conversation; an older Mac names only the agent's (`bot_directs`).
       into.typing = t.typing !== undefined ? (t.typing ?? 0) > 0 : d.typing;
       into.unread = t.unread ?? 0;
+      into.card = t.card;
       into.messages = await read(t.id);
       archivedThreads.delete(into.id);
       if (into !== d) more.push(into);
@@ -1403,7 +1425,7 @@ const fromSnapshot = (snap: Snapshot): State => {
       face: PERSON_TONE, run, unread: d.unread, readMark: '', queue: [], coconut: false,
       messages: [...[...d.messages].sort((a, b) => a.first - b.first).flatMap((m) => directRows(d, m, rel(m.created_at))),
         ...(outgoing.get(d.id) ?? []).flatMap((o) => o.rows.map((row) => ({ ...row, at: row.at - server })))],
-      archived: archivedThreads.has(d.id), bot: d.other, thread: d.thread,
+      archived: archivedThreads.has(d.id), bot: d.other, thread: d.thread, card: d.card,
     }));
   }
   // A card waits in the chat that it names. A phone of a team-only Mac has no agent of that Mac: the card of a team
@@ -3688,8 +3710,8 @@ const sources: Sources = {
     try {
       const listed = (await jsonOf(await (tunnel as Tunnel).request('GET', `${base}/threads`, headers('GET')))) as { threads?: Array<LvThread & { last_message?: { this_mac: boolean } }> };
       const t = (listed.threads ?? []).find((x) => x.id === direct.thread);
-      // A conversation that the Mac made for a card (`card`) stays in Recent.
-      if (!t || t.card === true || t.unread !== 0 || t.last_message?.this_mac !== false) return { ok: false, error: '' };
+      // A conversation that the Mac marks as not a card (`card: false`) stays in Recent.
+      if (!t || t.card === false || t.unread !== 0 || t.last_message?.this_mac !== false) return { ok: false, error: '' };
       checked = await newestNow();
     } catch {
       return { ok: false, error: '' };
