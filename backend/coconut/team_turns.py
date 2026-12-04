@@ -459,15 +459,17 @@ class TeamTurns:
     def _team_page_context(self, room: str, bot: str, page: str | None, name: str) -> str | None:
         """The page that a direct message is about, as quoted context: the title, the key and the current text of the
         document of this Mac that the `page` entry stands for (team_page_entries), at most MAX_TEXT code points. A page
-        that this Mac no longer has, a page past its end, or a document of another bot gives PAGE_GONE. None without a
-        page. The caller holds the transaction."""
+        that this Mac no longer has, a private page, a page past its end, or a document of another bot gives
+        PAGE_GONE. None without a page. The caller holds the transaction."""
         from .documents import expired
         if page is None:
             return None
         document = next((document for document, entry in self.team_store.page_entries(room).items()
                          if entry == page), None)
         document = self._pages.get(document) if document else None
-        if document is None or document.get('bot_id') != bot or expired(document, self._now()):
+        # The audience can change while the turn waits: a private page is gone for the team.
+        if (document is None or document.get('bot_id') != bot or document.get('audience') != 'team'
+                or expired(document, self._now())):
             return PAGE_GONE.format(name=name)
         text = self._pages.content(document) or ''
         lines = [PAGE_CONTEXT.format(name=name), f'Title: {document["title"]}', f'Key: {document["key"]}']

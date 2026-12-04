@@ -641,7 +641,9 @@ class TeamPhones:
             return self._phone_card_thread(room, member, share, card)
         document = next((document for document, of in self.team_store.page_entries(room).items() if of == entry), None)
         document = self._pages.get(document) if document else None
-        if document is None or document.get('bot_id') not in bots or expired(document, self._now()):
+        # Only a team page: a page that its agent made private keeps its entry ID (TeamPages._team_publish).
+        if (document is None or document.get('bot_id') not in bots or document.get('audience') != 'team'
+                or expired(document, self._now())):
             raise ServiceError(409, CHOOSE_PAGE)
         thread = digest(f'{room}:{member}:{share}:page:{entry}')[:32]
         self.db.execute('''INSERT OR IGNORE INTO team_direct_threads (room, member, bot, thread, title)
