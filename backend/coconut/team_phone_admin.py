@@ -13,8 +13,10 @@ goes off and on again.
   (team_phones.phone_pairing).
 
 When no phone of this Mac has the key of a removed phone any more, the command takes the key out of the list of the
-relay sidecar (forget_peers). The relay still has the token of that phone until a newer phone takes its place
-(scripts/tunnel-sidecar.swift, addClient), so the phone can still open a socket, but the sidecar refuses its handshake.
+relay sidecar and adds the hash of its relay token to <data>/tunnel/revoked.json (forget_peers). The sidecar starts
+again and asks the relay to remove each token in that file (scripts/tunnel-sidecar.swift). The relay ends the open
+sockets of that phone with `revoked` and refuses its token after it, so the app forgets the pairing and says "This phone
+is no longer paired with your Mac."
 """
 from __future__ import annotations
 
@@ -110,7 +112,7 @@ def forget_peers(root: Path, keys: list[str]) -> None:
     """Take the keys of removed phones out of <data>/tunnel/peers.json, in the format that the sidecar writes. The
     sidecar reads that file only when it starts, so the command then stops the sidecar of this data folder
     (team_phone_relay.stop_left), and the service starts it again within RESTART_SECONDS. With the service stopped,
-    the next start reads the file."""
+    the next start reads the file. The file of the revoked tokens keeps each hash: sending one again changes nothing."""
     from .team_phone_relay import stop_left
     path = root / 'tunnel' / 'peers.json'
     try:
@@ -122,11 +124,23 @@ def forget_peers(root: Path, keys: list[str]) -> None:
     kept = [item for item in peers if not isinstance(item, dict) or item.get('key') not in keys]
     if len(kept) == len(peers):
         return
-    part = path.with_name(f'.peers.json.{token_hex(8)}')
-    with os.fdopen(os.open(part, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600), 'w') as stream:
-        json.dump(kept, stream)
-    os.replace(part, path)
+    try:
+        revoked = json.loads(path.with_name('revoked.json').read_text())
+    except (OSError, ValueError):
+        revoked = []
+    revoked = [h for h in revoked if isinstance(h, str)] if isinstance(revoked, list) else []
+    revoked += [item['token_hash'] for item in peers if item not in kept and isinstance(item.get('token_hash'), str)]
+    write_private(path.with_name('revoked.json'), revoked)
+    write_private(path, kept)
     stop_left(root)
+
+
+def write_private(path: Path, value) -> None:
+    """Write `value` as JSON to `path` in one step, readable by this user only."""
+    part = path.with_name(f'.{path.name}.{token_hex(8)}')
+    with os.fdopen(os.open(part, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600), 'w') as stream:
+        json.dump(value, stream)
+    os.replace(part, path)
 
 
 def main(arguments: list[str]) -> int:

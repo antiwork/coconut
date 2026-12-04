@@ -63,8 +63,8 @@ let commands = [
                     On a Mac that runs Coconut for a team only: print each phone member of its teams, with the
                     member ID and the ID of each phone.
           phones remove <phone ID or member ID> [--json]
-                    Remove one phone, or a member with all of its phones. The phone gets no answer from the next
-                    request on, also after team-phones goes off and on. The chat of a removed member stays.
+                    Remove one phone, or a member with all of its phones. The phone says at once that it is no
+                    longer paired, also after team-phones goes off and on. The chat of a removed member stays.
         """, example: "coconut phones remove <member ID>", flags: ["--json"], arguments: 0...2),
     Command(name: "agent", text: """
           agent [--json]

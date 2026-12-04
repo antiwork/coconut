@@ -14,6 +14,8 @@ import Network
 // - identity.key: the raw Curve25519 private key of this Mac (mode 0600).
 // - route.json: {relay, route, host_token, mac_key} from the registration with the relay (mode 0600).
 // - peers.json: the iPhone keys that paired through the tunnel, each with the hash of its relay client token.
+// - revoked.json: the hashes of the relay client tokens of removed phones. backend/coconut/team_phone_admin.py writes
+//   it, and the sidecar asks the relay to remove each token at each connection.
 // - tickets/<hash>.json: {psk, expires} for one pairing link. scripts/pairing.py writes it, and the sidecar
 //   removes it after use or expiry.
 // - status.json: the connection state for scripts and diagnostics, with the last disconnect and its cause.
@@ -131,6 +133,7 @@ struct Store {
     var statusURL: URL { directory.appendingPathComponent("status.json") }
     var eventsURL: URL { directory.appendingPathComponent("events.log") }
     var ticketsURL: URL { directory.appendingPathComponent("tickets") }
+    var revokedURL: URL { directory.appendingPathComponent("revoked.json") }
 
     func identity() throws -> Curve25519.KeyAgreement.PrivateKey {
         if let data = try? Data(contentsOf: identityURL) {
@@ -151,6 +154,11 @@ struct Store {
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
         return (try? decoder.decode([Peer].self, from: data)) ?? []
+    }
+
+    func revoked() -> [String] {
+        guard let data = try? Data(contentsOf: revokedURL) else { return [] }
+        return ((try? JSONDecoder().decode([String].self, from: data)) ?? []).filter { $0.count == 64 && Data(hex: $0) != nil }
     }
 
     func savePeers(_ peers: [Peer]) throws {
@@ -373,6 +381,9 @@ final class Sidecar {
                 lastError = nil
                 sentTickets = []
                 setState("connected")
+                // The relay ends the sockets of a removed token with `revoked`, and refuses that token after it. A token
+                // that the relay does not have changes nothing.
+                for hash in store.revoked() { control(["type": "remove_client", "hash": hash]) }
                 sendTickets()
                 receive(on: connection)
             case .waiting(let error), .failed(let error):

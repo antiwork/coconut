@@ -117,6 +117,7 @@ The sidecar keeps its files in `<data>/tunnel`. Each file has mode 0600, and the
 | `identity.key` | The Mac's Curve25519 private key |
 | `route.json` | `{relay, route, host_token, mac_key}` |
 | `peers.json` | The iPhone keys that paired through the tunnel, each with the hash of its relay client token |
+| `revoked.json` | The hashes of the relay client tokens of removed phones. The sidecar asks the relay to remove each one at each connection |
 | `tickets/<hash>.json` | `{psk, expires}` for one pairing link, until its use or expiry |
 | `status.json` | `{state, relay, route, channels, connected_since, last_error, updated, pid}` |
 
