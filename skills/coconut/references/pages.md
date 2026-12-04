@@ -166,7 +166,7 @@ The folder also has `index.html`, the page as one file. A browser opens it from 
 
 ## A guide for one kind of page
 
-When agents make one kind of page often, such as a daily report, write a guide for it in `references/`. A new kind of page is a new guide, never new code. The guide holds what this page does not: the tool to call, the layout from top to bottom, the formats of its numbers, what to leave out, the one callout and its order, and one complete example that gets no notes. `references/spend-page.md` is the model. A card to the person follows `references/cards.md`, and a note from the person follows `references/notes.md`.
+When agents make one kind of page often, such as a daily report, write a guide for it in `references/`. A new kind of page is a new guide, never new code. The guide holds what this page does not: the tool to call, the layout from top to bottom, the formats of its numbers, what to leave out, the one callout and its order, and one complete example that gets no notes. `references/spend-page.md` is the model. A card to the person follows `references/cards.md`, and a note from the person follows `references/memory.md`.
 
 ## What the person was looking at
 

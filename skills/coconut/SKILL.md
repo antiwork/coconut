@@ -29,7 +29,7 @@ This guide names the Coconut tools by their long names, such as `coconut_save_do
 | A turn that starts "... tapped ... on a team card": a task that the person approved, a comment on GitHub | `references/agent-tasks.md` |
 | A Status page: the alarms that are open and the states you watch, one line each (`coconut_save_document`) | `references/status-page.md` |
 | The person's layout: their tabs, which tab opens first, Inbox as a list (`layout.json`) | `references/layout.md` |
-| A note from the person (a voice note, a quote, a link for later, "note ..."): where to save it, sort it and find it | `references/notes.md` |
+| The memory of the space: a note from the person (a voice note, a quote, a link, "note ...", "remember ..."), where it goes, how to find it in a later chat, an undo, the care pass | `references/memory.md` |
 | The limits of parallel work, the task data of Coconut | `references/work-queues.md` |
 | The private folder of a team member, the record of decisions and actions (`record/`) | `references/record.md` |
 | A change to the Coconut app or service code | `references/app-changes.md` |
