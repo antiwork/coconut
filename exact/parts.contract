@@ -1009,10 +1009,20 @@ component HomeCard
           image "symbol:forward-chevron" width=7 height=11 color=chevron() rotate=(open ? 90 : 0) transition="rotate -exact-spring(300, 30, 1)" aria-hidden=true
         if item.card.error != ""
           text item.card.error font="-exact-footnote" color=attention() class=Breaks testId=`home-error-${item.ref}`
+      // Open, it shows what the full card shows before a choice: the earlier card, the sources and the size of a pull
+      // request, the context, the risk, and (in the slot) the pictures, the drafts and every option whole.
       if open
-        column testId=`home-open-${item.ref}`
+        column margin-top=-8 testId=`home-open-${item.ref}`
+          if item.card.earlier != ""
+            text item.card.earlier font="-exact-footnote" color=quiet() padding="0px 16px 8px" class=Breaks
+          if item.card.sources.length > 0 or item.card.diff != ""
+            column gap=4 padding="0px 16px 12px" testId=`home-sources-${item.ref}`
+              for s in item.card.sources key=s
+                text s font="-exact-footnote" color=quiet() class=Breaks
+              if item.card.diff != ""
+                text item.card.diff font="-exact-footnote" font-variant-numeric="tabular-nums" color=quiet()
           if item.card.context.length > 0
-            text item.card.context.join("\n") font="-exact-subheadline" color=quiet() margin-top=-8 padding="0px 16px 12px" class=Breaks
+            text item.card.context.join("\n") font="-exact-subheadline" color=quiet() padding="0px 16px 12px" class=Breaks
           // The risk of the card, as the full card shows it, before any choice.
           if item.card.stale
             text "Assessment needs updating" font="-exact-subheadline" color=quiet() padding="0px 16px 12px"
@@ -1038,7 +1048,7 @@ component HomeOption
         if option.recommended
           text "Recommended" font="-exact-footnote" color=quiet() flex-shrink=0
       if option.explanation != ""
-        text option.explanation font="-exact-subheadline" color=quiet() line-clamp=3 class=Breaks
+        text option.explanation font="-exact-subheadline" color=quiet() class=Breaks
       if option.task != ""
         text `Your agent does: ${option.task}` font="-exact-subheadline" class=Breaks testId=`home-task-${option.id}`
       if option.reason != ""
