@@ -371,9 +371,9 @@ component Coconut
   mutation pageActed as shape Edited queue then afterPageAct
   // The open page as one HTML file of the Mac (GET /v1/documents/<id>/page), or of the demo. It reads again when the
   // Mac says that a page changed, and the old file shows until the new one is ready.
+  resource pageFile = openPage(pageId, mode == "live", pageRound, live.pages) when pageId != "" and mode != "pair" as shape PageFile else empty()
   // A file of a chat with a team agent, full screen (openFile).
   resource fileShown = openFile(fileId, mode == "live") when fileId != "" and mode != "pair" as shape PageFile else empty()
-  resource pageFile = openPage(pageId, mode == "live", pageRound, live.pages) when pageId != "" and mode != "pair" as shape PageFile else empty()
   // A chat reads its rows again for each photo that the phone kept (`media.n`), and its days in the zone of the person.
   resource chat = loadChat(time.epochAtZero, openId, mode == "live", live.version, time.utcOffset, opened, media.n) when openId != "" and mode != "pair" as shape Chat else empty()
   // The photos of the open chat come from the Mac one in each answer (`mediaRound`, see `fetchingMedia`).
@@ -3170,11 +3170,11 @@ component Coconut
               // A file of a chat with a team agent, full screen: Close, its name, and the file in a web view with no
               // scripts, or why it did not open.
               if e.name == "file"
-                column navigationKey=`${e.id}` navigationPresentation="fullscreen" position="absolute" inset=0 display="flex" flex-direction="column" background-color="-exact-background" testId="file-viewer"
+                column navigationKey=`${e.id}` navigationPresentation="fullscreen" position="absolute" inset=0 display="flex" flex-direction="column" background-color=(oneBar ? ground() : "-exact-background") color=(oneBar ? primary() : "-exact-label") testId="file-viewer"
                   row align-items="center" gap=8 padding-top="env(safe-area-inset-top)" padding-left=8 padding-right=8 flex-shrink=0
                     button press=back appearance="none" aria-label="Close" width=44 height=44 border-radius=22 backgroundMaterial="glass" display="flex" align-items="center" justify-content="center" testId="file-close"
                       image "symbol:close" width=18 height=18 color="-exact-label"
-                    text fileShown.title flex=1 text-align="center" font="-exact-subheadline" font-weight=500 line-clamp=1 testId="file-title"
+                    text fileShown.title role="heading" aria-level=2 flex=1 text-align="center" font-weight=500 line-clamp=1 testId="file-title"
                     view width=44 height=44
                   if fileShown.id == e.params.id and fileShown.path != ""
                     iframe fileShown.path sandbox="" title=fileShown.title flex=1 min-height=0 width="100%" border="none" testId="file-frame"

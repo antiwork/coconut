@@ -3800,8 +3800,6 @@ const sources: Sources = {
     }
   },
 
-  // A page as one HTML file (DocumentPage): the demo's from the app's assets, the Mac's from GET /v1/documents/<id>/page
-  // into the phone's scratch folder, once for each version. A Mac without that route is older than this app.
   // A file of a chat with a team agent, full screen: the phone reads it from the Mac once, keeps it with the extension
   // of its name, so the web view knows its type, and shows it with no scripts. A PDF, a text or an HTML file shows.
   openFile: async ([id, live], _store, storage): Promise<PageFile> => {
@@ -3824,6 +3822,8 @@ const sources: Sources = {
     }
   },
 
+  // A page as one HTML file (DocumentPage): the demo's from the app's assets, the Mac's from GET /v1/documents/<id>/page
+  // into the phone's scratch folder, once for each version. A Mac without that route is older than this app.
   openPage: async ([id, live, _round, _changed], _store, storage): Promise<PageFile> => {
     useLive = live;
     if (!live) {
