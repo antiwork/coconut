@@ -1176,7 +1176,11 @@ component Coconut
       haptic("impact-light")
       send started = startChat(agent, newDraft.trim(), performanceNow(), replyNewOpen ? replyRef : "")
   action afterStart
-    if startedId != "" and top(nav).name == "newChat"
+    if startedId == "" and top(nav).name != "newChat" and oneBar
+      barNote = "Your reply did not go. Try again."
+      if tellDraft == ""
+        tellDraft = barWords
+    else if startedId != "" and top(nav).name == "newChat"
       newDraft = ""
       replyAgent = ""
       nav = replace(nav, path("chat", startedId))
@@ -1401,8 +1405,18 @@ component Coconut
       barNote = "Pair this iPhone with your Mac to ask an agent."
       if tellDraft == ""
         tellDraft = barWords
+    // Words that are no choice, with a card open on Home, answer that card as Reply in chat does: a card of a team
+    // agent starts the answer to its question (app.ts, questionOf), another card takes the words as its reply.
     else
-      toAgent(decidedWords, askTitle, askKey, false, barTo)
+      match inboxItems.filter(i => oneBar and i.ref == cardOpen).at(0)
+        case some(it)
+          if it.asker != ""
+            send started = startChat(it.asker, decidedWords, performanceNow(), it.ref)
+          else
+            send repliedCard = replyCard(it.ref, decidedWords, it.card.revision)
+          barNote = "Sent as your reply to this card."
+        case none
+          toAgent(decidedWords, askTitle, askKey, false, barTo)
   // Undo of a change of the layout by a sentence: the file before it. The line and its Undo stay until the Mac takes
   // it; a failure says why in the line and keeps Undo, so the person can try again.
   state undoing = false
