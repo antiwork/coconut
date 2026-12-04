@@ -394,12 +394,13 @@ class TeamTurns:
             message = self.team_store.message(room, row['entry'])
             direct = None if message is not None else self.team_store.bot_direct(room, row['entry'])
             request = message or direct
-            entry = self.team_store.entry(room, row['entry'])
+            # The time of the request, and its member: of the log, or of a phone of this Mac (team_phones.py).
+            at = self._team_request_at(room, row['entry'])
             share = dict(self.team_store.answering(room)).get(bot)
             record = self._team_bot(bot)
-            fresh = entry is not None and self.team_store.clock() * 1000 - entry['at'] < TRIGGER_SECONDS * 1000
+            fresh = at is not None and self.team_store.clock() * 1000 - at < TRIGGER_SECONDS * 1000
             if (room_row is None or room_row['state'] != ACTIVE or request is None or share is None
-                    or record is None or self.team_store.member(room, request['member']) is None
+                    or record is None or self._team_person(room, request['member']) is None
                     or direct is not None and (direct['bot'] != share or direct['writer'] == room_row['member'])):
                 # The message is gone, or the bot no longer answers there: nothing to answer, nobody to answer for.
                 self.team_store.drop_trigger(row['number'])
@@ -602,7 +603,7 @@ class TeamTurns:
                 message = self.team_store.bot_direct(room, trigger)
                 message = message if message is not None and (message['bot'], message['member']) == (
                     share, direct) else None
-            if message is None or self.team_store.member(room, message['member']) is None:
+            if message is None or self._team_person(room, message['member']) is None:
                 return None
         return share
 

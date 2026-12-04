@@ -250,7 +250,11 @@ class Handler(BaseHTTPRequestHandler):
     def _team_only(self, service, method, url):
         """The routes of a team-only service (team_only.py): the team routes and the page route (POST saves, DELETE
         deletes), for a tool of this Mac, and the routes of the adapter of the team mode (TEAM_GATEWAY_ROUTES), each
-        with the token of the bridge file. Each other route says that this Mac runs Coconut for a team only."""
+        with the token of the bridge file. Each other route says that this Mac runs Coconut for a team only. The tunnel
+        listener, which only the setting `--team-phones` opens, serves the phones of the members (_team_phone)."""
+        if self.server.tunnel:
+            self._team_phone(service, method, url)
+            return
         page = method in ('POST', 'DELETE') and url.path == PAGE_ROUTE
         gateway = method == 'POST' and url.path in TEAM_GATEWAY_ROUTES
         if not page and not gateway and not url.path.startswith(TEAM_ROUTES):
@@ -265,6 +269,23 @@ class Handler(BaseHTTPRequestHandler):
             self._gateway(service.gateway_bridge, url.path, method)
         else:
             self._team(service, method, url)
+
+    def _team_phone(self, service, method, url):
+        """The routes of the phone of a member on a team-only service with `--team-phones` (team_phones.py): the pairing
+        with a code of the operator, then each route with the token of the device and the same phone key."""
+        peer = self.headers.get('X-Coconut-Peer', '')
+        if not PEER_KEY.fullmatch(peer):
+            raise ServiceError(401, 'Pair this phone with the Mac to continue.')
+        if method == 'POST' and url.path == '/v1/pair':
+            self._json(200, service.phone_pair(self._body(), peer))
+            return
+        authorization = self.headers.get('Authorization', '')
+        if not authorization.startswith('Bearer '):
+            raise ServiceError(401, 'Pair this phone with the Mac to continue.')
+        place = service.phone_member(authorization[7:], peer)
+        data = ({name: values[-1] for name, values in parse_qs(url.query).items()} if method == 'GET'
+                else self._body())
+        self._json(200, service.phone_request(method, url.path, data, place, self.headers.get('Idempotency-Key', '')))
 
     def _handle(self, method):
         """Serve one request. Log the time of each request from the phone (see request_timing)."""
@@ -536,13 +557,31 @@ def main(argv=None):
     parser.add_argument('--team-only', action='store_true',
                         help='Keep only the team rooms and the pages of the agents that this Mac declares (team_only.py). '
                              'COCONUT_MODE=team in the environment does the same.')
+    parser.add_argument('--team-phones', action='store_true',
+                        help='With --team-only: pair the phone of a member of a team, and serve it on the tunnel '
+                             'listener (team_phones.py). With --pair, give --member and --tunnel.')
+    parser.add_argument('--member', help='With --team-phones --pair: the name of the member whose phone pairs.')
+    parser.add_argument('--team', help='With --member: the room ID or the name of the team. Needed only when this Mac '
+                                       'has more than one active team.')
     args = parser.parse_args(sys.argv[1:] if argv is None else argv)
     mode = os.environ.get('COCONUT_MODE', '')
     if mode not in ('', 'team'):
         parser.error('COCONUT_MODE must be team, or empty for the full service.')
     team_only = args.team_only or mode == 'team'
-    if team_only and args.pair:
+    if args.team_phones and not team_only:
+        parser.error('--team-phones works only with --team-only.')
+    # The setting is read here only. Without it, a team-only service pairs no phone and opens no tunnel listener.
+    if team_only and args.pair and not args.team_phones:
         parser.error('A team-only service pairs no phone.')
+    if args.pair and args.team_phones:
+        if not args.member or not args.tunnel:
+            parser.error('Give --member and --tunnel: a member pairs only a phone, through the tunnel.')
+        from .team_phones import phone_pairing
+        try:
+            print(*phone_pairing(args.data_dir, args.member, args.team))
+        except ServiceError as error:
+            parser.error(str(error))
+        return
     if args.pair:
         try:
             if args.tunnel:
@@ -558,7 +597,7 @@ def main(argv=None):
     try:
         if team_only:
             from .team_only import TeamOnlyService
-            service = TeamOnlyService(args.data_dir)
+            service = TeamOnlyService(args.data_dir, phones=args.team_phones)
         elif args.provider == 'fixture':
             from .providers import FixtureProvider
             from .service import Service
@@ -581,7 +620,7 @@ def main(argv=None):
     try:
         # The phone reaches this Mac only through the tunnel sidecar, so no listener accepts connections from the network.
         server = APIServer(('127.0.0.1', args.port), service)
-        if args.tunnel_port and not team_only:
+        if args.tunnel_port and (not team_only or args.team_phones):
             tunnel = TunnelServer(args.tunnel_port, service)
     except OSError as error:
         if server:
@@ -600,7 +639,12 @@ def main(argv=None):
     if team_only:
         print(f'Coconut is listening on 127.0.0.1:{args.port} for a team only. It runs no agent.',
               flush=True)
-        if args.tunnel_port:
+        if tunnel:
+            threading.Thread(target=tunnel.serve_forever, kwargs={'poll_interval': .2}, name='tunnel-listener',
+                             daemon=True).start()
+            print(f'The phones of the members connect through the tunnel sidecar to 127.0.0.1:{args.tunnel_port}.',
+                  flush=True)
+        elif args.tunnel_port:
             print('A team-only service has no phone, so it opens no tunnel listener.', flush=True)
     else:
         print(f'Coconut is listening on 127.0.0.1:{args.port}. Provider: {args.provider}.', flush=True)

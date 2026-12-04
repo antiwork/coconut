@@ -15,6 +15,8 @@ does four things:
 It imports no harness module and none of the full runtime (service.py and what it loads). It reads and changes no file
 under an agent folder, starts no gateway, loads no plugin, copies no key, runs no scheduler, worker or kanban adapter,
 opens no tunnel listener, pairs no phone and sends no push notification. Its only child process is the team helper.
+The setting `--team-phones` (server.py) is the exception: with it, the service pairs the phone of a member of a team
+and serves it on the tunnel listener (team_phones.py).
 Only the operator's command `coconut team connect-chat` adds the plugin to the agent folder of a bot
 (scripts/team_chat.py), in a process of its own. It sets `plugin` on the record of the bot before the first change
 of the home, and `chat` after the last one.
@@ -61,6 +63,8 @@ from .service_restart import ServiceRestart
 from .team import SCHEMA as TEAM_SCHEMA, Team, member_profile
 from .team_alerts import alert_request, split_target
 from .team_store import ACTIVE, MAX_TEXT, unicode_text
+from .team_phones import TeamPhones
+from .team_sync import TEAM_EVENT
 from .team_turns import KEY_LINE, SAID, SAY_FAILED, TeamTurns, parse_chat, parts, question, reply_entry
 
 MODE = TEAM_MODE
@@ -119,7 +123,7 @@ def code_version(project: Path) -> str | None:
         return None
 
 
-class TeamOnlyService(TeamTurns, Documents, Team):
+class TeamOnlyService(TeamPhones, TeamTurns, Documents, Team):
     """The service object of the team-only mode. server.Handler serves it with Handler._team_only."""
 
     team_only = True
@@ -129,7 +133,7 @@ class TeamOnlyService(TeamTurns, Documents, Team):
     # No person reads the Library here (Documents._page_audience).
     library_reader = False
 
-    def __init__(self, data_dir):
+    def __init__(self, data_dir, phones: bool = False):
         self.root, self.process_lock = take_data_folder(data_dir)
         check_data_folder(self.root, self.process_lock, TEAM_MODE)
         try:
@@ -156,6 +160,8 @@ class TeamOnlyService(TeamTurns, Documents, Team):
         self.gateway_bridge = GatewayBridge(self.root)
         self._init_team()
         self._init_team_turns()
+        # The setting `--team-phones`: the phones of the members (team_phones.py).
+        self._init_team_phones(phones)
 
     # What the team modules and Documents need of a service
 
@@ -187,8 +193,11 @@ class TeamOnlyService(TeamTurns, Documents, Team):
                         (obj['id'], encoded(obj)))
 
     def _event(self, event_type: str, data: dict, bot_id: str | None = None, task_id: str | None = None):
-        """No event. On a full Mac the events table feeds the phone (GET /v1/updates). This Mac has no phone, so
-        nothing reads an event, and a table that only grows would fill the disk of a Mac that runs for months."""
+        """No event. On a full Mac the events table feeds the phone (GET /v1/updates). A phone of a member reads only
+        its chats, so it learns only that a team changed (team_phones.py), and a table that only grows would fill the
+        disk of a Mac that runs for months."""
+        if event_type == TEAM_EVENT:
+            self._phones_tell(None)
 
     # The process
 
@@ -483,7 +492,7 @@ class TeamOnlyService(TeamTurns, Documents, Team):
             # A send into a named chat that the team removed goes nowhere, and so does a send to a person who left.
             gone = named is not None and self.team_store.chat(room, named) is None
             gone = gone or answers and direct is not None and (direct == room_row['member']
-                                                               or self.team_store.member(room, direct) is None)
+                                                               or self._team_person(room, direct) is None)
         if not answers or room_row['state'] != ACTIVE or gone:
             return {'recorded': False, 'reason': 'The agent does not answer in this team chat.'}
         pieces, fields, card = parts(text), {}, None
