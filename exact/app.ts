@@ -1309,11 +1309,6 @@ const fromSnapshot = (snap: Snapshot): State => {
       renamable: bot.coconut !== true && (!!bot.chat_of || bot.project_key !== 'personal'),
     });
   }
-  for (const d of snap.decisions) {
-    if (d.status === 'pending' && !dismissed.has(d.id) && chats.has(d.bot_id)) {
-      waits.push({ ref: d.id, chat: d.bot_id, at: rel(d.created_at), later: d.inbox_deferred_at ? parse(d.inbox_deferred_at) : 0 });
-    }
-  }
   running.clear();
   for (const task of snap.tasks) {
     const chat = chats.get(task.bot_id);
@@ -1341,6 +1336,13 @@ const fromSnapshot = (snap: Snapshot): State => {
       messages: [...d.messages].sort((a, b) => a.first - b.first).flatMap((m) => directRows(d, m, rel(m.created_at))),
       archived: archivedThreads.has(d.id), bot: d.other, thread: d.thread,
     }));
+  }
+  // A card waits in the chat that it names. A phone of a team-only Mac has no agent of that Mac: the card of a team
+  // agent names the direct chat with it (team_phone_cards.py), so the cards come after the direct chats.
+  for (const d of snap.decisions) {
+    if (d.status === 'pending' && !dismissed.has(d.id) && chats.has(d.bot_id)) {
+      waits.push({ ref: d.id, chat: d.bot_id, at: rel(d.created_at), later: d.inbox_deferred_at ? parse(d.inbox_deferred_at) : 0 });
+    }
   }
   return { zero: server, chats, projects, waits, teamName: liveTeams[0]?.name ?? '', counter: 0, mainId };
 };
