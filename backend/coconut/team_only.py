@@ -16,7 +16,7 @@ It imports no harness module and none of the full runtime (service.py and what i
 under an agent folder, starts no gateway, loads no plugin, copies no key, runs no scheduler, worker or kanban adapter,
 opens no tunnel listener, pairs no phone and sends no push notification. Its only child process is the team helper.
 The setting `team-phones` (team_phones.SETTING) is the exception: with it, the service pairs the phone of a member of
-a team and serves it on the tunnel listener (team_phones.py).
+a team, serves it on the tunnel listener (team_phones.py) and notifies it (team_phone_push.py).
 Only the operator's command `coconut team connect-chat` adds the plugin to the agent folder of a bot
 (scripts/team_chat.py), in a process of its own. It sets `plugin` on the record of the bot before the first change
 of the home, and `chat` after the last one.
@@ -64,6 +64,7 @@ from .team import SCHEMA as TEAM_SCHEMA, Team, member_profile
 from .team_alerts import alert_request, split_target
 from .team_store import ACTIVE, MAX_TEXT, unicode_text
 from .team_phone_people import TeamPhonePeople
+from .team_phone_push import TeamPhonePush
 from .team_phones import TeamPhones
 from .team_sync import TEAM_EVENT
 from .team_turns import KEY_LINE, SAID, SAY_FAILED, TeamTurns, parse_chat, parts, question, reply_entry
@@ -124,7 +125,7 @@ def code_version(project: Path) -> str | None:
         return None
 
 
-class TeamOnlyService(TeamPhonePeople, TeamPhones, TeamTurns, Documents, Team):
+class TeamOnlyService(TeamPhonePush, TeamPhonePeople, TeamPhones, TeamTurns, Documents, Team):
     """The service object of the team-only mode. server.Handler serves it with Handler._team_only."""
 
     team_only = True

@@ -12,7 +12,7 @@ import subprocess
 import sys
 
 from host import DEFAULT_DATA, ROOT, TUNNEL_PORT, private_directory, write_agent
-from push import compile_swift
+from push import build_encryption, compile_swift
 
 LABEL = 'com.gumroad.coconut.tunnel'
 # Coconut.app runs its own signed sidecar with this login item. Its `coconut` tool names that binary in COCONUT_SIDECAR.
@@ -145,9 +145,12 @@ def app_rebuild(data_dir: Path) -> None:
 
 
 def route(data_dir: Path) -> None:
-    """Register a route with the relay once. `coconut settings team-phones on` runs this on a team-only Mac."""
+    """Register a route with the relay once. `coconut settings team-phones on` runs this on a team-only Mac. It also
+    gives the Mac the sender key of its notifications (`<data>/push/sender.key`), as push.py --rebuild does on a full
+    Mac (backend/coconut/team_phone_push.py)."""
     if not (data_dir.resolve() / 'tunnel/route.json').is_file():
         setup(data_dir, saved_relay(data_dir) or RELAY_URL)
+    build_encryption(data_dir.resolve() / 'push')
 
 
 def uninstall(data_dir: Path) -> None:

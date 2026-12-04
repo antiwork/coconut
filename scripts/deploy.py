@@ -498,8 +498,8 @@ print('COCONUT_HOST_STATE='+json.dumps(result))
         self.helper(root, 'restore', state)
 
     def prepare(self, root, package):
-        if not self.team_only:
-            # A team-only Mac has no phone, so it sends no notification.
+        if not self.team_only or (root / '.runtime/host/team-phones').is_file():
+            # A team-only Mac notifies only the phones of its members (backend/coconut/team_phone_push.py).
             self.command([sys.executable, str(root / 'scripts/push.py'), '--rebuild'], root, 'Notification encryption build')
         # The helper of the team log (docs/team-log.md). Under Coconut.app nothing compiles: the app carries it.
         self.command([sys.executable, str(root / 'scripts/team.py'), 'build'], root, 'Team helper build')

@@ -1,0 +1,179 @@
+"""Notifications for the phones of the members of a team-only Mac (docs/team-log.md, "Phones of a Mac for a team only").
+
+With the setting `team-phones`, a phone of a member registers its APNs token as the Exact app does with a person's Mac:
+`GET /v1/push/config` and `PUT /v1/device/push`, with the same bodies and answers as push.py. The rows go into
+`push_devices` and `push_routes`, with the columns of push.py.
+
+When an agent writes into the chat of a member (`_phone_write` with another writer), the message waits 2 seconds, as
+the level `every` of push_schedule waits. Then each enabled device of that member gets one notification, unless the
+member read the chat up to the message. The payload has the fields of a direct message of a team agent on a person's
+Mac (push.py, `_payload`): the alert with the name of the agent and the text, `thread-id`, `coconut` and `navigate`, so
+the Exact app opens the chat on a tap. With a relay route, the Mac seals the payload with `<data>/push/sender.key`
+(RelayTransport), and the payload has the badge: the count of unread chats of the member. Without a route, the Mac
+sends to Apple itself when it has its own APNs key (APNsTransport).
+
+The waiting messages live in memory: a restart in the 2 seconds before a send loses that notification. A send that
+fails for a time goes again, up to 5 times, with the same notification ID, so the relay sends it at most once. A token
+that Apple or the relay no longer knows loses its registration. The member has no notification settings and no work
+hours: each message of an agent notifies.
+"""
+from __future__ import annotations
+
+import hashlib
+import heapq
+import json
+import logging
+import re
+import threading
+import time
+from urllib.parse import quote
+from uuid import NAMESPACE_URL, uuid5
+
+from .pairing import device_for_token
+from .push_relay import (APNsTransport, RelayTransport, chat_location, direct_target, direct_thread, message_alert,
+                         validate_route)
+from .service_base import ServiceError
+from .team_store import ACTIVE
+
+# The same tables as PushDelivery (push.py): a Mac keeps one form of each.
+SCHEMA = '''
+CREATE TABLE IF NOT EXISTS push_devices (
+    device_id TEXT PRIMARY KEY, token TEXT NOT NULL, environment TEXT NOT NULL,
+    enabled INTEGER NOT NULL, updated REAL NOT NULL, UNIQUE(token, environment));
+CREATE TABLE IF NOT EXISTS push_routes (device_id TEXT PRIMARY KEY, data TEXT NOT NULL);
+'''
+SETTLE = 2
+TRIES = 5
+LIFETIME = 86400
+
+
+class Place(tuple):
+    """The room and the member of a device (TeamPhones.phone_member), with the device ID in `device`."""
+    device = ''
+
+
+class TeamPhonePush:
+    """The notifications of TeamPhones. TeamOnlyService has this class before TeamPhones."""
+
+    def _init_team_phones(self, phones: bool) -> None:
+        super()._init_team_phones(phones)
+        if not phones:
+            return
+        self.db.executescript(SCHEMA)
+        self._push_relay, self._push_apns = RelayTransport(self.root), APNsTransport(self.root)
+        # (time, number, room, member, bot entry, message entry, device or None, tries)
+        self._push_due: list[tuple] = []
+        self._push_number = 0
+        self._push_wake = threading.Condition()
+        threading.Thread(target=self._push_run, name='coconut-phone-push', daemon=True).start()
+
+    def phone_member(self, token: str, peer: str) -> tuple[str, str]:
+        place = Place(super().phone_member(token, peer))
+        with self.lock:
+            place.device = device_for_token(self.db, token, peer)
+        return place
+
+    def phone_request(self, method: str, path: str, data: dict, place: tuple[str, str], repeat: str = '') -> dict:
+        if (method, path) == ('GET', '/v1/push/config'):
+            return self._push_relay.configuration()
+        if (method, path) == ('PUT', '/v1/device/push'):
+            return self._push_register(place.device, data)
+        return super().phone_request(method, path, data, place, repeat)
+
+    def _phone_write(self, room, entry, writer, member, share, text, reply_to=None, thread=None) -> None:
+        super()._phone_write(room, entry, writer, member, share, text, reply_to, thread)
+        if writer != member:
+            self._push_later(SETTLE, room, member, share, entry, None, 0)
+
+    # Steps
+
+    def _push_register(self, device: str, data: dict) -> dict:
+        """PUT /v1/device/push, with the checks and the answer of PushDelivery.registration. The preferences and the
+        work hours of the body are not kept: the member has none."""
+        token, environment, enabled = data.get('token'), data.get('environment'), data.get('enabled')
+        if (not isinstance(token, str) or not re.fullmatch(r'[0-9a-fA-F]{32,512}', token)
+                or len(token) % 2 or environment not in ('development', 'production') or type(enabled) is not bool):
+            raise ServiceError(400, 'Supply an APNs token, environment, and notification preference.')
+        token, route = token.lower(), data.get('relay')
+        with self.transaction():
+            if route is not None:
+                if not validate_route(route) or not self._push_relay.configured:
+                    raise ServiceError(400, 'Register this iPhone with Coconut notifications first.')
+                self.db.execute('INSERT INTO push_routes VALUES (?,?) ON CONFLICT(device_id) DO UPDATE SET '
+                                'data=excluded.data', (device, json.dumps(route)))
+            elif self.db.execute('SELECT 1 FROM push_routes WHERE device_id=?', (device,)).fetchone():
+                raise ServiceError(409, 'This iPhone uses encrypted notifications. Refresh its registration.')
+            self.db.execute('DELETE FROM push_devices WHERE token=? AND environment=? AND device_id<>?',
+                            (token, environment, device))
+            self.db.execute('''INSERT INTO push_devices (device_id,token,environment,enabled,updated) VALUES
+                (?,?,?,?,?) ON CONFLICT(device_id) DO UPDATE SET token=excluded.token,environment=excluded.environment,
+                enabled=excluded.enabled,updated=excluded.updated''', (device, token, environment, int(enabled),
+                                                                        time.time()))
+        return {'registered': True, 'configured': self._push_configured()}
+
+    def _push_configured(self) -> bool:
+        return self._push_relay.configured or self._push_apns.configured
+
+    def _push_later(self, delay, *item) -> None:
+        with self._push_wake:
+            self._push_number += 1
+            heapq.heappush(self._push_due, (time.monotonic() + delay, self._push_number, *item))
+            self._push_wake.notify()
+
+    def _push_run(self) -> None:
+        while not self.stopping.is_set():
+            with self._push_wake:
+                wait = self._push_due[0][0] - time.monotonic() if self._push_due else 1
+                if wait > 0:
+                    self._push_wake.wait(min(wait, 1))
+                    continue
+                item = heapq.heappop(self._push_due)[2:]
+            try:
+                self._push_send(*item)
+            except Exception as error:
+                # A failed notification never stops the service, and the log names no text.
+                logging.getLogger(__name__).warning('Coconut could not notify a phone: %s', type(error).__name__)
+
+    def _push_send(self, room, member, share, entry, device, tries) -> None:
+        """Notify each device of the member of one message of an agent, or the one device of a retry."""
+        if self.stopping.is_set() or not self._push_configured():
+            return
+        with self.lock:
+            rows = self._phone_rows(room, member, share, 'AND d.entry=?', (entry,))
+            found = self.team_store.room(room)
+            # The member read the chat up to the message, or it is gone: nothing notifies.
+            if (not rows or found is None or found['state'] != ACTIVE
+                    or rows[0]['first'] <= self._phone_read_position(room, member, share)):
+                return
+            badge = sum(1 for chat in self._phone_room(found, member)['bot_directs'] if chat['unread'])
+            devices = self.db.execute('''SELECT p.device_id, p.token, p.environment, p.updated, r.data
+                FROM push_devices p JOIN devices d ON d.id=p.device_id LEFT JOIN push_routes r ON r.device_id=p.device_id
+                WHERE d.member=? AND p.enabled=1 AND p.device_id IS COALESCE(?, p.device_id)''',
+                                      (member, device)).fetchall()
+        chat = (member, share)
+        for device_id, token, environment, updated, route in devices:
+            payload = {'aps': {'alert': message_alert(rows[0], found['name']), 'sound': 'default',
+                               'thread-id': direct_thread(room, chat)},
+                       'coconut': {'version': 1, 'device_id': device_id, 'kind': 'direct',
+                                   'direct': direct_target(room, chat)},
+                       'navigate': chat_location(f'dm-t-{room}-{share}') + '&device=' + quote(device_id, safe='')}
+            notification = str(uuid5(NAMESPACE_URL, f'{device_id}:item:direct:{room}:{entry}'))
+            collapse, expires = hashlib.sha256(entry.encode()).hexdigest(), time.time() + LIFETIME
+            if route:
+                route = json.loads(route)
+                if not self._push_relay.configured:
+                    continue
+                payload['aps']['badge'] = badge
+                envelope = self._push_relay.seal(route['public_key'], payload, notification, expires)
+                status, reason = self._push_relay.send(route, envelope, notification, collapse, expires)
+            else:
+                status, reason = self._push_apns.send(token, environment, payload, notification, collapse, expires)
+            if status == 410 or (status == 400 and reason in ('BadDeviceToken', 'DeviceTokenNotForTopic')) or (
+                    route and status == 401):
+                # Apple or the relay no longer knows the phone. A registration that changed meanwhile stays.
+                with self.transaction():
+                    if self.db.execute('DELETE FROM push_devices WHERE device_id=? AND updated=?',
+                                       (device_id, updated)).rowcount:
+                        self.db.execute('DELETE FROM push_routes WHERE device_id=?', (device_id,))
+            elif status in (0, 403, 429, 500, 503) and tries + 1 < TRIES:
+                self._push_later(30 * 2 ** tries, room, member, share, entry, device_id, tries + 1)
