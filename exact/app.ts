@@ -2955,8 +2955,6 @@ const arranged = (a: RawArrangement, op: string, x: string, y: string): RawArran
   if (op === 'preset') return PRESETS.includes(x) ? presetOf(x) : null;
   // The layout of one bar, on or off: the tabs stay in the file for the way back.
   if (op === 'oneBar') return arrangementOf({ ...a, oneBar: x === 'on' });
-  // Undo of a change by a sentence: the whole file before it.
-  if (op === 'restore') return x === '' ? null : parsedOf(x);
   const at = a.tabs.findIndex((t) => tabId(t) === x);
   const tabs = [...a.tabs];
   if (op === 'opens' && at >= 0) return { ...a, opens: x };
@@ -3035,13 +3033,12 @@ let demoTold: { line: string; chat: string; done: boolean } = { line: '', chat: 
 let macArranges = true;
 // The file that the last change wrote, until the next read of the Mac's file.
 let lastArranged: string | null = null;
-// The Mac's file as it was read or last written, with every field, and the one before the last change by a sentence
-// (for its Undo). The one bar and the text size change only their own field of it: what an agent or a newer app wrote
-// in the file stays.
+// The Mac's file as it was read or last written, with every field, and the field that the last sentence changed, with
+// its value before and the value that this phone wrote (for its Undo).
 let rawFile: Record<string, unknown> | null = null;
-let undoFile: Record<string, unknown> | null = null;
-// The Mac's file as it is now, read just before a change of one field, so an agent's newer edit stays. A write by an
-// agent between this read and the write is lost, and Undo writes back the whole file from before (docs/exact.md).
+let undoField: { field: 'oneBar' | 'text'; before: unknown; after: unknown } | null = null;
+const fieldOf = (a: RawArrangement, field: 'oneBar' | 'text'): unknown => (field === 'oneBar' ? a.oneBar === true : a.text ?? 'normal');
+// The Mac's file as it is now, read just before a change of one field.
 const readRaw = async (): Promise<void> => {
   try {
     const reply = await (tunnel as Tunnel).request('GET', '/v1/arrangement', headers('GET'));
@@ -3051,7 +3048,19 @@ const readRaw = async (): Promise<void> => {
     // The copy that the phone read last.
   }
 };
-const fieldsKept = (next: RawArrangement): Record<string, unknown> => (rawFile ? { ...rawFile, oneBar: next.oneBar === true, text: next.text ?? 'normal' } : { ...next });
+// One field (the one bar or the text size) changed in the Mac's file as it is now, so an agent's other edits stay; a
+// relative step counts from that file too. A phone that keeps the layout itself changes its own file. An agent's write
+// between the read and the write is lost (docs/exact.md).
+const withField = async (live: boolean, local: string, change: (a: RawArrangement) => RawArrangement | string):
+    Promise<{ file: Record<string, unknown>; now: RawArrangement; field: 'oneBar' | 'text'; before: unknown } | string> => {
+  if (live && connected()) await readRaw();
+  const current = rawFile ? arrangementOf(rawFile) : parsedOf(local);
+  const next = change(current);
+  if (typeof next === 'string') return next;
+  const field = fieldOf(next, 'oneBar') !== fieldOf(current, 'oneBar') ? 'oneBar' : 'text';
+  const now = arrangementOf({ ...current, [field]: fieldOf(next, field) });
+  return { file: { ...(rawFile ?? now), [field]: fieldOf(next, field) }, now, field, before: fieldOf(current, field) };
+};
 // A Mac that keeps no layout for the phone: one that runs Coconut for a team only (503 `team_only`), or one without the
 // route (404). The phone keeps the layout then.
 const keptHere = (error: unknown): boolean => (error as { code?: unknown }).code === 'team_only' || failed(error) === 'This route was not found.';
@@ -4732,21 +4741,18 @@ const sources: Sources = {
     if (action === 'choose' && d.reason === 'care') return { ...agent, action: 'care' };
     if (action === 'open' && str(d.target) !== '') return { ...agent, action, target: str(d.target), targetKind: str(d.targetKind) };
     if (action !== 'layout') return agent;
-    const base = lastArranged ?? json;
-    const next = layoutChange(parsedOf(base), str(d.element), str(d.operation));
-    if (typeof next === 'string') return { ...agent, action, reason: next };
-    if (live && connected()) await readRaw();
-    const file = fieldsKept(next);
+    const changed = await withField(live, lastArranged ?? json, (a) => layoutChange(a, str(d.element), str(d.operation)));
+    if (typeof changed === 'string') return { ...agent, action, reason: changed };
     if (live) {
       try {
-        await write('PUT', '/v1/arrangement', { arrangement: file });
+        await write('PUT', '/v1/arrangement', { arrangement: changed.file });
       } catch (error) {
         if (!keptHere(error)) return { ...agent, action, reason: `The layout did not change: ${failed(error)}` };
       }
     }
-    undoFile = rawFile;
-    rawFile = file as unknown as Record<string, unknown>;
-    lastArranged = JSON.stringify(next);
+    undoField = { field: changed.field, before: changed.before, after: fieldOf(changed.now, changed.field) };
+    rawFile = changed.file;
+    lastArranged = JSON.stringify(changed.now);
     return { ...agent, action, json: lastArranged };
   },
 
@@ -4906,12 +4912,18 @@ const sources: Sources = {
   changeArrangement: async ([op, x, y, json, live]) => {
     // Changes go one after another, so each one builds on the file that the last one wrote.
     const base = lastArranged ?? json;
-    const next = arranged(parsedOf(base), op, x, y);
+    // The one bar and the Undo of a sentence change one field. Undo changes it back only while it holds what this phone
+    // wrote.
+    const undo = undoField;
+    const one = op === 'oneBar' || op === 'restore'
+      ? await withField(live, base, (a) => (op === 'oneBar' ? arrangementOf({ ...a, oneBar: x === 'on' })
+        : undo && fieldOf(a, undo.field) === undo.after ? arrangementOf({ ...a, [undo.field]: undo.before }) : 'Your layout changed since, so nothing was undone.'))
+      : null;
+    if (typeof one === 'string') return { json: base, error: one };
+    const next = one ? one.now : arranged(parsedOf(base), op, x, y);
     if (!next) return { json: base, error: op === 'remove' ? 'The last tab stays.' : op === 'rename' && y.trim().length > NAME_MOST ? `A tab's name has at most ${NAME_MOST} letters.` : op === 'add' ? 'The tab bar holds four tabs and Search.' : '' };
     const text = JSON.stringify(next);
-    // The one bar changes its own field only; Undo of a sentence writes back the whole file from before it.
-    if (live && op === 'oneBar' && connected()) await readRaw();
-    const file = op === 'oneBar' ? fieldsKept(next) : op === 'restore' && undoFile ? undoFile : next;
+    const file = one ? one.file : next;
     if (live) {
       try {
         await write('PUT', '/v1/arrangement', { arrangement: file });
@@ -4922,7 +4934,7 @@ const sources: Sources = {
       }
     }
     rawFile = file as unknown as Record<string, unknown>;
-    undoFile = null;
+    undoField = null;
     lastArranged = text;
     return { json: text, error: '' };
   },
