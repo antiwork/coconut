@@ -1221,6 +1221,10 @@ a `push --watch` update.
 - The pairing code lives in the memory of the data module. An update that applies while a phone pairs reloads the app,
   which then shows a new code, and the Mac seals its setup for the old one; send the new code. Keeping the code in the
   Keychain until the phone pairs would end this.
+- When the phone loses the answer to a Send that the Mac took, a second Send of that message can start a second turn.
+- The recovery after a failed send follows the last Send of a chat, not each message.
+- A change of the text size by the one bar does not change the text of a page that is open.
+- With the one bar, a tall bar (several lines, a notice and the pins) can cover the last action of a long page.
 
 ## Plan for the rest
 
