@@ -942,9 +942,10 @@ component HomeRow
         image "symbol:forward-chevron" width=8 height=13 color=chevron() flex-shrink=0 aria-hidden=true
 
 // A conversation in a list, as Messages: the name in medium with the time and a chevron in gray on its line, and up
-// to two lines of the newest words in gray under it. No symbol: an unread conversation has one small dot in the tint
-// in the margin of the card, so read and unread rows share one text edge. The face of the agent leads the row only
-// when the person has more than one agent (the caller's `letter`, else empty). The row is as high as its words.
+// to two lines of the newest words in gray under it. No symbol: an unread conversation has one dot of 9 points in the
+// tint in a margin of 24 points, centred on the line of the name, as Messages and Mail mark an unread row; read and
+// unread rows share one text edge. The face of the agent leads the row only when the list holds the conversations of
+// more than one agent (the caller's `letter`, else empty). The row is as high as its words.
 component ChatLine
   props
     letter: string
@@ -957,15 +958,14 @@ component ChatLine
     open: action
     test: string
   view
-    button press=open appearance="none" display="flex" flex-direction="row" align-items="center" text-align="start" width="100%" min-height=44 padding-left=16 box-sizing="border-box" testId=test
-      view width=16 margin-left=-16 display="flex" justify-content="center" flex-shrink=0
-        if unread
-          view width=10 height=10 border-radius=5 background-color=tint() aria-label="Unread"
+    button press=open appearance="none" display="flex" flex-direction="row" align-items="center" text-align="start" width="100%" min-height=44 padding-left=24 box-sizing="border-box" testId=test
       if letter != ""
         view margin-right=12 flex-shrink=0
           Face(letter=letter, face=face, size=40)
       column flex=1 min-width=0 align-self="stretch" gap=4 padding="12px 16px 12px 0px" border-top-width=(first ? 0 : 0.5) border-top-style="solid" border-top-color=hair()
-        row align-items="baseline" gap=8
+        row align-items="baseline" gap=8 position="relative"
+          if unread
+            view position="absolute" left=(letter != "" ? -68 : -16) top="50%" margin-top=-4.5 width=9 height=9 border-radius=4.5 background-color=tint() aria-label="Unread"
           text title font="-exact-body" font-weight=500 line-clamp=1 flex=1 min-width=0
           text time font="-exact-subheadline" font-variant-numeric="tabular-nums" color=quiet() flex-shrink=0
           image "symbol:forward-chevron" width=7 height=11 color=chevron() flex-shrink=0 aria-hidden=true

@@ -33,7 +33,9 @@ The app has one layout, the one bar (below): Home at the root, and every other s
 bar (the owner, 2026-12-04: "delete tab layout"). A chat, a page, the photos, the editor of a draft, All pages,
 Recent, Settings and the page of a question open on that stack (`push`). A swipe right goes back.
 
-Recent lists the conversations (One bar). The face of an agent is a rounded square. Each agent has one of eight soft
+Recent lists the conversations (One bar). A row shows the face of its agent only when Recent holds the
+conversations of more than one agent (`manyAgents`). An unread row has a dot of 9 points in the tint, centred on the
+line of the name, in a margin of 24 points. The face of an agent is a rounded square. Each agent has one of eight soft
 colours, stable for its id (`toneOf` in `app.ts`); the main agent is soft black and team agents gray. A team has no
 chat of people: people write to people in Messages (the owner, 2026-12-03), so there is no Team chat, no direct chat
 of two people, no named chat and no notice board here.

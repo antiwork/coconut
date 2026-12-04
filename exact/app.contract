@@ -367,6 +367,8 @@ component Coconut
   derive pinPages = library.pages.filter(p => p.pinned)
   derive progChats = home.chats.filter(c => c.step > 0)
   derive recentChats = sortBy(home.chats.filter(c => not c.empty), c => c.at, "desc").slice(0, 20)
+  // A face tells rows apart only when Recent holds the conversations of more than one agent.
+  derive manyAgents = recentChats.filter(c => `${c.letter}${c.face}` != (match recentChats.at(0) { case some(f) => `${f.letter}${f.face}`, case none => "" })).length > 0
   // The one bar names who writes only in a conversation where more than one other party writes (a team chat).
   derive oneVoice = chat.messages.filter(m => not m.mine and m.author != "" and m.author != (match chat.messages.filter(x => not x.mine and x.author != "").at(0) { case some(x) => x.author, case none => "" })).length == 0
   // The conversation of the bar: the words of the person and the agent since the first question, and how many other
@@ -1636,7 +1638,7 @@ component Coconut
                 if recentChats.length > 0
                   column border-radius=22 background-color=cardFill() overflow="hidden"
                     for c, i in recentChats key=c.id
-                      ChatLine(letter=(manyAskers ? c.letter : ""), face=c.face, title=c.title, preview=(c.lead != "" ? `${c.lead} ${c.line}` : c.line), time=compactAge(c.at, now, time.utcOffset), unread=(c.unread > 0), first=(i == 0), open=openChat(c.id), test=`recent-${c.id}`)
+                      ChatLine(letter=(manyAgents ? c.letter : ""), face=c.face, title=c.title, preview=(c.lead != "" ? `${c.lead} ${c.line}` : c.line), time=compactAge(c.at, now, time.utcOffset), unread=(c.unread > 0), first=(i == 0), open=openChat(c.id), test=`recent-${c.id}`)
                 else
                   text "No chats yet" font="-exact-body" color=quiet() text-align="center" padding-top=120 testId="recent-empty"
             column class=BarLayer
