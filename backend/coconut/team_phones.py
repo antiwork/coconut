@@ -236,6 +236,9 @@ class TeamPhones:
                 raise ServiceError(409, 'This code names no member of a team. Ask the owner of the Mac to pair your '
                                         'phone with coconut pair <code> <member>.')
             self.db.execute('UPDATE devices SET member=? WHERE id=?', (member[0], device_id))
+            # The limit of pair_device counts failed attempts only here: each member of a team pairs at the same time.
+            # Its attempt is the newest row, in this transaction. A full Mac keeps the limit of main.
+            self.db.execute('DELETE FROM pair_attempts WHERE rowid=(SELECT MAX(rowid) FROM pair_attempts)')
         with self.transaction():
             result = pair_device(self.db, data, bind, peer)
         if isinstance(result, ServiceError):
