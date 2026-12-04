@@ -160,6 +160,7 @@ def phone_pairing(data_dir, name: str, team: str | None = None, lifetime: int = 
                     raise ServiceError(409, f'A phone member of this team has the name {found[0][1]}: member ID '
                                             f'{found[0][0]}. To pair one more phone of that member, give this member ID '
                                             'in place of the name. For another person, choose another name.')
+                # Open with a link (docs/team-log.md, known limits): a failed close, a quote of a card copy.
                 linked = of and db.execute('SELECT name FROM team_members WHERE room=? AND member=? AND member!=? '
                                            'AND bot_only=0', (room, of, rooms[0][2])).fetchone()
                 if of and not linked:
