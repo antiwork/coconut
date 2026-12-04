@@ -244,14 +244,24 @@ class TeamPhones:
         return row[0] if row else None
 
     def _phone_share(self, room: str, value: str) -> str:
-        """The entry ID of the `bot` entry of an agent of this Mac that a team bot ID names, while the agent is shared
-        with the room. Another value answers 404."""
+        """The entry ID of the `bot` entry of an agent of this Mac that a team bot ID names, while the phone sees the
+        agent (_phone_names). Another value answers 404."""
         ids = team_ids(value)
         with self.lock:
-            shares = set(self.team_store.shares(room).values())
-        if ids is None or ids[0] != room or ids[1] not in shares:
+            row = self.team_store.room(room)
+            names = self._phone_names(row) if row else {}
+        if ids is None or ids[0] != room or ids[1] not in names:
             raise ServiceError(404, 'This agent is not in this team.')
         return ids[1]
+
+    def _phone_names(self, room: dict) -> dict[str, str]:
+        """The names of the agents of this Mac that a phone of the room sees, by the entry ID of their `bot` entry:
+        each agent that is shared with the room and whose name the store showed once (team_names). A chat shows only
+        the messages of such an agent (OWN_BOT_DIRECT), so the list, a read and a send take the same agents. The
+        caller holds the service lock."""
+        names = dict(self.db.execute("SELECT entry, name FROM team_names WHERE room=? AND kind='bot' AND member=?",
+                                     (room['room'], room['member'])).fetchall())
+        return {share: names[share] for share in self.team_store.shares(room['room']).values() if share in names}
 
     def _phone_rows(self, room: str, member: str, share: str, where: str = '', values: tuple = (),
                     limit: int = PAGE) -> list[dict]:
@@ -276,13 +286,12 @@ class TeamPhones:
         """The room as the app of the phone reads it (GET /v1/team/rooms with `X-Coconut-Team: direct`): the agents of
         this Mac that answer there, each as an agent of another Mac that takes direct messages, and the chats of the
         member with them. The caller holds the service lock."""
-        answering = {share for _, share in self.team_store.answering(room['room'])}
-        names = dict(self.db.execute("SELECT entry, name FROM team_names WHERE room=? AND kind='bot' AND member=?",
-                                     (room['room'], room['member'])).fetchall())
-        bots = [{'id': team_id(room['room'], share), 'name': names.get(share, 'Agent'), 'direct': True,
-                 'this_mac': False} for share in sorted(answering, key=lambda share: names.get(share, ''))]
+        names = self._phone_names(room)
+        answering = {share for _, share in self.team_store.answering(room['room']) if share in names}
+        bots = [{'id': team_id(room['room'], share), 'name': names[share], 'direct': True,
+                 'this_mac': False} for share in sorted(answering, key=lambda share: names[share])]
         chats = []
-        for share in self.team_store.shares(room['room']).values():
+        for share in names:
             rows = self._phone_rows(room['room'], member, share, limit=1)
             if rows:
                 last = rows[0]
