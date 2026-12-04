@@ -541,7 +541,8 @@ that reason. The first read of the launch still takes the whole state, which rep
 never grows with the updates of earlier launches; the Swift app goes on from the kept cursor instead. While changes
 stream, the state is written at most every 10 seconds of the Mac's clock, because a data module reads no clock, and a
 read that brings no change writes what is left. The first write for another Mac removes the state of the last one, and
-a phone that is no longer paired removes it with the pairing. An open database locks its file, so the uses of the cache
+a phone that is no longer paired removes it with the pairing, with the opened team files and the photos. Limit: a
+download of a file or a photo that ends after the unpairing writes its file again. An open database locks its file, so the uses of the cache
 wait for each other. The grant `sqlite.open app:/data/coconut.db` needs a new binary, as the grants of attachments do.
 
 Checked. Every primitive of `crypto.ts` against `node:crypto` with random inputs (SHA-256 and HMAC at every length to
