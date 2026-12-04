@@ -352,8 +352,11 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
                     self.__dict__.get('_published_bots', {}).pop(bot_id, None)
                 self.changed.notify_all()
                 self.commits.notify()
+                self._start_titles()
             except BaseException:
                 self._profile_pending = {}
+                # A message that this rollback removes asks no model for a title (_title_chat).
+                self.__dict__.pop('_titles_on_commit', None)
                 # A rollback removes the bot events of this transaction. Forget what only they said.
                 for bot_id in self.__dict__.pop('_published_in_transaction', set()):
                     self.__dict__.get('_published_bots', {}).pop(bot_id, None)

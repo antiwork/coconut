@@ -23,7 +23,7 @@ import time
 
 from .profiles import ProfileError, read_regular
 from .runtimes import OWN
-from .decide import DECIDE
+from .decide import MODEL_CALLS
 from .team_usage import USAGE_DAYS, person_days
 
 DEFAULT_DAYS = 30
@@ -564,8 +564,10 @@ class Usage:
                 bots = [dict(id=bot['id'], chats=[bot['id']] + [chat['id'] for chat in every if chat.get('chat_of') == bot['id']],
                              runs=priced(runs_of(view.db, bot['id'], since=current - (days + 1) * 86400), self.root))
                         for bot in every if not bot.get('chat_of')]
-                # The Decisions call of the app (decide.py) is no turn of an agent. Its rows count as one agent.
-                decisions = priced(runs_of(view.db, DECIDE, since=current - (days + 1) * 86400), self.root)
+                # A model call of Coconut (the Decisions call, a chat title) is no turn of an agent. The rows of
+                # each kind of call count as one agent.
+                calls = {call: priced(runs_of(view.db, call, since=current - (days + 1) * 86400), self.root)
+                         for call in MODEL_CALLS}
             homes = {}
             for bot in bots:
                 try:
@@ -589,10 +591,11 @@ class Usage:
                 report.pop('turns', None)
                 report.pop('total', None)
                 agents[bot['id']] = report
-            if decisions:
+            for call, runs in calls.items():
                 # A folder is no store, so only the rows count.
-                agents[DECIDE] = {key: value for key, value in read_usage(self.root, days, current, runs=decisions)
-                                  .items() if key not in ('turns', 'total')}
+                if runs:
+                    agents[call] = {key: value for key, value in read_usage(self.root, days, current, runs=runs)
+                                    .items() if key not in ('turns', 'total')}
             report = dict(days=days, today=date.fromtimestamp(current).isoformat(), agents=agents)
             if now is None:
                 self._usage_cache = (days, current, report)
@@ -668,7 +671,7 @@ class Usage:
             del agent['days']
         first = date.fromisoformat(report['today']) - timedelta(days=days - 1)
         harnesses = self._harness_usage(first, cost, tokens, sum(agent['turns'] for agent in agents),
-                                        set(names) | {DECIDE})
+                                        set(names) | set(MODEL_CALLS))
         return dict(
             start=first.isoformat(), end=report['today'],
             total=dict(**({'cost_usd': None, 'before_usd': None} if status(costs) in ('unknown', 'plan') else

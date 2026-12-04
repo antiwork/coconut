@@ -33,6 +33,9 @@ from .service_base import ServiceError
 
 # The rows of turn_usage of the call: one agent `decide` in the usage report (usage.py).
 DECIDE = 'decide'
+# The rows of the chat titles (agent_chats._model_title). Spend counts each of these calls as one agent (usage.py).
+TITLE = 'title'
+MODEL_CALLS = (DECIDE, TITLE)
 SETTINGS = Path('connections') / 'decide.json'
 MAX_SENTENCE = 1000
 MAX_CONTEXT = 32 * 1024
@@ -125,10 +128,10 @@ ELEMENTS = (
 )
 
 
-def _settings(root) -> dict:
-    """The url, the model and the key of the settings file, or 503. A file or a key file that others can read, or that
-    is not a regular file, does not count."""
-    path = Path(root) / SETTINGS
+def _settings(root, name: Path = SETTINGS) -> dict:
+    """The url, the model and the key of the settings file `name` (also connections/title.json of agent_chats.py), or
+    503. A file or a key file that others can read, or that is not a regular file, does not count."""
+    path = Path(root) / name
 
     def private(file: Path, name: str) -> str:
         try:
@@ -355,14 +358,14 @@ def decide(service, data: dict) -> dict:
     return dict(out, ms=ms, error=error)
 
 
-def _call(request: Request, deadline: float):
+def _call(request: Request, deadline: float, timeout: float = TIMEOUT):
     """The JSON answer of the model, or TimeoutError after `deadline` (time.monotonic) for the whole call. A worker
-    thread makes the call; it stops reading at the deadline, and its socket times out at most TIMEOUT later."""
+    thread makes the call; it stops reading at the deadline, and its socket times out at most `timeout` later."""
     box = {}
 
     def run():
         try:
-            with _OPENER.open(request, timeout=TIMEOUT) as response:
+            with _OPENER.open(request, timeout=timeout) as response:
                 body = b''
                 while len(body) <= MAX_ANSWER and time.monotonic() < deadline:
                     chunk = response.read1(64 * 1024)
@@ -382,9 +385,9 @@ def _call(request: Request, deadline: float):
     raise box.get('fault') or TimeoutError()
 
 
-def record(service, usage: dict, model: str, started: float) -> None:
-    """One row of turn_usage (usage.py) for the call, under the agent `decide`, so the Spend page counts it. The
-    team-only service has no usage record, so it keeps nothing of a call."""
+def record(service, usage: dict, model: str, started: float, agent: str = DECIDE) -> None:
+    """One row of turn_usage (usage.py) for the call, under the agent `agent` (`decide`, or `title` of agent_chats.py),
+    so the Spend page counts it. The team-only service has no usage record, so it keeps nothing of a call."""
     if not callable(getattr(service, 'usage_report', None)):
         return
     try:
@@ -399,7 +402,8 @@ def record(service, usage: dict, model: str, started: float) -> None:
                 'INSERT INTO turn_usage (turn_id, bot_id, chat_id, harness, model, provider, input_tokens, '
                 'output_tokens, cache_read_tokens, cache_write_tokens, reasoning_tokens, cost_usd, started_at, '
                 "ended_at) VALUES (?, ?, ?, ?, ?, '', ?, ?, ?, ?, ?, NULL, ?, ?)",
-                (f'{DECIDE}:{token_hex(8)}', DECIDE, DECIDE, DECIDE, model, *tokens, started, time.time()))
+                (f'{agent}:{token_hex(8)}', agent, agent, agent, model, *tokens, started, time.time()))
         service.__dict__.pop('_usage_cache', None)
-    except Exception:
-        LOG.exception('decide: the usage of a call was not kept.')
+    except Exception as fault:
+        # Also a closed service while the call ran: one line, never a trace.
+        LOG.warning('%s: the usage of a call was not kept (%s).', agent, type(fault).__name__)
