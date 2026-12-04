@@ -18,6 +18,7 @@ from __future__ import annotations
 import json
 import re
 from datetime import datetime, time as day_time, timedelta, timezone
+from functools import cache
 from html.parser import HTMLParser
 
 SCHEMA = '''
@@ -165,7 +166,8 @@ SAVE_SCHEMA = {'name': 'coconut_save_document', 'description': (
     'each page: in HTML use only these tokens for color: var(--c1) to var(--c6), var(--text), var(--text-2), '
     'var(--bg), var(--surface), var(--line), or coconut.palette (an array of the six colors) in a script. A page has '
     'd3 and Plot (Observable Plot) and has no network access. Coconut refuses a page that sets a font, writes a '
-    'color as a value or loads something, and names the reason. The answer of a save can have notes: apply them in '
+    'color as a value, loads something or uses a class that neither the kit nor the page defines, and names the '
+    'reason. The answer of a save can have notes: apply them in '
     'the next save of the page. The tool also works outside a Coconut chat, for '
     'example in another messaging app: there no chat shows a card, so tell the person that the page is in the '
     'Library of Coconut.'),
@@ -203,6 +205,8 @@ class _PageCode(HTMLParser):
         super().__init__(convert_charrefs=True)
         self.parts = {'css': [], 'scripts': [], 'colors': []}
         self.reasons = []
+        # The class names of the tags, and the whole text of each <style>, with its selectors (_unknown_classes).
+        self.classes, self.styles = set(), []
         self.element = None
 
     def handle_starttag(self, tag, attributes):
@@ -215,6 +219,8 @@ class _PageCode(HTMLParser):
             value = value or ''
             if name == 'style':
                 self.parts['css'].append(_declarations(value))
+            elif name == 'class':
+                self.classes.update(value.split())
             elif name.startswith('on'):
                 self.parts['scripts'].append(_script_code(value))
             elif name in _COLOR_ATTRIBUTES:
@@ -235,10 +241,45 @@ class _PageCode(HTMLParser):
             self.parts['scripts'].append(_script_code(data))
         elif self.element == 'style':
             self.parts['css'].append(_declarations(data))
+            self.styles.append(data)
 
 
-def page_problems(content: str) -> list[str]:
-    """The page rules that an HTML document breaks, each reason once.
+_CLASS = re.compile(r'\.(-?[_a-zA-Z][\w-]*)')
+_CSS_COMMENT = re.compile(r'/\*.*?(?:\*/|\Z)', re.S)
+
+
+def _selector_classes(css: str) -> set[str]:
+    """The class names in the selectors of a stylesheet: the text before each "{", in one pass, as _declarations."""
+    parts = re.split(r'([{}])', _CSS_COMMENT.sub(' ', css))
+    return set(_CLASS.findall(' '.join(part for part, mark in zip(parts, parts[1:]) if mark == '{')))
+
+
+@cache
+def kit_classes() -> frozenset[str] | None:
+    """The parts of the kit (ios/Coconut/Resources/Library): each class that page.css styles, and each class that
+    page.js gives a block, such as "lead". None on a Mac without the kit, which then skips the check."""
+    from .page_index import KIT
+    try:
+        css, script = (KIT / 'page.css').read_text(), (KIT / 'page.js').read_text()
+    except OSError:
+        return None
+    given = re.findall(r'classList\.add\("([\w-]+)"|className = "([\w -]+)', script)
+    return frozenset(_selector_classes(css) | {name for found in given for text in found for name in text.split()})
+
+
+def _unknown_classes(page: _PageCode) -> list[str]:
+    """The classes of a page that neither the kit nor the page itself defines: a <style> of the page, or a script of
+    the page that names the class, for example to find its elements."""
+    kit = kit_classes()
+    if kit is None:
+        return []
+    named = set(re.findall(r'[\w-]+', ' '.join(page.parts['scripts'])))
+    return sorted(page.classes - kit - _selector_classes(' '.join(page.styles)) - named)
+
+
+def page_problems(content: str, kit: bool = False) -> list[str]:
+    """The page rules that an HTML document breaks, each reason once. With `kit` (a save of an agent), also a class
+    that neither the kit nor the page defines: a page of another Mac never meets this rule (team_store.page_fields).
 
     The HTML parser of Python can raise on some markup, for example an AssertionError for a marked section with an
     unknown keyword such as <![foo]> on some versions. That is a problem of the page, not of the service: a local save
@@ -255,6 +296,13 @@ def page_problems(content: str) -> list[str]:
     for part, pattern, reason in HTML_RULES:
         if reason not in problems and any(pattern.search(text) for text in parts[part]):
             problems.append(reason)
+    unknown = _unknown_classes(page) if kit else []
+    if unknown:
+        problems.append(f'The page uses classes that neither the kit nor a <style> of the page defines: '
+                        f'{", ".join(unknown[:20])}. Use the blocks of the kit: <p class="lead">, <aside class="callout '
+                        f'note"> (or tip, important, warning, caution), <figure class="chart" data-spec=\'...\'>, '
+                        f'<pre class="mermaid">, a <table>. The kit also styles: {", ".join(sorted(kit_classes()))}. '
+                        f'Or define the class in a <style> of the page.')
     return problems
 
 
@@ -532,7 +580,7 @@ def page_key(arguments: dict) -> str:
     return key
 
 
-def page_to_save(arguments: dict) -> tuple[str, str, str, str, str | None]:
+def page_to_save(arguments: dict, agent: bool = False) -> tuple[str, str, str, str, str | None]:
     """The key, title, format, content and summary of a page, or the reason to refuse it. The tools of a bot turn
     and the tooling of the Mac save a page through this, so both follow the page rules."""
     from .service_base import ServiceError, require_text
@@ -549,7 +597,7 @@ def page_to_save(arguments: dict) -> tuple[str, str, str, str, str | None]:
     if summary is not None and (not isinstance(summary, str) or len(summary) > MAX_SUMMARY):
         raise ServiceError(400, f'summary must contain at most {MAX_SUMMARY} characters.')
     if document_format == 'html':
-        problems = page_problems(content)
+        problems = page_problems(content, kit=agent)
         if problems:
             raise ServiceError(400, 'Coconut did not save the page. ' + ' '.join(problems))
     return key, title, document_format, content, summary
@@ -641,7 +689,7 @@ class Documents:
     def save_document(self, task_id: str, arguments: dict) -> dict:
         """coconut_save_document of a bot turn: create the document of the key, or replace its content."""
         from .service_base import ServiceError
-        key, title, document_format, content, summary = page_to_save(arguments)
+        key, title, document_format, content, summary = page_to_save(arguments, agent=True)
         ends = page_end(arguments, datetime.now(timezone.utc))
         notes = page_notes(document_format, content)
         with self.transaction():
@@ -665,7 +713,7 @@ class Documents:
         until its content really changes.
         """
         from .service_base import ServiceError
-        key, title, document_format, content, summary = page_to_save(arguments)
+        key, title, document_format, content, summary = page_to_save(arguments, agent=True)
         ends = page_end(arguments, datetime.now(timezone.utc))
         notes = page_notes(document_format, content)
         with self.transaction():

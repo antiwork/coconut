@@ -114,6 +114,8 @@ In an HTML page, a field and a button send what the person typed: `<input id="as
 
 Use HTML only when no block can show the thing, for example a game or a custom drawing. Coconut refuses the save of an HTML page that sets a font, writes a color as a value (hex, name or function), uses a color scheme of d3, loads another file, or uses the network. Write each color as a token: `var(--c1)` to `var(--c6)`, `var(--text)`, `var(--text-2)`, `var(--bg)`, `var(--surface)` or `var(--line)`, or `coconut.palette` (the six chart colors) in a script. The page has d3 and Plot (Observable Plot), and the same stylesheet and blocks as Markdown: a table, a chart in `<figure class="chart" data-spec='...'>`, `<p class="lead">`, `<aside class="callout tip">` and `<pre class="mermaid">`. Light and dark mode come from the tokens.
 
+Use only the parts of the kit. Coconut refuses a class that neither the stylesheet of the kit nor a `<style>` of the page defines, and the refusal lists the classes of the kit. A class that a script of the page names, for example to find its elements, passes.
+
 ## The rules of every page
 
 1. **Blocks first.** Write Markdown with the blocks above. Never set a font, a color or a space yourself.
