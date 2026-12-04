@@ -39,16 +39,14 @@ shape DeliveryState
   version: string
   buildNumber: string
 
-// An agent of the person, which the Mac calls a project. `face` is its colour (parts.contract, faceFill).
+// An agent of the person, which the Mac calls a project.
 shape Project
   id: string
   name: string
-  letter: string
-  face: number
 
 // One row of Chats: one conversation. `title` is the agent's name for its main conversation, else the topic of the
 // conversation, or the name of a team agent; `agent` names the agent under the topic of a further conversation, else
-// it is empty. `face` is the colour of the face: the agent's (0 to 7, the main agent 8), 9 for a team agent.
+// it is empty.
 // `status` is working or idle: only what is true now. `lead` is the one fact of the row in medium before the line
 // (Working…), or empty; `line` is what follows
 // it, or the last message of talk: a card and its tap answer count only in Inbox. `step` is the start of the turn that a working chat runs now, or 0: the row
@@ -58,8 +56,6 @@ shape ChatRow
   kind: string
   title: string
   agent: string
-  letter: string
-  face: number
   lead: string
   line: string
   status: string
@@ -311,8 +307,6 @@ shape InboxItem
   chat: string
   row: string
   agent: string
-  letter: string
-  face: number
   card: Card
   later: bool
   asker: string

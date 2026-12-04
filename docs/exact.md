@@ -19,7 +19,7 @@ in `backend/` is unchanged.
 | File | What |
 |---|---|
 | `app.contract` | The root: Home, the page of a question, a chat, a page of the Library, All pages, Recent, the space menu, Settings, Notifications, the bar and its conversation, the composer and the menus |
-| `parts.contract` | Parts that only draw: face, the rows of a chat (bubble, quote, sender, the time between groups, New line, photo tile, Library page, background process, notice), the card with its options, draft, Undo and receipt, the working line, and the rows of Home and Recent |
+| `parts.contract` | Parts that only draw: the rows of a chat (bubble, quote, sender, the time between groups, New line, photo tile, Library page, background process, notice), the card with its options, draft, Undo and receipt, the working line, and the rows of Home and Recent |
 | `loader.contract` | The coconut that waits (`CoconutLoader.swift`): three dots that break from the mark into a juggle, a throw that goes wide after 20 seconds and every 30 after, and the still mark that pulses under Reduce Motion |
 | `shapes.contract` | The records `app.ts` answers |
 | `app.ts` | The data module: the pairing, the connection to the Mac, the Mac's state and its cache, the queue, attachments, and the fixture for the demo |
@@ -42,10 +42,8 @@ of the theme that the screen shows; a page with no such picture shows its title 
 size it was taken in, until the page opens again at its top. The section titles start at the screen margin, as the
 title, the band and the list do. Each row
 of a conversation is as high as two lines of its preview. Conversations older than the 20 newest need a route of the
-service that does not exist yet. A row shows the face of its agent only when Recent holds the
-conversations of more than one agent (`manyAgents`). An unread row has a dot of 9 points in the tint, centred on the
-line of the name, in a margin of 24 points. The face of an agent is a rounded square. Each agent has one of eight soft
-colours, stable for its id (`toneOf` in `app.ts`); the main agent is soft black and team agents gray. A team has no
+service that does not exist yet. A row has no face (the owner, 2026-12-04). An unread row has a dot of 9 points in
+the tint, centred on the line of the name, in a margin of 24 points; read and unread rows share one text edge. A team has no
 chat of people: people write to people in Messages (the owner, 2026-12-03), so there is no Team chat, no direct chat
 of two people, no named chat and no notice board here.
 
@@ -678,8 +676,7 @@ in both themes. The header says "<n> of <m>" in the order of Home, with Up
   screen brings the pill back; nothing is stored.
 - All pages: the pages of the Library, the pinned ones first. Recent: the newest 20 conversations, and nothing else.
   A conversation row copies the Messages list: a blue dot in the left padding when it is unread, the name in body
-  medium with the time and a chevron, and up to two gray lines of the last message. The agent's face shows only when
-  the person has more than one agent (`ChatLine`).
+  medium with the time and a chevron, and two gray lines of the last message (`ChatLine`). No face.
 - A swipe right goes back, as on every stack screen.
 
 ### Type and grid

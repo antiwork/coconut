@@ -81,7 +81,7 @@ interface FxDecision {
 interface FxArtifact { id: string; task_id: string; title: string; preview: string }
 interface FxMessage { id: string; bot_id: string; task_id: string | null; kind: string; role: string; text: string; created_at: string }
 interface FxTask { id: string; bot_id: string; status: string; updated_at: string; phase?: string; phase_detail?: string; phase_started_at?: string; turn_started_at?: string }
-interface FxBot { id: string; name: string; avatar: string; archived: boolean; unread_count: number; chat_of: string | null; chat_title: string | null }
+interface FxBot { id: string; name: string; archived: boolean; unread_count: number; chat_of: string | null; chat_title: string | null }
 // What a chat runs with: a model of a provider and its reasoning effort (null: the model's own default).
 interface Selection { model: string; provider: string; reasoning_effort: string | null }
 // A model of a catalog (`model_catalog` of GET /v1/state/settings, and of the fixture), with the efforts it takes.
@@ -119,21 +119,6 @@ const parse = (iso: string): number => {
 const LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
 // AgentChats.untitled: a further chat of an agent that has no title yet.
 const UNTITLED = 'New agent';
-// The colour of a face (`face` of the rows and the chat): each agent has one of eight soft colours, stable for its id,
-// and every conversation of the agent shows it. The main agent is 8 (soft black), a team agent 9 (gray).
-const MAIN_TONE = 8;
-const PERSON_TONE = 9;
-const toneOf = (agentId: string, mainId: string): number => {
-  if (agentId !== '' && agentId === mainId) return MAIN_TONE;
-  let h = 0;
-  for (let i = 0; i < agentId.length; i++) h = (h * 31 + agentId.charCodeAt(i)) >>> 0;
-  return h % 8;
-};
-// AgentLetter.letter: the letter of an avatar (`letter.R`), else the initial of the name.
-const letterOf = (avatar: string, name: string): string => {
-  const m = /^letter\.([A-Z])$/.exec(avatar);
-  return m ? m[1] : (name.trim().slice(0, 1).toUpperCase() || 'A');
-};
 
 // BotPhase.label, in plain words: a tool step of any kind is Working (the owner, 2026-11-30: "get rid of this jargon").
 // Only thinking before the first step and writing the answer have words of their own.
@@ -196,8 +181,6 @@ interface ChatState {
   title: string;
   // The title of the chat itself (Bot.chatLabel), which its header shows; the list names the project before it.
   label: string;
-  letter: string;
-  face: number;
   messages: Msg[];
   run: Run | null;
   unread: number;
@@ -476,7 +459,6 @@ const build = (): State => {
   const all = new Map<string, RawDecision>(fx.decisions.map((d) => [d.id, d]));
 
   for (const bot of fx.bots) {
-    const letter = letterOf(bot.avatar, bot.name);
     const messages = fx.messages.filter((m) => m.bot_id === bot.id).sort(bySent).map((m): Msg => {
       const at = rel(m.created_at);
       // A card and a file are messages with no words: the task they belong to names them.
@@ -487,13 +469,13 @@ const build = (): State => {
       return message(m.id, m.kind === 'activity' ? 'activity' : 'text', m.role === 'user', at, m.text, { reads: m.role === 'user' && m.kind === 'text' });
     });
     const agent = bot.chat_of ?? bot.id;
-    if (!bot.chat_of) projects.push({ id: bot.id, name: bot.name, letter, face: toneOf(bot.id, DEMO_MAIN) });
+    if (!bot.chat_of) projects.push({ id: bot.id, name: bot.name });
     const label = bot.chat_of ? said(bot.chat_title) || UNTITLED : bot.name;
     // The New line goes under the newest message that the person read: the fixture counts the unread ones.
     const read = bot.unread_count > 0 ? messages[messages.length - 1 - bot.unread_count] : undefined;
     chats.set(bot.id, {
       id: bot.id, kind: 'agent', project: bot.chat_of ?? bot.id, projectName: bot.name, title: bot.chat_of ? `${bot.name} · ${label}` : bot.name,
-      label, letter, face: toneOf(agent, DEMO_MAIN), messages, run: null, unread: bot.unread_count, readMark: read?.id ?? '',
+      label, messages, run: null, unread: bot.unread_count, readMark: read?.id ?? '',
       queue: [], coconut: false, renamable: true,
     });
     for (const d of fx.decisions) {
@@ -502,9 +484,9 @@ const build = (): State => {
   }
   demoExtras(chats, rel, waits);
   // The demo's main agent, Coconut: the fixture of the Swift app has none.
-  projects.unshift({ id: DEMO_MAIN, name: 'Coconut', letter: 'C', face: MAIN_TONE });
+  projects.unshift({ id: DEMO_MAIN, name: 'Coconut' });
   chats.set(DEMO_MAIN, {
-    id: DEMO_MAIN, kind: 'agent', project: DEMO_MAIN, projectName: 'Coconut', title: 'Coconut', label: 'Coconut', letter: 'C', face: MAIN_TONE,
+    id: DEMO_MAIN, kind: 'agent', project: DEMO_MAIN, projectName: 'Coconut', title: 'Coconut', label: 'Coconut',
     run: null, unread: 0, readMark: '', queue: [], coconut: true,
     messages: [
       message('demo-main-1', 'text', true, -20 * HOUR, 'Water the plants tonight', { reads: true }),
@@ -570,8 +552,8 @@ const build = (): State => {
   // A team has no chat of people (people write to people in Messages): the demo has its team agent only.
   // The team agent of the team's Mac for a team only, in its one-to-one conversation (`openDirect`).
   chats.set(DEMO_TEAM_AGENT, {
-    id: DEMO_TEAM_AGENT, kind: 'direct', project: '', projectName: 'Gumclaw', title: 'Gumclaw', label: 'Gumclaw', letter: 'G',
-    face: PERSON_TONE, run: null, unread: 1, readMark: '', queue: [], coconut: false, bot: DEMO_TEAM_AGENT.slice(3), thread: 'main',
+    id: DEMO_TEAM_AGENT, kind: 'direct', project: '', projectName: 'Gumclaw', title: 'Gumclaw', label: 'Gumclaw',
+    run: null, unread: 1, readMark: '', queue: [], coconut: false, bot: DEMO_TEAM_AGENT.slice(3), thread: 'main',
     messages: [
       message(`${DEMO_TEAM_AGENT}-1`, 'text', true, -26 * MINUTE, 'Which sellers got the Friday refund twice?', { reads: true }),
       message(`${DEMO_TEAM_AGENT}-2`, 'text', false, -25 * MINUTE, 'Two: **Studio A** and **Studio B**. I reversed the second refund of each and wrote to both.', { author: 'Gumclaw' }),
@@ -783,7 +765,7 @@ const rowOf = (s: State, chat: ChatState, zero: number): Row => {
     // the agent's name under it (`agent`). So is a team agent's.
     id: chat.id, kind: chat.kind, title: chat.label,
     agent: (chat.kind === 'agent' && chat.id !== chat.project) || isAgentThread(chat) ? chat.projectName : '',
-    letter: chat.letter, face: chat.face, lead, line, status,
+    lead, line, status,
     // A muted chat counts no unread, as in the Swift app (BotChatMute.unread): no badge, and it does not move up.
     active: chat.run !== null, unread: chat.muted === true ? 0 : chat.unread, at: Number.isFinite(at) ? zero + at : zero, empty: !Number.isFinite(at),
     step: status === 'working' && chat.run ? zero + (chat.run.turnAt ?? chat.run.startedAt) : 0,
@@ -1360,8 +1342,7 @@ const fromSnapshot = (snap: Snapshot): State => {
   for (const bot of bots) {
     const project = !bot.chat_of ? bot : agentById.get(bot.chat_of) ?? projectOf.get(bot.profile) ?? bot;
     const agent = agentName(project);
-    const letter = letterOf(bot.avatar || project.avatar, agent);
-    if (!bot.chat_of && !bot.archived) projects.push({ id: bot.id, name: agent, letter, face: toneOf(bot.id, mainId) });
+    if (!bot.chat_of && !bot.archived) projects.push({ id: bot.id, name: agent });
     if (!bot.chat_of && !bot.archived && (bot.chats === true || (bot.chats === undefined && bot.project === true))) newChats.add(bot.id);
     // The messages that wait for the next turn stay in the chat as bubbles (Delivered), and the ones that the person
     // deleted go at once.
@@ -1386,7 +1367,7 @@ const fromSnapshot = (snap: Snapshot): State => {
     const label = bot.chat_of ? said(bot.chat_title) || UNTITLED : agentName(bot);
     chats.set(bot.id, {
       id: bot.id, kind: 'agent', project: project.id, projectName: agent, title: bot.chat_of ? `${agent} · ${label}` : label, label,
-      letter, face: toneOf(project.id, mainId), messages, run: null, unread, readMark: bot.last_read_message_id ?? '',
+      messages, run: null, unread, readMark: bot.last_read_message_id ?? '',
       archived: bot.archived, muted: bot.notifications === false, queue, coconut: bot.coconut === true,
       renamable: bot.coconut !== true && (!!bot.chat_of || bot.project_key !== 'personal'),
     });
@@ -1421,8 +1402,8 @@ const fromSnapshot = (snap: Snapshot): State => {
     const newest = [...d.messages].sort((a, b) => b.first - a.first)[0];
     const run = typingIn.get(d.other) === d ? { startedAt: newest ? rel(newest.created_at) : 0, phase: PHASES.working, detail: '' } : null;
     chats.set(d.id, named({
-      id: d.id, kind: 'direct', project: '', projectName: d.name, title: label, label, letter: letterOf('', d.name),
-      face: PERSON_TONE, run, unread: d.unread, readMark: '', queue: [], coconut: false,
+      id: d.id, kind: 'direct', project: '', projectName: d.name, title: label, label,
+      run, unread: d.unread, readMark: '', queue: [], coconut: false,
       messages: [...[...d.messages].sort((a, b) => a.first - b.first).flatMap((m) => directRows(d, m, rel(m.created_at))),
         ...(outgoing.get(d.id) ?? []).flatMap((o) => o.rows.map((row) => ({ ...row, at: row.at - server })))],
       archived: archivedThreads.has(d.id), bot: d.other, thread: d.thread, card: d.card,
@@ -1973,7 +1954,7 @@ const saveCache = async (storage: Storage, route: string, snap: Snapshot): Promi
 // the longer time of `retrying`.
 const status = (key = ''): Live => ({ version, pairs, error: lastError, quick: key !== '' && polled === key, pages: pagesChanged });
 
-const none: Project = { id: '', name: '', letter: '', face: 0 };
+const none: Project = { id: '', name: '' };
 const idle: Turn = { running: false, startedAt: 0, stepAt: 0, phase: '', writing: false, detail: '', model: '' };
 const emptyChat: Chat = {
   id: '', kind: 'agent', title: '', project: '', messages: [], turn: idle, toolbar: false, live: false, missing: 0, muted: false, canDelete: false, canRename: false, waiting: '',
@@ -2345,10 +2326,10 @@ const inboxItems = (s: State, zero: number): InboxItem[] => {
     const chat = where?.chat ?? s.chats.get(w.chat);
     rows.push({
       item: {
-        ref: w.ref, chat: chat?.id ?? w.chat, row: where?.row ?? '', agent: chat?.projectName ?? 'Agent', letter: chat?.letter ?? 'A',
+        ref: w.ref, chat: chat?.id ?? w.chat, row: where?.row ?? '', agent: chat?.projectName ?? 'Agent',
         // A card of a Mac for a team only is the question itself (team_phone_cards.py): the Mac's answer route takes
         // a typed reply, also for a question in the chat of a linked member, which a reply_to of this chat cannot name.
-        face: chat?.face ?? 0, card, later: w.later > 0, at: zero + w.at,
+        card, later: w.later > 0, at: zero + w.at,
         asker: s.chats.get(mac?.bot_id ?? '')?.kind === 'direct' ? '' : questionOf(s, w.ref, data)?.chat ?? '',
       },
       at: w.at, later: w.later,
@@ -3265,7 +3246,7 @@ const sources: Sources = {
     // The team agents, each by its original conversation (also before its first message): in the pencil's menu a tap
     // starts a new conversation with it. A team has no chat of people.
     const people = Array.from(s.chats.values()).filter((c) => c.kind === 'direct' && !isAgentThread(c))
-      .map((c): Project => ({ id: c.id, name: c.projectName, letter: c.letter, face: c.face }));
+      .map((c): Project => ({ id: c.id, name: c.projectName }));
     return {
       agents,
       // Ask Coconut never falls back to another agent: without the Coconut agent and a pick, `main` is empty.
@@ -3686,7 +3667,7 @@ const sources: Sources = {
     // An agent that goes leaves the pencil's menu until the next state of the Mac; one that comes back returns to it.
     if (chat.id === chat.project) {
       s.projects = s.projects.filter((p) => p.id !== id);
-      if (!on) s.projects.push({ id, name: chat.label, letter: chat.letter, face: chat.face });
+      if (!on) s.projects.push({ id, name: chat.label });
     }
     version += 1;
     return { ok: true, error: '' };
@@ -3813,7 +3794,7 @@ const sources: Sources = {
     const title = words.length > 48 ? `${words.slice(0, 47).trimEnd()}…` : words;
     s.chats.set(id, {
       id, kind: 'agent', project: project.id, projectName: project.name, title: `${project.name} · ${title}`, label: title,
-      letter: project.letter, face: project.face, messages: [message(`${id}-1`, 'text', true, firstAt, words)],
+      messages: [message(`${id}-1`, 'text', true, firstAt, words)],
       run: { startedAt: firstAt, phase: PHASES.thinking, detail: '' }, unread: 0, readMark: '', queue: [], coconut: false, renamable: true,
     });
     return { id };

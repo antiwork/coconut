@@ -9,11 +9,6 @@ use CoconutLoader from "./loader.contract"
 fn elapsed(ms: number): string = ms < 60000 ? `${floor(max(ms, 0) / 1000)}s` : ms < 3600000 ? `${floor(ms / 60000)}m ${floor(ms / 1000) % 60}s` : `${floor(ms / 3600000)}h ${floor(ms / 60000) % 60}m ${floor(ms / 1000) % 60}s`
 // The same time without its seconds from a minute on: 9s, 4m, 1h 2m.
 fn span(ms: number): string = ms < 60000 ? elapsed(ms) : ms < 3600000 ? `${floor(ms / 60000)}m` : `${floor(ms / 3600000)}h ${floor(ms / 60000) % 60}m`
-// The fill of a face, a soft gradient with a white letter: one of eight colours of an agent (0 to 7), the soft black of
-// the main agent (8), or the gray of a team agent (9) (app.forma face0 to face9).
-// The solid colour under the gradient: the end of the gradient.
-fn faceBase(i: number): string = i == 0 ? "light-dark(#5b8def, #4a78d0)" : i == 1 ? "light-dark(#41ad6c, #34925a)" : i == 2 ? "light-dark(#9064dc, #7a52c2)" : i == 3 ? "light-dark(#ea8338, #cf6e2b)" : i == 4 ? "light-dark(#df5f8f, #c44c79)" : i == 5 ? "light-dark(#38a6b1, #2c8d97)" : i == 6 ? "light-dark(#c49a1f, #a88318)" : i == 7 ? "light-dark(#6670d9, #5560c2)" : i == 8 ? "light-dark(#1c1c1e, #3a3a3c)" : "light-dark(#aeaeb2, #636366)"
-fn faceFill(i: number): string = i == 0 ? "linear-gradient(light-dark(#8fb3f0, #6f97dc), light-dark(#5b8def, #4a78d0))" : i == 1 ? "linear-gradient(light-dark(#86d6a4, #63b885), light-dark(#41ad6c, #34925a))" : i == 2 ? "linear-gradient(light-dark(#c6a6f2, #a98ad8), light-dark(#9064dc, #7a52c2))" : i == 3 ? "linear-gradient(light-dark(#f6b67c, #dc9a62), light-dark(#ea8338, #cf6e2b))" : i == 4 ? "linear-gradient(light-dark(#f2a3c2, #d886a6), light-dark(#df5f8f, #c44c79))" : i == 5 ? "linear-gradient(light-dark(#80d1d7, #64b5bb), light-dark(#38a6b1, #2c8d97))" : i == 6 ? "linear-gradient(light-dark(#e6c76c, #c9ab55), light-dark(#c49a1f, #a88318))" : i == 7 ? "linear-gradient(light-dark(#a0aaf2, #8590d8), light-dark(#6670d9, #5560c2))" : i == 8 ? "linear-gradient(light-dark(#545458, #636366), light-dark(#1c1c1e, #3a3a3c))" : "linear-gradient(light-dark(#c7c7cc, #8e8e93), light-dark(#aeaeb2, #636366))"
 // The age of a row of a list: Now under a minute, then 4 min and 3 hr, and from a day on the date, Nov 3
 // (CompactAgeLabel).
 fn compactAge(at: number, now: number, offset: number): string = now - at < 60000 ? "Now" : now - at < 3600000 ? `${floor((now - at) / 60000)} min` : now - at < 86400000 ? `${floor((now - at) / 3600000)} hr` : formatDate(at, offset, "month-day")
@@ -26,16 +21,6 @@ fn ink(): string = "light-dark(#1c1c1e, #f2f2f7)"
 fn onInk(): string = "light-dark(#ffffff, #1c1c1e)"
 fn attention(): string = "light-dark(#d70015, #ff453a)"
 fn line(): string = "-exact-separator"
-
-// The face of an agent or a team agent is a rounded square; its letter is medium at 56% of the size (LetterTile).
-component Face
-  props
-    letter: string
-    face: number
-    size: number
-  view
-    column width=size height=size border-radius=(size * 0.3) background-color=faceBase(face) background-image=faceFill(face) color="light-dark(#ffffff, #ffffff)" align-items="center" justify-content="center" flex-shrink=0 aria-hidden=true
-      text letter font-size=(size * 0.56) font-weight=500
 
 // The time above a group of rows, small and grey in the middle, as Messages shows it: the day in medium and the time on
 // the first row of a day (Today 9:41 AM), the time alone after 15 quiet minutes. It replaces the time under each row.
@@ -946,12 +931,9 @@ component HomeRow
 // A conversation in a list, as Messages: the name in medium with the time and a chevron in gray on its line, and up
 // to two lines of the newest words in gray under it. No symbol: an unread conversation has one dot of 9 points in the
 // tint in a margin of 24 points, centred on the line of the name, as Messages and Mail mark an unread row; read and
-// unread rows share one text edge. The face of the agent leads the row only when the list holds the conversations of
-// more than one agent (the caller's `letter`, else empty). The row is as high as its words.
+// unread rows share one text edge. A row has no face. The row is as high as two lines of its preview.
 component ChatLine
   props
-    letter: string
-    face: number
     title: string
     preview: string
     time: string
@@ -961,13 +943,10 @@ component ChatLine
     test: string
   view
     button press=open appearance="none" display="flex" flex-direction="row" align-items="center" text-align="start" width="100%" min-height=44 padding-left=24 box-sizing="border-box" testId=test
-      if letter != ""
-        view margin-right=12 flex-shrink=0
-          Face(letter=letter, face=face, size=40)
       column flex=1 min-width=0 align-self="stretch" gap=4 padding="12px 16px 12px 0px" border-top-width=(first ? 0 : 0.5) border-top-style="solid" border-top-color=hair()
         row align-items="baseline" gap=8 position="relative"
           if unread
-            view position="absolute" left=(letter != "" ? -68 : -16) top="50%" margin-top=-4.5 width=9 height=9 border-radius=4.5 background-color=tint() aria-label="Unread"
+            view position="absolute" left=-16 top="50%" margin-top=-4.5 width=9 height=9 border-radius=4.5 background-color=tint() aria-label="Unread"
           text title font="-exact-body" font-weight=500 line-clamp=1 flex=1 min-width=0
           text time font="-exact-subheadline" font-variant-numeric="tabular-nums" color=quiet() flex-shrink=0
           image "symbol:forward-chevron" width=7 height=11 color=chevron() flex-shrink=0 aria-hidden=true
