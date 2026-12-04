@@ -1317,8 +1317,13 @@ component Coconut
       barNote = decidedReason
     else if decision == "answer"
       match inboxItems.filter(i => i.ref == decideRef).at(0)
+        // Words never choose a draft or a task: the card opens and shows it whole, and a tap there chooses.
         case some(it)
-          barPick(it.chat, it.ref, decidedOption, it.card.revision, it.card.options.filter(o => o.id == decidedOption).map(o => o.label).join(""))
+          if it.card.drafts.length > 0 or it.card.options.filter(o => o.id == decidedOption and o.task != "").length > 0
+            cardOpen = it.ref
+            barNote = "Read what this does on the card, then choose it there."
+          else
+            barPick(it.chat, it.ref, decidedOption, it.card.revision, it.card.options.filter(o => o.id == decidedOption).map(o => o.label).join(""))
         case none
           toAgent(decidedWords, askTitle, askKey)
     else if decision == "care"
@@ -2172,8 +2177,12 @@ component Coconut
                                 HomeAnswered(label=barAnswer, canUndo=(undoRef == barAnswerRef and undoIsAnswer), undo=undoBar)
                               for it in inboxItems key=it.ref
                                 HomeCard(item=it, agent=(manyAskers ? it.agent : ""), age=compactAge(it.at, now, time.utcOffset), open=(cardOpen == it.ref), toggle=toggleCard(it.ref))
-                                  // Exactly two short options with no explanation are two equal capsules, as Apple Invites.
-                                  if it.card.options.length == 2 and it.card.options.filter(o => o.label.length > 18 or o.explanation != "").length == 0
+                                  // A draft shows whole (who it goes to and its words) before Send can go, as on the full card.
+                                  for d in it.card.drafts key=d.to
+                                    view padding="0px 16px 12px"
+                                      DraftBox(draft=d)
+                                  // Exactly two short options with no explanation, task or draft are two equal capsules, as Apple Invites.
+                                  if it.card.drafts.length == 0 and it.card.options.length == 2 and it.card.options.filter(o => o.label.length > 18 or o.explanation != "" or o.task != "").length == 0
                                     row flex-wrap="wrap" gap=8 padding="4px 16px 12px"
                                       for o in it.card.options key=o.id
                                         HomeCapsule(option=o, disabled=(o.approve and not it.card.previewsReady), pick=barPick(it.chat, it.ref, o.id, it.card.revision, o.label))

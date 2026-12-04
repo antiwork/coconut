@@ -1007,8 +1007,9 @@ component HomeCard
           children
           view height=4
 
-// One option of an open card: its label in the tint, Recommended in gray at the right, its explanation in gray,
-// and a hairline from the text to the right edge. A tap answers at once; Undo takes it back.
+// One option of an open card: its label in the tint, Recommended in gray at the right, its explanation in gray, the
+// whole task that a tap gives the person's own agent, and a hairline from the text to the right edge. A tap answers at
+// once; Undo takes it back.
 component HomeOption
   props
     option: Choice
@@ -1022,6 +1023,8 @@ component HomeOption
           text "Recommended" font="-exact-footnote" color=quiet() flex-shrink=0
       if option.explanation != ""
         text option.explanation font="-exact-subheadline" color=quiet() line-clamp=3 class=Breaks
+      if option.task != ""
+        text `Your agent does: ${option.task}` font="-exact-subheadline" class=Breaks testId=`home-task-${option.id}`
 
 // One of exactly two short options of an open card, as the buttons of Apple Invites: an equal capsule, the label in
 // the tint. A tap answers at once, as a row does. The basis is in rem, so at a larger text size the two stack.
