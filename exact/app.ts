@@ -3113,7 +3113,9 @@ const startThread = async (s: State, main: ChatState, words: string, at: number,
     const direct = directOf(main.id);
     if (!direct) return { id: '' };
     if (direct.thread === '') {
-      if ((await sources.queueMessage([main.id, words, [], [], at, ''], store, storage, native)).id === '') return { id: '' };
+      // Reply in chat of a card answers its question in the one conversation, so the Mac closes the card there too.
+      const asking = question ? main.messages.find((m) => m.entry === question)?.id ?? '' : '';
+      if ((await sources.queueMessage([main.id, words, [], [], at, asking], store, storage, native)).id === '') return { id: '' };
       return (await sources.sendMessage([main.id], store, storage, native)).ok ? { id: main.id } : { id: '' };
     }
     try {
