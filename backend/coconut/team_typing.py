@@ -25,6 +25,10 @@ AGAIN_SECONDS = 20
 SHOWN_SECONDS = 0.2
 # The label of the entry ID of the typing sign of a bot in a direct chat (direct_typing_entry).
 DIRECT_TYPING_LABEL = b'coconut room direct typing'
+# The writers that run for each relay entry of a typing sign: (service ID, room, bot, member). Two turns of one bot in
+# two conversations of one member write the same entry, so only the last one that stops writes `on` false.
+WRITERS: dict[tuple, int] = {}
+WRITERS_LOCK = threading.Lock()
 
 
 def direct_typing_entry(token: str, room: str, bot: str, member: str) -> str:
@@ -56,7 +60,9 @@ class BotTyping:
 
     The thread waits until the adapter of the gateway shows the turn (`started`). Then it writes `on` true, again every
     AGAIN_SECONDS, and `on` false after `stop`. A turn that ends before the adapter shows it writes nothing. A turn that
-    gets a notice at once (no adapter) never starts this thread. A failed write gives one log line."""
+    gets a notice at once (no adapter) never starts this thread. A failed write gives one log line. Another turn of
+    the bot for the same person writes the same entry, so `on` false waits until no writer of the entry runs
+    (WRITERS)."""
 
     def __init__(self, service, room: str, bot: str, started, direct: str):
         self.service, self.room, self.bot, self.started, self.direct = service, room, bot, started, direct
@@ -74,13 +80,26 @@ class BotTyping:
         while not self.started():
             if self.done.wait(SHOWN_SECONDS):
                 return
+        self.count(1)
         wrote = False
-        while True:
-            wrote = self.write(True) or wrote
-            if self.done.wait(AGAIN_SECONDS):
-                break
+        try:
+            while True:
+                wrote = self.write(True) or wrote
+                if self.done.wait(AGAIN_SECONDS):
+                    break
+        finally:
+            self.count(-1)
         if wrote:
             self.write(False)
+
+    def count(self, step: int) -> int:
+        """Add `step` to the writers of the entry of this sign, and give how many run."""
+        key = (id(self.service), self.room, self.bot, self.direct)
+        with WRITERS_LOCK:
+            WRITERS[key] = WRITERS.get(key, 0) + step
+            if not WRITERS[key]:
+                del WRITERS[key]
+            return WRITERS.get(key, 0)
 
     def write(self, on: bool) -> bool:
         """Write the sign while the bot still answers in the room and the person is in the member list. True when
@@ -88,6 +107,9 @@ class BotTyping:
         service = self.service
         try:
             with service._team_room_lock(self.room):
+                # A writer that started since holds the sign on. Under the room lock, its `on` true comes after this.
+                if not on and self.count(0):
+                    return False
                 with service.lock:
                     room = service.team_store.room(self.room)
                     share = service._team_share(self.room, self.bot, None)
