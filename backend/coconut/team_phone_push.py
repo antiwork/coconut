@@ -10,7 +10,8 @@ member read the chat up to the message. The payload has the fields of a direct m
 Mac (push.py, `_payload`): the alert with the name of the agent and the text, `thread-id`, `coconut` and `navigate`, so
 the Exact app opens the chat on a tap. With a relay route, the Mac seals the payload with `<data>/push/sender.key`
 (RelayTransport), and the payload has the badge: the count of unread chats of the member. Without a route, the Mac
-sends to Apple itself when it has its own APNs key (APNsTransport).
+sends to Apple itself when it has its own APNs key (APNsTransport). A question of the agent (`ask`) also names its card,
+the entry of the question, as `card` in `navigate`, as the cards of push.py do, so the app opens that question.
 
 The waiting messages live in memory: a restart in the 2 seconds before a send loses that notification. A send that
 fails for a time goes again, up to 5 times, with the same notification ID and the same sealed bytes and expiry, so the
@@ -173,7 +174,8 @@ class TeamPhonePush:
                                    'thread-id': direct_thread(room, chat)},
                            'coconut': {'version': 1, 'device_id': device_id, 'kind': 'direct',
                                        'direct': direct_target(room, chat)},
-                           'navigate': chat_location(f'dm-t-{room}-{share}') + '&device=' + quote(device_id, safe='')}
+                           'navigate': chat_location(f'dm-t-{room}-{share}', card=entry if rows[0]['ask'] else None)
+                           + '&device=' + quote(device_id, safe='')}
                 sent = {'payload': payload, 'expires': time.time() + LIFETIME}
             if route and 'envelope' not in sent:
                 if not self._push_relay.configured:
