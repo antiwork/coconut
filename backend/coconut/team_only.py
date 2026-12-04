@@ -525,10 +525,14 @@ class TeamOnlyService(TeamPhonePush, TeamPhoneFiles, TeamPhoneCards, TeamPhonePe
                 raise ServiceError(400, 'Give the close a person and one line of reason, at most 70 characters.')
             with self.lock:
                 share = dict(self.team_store.answering(room)).get(bot_id)
-                members = [member['member'] for member in pick(self.team_store.members(room)
-                                                               + self._team_phone_members(room), person)]
-                line = self.db.execute(KEY_LINE, (room, share, key, members[0])).fetchone() if len(members) == 1 \
-                    else None
+                phones = self._team_phone_members(room)
+                members = [member['member'] for member in pick(self.team_store.members(room) + phones, person)]
+                # In the direct chat of a phone member, only that member's card closes, and the card of a phone
+                # member closes only in its own chat or a team chat. A log member keeps the rule of main.
+                other = direct is not None and members[:1] != [direct] and any(
+                    member['member'] in (direct, *members[:1]) for member in phones)
+                line = self.db.execute(KEY_LINE, (room, share, key, members[0])).fetchone() \
+                    if len(members) == 1 and not other else None
             if not line or 'closed' in json.loads(line[2]) or line[4]:
                 return {'recorded': False, 'card': False, 'reason': 'This person has no open card with this key.'}
             pieces, named, direct, alert, thread = [f'Handled: {reason}.'], None, line[0], None, line[1]
