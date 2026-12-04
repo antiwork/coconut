@@ -729,8 +729,8 @@ What each part does:
   done. Over the field: the pins (the pages pinned in the Library, All pages, Recent) while the field is in use and
   empty; Thinking while the app decides; one line of what happened, with Undo after a change of the layout.
 - Words alone on Home, a page, All pages or Recent go first to the one Decisions call (below). Words in the
-  conversation, and words with files, go to the agent at once. A team agent takes no file yet, so the bar says so and
-  keeps the words.
+  conversation, and words with files, go to the agent at once. A team agent takes files only where its Mac says so
+  (`direct_files`, at most 4 in one message, `home.teamFiles`); elsewhere the bar says so and keeps the words.
 - The conversation (`ask`): the words go to the agent's one-to-one chat by the path of a chat's Send (`queueMessage`,
   then `sendMessage`). Before the first question, `askMark` takes the time of the chat's newest message, and the
   conversation shows the texts that come after it: the person's words in a gray capsule, the agent's answer in

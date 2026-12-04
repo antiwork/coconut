@@ -81,6 +81,8 @@ shape Home
   agents: Project[]
   main: Project
   people: Project[]
+  // The most files that one message to the first team agent takes (0 when its Mac takes none).
+  teamFiles: number
   team: string
   mac: string
   connected: bool

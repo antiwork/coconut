@@ -1299,8 +1299,8 @@ component Coconut
     if barChat == ""
       barNote = "Pair this iPhone with your Mac to ask an agent."
       tellDraft = words
-    else if barTeam and attached.length > 0
-      barNote = `${agentName} takes no files yet. Send the words alone.`
+    else if barTeam and attached.length > home.teamFiles
+      barNote = home.teamFiles == 0 ? `${agentName} takes no files yet. Send the words alone.` : `${agentName} takes at most ${home.teamFiles} ${home.teamFiles == 1 ? "file" : "files"} in one message.`
       tellDraft = words
     else
       tellDraft = ""

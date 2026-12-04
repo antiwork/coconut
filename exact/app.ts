@@ -1617,6 +1617,10 @@ const CANNOT_SEND = 'This file cannot be sent.';
 const MOST_FILES = 20;
 // A message of a chat with a team agent takes at most 4 files (MAX_FILES in backend/coconut/team_store.py).
 const TEAM_FILES = 4;
+// The most files that one message of a chat takes: a chat with a team agent takes them only when its Mac says so
+// (`direct_files`), at most TEAM_FILES.
+const fileLimit = (chatId: string, kind: string, live: boolean): number =>
+  kind !== 'direct' || !live ? MOST_FILES : directOf(chatId)?.files === true ? TEAM_FILES : 0;
 // What one answer may send on a socket in all its turns: 1 MiB (Exact, LLP 1016.000 D7, `socket answer exceeds 1 MiB`).
 // A message and its files go in one answer (`sendMessage`), so they share it: the files of a message can take about
 // 750 KB, as base64 in frames of the tunnel, and a photo becomes a JPEG that fits what is left. Sending files in parts
@@ -3611,6 +3615,8 @@ const sources: Sources = {
       // Ask Coconut never falls back to another agent: without the Coconut agent and a pick, `main` is empty.
       main: agents.find((p) => p.id === mainId) ?? none,
       people,
+      // The bar of the one bar writes to the first team agent: the files that one message to it takes.
+      teamFiles: people.length > 0 ? fileLimit(people[0].id, 'direct', live) : 0,
       team: s.teamName,
       mac: live ? pairing?.macName ?? 'your Mac' : '',
       connected: live && liveState !== undefined && lastError === '',
@@ -3950,8 +3956,7 @@ const sources: Sources = {
       waiting: [...lines].reverse().find((l) => l.kind === 'decision' && l.card.some((c) => c.pending && !c.waiting && !c.sending))?.id ?? '',
       // The newest message that came from another side and is whole: when it changes in the open chat, the phone taps.
       heard: heardOf(chat.messages)?.id ?? '', heardAt: heardOf(chat.messages)?.at ?? 0,
-      // A chat with a team agent takes files only when its Mac says so (`direct_files`), at most TEAM_FILES.
-      files: chat.kind !== 'direct' || !live ? MOST_FILES : directOf(chat.id)?.files === true ? TEAM_FILES : 0,
+      files: fileLimit(chat.id, chat.kind, live),
     };
   },
 
