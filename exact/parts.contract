@@ -249,6 +249,8 @@ component Bubble
     m: Message
     hold: action
     reply: action
+    // Whether the swipe to reply works here: not in Ask, whose field quotes nothing.
+    replies: bool
     still: bool
     // The one bar (canvas v5 "Plain talk"): the talk reads as a page. The person's lines are quiet gray capsules
     // at the right; the agent's words stand on the ground with no bubble.
@@ -282,7 +284,7 @@ component Bubble
           // and the arrow of Reply comes in at its left; a lift at or past 64 points replies, and it springs back. The
           // swipe sits on the bubble, the node that takes the press: a press inside a swipe keeps the finger from it.
           // Only a message that takes a reply follows (`react`).
-          if m.react
+          if m.react and replies
             column swipe=reply swipe-follow="right" touch-action="pan-y" transition="translate -exact-spring(300, 30, 1)" position="relative" contextmenu=holdAt(g.key) press=touch id=`bubble-${m.id}-${g.key}` gap=4 padding=(plain and not m.mine ? "2px 0px" : "9px 14px") border-radius=(plain ? 20 : 18) box-sizing="border-box" background-color=(plain ? (m.mine ? "light-dark(#e5e5ea, #2c2c2e)" : "transparent") : m.mine ? ink() : "light-dark(#e9e9eb, #2c2c2e)") color=(plain or not m.mine ? primary() : onInk()) accent-color=(plain or not m.mine ? tint() : onInk()) testId=`message-${m.id}-${g.key}`
               :active
                 -exact-press-scale = (still ? 1 : 1.048)

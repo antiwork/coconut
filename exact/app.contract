@@ -1797,7 +1797,8 @@ component Coconut
                 text heldBody markup="markdown" line-clamp=12 color=(heldMine ? "light-dark(#ffffff, #1c1c1e)" : "-exact-label") class=Breaks
             column width=250 padding="8px 0px" border-radius=20 backgroundMaterial="glass" overflow="hidden" animation=(still ? "none" : "holdFade 200ms ease-out both") testId="hold-actions"
               // As Messages: Reply first, for a message that takes one.
-              if heldReacts
+              // Ask has no reply: its field is the bar, which quotes nothing.
+              if heldReacts and not onAsk
                 HoldAction(label="Reply", symbol="symbol:icon.reply", red=false, act=holdReply)
               HoldAction(label="Copy", symbol="symbol:copy", red=false, act=copyMessage(heldBody))
               if heldWaits
@@ -2371,7 +2372,7 @@ component Coconut
                     column gap=12 padding="8px 16px 88px"
                       for m in askMessages key=m.id
                         column gap=6 testId=`ask-${m.id}`
-                          Bubble(m=m, hold=holdMessage(m.id), reply=replyTo(m.id), still=still, plain=true, titled=true)
+                          Bubble(m=m, hold=holdMessage(m.id), reply=replyTo(m.id), replies=false, still=still, plain=true, titled=true)
                       if thinking
                         Working(word="Thinking")
                       if askOthers > 0
@@ -2604,7 +2605,7 @@ component Coconut
                             if m.kind == "text"
                               // The reactions sit on the top corner of the bubble that faces the middle, as a tapback of
                               // Messages: a small capsule with a line around it. A tap on one removes it.
-                              Bubble(m=m, hold=holdMessage(m.id), reply=replyTo(m.id), still=still, plain=oneBar, titled=oneVoice)
+                              Bubble(m=m, hold=holdMessage(m.id), reply=replyTo(m.id), replies=true, still=still, plain=oneBar, titled=oneVoice)
                                 if m.reactions.length > 0
                                   row position="absolute" top=-14 left=(m.mine ? -10 : "auto") right=(m.mine ? "auto" : -10) gap=2 padding="2px 6px" border-radius=14 background-color="light-dark(#ffffff, #2c2c2e)" border-width=1 border-style="solid" border-color="-exact-separator" testId=`reactions-${m.id}`
                                     for r in m.reactions key=r
