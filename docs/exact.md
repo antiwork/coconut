@@ -147,12 +147,16 @@ keeps only the home screen families, so the Mac app has no widget and no App Gro
 Chat. The rows of `TranscriptMessageRow`, in the order and with the rules of `TranscriptPresentation`: a message with
 Markdown, a photo, a card, a file, a page of the Library, a background process of the harness that ended and an activity
 line, laid out as Messages (the owner, 2026-11-30 and 2026-12-04: "more like imessage"): the bubble of the person
-is the system blue with white words on the right, the agent's the system gray on the left, at most 75% of the width,
-round at 18. Rows of one side sit 2 points apart and 10 between sides, 16 points from the edges, and only the last
-bubble of a group has the small corner on its side (`Message.tail`). A small gray time in the middle opens a group,
-with the day on the first row of each day (`DayPill`) and the time alone after a quiet hour; no row has a time under
-it. In a chat with a team agent, the agent's typing sign is a small gray bubble with three dots that pulse one after
-another (`TypingBubble`; still under Reduce Motion), the last row of the chat, and "working" shows under the name in
+is the system blue with white words on the right, at most 75% of the width, round at 18, and only the last bubble of
+a group has the small corner (`Message.tail`). The agent's words have no bubble (the owner, 2026-12-04: "a more
+editorial feel with richer formatting"): plain text on the ground at the full width between the margins, as the
+conversation of Home shows them, with the same part (`Bubble`). The person's rows sit 2 points apart and 10 from
+the other side; an agent's row stands 12 points under its own row and 20 under the person's, so a short first
+message and the long one read as one text. Rows are 16 points from the edges. A card keeps its own surface. A small
+gray time in the middle opens a group, with the day on the first row of each day (`DayPill`) and the time alone
+after a quiet hour; no row has a time under it. A soft edge of the ground under the header fades the transcript out
+before it reaches the title. In a chat with a team agent, the agent's typing sign is three small dots at the text
+margin that pulse one after another, with no bubble (`TypingDots`; still under Reduce Motion), the last row of the chat, and "working" shows under the name in
 the header. The sign stays between the agent's short first message and the long one that follows, and each message
 comes in above it. The sign comes from `typing` of the service's `bot_directs` (the seconds left of the sign) through
 the update `team_typing_changed`, and shows in the agent's conversation with the newest message. The demo's team agent
@@ -625,7 +629,8 @@ in both themes. The header says "<n> of <m>" in the order of Home, with Up
   notification of a question (`card=` in its location) opens this page in place of the chat (`tapCard`). In progress is the conversations whose agent runs a turn now (`step > 0`),
   each a card of one line, as Health's highlights; Show All opens Recent.
 - The bar: a round plus (Photo library, Attach file), the field "Ask <agent>" ("Reply to <agent>" in the conversation)
-  and Send. The field grows one line at a time to about five lines, then scrolls; the plus and Send stay on its last
+  and Send. The field grows one line at a time to five lines, then scrolls; its inner space stays still outside the
+  words that scroll, and it shows five whole lines, so no half line shows at its edge. The plus and Send stay on its last
   line. Each is a piece of glass that floats over the screen, as in Messages: no band behind it, and the screen
   shows under and around it to the foot of the screen. While the field is in use, a soft ground under it fades what
   is behind it, as on the page of a question. A colour says one thing only: blue is a tap, red a danger, green

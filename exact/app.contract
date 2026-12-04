@@ -12,7 +12,7 @@
 // token name as a colour. Floating controls are iOS 26's Liquid Glass (`backgroundMaterial="glass"`).
 // Colours, fonts, sizes and the safe area are the platform's unless a row says otherwise.
 use Ack, Arranged, AskMark, Decided, PageWords, Chat, DeliveryState, Draft, Edited, Home, Inbox, Layout, Live, Made, Media, ModelOptions, PageAsk, PageFile, PageList, PairCode, PairState, Photo, Saved, Sock, Time, Viewport, Notify, Page from "./shapes.contract"
-use AskBar, BarNote, ParaText, Working, FileChips, FileChip, fadeIn, riseIn, HomeCard, CardPage, HomeOption, HomeAnswered, HomeSection, HomeLine, HomeRow, ChatLine, PinCapsule, BarLayer, tint, tintFill, ground, cardFill, primary, quiet, compactAge, AboutLine, Breaks, Composer, HoldAction, PairRow, ArtifactCard, Bubble, HandoffRow, Switch, CardView, ChoiceButton, DayPill, DocumentCard, DraftBox, DraftButton, DraftEdit, Face, NewLine, NoticeCard, PhotoTile, ProcessRow, SenderLine, WorkingLine, TypingBubble, ReplyLine, chevron, attention from "./parts.contract"
+use AskBar, BarNote, ParaText, Working, FileChips, FileChip, fadeIn, riseIn, HomeCard, CardPage, HomeOption, HomeAnswered, HomeSection, HomeLine, HomeRow, ChatLine, PinCapsule, BarLayer, tint, tintFill, ground, cardFill, primary, quiet, compactAge, AboutLine, Breaks, Composer, HoldAction, PairRow, ArtifactCard, Bubble, HandoffRow, Switch, CardView, ChoiceButton, DayPill, DocumentCard, DraftBox, DraftButton, DraftEdit, Face, NewLine, NoticeCard, PhotoTile, ProcessRow, SenderLine, WorkingLine, TypingDots, ReplyLine, chevron, attention from "./parts.contract"
 use EmptyState from "exact:content"
 use CoconutLoader from "./loader.contract"
 use subscribePush, pushSubscription, pushPermissionState, PushSubscription, PushPermissionStatus from "@exact/push"
@@ -1665,9 +1665,10 @@ component Coconut
                   image "symbol:ellipsis"
             list id="transcript" appearance="none" -exact-scroll-edge-effect-style="top soft" virtualized=true scroll-start="end" scrollFollowEnd=true keyboardDismissMode="interactive" flex=1 min-height=0 overflow-x="hidden" touch-action="pan-y" pan=dragTimes panrelease=releaseTimes testId="transcript"
               for m in chat.messages key=m.id
-                // Rows of one side sit 2 points apart; a new side, a card or a time opens 10 points (Message.follows),
-                // 16 points from the edges of the screen, as Messages (exact-look/metrics.md).
-                column padding=(m.follows ? "1px 16px" : "5px 16px")
+                // Rows of the person sit 2 points apart and a new side opens 10 points (Message.follows), 16 points
+                // from the edges of the screen, as Messages (exact-look/metrics.md). An agent's rows read as one text:
+                // a paragraph space of 12 points after its own row, 20 after the person's.
+                column padding=(m.follows ? "1px 16px" : "5px 16px") padding-top=(m.mine ? (m.follows ? 1 : 5) : (m.follows ? 11 : 15))
                   if m.stamped
                     DayPill(at=m.at, now=now, offset=time.utcOffset, day=m.startsDay)
                   if m.newLine
@@ -1761,7 +1762,7 @@ component Coconut
                                     ChoiceButton(option=o, letter="ABCDEFGHIJ".slice(i, i + 1), disabled=(o.approve and not c.previewsReady), pick=pickOption(chat.id, c.ref, o.id, c.revision))
                     // A team agent's chat shows its typing sign; an agent of the Mac its phase and time.
                     else if chat.kind == "direct"
-                      TypingBubble(still=still)
+                      TypingDots(still=still)
                     else
                       WorkingLine(turn=chat.turn, now=now, still=still)
                     if m.kind != "status"
@@ -1769,6 +1770,9 @@ component Coconut
                         text formatTime(m.at, time.utcOffset, "short") font="-exact-footnote" color="-exact-secondary-label" text-align="right" white-space="nowrap" font-variant-numeric="tabular-nums"
               // The space under the last message that the fade above the field lies over.
               view height=16 aria-hidden=true testId="transcript-end"
+            // The soft top edge, as Home's under the clock: the ground covers the status bar and the header, so the
+            // transcript fades out fully before it reaches the title line.
+            view position="absolute" top=0 left=0 right=0 height="calc(var(--exact-safe-area-inset-top) + 64px)" z-index=1 pointer-events="none" background-image="linear-gradient(light-dark(#f2f2f7, #0f0f11) 76%, light-dark(rgba(242,242,247,0), rgba(15,15,17,0)))" aria-hidden=true
             // As Messages: the transcript fades to the ground over the 16 points above the field, so no
             // words read through the glass behind the placeholder. The fade lies over the end of the transcript, which
             // keeps 16 points of space there, so the last message still scrolls fully above the field.

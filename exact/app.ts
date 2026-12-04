@@ -4160,7 +4160,7 @@ const sources: Sources = {
     const s = ensure();
     s.counter += 1;
     chat.messages = [...chat.messages, message(`${chatId}-a${s.counter}`, 'text', false, newest(chat) + SECOND,
-      'Done. Two refunds of Friday went to the same buyer:\n\n- **Studio A**: $42, reversed\n- **Studio B**: $38, reversed\n\nBoth sellers have an email from me. Nothing else is open.', { author: chat.projectName })];
+      'Done. Two refunds of Friday went to the same buyer:\n\n- **Studio A**: $42, reversed\n- **Studio B**: $38, reversed\n\nThe check that found them:\n\n```\nrefunds --day friday --same-buyer\n```\n\nBoth sellers have an email from me. Nothing else is open.', { author: chat.projectName })];
     chat.run = null;
     return { ok: true };
   },
