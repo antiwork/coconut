@@ -425,25 +425,30 @@ class TeamTurns:
                         for row in rows]),
                 None if card else self._team_page_context(room, bot, direct['page'], name)) if part) or None
             answered = self.team_store.bot_direct(room, direct['reply_to']) if direct['reply_to'] else card
-        chat_name, rules = f'{name} · {room_row["name"]}', RULES_DIRECT.format(name=name, team=room_row['name'])
-        stale = answered and self._team_stale_answer(room, share, answered, room_row['member'], person)
-        if stale:
-            rules += '\n\n' + stale.replace('{name}', name)
-        if self.team_store.seated(room, row['entry']):
-            rules += '\n\n' + RULES_SEAT.format(name=name)
-        if card is not None and not direct['reply_to']:
-            rules += '\n\n' + RULES_ABOUT_CARD.format(name=name)
-        rules += member_rules(self.root, request['member'], record['home'], True)
-        # A phone member with the name of a member of the log: one note in the first turn (team_phone_people.py).
-        rules += self._team_person_note(room, person, share)
-        team = {'member': request['member'], 'member_name': name, 'context': context, 'rules': rules}
-        # A quote only of a message of the same chat: the same person and the same bot. A linked phone answers the
-        # cards of its member of the log (team_phone_cards.py), and its quote names the key of the card.
-        of = self._team_phone_of(room, person)
-        if answered is not None and answered['member'] in (person, of) and answered['bot'] == share:
-            key = answered['member'] == of and json.loads(answered['ask'] or '{}').get('key')
-            team['reply_to'] = {'id': answered['entry'], 'text': answered['text'] + (f'\n\nCard: {key}' if key else ''),
-                                'own': answered['writer'] == room_row['member']}
+        # The member folder is a file system step, so it runs outside the lock. Each read of the store below holds the
+        # lock: another turn thread and the sync use the same connection.
+        own_rules = member_rules(self.root, request['member'], record['home'], True)
+        with self.lock:
+            chat_name, rules = f'{name} · {room_row["name"]}', RULES_DIRECT.format(name=name, team=room_row['name'])
+            stale = answered and self._team_stale_answer(room, share, answered, room_row['member'], person)
+            if stale:
+                rules += '\n\n' + stale.replace('{name}', name)
+            if self.team_store.seated(room, row['entry']):
+                rules += '\n\n' + RULES_SEAT.format(name=name)
+            if card is not None and not direct['reply_to']:
+                rules += '\n\n' + RULES_ABOUT_CARD.format(name=name)
+            rules += own_rules
+            # A phone member with the name of a member of the log: one note in the first turn (team_phone_people.py).
+            rules += self._team_person_note(room, person, share)
+            team = {'member': request['member'], 'member_name': name, 'context': context, 'rules': rules}
+            # A quote only of a message of the same chat: the same person and the same bot. A linked phone answers the
+            # cards of its member of the log (team_phone_cards.py), and its quote names the key of the card.
+            of = self._team_phone_of(room, person)
+            if answered is not None and answered['member'] in (person, of) and answered['bot'] == share:
+                key = answered['member'] == of and json.loads(answered['ask'] or '{}').get('key')
+                team['reply_to'] = {'id': answered['entry'],
+                                    'text': answered['text'] + (f'\n\nCard: {key}' if key else ''),
+                                    'own': answered['writer'] == room_row['member']}
         return {'number': row['number'], 'room': room, 'bot': bot, 'entry': row['entry'], 'home': record['home'],
                 'text': request['text'], 'chat_name': chat_name, 'direct': person, 'thread': thread,
                 'team': team}

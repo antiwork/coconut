@@ -674,7 +674,9 @@ class Documents:
         service reads it once. A read view is a copy of the service, so it keeps the answer."""
         from .page_files import FilePages, enabled
         if '_pages_in_files' not in self.__dict__:
-            self.__dict__['_pages_in_files'] = enabled(self.db)
+            # A request thread can ask first, and the store has one connection for each lock.
+            with self.lock:
+                self.__dict__['_pages_in_files'] = enabled(self.db)
         return (FilePages if self.__dict__['_pages_in_files'] else RowPages)(self)
 
     # True when a person on this Mac reads the Library. A Mac that runs Coconut for a team only has no reader, so a

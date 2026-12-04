@@ -143,6 +143,7 @@ class TeamPhoneCards:
             owner, thread, ask, share = self.db.execute(
                 'SELECT member, thread, ask, bot FROM team_directs WHERE room=? AND entry=?', (room, card)).fetchone()
             bots = [bot for bot, entry in self.team_store.answering(room) if entry == share]
+            busy = not bots or any(self.team_store.full(room, bot) for bot in bots)
         if owner == member:
             return still_open
         from .team_turns import SAID
@@ -150,7 +151,7 @@ class TeamPhoneCards:
         def open_there(refresh):
             with self.lock:
                 still_open()
-        if not bots or any(self.team_store.full(room, bot) for bot in bots):
+        if busy:
             raise ServiceError(503, 'The agent does not take messages now. Try again in a minute.')
         if self._team_say(room, bots[0], card, 'phone', f'Handled: {ON_PHONE}.', request=False, direct=owner,
                           ask={'key': json.loads(ask)['key'], 'closed': ON_PHONE}, thread=thread,
