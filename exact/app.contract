@@ -1753,6 +1753,13 @@ component Coconut
     photos = photos.filter(p => p != path)
   view
     main navigationKey=`${top(nav).id}` navigationBack="back" navigate=goTo interactive-widget="resizes-content" accent-color="light-dark(#1c1c1e, #f2f2f7)" testId="app" width="100%" height="100%" display="flex" flex-direction="column"
+      // A sentence that turned the one bar off took away the bar that shows its line: the line and its Undo stay above
+      // the tab bar for their 10 seconds.
+      if not oneBar and layoutBefore != "" and barNote != ""
+        row position="absolute" left=16 right=16 bottom="calc(var(--exact-safe-area-inset-bottom) + 64px)" z-index=20 gap=12 align-items="center" padding="4px 16px" border-radius=14 background-color="light-dark(#1c1c1e, #f2f2f7)" testId="layout-line"
+          text barNote font="-exact-subheadline" font-weight=500 color="light-dark(#ffffff, #1c1c1e)" line-clamp=2 flex=1 min-width=0
+          button press=undoLayout appearance="none" min-height=44 testId="layout-undo"
+            text "Undo" font="-exact-subheadline" font-weight=500 color="light-dark(#64d2ff, #0a84ff)"
       // Press and hold a message, as Messages: the screen dims, the message shows lifted on its side, the reactions sit
       // above it in one glass capsule (the same six, in the same order; a chosen one is marked) and its actions below
       // it in one glass menu with no title. A tap anywhere else closes it. It is the app's own overlay, so UIKit adds no
