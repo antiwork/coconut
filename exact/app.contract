@@ -2849,18 +2849,14 @@ component Coconut
                         text "Try again" font-weight=500 color="light-dark(#ffffff, #1c1c1e)"
                   else
                     iframe (pageFile.id == (e.name == "page" ? e.params.id : slotPageId) and pageFile.path != "" ? pageFile.path : (match pagesKept.filter(f => f.id == (e.name == "page" ? e.params.id : slotPageId)).at(0) { case some(f) => f.path, case none => "" })) id=(pageFile.id == (e.name == "page" ? e.params.id : slotPageId) ? "page-frame" : `page-frame-${e.id}`) sandbox="allow-scripts" message=pageAsked(e.name == "page" ? e.params.id : slotPageId) title=pageFile.title flex=1 min-height=0 width="100%" border="none" margin-bottom=(oneBar ? "calc(0px - var(--exact-safe-area-inset-bottom))" : 0) testId="page-frame"
-                  // The one line of a link of the app: what it did, Undo while it waits, and a tap opens the chat.
-                  if actLine != "" and (e.name == "page" ? e.params.id : slotPageId) == pageId
-                    row position="absolute" left=16 right=16 bottom="calc(var(--exact-safe-area-inset-bottom) + 12px)" gap=12 align-items="center" padding="10px 16px" border-radius=14 background-color="light-dark(#1c1c1e, #f2f2f7)" testId="page-act"
-                      button press=tapPageAct appearance="none" display="flex" align-items="center" gap=6 flex=1 min-width=0 text-align="start" testId="page-act-line"
-                        text actLine font="-exact-subheadline" font-weight=500 color="light-dark(#ffffff, #1c1c1e)" line-clamp=2 flex=1 min-width=0
-                        if actChat != ""
-                          image "symbol:forward-chevron" width=12 height=12 color="light-dark(#ffffff, #1c1c1e)" aria-hidden=true
-                      if actUrl != ""
-                        button press=undoPageAct appearance="none" testId="page-act-undo"
-                          text "Undo" font="-exact-subheadline" font-weight=500 color="light-dark(#64d2ff, #0a84ff)"
+                  // The one line of a link of the app: what it did, Undo while it waits, and a tap opens the chat. With
+                  // the one bar, it sits in the bar's layer above the field, so the field never covers it.
+                  if not oneBar and actLine != "" and (e.name == "page" ? e.params.id : slotPageId) == pageId
+                    PageActLine(line=actLine, toChat=(actChat != ""), canUndo=(actUrl != ""), tap=tapPageAct, undo=undoPageAct, floating=true)
                   if oneBar
                     column class=BarLayer
+                      if actLine != "" and (e.name == "page" ? e.params.id : slotPageId) == pageId
+                        PageActLine(line=actLine, toChat=(actChat != ""), canUndo=(actUrl != ""), tap=tapPageAct, undo=undoPageAct, floating=false)
                       AskBar(value=tellDraft, edit=editBar, began=barBegan, ended=barEnded, send=pageSend, canSend=barCanSend, placeholder=`Ask ${agentName}`, keys=(viewport.keyboardHeight > 0), menu="bar-plus-menu", note=barNote, busy=pending(decided), canUndo=(layoutBefore != ""), undo=undoLayout)
                         FileChips(count=attached.length)
                           for n in attached key=n.path
@@ -3386,6 +3382,26 @@ component Coconut
                 text "Copy the command" font-weight=500 color="light-dark(#ffffff, #ffffff)"
             button press=useDemo buttonStyle="plain" width="100%" min-height=44 testId="pair-demo"
               text "Try the demo"
+
+// The line of a page's link of the app (actLine): over the foot of the page, or (`floating` false) in the flow of the
+// one bar's layer, above its field.
+component PageActLine
+  props
+    line: string
+    toChat: bool
+    canUndo: bool
+    tap: action
+    undo: action
+    floating: bool
+  view
+    row position=(floating ? "absolute" : "relative") left=(floating ? 16 : 0) right=(floating ? 16 : 0) bottom=(floating ? "calc(var(--exact-safe-area-inset-bottom) + 12px)" : 0) margin=(floating ? 0 : "0px 16px 8px 16px") gap=12 align-items="center" padding="10px 16px" border-radius=14 background-color="light-dark(#1c1c1e, #f2f2f7)" pointer-events="auto" testId="page-act"
+      button press=tap appearance="none" display="flex" align-items="center" gap=6 flex=1 min-width=0 text-align="start" testId="page-act-line"
+        text line font="-exact-subheadline" font-weight=500 color="light-dark(#ffffff, #1c1c1e)" line-clamp=2 flex=1 min-width=0
+        if toChat
+          image "symbol:forward-chevron" width=12 height=12 color="light-dark(#ffffff, #1c1c1e)" aria-hidden=true
+      if canUndo
+        button press=undo appearance="none" testId="page-act-undo"
+          text "Undo" font="-exact-subheadline" font-weight=500 color="light-dark(#64d2ff, #0a84ff)"
 
 // The widget of Needs you (app.json `widgets`, the Lock Screen): the count of the cards that wait, under its title. It
 // stands alone: the count is the one the app last kept (needsYou in app.ts). A tap opens Inbox, also at a cold launch
