@@ -84,7 +84,9 @@ export const matchLocally = (sentence: string, source: string): Decision => {
       }
     }
   }
-  const isLayout = operation === 'reset_all' || (operation !== 'none' && element !== 'none') ? 1 : 0;
+  // An operation that the element does not allow is no change of the look ("show the text of the invoice").
+  const allowed = elementOf(element)?.ops.includes(operation as Operation) ?? false;
+  const isLayout = operation === 'reset_all' || allowed ? 1 : 0;
   return {
     element: isLayout ? element : 'none', operation: isLayout ? operation : 'none', isLayout,
     probabilities: { element: element === 'none' ? 0 : 1, operation: operation === 'none' ? 0 : 1 },
