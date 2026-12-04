@@ -255,7 +255,8 @@ component Bubble
     // The one bar (canvas v5 "Plain talk"): the talk reads as a page. The person's lines are quiet gray capsules
     // at the right; the agent's words stand on the ground with no bubble.
     plain: bool
-    // No author line: one agent writes, so its name is implied (the one bar's conversations).
+    // No author line: one agent writes, so its name is implied (the one bar's conversations). A message of the person's
+    // side that names who wrote it (Coconut for the person) keeps its line.
     titled: bool
   // The reactions on the bubble, which the screen draws with their taps.
   slot
@@ -270,7 +271,7 @@ component Bubble
     // A long press lifts the message with its reactions and its actions (`hold`, the screen's overlay); under the last
     // one that a task held, Delivered or Read, as Messages.
     column gap=2 align-items=(m.mine ? "flex-end" : "flex-start") testId=`entry-${m.id}`
-      if m.author != "" and not titled
+      if m.author != "" and (m.mine or not titled)
         text m.author font="-exact-footnote" color="-exact-secondary-label" padding-left=12
       if m.sender != ""
         SenderLine(sender=m.sender, mine=m.mine)
