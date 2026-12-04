@@ -2006,6 +2006,7 @@ const parasOf = (body: string): Para[] => {
     } else if (last && last.kind === 'item' && lines.length === 0 && (!blank || /^ {2,}/.test(line))) {
       // The next line of an item, or a lazy one under it.
       last.text = `${last.text} ${line.trim()}`;
+      last.runs = strongRuns(last.text);
       blank = false;
     } else {
       if (blank) flush();
