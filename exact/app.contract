@@ -1125,7 +1125,7 @@ component Coconut
   // The words and files come back only to an empty field of the same chat or Ask, while the person is there.
   action afterSent
     if (onAsk or onCard) and (match sent { case some(a) => not a.ok, case none => false })
-      barNote = "Not sent. Open the conversation to see why."
+      barNote = "Not sent. Open the chat to see why."
       if tellDraft == "" and attached.length == 0 and attachPlace == sendPlace
         tellDraft = sentWords
         giveBack()
@@ -1140,7 +1140,7 @@ component Coconut
   // nothing (a team chat without files, or a message to it still going) gives them back to an empty field.
   action afterQueued
     if onCard and sendPlace == attachPlace
-      barNote = queuedId != "" ? "Sent with your files." : "Not sent: this conversation takes no files, or a message to it still goes."
+      barNote = queuedId != "" ? "Sent with your files." : "Not sent: this chat takes no files, or a message to it still goes."
       if queuedId == "" and tellDraft == "" and attached.length == 0
         tellDraft = sentWords
         giveBack()
@@ -1579,7 +1579,7 @@ component Coconut
                   Working(word="Thinking")
                 if askOthers > 0
                   button press=openChat(e.params.id) appearance="none" display="flex" flex-direction="row" align-items="center" gap=6 min-height=44 testId="ask-whole"
-                    text "Open the whole conversation" font="-exact-subheadline" color=tint()
+                    text "Open the whole chat" font="-exact-subheadline" color=tint()
                     image "symbol:forward-chevron" width=7 height=11 color=tint() aria-hidden=true
             column class=BarLayer
               AskBar(value=tellDraft, edit=editBar, began=barBegan, ended=barEnded, send=barSend, canSend=barCanSend, placeholder=`Reply to ${toName}`, keys=(viewport.keyboardHeight > 0), menu="bar-plus-menu", note=barNote, busy=pending(decided), canUndo=(layoutBefore != ""), undo=undoLayout)
@@ -1677,7 +1677,7 @@ component Coconut
                 if recentChats.length > 0
                   column
                     if openedPages.length > 0
-                      text "Conversations" role="heading" aria-level=2 font="-exact-title3" font-weight=500 padding-bottom=8 testId="recent-section-conversations"
+                      text "Chats" role="heading" aria-level=2 font="-exact-title3" font-weight=500 padding-bottom=8 testId="recent-section-conversations"
                     column border-radius=22 background-color=cardFill() overflow="hidden"
                       for c, i in recentChats key=c.id
                         ChatLine(title=c.title, preview=(c.lead != "" ? `${c.lead} ${c.line}` : c.line), time=compactAge(c.at, now, time.utcOffset), unread=(c.unread > 0), first=(i == 0), open=openChat(c.id), test=`recent-${c.id}`)
@@ -2157,7 +2157,7 @@ component Coconut
               text "Pair with your Mac" role="heading" aria-level=1 font="-exact-title1" font-weight=500
               column gap=22 margin-top=32
                 PairRow(symbol="symbol:sf/macbook", title="Open Coconut on your Mac")
-                  text "Start a conversation with Coconut. For a team's Mac, send the command to the person who runs it." font="-exact-body" color="-exact-secondary-label"
+                  text "Start a chat with Coconut. For a team's Mac, send the command to the person who runs it." font="-exact-body" color="-exact-secondary-label"
                 PairRow(symbol="symbol:copy", title="Send this command")
                   if pairText != ""
                     // The whole cell copies; "Copied" shows in place of the command for two seconds.

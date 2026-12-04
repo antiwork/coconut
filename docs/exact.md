@@ -34,7 +34,7 @@ bar (the owner, 2026-12-04: "delete tab layout"). A chat, a page, the photos, th
 Recent, Settings and the page of a question open on that stack (`push`). A swipe right goes back.
 
 Recent shows the pages that the person opened on this phone, newest first, as a band of tiles that scrolls sideways
-under "Pages", and then the conversations under "Conversations" (One bar). With no page opened, the band and both
+under "Pages", and then the conversations under "Chats" (One bar). With no page opened, the band and both
 titles are absent. The phone keeps the order of opening (`pagesOpened`, a persisted state). Half a second after the file
 of an open page loads, the frame takes a picture of the first screen of the page (`captureScreenshot` to
 `app:/data/pictures/<id>-<theme>.png`, `pagesPictured`), and the tile draws it small. A tile draws only the picture
@@ -341,7 +341,7 @@ instead.
 
 The screen copies the welcome screen of Fitness (measured, exact-look/metrics.md): the heading "Pair with your Mac" on
 the left in Title 1 medium, then three rows of a symbol in the label colour and a medium title: "Open Coconut on your Mac"
-with "Start a conversation with Coconut. For a team's Mac, send the command to the person who runs it."; "Send this command" with the command in a cell (monospaced, one line at the
+with "Start a chat with Coconut. For a team's Mac, send the command to the person who runs it."; "Send this command" with the command in a cell (monospaced, one line at the
 usual sizes; a tap on the cell copies it and shows "Copied" in its place for two seconds); "This iPhone connects" with
 the live state ("Waiting for your Mac…" with the spinner, "This code ended.", or what went wrong with its cause). At
 the bottom one primary button, "Copy the command" ("New code" once a code ended and no new one came, "Try again" when

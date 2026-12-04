@@ -1332,7 +1332,7 @@ const fromSnapshot = (snap: Snapshot): State => {
     const task = m.task_id ? taskById.get(m.task_id) : undefined;
     const conversation = task ? chatOf(task) : to[0];
     const target = botById.get(conversation);
-    return { id: conversation, title: said(target?.chat_title) || said(task?.title) || target?.name || 'A conversation' };
+    return { id: conversation, title: said(target?.chat_title) || said(task?.title) || target?.name || 'A chat' };
   };
   const chats = new Map<string, ChatState>();
   const projects: Project[] = [];
@@ -3358,7 +3358,7 @@ const sources: Sources = {
         const at = (Number.isFinite(last) ? last : 0) + SECOND - (s.zero === null ? 0 : launchAt - s.zero);
         const sent = !!main && (await sources.queueMessage([agent.id, said, [], [], at, ''], store, storage, native)).id !== ''
           && (await sources.sendMessage([agent.id], store, storage, native)).ok;
-        return sent ? { ok: true, error: '' } : { ok: false, error: `Not sent to ${agent.name}. Open the conversation to try again.` };
+        return sent ? { ok: true, error: '' } : { ok: false, error: `Not sent to ${agent.name}. Open the chat to try again.` };
       }
       if (ask.type === 'todo') {
         const ref = decodeURIComponent(found[2] ?? '');
