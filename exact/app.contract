@@ -232,6 +232,8 @@ component Coconut
   // The files of the next message, as the pickers gave them, and which of them came from the photo library.
   state attached: Picked[] = []
   state photos: string[] = []
+  // Where the files were picked: the chat on the stack, else the bar. They stay with that place only.
+  state attachedAt = ""
   // The files of the one bar's words on their way: taken at Send, so files picked after it belong to the next words.
   state barFiles: Picked[] = []
   state barPhotos: string[] = []
@@ -506,6 +508,7 @@ component Coconut
   derive barOpen = oneBar and barFocus and tellDraft.trim() == ""
   derive barCanSend = tellDraft.trim() != "" or attached.length > 0
   derive onAsk = top(nav).name == "ask"
+  derive attachPlace = match stack(nav).filter(e => e.name == "chat").at(-1) { case some(e) => e.params.id, case none => "bar" }
   // Pins: the pages pinned in the Library. In progress: the conversations whose agent runs a turn now. Recent: the 20
   // newest conversations by their last message (the list of Home puts the main conversation first, whatever its age).
   derive pinPages = library.pages.filter(p => p.pinned)
@@ -1761,10 +1764,18 @@ component Coconut
     showPicker("attach-photo")
   action pickedFiles(files: Picked[])
     attached = attached.concat(files)
+    attachedAt = attachPlace
   // A photo of the library goes at the size a screen shows (app.ts, as FileFit), so the app keeps where it came from.
   action pickedPhotos(files: Picked[])
     attached = attached.concat(files)
     photos = photos.concat(files.map(f => f.path))
+    attachedAt = attachPlace
+  // Files picked in one chat never go with words of the bar or of another chat: they drop when the person leaves.
+  task attachLeft when attached.length > 0 and attachPlace != attachedAt key=attachPlace
+    after(1, dropAttached)
+  action dropAttached
+    attached = []
+    photos = []
   action detach(path: string)
     attached = attached.filter(f => f.path != path)
     photos = photos.filter(p => p != path)
