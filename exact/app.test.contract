@@ -1,164 +1,49 @@
 // The app boots and its data lands; add this app's own assertions.
 test "the app opens"
 
-// The first start asks for one of the two starting arrangements, Manager and Maker, before any tab shows.
-test "the first start asks for Manager or Maker"
+// The demo opens on Home, with no question about tabs: one bar is the only layout.
+test "the demo opens on Home with the bar"
   tap "pair-demo"
   clock data
-  expect tree has "preset-sheet"
-  expect tree has "preset-manager"
-  expect tree has "preset-maker"
+  clock settle
+  expect tree has "home"
+  expect tree has "bar-field"
 
-// Maker is Gianfranco's tab bar: Inbox, Chats, Pages and the system search tab.
-test "Maker keeps Inbox, Chats, Pages and the search tab"
+// The pins over the field open All pages and Recent; the last row of Recent opens You.
+test "the pin All pages opens every page"
   tap "pair-demo"
   clock data
-  tap "preset-maker"
-  clock data
+  tap "bar-field"
   clock settle
-  expect tree missing "preset-sheet"
-  expect tree has "tab-inbox"
-  expect tree has "tab-chats"
-  expect tree has "tab-pages"
-  expect tree has "tab-search"
-  expect tree missing "tab-finance"
+  tap "pin-all-pages"
+  clock settle
+  clock data
+  expect text "pages-title" == "All pages"
 
-// Manager is the tab bar of the Swift app: Grow first, with its figures, its to-dos and the breach of the risk reviews.
-test "Manager opens on Grow, with its figures, its to-dos and the breach of the risk reviews"
+test "the pin Recent opens Recent, and its last row opens You"
   tap "pair-demo"
   clock data
-  tap "preset-manager"
-  clock data
+  tap "bar-field"
   clock settle
-  expect tree missing "preset-sheet"
-  expect tree has "tab-finance"
-  expect tree has "tab-support"
-  expect tree has "tab-product"
-  expect tree has "tab-chats"
-  expect tree missing "tab-search"
-  expect tree missing "tab-pages"
-  expect tree missing "tab-inbox"
-  expect text "finance-title" == "Grow"
-  expect tree has "tile-gmv"
-  expect tree has "tile-ebitda"
-  expect tree has "breach-risk"
-  expect tree has "todo-412"
-
-test "Manager's badges count the to-dos and the breaches of each list"
-  tap "pair-demo"
-  clock data
-  tap "preset-manager"
-  clock data
-  clock settle
-  expect text "badge-finance" == "3"
-  expect text "badge-support" == "3"
-  expect text "badge-product" == "2"
-
-test "Support lists the waiting conversations with their to-dos and Ship the cards and to-dos"
-  tap "pair-demo"
-  clock data
-  tap "preset-manager"
-  clock data
-  tap "tab-support"
-  clock settle
-  expect text "support-title" == "Support"
-  expect tree has "tile-csat"
-  expect tree has "tile-resolution"
-  expect tree has "breach-support"
-  expect tree has "wait-c1"
-  expect tree has "todo-418"
-  tap "tab-product"
-  clock settle
-  expect text "product-title" == "Ship"
-  expect tree has "todo-395"
-  expect tree has "todo-390"
-
-test "a hold on a to-do of Ship marks it done or won't do, and its row and its count go"
-  tap "pair-demo"
-  clock data
-  tap "preset-manager"
-  clock data
-  tap "tab-product"
-  clock settle
-  tap "todo-395" contextmenu
-  clock settle
-  expect tree has "todo-mark-done"
-  expect tree has "todo-wont-do"
-  tap "todo-mark-done"
-  clock data
-  clock settle
-  expect tree missing "todo-395"
-  expect tree has "todo-390"
-  expect text "badge-product" == "1"
-  tap "todo-390" contextmenu
-  clock settle
-  tap "todo-wont-do"
-  clock data
-  clock settle
-  expect tree missing "todo-390"
-  expect tree missing "badge-product"
-
-test "the tiles of Support open the conversations and the times to resolution"
-  size 390x844
-  tap "pair-demo"
-  clock data
-  tap "preset-manager"
-  clock data
-  clock settle
-  tap "tab-support"
-  clock settle
-  tap "tile-open"
-  clock settle
-  expect tree has "detail-conversations"
-  expect tree has "chart-volume"
-  expect tree has "conversation-c1"
-  type "detail-search" "refund"
-  expect tree has "conversation-c2"
-  expect tree missing "conversation-c1"
-  back
-  clock settle
-  tap "tile-closed"
-  clock settle
-  expect tree has "detail-resolution"
-  expect tree has "chart-resolution"
-  expect tree has "tile-p90"
-  expect tree has "closer-closer-0"
-
-// Manager's Chat: the search under its title and the chats in one level of sections.
-test "Manager's Chat has its search under the title and its chats in sections"
-  tap "pair-demo"
-  clock data
-  tap "preset-manager"
-  clock data
-  tap "tab-chats"
-  clock settle
-  expect text "chats-title" == "Chat"
-  expect tree has "chats-search"
-  expect tree has "chats-section-chats"
-
-// Without a Pages tab the Library opens from You, on the stack, as in the Swift app.
-test "Manager opens the Library from You"
-  tap "pair-demo"
-  clock data
-  tap "preset-manager"
-  clock data
-  clock settle
-  tap "finance-you"
+  tap "pin-recent"
   clock settle
   clock data
-  tap "you-library"
+  expect tree has "recent-title"
+  tap "recent-you"
   clock settle
   clock data
-  expect text "pages-title" == "Library"
+  expect tree has "you-title"
 
 // Notifications in the demo: the row of You says the work hours, the screen shows the demo's choices, and a choice and
 // a pause go at once, with no Save.
 test "Notifications show the demo's settings and a pause goes at once"
   tap "pair-demo"
   clock data
-  tap "preset-maker"
-  clock data
-  tap "you"
+  tap "bar-field"
+  clock settle
+  tap "pin-recent"
+  clock settle
+  tap "recent-you"
   clock settle
   clock data
   expect text "you-notifications-detail" == "Work hours 9:00–18:00, every day"
@@ -191,11 +76,11 @@ test "Notifications show the demo's settings and a pause goes at once"
 test "a swipe right on a message quotes it, and the reply carries the quote"
   tap "pair-demo"
   clock data
-  tap "preset-maker"
-  clock data
-  tap "tab-chats"
+  tap "bar-field"
   clock settle
-  tap "chat-demo-coconut"
+  tap "pin-recent"
+  clock settle
+  tap "recent-demo-coconut"
   clock settle
   clock data
   expect tree has "message-demo-main-2"
@@ -220,11 +105,11 @@ test "a swipe right on a message quotes it, and the reply carries the quote"
 test "a drag left on the conversation shows the times of its messages"
   tap "pair-demo"
   clock data
-  tap "preset-maker"
-  clock data
-  tap "tab-chats"
+  tap "bar-field"
   clock settle
-  tap "chat-demo-coconut"
+  tap "pin-recent"
+  clock settle
+  tap "recent-demo-coconut"
   clock settle
   clock data
   expect tree has "time-demo-main-2"
@@ -237,11 +122,11 @@ test "a drag left on the conversation shows the times of its messages"
 test "Reply in the menu of a held message quotes it"
   tap "pair-demo"
   clock data
-  tap "preset-maker"
-  clock data
-  tap "tab-chats"
+  tap "bar-field"
   clock settle
-  tap "chat-demo-coconut"
+  tap "pin-recent"
+  clock settle
+  tap "recent-demo-coconut"
   clock settle
   clock data
   tap "message-demo-main-2-0" contextmenu

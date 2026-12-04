@@ -1,8 +1,8 @@
 // The data module of Coconut on Exact. Paired with a Mac, it answers the screens from the state of the Mac's Coconut,
-// read through the relay with the tunnel of the Swift app (tunnel.ts, docs/relay-transport.md), and sends messages
+// read through the relay with the tunnel of the Mac (tunnel.ts, tunnel/, docs/relay-transport.md), and sends messages
 // with their files, answers, stops and reads back to it. Before a pairing it shows a pairing code; "Look around with
-// demo data" answers from the preview fixture of the Swift app (ios/Coconut/Fixtures/PreviewState.json, copied as
-// preview.json) and the Gumroad team of its team preview (team-preview.json), in memory until the app launches again.
+// demo data" answers from preview.json, a copy of the preview fixture of the former Swift app, and the Gumroad team of
+// its team preview (team-preview.json), in memory until the app launches again.
 //
 // The connection. The relay takes a socket without headers only with a socket ticket (`prepare` asks for it over
 // HTTPS), so `socket` opens a stream resource with `?ticket=`. Its mapper only queues the bytes that come and wakes the
@@ -61,25 +61,13 @@ type Draft = Card['drafts'][number];
 type Turn = Chat['turn'];
 type Live = Result<'sync'>;
 type Sock = Result<'socket'>;
-type Found = Result<'searchPhone'>;
-type FoundCard = Found['cards'][number];
-type FoundMessage = Found['messages'][number];
-type Span = FoundMessage['runs'][number];
-type MacFound = Result<'searchMac'>;
-type FoundPages = Result<'searchPages'>;
-type FoundPage = FoundPages['pages'][number];
 type PageList = Result<'loadPages'>;
+type FoundPage = PageList['pages'][number];
 type Notify = Result<'loadNotify'>;
 type PageFile = Result<'openPage'>;
 type PageAsk = Result<'readPageAsk'>;
 type Inbox = Result<'loadInbox'>;
 type Layout = Result<'loadArrangement'>;
-type Business = Result<'loadBusiness'>;
-type Todo = Business['todos'][number];
-type Tile = Business['finance'][number];
-type Bar = Business['volume'][number];
-type BizRow = Business['waiting'][number];
-type Told = Result<'tellAnswer'>;
 type InboxItem = Inbox['items'][number];
 
 // The parts of the fixture that are read here.
@@ -226,8 +214,6 @@ interface ChatState {
   // "Conversations with an agent"): `main`, the ID of one that the person started, or '' on a Mac without them.
   bot?: string;
   thread?: string;
-  // The person pinned the chat (Bot.pinned): the Pinned section of the chats tab with sections.
-  pinned?: boolean;
 }
 // A card that waits for the person, with the chat that holds it, the time it was made, and when the person kept it for
 // later (`inbox_deferred_at`, 0 for never): Inbox shows those last.
@@ -741,9 +727,6 @@ const rowOf = (s: State, chat: ChatState, zero: number): Row => {
     // A muted chat counts no unread, as in the Swift app (BotChatMute.unread): no badge, and it does not move up.
     active: chat.run !== null, unread: chat.muted === true ? 0 : chat.unread, at: Number.isFinite(at) ? zero + at : zero, empty: !Number.isFinite(at),
     step: status === 'working' && chat.run ? zero + (chat.run.turnAt ?? chat.run.startedAt) : 0,
-    // The section of the chats tab with sections (ChatList.sections): Working, Pinned, Unread, else Chats.
-    section: chat.run !== null ? 'Working' : chat.pinned === true ? 'Pinned' : (chat.muted === true ? 0 : chat.unread) > 0 ? 'Unread' : 'Chats',
-    pinned: chat.pinned === true,
     canDelete: (chat.kind === 'agent' && !chat.coconut) || hasThreads(chat),
   };
 };
@@ -1323,7 +1306,7 @@ const fromSnapshot = (snap: Snapshot): State => {
     chats.set(bot.id, {
       id: bot.id, kind: 'agent', project: project.id, projectName: agent, title: bot.chat_of ? `${agent} · ${label}` : label, label,
       letter, face: toneOf(project.id, mainId), messages, run: null, unread, readMark: bot.last_read_message_id ?? '',
-      archived: bot.archived, muted: bot.notifications === false, queue, coconut: bot.coconut === true, pinned: bot.pinned === true,
+      archived: bot.archived, muted: bot.notifications === false, queue, coconut: bot.coconut === true,
       renamable: bot.coconut !== true && (!!bot.chat_of || bot.project_key !== 'personal'),
     });
   }
@@ -1470,8 +1453,6 @@ let tunnelKey = '';
 let version = 0;
 // Each update of the Mac that says a page of the Library changed: the open page and a page tab read it again.
 let pagesChanged = 0;
-// Each update of the Mac that says the business changed (GitHub or the support mail): Grow, Support and Ship read again.
-let businessChanged = 0;
 let lastError = '';
 // Whether the last error only says that a socket ended after its round read the Mac: no fault that the screens show.
 let quiet = false;
@@ -1902,12 +1883,12 @@ const saveCache = async (storage: Storage, route: string, snap: Snapshot): Promi
 // The answer of `sync` for the round of `key`. A round whose session read the Mac and then ended gives way to the next
 // one soon (`quick`), so a connection that drops comes back within seconds; a round that never reached the Mac waits
 // the longer time of `retrying`.
-const status = (key = ''): Live => ({ version, pairs, error: lastError, quick: key !== '' && polled === key, pages: pagesChanged, business: businessChanged });
+const status = (key = ''): Live => ({ version, pairs, error: lastError, quick: key !== '' && polled === key, pages: pagesChanged });
 
 const none: Project = { id: '', name: '', letter: '', face: 0 };
 const idle: Turn = { running: false, startedAt: 0, stepAt: 0, phase: '', writing: false, detail: '', model: '' };
 const emptyChat: Chat = {
-  id: '', kind: 'agent', title: '', project: '', letter: '', face: 0, messages: [], turn: idle, toolbar: false, live: false, missing: 0, muted: false, canDelete: false, canRename: false, waiting: '',
+  id: '', kind: 'agent', title: '', project: '', messages: [], turn: idle, toolbar: false, live: false, missing: 0, muted: false, canDelete: false, canRename: false, waiting: '',
   heard: '', heardAt: 0, files: 0,
 };
 const rowDefaults: Message = {
@@ -2176,15 +2157,6 @@ const questionOf = (s: State, ref: string, card: CardData | null): { chat: strin
 
 // MARK: Inbox
 
-// The last swipe of Inbox, which Undo takes back while the Mac keeps it open: its card, `later` or `dismiss`, the id
-// that the Mac gave it, the revision of the card, and when the card was kept for later before it.
-let lastSwipe: { ref: string; action: string; swipeId: string; revision: number; later: number } | null = null;
-// A card kept for later on this phone goes after every card that the Mac had kept: the Mac's times are from 1970.
-let keptCount = 0;
-const keptAt = (): number => {
-  keptCount += 1;
-  return 1e15 + keptCount;
-};
 // The cards that the person answered in words, which leave Inbox before the Mac's next state shows them answered.
 const replied = new Set<string>();
 
@@ -2292,251 +2264,6 @@ const tidyPhotos = async (storage: Storage, chat: ChatState): Promise<void> => {
   }
 };
 
-// MARK: The search
-
-// The search of Home (OmniSearch): at most 8 chats, 3 cards and 20 messages, for the first 200 characters of the field.
-const CHAT_LIMIT = 8;
-const CARD_LIMIT = 3;
-const MESSAGE_LIMIT = 20;
-const QUERY_LIMIT = 200;
-// The characters of messages that a search reads in one turn of its answer, where a character of a text beyond ASCII
-// counts FOLD_COST, since such a text folds with three normalizations. The harness refuses a turn over 100 ms of its own time,
-// and a search reads every message that the phone holds, so a search in one turn overran on a phone, kept no answer and
-// left Home blank (#599).
-const SEARCH_TURN = 200000;
-const FOLD_COST = 8;
-
-// A text of ASCII alone.
-const ASCII = /^[\x00-\x7f]*$/;
-// What a text costs a search to read and fold (SEARCH_TURN).
-const costOf = (text: string): number => (ASCII.test(text) ? text.length : text.length * FOLD_COST);
-
-// A text as the search compares it (OmniSearch.matching): without case, accents or width, so Ａ, á and a match. Greek
-// has one sigma. ASCII has nothing to fold but its case, so it skips the normalizations, which cost the most on the harness.
-const fold = (text: string): string => (ASCII.test(text) ? text.toLowerCase()
-  : text.replace(/[\uff00-\uffef]/g, (c) => c.normalize('NFKC')).normalize('NFD').replace(/\p{Mn}/gu, '').normalize('NFC')
-    .toLowerCase().replace(/ς/g, 'σ'));
-// The fold of each character beyond ASCII that a search met: a text in another script folds each of its characters once.
-const charFolds = new Map<string, string>();
-const foldChar = (c: string): string => {
-  // An ASCII character folds to its lower case, one unit for one.
-  if (c.charCodeAt(0) < 0x80) return c.toLowerCase();
-  const kept = charFolds.get(c);
-  if (kept !== undefined) return kept;
-  const f = fold(c);
-  charFolds.set(c, f);
-  return f;
-};
-// The fold of a text one character at a time: `from` and `to` are the place in the text, in code points, of the
-// character of each unit of `folded`, so a match in the fold marks the words of the text. A mark that folds away goes
-// with the character before it.
-const foldOf = (text: string): { folded: string; from: number[]; to: number[] } => {
-  let folded = '';
-  const from: number[] = [];
-  const to: number[] = [];
-  let i = 0;
-  for (const c of text) {
-    const f = foldChar(c);
-    i += 1;
-    if (f === '' && to.length > 0) to[to.length - 1] = i;
-    for (let k = 0; k < f.length; k++) {
-      from.push(i - 1);
-      to.push(i);
-    }
-    folded += f;
-  }
-  return { folded, from, to };
-};
-// The fold of each message, kept while the message is: every key in the field reads them all.
-const folds = new WeakMap<Msg, string>();
-const foldedBody = (m: Msg): string => {
-  const kept = folds.get(m);
-  if (kept !== undefined) return kept;
-  const f = fold(m.body);
-  folds.set(m, f);
-  return f;
-};
-
-// The words of a search (OmniSearch.words): a name or a message matches when it has each of them.
-const wordsOf = (query: string): string[] => fold(Array.from(query).slice(0, QUERY_LIMIT).join('')).split(/\s+/).filter((w) => w !== '');
-
-// How well a name matches (OmniSearch.rank): 0 when it starts with the search, 1 when each word starts a word of the
-// name, 2 when the words are inside it. Null when a word is missing.
-const rankOf = (name: string, words: string[]): number | null => {
-  const folded = fold(name);
-  if (words.length === 0 || !words.every((w) => folded.includes(w))) return null;
-  if (folded.startsWith(words.join(' '))) return 0;
-  const parts = folded.split(/[^\p{L}\p{N}\p{M}]+/u);
-  return words.every((w) => parts.some((p) => p.startsWith(w))) ? 1 : 2;
-};
-
-// A text on one line without the marks of Markdown (OmniSearch.plain): a link shows its words, and no star, underscore,
-// backtick, heading mark or bullet stays.
-const plain = (text: string): string => text
-  .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
-  .replace(/^\s*(#{1,6}|[-*+>]|\d+\.)\s+/gm, '')
-  .replaceAll('**', '').replaceAll('__', '').replaceAll('`', '')
-  .split(/\s+/).filter((w) => w !== '').join(' ');
-
-const isSpace = (c: string): boolean => /\s/.test(c);
-// Where the first match of a word is in a text, in code points, or null. ASCII has one code point to a unit and folds
-// one for one, so its lower case gives the place; any other text folds a character at a time (foldOf).
-const placeOf = (text: string, word: string): { lower: number; upper: number } | null => {
-  if (ASCII.test(text)) {
-    const at = text.toLowerCase().indexOf(word);
-    return at < 0 ? null : { lower: at, upper: at + word.length };
-  }
-  const f = foldOf(text);
-  const at = f.folded.indexOf(word);
-  return at < 0 ? null : { lower: f.from[at], upper: f.to[at + word.length - 1] };
-};
-// The words around the first match (OmniSearch.snippet): 40 characters before it and 160 after, cut at a space, with
-// "…" where the text goes on.
-const snippetOf = (text: string, word: string): string => {
-  const chars = Array.from(text);
-  const place = placeOf(text, word);
-  if (!place) return plain(chars.slice(0, 200).join(''));
-  const { lower, upper } = place;
-  let start = Math.max(lower - 40, 0);
-  let end = Math.min(upper + 160, chars.length);
-  if (start > 0) {
-    const space = chars.slice(start, lower).findIndex(isSpace);
-    if (space >= 0) start += space + 1;
-  }
-  if (end < chars.length) {
-    for (let i = end - 1; i >= upper; i--) {
-      if (!isSpace(chars[i])) continue;
-      end = i;
-      break;
-    }
-  }
-  return (start > 0 ? '…' : '') + plain(chars.slice(start, end).join('')) + (end < chars.length ? '…' : '');
-};
-
-// A line in runs, each word of the search a hit, which the row shows in bold in the colour of the text
-// (OmniSearch.highlighted).
-const runsOf = (text: string, words: string[]): Span[] => {
-  const chars = Array.from(text);
-  const f = foldOf(text);
-  const hit = chars.map(() => false);
-  for (const word of words) {
-    for (let at = f.folded.indexOf(word); at >= 0; at = f.folded.indexOf(word, at + word.length)) {
-      for (let i = f.from[at]; i < f.to[at + word.length - 1]; i++) hit[i] = true;
-    }
-  }
-  const runs: Span[] = [];
-  chars.forEach((c, i) => {
-    const last = runs[runs.length - 1];
-    if (last && last.hit === hit[i]) last.text += c;
-    else runs.push({ text: c, hit: hit[i] });
-  });
-  return runs;
-};
-
-// The chats whose names have the words (OmniSearch.chats): the best match first, an archived chat after the others,
-// then the newest.
-const chatsFound = (s: State, zero: number, words: string[]): Row[] => {
-  const ranked: Array<{ row: Row; rank: number; archived: boolean }> = [];
-  for (const chat of s.chats.values()) {
-    const rank = rankOf(chat.title, words);
-    if (rank !== null) ranked.push({ row: rowOf(s, chat, zero), rank, archived: chat.archived === true });
-  }
-  return ranked.sort((a, b) => a.rank - b.rank || Number(a.archived) - Number(b.archived) || b.row.at - a.row.at)
-    .slice(0, CHAT_LIMIT).map((r) => r.row);
-};
-
-// The cards that wait whose titles have the words, the best match first, then the newest (OmniSearch.cards). A card
-// that its agent refreshes does not wait (Decision.isPending). A row opens the chat that holds the card
-// (AppStore.conversationBotId) at the row of the card (decisionChatRoute), and `detail` names the agent of the card
-// (OmniSearch.owner).
-const cardsFound = (s: State, words: string[]): FoundCard[] => {
-  const ranked: Array<{ card: FoundCard; rank: number; at: number }> = [];
-  for (const w of s.waits) {
-    const where = cardIn(s, w.ref);
-    const held = where?.card;
-    const mac = decisions.get(w.ref);
-    const title = held ? (held.status === 'pending' && !held.refreshing ? held.title : null)
-      : mac && mac.status === 'pending' && mac.source_refreshing !== true ? mac.title : null;
-    const rank = title === null || dismissed.has(w.ref) ? null : rankOf(title, words);
-    if (title === null || rank === null) continue;
-    const chat = where?.chat.id ?? w.chat;
-    ranked.push({ card: { id: w.ref, chat, title, detail: s.chats.get(w.chat)?.title ?? 'Waiting', row: where?.row ?? '' }, rank, at: w.at });
-  }
-  return ranked.sort((a, b) => a.rank - b.rank || b.at - a.at).slice(0, CARD_LIMIT).map((r) => r.card);
-};
-
-// A message that the search found: its chat, its time, whether the person wrote it, and its words around the match.
-interface Hit { id: string; chat: string; at: number; mine: boolean; snippet: string }
-
-// The text messages of the phone that have every word, newest first (OmniSearch.localMessages): those of the chats of
-// agents, as the Swift app searches the messages of its bots. The phone can hold thousands of messages, so the search
-// reads them in turns of their own (SEARCH_TURN), and a newer search lets go of it at a pause.
-const localHits = async (s: State, zero: number, words: string[]): Promise<Hit[]> => {
-  if (words.length === 0) return [];
-  const found: Array<{ chat: string; m: Msg }> = [];
-  let read = 0;
-  for (const chat of s.chats.values()) {
-    if (chat.kind !== 'agent') continue;
-    for (const m of chat.messages) {
-      if (m.kind !== 'text' || unsearched.has(m.id)) continue;
-      if (words.every((w) => foldedBody(m).includes(w))) found.push({ chat: chat.id, m });
-      read += costOf(m.body);
-      if (read < SEARCH_TURN) continue;
-      read = 0;
-      await pause();
-    }
-  }
-  // A snippet reads its whole message again.
-  const hits: Hit[] = [];
-  for (const { chat, m } of found.sort((a, b) => b.m.at - a.m.at).slice(0, MESSAGE_LIMIT)) {
-    hits.push({ id: m.id, chat, at: zero + m.at, mine: m.mine, snippet: snippetOf(m.body, words[0]) });
-    read += costOf(m.body);
-    if (read < SEARCH_TURN) continue;
-    read = 0;
-    await pause();
-  }
-  return hits;
-};
-
-// The messages that the Mac finds (AppStore.searchMessages): none without a connection, or from a Mac whose service
-// finds only the chats (it answers only bot_ids).
-const macHits = async (query: string): Promise<Hit[]> => {
-  const t = tunnel;
-  if (!t || !connected()) return [];
-  try {
-    const q = encodeURIComponent(Array.from(query).slice(0, QUERY_LIMIT).join(''));
-    const reply = await t.request('GET', `/v1/search?q=${q}`, headers('GET'));
-    if (reply.status !== 200) return [];
-    const answer = (await jsonOf(reply)) as { messages?: Array<{ id: string; bot_id: string; role: string; created_at: string; snippet: string }> };
-    return (answer.messages ?? []).map((m) => ({ id: m.id, chat: m.bot_id, at: parse(m.created_at), mine: m.role === 'user', snippet: plain(m.snippet) }));
-  } catch {
-    return [];
-  }
-};
-
-// The hits of the phone and of the Mac in one list, newest first (OmniSearch.merged). A hit of the Mac in a chat that
-// the phone does not show stays out.
-const merged = (s: State, local: Hit[], remote: Hit[]): Hit[] => {
-  const seen = new Set<string>();
-  const hits: Hit[] = [];
-  for (const h of [...local, ...remote]) {
-    if (seen.has(h.id) || s.chats.get(h.chat)?.kind !== 'agent') continue;
-    seen.add(h.id);
-    hits.push(h);
-  }
-  return hits.sort((a, b) => b.at - a.at).slice(0, MESSAGE_LIMIT);
-};
-
-// The rows of the hits: the name of the chat, "You: " before the words of the person, and whether the row above is in
-// the same chat (OmniSearch.continued), whose row then leaves out the name.
-const rowsOf = (s: State, hits: Hit[], words: string[]): FoundMessage[] => hits.map((h, i) => ({
-  id: h.id, chat: h.chat, name: s.chats.get(h.chat)?.title ?? 'Chat', at: h.at,
-  runs: runsOf((h.mine ? 'You: ' : '') + h.snippet, words), continued: i > 0 && hits[i - 1].chat === h.chat,
-}));
-
-// Each search of the Mac: one that a newer search follows within 200 ms asks nothing.
-let searchSeq = 0;
-
 // MARK: The pages of the Library
 
 // A page of the Library list (GET /v1/documents, BotDocument), without its content.
@@ -2574,8 +2301,6 @@ let pageListOpens = -1;
 // The teams of this Mac (GET /v1/team/rooms), read with the list, for the share items of a page. A Mac without teams,
 // or without the route, has none.
 let teamRooms: { room: string; name: string; state: string }[] = [];
-// Why the teams were not read: a Mac without the route has none, any other failure leaves them unknown.
-let teamRoomsError = '';
 let pageListRead: Promise<string> = Promise.resolve('');
 
 // A Mac for a team only (503 `team_only` on the layout or the Library) keeps no pages: the phone asks it for none.
@@ -2589,7 +2314,6 @@ const readPageList = async (): Promise<LvDocument[]> => {
   pageBots = listed.team_bots ?? [];
   const rooms = await (tunnel as Tunnel).request('GET', '/v1/team/rooms', headers('GET')).catch(() => null);
   teamRooms = rooms && rooms.status === 200 ? ((await jsonOf(rooms)) as { rooms?: typeof teamRooms }).rooms ?? [] : [];
-  teamRoomsError = !rooms ? lastError || 'Your Mac is not connected.' : [200, 404].includes(rooms.status) ? '' : failureOf(rooms);
   return pageList;
 };
 
@@ -2627,381 +2351,28 @@ const sharesOf = (d: LvDocument): FoundPage['shares'] => {
   return items.sort((a, b) => a.name.localeCompare(b.name) || a.room.localeCompare(b.room));
 };
 
-// MARK: Grow, Support and Ship
+// MARK: The layout
 
-// The three pages of the business read the Mac's routes that the Swift app reads (BusinessHome, TodoLists): the to-dos
-// (`/v1/todos`), the overview and support reports (`/v1/business/reports/<key>`) and the CSAT. A snapshot
-// older than an hour is stale, and a figure that the Mac does not have shows a dash.
-const money = (n: unknown): string => {
-  if (typeof n !== 'number' || !Number.isFinite(n)) return '–';
-  const a = Math.abs(n);
-  const sign = n < 0 ? '-' : '';
-  return a >= 1e9 ? `${sign}$${(a / 1e9).toFixed(1)}B` : a >= 1e6 ? `${sign}$${(a / 1e6).toFixed(1)}M` : a >= 1e3 ? `${sign}$${Math.round(a / 1e3)}K` : `${sign}$${Math.round(a)}`;
-};
-const count = (n: unknown): string => (typeof n === 'number' && Number.isFinite(n) ? String(Math.round(n)) : '–');
-const num = (n: unknown): number => (typeof n === 'number' && Number.isFinite(n) ? n : 0);
-const rec = (v: unknown): Record<string, unknown> => (typeof v === 'object' && v !== null ? (v as Record<string, unknown>) : {});
-const list = (v: unknown): Record<string, unknown>[] => (Array.isArray(v) ? v.map(rec) : []);
-
-// A person of the to-dos by name (TodoPeople): the name of their GitHub profile, which the Mac sends in `people` of
-// /v1/todos, else the login with a capital, so the agent gumclaw reads Gumclaw.
-const personName = (login: string, names: Map<string, string>): string => {
-  const bare = login.endsWith('[bot]') ? login.slice(0, -5) : login;
-  return names.get(login.toLowerCase()) ?? (bare.slice(0, 1).toUpperCase() + bare.slice(1));
-};
-
-// The line under a to-do (TodoIssue.detail): who has it, You for the person, and the day it came, as a tool for to-dos
-// shows a to-do (the person, 2026-12-02: "remove all references to GitHub in the UI"), so no number, label or login.
-// A blocker file of an agent without an issue names its person on its line `For:` (`for`, github_todos.py).
-// The circle of the row is red for high priority (priority/high).
-const todoOf = (raw: Record<string, unknown>, names: Map<string, string> = new Map()): Todo => {
-  const labels = list(raw.labels).map((l) => String(l.name ?? ''));
-  const areas = Array.isArray(raw.areas) ? (raw.areas as unknown[]).map(String) : [];
-  const urgent = labels.includes('priority/high') || labels.includes('priority');
-  const working = labels.includes('working');
-  const area = ['finance', 'support', 'product'].find((a) => areas.includes(a)) ?? 'product';
-  const assignee = Array.isArray(raw.assignees) && typeof raw.assignees[0] === 'string' ? raw.assignees[0] : '';
-  const who = raw.mine === true ? 'You' : assignee !== '' ? personName(assignee, names) : typeof raw.for === 'string' ? raw.for : '';
-  const day = typeof raw.created_at === 'string' ? dayOf(raw.created_at) : '';
-  return {
-    number: num(raw.number), title: String(raw.title ?? ''), list: area, urgent, working, mine: raw.mine === true, url: String(raw.url ?? ''),
-    detail: [who, day].filter((t) => t !== '').join(' · '),
-  };
-};
-
-// The to-dos that are blocker files of the agents, by number, with the version of the file that the Mac read: a hold
-// answers the file, not an issue (closeTodo).
-const todoFiles = new Map<number, { file: string; sha: string }>();
-
-// The tiles of Grow: GMV of 30 days with its change, and the last twelve months' revenue, EBITDA and net income.
-type TileIn = Omit<Tile, 'to'>;
-// A tile opens the detail that `to` names (Support: conversations, resolution), or none.
-const withTo = (tiles: TileIn[], to: Record<string, string> = {}): Tile[] => tiles.map((t) => ({ ...t, to: to[t.id] ?? '' }));
-const SUPPORT_TO = { volume: 'conversations', open: 'conversations', unassigned: 'conversations', closed: 'resolution', resolution: 'resolution' };
-const financeTiles = (data: Record<string, unknown>): Tile[] => {
-  const gmv = rec(data.gmv);
-  const m = rec(data.money);
-  const change = typeof gmv.change_pct === 'number' ? `${gmv.change_pct >= 0 ? '+' : ''}${gmv.change_pct.toFixed(1)}% ${String(gmv.change_label ?? '')}`.trim() : '';
-  return withTo([
-    { id: 'gmv', label: 'GMV · 30 days', value: money(gmv.gmv_30d), note: change },
-    { id: 'revenue', label: 'Revenue · LTM', value: money(m.ltm_revenue), note: '' },
-    { id: 'ebitda', label: 'EBITDA · LTM', value: money(m.ltm_ebitda), note: typeof m.ebitda_margin_pct === 'number' ? `${m.ebitda_margin_pct.toFixed(1)}% margin` : '' },
-    { id: 'net', label: 'Net income · LTM', value: money(m.ltm_net_income), note: '' },
-  ]);
-};
-
-// The open conversations of the support report, the longest wait first, each with how long it waited from the last
-// message of the customer.
-const waitingOf = (data: Record<string, unknown>, zero: number): BizRow[] => list(rec(data.support).open).map((c) => {
-  const at = Date.parse(String(c.lastUserEmailCreatedAt ?? c.createdAt ?? ''));
-  const from = Number.isFinite(at) ? at : zero;
-  return { id: String(c.slug ?? ''), title: String(c.subject ?? '(no subject)'), detail: String(c.emailFrom ?? ''), at: from, limited: true };
-}).sort((a, b) => a.at - b.at);
-
-// Support's tiles: the volume of the last seven days, open, unassigned and closed, and the CSAT of today.
-// How long the conversations closed in the last 24 hours took, in minutes and sorted (SupportResolution): from the last
-// email of the customer, else the creation, to the close, as of the time the report was made.
-const resolutionOf = (data: Record<string, unknown>): number[] => {
-  const reference = Date.parse(String(data.generatedAt ?? ''));
-  if (!Number.isFinite(reference)) return [];
-  const minutes: number[] = [];
-  for (const t of list(rec(data.support).closed)) {
-    const end = Date.parse(String(t.closedAt ?? ''));
-    if (!Number.isFinite(end) || end > reference || reference - end > 86400000) continue;
-    const from = Date.parse(String(t.lastUserEmailCreatedAt ?? ''));
-    const start = Number.isFinite(from) ? from : Date.parse(String(t.createdAt ?? ''));
-    if (Number.isFinite(start)) minutes.push(Math.max(0, (end - start) / 60000));
-  }
-  return minutes.sort((a, b) => a - b);
-};
-
-// A duration as SupportFormat.duration: minutes under an hour, else hours with one decimal; a dash for none.
-const durationOf = (minutes: number | undefined): string => (minutes === undefined ? '—' : minutes >= 60 ? `${(minutes / 60).toFixed(1)}h` : `${Math.trunc(minutes)}m`);
-
-// The closer who closed the most in the last 24 hours (SupportQueue.agents): "<name> closed <n>".
-const topCloser = (closed: Record<string, unknown>): string => {
-  const by = closed.byAgent;
-  const rows = Array.isArray(by) ? list(by) : Object.entries(rec(by)).sort(([a], [b]) => (a < b ? -1 : 1)).map(([, v]) => rec(v));
-  const best = rows.filter((r) => typeof r.count === 'number').map((r) => ({ name: String(r.displayName ?? '') || 'Unknown closer', n: num(r.count) }))
-    .sort((a, b) => b.n - a.n)[0];
-  return best ? `${best.name} closed ${best.n}` : '';
-};
-
-const supportTiles = (data: Record<string, unknown>, csat: Record<string, unknown>): Tile[] => {
-  const s = rec(data.support);
-  const minutes = resolutionOf(data);
-  const median = minutes[Math.trunc(minutes.length / 2)];
-  const p90 = minutes[Math.min(minutes.length - 1, Math.trunc(minutes.length * 0.9))];
-  const counts = rec(s.counts);
-  const volume = list(s.dailyVolume).slice(-7).reduce((n, d) => n + num(d.count), 0);
-  const score = rec(csat.today).score;
-  return withTo([
-    { id: 'volume', label: 'Volume · 7 days', value: count(volume), note: '' },
-    { id: 'open', label: 'Open', value: count(counts.all), note: '' },
-    { id: 'unassigned', label: 'Unassigned', value: count(counts.unassigned), note: '' },
-    { id: 'closed', label: 'Closed · 24 hours', value: count(rec(s.closedCount).total), note: topCloser(rec(s.closedCount)) },
-    { id: 'resolution', label: 'Median resolution', value: durationOf(median), note: p90 === undefined ? '' : `90th percentile ${durationOf(p90)}` },
-    { id: 'csat', label: 'CSAT · today', value: typeof score === 'number' ? `${score.toFixed(1)}` : '–', note: '' },
-  ], SUPPORT_TO);
-};
-
-// The details that the tiles of Support open (SupportDetailView): the open conversations under the volume of each day,
-// and the times to resolution with who closed them.
-const BUCKETS = ['<15m', '15–30m', '30–60m', '1–2h', '2–4h', '4–8h', '8–24h', '>24h'];
-const BUCKET_SHORT = ['<15m', '15m', '30m', '1h', '2h', '4h', '8h', '>24h'];
-const bars = (rows: { id: string; label: string; short: string; count: number; late?: boolean }[]): Bar[] => {
-  const most = Math.max(1, ...rows.map((r) => r.count));
-  return rows.map((r) => ({ id: r.id, label: r.label, short: r.short, count: r.count, share: Math.round((r.count / most) * 100), late: r.late === true }));
-};
-// "2026-11-24" as "Nov 24".
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-const dayOf = (raw: string): string => {
-  const [y, m, d] = raw.slice(0, 10).split('-').map(Number);
-  return y && m && d ? `${MONTHS[m - 1] ?? ''} ${d}` : raw;
-};
-const supportDetail = (data: Record<string, unknown>): Pick<Business, 'queue' | 'volume' | 'buckets' | 'closers' | 'resolved' | 'median' | 'p90'> => {
-  const s = rec(data.support);
-  const minutes = resolutionOf(data);
-  const counts = [0, 0, 0, 0, 0, 0, 0, 0];
-  for (const m of minutes) {
-    const at = [15, 30, 60, 120, 240, 480, 1440].findIndex((limit) => m < limit);
-    counts[at === -1 ? 7 : at] += 1;
-  }
-  const by = rec(s.closedCount).byAgent;
-  const rows = Array.isArray(by) ? list(by) : Object.entries(rec(by)).sort(([a], [b]) => (a < b ? -1 : 1)).map(([, v]) => rec(v));
-  const closers = rows.filter((r) => typeof r.count === 'number').map((r, i) => ({ id: `closer-${i}`, label: String(r.displayName ?? '') || 'Unknown closer', short: '', count: num(r.count) })).sort((a, b) => b.count - a.count);
-  const volume = list(s.dailyVolume).filter((r) => typeof r.count === 'number').map((r) => ({ id: `day-${String(r.date ?? '')}`, label: dayOf(String(r.date ?? '')), short: dayOf(String(r.date ?? '')), count: num(r.count) }));
-  const queue = list(s.open).map((c) => {
-    const at = Date.parse(String(c.createdAt ?? ''));
-    const when = Number.isFinite(at) ? dayOf(new Date(at).toISOString()) : '';
-    const queueName = String(c.queue ?? '');
-    return { id: String(c.slug ?? ''), title: String(c.subject ?? '(no subject)'), detail: [queueName === '' ? '' : queueName[0].toUpperCase() + queueName.slice(1), when].filter((t) => t !== '').join(' · '), at: Number.isFinite(at) ? at : 0, limited: false };
-  });
-  return {
-    queue, volume: bars(volume), buckets: bars(counts.map((count, i) => ({ id: `bucket-${i}`, label: BUCKETS[i], short: BUCKET_SHORT[i], count, late: i >= 6 }))),
-    closers: bars(closers), resolved: minutes.length,
-    median: durationOf(minutes[Math.trunc(minutes.length / 2)]), p90: durationOf(minutes[Math.min(minutes.length - 1, Math.trunc(minutes.length * 0.9))]),
-  };
-};
-
-// The demo's pages: figures and lines made up for the demo.
-const demoBusiness = (zero: number): Business => ({
-  todos: [
-    { number: 412, title: 'Reconcile the November payout fees', list: 'finance', detail: 'You · Nov 30', urgent: true, working: false, mine: true, url: '' },
-    { number: 409, title: 'Send the Q4 tax summary to the accountant', list: 'finance', detail: 'Gianfranco Piana · Nov 27', urgent: false, working: false, mine: false, url: '' },
-    { number: 418, title: 'Reply to sellers about the refund delay', list: 'support', detail: 'Gumclaw · Dec 1', urgent: false, working: true, mine: false, url: '' },
-    { number: 401, title: 'Write the help article for failed payouts', list: 'support', detail: 'You · Nov 25', urgent: false, working: false, mine: true, url: '' },
-    { number: 395, title: 'Fix the slow library page on Android', list: 'product', detail: 'Gianfranco Piana · Nov 29', urgent: true, working: false, mine: false, url: '' },
-    { number: 390, title: 'Decide the next Discover experiment', list: 'product', detail: 'You · Nov 26', urgent: false, working: false, mine: true, url: '' },
-  ],
-  finance: withTo([
-    { id: 'gmv', label: 'GMV · 30 days', value: '$38.2M', note: '+4.1% vs the month before' },
-    { id: 'revenue', label: 'Revenue · LTM', value: '$24.6M', note: '' },
-    { id: 'ebitda', label: 'EBITDA · LTM', value: '$6.3M', note: '25.6% margin' },
-    { id: 'net', label: 'Net income · LTM', value: '$5.1M', note: '' },
-  ]),
-
-  support: withTo([
-    { id: 'volume', label: 'Volume · 7 days', value: '412', note: '' },
-    { id: 'open', label: 'Open', value: '9', note: '' },
-    { id: 'unassigned', label: 'Unassigned', value: '2', note: '' },
-    { id: 'closed', label: 'Closed · 24 hours', value: '388', note: 'Mira closed 141' },
-    { id: 'resolution', label: 'Median resolution', value: '42m', note: '90th percentile 3.4h' },
-    { id: 'csat', label: 'CSAT · today', value: '4.7', note: '' },
-  ], SUPPORT_TO),
-
-  queue: [
-    { id: 'c1', title: 'Payout still pending after 9 days', detail: 'Support · Nov 21', at: zero - 11 * HOUR, limited: false },
-    { id: 'c2', title: 'Refund for a duplicate order', detail: 'Support · Nov 29', at: zero - 5 * HOUR, limited: false },
-    { id: 'c3', title: 'Cannot upload a 2 GB file', detail: 'Support · Nov 30', at: zero - HOUR, limited: false },
-  ],
-  volume: bars([['Nov 25', 52], ['Nov 26', 61], ['Nov 27', 38], ['Nov 28', 44], ['Nov 29', 71], ['Nov 30', 80], ['Dec 1', 66]].map(([label, count]) => ({ id: `day-${label}`, label: String(label), short: String(label), count: Number(count) }))),
-  buckets: bars([41, 96, 88, 72, 49, 27, 11, 4].map((count, i) => ({ id: `bucket-${i}`, label: BUCKETS[i], short: BUCKET_SHORT[i], count, late: i >= 6 }))),
-  closers: bars([['Mira', 141], ['Jon', 118], ['Sam', 87], ['Ana', 42]].map(([label, count], i) => ({ id: `closer-${i}`, label: String(label), short: '', count: Number(count) }))),
-  resolved: 388, median: '42m', p90: '3.4h',
-  waiting: [
-    { id: 'c1', title: 'Payout still pending after 9 days', detail: 'lee@studio.example', at: zero - 11 * HOUR, limited: true },
-    { id: 'c2', title: 'Refund for a duplicate order', detail: 'sam@example.com', at: zero - 5 * HOUR, limited: false },
-    { id: 'c3', title: 'Cannot upload a 2 GB file', detail: 'ana@example.com', at: zero - HOUR, limited: false },
-  ],
-  financeLate: 1, supportLate: 1, error: '', loaded: true, repository: '', closes: true,
-});
-
-// MARK: The arrangement
-
-// The person's tabs and their settings, their layout (skills/coconut/references/layout.md): one file on the Mac,
-// `layout.json` (`arrangement.json` before) in the folder of the Coconut agent, read with GET /v1/arrangement and
-// written whole with PUT; the routes and the code keep the old word. The
-// format is a list of tabs, each a list of blocks, so that a screen of several blocks needs no new format. The app reads
-// each field it knows and keeps its default for the rest. The demo, and a Mac without the route, keep it on the phone.
-interface Block { kind: string; page?: string; owner?: string; as?: string; from?: string | string[]; later?: string; sections?: boolean }
-interface RawTab { name: string; symbol: string; blocks: Block[] }
-// `oneBar` is the layout of one bar (docs/exact.md, One bar): no tab bar, Home and the bar of one agent. `text` is a
-// step of the text size that a sentence set. A missing key is the default.
-interface RawArrangement { version: number; preset?: string; opens: string; search?: string; tabs: RawTab[]; oneBar?: boolean; text?: string }
-// Grow, Support and Ship keep the code names of the Swift app's tabs: finance, support and product.
-const KINDS = ['finance', 'support', 'product', 'inbox', 'chats', 'pages', 'page'];
-const MOST_TABS = 4;
-// A tab's name is one or two short words, at most 10 characters, as Apple's own tab labels: longer names crowd the tab
-// bar. A longer name shows as its first words that fit, never cut inside a word (a first word over 10 ends with "…").
-const NAME_MOST = 10;
-const LITTLE = new Set(['a', 'an', 'the', 'of', 'by', 'for', 'to', 'in', 'on', 'at', 'and', 'or', 'with', '&']);
-const shortName = (name: string): string => {
-  const words = name.trim().split(/\s+/).filter((w) => w !== '');
-  let out = '';
-  for (const w of words) {
-    const next = out === '' ? w : `${out} ${w}`;
-    if (next.length > NAME_MOST) break;
-    out = next;
-  }
-  // A name does not end on a little word: "Revenue by category" is "Revenue", not "Revenue by".
-  const kept = out.split(' ');
-  while (kept.length > 1 && LITTLE.has(kept[kept.length - 1].toLowerCase())) kept.pop();
-  out = kept.join(' ');
-  return out !== '' ? out : words.length > 0 ? `${words[0].slice(0, NAME_MOST - 1)}…` : '';
-};
-// The pages that the Coconut agent makes from a guide of its skill (skills/coconut/SKILL.md, references/*-page.md), by
-// key, with the name that the person reads: a pinned page that is not there yet asks Coconut to make it.
-const GUIDES: Record<string, string> = { spend: 'Spend', people: 'People and agents', status: 'Status' };
-const NAMES: Record<string, string> = { finance: 'Grow', support: 'Support', product: 'Ship', inbox: 'Inbox', chats: 'Chats', pages: 'Pages' };
-const SYMBOLS: Record<string, string> = {
-  finance: 'chart.xyaxis.line', support: 'lifepreserver.fill', product: 'hammer.fill', inbox: 'tray', chats: 'bubble.left', pages: 'rectangle.3.group', page: 'doc.text',
-};
-// The two starting arrangements (the person, 2026-12-02: "it'll come with a manager and maker config defaults so me and
-// shaco's are the 2 options when you first start and then can customize it to your liking"). Manager is the tab bar of
-// the Swift app (HomeTab): Grow, Support, Ship and Chat, Grow first, with the search under Chat's title and Chat in
-// sections. Ship's rocket is no SF Symbol, so it keeps the hammer. Maker is Gianfranco's of 2026-11-30: Inbox, Chats,
-// Pages and the search tab. Without a file the app asks which one to start from (`ask`), with Maker behind the question.
-const PRESETS = ['manager', 'maker'];
-const presetOf = (name: string): RawArrangement => (name === 'manager' ? {
-  version: 1, preset: 'manager', opens: 'finance', search: 'chats', tabs: [
-    { name: 'Grow', symbol: 'chart.xyaxis.line', blocks: [{ kind: 'finance' }] },
-    { name: 'Support', symbol: 'lifepreserver.fill', blocks: [{ kind: 'support' }] },
-    { name: 'Ship', symbol: 'hammer.fill', blocks: [{ kind: 'product' }] },
-    { name: 'Chat', symbol: 'bubble.left.and.bubble.right.fill', blocks: [{ kind: 'chats', sections: true }] },
-  ],
-} : {
-  version: 1, preset: 'maker', opens: 'inbox', search: 'tab', tabs: [
-    { name: 'Inbox', symbol: 'tray', blocks: [{ kind: 'inbox', as: 'stack', from: 'all', later: 'end' }] },
-    { name: 'Chats', symbol: 'bubble.left', blocks: [{ kind: 'chats' }] },
-    { name: 'Pages', symbol: 'rectangle.3.group', blocks: [{ kind: 'pages' }] },
-  ],
-});
-const defaultArrangement = (): RawArrangement => presetOf('maker');
-// A file is a JSON object; with no tabs (only {"oneBar": true}) it shows the default tabs and keeps its fields. No file
-// makes the app ask for a starting arrangement.
+// The person's layout (skills/coconut/references/layout.md): one file on the Mac, `layout.json` (`arrangement.json`
+// before) in the folder of the Coconut agent, read with GET /v1/arrangement and written whole with PUT; the routes keep
+// the old word. The app reads only `text`, a step of the text size that a sentence set, and keeps the other fields of
+// the Mac's file as they are: an older file with tabs, a preset or `oneBar` loads, and those fields do nothing. The
+// demo, a Mac for a team only and a Mac without the route keep the layout on the phone.
+interface RawArrangement { text?: string }
 const filed = (value: unknown): boolean => typeof value === 'object' && value !== null && !Array.isArray(value);
-const filedJson = (json: string): boolean => {
-  try {
-    return json !== '' && filed(JSON.parse(json));
-  } catch {
-    return false;
-  }
-};
-const tabId = (t: RawTab): string => (t.blocks[0].kind === 'page' ? `page:${t.blocks[0].page}` : t.blocks[0].kind);
-const textOf = (value: unknown, most: number): string => (typeof value === 'string' ? value.trim().slice(0, most) : '');
-
-// A file as the app uses it: known kinds, each kind once (a page once by its key), at most four tabs and at least one,
-// and `opens` one of them. A file that is no object gives the default; one with no tab left gets the default tabs.
 const arrangementOf = (value: unknown): RawArrangement => {
-  if (!filed(value)) return defaultArrangement();
-  const seen = new Set<string>();
-  const tabs: RawTab[] = [];
-  const listed = (value as { tabs?: unknown }).tabs;
-  for (const raw of Array.isArray(listed) && listed.length > 0 ? listed : defaultArrangement().tabs) {
-    const r = (typeof raw === 'object' && raw !== null ? raw : {}) as Record<string, unknown>;
-    const first = (Array.isArray(r.blocks) ? r.blocks[0] : null) as Record<string, unknown> | null;
-    const kind = textOf(first?.kind, 20);
-    const page = textOf(first?.page, 200);
-    if (!first || !KINDS.includes(kind) || (kind === 'page' && page === '')) continue;
-    // A page's `owner` is a team, by its name or ID; none is the person's own page, as in an older file.
-    const owner = textOf(first?.owner, 200);
-    const block: Block = kind === 'page' ? { kind, page, ...(owner !== '' ? { owner } : {}) } : kind === 'inbox' ? {
-      kind, as: first.as === 'list' ? 'list' : 'stack', later: 'end',
-      from: Array.isArray(first.from) ? first.from.filter((n): n is string => typeof n === 'string') : 'all',
-    } : kind === 'chats' && first.sections === true ? { kind, sections: true } : { kind };
-    const tab: RawTab = { name: textOf(r.name, 20) || NAMES[kind] || page, symbol: textOf(r.symbol, 60) || SYMBOLS[kind], blocks: [block] };
-    if (seen.has(tabId(tab)) || tabs.length >= MOST_TABS) continue;
-    seen.add(tabId(tab));
-    tabs.push(tab);
-  }
-  if (tabs.length === 0) return arrangementOf({ ...(value as object), tabs: [] });
-  const v = value as { opens?: unknown; search?: unknown; preset?: unknown };
-  const opens = textOf(v.opens, 220);
-  const preset = textOf(v.preset, 20);
-  // The search sits under the title of the chats tab only while there is one; a file without `search` keeps the tab.
-  const search = v.search === 'chats' && seen.has('chats') ? 'chats' : 'tab';
-  const extra = value as { oneBar?: unknown; text?: unknown };
-  const text = TEXT_STEPS.includes(String(extra.text)) && extra.text !== 'normal' ? String(extra.text) : '';
-  return {
-    version: 1, ...(PRESETS.includes(preset) ? { preset } : {}), opens: seen.has(opens) ? opens : tabId(tabs[0]), search, tabs,
-    ...(extra.oneBar === true ? { oneBar: true } : {}), ...(text !== '' ? { text } : {}),
-  };
+  const text = filed(value) ? String((value as { text?: unknown }).text) : '';
+  return TEXT_STEPS.includes(text) && text !== 'normal' ? { text } : {};
 };
 const parsedOf = (json: string): RawArrangement => {
   try {
     return arrangementOf(json === '' ? null : JSON.parse(json));
   } catch {
-    return defaultArrangement();
+    return {};
   }
 };
-
-// The arrangement as the view reads it: each tab with its id and kind, Inbox's settings, the file as JSON (the phone
-// keeps it), and where it is kept: `mac`, `phone` (the demo) or `old` (a Mac without the route).
-const layoutOf = (a: RawArrangement, where: string, ask = false): Layout => {
-  const inbox = a.tabs.find((t) => t.blocks[0].kind === 'inbox')?.blocks[0];
-  const chats = a.tabs.find((t) => t.blocks[0].kind === 'chats')?.blocks[0];
-  return {
-    oneBar: a.oneBar === true, textSize: TEXT_SIZES[a.text ?? 'normal'] ?? 'medium',
-    // A page's tab takes the slot page1 to page4 of the routes, in the order of the tabs.
-    tabs: a.tabs.map((t, i) => ({
-      id: tabId(t), kind: t.blocks[0].kind, name: shortName(t.name), symbol: t.symbol, page: t.blocks[0].page ?? '',
-      // Coconut makes the person's own page from a guide, never a team's.
-      owner: t.blocks[0].owner ?? '', guide: t.blocks[0].owner || !Object.hasOwn(GUIDES, t.blocks[0].page ?? '') ? '' : GUIDES[t.blocks[0].page ?? ''],
-      slot: t.blocks[0].kind !== 'page' ? t.blocks[0].kind : `page${a.tabs.slice(0, i + 1).filter((o) => o.blocks[0].kind === 'page').length}`,
-    })),
-    opens: a.opens, inboxAs: inbox?.as ?? 'stack', inboxFrom: Array.isArray(inbox?.from) ? inbox.from : [],
-    // While the app asks, the file stays empty, so the phone keeps no copy of the arrangement behind the question.
-    json: ask ? '' : JSON.stringify(a), where,
-    search: a.search === 'chats' ? 'chats' : 'tab', sections: chats?.sections === true, preset: a.preset ?? '', ask,
-  };
-};
-
-// A change of the arrangement, as a menu or a sheet of the app asks it. Each returns the new file, or null when the change
-// is not allowed (the last tab, a fifth tab, a tab that is not there).
-const arranged = (a: RawArrangement, op: string, x: string, y: string): RawArrangement | null => {
-  // A starting arrangement takes the place of the whole file.
-  if (op === 'preset') return PRESETS.includes(x) ? presetOf(x) : null;
-  // The layout of one bar, on or off: the tabs stay in the file for the way back.
-  if (op === 'oneBar') return arrangementOf({ ...a, oneBar: x === 'on' });
-  const at = a.tabs.findIndex((t) => tabId(t) === x);
-  const tabs = [...a.tabs];
-  if (op === 'opens' && at >= 0) return { ...a, opens: x };
-  if (op === 'rename' && at >= 0 && y.trim() !== '') {
-    if (y.trim().length > NAME_MOST) return null;
-    tabs[at] = { ...tabs[at], name: y.trim() };
-  }
-  else if (op === 'symbol' && at >= 0 && y !== '') tabs[at] = { ...tabs[at], symbol: y };
-  else if (op === 'move' && at >= 0) {
-    const to = at + (y === 'left' ? -1 : 1);
-    if (to < 0 || to >= tabs.length) return null;
-    [tabs[at], tabs[to]] = [tabs[to], tabs[at]];
-  } else if (op === 'remove' && at >= 0 && tabs.length > 1) tabs.splice(at, 1);
-  else if (op === 'add' && tabs.length < MOST_TABS) {
-    // `x` is the key of the page and its title, apart by a tab; `y` the room of a team's page, its `owner`.
-    const [key, title] = x.split('\t');
-    if (!key || !title || tabs.some((t) => tabId(t) === `page:${key}`)) return null;
-    tabs.push({ name: shortName(title), symbol: 'doc.text', blocks: [{ kind: 'page', page: key, ...(y !== '' ? { owner: y } : {}) }] });
-  }
-  else if ((op === 'inboxAs' || op === 'inboxFrom') && at >= 0 && tabs[at].blocks[0].kind === 'inbox') {
-    const block = tabs[at].blocks[0];
-    const from = Array.isArray(block.from) ? block.from : [];
-    const next = op === 'inboxAs' ? { ...block, as: y === 'list' ? 'list' : 'stack' }
-      : { ...block, from: y === '' ? 'all' : from.includes(y) ? (from.length > 1 ? from.filter((n) => n !== y) : 'all') : [...from, y] };
-    tabs[at] = { ...tabs[at], blocks: [next] };
-  } else return null;
-  return arrangementOf({ ...a, tabs });
-};
+// The layout as the view reads it: the text size, and the file as JSON (the phone keeps it).
+const layoutOf = (a: RawArrangement): Layout => ({ textSize: TEXT_SIZES[a.text ?? 'normal'] ?? 'medium', json: JSON.stringify(a) });
 
 // MARK: The one Decisions call of the one bar
 
@@ -3011,11 +2382,10 @@ const TEXT_SIZES: Record<string, string> = { smaller: '87.5%', normal: 'medium',
 // How long the bar waits for the Mac's decision before the words go to the agent as they are.
 const DECIDE_WAIT = 2500;
 
-// A change of the layout that a decision names, for the parts that the one bar has: the tab bar (the one bar off or
-// on), the text size, and a reset of both. Anything else answers why it cannot change.
+// A change of the layout that a decision names, for the one part that the app changes: the text size, and its reset.
+// Anything else answers why it cannot change.
 const layoutChange = (a: RawArrangement, element: string, operation: string): RawArrangement | string => {
   if (operation === 'reset_all') return arrangementOf({ ...a, text: 'normal' });
-  if (element === 'tab_bar' && (operation === 'hide' || operation === 'show')) return arrangementOf({ ...a, oneBar: operation === 'hide' });
   if (element === 'text_size' && (operation === 'bigger' || operation === 'smaller')) {
     const at = TEXT_STEPS.indexOf(a.text ?? 'normal') + (operation === 'bigger' ? 1 : -1);
     if (at < 0 || at >= TEXT_STEPS.length) return `The text is already at its ${operation === 'bigger' ? 'largest' : 'smallest'} size.`;
@@ -3044,19 +2414,13 @@ const demoDecision = (sentence: string, card: string, options: string, go: strin
   return { action: 'ask' };
 };
 
-// The task that the Mac made for the last send of each chat (Ask Coconut reads it), and the demo's answer.
-const sentTasks = new Map<string, string>();
-let demoTold: { line: string; chat: string; done: boolean } = { line: '', chat: '', done: false };
-
-// Whether the Mac has the routes, as the last read of a round found: false after a 404.
-let macArranges = true;
 // The file that the last change wrote, until the next read of the Mac's file.
 let lastArranged: string | null = null;
-// The Mac's file as it was read or last written, with every field, and the field that the last sentence changed, with
-// its value before and the value that this phone wrote (for its Undo).
+// The Mac's file as it was read or last written, with every field, and the text size that the last sentence changed,
+// with its value before and the value that this phone wrote (for its Undo).
 let rawFile: Record<string, unknown> | null = null;
-let undoField: { field: 'oneBar' | 'text'; before: unknown; after: unknown } | null = null;
-const fieldOf = (a: RawArrangement, field: 'oneBar' | 'text'): unknown => (field === 'oneBar' ? a.oneBar === true : a.text ?? 'normal');
+let undoField: { before: string; after: string } | null = null;
+const fieldOf = (a: RawArrangement): string => a.text ?? 'normal';
 // The Mac's file as it is now, read just before a change of one field. False when the Mac did not answer: then the
 // change does not go, so it never writes over a file that the phone did not read. A Mac that keeps no layout (team
 // only, or without the route) answers too: the phone changes its own file then.
@@ -3075,19 +2439,17 @@ const readRaw = async (): Promise<string> => {
     return silent;
   }
 };
-// One field (the one bar or the text size) changed in the Mac's file as it is now, so an agent's other edits stay; a
-// relative step counts from that file too. A phone that keeps the layout itself changes its own file. An agent's write
-// between the read and the write is lost (docs/exact.md).
+// The text size changed in the Mac's file as it is now, so an agent's other edits stay; a relative step counts from
+// that file too. A phone that keeps the layout itself changes its own file. An agent's write between the read and the
+// write is lost (docs/exact.md).
 const withField = async (live: boolean, local: string, change: (a: RawArrangement) => RawArrangement | string):
-    Promise<{ file: Record<string, unknown>; now: RawArrangement; field: 'oneBar' | 'text'; before: unknown } | string> => {
+    Promise<{ file: Record<string, unknown>; now: RawArrangement; before: string } | string> => {
   const unread = live ? await readRaw() : '';
   if (unread !== '') return `The layout did not change: ${unread}`;
   const current = rawFile ? arrangementOf(rawFile) : parsedOf(local);
-  const next = change(current);
-  if (typeof next === 'string') return next;
-  const field = fieldOf(next, 'oneBar') !== fieldOf(current, 'oneBar') ? 'oneBar' : 'text';
-  const now = arrangementOf({ ...current, [field]: fieldOf(next, field) });
-  return { file: { ...(rawFile ?? now), [field]: fieldOf(next, field) }, now, field, before: fieldOf(current, field) };
+  const now = change(current);
+  if (typeof now === 'string') return now;
+  return { file: { ...(rawFile ?? {}), text: fieldOf(now) }, now, before: fieldOf(current) };
 };
 // A Mac that keeps no layout for the phone: one that runs Coconut for a team only (503 `team_only`), or one without the
 // route (404). The phone keeps the layout then.
@@ -3667,7 +3029,6 @@ const sources: Sources = {
       latest = next;
       polled = key;
       if (next && page?.documents_changed) pagesChanged += 1;
-      if (next && (page?.business_changed ?? []).length > 0) businessChanged += 1;
       const teamsChanged = !teamsRead || !page || !!page.reset || !!page.team_changed || (page.team_messages_changed ?? []).length > 0
         || (page.team_directs_changed ?? []).length > 0 || (page.team_bot_directs_changed ?? []).length > 0
         || (page.team_typing_changed ?? []).length > 0;
@@ -3740,77 +3101,25 @@ const sources: Sources = {
     };
   },
 
-  // The search of Home (OmniSearch): the chats, the cards that wait and the text messages that the phone holds, at once.
-  // The messages of the Mac come with `searchMac`.
-  searchPhone: async ([query, live, _version, zero]): Promise<Found> => {
-    useLive = live;
-    launchAt = zero;
-    const s = ensure();
-    const at = zeroOf(s, zero);
-    const words = wordsOf(query);
-    const chats = chatsFound(s, at, words);
-    const cards = cardsFound(s, words);
-    return { q: query, chats, cards, messages: rowsOf(s, await localHits(s, at, words), words) };
-  },
-
-  // The messages of a search with those of the Mac, 200 ms after the last key (OmniSearch.messages).
-  searchMac: async ([query, live, zero]): Promise<MacFound> => {
-    useLive = live;
-    searchSeq += 1;
-    const ask = searchSeq;
-    await new Promise((done) => setTimeout(done, 200));
-    if (ask !== searchSeq) return { q: '', messages: [] };
-    const words = wordsOf(query);
-    if (words.length === 0) return { q: query, messages: [] };
-    const remote = await macHits(query);
-    const s = ensure();
-    const at = zeroOf(s, zero);
-    return { q: query, messages: rowsOf(s, merged(s, await localHits(s, at, words), remote), words) };
-  },
-
-  // The pages of the Library whose titles have the words (OmniSearch.pages), at most 8, in the order of the Library:
-  // pinned first, then the newest. A paired phone reads the list of the Mac again each time the search opens.
-  searchPages: async ([query, live, opens, zero]): Promise<FoundPages> => {
-    useLive = live;
-    const words = wordsOf(query);
-    if (words.length === 0) return { q: query, pages: [] };
-    let list = demoPages;
-    if (live) {
-      await pageListFor(opens);
-      list = pageList;
-    }
-    const s = ensure();
-    // The demo's times are those of the fixture, moved to the launch as its chats are.
-    const shift = live ? 0 : zero - parse(fx.server_time);
-    const pages = list.filter((d) => rankOf(d.title, words) !== null).slice(0, 8).map((d) => foundPage(s, d, parse(d.updated_at) + shift));
-    return { q: query, pages };
-  },
-
-  // Every page of the Library for Pages (LibraryView), in the order of the Library: pinned first, then the newest.
+  // Every page of the Library for All pages (LibraryView), in the order of the Library: pinned first, then the newest.
   // `GET /v1/documents` is older than the pages, so a Mac that cannot open a page still lists it.
   // Before the Mac's connection is ready, it waits for it as a write does.
   loadPages: async ([live, opens, pairs, zero]): Promise<PageList> => {
     useLive = live;
     const s = ensure();
-    // The teams of the person, for a page tab of a team (its `owner`).
-    const teams = () => roomsNow().filter((r) => r.state === 'active').map((r) => ({ room: r.room, name: r.name, shared: true }));
-    if (!live) return { pages: demoPages.map((d) => foundPage(s, d, parse(d.updated_at) + zero - parse(fx.server_time))), error: '', loaded: true, pairs, teams: teams(), teamsError: '', teamOnly: false };
-    if (teamOnlyMac) return { pages: [], error: '', loaded: true, pairs, teams: [], teamsError: '', teamOnly: true };
+    if (!live) return { pages: demoPages.map((d) => foundPage(s, d, parse(d.updated_at) + zero - parse(fx.server_time))), error: '', loaded: true, pairs, teamOnly: false };
+    if (teamOnlyMac) return { pages: [], error: '', loaded: true, pairs, teamOnly: true };
     for (let waited = 0; opens !== pageListOpens && !connected(); waited += CONNECT_LOOK) {
-      if (waited >= CONNECT_WAIT) return { pages: [], error: lastError || 'Your Mac is not connected.', loaded: true, pairs, teams: [], teamsError: '', teamOnly: false };
+      if (waited >= CONNECT_WAIT) return { pages: [], error: lastError || 'Your Mac is not connected.', loaded: true, pairs, teamOnly: false };
       await new Promise<void>((resolve) => setTimeout(resolve, CONNECT_LOOK));
     }
     const error = await pageListFor(opens);
-    if (teamOnlyMac) return { pages: [], error: '', loaded: true, pairs, teams: [], teamsError: '', teamOnly: true };
-    return { pages: error ? [] : pageList.map((d) => foundPage(s, d, parse(d.updated_at))), error, loaded: true, pairs, teams: error ? [] : teams(), teamsError: error ? '' : teamRoomsError, teamOnly: false };
+    if (teamOnlyMac) return { pages: [], error: '', loaded: true, pairs, teamOnly: true };
+    return { pages: error ? [] : pageList.map((d) => foundPage(s, d, parse(d.updated_at))), error, loaded: true, pairs, teamOnly: false };
   },
 
   // A message of the open page's web view (`message=` of its iframe): what it asks, or nothing.
   readPageAsk: ([data, pageId]): PageAsk => pageAskOf(data, pageId),
-
-  // "Ask <agent> to change this page…": the words go to the agent that wrote the page, as a link of the page sends them.
-  askWriter: async ([pageId, agent, words], store, storage, native): Promise<{ ok: boolean; error: string }> => sources.actOnPage(
-    [`coconut://ask/${encodeURIComponent(agent)}?text=${encodeURIComponent(words)}`, pageId], store, storage, native),
 
   // What a link of the app on a page asks, once the Undo of its line passed (`appLink`): words for an agent, with the
   // page as context, or the answer of a card as a tap gives it. An agent of this Mac gets the words in its
@@ -3846,9 +3155,16 @@ const sources: Sources = {
           version += 1;
           return { ok: true, error: '' };
         }
+        // The words go to the agent's conversation, with one line for the agent about the page (`aboutLine`), after
+        // its newest row, in the times of the launch.
         const writer = page ? writerOf(s, page) : null;
-        const told = await sources.tellMain([agent.id, words, page ? 'page' : '', page?.title ?? '', page?.key ?? '', writer?.name ?? ''], store, storage, native);
-        return told.id === '' && useLive ? { ok: false, error: `Not sent to ${agent.name}. Open the conversation to try again.` } : { ok: true, error: '' };
+        const said = page ? `${words}\n\n${aboutLine('page', page.title, page.key ?? '', writer?.name ?? '')}` : words;
+        const main = s.chats.get(agent.id);
+        const last = main ? newest(main) : Number.NaN;
+        const at = (Number.isFinite(last) ? last : 0) + SECOND - (s.zero === null ? 0 : launchAt - s.zero);
+        const sent = !!main && (await sources.queueMessage([agent.id, said, [], [], at, ''], store, storage, native)).id !== ''
+          && (await sources.sendMessage([agent.id], store, storage, native)).ok;
+        return sent ? { ok: true, error: '' } : { ok: false, error: `Not sent to ${agent.name}. Open the conversation to try again.` };
       }
       if (ask.type === 'todo') {
         const ref = decodeURIComponent(found[2] ?? '');
@@ -4083,7 +3399,7 @@ const sources: Sources = {
       }
       : idle;
     return {
-      id: chat.id, kind: chat.kind, title: chat.label, project: chat.projectName, letter: chat.letter, face: chat.face,
+      id: chat.id, kind: chat.kind, title: chat.label, project: chat.projectName,
       messages: lines, turn, toolbar: agent, live, missing, muted: chat.muted === true,
       canDelete: chat.kind === 'agent' && chat.id === chat.project && !chat.coconut,
       canRename: chat.kind === 'agent' && chat.renamable === true,
@@ -4428,11 +3744,10 @@ const sources: Sources = {
           if (made.id && IMAGE_NAME.test(fit.name)) await keepPhoto(storage, made.id.toLowerCase(), fit.path).catch(() => undefined);
           return made.id ?? '';
         });
-        const task = (await write('POST', `/v1/bots/${chatId}/messages`, {
+        await write('POST', `/v1/bots/${chatId}/messages`, {
           text: send.words || ATTACHMENT_ONLY, mode: 'auto', attachment_ids: ids, recipient_bot_ids: [],
           ...(send.reply !== '' ? { reply_to_message_id: send.reply } : {}),
-        })) as { id?: string };
-        if (task.id) sentTasks.set(chatId, task.id);
+        });
       } catch (error) {
         notSent(chatId, mine, send.at, error);
         return { ok: false };
@@ -4612,7 +3927,7 @@ const sources: Sources = {
     return { items: inboxItems(s, zeroOf(s, zero)), loaded: !live || liveState !== undefined };
   },
 
-  // The count of the Inbox list that the person sees (`inboxItems` of app.contract), for the widget.
+  // The count of the cards of Home (`cardItems` of app.contract), for the widget.
   shareNeedsYou: ([count], store) => {
     try {
       store.set(NEEDS_YOU, String(count));
@@ -4620,69 +3935,6 @@ const sources: Sources = {
       // The widget keeps its last count.
     }
     return count;
-  },
-
-  // A swipe on the top card of Inbox (InboxSwipeAction): `later` keeps it for later, at the end of the stack; `dismiss`
-  // closes it without an answer. The Mac keeps either one open for 10 seconds, and Undo (`undoSwipe`) takes it back
-  // with the id of the swipe (`update_inbox` in decision_inbox.py). Both name the revision of the card as it showed.
-  swipeCard: async ([ref, action, seen]) => {
-    const s = ensure();
-    if (answers.has(ref) || (action !== 'later' && action !== 'dismiss')) return { ok: false };
-    failures.delete(ref);
-    const wait = s.waits.find((w) => w.ref === ref);
-    if (!useLive) {
-      const card = cardIn(s, ref)?.card;
-      if (!card || !wait || card.status !== 'pending' || card.revision !== seen) return { ok: false };
-      if (action === 'dismiss') card.status = 'dismissed';
-      else wait.later = keptAt();
-      lastSwipe = { ref, action, swipeId: '', revision: seen, later: 0 };
-      return { ok: true };
-    }
-    const mac = decisions.get(ref);
-    if (!mac) return { ok: false };
-    let saved: LvDecision;
-    try {
-      saved = (await write('POST', `/v1/decisions/${ref}/inbox`, { action, revision: seen })) as LvDecision;
-    } catch (error) {
-      failures.set(ref, failed(error));
-      return { ok: false };
-    }
-    Object.assign(mac, saved);
-    lastSwipe = { ref, action, swipeId: saved.inbox_swipe_id ?? '', revision: saved.revision ?? seen, later: wait?.later ?? 0 };
-    if (action === 'dismiss') dismissed.add(ref);
-    else if (wait) wait.later = keptAt();
-    return { ok: true };
-  },
-
-  undoSwipe: async ([ref]) => {
-    // An Undo tapped before the Mac answered the swipe waits for that answer.
-    for (let waited = 0; useLive && lastSwipe?.ref !== ref && waited < CONNECT_WAIT; waited += CONNECT_LOOK) {
-      await new Promise<void>((resolve) => setTimeout(resolve, CONNECT_LOOK));
-    }
-    const swipe = lastSwipe;
-    if (!swipe || swipe.ref !== ref) return { ok: false };
-    lastSwipe = null;
-    const s = ensure();
-    const wait = s.waits.find((w) => w.ref === ref);
-    if (!useLive) {
-      const card = cardIn(s, ref)?.card;
-      if (card && swipe.action === 'dismiss') card.status = 'pending';
-      if (wait) wait.later = 0;
-      return { ok: true };
-    }
-    try {
-      const saved = (await write('POST', `/v1/decisions/${ref}/inbox`, { action: 'restore', revision: swipe.revision, swipe_id: swipe.swipeId })) as LvDecision;
-      const mac = decisions.get(ref);
-      if (mac) Object.assign(mac, saved);
-    } catch (error) {
-      failures.set(ref, failed(error));
-      return { ok: false };
-    }
-    dismissed.delete(ref);
-    if (wait) wait.later = 0;
-    const mac = decisions.get(ref);
-    if (!wait && mac && liveState) liveState.waits.push({ ref, chat: mac.bot_id, at: parse(mac.created_at) - (liveState.zero ?? 0), later: 0 });
-    return { ok: true };
   },
 
   // Reply… of an Inbox card (DecisionReplyComposer): the person answers in words, as `replyToDecision` of the Swift app
@@ -4713,37 +3965,6 @@ const sources: Sources = {
     }
     replied.add(ref);
     return { ok: true, error: '' };
-  },
-
-  // Ask Coconut: the words go to the main agent's one conversation through the path of a chat's Send
-  // (`queueMessage`, then `sendMessage`), and the answer names the task that the Mac made for them.
-  tellMain: async ([agent, said, aboutKind, aboutTitle, aboutKey, aboutAgent], store, storage, native) => {
-    const s = ensure();
-    const main = s.chats.get(agent);
-    if (!main || said.trim() === '') return { id: '' };
-    // With the thing the person looked at, one line for the agent follows the words (`aboutLine`).
-    const words = aboutKind === '' ? said.trim() : `${said.trim()}\n\n${aboutLine(aboutKind, aboutTitle, aboutKey, aboutAgent)}`;
-    // The words come right after the newest row of the conversation, in the times of the launch.
-    const last = newest(main);
-    const at = (Number.isFinite(last) ? last : 0) + SECOND - (s.zero === null ? 0 : launchAt - s.zero);
-    if ((await sources.queueMessage([agent, words.trim(), [], [], at, ''], store, storage, native)).id === '') return { id: '' };
-    if (!useLive) {
-      // The demo's main agent passes the work to Support at once.
-      const chat = s.chats.get(agent) as ChatState;
-      chat.run = null;
-      s.counter += 1;
-      const when = newest(chat) + SECOND;
-      chat.messages = [...chat.messages,
-        message(`${agent}-a${s.counter}`, 'text', false, when, 'Passed to Support.'),
-        message(`${agent}-h${s.counter}`, 'handoff', false, when, 'Support', { title: said.trim().split(/(?<=[.?!])\s/)[0], detail: SUPPORT })];
-      unsent.delete(agent);
-      demoTold = { line: 'Passed to Support.', chat: SUPPORT, done: true };
-      return { id: `demo-${s.counter}` };
-    }
-    // The task id of this send only: a send that the Mac refuses answers no id.
-    sentTasks.delete(agent);
-    if (!(await sources.sendMessage([agent], store, storage, native)).ok) return { id: '' };
-    return { id: sentTasks.get(agent) ?? '' };
   },
 
   // The one Decisions call of the one bar (docs/exact.md, "The Decisions call"; backend/coconut/decide.py): one route
@@ -4789,7 +4010,7 @@ const sources: Sources = {
         if (!keptHere(error)) return { ...agent, action, reason: `The layout did not change: ${failed(error)}` };
       }
     }
-    undoField = { field: changed.field, before: changed.before, after: fieldOf(changed.now, changed.field) };
+    undoField = { before: changed.before, after: fieldOf(changed.now) };
     rawFile = changed.file;
     lastArranged = JSON.stringify(changed.now);
     return { ...agent, action, json: lastArranged };
@@ -4823,162 +4044,52 @@ const sources: Sources = {
     return { ok: true };
   },
 
-  // What happened to the words of Ask Coconut: the main agent's first answer to that task, "Passed to <agent>." when
-  // its turn handed the work on, or nothing yet. `chat` is the place that the line opens.
-  tellAnswer: ([task, agent, _version]): Told => {
-    if (!useLive) return demoTold.done ? demoTold : { line: '', chat: agent, done: false };
-    const messages = (latest?.messages ?? []).filter((m) => m.bot_id === agent && m.role !== 'user' && !m.streaming);
-    const tasks = new Map((latest?.tasks ?? []).map((t) => [t.id, t]));
-    const names = new Map((latest?.bots ?? []).map((b) => [b.id, b.name]));
-    // The Mac can add the words to a task that already works: only rows after the person's newest words of that task
-    // answer them, and none before the Mac shows those words.
-    const asked = (latest?.messages ?? []).filter((m) => m.bot_id === agent && m.role === 'user' && m.task_id === task).reduce((at, m) => (m.created_at > at ? m.created_at : at), '');
-    if (asked === '') return { line: '', chat: agent, done: false };
-    for (const m of messages.filter((r) => r.created_at > asked)) {
-      const to = (m.recipient_bot_ids ?? []).filter((id) => id !== agent);
-      const owner = m.task_id ? tasks.get(m.task_id) : undefined;
-      const ours = m.task_id === task || owner?.source_task_id === task || owner?.parent_task_id === task;
-      if (!ours) continue;
-      if (to.length > 0) return { line: `Passed to ${names.get(to[0]) ?? 'another agent'}.`, chat: owner ? chatOf(owner) : to[0], done: true };
-      const text = m.kind === 'text' ? m.text.trim().split('\n')[0] : '';
-      if (text !== '' && text !== '[SILENT]') return { line: text.length > 90 ? `${text.slice(0, 89)}…` : text, chat: agent, done: true };
-    }
-    const turn = tasks.get(task);
-    return { line: '', chat: agent, done: !!turn && !['working', 'queued', 'waiting'].includes(turn.status) };
-  },
-
-  // The arrangement: the Mac's file once the connection is ready, else the copy that the phone keeps (`local`). A Mac
-  // without the route answers 404: the phone keeps the arrangement and says so (`old`).
-  // Without a file (the Mac has none, or the phone keeps none for the demo or a Mac without the route) the app asks
-  // for a starting arrangement (`ask`). Before the Mac answers it never asks: it shows the phone's copy.
+  // The layout: the Mac's file once the connection is ready, else the copy that the phone keeps (`local`). The demo, a
+  // Mac without the route (404), a Mac for a team only (503 `team_only`) and a file that the Mac cannot read keep the
+  // phone's copy.
   loadArrangement: async ([live, _round, local]): Promise<Layout> => {
     useLive = live;
-    const kept = (where: string, ask: boolean): Layout => (ask ? layoutOf(defaultArrangement(), where, true) : layoutOf(parsedOf(local), where));
-    // The Mac did not answer: the phone shows its copy. Without a copy it shows the default but keeps no copy of it, so
-    // the Mac's answer at a later load still decides (a Mac for a team only starts the phone with one bar).
-    const unanswered = (): Layout => (filedJson(local) ? kept(macArranges ? 'mac' : 'old', false) : { ...kept(macArranges ? 'mac' : 'old', false), json: '' });
-    if (!live) return kept('phone', !filedJson(local));
+    const kept = (): Layout => layoutOf(parsedOf(local));
+    if (!live) return kept();
     for (let waited = 0; !connected(); waited += CONNECT_LOOK) {
-      if (waited >= CONNECT_WAIT) return unanswered();
+      if (waited >= CONNECT_WAIT) return kept();
       await new Promise<void>((resolve) => setTimeout(resolve, CONNECT_LOOK));
     }
     try {
       const reply = await (tunnel as Tunnel).request('GET', '/v1/arrangement', headers('GET'));
-      macArranges = reply.status !== 404;
-      if (reply.status === 404) return kept('old', !filedJson(local));
-      // A Mac for a team only keeps no layout: the phone keeps it, and starts with one bar, which has the team's agent.
-      if (reply.status === 503 && codeOf(reply) === 'team_only') {
-        teamOnlyMac = true;
-        return filedJson(local) ? kept('phone', false) : layoutOf({ ...defaultArrangement(), oneBar: true }, 'phone');
-      }
-      if (reply.status !== 200) return unanswered();
+      if (reply.status === 503 && codeOf(reply) === 'team_only') teamOnlyMac = true;
+      if (reply.status !== 200) return kept();
       const body = (await jsonOf(reply)) as { arrangement?: unknown; error?: unknown };
-      // A file that the Mac cannot read is not a missing file: no starting layout replaces it.
-      if (typeof body.error === 'string') return unanswered();
+      if (typeof body.error === 'string') return kept();
       lastArranged = null;
       const file = body.arrangement ?? null;
       rawFile = filed(file) ? (file as Record<string, unknown>) : null;
-      return filed(file) ? layoutOf(arrangementOf(file), 'mac') : layoutOf(defaultArrangement(), 'mac', true);
+      return layoutOf(arrangementOf(file));
     } catch {
-      return unanswered();
+      return kept();
     }
   },
 
-  // The three pages of the business (Grow, Support, Ship): the to-dos with their lists, the figures and the lines of
-  // the reports. Before the Mac's connection is ready it waits for it as a write does; a route that fails leaves its
-  // figures as dashes and says why. The demo shows made-up figures.
-  // It reads again when the Mac says the to-dos, a report or the support mail changed, after a new pairing, and every ten
-  // minutes.
-  loadBusiness: async ([live, _business, _pairs, _tick, zero]): Promise<Business> => {
-    useLive = live;
-    if (!live) return demoBusiness(zero);
-    for (let waited = 0; !connected(); waited += CONNECT_LOOK) {
-      if (waited >= CONNECT_WAIT) return { todos: [], finance: [], support: [], waiting: [], queue: [], volume: [], buckets: [], closers: [], resolved: 0, median: '—', p90: '—', financeLate: 0, supportLate: 0, error: lastError || 'Your Mac is not connected.', loaded: true, repository: '', closes: false };
-      await new Promise<void>((resolve) => setTimeout(resolve, CONNECT_LOOK));
-    }
-    const get = async (path: string): Promise<Record<string, unknown> | null> => {
-      try {
-        const reply = await (tunnel as Tunnel).request('GET', path, headers('GET'));
-        if (reply.status !== 200) return null;
-        return rec(await jsonOf(reply));
-      } catch {
-        return null;
-      }
-    };
-    const [todos, overview, support, csat] = await Promise.all([
-      get('/v1/todos'), get('/v1/business/reports/overview'), get('/v1/business/reports/support'), get('/v1/support/csat'),
-    ]);
-    const names = new Map(list(todos?.people).filter((p) => typeof p.login === 'string' && typeof p.name === 'string' && p.name !== '')
-      .map((p) => [String(p.login).toLowerCase(), String(p.name)]));
-    const o = rec(overview?.data);
-    const missing = [todos ? '' : 'to-dos', overview ? '' : 'finance', support ? '' : 'support'].filter((m) => m !== '');
-    if (todos) {
-      todoFiles.clear();
-      for (const t of list(todos.items)) {
-        if (typeof t.file === 'string' && typeof t.sha === 'string') todoFiles.set(num(t.number), { file: t.file, sha: t.sha });
-      }
-    }
-    return {
-      todos: list(todos?.items).map((t) => todoOf(t, names)),
-      repository: String(todos?.repository ?? ''),
-      closes: todos !== null && todos.source !== 'gumclaw' && String(todos.repository ?? '') !== '',
-      finance: financeTiles(o),
-      support: supportTiles(rec(support?.data), csat ?? {}),
-      waiting: waitingOf(rec(support?.data), zero),
-      ...supportDetail(rec(support?.data)),
-      financeLate: num(rec(o.risk).past_sla),
-      supportLate: num(rec(o.support).gumroad_past_sla),
-      error: missing.length > 0 ? `Your Mac did not answer for ${missing.join(', ')}.` : '',
-      loaded: true,
-    };
-  },
-
-  // Mark as done and Won't do in the hold menu of a to-do: the Mac closes its issue as completed or as not planned, as
-  // the menu of the page of a to-do does (GitHubItemView.setState, PATCH /v1/github/item), and forgets its list of the
-  // to-dos, so the next read leaves the row out. A blocker file of an agent gets the answer at its end instead
-  // (PATCH /v1/todos), and waits for its agent with no row. The demo closes nothing and answers at once.
-  closeTodo: async ([repository, number, reason, live]) => {
-    if (!live) return { number, ok: true, error: '' };
-    const file = todoFiles.get(number);
-    try {
-      if (file) await write('PATCH', '/v1/todos', { file: file.file, sha: file.sha, reason });
-      else await write('PATCH', '/v1/github/item', { repository, number, state: 'closed', reason });
-      return { number, ok: true, error: '' };
-    } catch (error) {
-      return { number, ok: false, error: failed(error) };
-    }
-  },
-
-  // A change of the arrangement (`arranged`), written whole to the Mac. The answer is the new file, which the phone
-  // keeps too; a change that is not allowed, or that the Mac refuses, keeps the file as it was and says why.
-  changeArrangement: async ([op, x, y, json, live]) => {
+  // Undo of a sentence that changed the layout: the text size goes back, only while the file holds what this phone
+  // wrote. The file goes whole to the Mac, and the answer is the new file, which the phone keeps too. A refusal keeps
+  // the file as it was and says why.
+  restoreLayout: async ([json, live]) => {
     // Changes go one after another, so each one builds on the file that the last one wrote.
     const base = lastArranged ?? json;
-    // The one bar and the Undo of a sentence change one field. Undo changes it back only while it holds what this phone
-    // wrote.
     const undo = undoField;
-    const one = op === 'oneBar' || op === 'restore'
-      ? await withField(live, base, (a) => (op === 'oneBar' ? arrangementOf({ ...a, oneBar: x === 'on' })
-        : undo && fieldOf(a, undo.field) === undo.after ? arrangementOf({ ...a, [undo.field]: undo.before }) : 'Your layout changed since, so nothing was undone.'))
-      : null;
+    const one = await withField(live, base, (a) => (undo && fieldOf(a) === undo.after ? arrangementOf({ ...a, text: undo.before }) : 'Your layout changed since, so nothing was undone.'));
     if (typeof one === 'string') return { json: base, error: one };
-    const next = one ? one.now : arranged(parsedOf(base), op, x, y);
-    if (!next) return { json: base, error: op === 'remove' ? 'The last tab stays.' : op === 'rename' && y.trim().length > NAME_MOST ? `A tab's name has at most ${NAME_MOST} letters.` : op === 'add' ? 'The tab bar holds four tabs and Search.' : '' };
-    const text = JSON.stringify(next);
-    const file = one ? one.file : next;
     if (live) {
       try {
-        await write('PUT', '/v1/arrangement', { arrangement: file });
-        macArranges = true;
+        await write('PUT', '/v1/arrangement', { arrangement: one.file });
       } catch (error) {
         if (!keptHere(error)) return { json: base, error: failed(error) };
-        macArranges = false;
       }
     }
-    rawFile = file as unknown as Record<string, unknown>;
+    rawFile = one.file;
     undoField = null;
-    lastArranged = text;
-    return { json: text, error: '' };
+    lastArranged = JSON.stringify(one.now);
+    return { json: lastArranged, error: '' };
   },
 
   // Save of Edit draft (MessageDraftEditor, AppStore.editDraft): the Mac keeps the new message of a card that waits,

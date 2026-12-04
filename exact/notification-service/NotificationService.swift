@@ -3,11 +3,11 @@ import Foundation
 import Security
 import UserNotifications
 
-// The notification service of the Exact app, in place of ios/CoconutNotificationService (which goes when the Swift app
-// stops shipping). The relay sends a fixed text with the payload that the Mac sealed for this iPhone
-// (backend/coconut/push.py, relay/src/apns.js). This opens the payload and shows its title and text; the payload's
-// `navigate` is what Exact opens on a tap. The key is the item that the app keeps as `coconut-push` (exact/push.ts).
-// Without the item, or when a check fails, the notification keeps the relay's text. It runs no Contract or TypeScript.
+// The notification service of the Exact app, in place of CoconutNotificationService of the former Swift app. The relay
+// sends a fixed text with the payload that the Mac sealed for this iPhone (backend/coconut/push.py, relay/src/apns.js).
+// This opens the payload and shows its title and text; the payload's `navigate` is what Exact opens on a tap. The key
+// is the item that the app keeps as `coconut-push` (exact/push.ts). Without the item, or when a check fails, the
+// notification keeps the relay's text. It runs no Contract or TypeScript.
 final class NotificationService: UNNotificationServiceExtension {
     override func didReceive(_ request: UNNotificationRequest,
                              withContentHandler contentHandler: @escaping (UNNotificationContent) -> Void) {

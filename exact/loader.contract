@@ -1,4 +1,4 @@
-// The coconut that waits, as CoconutLoader draws it in the iPhone app (ios/Coconut/CoconutLoader.swift, the spec): the
+// The coconut that waits, as CoconutLoader drew it in the former Swift app (its spec): the
 // mark hops and tosses its three holes into a cascade, and once in a long wait a throw goes wide and a new coconut
 // falls in from the top. Reduce Motion keeps the mark still while a wave crosses its holes. Each keyframes block below
 // is a Track of the Swift file: a key at its fraction of the loop, its value in coconuts as a percentage of a hole (100%

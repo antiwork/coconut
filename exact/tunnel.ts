@@ -1,4 +1,4 @@
-// The phone's end of the tunnel to the Mac, as docs/relay-transport.md defines it and ios/Coconut/TunnelConnection.swift
+// The phone's end of the tunnel to the Mac, as docs/relay-transport.md defines it and the Mac's tunnel code (tunnel/)
 // speaks it: a pairing setup, the rendezvous box of a pairing code, Noise IK (IKpsk2 with a pairing secret) as the
 // initiator, the frames of a session, and HTTP requests as streams. It reads no clock and opens no socket: the data
 // module (app.ts) gives it a `Link` to one socket of the relay.
