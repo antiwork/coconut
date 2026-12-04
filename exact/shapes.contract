@@ -64,6 +64,8 @@ shape ChatRow
   active: bool
   unread: number
   at: number
+  // No message yet: `at` is then the time of the snapshot, so Recent leaves it out.
+  empty: bool
   step: number
   // The section of Chat that shows it when the chats tab has sections (the Manager preset), one level as in the Swift
   // app (ChatList.sections): Working while it works, else Pinned, else Unread until it is read, else Chats. `pinned` is

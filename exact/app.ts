@@ -739,7 +739,7 @@ const rowOf = (s: State, chat: ChatState, zero: number): Row => {
     agent: (chat.kind === 'agent' && chat.id !== chat.project) || isAgentThread(chat) ? chat.projectName : '',
     letter: chat.letter, face: chat.face, lead, line, status,
     // A muted chat counts no unread, as in the Swift app (BotChatMute.unread): no badge, and it does not move up.
-    active: chat.run !== null, unread: chat.muted === true ? 0 : chat.unread, at: Number.isFinite(at) ? zero + at : zero,
+    active: chat.run !== null, unread: chat.muted === true ? 0 : chat.unread, at: Number.isFinite(at) ? zero + at : zero, empty: !Number.isFinite(at),
     step: status === 'working' && chat.run ? zero + (chat.run.turnAt ?? chat.run.startedAt) : 0,
     // The section of the chats tab with sections (ChatList.sections): Working, Pinned, Unread, else Chats.
     section: chat.run !== null ? 'Working' : chat.pinned === true ? 'Pinned' : (chat.muted === true ? 0 : chat.unread) > 0 ? 'Unread' : 'Chats',
