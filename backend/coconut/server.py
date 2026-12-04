@@ -497,6 +497,11 @@ class Handler(BaseHTTPRequestHandler):
                 else:
                     raise ServiceError(404, 'This route was not found.')
                 return
+            if method == 'POST' and url.path == '/v1/decide':
+                # Outside mutate: the model call (decide.py) holds no lock of the service.
+                from .decide import decide
+                self._json(200, decide(service, self._body()))
+                return
             response = service.mutate(method, url.path, self._body(), self.headers.get('Idempotency-Key', ''), device)
             self._json(200, response)
         except ServiceError as error:

@@ -639,6 +639,57 @@ the web host.
 Gianfranco did not report on seq 3 before #575 closed on 2026-11-24, which ended the check of build 19 on a phone. Not
 checked there: the menu after a pick, and whether the app still drops frames.
 
+### The Decisions call
+
+`POST /v1/decide` says what one sentence of the bar wants: answer the open card, open a place, change the layout, edit
+the open page, or ask the agent (`backend/coconut/decide.py`, a port of `exact/proto/route.mjs` of the branch
+`proto-live-layout`). The full service serves it to a paired device, and a team-only service to the phone of a member
+(`team_phones.py`). One model call with no tools answers it; it is no agent turn, because the app needs it in under a
+second. The route reads only the request and the settings file, so a phone member sends only their own context.
+
+The request has strings only, and the app sends its own data. The context has at most 32 KiB.
+
+- `sentence`: the words, 1 to 1,000 characters.
+- `screen`: what the person looks at, for example `the Inbox` or `a page`.
+- `card`: one line `ref<TAB>topic<TAB>title` of the open card, or empty.
+- `options`: one line for each option of the card: `id<TAB>label<TAB>detail<TAB>recommended` (the last field is empty
+  or `recommended`).
+- `go`: one line for each place: `kind<TAB>id<TAB>name`, where `kind` is `pin`, `page` or `chat`.
+- `peek`: true at a pause in typing. The route ignores it.
+
+The answer (200):
+
+- `action`: `answer`, `open`, `layout`, `edit`, `ask` or `choose` (show the list).
+- `reason`: why the list shows: `unsure`, `care` (the sentence moves money or sends something), `error`, or empty.
+- `intent`, `option` (an option ID or `none`), `target`, `targetKind` and `targetName` (the place to open).
+- `element`, `operation` and `color`: the change of the layout (the ids of `exact/proto/layout-map.ts`).
+- `scores`: `intent`, `option`, `target`, `layout` and `care`, each from 0 to 1.
+- `ms`: the time of the model call. `error`: empty, or why the model gave no answer. With an error the answer has only
+  `action` (`choose`), `reason` (`error`), `ms` and `error`, and the app uses its own match.
+
+Other answers: 503 when the Mac has no settings file, 400 for a bad request, 401 for a caller that is not paired.
+
+```json
+{"sentence": "open the revenue", "screen": "the Inbox", "card": "", "options": "",
+ "go": "pin\tpreview-week\tRevenue this week\nchat\trefunds\tFriday refunds sent twice", "peek": false}
+{"intent": "open", "option": "none", "target": "preview-week", "targetKind": "pin", "targetName": "Revenue this week",
+ "element": "none", "operation": "none", "color": "none", "reason": "",
+ "scores": {"intent": 0.97, "option": 0.0, "target": 0.93, "layout": 0.02, "care": 0.01}, "action": "open", "ms": 312,
+ "error": ""}
+```
+
+The provider is a setting of the Mac: `<data>/connections/decide.json`, mode 0600, with `url` (an `https` endpoint that
+takes the request of `decide.body_of` and answers `answers` and `usage`), `model`, and `key` or `key_file` (a path to a
+file with the key, also mode 0600). The code has no default provider. To put a key there without showing it:
+
+```sh
+read -rs KEY && umask 077 && mkdir -p "<data>/connections" && printf '{"url": "%s", "model": "%s", "key": "%s"}\n' "<url>" "<model>" "$KEY" \
+  > "<data>/connections/decide.json"; unset KEY
+```
+
+Each call with tokens writes one row of `turn_usage` under the agent `decide`, so Spend counts it. A team-only service
+has no usage record, so it keeps nothing of a call. The key is in no log, answer or error.
+
 ## What was checked, and what was not
 
 Checked by running. `app.ts` under bun against the fixture: every answer is exactly its declared shape, the sources
