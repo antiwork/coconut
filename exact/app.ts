@@ -3043,16 +3043,19 @@ const fieldOf = (a: RawArrangement, field: 'oneBar' | 'text'): unknown => (field
 // The Mac's file as it is now, read just before a change of one field. False when the Mac did not answer: then the
 // change does not go, so it never writes over a file that the phone did not read. A Mac that keeps no layout (team
 // only, or without the route) answers too: the phone changes its own file then.
-const readRaw = async (): Promise<boolean> => {
-  if (!connected()) return false;
+// The answer is why there is no fresh read, or '' after one. A Mac that cannot read its own file (`error`) gives no read.
+const readRaw = async (): Promise<string> => {
+  const silent = 'your Mac did not answer. Try again.';
+  if (!connected()) return silent;
   try {
     const reply = await (tunnel as Tunnel).request('GET', '/v1/arrangement', headers('GET'));
-    if (reply.status !== 200) return reply.status === 404 || (reply.status === 503 && codeOf(reply) === 'team_only');
-    const file = ((await jsonOf(reply)) as { arrangement?: unknown }).arrangement;
-    rawFile = filed(file) ? (file as Record<string, unknown>) : null;
-    return true;
+    if (reply.status !== 200) return reply.status === 404 || (reply.status === 503 && codeOf(reply) === 'team_only') ? '' : silent;
+    const body = (await jsonOf(reply)) as { arrangement?: unknown; error?: unknown };
+    if (typeof body.error === 'string') return `your Mac could not read its layout file (${body.error})`;
+    rawFile = filed(body.arrangement) ? (body.arrangement as Record<string, unknown>) : null;
+    return '';
   } catch {
-    return false;
+    return silent;
   }
 };
 // One field (the one bar or the text size) changed in the Mac's file as it is now, so an agent's other edits stay; a
@@ -3060,7 +3063,8 @@ const readRaw = async (): Promise<boolean> => {
 // between the read and the write is lost (docs/exact.md).
 const withField = async (live: boolean, local: string, change: (a: RawArrangement) => RawArrangement | string):
     Promise<{ file: Record<string, unknown>; now: RawArrangement; field: 'oneBar' | 'text'; before: unknown } | string> => {
-  if (live && !(await readRaw())) return 'The layout did not change: your Mac did not answer. Try again.';
+  const unread = live ? await readRaw() : '';
+  if (unread !== '') return `The layout did not change: ${unread}`;
   const current = rawFile ? arrangementOf(rawFile) : parsedOf(local);
   const next = change(current);
   if (typeof next === 'string') return next;
@@ -4840,7 +4844,9 @@ const sources: Sources = {
         return filedJson(local) ? kept('phone', false) : layoutOf({ ...defaultArrangement(), oneBar: true }, 'phone');
       }
       if (reply.status !== 200) return unanswered();
-      const body = (await jsonOf(reply)) as { arrangement?: unknown };
+      const body = (await jsonOf(reply)) as { arrangement?: unknown; error?: unknown };
+      // A file that the Mac cannot read is not a missing file: no starting layout replaces it.
+      if (typeof body.error === 'string') return unanswered();
       lastArranged = null;
       const file = body.arrangement ?? null;
       rawFile = filed(file) ? (file as Record<string, unknown>) : null;
