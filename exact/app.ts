@@ -2160,6 +2160,15 @@ const askerOf = (s: State, card: CardData): { chat: string; entry: string } | nu
   }
   return found && s.chats.has(found.chat) ? { chat: found.chat, entry: found.entry } : null;
 };
+// The question that a reply to a card answers, for every reply path of a card (Inbox, Home, the new conversation): its
+// direct chat and the entry of the question. On a Mac for a team only the card is the question itself
+// (team_phone_cards.py): its `bot_id` is the direct chat and its ID the entry, also when the question is older than the
+// messages that the phone holds. Else the card names a team agent, and its title finds the question (askerOf).
+const questionOf = (s: State, ref: string, card: CardData | null): { chat: string; entry: string } | null => {
+  const chat = decisions.get(ref)?.bot_id ?? cardIn(s, ref)?.chat.id ?? '';
+  if (s.chats.get(chat)?.kind === 'direct') return { chat, entry: ref };
+  return card ? askerOf(s, card) : null;
+};
 
 // MARK: Inbox
 
@@ -2192,7 +2201,7 @@ const inboxItems = (s: State, zero: number): InboxItem[] => {
     rows.push({
       item: {
         ref: w.ref, chat: chat?.id ?? w.chat, row: where?.row ?? '', agent: chat?.projectName ?? 'Agent', letter: chat?.letter ?? 'A',
-        face: chat?.face ?? 0, card, later: w.later > 0, asker: askerOf(s, data)?.chat ?? '', at: zero + w.at,
+        face: chat?.face ?? 0, card, later: w.later > 0, asker: questionOf(s, w.ref, data)?.chat ?? '', at: zero + w.at,
       },
       at: w.at, later: w.later,
     });
@@ -3196,12 +3205,8 @@ const tidyPages = async (storage: Storage, id: string, keep: string): Promise<vo
 const startThread = async (s: State, main: ChatState, words: string, at: number, ref: string, store: Store, storage: Storage, native?: NativeModule | null): Promise<{ id: string }> => {
   const bot = main.bot ?? main.id.slice(3);
   const held = ref === '' ? null : cardIn(s, ref)?.card ?? (decisions.get(ref) ? cardOf(decisions.get(ref) as LvDecision, decisions) : null);
-  // On a Mac for a team only, the card of a team agent is the question itself: its ID is the entry of the question, and
-  // its `bot_id` the direct chat (team_phone_cards.py). Else the Mac's card names the agent, and the question is found
-  // by its title.
-  const own = ref !== '' && (decisions.get(ref)?.bot_id ?? cardIn(s, ref)?.chat.id) === main.id;
-  const asked = held && !own ? askerOf(s, held) : null;
-  const question = own ? ref : asked && asked.chat === main.id ? asked.entry : '';
+  const asked = ref === '' ? null : questionOf(s, ref, held);
+  const question = asked && asked.chat === main.id ? asked.entry : '';
   s.counter += 1;
   let thread = `demo${s.counter}`;
   if (useLive) {
@@ -3209,8 +3214,11 @@ const startThread = async (s: State, main: ChatState, words: string, at: number,
     if (!direct) return { id: '' };
     if (direct.thread === '') {
       // Reply in chat of a card answers its question in the one conversation, so the Mac closes the card there too.
+      // The entry goes as `reply_to` also when the phone does not hold the question.
       const asking = question ? main.messages.find((m) => m.entry === question)?.id ?? '' : '';
       if ((await sources.queueMessage([main.id, words, [], [], at, asking], store, storage, native)).id === '') return { id: '' };
+      const queued = unsent.get(main.id);
+      if (queued && question) queued.reply = question;
       return (await sources.sendMessage([main.id], store, storage, native)).ok ? { id: main.id } : { id: '' };
     }
     try {
