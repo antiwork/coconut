@@ -1,7 +1,7 @@
 """Notifications for the phones of the members of a team-only Mac (docs/team-log.md, "Phones of a Mac for a team only").
 
 With the setting `team-phones`, a phone of a member registers its APNs token as the Exact app does with a person's Mac:
-`GET /v1/push/config` and `PUT /v1/device/push`, with the same bodies and answers as push.py. The rows go into
+`GET /v1/push/config`, `PUT` and `DELETE /v1/device/push`, with the same bodies and answers as push.py. The rows go into
 `push_devices` and `push_routes`, with the columns of push.py.
 
 When an agent writes into the chat of a member (`_phone_write` with another writer), the message waits 2 seconds, as
@@ -13,7 +13,9 @@ the Exact app opens the chat on a tap. With a relay route, the Mac seals the pay
 sends to Apple itself when it has its own APNs key (APNsTransport).
 
 The waiting messages live in memory: a restart in the 2 seconds before a send loses that notification. A send that
-fails for a time goes again, up to 5 times, with the same notification ID, so the relay sends it at most once. A token
+fails for a time goes again, up to 5 times, with the same notification ID and the same sealed bytes and expiry, so the
+relay sends it at most once (relay/src/device.js refuses another request with that ID). A phone whose sealing fails
+goes again on its own, and the other phones go on. A token
 that Apple or the relay no longer knows loses its registration. The member has no notification settings and no work
 hours: each message of an agent notifies.
 """
@@ -61,7 +63,7 @@ class TeamPhonePush:
             return
         self.db.executescript(SCHEMA)
         self._push_relay, self._push_apns = RelayTransport(self.root), APNsTransport(self.root)
-        # (time, number, room, member, bot entry, message entry, device or None, tries)
+        # (time, number, room, member, bot entry, message entry, device or None, tries[, what the first try made])
         self._push_due: list[tuple] = []
         self._push_number = 0
         self._push_wake = threading.Condition()
@@ -78,6 +80,12 @@ class TeamPhonePush:
             return self._push_relay.configuration()
         if (method, path) == ('PUT', '/v1/device/push'):
             return self._push_register(place.device, data)
+        if (method, path) == ('DELETE', '/v1/device/push'):
+            # Notifications off on the phone: the Mac forgets its token and its relay route (PushDelivery.unregister).
+            with self.transaction():
+                for table in ('push_devices', 'push_routes'):
+                    self.db.execute(f'DELETE FROM {table} WHERE device_id=?', (place.device,))
+            return {'registered': False, 'configured': self._push_configured()}
         return super().phone_request(method, path, data, place, repeat)
 
     def _phone_write(self, room, entry, writer, member, share, text, reply_to=None, thread=None) -> None:
@@ -134,15 +142,18 @@ class TeamPhonePush:
                 # A failed notification never stops the service, and the log names no text.
                 logging.getLogger(__name__).warning('Coconut could not notify a phone: %s', type(error).__name__)
 
-    def _push_send(self, room, member, share, entry, device, tries) -> None:
-        """Notify each device of the member of one message of an agent, or the one device of a retry."""
+    def _push_send(self, room, member, share, entry, device, tries, kept=None) -> None:
+        """Notify each device of the member of one message of an agent, or the one device of a retry. A retry sends
+        what the first try made (`kept`: the payload or the sealed envelope, and the expiry), because the relay
+        refuses another request with the same notification ID."""
         if self.stopping.is_set() or not self._push_configured():
             return
         with self.lock:
             rows = self._phone_rows(room, member, share, 'AND d.entry=?', (entry,))
             found = self.team_store.room(room)
-            # The member read the chat up to the message, or it is gone: nothing notifies.
-            if (not rows or found is None or found['state'] != ACTIVE
+            # The member read the chat up to the message, the message is gone, or the agent is no longer shared with
+            # the room (_phone_share): nothing notifies.
+            if (not rows or found is None or found['state'] != ACTIVE or share not in self._phone_names(found)
                     or rows[0]['first'] <= self._phone_read_position(room, member, share)):
                 return
             badge = sum(1 for chat in self._phone_room(found, member)['bot_directs'] if chat['unread'])
@@ -152,22 +163,34 @@ class TeamPhonePush:
                                       (member, device)).fetchall()
         chat = (member, share)
         for device_id, token, environment, updated, route in devices:
-            payload = {'aps': {'alert': message_alert(rows[0], found['name']), 'sound': 'default',
-                               'thread-id': direct_thread(room, chat)},
-                       'coconut': {'version': 1, 'device_id': device_id, 'kind': 'direct',
-                                   'direct': direct_target(room, chat)},
-                       'navigate': chat_location(f'dm-t-{room}-{share}') + '&device=' + quote(device_id, safe='')}
             notification = str(uuid5(NAMESPACE_URL, f'{device_id}:item:direct:{room}:{entry}'))
-            collapse, expires = hashlib.sha256(entry.encode()).hexdigest(), time.time() + LIFETIME
-            if route:
-                route = json.loads(route)
+            collapse = hashlib.sha256(entry.encode()).hexdigest()
+            route = json.loads(route) if route else None
+            sent = kept
+            if sent is None:
+                payload = {'aps': {'alert': message_alert(rows[0], found['name']), 'sound': 'default',
+                                   'thread-id': direct_thread(room, chat)},
+                           'coconut': {'version': 1, 'device_id': device_id, 'kind': 'direct',
+                                       'direct': direct_target(room, chat)},
+                           'navigate': chat_location(f'dm-t-{room}-{share}') + '&device=' + quote(device_id, safe='')}
+                sent = {'payload': payload, 'expires': time.time() + LIFETIME}
+            if route and 'envelope' not in sent:
                 if not self._push_relay.configured:
                     continue
-                payload['aps']['badge'] = badge
-                envelope = self._push_relay.seal(route['public_key'], payload, notification, expires)
-                status, reason = self._push_relay.send(route, envelope, notification, collapse, expires)
+                sent['payload']['aps']['badge'] = badge
+                try:
+                    sent = {'envelope': self._push_relay.seal(route['public_key'], sent['payload'], notification,
+                                                              sent['expires']), 'expires': sent['expires']}
+                except Exception:
+                    # The helper failed for this phone only: try it again later, and go on with the others.
+                    if tries + 1 < TRIES:
+                        self._push_later(30 * 2 ** tries, room, member, share, entry, device_id, tries + 1)
+                    continue
+            if route:
+                status, reason = self._push_relay.send(route, sent['envelope'], notification, collapse, sent['expires'])
             else:
-                status, reason = self._push_apns.send(token, environment, payload, notification, collapse, expires)
+                status, reason = self._push_apns.send(token, environment, sent['payload'], notification, collapse,
+                                                      sent['expires'])
             if status == 410 or (status == 400 and reason in ('BadDeviceToken', 'DeviceTokenNotForTopic')) or (
                     route and status == 401):
                 # Apple or the relay no longer knows the phone. A registration that changed meanwhile stays.
@@ -176,4 +199,4 @@ class TeamPhonePush:
                                        (device_id, updated)).rowcount:
                         self.db.execute('DELETE FROM push_routes WHERE device_id=?', (device_id,))
             elif status in (0, 403, 429, 500, 503) and tries + 1 < TRIES:
-                self._push_later(30 * 2 ** tries, room, member, share, entry, device_id, tries + 1)
+                self._push_later(30 * 2 ** tries, room, member, share, entry, device_id, tries + 1, sent)

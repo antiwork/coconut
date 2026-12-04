@@ -150,7 +150,11 @@ def route(data_dir: Path) -> None:
     Mac (backend/coconut/team_phone_push.py)."""
     if not (data_dir.resolve() / 'tunnel/route.json').is_file():
         setup(data_dir, saved_relay(data_dir) or RELAY_URL)
-    build_encryption(data_dir.resolve() / 'push')
+    try:
+        build_encryption(data_dir.resolve() / 'push')
+    except (OSError, subprocess.SubprocessError, SystemExit):
+        print('The phones work without notifications: Coconut could not build its notification helper. Install the '
+              'Command Line Tools (xcode-select --install), then run coconut settings team-phones on again.')
 
 
 def uninstall(data_dir: Path) -> None:

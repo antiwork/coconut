@@ -1472,6 +1472,11 @@ class TeamStore:
         phones of its members (team_phones.py), also the phone members of the room, their devices and their codes, also
         while the setting is off: a phone never reaches a room again that this Mac joins again."""
         if self.db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='team_phones'").fetchone():
+            # The push rows of those devices too (team_phone_push.py), before the devices go.
+            for (table,) in self.db.execute("SELECT name FROM sqlite_master WHERE name IN ('push_devices', "
+                                            "'push_routes')").fetchall():
+                self.db.execute(f'''DELETE FROM {table} WHERE device_id IN (SELECT id FROM devices WHERE member IN
+                    (SELECT member FROM team_phones WHERE room=?))''', (room,))
             for table in ('devices', 'pairing'):
                 self.db.execute(f'DELETE FROM {table} WHERE member IN (SELECT member FROM team_phones WHERE room=?)',
                                 (room,))
