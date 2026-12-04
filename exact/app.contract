@@ -3284,7 +3284,7 @@ component Coconut
               text "Pair with your Mac" role="heading" aria-level=1 font="-exact-title1" font-weight=500
               column gap=22 margin-top=32
                 PairRow(symbol="symbol:sf/macbook", title="Open Coconut on your Mac")
-                  text "Start a conversation with Coconut." font="-exact-body" color="-exact-secondary-label"
+                  text "Start a conversation with Coconut. For a team's Mac, send the command to the person who runs it." font="-exact-body" color="-exact-secondary-label"
                 PairRow(symbol="symbol:copy", title="Send this command")
                   if pairText != ""
                     // The whole cell copies; "Copied" shows in place of the command for two seconds.

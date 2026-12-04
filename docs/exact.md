@@ -449,7 +449,7 @@ instead.
 
 The screen copies the welcome screen of Fitness (measured, exact-look/metrics.md): the heading "Pair with your Mac" on
 the left in Title 1 medium, then three rows of a symbol in the label colour and a medium title: "Open Coconut on your Mac"
-with "Start a conversation with Coconut."; "Send this command" with the command in a cell (monospaced, one line at the
+with "Start a conversation with Coconut. For a team's Mac, send the command to the person who runs it."; "Send this command" with the command in a cell (monospaced, one line at the
 usual sizes; a tap on the cell copies it and shows "Copied" in its place for two seconds); "This iPhone connects" with
 the live state ("Waiting for your Mac…" with the spinner, "This code ended.", or what went wrong with its cause). At
 the bottom one primary button, "Copy the command" ("New code" once a code ended and no new one came, "Try again" when
