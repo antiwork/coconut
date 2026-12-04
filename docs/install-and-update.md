@@ -264,6 +264,20 @@ One agent answers each member of a team, so one run must not read what another m
 coconut confine [--member <member ID>] [--store <folder>]... [--own <path>]... [--read-only <path>]... -- <command> [<argument>]...
 ```
 
+The person who sets up the runner names each folder where the harness keeps data of one person as a `--store`, and grants only the part of the current member with `--own`. The tool cannot know these folders: a folder that is not a store stays open to each run. On a Mac with more than one team agent, the runner names the stores of every agent home on that Mac, else a run can read the sessions of another agent.
+
+For example, for mote, whose home keeps sessions, large tool results and a notes file for each person:
+
+```
+coconut confine --member <member ID> \
+  --store <home>/sessions --own <home>/sessions/<session>. \
+  --store <home>/spill --own <home>/spill/<session>/ \
+  --store <home>/users --own <home>/users/<member ID>.md \
+  -- mote --json --session <session>
+```
+
+A store must exist. Name `users/` only when the home has that folder: an older mote has none.
+
 - The run cannot read or write Coconut's data folder: the store, the logs, the chats, the tunnel, the bridge, and the folders of the members. A confined run has no bridge, so it has no tools of Coconut.
 - With `--member`, the run reads and writes the private folder of that member, `<data>/members/<member ID>/`. The tool makes the folder (mode 0700). It refuses a member ID that is not a member of an active team of this Mac. A run can start in that folder.
 - `--store` names a folder of the harness that keeps the data of all members, for mote `sessions/` and `spill/` of the agent folder. The run cannot read or list it. It can only see that the folder is there. A store must be an existing folder, and it must not overlap the data folder in any spelling (APFS ignores case). The tool refuses a store whose path goes through a symbolic link that root does not own, because a run could replace that link before the next call. The run cannot change the path of the store as given or the folders above it.

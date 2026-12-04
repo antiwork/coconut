@@ -44,6 +44,7 @@ from pathlib import Path
 import re
 import site
 import sqlite3
+import stat
 import sys
 import unicodedata
 
@@ -191,11 +192,18 @@ def profile(options: dict) -> tuple[str, dict[str, str]]:
         denied += [store, given(value)]
     # A readable standard descriptor on a denied file would read it without an open call that the sandbox checks.
     for fd in (0, 1, 2):
-        with suppress(OSError):  # a pipe, a socket or a closed descriptor has no path
-            if fcntl.fcntl(fd, fcntl.F_GETFL) & os.O_ACCMODE != os.O_WRONLY:
-                path = Path(os.fsdecode(fcntl.fcntl(fd, fcntl.F_GETPATH, bytes(1024)).rstrip(b'\0')))
-                if any(inside(folded(path), folded(folder)) for folder in denied):
-                    raise Refusal(f'Descriptor {fd} reads {path}, which the run must not read.')
+        try:  # a closed descriptor, a write-only one, a pipe or a socket reads no file
+            if fcntl.fcntl(fd, fcntl.F_GETFL) & os.O_ACCMODE == os.O_WRONLY or not stat.S_ISREG(os.fstat(fd).st_mode):
+                continue
+        except OSError:
+            continue
+        try:
+            path = Path(os.fsdecode(fcntl.fcntl(fd, fcntl.F_GETPATH, bytes(1024)).rstrip(b'\0')))
+        except OSError:  # for example a path longer than MAXPATHLEN: the file could be anywhere
+            raise Refusal(f'Descriptor {fd} reads a file whose path macOS cannot give, so the run is '
+                          'refused.') from None
+        if any(inside(folded(path), folded(folder)) for folder in denied):
+            raise Refusal(f'Descriptor {fd} reads {path}, which the run must not read.')
     for number, value in enumerate(options['--own']):
         own = owned(value, options['--store'])
         if value.endswith('/'):
