@@ -587,6 +587,7 @@ component CardView
     dismiss: action
     undo: action
     link: action
+    offset: number
   slot
   derive closed = not card.pending and not card.refreshing
   derive tasks = card.options.filter(o => o.task != "")
@@ -620,7 +621,7 @@ component CardView
                   Paras(paras=b.paras)
                 else
                   for l in b.links key=l.key
-                    RefRow(row=l, open=link(l.url), test=`chat-link-${card.ref}-${b.key}-${l.key}`)
+                    RefRow(row=l, open=link(l.url, l.page), offset=offset, test=`chat-link-${card.ref}-${b.key}-${l.key}`)
           // The task of an option for the person's own agent, whole and outside its button, so a tap while reading
           // chooses nothing. With two tasks or more, each line names its option.
           if card.pending and tasks.length > 0
@@ -782,6 +783,7 @@ component CardPage
     photo: action
     retry: action
     link: action
+    offset: number
   slot
   view
     column gap=16 padding="8px 16px 0px" testId=`card-page-${item.ref}`
@@ -800,7 +802,7 @@ component CardPage
         if b.kind == "links"
           column gap=8 testId=`card-links-${b.key}`
             for l in b.links key=l.key
-              RefRow(row=l, open=link(l.url), test=`card-link-${b.key}-${l.key}`)
+              RefRow(row=l, open=link(l.url, l.page), offset=offset, test=`card-link-${b.key}-${l.key}`)
         else if b.kind == "photos"
           scroll overflow-x="auto" overflow-y="hidden" scrollbar-width="none" margin="0px -16px" padding="0px 16px"
             row gap=8
@@ -818,22 +820,26 @@ component CardPage
 
 // A link that an agent wrote on a line of its own (LinkRow): a button of its own on the surface of the options, its
 // words, and under them what its address says and the size of a change, the plus in green and the minus in red. A tap
-// opens the address in the browser.
+// opens the address in the browser. A page of the app says "Page" and its last change, and opens in the app; a page
+// that the Library does not list says why it cannot open, and a tap does nothing.
 component RefRow
   props
     row: LinkRow
     open: action
+    offset: number
     test: string
+  derive detail = row.why != "" ? row.why : row.page == "" ? row.detail : row.at > 0 ? `Page · Updated ${formatDate(row.at, offset, "month-day")}` : "Page"
   view
-    button press=open appearance="none" display="flex" flex-direction="row" align-items="center" gap=12 min-height=44 padding="11px 16px" box-sizing="border-box" width="100%" text-align="start" border-radius=22 background-color=graySoft() aria-label=`${row.title}, ${row.detail}${row.plus != "" ? `, ${row.plus} added, ${row.minus} removed` : ""}, opens in the browser` testId=test
+    button press=open disabled=(row.why != "") appearance="none" display="flex" flex-direction="row" align-items="center" gap=12 min-height=44 padding="11px 16px" box-sizing="border-box" width="100%" text-align="start" border-radius=22 background-color=graySoft() aria-label=`${row.title}, ${detail}${row.plus != "" ? `, ${row.plus} added, ${row.minus} removed` : ""}${row.why != "" ? "" : row.page != "" ? "" : ", opens in the browser"}` testId=test
       column flex=1 min-width=0 gap=2
-        text row.title font="-exact-body" font-weight=500 color=primary() line-clamp=3 class=Breaks
+        text row.title font="-exact-body" font-weight=500 color=(row.why != "" ? quiet() : primary()) line-clamp=3 class=Breaks
         row gap=8 flex-wrap="wrap" align-items="baseline"
-          text row.detail font="-exact-subheadline" color=quiet() font-variant-numeric="tabular-nums" class=Breaks
+          text detail font="-exact-subheadline" color=quiet() font-variant-numeric="tabular-nums" class=Breaks
           if row.plus != ""
             text `+${row.plus}` font="-exact-subheadline" color="-exact-system-green" font-variant-numeric="tabular-nums"
             text `−${row.minus}` font="-exact-subheadline" color="-exact-system-red" font-variant-numeric="tabular-nums"
-      image "symbol:sf/arrow.up.right" width=12 height=12 color=chevron() flex-shrink=0 aria-hidden=true
+      if row.why == ""
+        image (row.page != "" ? "symbol:forward-chevron" : "symbol:sf/arrow.up.right") width=(row.page != "" ? 7 : 12) height=(row.page != "" ? 11 : 12) color=chevron() flex-shrink=0 aria-hidden=true
 
 // One option of a question: a button of its own, the full width, one under the other (the options never share a row).
 // The first option (the recommended one, which Decision.cardOptions puts first) is the one prominent button, filled in

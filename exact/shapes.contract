@@ -177,7 +177,9 @@ shape Block
   photos: Photo[]
 
 // A link that an agent wrote on a line of its own (refOf in app.ts): its words, its address, what the address says
-// ("owner/repo #9375", or the host) and the size of a change, when the line gives one.
+// ("owner/repo #9375", or the host) and the size of a change, when the line gives one. A link to a page of the app
+// (`coconut://page/<key>`) has the page by its ID (`page`) and its last change (`at`, 0 when unknown); a page that the
+// Library does not list has no ID and says why it cannot open (`why`).
 shape LinkRow
   key: string
   title: string
@@ -185,6 +187,9 @@ shape LinkRow
   detail: string
   plus: string
   minus: string
+  page: string
+  at: number
+  why: string
 
 // A row of a chat. `kind` is text, photos, activity, decision, artifact, document, process, notice, status, asked (the
 // question of a card of a team agent: `title` and its options in `body`) or chose (the option that was tapped); the

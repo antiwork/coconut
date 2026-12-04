@@ -1299,9 +1299,13 @@ component Coconut
     nav = push(nav, "/photo")
   action showPhoto(at: number)
     viewAt = at
-  // A link row of the words of a question: the browser opens it (cardBody checks the address).
-  action openLink(url: string)
-    openURL(url)
+  // A link row of the words of a question: a page of the Library opens in the app, any other address in the browser
+  // (cardBody checks the address).
+  action openLink(url: string, page: string)
+    if page != ""
+      openPage(page)
+    else
+      openURL(url)
   action retryPhoto(key: string)
     send photoRetried = retryPhoto(key)
   // Model and Effort of the + menu: the model or the effort of every chat.
@@ -1604,7 +1608,7 @@ component Coconut
               case some(it)
                 scroll id="card-scroll" flex=1 min-height=0 keyboardDismissMode="on-drag" testId="card-scroll"
                   column padding-bottom=(barNote != "" or barAnswerRef != "" ? "7.5rem" : "5.2rem")
-                    CardPage(item=it, agent=(it.card.list != "" ? it.card.list : manyAskers ? it.agent : ""), age=compactAge(it.at, now, time.utcOffset), still=still, photo=openPhotos, retry=retryPhoto, link=openLink)
+                    CardPage(item=it, agent=(it.card.list != "" ? it.card.list : manyAskers ? it.agent : ""), age=compactAge(it.at, now, time.utcOffset), still=still, photo=openPhotos, retry=retryPhoto, link=openLink, offset=time.utcOffset)
                       // The pictures that an approval needs; one that failed offers Try again.
                       if it.card.previews.length > 0
                         scroll overflow-x="auto" overflow-y="hidden" scrollbar-width="none" margin="0px -16px" padding="0px 16px"
@@ -1769,7 +1773,7 @@ component Coconut
                         if m.sender != ""
                           SenderLine(sender=m.sender, mine=m.mine)
                         for c in m.card key=c.ref
-                          CardView(card=c, dismiss=closeCard(c.ref, c.revision), undo=takeBack(c.ref), link=openLink)
+                          CardView(card=c, dismiss=closeCard(c.ref, c.revision), undo=takeBack(c.ref), link=openLink, offset=time.utcOffset)
                             if c.previews.length == 1
                               for p in c.previews key=p.key
                                 PhotoTile(photo=p, wide=true, still=still, open=openPhotos(c.previews, 0), retry=retryPhoto(p.key))

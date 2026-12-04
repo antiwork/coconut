@@ -125,7 +125,7 @@ This Mac has three projects: Coconut, Gumroad and Personal. The chats of a proje
 1. Find the unit first. "Project" or "queue" usually means a Coconut project, not a GitHub repository. When the word is not clear, write a blocker file before you build.
 2. Check what exists before you design: the limits of parallel work (`references/work-queues.md`) and the service code in `~/Coconut/backend/coconut`.
 3. A change to how Coconut queues, shows, or limits work is a change to `antiwork/coconut` (`references/app-changes.md`). It is not a routine, a label, or a rule in another repository. Coconut has no board: do the build in a worktree yourself (`references/work-queues.md`).
-4. Before a large change, write the design as a page, then write a blocker file that names the page. Change topics, labels, routines, or settings only after a yes.
+4. Before a large change, write the design as a page, then write a blocker file that names the page. Name it with one line of its own, `[<page title>](coconut://page/<page key>)`: the card shows it as a row that opens the page. Never write the path or the route of the page. Change topics, labels, routines, or settings only after a yes.
 5. Before you add labels or a runner to a shared repository, check whether another agent already handles its issues. Reuse the labels that the repository has.
 
 A repository of a business function has the GitHub topic `coconut-project`. Search the organization for it, because an organization repository does not show under the person's own login.

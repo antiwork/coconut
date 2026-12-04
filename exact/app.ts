@@ -665,6 +665,19 @@ const demoExtras = (chats: Map<string, ChatState>, rel: (iso: string) => number,
       options: ['Merge it', 'Reword it', 'Build the email', 'Leave the page'].map((label, i) => ({ id: `${i}`, label, explanation: '', recommended: i === 0, risk: '', reason: '', answer: 'approve' })),
     }),
   }));
+  // Two questions about a page: a link to a page of the Library, and one to a page that the Library does not list.
+  for (const [i, title, line, words] of [
+    [0, 'Send the weekly summary to the team?', '[Weekly summary](coconut://page/weekly-summary)', 'The summary now shows the refunds under Highlights.'],
+    [1, 'Keep the refund report after this month?', '[Refund report](coconut://page/refund-report)', 'Nobody opened the report in four weeks.'],
+  ] as const) {
+    add(payouts, message(`demo-card-page-${i}`, 'decision', false, rel(`2026-09-08T12:0${i}:00Z`), '', {
+      card: card(`demo-team-page-${i}`, {
+        list: 'finance', title,
+        context: ['Gumclaw asks you in Antiwork.', `${words}\n${line}`],
+        options: ['Yes', 'No'].map((label, j) => ({ id: `${j}`, label, explanation: '', recommended: j === 0, risk: '', reason: '', answer: 'approve' })),
+      }),
+    }));
+  }
   const sidekiq = '00000000-0000-4000-8000-000000000004';
   // A long reply of Releases, in several bubbles: a line, a list with its lead-in, a code block and a closing question.
   add('00000000-0000-4000-8000-000000000001', message('demo-long-releases', 'text', false, rel('2026-09-08T11:40:00Z'),
@@ -2189,8 +2202,19 @@ const DIFF = /\+\s?([\d,]+)\s+[−-]\s?([\d,]+)/;
 // the number ("PR 9375: "); the line under it is the first two parts of the path as "owner/repo" when the path has
 // three parts or more, else the host, then the last number of the path as "#9375"; the size of the change comes from
 // the words or the rest of the line.
+// A link to a page of the app (`coconut://page/<key>`, as appLink reads it) is a row of that page: the Library's title
+// of the page, else the link's words.
+const PAGE_LINK = /^coconut:\/\/page\/([a-z0-9][a-z0-9-]{0,63})\/?$/i;
 const refOf = (line: string): Card['body'][number]['links'][number] | null => {
   const m = LINK_LINE.exec(line);
+  const key = m && m[3] === '' ? PAGE_LINK.exec(m[2])?.[1].toLowerCase() : undefined;
+  if (m && key) {
+    const page = (useLive ? pageList : demoPages).find((d) => d.key === key) ?? keyedPages.get(key);
+    return {
+      key: '', url: m[2], title: page?.title ?? m[1].replace(/\\(.)/g, '$1'), detail: '', plus: '', minus: '',
+      page: page?.id ?? '', at: page ? parse(page.updated_at) : 0, why: page ? '' : 'Cannot open: not shared with you, or deleted',
+    };
+  }
   const host = m ? hostOf(m[2]) : '';
   if (!m || host === '' || (m[3] !== '' && !new RegExp(`^[(,·]?\\s*${DIFF.source}\\s*\\)?\\.?$`).test(m[3]))) return null;
   const words = m[1].replace(/\\(.)/g, '$1');
@@ -2201,7 +2225,7 @@ const refOf = (line: string): Card['body'][number]['links'][number] | null => {
   return {
     key: '', url: m[2], title: number !== '' && named ? named[1] : words,
     detail: [parts.length >= 3 ? `${parts[0]}/${parts[1]}` : host, number !== '' ? `#${number}` : ''].filter((x) => x !== '').join(' '),
-    plus: diff ? diff[1] : '', minus: diff ? diff[2] : '',
+    plus: diff ? diff[1] : '', minus: diff ? diff[2] : '', page: '', at: 0, why: '',
   };
 };
 const cardBody = (c: CardData): { blocks: Card['body']; explained: Map<string, string> } => {

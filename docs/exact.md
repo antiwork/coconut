@@ -624,7 +624,11 @@ What each part does:
   Markdown link, with at most the size of a change after it (`[PR 9381: Title](https://host/owner/repo/pull/9381)
   +1 −1`), is a reference row (`refOf`, `RefRow`): the words as the title without the leading "PR 9381: ", under them
   "owner/repo #9381" from any address (the host when the path has fewer than three parts) and the plus in green and
-  the minus in red; an outside arrow; a tap opens the browser. A link inside a sentence stays a link. A paragraph that
+  the minus in red; an outside arrow; a tap opens the browser. A line that is one link to a page of the app
+  (`[Weekly summary](coconut://page/weekly-summary)`) is the same row for that page: the Library's title, "Page ·
+  Updated <date>" under it, a chevron, and a tap opens the page in the app. A page that the Library does not list keeps
+  the link's words, says "Cannot open: not shared with you, or deleted", and a tap does nothing. A link inside a
+  sentence stays a link. A paragraph that
   is one Markdown image is a photo. The chat card draws the same words and rows. A line "- <label>: <explanation>" whose
   label is an option's goes under that option. The options come last, stacked: each a full-width button of 44 points
   or more (`HomeOption`, also on the card in a chat, where `ChoiceButton` and the side-by-side Send and Discard went), the first one (the recommended one, which comes first) filled in the tint with white words, the others the system's gray filled button (a blue label on the tertiary fill)
