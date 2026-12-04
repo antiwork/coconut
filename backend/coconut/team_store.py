@@ -1468,7 +1468,14 @@ class TeamStore:
                         (*fields.values(), room))
 
     def remove_room(self, room: str) -> None:
-        """Delete the room with its members, its entries and its pending bodies."""
+        """Delete the room with its members, its entries and its pending bodies. On a team-only Mac that ever had the
+        phones of its members (team_phones.py), also the phone members of the room, their devices and their codes, also
+        while the setting is off: a phone never reaches a room again that this Mac joins again."""
+        if self.db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='team_phones'").fetchone():
+            for table in ('devices', 'pairing'):
+                self.db.execute(f'DELETE FROM {table} WHERE member IN (SELECT member FROM team_phones WHERE room=?)',
+                                (room,))
+            self.db.execute('DELETE FROM team_phones WHERE room=?', (room,))
         for table in TABLES:
             self.db.execute(f'DELETE FROM {table} WHERE room=?', (room,))
         for typing in (self.typing, self.direct_typing):
