@@ -25,6 +25,31 @@ from pathlib import Path
 from .service_base import TEAM_MODE, folder_mode
 
 
+# The sidecar keeps at most this many phone keys, and drops the oldest for a new one (tunnel-sidecar.swift, addClient).
+RELAY_PHONES = 31
+
+
+def relay_full(db, root, peer: str | None = None) -> str | None:
+    """The refusal of one more phone when the sidecar would drop the key of a phone that is still paired, else None.
+    The sidecar has RELAY_PHONES keys in <data>/tunnel/peers.json, and its oldest key belongs to a row of `devices`.
+    `peer` is the key of the phone that pairs: a phone that pairs again keeps its place."""
+    try:
+        peers = json.loads((Path(root) / 'tunnel' / 'peers.json').read_text())
+    except (OSError, ValueError):
+        return None
+    if not isinstance(peers, list) or any(not isinstance(item, dict) for item in peers):
+        return None
+    if len(peers) < RELAY_PHONES or any(item.get('key') == peer for item in peers):
+        return None
+    oldest = min(peers, key=lambda item: str(item.get('created', '')))
+    row = db.execute('SELECT d.id, COALESCE(p.name, d.name) FROM devices d LEFT JOIN team_phones p '
+                     'ON p.member=d.member WHERE d.peer_key=? LIMIT 1', (oldest.get('key'),)).fetchone()
+    if row is None:
+        return None
+    return (f'The relay of this Mac keeps {RELAY_PHONES} phones at most. One more phone would disconnect the oldest '
+            f'one, the phone {row[0]} of {row[1]}. Remove it first with coconut phones remove {row[0]}.')
+
+
 def phones(db) -> list[dict]:
     """The phone members of each team of this Mac, with their phones, oldest first."""
     if not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='team_phones'").fetchone():

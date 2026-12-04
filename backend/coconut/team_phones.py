@@ -35,6 +35,7 @@ from uuid import UUID
 from .pairing import SCHEMA as PAIRING_SCHEMA, device_for_token, issue_pairing_code, migrate_device_peers, pair_device
 from .service_base import TEAM_MODE, ServiceError, digest, folder_mode, instant, now
 from .team_directs import BOT_SILENT
+from .team_phone_admin import relay_full
 from .team_messages import GONE_MESSAGE, MAX_PAGE, PAGE, PREVIEW, message_text, query_number
 from .team_pages import team_id, team_ids
 from .team_relay import MAX_NUMBER, number
@@ -137,6 +138,9 @@ def phone_pairing(data_dir, name: str, team: str | None = None, lifetime: int = 
                 # the log. The entry is the member ID: no entry of the log has 64 characters.
                 db.execute("INSERT OR REPLACE INTO team_names (room, entry, member, kind, name) "
                            "VALUES (?, ?, ?, 'member', ?)", (room, member, member, name))
+            full = relay_full(db, path.parent)
+            if full:
+                raise ServiceError(409, full)
             code, expires = issue_pairing_code(db, lifetime, tunnel=True)
             db.execute('UPDATE pairing SET member=? WHERE hash=?', (member, digest(code)))
             db.execute('COMMIT')
@@ -218,7 +222,8 @@ class TeamPhones:
             self.db.execute('UPDATE devices SET member=(SELECT member FROM pairing WHERE hash=?) WHERE id=?',
                             (digest(str(data['code'])), device_id))
         with self.transaction():
-            result = pair_device(self.db, data, bind, peer)
+            full = relay_full(self.db, self.root, peer)
+            result = ServiceError(409, full) if full else pair_device(self.db, data, bind, peer)
         if isinstance(result, ServiceError):
             raise result
         return result
