@@ -195,12 +195,13 @@ def harness_texts(label: str) -> tuple[str, str, str, dict]:
                          'It is the only Coconut tool of this check. Commands that only read are allowed.\n\n')})
 
 
-def hint() -> str:
+def hint(profile) -> str:
     """The hint of Coconut (card_tools.HINT), for mote's SOUL.md and for the instructions of Claude Code and Codex
     (write_instructions)."""
     from .card_tools import HINT
-    from .profiles import SKILLS
-    return f"{HINT} {TOOLS_NOTE} {MEMORY_NOTE.format(guide=SKILLS / 'coconut' / 'references' / 'memory.md')}"
+    from .calendar_routines import skill_file
+    guide = skill_file(profile, 'coconut').parent / 'references' / 'memory.md'
+    return f'{HINT} {TOOLS_NOTE} {MEMORY_NOTE.format(guide=guide)}'
 
 
 def read_env(path: Path) -> dict:
@@ -444,7 +445,7 @@ def write_instructions(profile, path: Path) -> None:
     profile = Path(profile).expanduser().absolute()
     soul, memory, user = instruction_files(profile)
     from . import blockers
-    parts = [hint(), f'Coconut writes this file before each turn from {soul}, {memory} and {user}. To change your '
+    parts = [hint(profile), f'Coconut writes this file before each turn from {soul}, {memory} and {user}. To change your '
                      'instructions or your memory, change those files, not this one.', blockers.rule(profile),
              _profile_text(soul, profile).strip()]
     remembered = memory_text(_profile_text(user, profile), _profile_text(memory, profile))

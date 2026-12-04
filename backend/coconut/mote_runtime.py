@@ -217,7 +217,7 @@ def write_soul(profile: Path, home: Path) -> None:
     from . import blockers
     from .runtimes import _profile_text
     soul, user = profile / 'SOUL.md', profile / 'memories' / 'USER.md'
-    parts = [MARKER, hint(), f'Coconut builds this file before each turn from {soul} and {user}. To change your '
+    parts = [MARKER, hint(profile), f'Coconut builds this file before each turn from {soul} and {user}. To change your '
              f'instructions, edit {soul}, not this file. Your memory is BODY.md in this folder. Coconut also rebuilds '
              f'its skills in skills/ before each turn ({", ".join(coconut_skills())}): put what you learn in a skill '
              'of your own.', blockers.rule(profile),
