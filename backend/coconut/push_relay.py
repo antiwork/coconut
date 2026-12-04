@@ -7,7 +7,7 @@ import json
 from pathlib import Path
 import re
 import subprocess
-from urllib.parse import urlsplit
+from urllib.parse import quote, urlencode, urlsplit
 
 from .team_store import shown_text
 
@@ -129,6 +129,59 @@ class RelayTransport:
             return 0, 'TransportUnavailable'
         finally:
             connection.close()
+
+
+class APNsTransport:
+    def __init__(self, root):
+        self.directory = Path(root) / 'push'
+
+    @property
+    def configured(self):
+        return any(self.configured_for(environment) for environment in ('development', 'production'))
+
+    def configured_for(self, environment):
+        if environment not in ('development', 'production'):
+            return False
+        directory = self.directory if environment == 'development' else self.directory / 'production'
+        if self.directory.is_symlink() or directory.is_symlink():
+            return False
+        paths = [directory / name for name in ('config.json', 'AuthKey.p8')]
+        paths.append(self.directory / 'apns-provider')
+        return all(p.is_file() and not p.is_symlink() and not p.stat().st_mode & 0o077 for p in paths)
+
+    def send(self, token, environment, payload, notification_id, collapse_id, expires):
+        if not self.configured_for(environment):
+            return 0, 'PushNotConfigured'
+        directory = self.directory if environment == 'development' else self.directory / 'production'
+        request = dict(token=token, environment=environment, payload=payload,
+                       id=notification_id, collapse_id=collapse_id, expires=int(expires))
+        try:
+            result = subprocess.run([str(self.directory / 'apns-provider'), str(directory)],
+                                    input=json.dumps(request).encode(), capture_output=True, timeout=15)
+            response = json.loads(result.stdout) if result.returncode == 0 else {}
+            return int(response.get('status', 0)), str(response.get('reason', 'TransportUnavailable'))[:80]
+        except (OSError, ValueError, subprocess.TimeoutExpired):
+            return 0, 'TransportUnavailable'
+
+
+def direct_thread(room, chat):
+    """The thread of the alerts of one direct chat (PushDelivery.direct_chat): the room ID, a colon, and the member ID
+    of the other member, or the entry ID of the `bot` entry of a chat with a bot."""
+    member, bot = chat or (None, None)
+    return f'{room}:{bot or member}'
+
+
+def direct_target(room, chat):
+    """The `direct` part of the `coconut` part of one direct chat: the room and the other member, or the room and the
+    team bot ID of a chat with a bot. The second has no `member`, so an older app opens the app and nothing more."""
+    member, bot = chat or (None, None)
+    return {'team': room, 'bot': f't-{room}-{bot}'} if bot else {'team': room, 'member': member}
+
+
+def chat_location(chat, **params):
+    """The `navigate` of a payload for the Exact app: its chat screen `/chat/<id>` with the chat ID of exact/app.ts, and
+    `from=push`, `card` and `row`, which the app reads to mark the chat read and show the card or reply of the tap."""
+    return '/chat/' + quote(chat, safe='') + '?' + urlencode({'from': 'push', **{k: v for k, v in params.items() if v}})
 
 
 def validate_route(route):
@@ -270,10 +323,14 @@ def direct_alert(store, room, entry):
     """The alert of a direct message, in the pattern of a chat with one person: the writer in the title and the text in
     the body, with no subtitle. The writer of a message of a chat with a bot is the bot. When the store has no name for
     the writer, the title is the name of the team."""
-    message = store.direct(room, entry)
+    return message_alert(store.direct(room, entry), store.room(room)['name'])
+
+
+def message_alert(message, team):
+    """The alert of one direct message (direct_alert) from its row and the name of its team."""
     writer = notification_text(message['bot_name'] if message['bot'] else message['member_name'], limit=80,
                                byte_limit=256)
-    title = writer or notification_text(store.room(room)['name'], limit=80, byte_limit=256)
+    title = writer or notification_text(team, limit=80, byte_limit=256)
     return {'title': title, 'body': body_text(message['text'])}
 
 
