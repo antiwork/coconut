@@ -17,7 +17,7 @@
 // controls are iOS 26's Liquid Glass (`backgroundMaterial="glass"`).
 // Colours, fonts, sizes and the safe area are the platform's unless a row says otherwise.
 use Ack, Arranged, AskMark, Decided, Business, PageWords, Chat, DeliveryState, Draft, Edited, Found, FoundPages, Home, Inbox, Layout, Live, Told, MacFound, Made, Media, ModelOptions, PageAsk, PageFile, PageList, PairCode, PairState, Photo, Saved, Sock, Time, Viewport, Notify, Page, TodoClosed from "./shapes.contract"
-use AskBar, BarNote, ParaText, Working, FileChips, FileChip, fadeIn, riseIn, HomeCard, HomeOption, HomeCapsule, HomeAnswered, HomeSection, HomeLine, HomeRow, ChatLine, PinCapsule, BarLayer, tint, tintFill, ground, cardFill, primary, quiet, compactAge, AboutLine, BarChart, BreachRow, ChatSectionHeader, CloserRow, TileView, TodoRowView, WaitRow, Breaks, ChoiceRow, Composer, HoldAction, Thumb, UndoRow, PairRow, ArtifactCard, Bubble, HandoffRow, Switch, CardView, ChatRowView, ChoiceButton, DayPill, DocumentCard, DraftBox, DraftButton, DraftEdit, Face, NewLine, NoticeCard, PhotoTile, ProcessRow, SearchCardRow, SearchHeader, SearchMessageRow, SearchPageRow, SenderLine, WorkingLine, ReplyLine, chevron from "./parts.contract"
+use AskBar, BarNote, ParaText, Working, FileChips, FileChip, fadeIn, riseIn, HomeCard, CardPage, HomeOption, HomeCapsule, HomeAnswered, HomeSection, HomeLine, HomeRow, ChatLine, PinCapsule, BarLayer, tint, tintFill, ground, cardFill, primary, quiet, compactAge, AboutLine, BarChart, BreachRow, ChatSectionHeader, CloserRow, TileView, TodoRowView, WaitRow, Breaks, ChoiceRow, Composer, HoldAction, Thumb, UndoRow, PairRow, ArtifactCard, Bubble, HandoffRow, Switch, CardView, ChatRowView, ChoiceButton, DayPill, DocumentCard, DraftBox, DraftButton, DraftEdit, Face, NewLine, NoticeCard, PhotoTile, ProcessRow, SearchCardRow, SearchHeader, SearchMessageRow, SearchPageRow, SenderLine, WorkingLine, ReplyLine, chevron, attention from "./parts.contract"
 use EmptyState from "exact:content"
 use CoconutLoader from "./loader.contract"
 use subscribePush, pushSubscription, pushPermissionState, PushSubscription, PushPermissionStatus from "@exact/push"
@@ -41,6 +41,8 @@ routes nav
     // The one bar: the conversation of the bar with its agent (`id` is the agent's chat), and the recent conversations.
     ask "/ask/:id"
     recent "/recent"
+    // A question that needs the person, as a page of its own (`id` is its card).
+    card "/card/:id"
   tab finance "/finance"
   tab support "/support"
   tab product "/product"
@@ -223,7 +225,6 @@ component Coconut
   state askAfter = ""
   state barAnswer = ""
   state barAnswerRef = ""
-  state cardOpen = ""
   state barNote = ""
   // The one Decisions call (`decideWords`): the card it was asked about and its revision then, and the page that the
   // words came from (its title and key name it to the agent); the layout before a change by a sentence, for its Undo;
@@ -421,7 +422,7 @@ component Coconut
   // A swipe of Inbox and its Undo, and Reply… of a card.
   mutation swipe as shape Ack queue refreshes inbox, home, chat then afterSwipe
   mutation unswiped as shape Ack queue refreshes inbox, home, chat
-  mutation repliedCard as shape Edited queue refreshes inbox, home, chat, found
+  mutation repliedCard as shape Edited queue refreshes inbox, home, chat, found then afterReplied
   // Save of Edit draft: the sheet closes once the Mac keeps the new message, and says why when it does not.
   mutation draftSaved as shape Edited refreshes chat, home, inbox, found then afterDraftSave
   // The menu asks again once the Mac took a model or an effort, so its mark moves.
@@ -525,8 +526,9 @@ component Coconut
   derive barOpen = oneBar and barFocus and tellDraft.trim() == ""
   derive barCanSend = tellDraft.trim() != "" or attached.length > 0
   derive onAsk = top(nav).name == "ask"
+  derive onCard = top(nav).name == "card"
   // The field in sight: a chat's, an Ask's, a page's, else the bar. A photo or a file over it keeps it.
-  derive attachPlace = match stack(nav).filter(e => e.name != "photo" and e.name != "file").at(-1) { case some(e) => e.name == "chat" or e.name == "ask" ? `${e.name}:${e.params.id}` : (shownPage != "" ? `page:${shownPage}` : "bar"), case none => "bar" }
+  derive attachPlace = match stack(nav).filter(e => e.name != "photo" and e.name != "file").at(-1) { case some(e) => e.name == "chat" or e.name == "ask" or e.name == "card" ? `${e.name}:${e.params.id}` : (shownPage != "" ? `page:${shownPage}` : "bar"), case none => "bar" }
   derive filesHere = attachedAt == attachPlace
   // Pins: the pages pinned in the Library. In progress: the conversations whose agent runs a turn now. Recent: the 20
   // newest conversations by their last message, with none that has no message yet (the list of Home puts the main conversation first, whatever its age).
@@ -571,14 +573,16 @@ component Coconut
   derive spendPage = match library.pages.filter(p => p.key == "spend").at(0) { case some(p) => p.id, case none => "" }
   // Inbox shows the cards of the agents that its settings name (all when they name none).
   // A card that the person swiped away leaves at once (`goneRefs`), before the Mac answers the swipe.
-  derive inboxItems = (layout.inboxFrom.length == 0 ? inbox.items : inbox.items.filter(i => layout.inboxFrom.includes(i.agent))).filter(i => not goneRefs.includes(i.ref) and not i.card.waiting and not i.card.sending)
+  // A question's page (`card`) shows its card from any agent, since a notification can open it.
+  derive cardItems = inbox.items.filter(i => not goneRefs.includes(i.ref) and not i.card.waiting and not i.card.sending)
+  derive inboxItems = layout.inboxFrom.length == 0 ? cardItems : cardItems.filter(i => layout.inboxFrom.includes(i.agent))
   // The cards name the agent that asks only when they come from more than one agent.
-  // The card that the one Decisions call names: on Home the open card, or the one card; the top card of the stack of
-  // Inbox with one bar off; none elsewhere.
-  derive decideItems = top(nav).name != "inbox" ? [] : oneBar ? inboxItems.filter(i => i.ref == cardOpen or inboxItems.length == 1) : inboxItems.slice(0, 1)
+  // The card that the one Decisions call names: the question of the page on top (`card`); the top card of the stack of
+  // Inbox with one bar off; none elsewhere. Home is a list, so its words answer no card.
+  derive decideItems = onCard ? cardItems.filter(i => i.ref == top(nav).params.id) : top(nav).name == "inbox" and not oneBar ? inboxItems.slice(0, 1) : []
   derive manyAskers = inboxItems.filter(i => i.agent != (match inboxItems.at(0) { case some(f) => f.agent, case none => "" })).length > 0
-  // The photos to load: the open chat's, else the previews of the open card of Home (else the top card) while it shows.
-  derive mediaItem = inboxItems.filter(i => i.ref == cardOpen).concat(inboxItems).at(0)
+  // The photos to load: the open chat's, else the previews of the question on top (else the top card) while it shows.
+  derive mediaItem = decideItems.concat(inboxItems).at(0)
   derive inboxMissing = match mediaItem { case some(i) => i.card.previews.filter(p => p.state == "loading").length, case none => 0 }
   derive mediaChat = openId != "" ? openId : (nav.tab == "inbox" and inboxMissing > 0 ? (match mediaItem { case some(i) => i.chat, case none => "" }) : "")
   // The card's width (16 points from each edge) and how far it travelled, 0 to 1: the layers behind rise with it.
@@ -1180,6 +1184,10 @@ component Coconut
       barNote = "Your reply did not go. Try again."
       if tellDraft == ""
         tellDraft = barWords
+    else if startedId != "" and onCard and sendPlace == `card:${top(nav).params.id}`
+      barAnswer = barWords
+      barAnswerRef = decideRef
+      toHome()
     else if startedId != "" and top(nav).name == "newChat"
       newDraft = ""
       replyAgent = ""
@@ -1341,7 +1349,22 @@ component Coconut
       barTo = onAsk ? top(nav).params.id : barChat
       sendPlace = attachPlace
       barWords = tellDraft.trim()
-      if onAsk or attached.length > 0 or tellDraft.trim() == ""
+      // Words with files on the page of a question go to its conversation as a reply to the card, as there.
+      if onCard and attached.length > 0
+        match decideItems.at(0)
+          case some(it)
+            send queued = queueMessage(it.chat, tellDraft.trim(), filesHere ? attached : [], filesHere ? photos : [], performanceNow(), it.row)
+            sentWords = tellDraft.trim()
+            sentChat = it.chat
+            sentFiles = filesHere ? attached : []
+            sentPhotos = filesHere ? photos : []
+            tellDraft = ""
+            attached = []
+            photos = []
+            barNote = "Sent with your files."
+          case none
+            barNote = "This question closed. Your words were not sent."
+      else if onAsk or attached.length > 0 or tellDraft.trim() == ""
         let words = tellDraft.trim()
         tellDraft = ""
         toAgent(words, title, key, true, onAsk ? top(nav).params.id : barChat)
@@ -1380,13 +1403,11 @@ component Coconut
     else if decision == "answer"
       match inboxItems.filter(i => i.ref == decideRef).at(0)
         // Words choose only an option that the Mac takes from words (`typed`), on a card that did not change while the
-        // call ran. Else the card opens whole, and a tap there chooses.
+        // call ran. Else the page of the question stays, and a tap there chooses.
         case some(it)
           if it.card.revision != decideRev
-            cardOpen = it.ref
             barNote = "The card changed. Read it again, then choose."
           else if it.card.options.filter(o => o.id == decidedOption and not o.typed).length > 0
-            cardOpen = it.ref
             barNote = "Read the card, then tap your choice there."
           else
             barPick(it.chat, it.ref, decidedOption, decideRev, it.card.options.filter(o => o.id == decidedOption).map(o => o.label).join(""))
@@ -1394,7 +1415,6 @@ component Coconut
         case none
           barNote = "This card closed. Your answer was not sent."
     else if decision == "care"
-      cardOpen = decideRef
       barNote = "This moves money or sends a message. Choose it on the card."
     else if decision == "open" and decidedKind == "chat"
       openChat(decidedTarget)
@@ -1405,18 +1425,20 @@ component Coconut
       barNote = "Pair this iPhone with your Mac to ask an agent."
       if tellDraft == ""
         tellDraft = barWords
-    // Words that are no choice, with a card open on Home, answer that card as Reply in chat does: a card of a team
-    // agent starts the answer to its question (app.ts, questionOf), another card takes the words as its reply.
-    else
-      match inboxItems.filter(i => oneBar and i.ref == cardOpen).at(0)
+    // Words that are no choice, from the page of a question, answer it as Reply in chat does: a card of a team agent
+    // starts the answer to its question (app.ts, questionOf), another card takes the words as its reply. The question
+    // is the one of the route at Send (`sendPlace`), never the screen of now.
+    else if sendPlace.startsWith("card:")
+      match cardItems.filter(i => sendPlace == `card:${i.ref}`).at(0)
         case some(it)
           if it.asker != ""
             send started = startChat(it.asker, decidedWords, performanceNow(), it.ref)
           else
             send repliedCard = replyCard(it.ref, decidedWords, it.card.revision)
-          barNote = "Sent as your reply to this card."
         case none
-          toAgent(decidedWords, askTitle, askKey, false, barTo)
+          barNote = "This question closed. Your words were not sent."
+    else
+      toAgent(decidedWords, askTitle, askKey, false, barTo)
   // Undo of a change of the layout by a sentence: the file before it. The line and its Undo stay until the Mac takes
   // it; a failure says why in the line and keeps Undo, so the person can try again.
   state undoing = false
@@ -1468,8 +1490,24 @@ component Coconut
   action barPick(chatId: string, ref: string, option: string, revision: number, label: string)
     barAnswer = label
     barAnswerRef = ref
-    cardOpen = ""
     inboxPick(chatId, ref, option, revision)
+    if onCard
+      toHome()
+  // After an answer the page of the question goes, and Home shows the answer.
+  action toHome
+    nav = select(select(nav, "inbox"), "inbox")
+  // A typed reply from the page of a question that the Mac took: Home shows it as an answer, with no Undo. One that
+  // did not go keeps the page, which shows why, and the words come back to an empty field.
+  action afterReplied
+    if onCard and sendPlace == `card:${top(nav).params.id}`
+      if (match repliedCard { case some(e) => e.ok, case none => false })
+        barAnswer = barWords
+        barAnswerRef = decideRef
+        toHome()
+      else
+        barNote = "Your reply did not go. Try again."
+        if tellDraft == ""
+          tellDraft = barWords
   task barAnswering when barAnswerRef != "" key=barAnswerRef
     after(10000, endBarAnswer)
   action endBarAnswer
@@ -1477,8 +1515,9 @@ component Coconut
   action undoBar
     undoLast()
     barAnswerRef = ""
-  action toggleCard(ref: string)
-    cardOpen = cardOpen == ref ? "" : ref
+  action openCard(ref: string)
+    blur("bar-field")
+    nav = push(nav, path("card", ref))
   action openRecent
     blur("bar-field")
     nav = push(nav, path("recent"))
@@ -1515,7 +1554,7 @@ component Coconut
     nav = select(nav, opensSlot)
   // Recent and Ask belong to the one bar: when it turns off (by words or in You), the tab goes back to its root, so no
   // screen of the one bar stays with its bar next to the tab bar.
-  task oneBarLeft when not oneBar and stack(nav).filter(e => e.name == "recent" or e.name == "ask").length > 0 key=oneBar
+  task oneBarLeft when not oneBar and stack(nav).filter(e => e.name == "recent" or e.name == "ask" or e.name == "card").length > 0 key=oneBar
     after(1, toTabRoot)
   action toTabRoot
     nav = select(select(nav, nav.tab), nav.tab)
@@ -1658,9 +1697,9 @@ component Coconut
   // Words of the bar that did not go say so in the bar; the whole conversation shows why under the message.
   // The words and files come back only to an empty field of the same chat or Ask, while the person is there.
   action afterSent
-    if onAsk and (match sent { case some(a) => not a.ok, case none => false })
+    if (onAsk or onCard) and (match sent { case some(a) => not a.ok, case none => false })
       barNote = "Not sent. Open the conversation to see why."
-      if tellDraft == "" and attached.length == 0 and attachPlace == `ask:${sentChat}`
+      if tellDraft == "" and attached.length == 0 and attachPlace == sendPlace
         tellDraft = sentWords
         giveBack()
     else if attachPlace == `chat:${sentChat}` and chatDraft == "" and attached.length == 0 and (match sent { case some(a) => not a.ok, case none => false })
@@ -2296,7 +2335,7 @@ component Coconut
                   if not tellOpen and not oneBar and not swipedOnce and layout.inboxAs != "list" and inboxItems.length > 0
                     text "Swipe right to dismiss. Swipe left to keep it for later." font="-exact-footnote" color="-exact-secondary-label" text-align="center" padding="0px 16px 8px" testId="inbox-hint"
                   // The one bar's Home, as Health's Summary: the large title of the bar, which goes into the bar on a scroll,
-                  // the cards that need the person, then the work in progress. A card opens in place to show every option.
+                  // the questions that need the person, then the work in progress. A tap opens a question as a page.
                   // The wash of one hue stays behind the list and fades smoothly into the gray ground by a third of the
                   // screen, as Health's.
                   if oneBar
@@ -2317,25 +2356,7 @@ component Coconut
                               if barAnswerRef != ""
                                 HomeAnswered(label=barAnswer, canUndo=(undoRef == barAnswerRef and undoIsAnswer), undo=undoBar)
                               for it in inboxItems key=it.ref
-                                HomeCard(item=it, agent=(manyAskers ? it.agent : ""), age=compactAge(it.at, now, time.utcOffset), open=(cardOpen == it.ref), toggle=toggleCard(it.ref))
-                                  // The pictures that an approval needs load when the card opens; one that failed offers Try again.
-                                  if it.card.previews.length > 0
-                                    scroll overflow-x="auto" overflow-y="hidden" scrollbar-width="none" padding="0px 16px 12px"
-                                      row gap=8
-                                        for p, i in it.card.previews key=p.key
-                                          PhotoTile(photo=p, wide=(it.card.previews.length == 1), still=still, open=openPhotos(it.card.previews, i), retry=retryPhoto(p.key))
-                                  // A draft shows whole (who it goes to and its words) before Send can go, as on the full card.
-                                  for d in it.card.drafts key=d.to
-                                    view padding="0px 16px 12px"
-                                      DraftBox(draft=d)
-                                  // Exactly two short options with no explanation, task, risk or draft are two equal capsules, as Apple Invites.
-                                  if it.card.drafts.length == 0 and it.card.options.length == 2 and it.card.options.filter(o => o.label.length > 18 or o.explanation != "" or o.task != "" or o.reason != "").length == 0
-                                    row flex-wrap="wrap" gap=8 padding="4px 16px 12px"
-                                      for o in it.card.options key=o.id
-                                        HomeCapsule(option=o, disabled=(o.approve and not it.card.previewsReady), pick=barPick(it.chat, it.ref, o.id, it.card.revision, o.label))
-                                  else
-                                    for o in it.card.options key=o.id
-                                      HomeOption(option=o, disabled=(o.approve and not it.card.previewsReady), pick=barPick(it.chat, it.ref, o.id, it.card.revision, o.label))
+                                HomeCard(item=it, agent=(manyAskers ? it.agent : ""), age=compactAge(it.at, now, time.utcOffset), open=openCard(it.ref))
                           else if not inbox.loaded
                             column align-items="center" padding="120px 16px 0px" testId="home-loading"
                               CoconutLoader(coconut=12, still=still, label="Loading")
@@ -2487,6 +2508,58 @@ component Coconut
                       FileChips(count=attached.length)
                         for n in attached key=n.path
                           FileChip(name=n.name, remove=detach(n.path))
+              // A question as a page of its own (`card`), from its row on Home or a notification: the question as the
+              // title, what the full card shows, and the options at the end, which scroll clear of the bar. The bar talks
+              // about this question: its words answer it or reply to it (afterDecide). A question that closed while its
+              // page is open says so, with Back, and the page has no action left.
+              if e.name == "card"
+                column navigationKey=`${e.id}` navigationScroll="card-scroll" position="absolute" inset=0 display="flex" flex-direction="column" background-color=ground() color=primary() testId="card-screen"
+                  ::view-transition-new
+                    animation=(still ? "fadeIn 150ms ease both" : "riseIn 200ms ease both")
+                  header display="flex" align-items="center" padding="8px 16px"
+                    text "" role="heading" font-weight=500 aria-level=2 flex=1
+                  match cardItems.filter(i => i.ref == e.params.id).at(0)
+                    case some(it)
+                      scroll id="card-scroll" flex=1 min-height=0 keyboardDismissMode="on-drag" testId="card-scroll"
+                        column padding-bottom=(barNote != "" ? 128 : 88)
+                          CardPage(item=it, agent=(manyAskers ? it.agent : ""), age=compactAge(it.at, now, time.utcOffset))
+                            // The pictures that an approval needs; one that failed offers Try again.
+                            if it.card.previews.length > 0
+                              scroll overflow-x="auto" overflow-y="hidden" scrollbar-width="none" margin="0px -16px" padding="0px 16px"
+                                row gap=8
+                                  for p, i in it.card.previews key=p.key
+                                    PhotoTile(photo=p, wide=(it.card.previews.length == 1), still=still, open=openPhotos(it.card.previews, i), retry=retryPhoto(p.key))
+                            // A draft shows whole (who it goes to and its words) before Send can go, as on the full card.
+                            for d in it.card.drafts key=d.to
+                              DraftBox(draft=d)
+                            if it.card.error != ""
+                              text it.card.error font="-exact-footnote" color=attention() class=Breaks testId=`card-error-${it.ref}`
+                            // Exactly two short options with no explanation, task, risk or draft are two equal capsules, as
+                            // Apple Invites; else each option is a row of one list, whole.
+                            if it.card.drafts.length == 0 and it.card.options.length == 2 and it.card.options.filter(o => o.label.length > 18 or o.explanation != "" or o.task != "" or o.reason != "").length == 0
+                              row flex-wrap="wrap" gap=8
+                                for o in it.card.options key=o.id
+                                  HomeCapsule(option=o, disabled=(o.approve and not it.card.previewsReady), pick=barPick(it.chat, it.ref, o.id, it.card.revision, o.label))
+                            else
+                              column border-radius=22 background-color=cardFill() overflow="hidden" testId="card-options"
+                                for o, i in it.card.options key=o.id
+                                  HomeOption(option=o, first=(i == 0), disabled=(o.approve and not it.card.previewsReady), pick=barPick(it.chat, it.ref, o.id, it.card.revision, o.label))
+                      // The ground covers the status bar and Back, so the title that scrolls up does not read through them.
+                      view position="absolute" top=0 left=0 right=0 height="calc(var(--exact-safe-area-inset-top) + 16px)" z-index=1 pointer-events="none" background-image="linear-gradient(light-dark(#f2f2f7, #0f0f11) 80%, light-dark(rgba(242,242,247,0), rgba(15,15,17,0)))" aria-hidden=true
+                      column class=BarLayer
+                        AskBar(value=tellDraft, edit=editBar, began=barBegan, ended=barEnded, send=barSend, canSend=barCanSend, placeholder="Answer or reply", keys=(viewport.keyboardHeight > 0), menu="bar-plus-menu", note=barNote, busy=(pending(decided) or pending(repliedCard) or pending(started)), canUndo=false, undo=undoLayout)
+                          FileChips(count=attached.length)
+                            for n in attached key=n.path
+                              FileChip(name=n.name, remove=detach(n.path))
+                    case none
+                      if inbox.loaded
+                        column align-items="center" gap=8 padding="120px 16px 0px" testId="card-closed"
+                          text "This question closed." font="-exact-body" color=quiet()
+                          button press=back appearance="none" min-height=44 display="flex" align-items="center" testId="card-back"
+                            text "Back" font="-exact-body" color=tint()
+                      else
+                        column align-items="center" padding="120px 16px 0px"
+                          CoconutLoader(coconut=12, still=still, label="Loading")
               // The recent conversations of the one bar, newest first, as an inset grouped list under a large title; a dot
               // marks an unread one. You (the Mac, notifications and the layout) is the last row, since the one bar has
               // no tab bar.

@@ -720,20 +720,31 @@ What each part does:
 - Home, as Health's Summary: no title (the owner wants the room, 2026-12-04), so Needs you starts 8 points under the
   status bar. A wash of one hue fades into the gray ground by a third of the screen, and covers the status bar so no
   line of the list reads through the clock. With no card, a gray line "Nothing needs you" stands where Needs you would
-  be. Needs you is the cards of Inbox (`inboxItems`). A card shows the question in body medium, up to three lines, with
-  the age of its conversation and a chevron in gray on its first line, and no answer at rest. The name of the agent
-  that asks shows above the question in footnote gray only when the cards come from more than one agent
-  (`manyAskers`). A card is as high as its words. A tap on the card opens it in place with every
-  option. A tap on an option answers at once through the path of Inbox (`inboxPick`, then `answerCard` after 10
-  seconds), and the line "✓ <answer>" shows for 10 seconds with Undo while the answer waits (`undoAnswer`). The demo
-  answers at once, as before, so it has no Undo. In progress is the conversations whose agent runs a turn now (`step > 0`),
+  be. Needs you is the cards of Inbox (`inboxItems`), each a row of the list. A row shows the question in body medium,
+  up to three lines, with the age of its conversation and a chevron in gray on its first line, and no answer and no
+  button. The name of the agent that asks shows above the question in footnote gray only when the questions come
+  from more than one agent (`manyAskers`). Why the Mac refused the last answer shows in red under it. A tap on a row
+  opens the question as a page (below). After an answer, Home shows the line "✓ <answer>" for 10 seconds, with Undo
+  while a tapped answer waits (`inboxPick`, then `answerCard` after 10 seconds; `undoAnswer`). Undo brings the row
+  back. The demo answers at once, as before, so it has no Undo.
+- The page of a question (`card`, `/card/<card>`): the question as the title of a page (title 1), who asks and its
+  age, then what the full card shows in its order: the earlier card, the sources and the size of a pull request, the
+  context whole, the risk, the pictures, the drafts and the error. The options come last: each a row of one list
+  with its whole explanation, task and risk, or two equal capsules for exactly two short options with no more. The
+  bar says "Answer or reply". Its words follow the Decisions call (below): an option that words may choose answers;
+  another option says "Read the card, then tap your choice there."; other words go as the reply to this question
+  (a team agent's card through `startChat` and `questionOf`, another card through `replyCard`). The question is the
+  one of the route at Send (`sendPlace`), never a shared state. Words with files go to the question's conversation as
+  a reply to the card, as in that conversation, and the question stays. After an answer, the page goes back to Home.
+  A reply that the Mac refused keeps the page, with its reason in red. A question that closes while its page is
+  open (another device, the agent) leaves one line, "This question closed.", and Back. In progress is the conversations whose agent runs a turn now (`step > 0`),
   each a card of one line, as Health's highlights; Show All opens Recent.
 - The bar: a round plus (Photo library, Attach file), the field "Ask <agent>" ("Reply to <agent>" in the conversation)
   and Send. Each is a piece of glass that floats over the screen, as in Messages: no band behind it, and the screen
   shows under and around it to the foot of the screen. A colour says one thing only: blue is a tap, red a danger, green
   done. Over the field: the pins (the pages pinned in the Library, All pages, Recent) while the field is in use and
   empty; Thinking while the app decides; one line of what happened, with Undo after a change of the layout.
-- Words alone on Home, a page, All pages or Recent go first to the one Decisions call (below). Words in the
+- Words alone on Home, a page, the page of a question, All pages or Recent go first to the one Decisions call (below). Words in the
   conversation, and words with files, go to the agent at once. A team agent takes files only where its Mac says so
   (`direct_files`, at most 4 in one message, `home.teamFiles`); elsewhere the bar says so and keeps the words.
 - The conversation (`ask`): the words go to the agent's one-to-one chat by the path of a chat's Send (`queueMessage`,
@@ -782,8 +793,8 @@ What the app does with each answer:
 
 | Answer | The app |
 |---|---|
-| `answer` with an option | Answers the card that it sent, as a tap on its option does (Undo for 10 seconds). The card is the one the person sees: the open card of Home, or its one card; a page, Recent and All pages send none. An option with a task, a draft card, or a card whose revision changed during the call is not answered: the card opens and the person chooses there. |
-| `choose` `care` | Opens that card in place and says "This moves money or sends a message. Choose it on the card." The words do not go. |
+| `answer` with an option | Answers the card that it sent, as a tap on its option does (Undo for 10 seconds). The card is the question of the page on top (`card`); Home, a page, Recent and All pages send none. An option with a task, a draft card, or a card whose revision changed during the call is not answered: the page stays and the person chooses there. |
+| `choose` `care` | Keeps the page of the question and says "This moves money or sends a message. Choose it on the card." The words do not go. |
 | `open` | Opens the page (`pin`, `page`) or the conversation (`chat`) |
 | `layout` | Changes the layout for the parts that the one bar has: `tab_bar` hide or show (the one bar on or off), `text_size` bigger or smaller (the field `text`: smaller, bigger or biggest), `reset_all` (the normal text). It writes the file with `PUT /v1/arrangement` and changes only its own field of the file as the Mac has it just before (a size step counts from that file), so the other fields of `layout.json` stay. When the Mac does not answer that read, or answers that it cannot read its file (`error`), nothing changes, and the bar says so. A file that the Mac cannot read never gets a starting layout over it. Undo changes that one field back, and only while it holds what the phone wrote. Limit: an agent's edit between that read and the write is lost; there is no conflict check. A Mac for a team only (503 `team_only`) keeps no layout: the phone keeps it, and with no copy yet starts with the one bar on. It says "Changed your layout" with Undo for 10 seconds, and otherwise says that the one bar cannot change that part yet. |
 | `ask`, `edit`, `choose` `unsure` | The words go to the agent, as in the conversation |

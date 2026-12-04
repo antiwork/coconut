@@ -992,67 +992,70 @@ fn chevron(): string = "light-dark(rgba(0,0,0,0.25), rgba(255,255,255,0.4))"
 // sight under it, blurred, as under the search field of Messages. In dark mode it is the raised level.
 fn barGlass(): string = "light-dark(rgba(255,255,255,0.25), rgba(44,44,46,0.4))"
 
-// A card that needs the person: the question in body medium, with its age and a chevron in gray on its first line. A
-// card is as high as its words. The name of the agent that asks shows above the question only when the cards come from
-// more than one agent (the caller's `agent`, else empty). No answer shows at rest: a tap opens the card in place, with
-// the whole question, the context that the agent wrote in gray and every option. Why the Mac refused the last answer
-// shows under the question, open or not.
+// A question that needs the person, as a row of Home: the question in body medium (up to three lines), with its age
+// and a chevron in gray on its first line. A row is as high as its words. The name of the agent that asks shows above
+// the question only when the questions come from more than one agent (the caller's `agent`, else empty). Why the Mac
+// refused the last answer shows under the question. A tap opens the question as a page (CardPage).
 component HomeCard
   props
     item: InboxItem
     agent: string
     age: string
-    open: bool
-    toggle: action
+    open: action
+  view
+    button press=open appearance="none" display="flex" flex-direction="column" align-items="stretch" gap=4 text-align="start" padding=16 border-radius=22 background-color=cardFill() aria-label=item.card.title testId=`home-card-${item.ref}`
+      if agent != ""
+        text agent font="-exact-footnote" color=quiet() line-clamp=1
+      row align-items="baseline" gap=8
+        text item.card.title font="-exact-body" font-weight=500 line-clamp=3 flex=1 min-width=0 class=Breaks
+        text age font="-exact-footnote" font-variant-numeric="tabular-nums" color=quiet() flex-shrink=0
+        image "symbol:forward-chevron" width=7 height=11 color=chevron() aria-hidden=true
+      if item.card.error != ""
+        text item.card.error font="-exact-footnote" color=attention() class=Breaks testId=`home-error-${item.ref}`
+
+// A question as a page of its own: the question as the title of a page, who asks and its age, then what the full card
+// shows before a choice: the earlier card, the sources and the size of a pull request, the context whole and the risk.
+// The slot holds the rest in the order of the full card: the pictures, the drafts, the error and the options.
+component CardPage
+  props
+    item: InboxItem
+    agent: string
+    age: string
   slot
   view
-    column border-radius=22 background-color=cardFill() overflow="hidden" testId=`home-card-${item.ref}`
-      button press=toggle appearance="none" display="flex" flex-direction="column" align-items="stretch" gap=4 text-align="start" padding=16 aria-expanded=open aria-label=item.card.title testId=`home-toggle-${item.ref}`
-        if agent != ""
-          text agent font="-exact-footnote" color=quiet() line-clamp=1
-        row align-items="baseline" gap=8
-          if open
-            text item.card.title font="-exact-body" font-weight=500 flex=1 min-width=0 class=Breaks
-          else
-            text item.card.title font="-exact-body" font-weight=500 line-clamp=3 flex=1 min-width=0 class=Breaks
-          text age font="-exact-footnote" font-variant-numeric="tabular-nums" color=quiet() flex-shrink=0
-          image "symbol:forward-chevron" width=7 height=11 color=chevron() rotate=(open ? 90 : 0) transition="rotate -exact-spring(300, 30, 1)" aria-hidden=true
-        if item.card.error != ""
-          text item.card.error font="-exact-footnote" color=attention() class=Breaks testId=`home-error-${item.ref}`
-      // Open, it shows what the full card shows before a choice: the earlier card, the sources and the size of a pull
-      // request, the context, the risk, and (in the slot) the pictures, the drafts and every option whole.
-      if open
-        column margin-top=-8 testId=`home-open-${item.ref}`
-          if item.card.earlier != ""
-            text item.card.earlier font="-exact-footnote" color=quiet() padding="0px 16px 8px" class=Breaks
-          if item.card.sources.length > 0 or item.card.diff != ""
-            column gap=4 padding="0px 16px 12px" testId=`home-sources-${item.ref}`
-              for s in item.card.sources key=s
-                text s font="-exact-footnote" color=quiet() class=Breaks
-              if item.card.diff != ""
-                text item.card.diff font="-exact-footnote" font-variant-numeric="tabular-nums" color=quiet()
-          if item.card.context.length > 0
-            text item.card.context.join("\n") font="-exact-subheadline" color=quiet() padding="0px 16px 12px" class=Breaks
-          // The risk of the card, as the full card shows it, before any choice.
-          if item.card.stale
-            text "Assessment needs updating" font="-exact-subheadline" color=quiet() padding="0px 16px 12px"
-          else if item.card.reason != ""
-            column gap=2 padding="0px 16px 12px" testId=`home-risk-${item.ref}`
-              text item.card.risk font="-exact-subheadline" font-weight=500 class=Breaks
-              text item.card.reason font="-exact-subheadline" color=quiet() class=Breaks
-          children
-          view height=4
+    column gap=16 padding="8px 16px 0px" testId=`card-page-${item.ref}`
+      column gap=4
+        text item.card.title role="heading" aria-level=1 font="-exact-title1" font-weight=500 class=Breaks testId="card-title"
+        text (agent != "" ? `${agent} · ${age}` : age) font="-exact-footnote" color=quiet()
+      if item.card.earlier != ""
+        text item.card.earlier font="-exact-footnote" color=quiet() class=Breaks
+      if item.card.sources.length > 0 or item.card.diff != ""
+        column gap=4 testId=`card-sources-${item.ref}`
+          for s in item.card.sources key=s
+            text s font="-exact-footnote" color=quiet() class=Breaks
+          if item.card.diff != ""
+            text item.card.diff font="-exact-footnote" font-variant-numeric="tabular-nums" color=quiet()
+      if item.card.context.length > 0
+        text item.card.context.join("\n") font="-exact-body" class=Breaks
+      if item.card.stale
+        text "Assessment needs updating" font="-exact-subheadline" color=quiet()
+      else if item.card.reason != ""
+        column gap=4 testId=`card-risk-${item.ref}`
+          text item.card.risk font="-exact-subheadline" font-weight=500 class=Breaks
+          text item.card.reason font="-exact-subheadline" color=quiet() class=Breaks
+      children
 
-// One option of an open card: its label in the tint, Recommended in gray at the right, its explanation in gray, the
-// whole task that a tap gives the person's own agent, and a hairline from the text to the right edge. A tap answers at
-// once; Undo takes it back.
+// One option of a question, a row of its list: its label in the tint, Recommended in gray at the right, its whole
+// explanation in gray, the whole task that a tap gives the person's own agent, its risk, and a hairline from the text
+// to the right edge over each row but the first. A tap answers at once; Undo takes it back.
 component HomeOption
   props
     option: Choice
+    first: bool
     disabled: bool
     pick: action
   view
-    button press=pick disabled=disabled appearance="none" display="flex" flex-direction="column" align-items="stretch" gap=4 text-align="start" margin-left=16 padding="12px 16px 12px 0px" min-height=44 box-sizing="border-box" border-top-width=0.5 border-top-style="solid" border-top-color=hair() testId=`home-option-${option.id}`
+    button press=pick disabled=disabled appearance="none" display="flex" flex-direction="column" align-items="stretch" gap=4 text-align="start" margin-left=16 padding="12px 16px 12px 0px" min-height=44 box-sizing="border-box" border-top-width=(first ? 0 : 0.5) border-top-style="solid" border-top-color=hair() testId=`home-option-${option.id}`
       row align-items="baseline" gap=8
         text option.label font="-exact-body" color=tint() flex=1 min-width=0 class=Breaks
         if option.recommended
@@ -1064,7 +1067,7 @@ component HomeOption
       if option.reason != ""
         text `${option.risk}: ${option.reason}` font="-exact-subheadline" class=Breaks testId=`home-option-risk-${option.id}`
 
-// One of exactly two short options of an open card, as the buttons of Apple Invites: an equal capsule, the label in
+// One of exactly two short options of a question, as the buttons of Apple Invites: an equal capsule, the label in
 // the tint. A tap answers at once, as a row does. The basis is in rem, so at a larger text size the two stack.
 component HomeCapsule
   props
