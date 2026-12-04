@@ -46,7 +46,7 @@ from .agent_chats import TITLE_SETTINGS, chat_title, model_title
 from .pairing import SCHEMA as PAIRING_SCHEMA, device_for_token, issue_pairing_code, migrate_device_peers, pair_device
 from .service_base import TEAM_MODE, ServiceError, digest, folder_mode, instant, now
 from .team_asks import ASK_SECONDS
-from .team_directs import BOT_SILENT, MAIN, NO_THREAD, card_kind, thread_field
+from .team_directs import BOT_SILENT, CHOOSE_PAGE, MAIN, NO_THREAD, card_kind, thread_field
 from .team_phone_admin import relay_full
 from .team_messages import GONE_MESSAGE, MAX_PAGE, PAGE, PREVIEW, message_text, query_number
 from .team_pages import team_id, team_ids
@@ -467,7 +467,9 @@ class TeamPhones:
         the room, the member and the key, so a repeat finds the first write. A key of another message (other text,
         reply or agent) answers 409, as in team.team_request. `thread` names the conversation (`main`, `new` or one of
         the chat), and a reply to a question of a card goes to the conversation of the card (_phone_card_thread) in
-        its place. `about_document_id` is ignored: the phone has no Library. A card answer (team_phone_cards.py) gives
+        its place. A message about a page (`about_document_id`, the ID of a team page of the agent, as on a full Mac) or
+        about an open card before its answer (`about_card_id`) goes to the conversation of that page or card
+        (_phone_about), and the card stays open. A card answer (team_phone_cards.py) gives
         the option in `answer`, and `check` runs in the transaction before the write, in place of the check that the
         answered message is in this chat: the card of a linked member is in the chat of that member."""
         # With files (team_phone_files.py), the text can be empty.
@@ -481,18 +483,23 @@ class TeamPhones:
                 UUID(repeat)
             except ValueError:
                 raise ServiceError(400, 'Supply a UUID in Idempotency-Key.') from None
+        about_card, page = data.get('about_card_id'), team_ids(data.get('about_document_id'))
+        if (about_card is not None and not entry_id(about_card) or about_card is not None and page
+                or data.get('about_document_id') is not None and (page is None or page[0] != room)):
+            raise ServiceError(400, 'Name one page or one card of this chat that the message is about.')
+        about = about_card or (page and page[1])
         entry = digest(f'{room}:phone:{member}:{repeat}')[:32] if repeat else token_hex(16)
         named, asked = False, data.get('thread')
         with self.transaction():
-            first = self.db.execute('''SELECT member, writer, bot, text, reply_to, thread FROM team_directs WHERE room=?
-                AND entry=?''', (room, entry)).fetchone()
+            first = self.db.execute('''SELECT member, writer, bot, text, reply_to, page, thread FROM team_directs
+                WHERE room=? AND entry=?''', (room, entry)).fetchone()
             # A repeat names the conversation of the first write, or `new` for a conversation that it started. A
             # reply to a question can have gone to the conversation of its card (_phone_card_thread) in place of the
-            # one that it named.
-            if first is not None and (tuple(first[:5]) != (member, member, share, text, reply_to)
+            # one that it named, and so can a message about a page or a card.
+            if first is not None and (tuple(first[:6]) != (member, member, share, text, reply_to, about)
                                       or not self._phone_files_same(member, entry, files)
-                                      or asked not in (None, first[5] or MAIN)
-                                      and not (asked == 'new' and first[5] == entry)
+                                      or asked not in (None, first[6] or MAIN)
+                                      and not (asked == 'new' and first[6] == entry) and not about
                                       and not (reply_to and self.db.execute(
                                           'SELECT 1 FROM team_directs WHERE room=? AND entry=? AND ask IS NOT NULL',
                                           (room, reply_to)).fetchone())):
@@ -515,14 +522,16 @@ class TeamPhones:
                     card['id'] == reply_to for card in self._phone_cards(room, member))
                 if closes and any(self.team_store.full(room, bot) for bot in bots):
                     raise ServiceError(503, 'The agent has too many messages that wait. Try again in a minute.')
-                thread = self._phone_card_thread(room, member, share, reply_to) if closes else None
+                thread = self._phone_card_thread(room, member, share, reply_to) if closes else \
+                    self._phone_about(room, member, share, bots, about_card, about) if about else None
                 if thread is None:
                     thread = self._phone_thread(room, member, share, asked, entry)
                 if thread and thread == entry:
                     self.db.execute('''INSERT INTO team_direct_threads (room, member, bot, thread, title)
                         VALUES (?, ?, ?, ?, ?)''', (room, member, share, thread, chat_title(text) or None))
                     named = chat_title(text) and os.path.lexists(self.root / TITLE_SETTINGS)
-                self._phone_write(room, entry, member, member, share, text, reply_to, thread or None, answer=answer)
+                self._phone_write(room, entry, member, member, share, text, reply_to, thread or None, answer=answer,
+                                  page=about)
                 self._phone_files_bind(room, member, entry, files)
                 for bot in bots:
                     self.team_store._queue(room, bot, entry)
@@ -623,6 +632,25 @@ class TeamPhones:
                                 (room, copy, room, member, share, thread))
         return thread
 
+    def _phone_about(self, room: str, member: str, share: str, bots: list[str], card: str | None, entry: str) -> str:
+        """The conversation of a message about an open card of the member (`card`, _phone_card_thread) or about a
+        team page of the agent of the chat (`entry`): one conversation for each page and member, with the title of the
+        page. The card stays open: only an answer closes it. The caller holds the transaction."""
+        from .documents import expired
+        if card is not None:
+            if not any(item['id'] == card and item['bot_id'] == f'dm-{team_id(room, share)}'
+                       for item in self._phone_cards(room, member)):
+                raise ServiceError(409, 'This question closed. Ask the agent in the chat.')
+            return self._phone_card_thread(room, member, share, card)
+        document = next((document for document, of in self.team_store.page_entries(room).items() if of == entry), None)
+        document = self._pages.get(document) if document else None
+        if document is None or document.get('bot_id') not in bots or expired(document, self._now()):
+            raise ServiceError(409, CHOOSE_PAGE)
+        thread = digest(f'{room}:{member}:{share}:page:{entry}')[:32]
+        self.db.execute('''INSERT OR IGNORE INTO team_direct_threads (room, member, bot, thread, title)
+            VALUES (?, ?, ?, ?, ?)''', (room, member, share, thread, chat_title(document['title']) or None))
+        return thread
+
     def _phone_threads(self, room: str, member: str, share: str) -> dict:
         """GET .../threads: the conversations of the chat as TeamDirects.team_direct_threads gives them, newest first,
         each with `typing` (_phone_typing) and `card` (true for the conversation of a card). The title is the one in
@@ -682,16 +710,17 @@ class TeamPhones:
 
     def _phone_write(self, room: str, entry: str, writer: str, member: str, share: str, text: str,
                      reply_to: str | None = None, thread: str | None = None, ask: dict | None = None,
-                     answer: str | None = None) -> None:
-        """One row of the chat of a phone member, after the newest one: a question of the agent has `ask`, and an
-        answer to it has the option in `answer` (team_phone_cards.py). The caller holds the transaction."""
+                     answer: str | None = None, page: str | None = None) -> None:
+        """One row of the chat of a phone member, after the newest one: a question of the agent has `ask`, an answer
+        to it has the option in `answer` (team_phone_cards.py), and a message about a page or a card has its entry in
+        `page`. The caller holds the transaction."""
         first = self.db.execute('''SELECT COALESCE(MAX(first), 0) + 1 FROM team_directs WHERE room=? AND member=?
             AND bot=?''', (room, member, share)).fetchone()[0]
         at = now()
         self.db.execute('''INSERT INTO team_directs (room, entry, first, writer, member, text, reply_to, created_at,
-            updated_at, edited, bot, thread, ask, answer) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?)''',
+            updated_at, edited, bot, thread, ask, answer, page) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?)''',
                         (room, entry, first, writer, member, text, reply_to, at, at, share, thread,
-                         ask and json.dumps(ask), answer))
+                         ask and json.dumps(ask), answer, page))
         self._phones_tell(member)
 
     def _phones_tell(self, member: str | None = None, room: str | None = None) -> None:
