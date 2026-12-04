@@ -688,6 +688,10 @@ if rest.contains("--help") || rest.contains("-h") {
     exit(0)
 }
 let (flags, arguments) = check(command, rest)
+// The rule of a team-only Mac for `pair` needs the mode of the folder, also without COCONUT_MODE.
+if name == "pair" {
+    takeModeFromFolder()
+}
 if let line = TeamOnlyRefusal.line(words, mode: mode, phones: TeamPhones.isOn(install: install)) {
     fail(line)
 }
@@ -717,7 +721,6 @@ case "sidecar":
                  environment: ProcessInfo.processInfo.environment))
 case "pair":
     guard install.isInstalled() else { fail("Coconut is not installed in \(install.root.path).") }
-    takeModeFromFolder()
     // A member name pairs the phone of a member of a team, only on a team-only Mac (TeamOnlyRefusal for the phones).
     guard arguments.count < 2 || mode == .team else {
         fail("coconut pair: a member name works only on a Mac that runs Coconut for a team only.", code: 64)

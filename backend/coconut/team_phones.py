@@ -230,8 +230,12 @@ class TeamPhones:
             # Only after a valid code. The refusal names no phone of another member: `coconut phones` shows them.
             if relay_full(self.db, self.root, peer):
                 raise ServiceError(409, 'This Mac has no room for one more phone. Ask its owner to remove a phone.')
-            self.db.execute('UPDATE devices SET member=(SELECT member FROM pairing WHERE hash=?) WHERE id=?',
-                            (digest(str(data['code'])), device_id))
+            # A device of this Mac always has a member: a code without one (coconut pair <code>) pairs nothing.
+            member = self.db.execute('SELECT member FROM pairing WHERE hash=?', (digest(str(data['code'])),)).fetchone()
+            if member[0] is None:
+                raise ServiceError(409, 'This code names no member of a team. Ask the owner of the Mac to pair your '
+                                        'phone with coconut pair <code> <member>.')
+            self.db.execute('UPDATE devices SET member=? WHERE id=?', (member[0], device_id))
         with self.transaction():
             result = pair_device(self.db, data, bind, peer)
         if isinstance(result, ServiceError):
