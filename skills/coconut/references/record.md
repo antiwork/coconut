@@ -1,6 +1,6 @@
 # Member folders and the record
 
-On a Mac for a team only, each turn for a member names the private folder of that member. Never read or write the folder of another member. Keep what you learn in a member chat out of the team chats.
+On a Mac for a team only, each turn in a direct chat with a member names the private folder of that member. A turn in a shared chat names no folder: do not use a member folder there. Never read or write the folder of another member. Keep what you learn in a direct chat out of the shared chats.
 
 ## The folder of a member
 
