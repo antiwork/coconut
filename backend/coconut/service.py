@@ -10,7 +10,6 @@ import json
 import logging
 import os
 from pathlib import Path
-import secrets
 import sqlite3
 import threading
 import time
@@ -28,8 +27,10 @@ from .state_sync import CONFIRMED_REQUESTS, READ_INDEXES, StateSync, index_excha
 from .commit_signal import CommitSignal
 from . import unread
 # service_base holds what the team-only service shares with this one. The names stay importable from here.
-from .service_base import (FULL_MODE, ServiceError, check_data_folder, encoded, now, open_store, release_data_folder,
-                           require_text, take_data_folder, uid)
+from .service_base import (FULL_MODE, ServiceError, check_data_folder, digest, encoded, now, open_store,
+                           release_data_folder, require_text, take_data_folder, uid)
+# pairing.py keeps the devices and their pairing codes.
+from .pairing import SCHEMA as PAIRING_SCHEMA, device_for_token, issue_pairing_code, migrate_device_peers, pair_device
 
 
 class YieldForDecision(RuntimeError):
@@ -40,79 +41,9 @@ class YieldForDecision(RuntimeError):
         self.decision_id = decision_id
 
 
-def digest(value: str | bytes) -> str:
-    return hashlib.sha256(value.encode() if isinstance(value, str) else value).hexdigest()
-
-
-def migrate_device_peers(db):
-    """Add the tunnel columns to a store from before the relay transport.
-
-    `devices.peer_key` is the static Noise key of a phone that paired through the tunnel sidecar. `pairing.tunnel` marks
-    a pairing secret from a version 2 link, which pairs only through the tunnel.
-    """
-    for table, column, kind in (('devices', 'peer_key', 'TEXT'), ('pairing', 'tunnel', 'INTEGER NOT NULL DEFAULT 0')):
-        columns = {row[1] for row in db.execute(f'PRAGMA table_info({table})')}
-        # A missing table comes later from the full schema, and this runs again then.
-        if columns and column not in columns:
-            db.execute(f'ALTER TABLE {table} ADD COLUMN {column} {kind}')
-
-
-def issue_pairing_code(db, lifetime: float, tunnel: bool = False) -> tuple[str, int]:
-    """Store the hash of a new pairing code, and return the code and its expiry in Unix seconds.
-
-    A tunnel secret is for a version 2 link: 32 random bytes that pair only through the tunnel sidecar.
-    """
-    code = tunnel_secret() if tunnel else ''.join(secrets.choice('0123456789') for _ in range(10))
-    expires = int(time.time() + lifetime)
-    db.execute('DELETE FROM pairing WHERE expires < ? OR used=1', (time.time(),))
-    db.execute('INSERT INTO pairing(hash,expires,tunnel) VALUES (?,?,?)', (digest(code), expires, int(tunnel)))
-    return code, expires
-
-
-# A version 2 link is valid for ten minutes, because the person may get it from the harness in a chat.
-TUNNEL_PAIRING_LIFETIME = 600
 # How long a stop waits for the running step of worktree retirement and maintenance. A step that runs longer keeps the
 # database open: the process exits without closing it, as after a turn that does not stop.
 RETIREMENT_CLOSE_SECONDS = 30
-
-
-def pair_device(db, data: dict, paired, peer: str | None = None) -> dict | ServiceError:
-    """Use a pairing code inside the caller's write transaction. Return the device token, or the error to raise.
-
-    Failed attempts commit with the transaction, so retries cannot bypass the rate limit. `paired(device_id)` records the event.
-    `peer` is the phone's static key from the tunnel sidecar, or None for a request to the main loopback listener. A tunnel
-    secret pairs only through the tunnel, and a 10-digit code only on the main listener, for a tool on this Mac. The
-    device keeps the key, and `device_for_token` requires it.
-    """
-    stamp = time.time()
-    db.execute('DELETE FROM pair_attempts WHERE created < ?', (stamp - 60,))
-    attempts = db.execute('SELECT COUNT(*) FROM pair_attempts').fetchone()[0]
-    db.execute('INSERT INTO pair_attempts(created) VALUES (?)', (stamp,))
-    row = db.execute('SELECT expires,used,tunnel FROM pairing WHERE hash=?', (digest(str(data.get('code', ''))),)).fetchone()
-    if attempts >= 5:
-        return ServiceError(429, 'Too many pairing attempts. Wait one minute.')
-    if not row or row[0] < stamp or row[1] or bool(row[2]) != (peer is not None):
-        return ServiceError(401, 'The pairing code is invalid or expired.')
-    name = str(data.get('device_name', 'iPhone'))[:80]
-    device_id, token = uid(), secrets.token_urlsafe(32)
-    db.execute('UPDATE pairing SET used=1 WHERE hash=?', (digest(str(data['code'])),))
-    db.execute('INSERT INTO devices(id,name,token_hash,created_at,peer_key) VALUES (?,?,?,?,?)',
-               (device_id, name, digest(token), now(), peer))
-    paired(device_id)
-    return {'token': token, 'device_id': device_id}
-
-
-def tunnel_secret() -> str:
-    """The one-time secret of a version 2 pairing link: 32 random bytes in unpadded base64url."""
-    return base64.urlsafe_b64encode(secrets.token_bytes(32)).decode().rstrip('=')
-
-
-def device_for_token(db, token: str, peer: str | None = None) -> str:
-    """Return the device of a token. A phone that paired through the tunnel must connect with the same static key."""
-    row = db.execute('SELECT id,peer_key FROM devices WHERE token_hash=?', (digest(token),)).fetchone()
-    if not row or row[1] != peer:
-        raise ServiceError(401, 'Pair this phone with the Mac to continue.')
-    return row[0]
 
 
 def decision_correction(data: dict) -> str:
@@ -239,9 +170,6 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
         self.db.executescript('''
         CREATE TABLE IF NOT EXISTS events (seq INTEGER PRIMARY KEY AUTOINCREMENT, type TEXT NOT NULL, bot_id TEXT, task_id TEXT, data TEXT NOT NULL, created_at TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS requests (key TEXT PRIMARY KEY, fingerprint TEXT NOT NULL, response TEXT NOT NULL);
-        CREATE TABLE IF NOT EXISTS devices (id TEXT PRIMARY KEY, name TEXT NOT NULL, token_hash TEXT UNIQUE NOT NULL, created_at TEXT NOT NULL);
-        CREATE TABLE IF NOT EXISTS pairing (hash TEXT PRIMARY KEY, expires REAL NOT NULL, used INTEGER NOT NULL DEFAULT 0);
-        CREATE TABLE IF NOT EXISTS pair_attempts (created REAL NOT NULL);
         CREATE TABLE IF NOT EXISTS exchanges (id TEXT PRIMARY KEY, data TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS deliveries (id TEXT PRIMARY KEY, data TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS routine_occurrences (id TEXT PRIMARY KEY, data TEXT NOT NULL);
@@ -279,6 +207,7 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
             WHERE json_extract(data, '$.status') IN ('needs_you', 'paused');
         CREATE TABLE IF NOT EXISTS receipts (decision_id TEXT PRIMARY KEY, state TEXT NOT NULL, artifact_id TEXT NOT NULL, content_hash TEXT NOT NULL, detail TEXT NOT NULL);
         ''')
+        self.db.executescript(PAIRING_SCHEMA)
         migrate_device_peers(self.db)
         self._init_profiles(agents_home)
         self._init_personal_budget()

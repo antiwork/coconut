@@ -490,13 +490,13 @@ def create_pairing_code(data_dir: str | Path, lifetime: int = 300) -> str:
 
 def create_tunnel_pairing(data_dir: str | Path) -> tuple[str, int]:
     """Return the secret of a version 2 pairing link and its expiry in Unix seconds."""
-    from .service import TUNNEL_PAIRING_LIFETIME
+    from .pairing import TUNNEL_PAIRING_LIFETIME
     return store_pairing_code(data_dir, TUNNEL_PAIRING_LIFETIME, True)
 
 
 def store_pairing_code(data_dir: str | Path, lifetime: int, tunnel: bool) -> tuple[str, int]:
     """The store keeps only the hash of the code. See issue_pairing_code."""
-    from .service import issue_pairing_code, migrate_device_peers
+    from .pairing import issue_pairing_code, migrate_device_peers
     path = Path(data_dir).expanduser() / 'coconut.sqlite3'
     path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     os.chmod(path.parent, 0o700)

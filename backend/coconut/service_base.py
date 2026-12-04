@@ -9,6 +9,7 @@ from __future__ import annotations
 import contextlib
 from datetime import datetime, timezone
 import fcntl
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -23,6 +24,10 @@ class ServiceError(Exception):
         self.status = status
         # Extra fields of the error response, for example a code that the phone acts on.
         self.details = details
+
+
+def digest(value: str | bytes) -> str:
+    return hashlib.sha256(value.encode() if isinstance(value, str) else value).hexdigest()
 
 
 def now() -> str:
