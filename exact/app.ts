@@ -4771,9 +4771,12 @@ const sources: Sources = {
   loadArrangement: async ([live, _round, local]): Promise<Layout> => {
     useLive = live;
     const kept = (where: string, ask: boolean): Layout => (ask ? layoutOf(defaultArrangement(), where, true) : layoutOf(parsedOf(local), where));
+    // The Mac did not answer: the phone shows its copy. Without a copy it shows the default but keeps no copy of it, so
+    // the Mac's answer at a later load still decides (a Mac for a team only starts the phone with one bar).
+    const unanswered = (): Layout => (filedJson(local) ? kept(macArranges ? 'mac' : 'old', false) : { ...kept(macArranges ? 'mac' : 'old', false), json: '' });
     if (!live) return kept('phone', !filedJson(local));
     for (let waited = 0; !connected(); waited += CONNECT_LOOK) {
-      if (waited >= CONNECT_WAIT) return kept(macArranges ? 'mac' : 'old', false);
+      if (waited >= CONNECT_WAIT) return unanswered();
       await new Promise<void>((resolve) => setTimeout(resolve, CONNECT_LOOK));
     }
     try {
@@ -4784,14 +4787,14 @@ const sources: Sources = {
       if (reply.status === 503 && codeOf(reply) === 'team_only') {
         return filedJson(local) ? kept('phone', false) : layoutOf({ ...defaultArrangement(), oneBar: true }, 'phone');
       }
-      if (reply.status !== 200) return kept('mac', false);
+      if (reply.status !== 200) return unanswered();
       const body = (await jsonOf(reply)) as { arrangement?: unknown };
       lastArranged = null;
       const file = body.arrangement ?? null;
       rawFile = filed(file) ? (file as Record<string, unknown>) : null;
       return filed(file) ? layoutOf(arrangementOf(file), 'mac') : layoutOf(defaultArrangement(), 'mac', true);
     } catch {
-      return kept(macArranges ? 'mac' : 'old', false);
+      return unanswered();
     }
   },
 
