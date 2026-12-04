@@ -1542,6 +1542,15 @@ const failureOf = (reply: Reply): string => {
   }
   return `Your Mac could not do this (error ${reply.status}).`;
 };
+// The code of a refusal that the phone acts on, such as `team_only` from a Mac that runs Coconut for a team only.
+const codeOf = (reply: Reply): string => {
+  try {
+    const code = (JSON.parse(text(reply.body)) as { code?: unknown }).code;
+    return typeof code === 'string' ? code : '';
+  } catch {
+    return '';
+  }
+};
 
 // Whether the session of the open socket takes requests.
 const connected = (): boolean => tunnel !== null && !tunnel.session.broken && conn !== null && conn.ended === '' && tunnelKey === conn.key;
@@ -1561,7 +1570,7 @@ const write = async (method: string, path: string, body: unknown): Promise<unkno
   const t = tunnel as Tunnel;
   const bytes = body instanceof Uint8Array ? body : utf8(JSON.stringify(body ?? {}));
   const reply = await t.request(method, path, headers(method), bytes);
-  if (reply.status < 200 || reply.status >= 300) throw Object.assign(new Error(failureOf(reply)), { status: reply.status });
+  if (reply.status < 200 || reply.status >= 300) throw Object.assign(new Error(failureOf(reply)), { status: reply.status, code: codeOf(reply) });
   return reply.body.length > 0 ? JSON.parse(text(reply.body)) : {};
 };
 
@@ -2996,6 +3005,15 @@ let demoTold: { line: string; chat: string; done: boolean } = { line: '', chat: 
 let macArranges = true;
 // The file that the last change wrote, until the next read of the Mac's file.
 let lastArranged: string | null = null;
+// The Mac's file as it was read or last written, with every field, and the one before the last change by a sentence
+// (for its Undo). The one bar and the text size change only their own field of it: what an agent or a newer app wrote
+// in the file stays.
+let rawFile: Record<string, unknown> | null = null;
+let undoFile: Record<string, unknown> | null = null;
+const fieldsKept = (next: RawArrangement): Record<string, unknown> => (rawFile ? { ...rawFile, oneBar: next.oneBar === true, text: next.text ?? 'normal' } : { ...next });
+// A Mac that keeps no layout for the phone: one that runs Coconut for a team only (503 `team_only`), or one without the
+// route (404). The phone keeps the layout then.
+const keptHere = (error: unknown): boolean => (error as { code?: unknown }).code === 'team_only' || failed(error) === 'This route was not found.';
 
 // What a page asks the app: one JSON object with a `type`. A link is an http(s) address of at most 2,048 characters,
 // with a host and no user name, spaces or control characters. The host is a name whose last label starts with a letter,
@@ -4645,13 +4663,16 @@ const sources: Sources = {
     const base = lastArranged ?? json;
     const next = layoutChange(parsedOf(base), str(d.element), str(d.operation));
     if (typeof next === 'string') return { ...agent, action, reason: next };
+    const file = fieldsKept(next);
     if (live) {
       try {
-        await write('PUT', '/v1/arrangement', { arrangement: next });
+        await write('PUT', '/v1/arrangement', { arrangement: file });
       } catch (error) {
-        return { ...agent, action, reason: `The layout did not change: ${failed(error)}` };
+        if (!keptHere(error)) return { ...agent, action, reason: `The layout did not change: ${failed(error)}` };
       }
     }
+    undoFile = rawFile;
+    rawFile = file as unknown as Record<string, unknown>;
     lastArranged = JSON.stringify(next);
     return { ...agent, action, json: lastArranged };
   },
@@ -4721,10 +4742,15 @@ const sources: Sources = {
       const reply = await (tunnel as Tunnel).request('GET', '/v1/arrangement', headers('GET'));
       macArranges = reply.status !== 404;
       if (reply.status === 404) return kept('old', !filedJson(local));
+      // A Mac for a team only keeps no layout: the phone keeps it, and starts with one bar, which has the team's agent.
+      if (reply.status === 503 && codeOf(reply) === 'team_only') {
+        return filedJson(local) ? kept('phone', false) : layoutOf({ ...defaultArrangement(), oneBar: true }, 'phone');
+      }
       if (reply.status !== 200) return kept('mac', false);
       const body = (await jsonOf(reply)) as { arrangement?: unknown };
       lastArranged = null;
       const file = body.arrangement ?? null;
+      rawFile = filed(file) ? (file as Record<string, unknown>) : null;
       return filed(file) ? layoutOf(arrangementOf(file), 'mac') : layoutOf(defaultArrangement(), 'mac', true);
     } catch {
       return kept(macArranges ? 'mac' : 'old', false);
@@ -4804,15 +4830,19 @@ const sources: Sources = {
     const next = arranged(parsedOf(base), op, x, y);
     if (!next) return { json: base, error: op === 'remove' ? 'The last tab stays.' : op === 'rename' && y.trim().length > NAME_MOST ? `A tab's name has at most ${NAME_MOST} letters.` : op === 'add' ? 'The tab bar holds four tabs and Search.' : '' };
     const text = JSON.stringify(next);
+    // The one bar changes its own field only; Undo of a sentence writes back the whole file from before it.
+    const file = op === 'oneBar' ? fieldsKept(next) : op === 'restore' && undoFile ? undoFile : next;
     if (live) {
       try {
-        await write('PUT', '/v1/arrangement', { arrangement: next });
+        await write('PUT', '/v1/arrangement', { arrangement: file });
         macArranges = true;
       } catch (error) {
-        if (failed(error) !== 'This route was not found.') return { json: base, error: failed(error) };
+        if (!keptHere(error)) return { json: base, error: failed(error) };
         macArranges = false;
       }
     }
+    rawFile = file as unknown as Record<string, unknown>;
+    undoFile = null;
     lastArranged = text;
     return { json: text, error: '' };
   },
