@@ -63,6 +63,7 @@ from .service_restart import ServiceRestart
 from .team import SCHEMA as TEAM_SCHEMA, Team, member_profile
 from .team_alerts import alert_request, split_target
 from .team_store import ACTIVE, MAX_TEXT, unicode_text
+from .team_phone_files import TeamPhoneFiles
 from .team_phone_people import TeamPhonePeople
 from .team_phone_push import TeamPhonePush
 from .team_phones import TeamPhones
@@ -125,7 +126,7 @@ def code_version(project: Path) -> str | None:
         return None
 
 
-class TeamOnlyService(TeamPhonePush, TeamPhonePeople, TeamPhones, TeamTurns, Documents, Team):
+class TeamOnlyService(TeamPhonePush, TeamPhoneFiles, TeamPhonePeople, TeamPhones, TeamTurns, Documents, Team):
     """The service object of the team-only mode. server.Handler serves it with Handler._team_only."""
 
     team_only = True
@@ -376,7 +377,7 @@ class TeamOnlyService(TeamPhonePush, TeamPhonePeople, TeamPhones, TeamTurns, Doc
         if bot is None or bot['home'] != os.path.realpath(home):
             raise ServiceError(404, 'This chat is not a team chat of an agent of this agent folder.')
         if direct is not None:
-            raise ServiceError(409, 'Coconut sends files in team chats only.')
+            return self._phone_gateway_file(data, target, chat, bot)
         turn_id = data.get('turn_id')
         trigger_request = None
         check = None

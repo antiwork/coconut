@@ -82,6 +82,30 @@ def file_view(item: dict) -> dict:
     return {name: item[name] for name in ('id', 'name', 'type', 'size', 'width', 'height')}
 
 
+def checked_file(data: dict, file_id: str) -> tuple[dict, bytes]:
+    """The item of an upload `{name, content, type?, width?, height?}` with the ID `file_id`, and its bytes. A field
+    that does not fit the rules of an item answers 400, and a size over MAX_FILE answers 413."""
+    from .service_base import ServiceError
+    name, kind, width, height = (data.get(field) for field in ('name', 'type', 'width', 'height'))
+    if not file_name(name):
+        raise ServiceError(400, f'Give the file a name of 1 to {MAX_FILE_NAME} characters, without / or \\.')
+    if kind is not None and not media_type(kind):
+        raise ServiceError(400, 'Give a media type of at most 100 characters, for example image/png, or none.')
+    if (width, height) != (None, None) and not (whole_number(width, 1, MAX_SIDE) and whole_number(height, 1, MAX_SIDE)):
+        raise ServiceError(400, f'Give the width and the height of an image from 1 to {MAX_SIDE:,}, or neither.')
+    content = data.get('content')
+    try:
+        content = base64.b64decode(content, validate=True) if isinstance(content, str) else None
+    except ValueError:
+        content = None
+    if content is None:
+        raise ServiceError(400, 'Send the file as base64.')
+    if not 0 < len(content) <= MAX_FILE:
+        raise ServiceError(413, FILE_SIZE)
+    return {'id': file_id, 'name': name, 'type': kind, 'size': len(content),
+            'hash': hashlib.sha256(content).hexdigest(), 'width': width, 'height': height}, content
+
+
 class TeamFiles:
     """The routes of the files. Team mixes this class in."""
 
@@ -99,27 +123,9 @@ class TeamFiles:
         from .service_base import ServiceError
         from .team_sync import INACTIVE
         room = self._team_room(room_id)
-        name, kind, width, height = (data.get(field) for field in ('name', 'type', 'width', 'height'))
-        if not file_name(name):
-            raise ServiceError(400, f'Give the file a name of 1 to {MAX_FILE_NAME} characters, without / or \\.')
-        if kind is not None and not media_type(kind):
-            raise ServiceError(400, 'Give a media type of at most 100 characters, for example image/png, or none.')
-        if (width, height) != (None, None) and not (whole_number(width, 1, MAX_SIDE)
-                                                     and whole_number(height, 1, MAX_SIDE)):
-            raise ServiceError(400, f'Give the width and the height of an image from 1 to {MAX_SIDE:,}, or neither.')
-        content = data.get('content')
-        try:
-            content = base64.b64decode(content, validate=True) if isinstance(content, str) else None
-        except ValueError:
-            content = None
-        if content is None:
-            raise ServiceError(400, 'Send the file as base64.')
-        if not 0 < len(content) <= MAX_FILE:
-            raise ServiceError(413, FILE_SIZE)
+        draft, content = checked_file(data, draft_id or token_hex(16))
         if room['state'] != ACTIVE:
             raise ServiceError(409, INACTIVE[room['state']])
-        draft = {'id': draft_id or token_hex(16), 'name': name, 'type': kind, 'size': len(content),
-                 'hash': hashlib.sha256(content).hexdigest(), 'width': width, 'height': height}
         with self.transaction():
             self.team_store.drop_old_drafts(DRAFT_SECONDS)
             self.team_store.sweep_pieces()

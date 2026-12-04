@@ -285,7 +285,11 @@ class Handler(BaseHTTPRequestHandler):
         place = service.phone_member(authorization[7:], peer)
         data = ({name: values[-1] for name, values in parse_qs(url.query).items()} if method == 'GET'
                 else self._body())
-        self._json(200, service.phone_request(method, url.path, data, place, self.headers.get('Idempotency-Key', '')))
+        answer = service.phone_request(method, url.path, data, place, self.headers.get('Idempotency-Key', ''))
+        if isinstance(answer, FileContent):
+            self._bytes(answer.content, answer.name, answer.type, 'file')
+        else:
+            self._json(200, answer)
 
     def _handle(self, method):
         """Serve one request. Log the time of each request from the phone (see request_timing)."""

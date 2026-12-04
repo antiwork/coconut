@@ -18,7 +18,7 @@ none of its tables. `coconut settings team-phones on|off` of the Mac app writes 
 - Each route reads and writes only the chat of the member of the device. A route names the agent, never the member.
 
 Not in this version: conversations (`thread`), a question of the agent (coconut_ask names no phone member), the typing
-sign of the agent, files, reactions, and push notifications. A phone sees the reply when it asks for updates.
+sign of the agent, reactions, and push notifications. Photos and files are in team_phone_files.py. A phone sees the reply when it asks for updates.
 """
 from __future__ import annotations
 
@@ -370,7 +370,9 @@ class TeamPhones:
         the room, the member and the key, so a repeat finds the first write. A key of another message (other text,
         reply or agent) answers 409, as in team.team_request. `thread` and `about_document_id` are ignored: this Mac
         has one conversation with each agent, and the phone has no Library."""
-        text = message_text(data.get('text'))
+        # With files (team_phone_files.py), the text can be empty.
+        files = data.get('files')
+        text = '' if files and not str(data.get('text') or '').strip() else message_text(data.get('text'))
         reply_to = data.get('reply_to')
         if reply_to is not None and not entry_id(reply_to):
             raise ServiceError(400, GONE_MESSAGE)
@@ -395,6 +397,7 @@ class TeamPhones:
                 if reply_to is not None and not self._phone_rows(room, member, share, 'AND d.entry=?', (reply_to,)):
                     raise ServiceError(409, 'The message that you answer is no longer in the chat.')
                 self._phone_write(room, entry, member, member, share, text, reply_to)
+                self._phone_files_bind(room, member, entry, files)
                 for bot in bots:
                     self.team_store._queue(room, bot, entry)
             message = self._phone_view(room, member, share, self._phone_rows(room, member, share, 'AND d.entry=?',
