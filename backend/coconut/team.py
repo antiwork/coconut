@@ -61,7 +61,6 @@ from .team_helper import TeamFormatError, TeamHelper, TeamHelperError
 from .team_asks import TeamAsks
 from .team_directs import TeamDirects, member_id
 from .team_epochs import TeamEpochs
-from .team_files import TeamFiles
 from .team_keys import ROOM_ID, TeamKeysError
 from .team_messages import TeamMessages
 from .team_pages import TeamPages
@@ -217,7 +216,7 @@ def team_errors():
 
 
 class Team(TeamSync, TeamSocket, TeamPages, TeamMessages, TeamDirects, TeamEpochs, TeamTyping,
-           TeamReactions, TeamFiles, TeamUsage, TeamAsks):
+           TeamReactions, TeamUsage, TeamAsks):
     """The team rooms of this Mac: the routes of the tools, and the thread that copies each log."""
 
     def _init_team(self):
@@ -232,8 +231,6 @@ class Team(TeamSync, TeamSocket, TeamPages, TeamMessages, TeamDirects, TeamEpoch
         # of the dict, and takes no other lock while it holds it.
         self._team_replies = {}
         self._team_replies_lock = threading.Lock()
-        # The monotonic time of the last pass of the old pieces of each room (TeamFiles._team_clean_pieces).
-        self._team_cleaned: dict[str, float] = {}
         self._init_team_sync()
         self._init_team_socket()
         self._init_team_pages()
@@ -899,7 +896,7 @@ class Team(TeamSync, TeamSocket, TeamPages, TeamMessages, TeamDirects, TeamEpoch
                 self._team_asks(room_id, [])
         team_keys.remove(self.root, room_id)
         for state in (self._team_failures, self._team_status, self._team_announced, self._team_locks,
-                      self._team_refusals, self._team_told, self._team_cleaned):
+                      self._team_refusals, self._team_told):
             state.pop(room_id, None)
         self._team_retried.discard(room_id)
         self._team_asks_found.discard(room_id)

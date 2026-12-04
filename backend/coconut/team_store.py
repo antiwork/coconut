@@ -54,8 +54,7 @@ Each table has the room ID in its key, because a Mac can be in more than one roo
   from its newest write. An empty emoji (taken back) keeps its row. `peer` and `bot` name the direct chat of the box,
   as `member` and `bot` of `team_directs` do. A view takes the row with the highest `seq` for each message, member and
   chat. The rows of `reaction` entries of the Team chat stay, and nothing reads them.
-- `team_message_files`: the files that the messages of the Team chat named. The pass of the own pieces
-  (team_files.py) reads it, so a piece of such a file stays on the relay until its 90 days end.
+- `team_message_files`: the files that the messages of the Team chat named, until 2026-12-04. Nothing reads it.
 
 A team has no Team chat and no named chats since 2026-12-04. These tables stay in the database, and no code reads or
 writes them: `team_messages`, `team_chats`, `team_chat_reads`, `team_thread_reads`, `team_chat_pins`,
@@ -151,7 +150,7 @@ CREATE TABLE IF NOT EXISTS team_file_pieces (room TEXT NOT NULL, entry TEXT NOT 
     PRIMARY KEY (room, entry));
 CREATE INDEX IF NOT EXISTS team_file_pieces_file ON team_file_pieces (room, member, file, piece);
 CREATE INDEX IF NOT EXISTS team_file_pieces_received ON team_file_pieces (received);
--- The own pieces of a time span (TeamStore.orphan_pieces), without a walk of the other entries of the room.
+-- The entries of one kind and one member of a room in the order of `at`.
 CREATE INDEX IF NOT EXISTS team_entries_kind ON team_entries (room, kind, member, at);
 CREATE TABLE IF NOT EXISTS team_message_files (room TEXT NOT NULL, message TEXT NOT NULL, member TEXT NOT NULL,
     file TEXT NOT NULL, size INTEGER NOT NULL, hash TEXT NOT NULL, checked TEXT, PRIMARY KEY (room, message, file));
@@ -283,10 +282,6 @@ MAX_FILE_TYPE = 100
 MAX_SIDE = 20000
 # The longest base64 text of a piece. A longer `data` does not fit, so the decode never reads more.
 MAX_PIECE_TEXT = 4 * -(-CHUNK // 3)
-# The own `file` entries of a time span: the room, the member, the start and the end. The index team_entries_kind has
-# these columns in this order.
-ORPHAN_PIECES = '''SELECT id, payload FROM team_entries WHERE room=? AND kind='file' AND member=? AND at>=? AND at<?
-    ORDER BY at'''
 # The unread count of a room stops here, so the count reads at most this many rows.
 MAX_UNREAD = 99
 # A message starts a turn of a bot, or notifies the phone of a person, only while it is younger than this. An older
@@ -1516,29 +1511,6 @@ class TeamStore:
         chat = self.db.execute('SELECT member, bot FROM team_directs WHERE room=? AND entry=?',
                                (room, existing['id'])).fetchone()
         self._direct_changed(room, {tuple(chat)})
-
-
-    # Files (docs/team-log.md, "Files")
-
-
-    def file_named(self, room: str, member: str, file: str) -> bool:
-        return self.db.execute('SELECT 1 FROM team_message_files WHERE room=? AND member=? AND file=? LIMIT 1',
-                               (room, member, file)).fetchone() is not None
-
-
-    def orphan_pieces(self, room: str, member: str, since: int, until: int, limit: int) -> list[str]:
-        """The entry IDs of the `file` entries of `member` with an `at` from `since` to before `until` whose file no
-        message of the store names, in the order of `at`, at most `limit`. The index team_entries_kind finds the rows,
-        and the query reads the small payload of each such entry, never the bytes. Python reads the payload, as in
-        sent_bytes."""
-        orphans = []
-        for entry, payload in self.db.execute(ORPHAN_PIECES, (room, member, since, until)):
-            file = json.loads(payload).get('file')
-            if not entry_id(file) or not self.file_named(room, member, file):
-                orphans.append(entry)
-                if len(orphans) == limit:
-                    break
-        return orphans
 
 
     def pending_of(self, room: str, member: str) -> bool:
