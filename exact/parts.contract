@@ -1014,6 +1014,17 @@ component HomeOption
       if option.explanation != ""
         text option.explanation font="-exact-subheadline" color=quiet() line-clamp=3 class=Breaks
 
+// One of exactly two short options of an open card, as the buttons of Apple Invites: an equal capsule, the label in
+// the tint. A tap answers at once, as a row does. The basis is in rem, so at a larger text size the two stack.
+component HomeCapsule
+  props
+    option: Choice
+    disabled: bool
+    pick: action
+  view
+    button press=pick disabled=disabled appearance="none" flex="1 1 8rem" min-height=44 padding="8px 16px" box-sizing="border-box" border-radius=22 background-color=graySoft() display="flex" align-items="center" justify-content="center" testId=`home-option-${option.id}`
+      text option.label font="-exact-body" font-weight=500 color=tint() text-align="center" class=Breaks
+
 // A card that the person answered: the green check of done, the answer, and Undo in the tint while the answer waits.
 component HomeAnswered
   props

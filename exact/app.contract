@@ -17,7 +17,7 @@
 // controls are iOS 26's Liquid Glass (`backgroundMaterial="glass"`).
 // Colours, fonts, sizes and the safe area are the platform's unless a row says otherwise.
 use Ack, Arranged, AskMark, Decided, Business, PageWords, Chat, DeliveryState, Draft, Edited, Found, FoundPages, Home, Inbox, Layout, Live, Told, MacFound, Made, Media, ModelOptions, PageAsk, PageFile, PageList, PairCode, PairState, Photo, Saved, Sock, Time, Viewport, Notify, Page, TodoClosed from "./shapes.contract"
-use AskBar, ParaText, Working, FileChips, FileChip, fadeIn, riseIn, HomeCard, HomeOption, HomeAnswered, HomeSection, HomeLine, HomeRow, PinCapsule, BarLayer, tint, ground, cardFill, quiet, compactAge, AboutLine, BarChart, BreachRow, ChatSectionHeader, CloserRow, TileView, TodoRowView, WaitRow, Breaks, ChoiceRow, Composer, HoldAction, Thumb, UndoRow, PairRow, ArtifactCard, Bubble, HandoffRow, Switch, CardView, ChatRowView, ChoiceButton, DayPill, DocumentCard, DraftBox, DraftButton, DraftEdit, Face, NewLine, NoticeCard, PhotoTile, ProcessRow, SearchCardRow, SearchHeader, SearchMessageRow, SearchPageRow, SenderLine, WorkingLine, ReplyLine from "./parts.contract"
+use AskBar, ParaText, Working, FileChips, FileChip, fadeIn, riseIn, HomeCard, HomeOption, HomeCapsule, HomeAnswered, HomeSection, HomeLine, HomeRow, PinCapsule, BarLayer, tint, ground, cardFill, quiet, compactAge, AboutLine, BarChart, BreachRow, ChatSectionHeader, CloserRow, TileView, TodoRowView, WaitRow, Breaks, ChoiceRow, Composer, HoldAction, Thumb, UndoRow, PairRow, ArtifactCard, Bubble, HandoffRow, Switch, CardView, ChatRowView, ChoiceButton, DayPill, DocumentCard, DraftBox, DraftButton, DraftEdit, Face, NewLine, NoticeCard, PhotoTile, ProcessRow, SearchCardRow, SearchHeader, SearchMessageRow, SearchPageRow, SenderLine, WorkingLine, ReplyLine from "./parts.contract"
 use EmptyState from "exact:content"
 use CoconutLoader from "./loader.contract"
 use subscribePush, pushSubscription, pushPermissionState, PushSubscription, PushPermissionStatus from "@exact/push"
@@ -2172,8 +2172,14 @@ component Coconut
                                 HomeAnswered(label=barAnswer, canUndo=(undoRef == barAnswerRef and undoIsAnswer), undo=undoBar)
                               for it in inboxItems key=it.ref
                                 HomeCard(item=it, agent=(manyAskers ? it.agent : ""), age=compactAge(it.at, now, time.utcOffset), open=(cardOpen == it.ref), toggle=toggleCard(it.ref))
-                                  for o in it.card.options key=o.id
-                                    HomeOption(option=o, disabled=(o.approve and not it.card.previewsReady), pick=barPick(it.chat, it.ref, o.id, it.card.revision, o.label))
+                                  // Exactly two short options with no explanation are two equal capsules, as Apple Invites.
+                                  if it.card.options.length == 2 and it.card.options.filter(o => o.label.length > 18 or o.explanation != "").length == 0
+                                    row flex-wrap="wrap" gap=8 padding="4px 16px 12px"
+                                      for o in it.card.options key=o.id
+                                        HomeCapsule(option=o, disabled=(o.approve and not it.card.previewsReady), pick=barPick(it.chat, it.ref, o.id, it.card.revision, o.label))
+                                  else
+                                    for o in it.card.options key=o.id
+                                      HomeOption(option=o, disabled=(o.approve and not it.card.previewsReady), pick=barPick(it.chat, it.ref, o.id, it.card.revision, o.label))
                           else if not inbox.loaded
                             column align-items="center" padding="120px 16px 0px" testId="home-loading"
                               CoconutLoader(coconut=12, still=still, label="Loading")
