@@ -95,6 +95,8 @@ component Coconut
   // The words of a new conversation, before its first Send makes it.
   state newDraft = ""
   state chatDraft = ""
+  // The words of the last Send, which come back to an empty field when they did not go.
+  state sentWords = ""
   // The message that a task holds which the sheet of Edit changes, and its words.
   state editingHeld = ""
   state heldDraft = ""
@@ -1414,6 +1416,7 @@ component Coconut
         opened = opened + 1
       haptic("impact-light")
       send queued = queueMessage(markChat, markWords, barFiles, barPhotos, performanceNow(), "")
+      sentWords = markWords
     barFiles = []
     barPhotos = []
   // A card answered by its pill: the path of Inbox (`inboxPick`), which holds the answer for 10 seconds, so Undo takes
@@ -1588,6 +1591,7 @@ component Coconut
       // A sent message taps lightly, as in Messages.
       haptic("impact-light")
       send queued = queueMessage(chat.id, chatDraft.trim(), attached, photos, performanceNow(), replying ? replyMsg : "")
+      sentWords = chatDraft.trim()
       chatDraft = ""
       replyMsg = ""
       attached = []
@@ -1597,6 +1601,10 @@ component Coconut
   action afterSent
     if onAsk and (match sent { case some(a) => not a.ok, case none => false })
       barNote = "Not sent. Open the conversation to see why."
+      if tellDraft == ""
+        tellDraft = sentWords
+    else if top(nav).name == "chat" and chatDraft == "" and (match sent { case some(a) => not a.ok, case none => false })
+      chatDraft = sentWords
   action afterQueued
     if queuedId != ""
       send sent = sendMessage(queuedId)

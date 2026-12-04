@@ -1347,7 +1347,8 @@ const fromSnapshot = (snap: Snapshot): State => {
     chats.set(d.id, named({
       id: d.id, kind: 'direct', project: '', projectName: d.name, title: label, label, letter: letterOf('', d.name),
       face: PERSON_TONE, run, unread: d.unread, readMark: '', queue: [], coconut: false,
-      messages: [...d.messages].sort((a, b) => a.first - b.first).flatMap((m) => directRows(d, m, rel(m.created_at))),
+      messages: [...[...d.messages].sort((a, b) => a.first - b.first).flatMap((m) => directRows(d, m, rel(m.created_at))),
+        ...(outgoing.get(d.id) ?? []).flatMap((o) => o.rows.map((row) => ({ ...row, at: row.at - server })))],
       archived: archivedThreads.has(d.id), bot: d.other, thread: d.thread,
     }));
   }
@@ -4272,10 +4273,13 @@ const sources: Sources = {
       // A chat with a team agent takes files only when its Mac says so (`direct_files`).
       if (files.length > 0 && directOf(chatId)?.files !== true) return { id: '' };
       sends += 1;
-      chat.messages = [...chat.messages, ...(words === '' ? [] : [message(`out-${sends}`, 'text', true, launchAt + at, words, quoted)]),
+      const rows = [...(words === '' ? [] : [message(`out-${sends}`, 'text', true, launchAt + at, words, quoted)]),
         ...photoRow(`out-${sends}-p`, launchAt + at),
         ...others.map((f, i) => message(`out-${sends}-${i}`, 'artifact', true, launchAt + at, bytesText(f.size), { title: f.name }))];
-      unsent.set(chatId, { words, files, photos, at, send: null, reply });
+      chat.messages = [...chat.messages, ...rows];
+      // Its rows go to `outgoing` only when it fails (sendMessage), so they stay with the reason; a new send drops them.
+      outgoing.delete(chatId);
+      unsent.set(chatId, { words, files, photos, at, send: { id: `out-${sends}`, rows, text: words, files: files.length, before: new Set(), went: false, states: 0, failed: false }, reply });
       return { id: chatId };
     }
     sends += 1;
@@ -4329,6 +4333,7 @@ const sources: Sources = {
         return { ok: true };
       } catch (error) {
         lastError = failed(error);
+        if (send.send) outgoing.set(chatId, [send.send]);
         notSent(chatId, send.send, send.at, error);
         return { ok: false };
       }
