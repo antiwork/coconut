@@ -6,7 +6,8 @@ import SQLite3
 /// A full install serves the iPhone and the Mac client, runs the bots of the person's agents and adds Coconut's entries
 /// to the agent settings. A team-only install is for a Mac with no person at it (docs/install-and-update.md, "A Mac without
 /// a person"): its service keeps its teams in step and saves the pages of the bots that the Mac declares
-/// (backend/coconut/team_only.py). It touches nothing of the harness, registers no relay sidecar and pairs no phone.
+/// (backend/coconut/team_only.py). It touches nothing of the harness. It registers no relay sidecar and pairs no phone,
+/// except the phones of the members of its teams while that setting is on (TeamPhones).
 ///
 /// The install keeps its mode in the preferences of the app, next to `InstallDirectory`, so the app, the tool, the login
 /// item and each update read one value. Only `Coconut.app --set-up --team-only` writes "team". The store of the service
@@ -241,10 +242,22 @@ public enum TeamFolderMark {
     }
 }
 
+/// The phones of the members of the teams of a team-only Mac (backend/coconut/team_phones.py): on while the file
+/// `team-phones` is in the data folder. The service reads it when it starts.
+public enum TeamPhones {
+    public static func file(install: Install) -> URL { install.data.appendingPathComponent("team-phones") }
+
+    public static func isOn(install: Install, fileManager: FileManager = .default) -> Bool {
+        fileManager.fileExists(atPath: file(install: install).path)
+    }
+}
+
 /// The commands of the `coconut` tool that are for a phone or for the harness. On a team-only Mac each one prints one line
-/// and exits with 1.
+/// and exits with 1. While the phones of the members are on (TeamPhones), `pair <code> <member>` runs.
 public enum TeamOnlyRefusal {
     public static let pair = "This Mac runs Coconut for a team only, so it pairs no iPhone. Run coconut team to see its teams."
+    public static let pairMember = "This Mac runs Coconut for a team only. Pair the phone of a member of a team with "
+        + "coconut pair <code> <member> [<team>]."
     public static let migrate = "This Mac runs Coconut for a team only, so it has no LaunchAgents of a full install to move."
     public static let setUpSkill = "This Mac runs Coconut for a team only, so it has no setup for a phone. Run coconut "
         + "install-source without --set-up."
@@ -253,10 +266,12 @@ public enum TeamOnlyRefusal {
     public static let agent = "This Mac runs Coconut for a team only, so it has no agents of a person. Run coconut team "
         + "to see the agents of its teams."
 
-    /// The line for the arguments of the tool (without the name of the tool), or nil when the command runs.
-    public static func line(_ arguments: [String], mode: InstallMode) -> String? {
+    /// The line for the arguments of the tool (without the name of the tool), or nil when the command runs. `phones` is
+    /// TeamPhones.isOn.
+    public static func line(_ arguments: [String], mode: InstallMode, phones: Bool = false) -> String? {
         guard mode == .team else { return nil }
         switch arguments.first {
+        case "pair" where phones: return arguments.count >= 3 ? nil : pairMember
         case "pair": return pair
         case "migrate": return migrate
         case "install-source" where arguments.contains(SetUpRequest.argument): return setUpSkill

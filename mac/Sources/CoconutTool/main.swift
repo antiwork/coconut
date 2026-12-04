@@ -48,7 +48,11 @@ let commands = [
           pair      Print a one-time iPhone setup link. Not on a Mac that runs Coconut for a team only.
           pair <code>
                     Pair the iPhone that shows this code. The harness runs this from the iPhone's message.
-        """, example: "coconut pair <the code on the iPhone>", arguments: 0...1),
+          pair <code> <member> [<team>]
+                    On a Mac that runs Coconut for a team only, with the phones of the members on: pair the phone
+                    that shows this code for this member of a team. <team> names the team when the Mac has more than
+                    one. The member then writes to the agents of this Mac in a private chat.
+        """, example: "coconut pair <the code on the iPhone>", arguments: 0...3),
     Command(name: "agent", text: """
           agent [--json]
                     Print the agents of this Mac: the name, the ID, the state (active or deleted) and the folder.
@@ -509,7 +513,7 @@ if rest.contains("--help") || rest.contains("-h") {
     exit(0)
 }
 let (flags, arguments) = check(command, rest)
-if let line = TeamOnlyRefusal.line(words, mode: mode) {
+if let line = TeamOnlyRefusal.line(words, mode: mode, phones: TeamPhones.isOn(install: install)) {
     fail(line)
 }
 switch name {
@@ -537,15 +541,20 @@ case "sidecar":
                  environment: ProcessInfo.processInfo.environment))
 case "pair":
     guard install.isInstalled() else { fail("Coconut is not installed in \(install.root.path).") }
+    // A member name pairs the phone of a member of a team, only on a team-only Mac (TeamOnlyRefusal for the phones).
+    guard arguments.count < 2 || mode == .team else {
+        fail("coconut pair: a member name works only on a Mac that runs Coconut for a team only.", code: 64)
+    }
     let environment = commandEnvironment(loginPath: nil)
-    guard let python = PythonLocator(environment: environment).locate() else {
+    guard let python = PythonLocator(environment: environment, mode: mode).locate() else {
         fail("Coconut found no Python 3.11 or later.")
     }
     guard let word = arguments.first else { run(.pairingLink(install: install, python: python, environment: environment)) }
     guard let code = PairingCode(word) else {
         fail("This is not a Coconut pairing code. Copy the message from the iPhone again.")
     }
-    pairPhone(code: code, launch: .pairingSetup(install: install, python: python, environment: environment))
+    pairPhone(code: code, launch: .pairingSetup(install: install, python: python, environment: environment,
+                                                member: Array(arguments.dropFirst())))
 case "install-source":
     let resources = helpers.deletingLastPathComponent().appendingPathComponent("Resources")
     guard let source = BundledSource(resources: resources) else { fail("This app has no Coconut source.") }

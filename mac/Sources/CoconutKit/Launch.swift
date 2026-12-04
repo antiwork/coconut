@@ -53,20 +53,28 @@ public struct Launch: Equatable {
     }
 
     /// Print a new one-time version 2 setup as JSON, for `coconut pair <code>`. The tool seals it for the rendezvous box
-    /// of the code, on the relay of the setup.
-    public static func pairingSetup(install: Install, python: URL, environment: [String: String]) -> Launch {
+    /// of the code, on the relay of the setup. `member` is the name of a member of a team and, optionally, the team, for
+    /// the phone of that member on a team-only Mac (backend/coconut/team_phones.py). The backend's refusal of a member
+    /// is the line that the tool prints.
+    public static func pairingSetup(install: Install, python: URL, environment: [String: String],
+                                    member: [String] = []) -> Launch {
         let script = """
             import json, subprocess, sys
             sys.path.insert(0, sys.argv[1])
             import pairing
+            failed = 'Coconut could not create a setup. Check that the service runs, then try again.'
             try:
-                payload = pairing.local_payload()
-            except (ValueError, KeyError, OSError, subprocess.CalledProcessError):
-                sys.exit('Coconut could not create a setup. Check that the service runs, then try again.')
+                payload = pairing.local_payload(*sys.argv[2:4])
+            except subprocess.CalledProcessError as error:
+                lines = (error.stderr or '').strip().splitlines()
+                sys.exit(lines[-1].split('error: ', 1)[-1] if len(sys.argv) > 2 and lines else failed)
+            except (ValueError, KeyError, OSError):
+                sys.exit(failed)
             print(json.dumps(payload))
             """
         return Launch(executable: python,
-                      arguments: [python.path, "-c", script, install.root.appendingPathComponent("scripts").path],
+                      arguments: [python.path, "-c", script, install.root.appendingPathComponent("scripts").path]
+                        + member,
                       environment: environment, directory: install.root, standardOutput: nil, standardError: nil)
     }
 
