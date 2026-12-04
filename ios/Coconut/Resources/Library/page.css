@@ -38,9 +38,9 @@
    saturated than in light, so a bar does not outshine the words. */
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #0f0f11; --surface: #1c1c1e; --line: rgba(255, 255, 255, 0.12); --press: #2c2c2e;
+    --bg: #0f0f11; --surface: #1c1c1e; --line: rgba(255, 255, 255, 0.16); --press: #2c2c2e;
     --fill: rgba(118, 118, 128, 0.24);
-    --text: rgba(255, 255, 255, 0.9); --text-2: rgba(255, 255, 255, 0.65); --text-3: rgba(255, 255, 255, 0.3);
+    --text: rgba(255, 255, 255, 0.9); --text-2: rgba(255, 255, 255, 0.65); --text-3: rgba(255, 255, 255, 0.4);
     --link: #409cff;
     --c1: #249b74; --c2: #1f88f2; --c3: #f15013; --c4: #6b60ec; --c5: #c27b16; --c6: #8b8980;
   }

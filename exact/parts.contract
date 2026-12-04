@@ -972,9 +972,9 @@ fn cardFill(): string = "light-dark(#ffffff, #1c1c1e)"
 fn raised(): string = "light-dark(#ffffff, #2c2c2e)"
 fn primary(): string = "light-dark(#000000, rgba(255,255,255,0.9))"
 fn quiet(): string = "light-dark(rgba(0,0,0,0.6), rgba(255,255,255,0.65))"
-fn hair(): string = "light-dark(rgba(60,60,67,0.29), rgba(255,255,255,0.12))"
+fn hair(): string = "light-dark(rgba(60,60,67,0.29), rgba(255,255,255,0.16))"
 fn graySoft(): string = "light-dark(rgba(118,118,128,0.12), rgba(118,118,128,0.24))"
-fn chevron(): string = "light-dark(rgba(0,0,0,0.25), rgba(255,255,255,0.3))"
+fn chevron(): string = "light-dark(rgba(0,0,0,0.25), rgba(255,255,255,0.4))"
 // A light tint of the glass of the one bar, as little as keeps its words readable over a busy list: the list stays in
 // sight under it, blurred, as under the search field of Messages. In dark mode it is the raised level.
 fn barGlass(): string = "light-dark(rgba(255,255,255,0.25), rgba(44,44,46,0.4))"
