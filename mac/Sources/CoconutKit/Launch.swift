@@ -115,6 +115,21 @@ public struct Launch: Equatable {
                       environment: environment, directory: install.backend, standardOutput: nil, standardError: nil)
     }
 
+    /// `coconut confine ... -- <command>`: backend/coconut/confine.py runs the command of an agent run in a sandbox. It
+    /// keeps the folder and the environment of the caller, and the process ID, because each step replaces the process.
+    /// `-I -S` keeps Python from loading code of the user. The run cannot change `bundle`, the app of this tool.
+    public static func confine(install: Install, python: URL, environment: [String: String], bundle: URL,
+                               arguments: [String]) -> Launch {
+        let script = "import sys; sys.path.insert(0, sys.argv.pop(1)); from coconut.confine import main; "
+            + "sys.exit(main(sys.argv[1:]))"
+        return Launch(executable: python,
+                      arguments: [python.path, "-I", "-S", "-c", script, install.backend.path, "--data-dir",
+                                  install.data.path, "--read-only", bundle.path] + arguments,
+                      environment: environment,
+                      directory: URL(fileURLWithPath: FileManager.default.currentDirectoryPath, isDirectory: true),
+                      standardOutput: nil, standardError: nil)
+    }
+
     /// The relay sidecar of the bundle. It forwards the iPhone's requests from the relay to the service's tunnel
     /// listener, as the LaunchAgent of scripts/tunnel.py does.
     public static func sidecar(install: Install, binary: URL, environment: [String: String]) -> Launch {

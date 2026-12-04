@@ -118,6 +118,15 @@ let commands = [
           team disconnect-chat <agent>
                     Take away what connect-chat added. Then restart the agent runner of the agent yourself.
         """, example: "printf '%s\\n' '<the invite link>' | coconut team join", flags: nil),
+    Command(name: "confine", text: """
+          confine [--member <member ID>] [--store <folder>]... [--own <path>]... [--read-only <path>]... [--bridge]
+                  -- <command> [<argument>]...
+                    Run the command of one agent run in a macOS sandbox. The run cannot read Coconut's data folder or a
+                    --store folder, and cannot change a --read-only path. With --member, it reads and writes the private
+                    folder of that member. --own allows a path in a store again: a folder when it ends with /, else a
+                    prefix of file names, where {pid} is the process ID of the run. --bridge lets the run read the
+                    token of the bridge. Nothing runs when the sandbox does not start.
+        """, example: "coconut confine --member <member ID> --store \"$MOTE_HOME/sessions\" -- mote --json", flags: nil),
     Command(name: "version", text: """
           version [--json]
                     Print the version of Coconut.app. --json prints the version and the build.
@@ -707,7 +716,8 @@ if ["", "-h", "--help"].contains(name) {
     exit(0)
 }
 guard let command = commands.first(where: { $0.name == name }) else { unknownCommand(name) }
-if rest.contains("--help") || rest.contains("-h") {
+// The words after -- belong to the command that `confine` runs.
+if rest.prefix(while: { $0 != "--" }).contains(where: { $0 == "--help" || $0 == "-h" }) {
     print("Usage:\n\(command.text)\n\nExample: \(command.example)")
     exit(0)
 }
@@ -897,6 +907,15 @@ case "phones":
     guard let python = PythonLocator(environment: environment, mode: mode).locate() else { fail(noPython) }
     run(.phones(install: install, python: python, environment: environment,
                 arguments: arguments + (flags.contains("--json") ? ["--json"] : [])))
+case "confine":
+    guard install.isInstalled() else { fail("Coconut is not installed in \(install.root.path).") }
+    takeModeFromFolder()
+    guard let python = PythonLocator(environment: commandEnvironment(loginPath: nil), mode: mode).locate() else {
+        fail(noPython)
+    }
+    // The run keeps the environment of its starter, not the login environment of the service.
+    run(.confine(install: install, python: python, environment: ProcessInfo.processInfo.environment,
+                 bundle: helpers.deletingLastPathComponent().deletingLastPathComponent(), arguments: rest))
 case "version":
     let info = appInfo()
     if flags.contains("--json") {

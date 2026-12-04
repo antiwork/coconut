@@ -256,6 +256,36 @@ To take it back:
 
 An agent with the team chat on cannot be removed, and Coconut cannot be removed from the Mac: first run `coconut team disconnect-chat` for each agent. Each command is safe to run again. Two commands for the same agent do not run at the same time: the second one waits up to 10 seconds, then says that another command for this agent runs and changes nothing.
 
+### Confined runs of a team agent
+
+One agent answers each member of a team, so one run must not read what another member owns. The program that starts a run (the agent runner) puts `coconut confine` before its command line:
+
+```
+coconut confine [--member <member ID>] [--store <folder>]... [--own <path>]... [--read-only <path>]... [--bridge] -- <command> [<argument>]...
+```
+
+- The run cannot read or write Coconut's data folder: the store, the logs, the chats, the tunnel, the bridge, and the folders of the members.
+- With `--member`, the run reads and writes the private folder of that member, `<data>/members/<member ID>/`. The tool makes the folder (mode 0700). It refuses a member ID that is not a member of a team of this Mac.
+- `--store` names a folder of the harness that keeps the data of all members, for mote `sessions/` and `spill/` of the agent folder. The run cannot read or list it. It can only see that the folder is there.
+- `--own` allows a path in a store again. A path that ends with `/` is a folder. Another path is a prefix of file names, for example `sessions/<session>.` for the files of one session. `{pid}` in the path is the process ID of the run, which stays the same: the tool replaces itself with `sandbox-exec` and the command.
+- `--read-only` names a path that the run can read but not change. Give each file that runs later outside the sandbox: the runner itself, the harness and its Python, the site folder of the user's Python, and `~/Library/LaunchAgents`. Else a run can remove the guard of the next run. The tool always keeps its own source, its Python and Coconut.app read-only.
+- The run cannot rename a folder above a denied path, cannot send Apple Events, and cannot open programs through Launch Services.
+- `--bridge` lets the run read `<data>/gateway/bridge.json`. Its token opens every route of the bridge, also the chats of other members. Give it only to a run that needs Coconut's tools.
+- When the tool cannot start the sandbox, it exits with 1 and runs nothing. It works only on macOS.
+
+What it does not cover:
+
+- The bridge and the tools of Coconut: a run with `--bridge` reaches the service with the full token.
+- The network, the connectors and the keys in the environment of the run.
+- Files that all members share, such as the memory of the agent and its git history. A fact that a run writes there reaches every member.
+- The names and the arguments of other processes of the same user.
+- The administrator of the Mac, and anybody who can run commands as its user outside a run.
+- The profile language of `sandbox-exec` is not a documented or stable interface of Apple. A macOS update can change it.
+
+After each macOS update, and after each change of `confine.py`, run the check: `python3 ~/Coconut/scripts/confine_check.py --tool /Applications/Coconut.app/Contents/Helpers/coconut`. It runs each route to the data of another member in a new temporary folder, and prints `PASS` or `FAIL` for each. It also runs the same routes without confinement, which must reach the data, so that the check itself can fail.
+
+Coconut does not confine its own runs (`runner.py`): a Mac with one person has one member, so it gains nothing there.
+
 ### Update
 
 Coconut.app updates itself, as on every Mac. The Mac stays in team-only mode. To update now, run `coconut update`.
