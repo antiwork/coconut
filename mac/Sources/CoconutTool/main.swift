@@ -499,7 +499,10 @@ func setTeamPhones(_ on: Bool) -> Never {
         print("The service does not run now. It reads the setting when it starts.")
         exit(0)
     }
-    drain(record: record)
+    guard drain(record: record) else {
+        fail("The turns of the agents did not end, so Coconut did not start the service again. The setting takes "
+             + "effect at the next start of the service. Run the command again later.")
+    }
     let oldSidecar = pid(in: status).flatMap { alive($0) ? $0 : nil }
     let started = Date()
     // A team-only service stops its relay sidecar on SIGTERM (server.py), and launchd starts the service again.
@@ -542,21 +545,25 @@ func setTeamPhones(_ on: Bool) -> Never {
 }
 
 /// Before a restart, ask the service to let its running turns end, as an update does (scripts/host.py
-/// drain_for_update), and wait until it says that none runs, at most `seconds`. The request ends by itself, so a
-/// command that stops early never leaves the service paused. A service that does not say `drain` restarts at once.
-func drain(record: URL, seconds: Int = 600) {
-    guard jsonObject(at: record)?["drain"] as? Bool == true else { return }
+/// drain_for_update), and wait until it says that none runs, at most `seconds`. Return whether it said so. A service
+/// that does not say `drain` restarts at once, so it gives true. The request ends by itself, so a command that stops
+/// early never leaves the service paused, and a drain that does not end takes its request back at once.
+func drain(record: URL, seconds: Int = 600) -> Bool {
+    guard jsonObject(at: record)?["drain"] as? Bool == true else { return true }
     let request = install.data.appendingPathComponent("drain-request")
     let drained = install.data.appendingPathComponent("drained")
     try? FileManager.default.removeItem(at: drained)
     let until = Date().timeIntervalSince1970 + Double(seconds + 60)
-    guard (try? Data(String(until).utf8).write(to: request, options: .atomic)) != nil else { return }
+    guard (try? Data(String(until).utf8).write(to: request, options: .atomic)) != nil else { return false }
     print("Coconut waits until the running turns of the agents end.")
     var waited = 0
     while waited < seconds, !FileManager.default.fileExists(atPath: drained.path) {
         sleep(1)
         waited += 1
     }
+    if FileManager.default.fileExists(atPath: drained.path) { return true }
+    try? FileManager.default.removeItem(at: request)
+    return false
 }
 
 /// The process ID of the login item of the service, or nil while it does not run.
