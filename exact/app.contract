@@ -2583,7 +2583,7 @@ component Coconut
                             else if m.kind == "asked"
                               column gap=4 max-width="87%" padding="12px 16px" border-radius=18 border-width=1 border-style="solid" border-color="-exact-separator" box-sizing="border-box" testId=`asked-${m.id}`
                                 text m.title font="-exact-subheadline" font-weight=500 class=Breaks
-                                for o, i in m.body.split("\n").filter(l => l.trim() != "") key=`${i}`
+                                for o in m.body.split("\n").filter(l => l.trim() != "") key=o
                                   text (o.startsWith("- ") or o.startsWith("* ") ? o.slice(2) : o) font="-exact-footnote" color="-exact-secondary-label" class=Breaks
                             else if m.kind == "chose"
                               text `You chose: ${m.body}` font="-exact-footnote" color="-exact-secondary-label" padding="0px 14px" class=Breaks testId=`chose-${m.id}`
