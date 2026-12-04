@@ -1,5 +1,5 @@
 // Notifications of the Exact app: the registration of its APNs token with the Mac (PUT /v1/device/push), in the body
-// that the former Swift app sent (PushRegistration), with a route of the relay (relayRoute) when
+// of the Swift app (PushRegistration, ios/Coconut/PushNotifications.swift), with a route of the relay (relayRoute) when
 // the Mac has the relay. The token comes from @exact/push (`subscribePush()`), App Attest from @exact/attestation;
 // app.ts passes them in (registerPhonePush), so this file imports neither.
 

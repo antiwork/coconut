@@ -69,6 +69,11 @@ shape ChatRow
   // No message yet: `at` is then the time of the snapshot, so Recent leaves it out.
   empty: bool
   step: number
+  // The section of Chat that shows it when the chats tab has sections (the Manager preset), one level as in the Swift
+  // app (ChatList.sections): Working while it works, else Pinned, else Unread until it is read, else Chats. `pinned` is
+  // the choice of the person.
+  section: string
+  pinned: bool
   // The person can delete it (archive it on the Mac): a chat or an agent of this Mac, not the Coconut conversation.
   canDelete: bool
 
@@ -78,6 +83,9 @@ shape ChatRow
 // demo), and `connected` says whether the app reads it now.
 shape Home
   agents: Project[]
+  // The agents that Ask Coconut offers before a send: the projects of the Mac other than Coconut's own, the person's
+  // own project last, and then the main agent. Empty on a Mac that names no project: the words then go to Coconut.
+  asks: Project[]
   main: Project
   people: Project[]
   // The most files that one message to the first team agent takes (0 when its Mac takes none).
@@ -252,6 +260,8 @@ shape Chat
   kind: string
   title: string
   project: string
+  letter: string
+  face: number
   messages: Message[]
   turn: Turn
   toolbar: bool
@@ -292,13 +302,112 @@ shape Inbox
   items: InboxItem[]
   loaded: bool
 
-// The person's layout: the file as JSON, which the phone keeps, and the size of the root text that a sentence set (`text`
-// of the file): `medium` is the system's size.
+// A to-do of the Mac: an issue of the to-do repository (GET /v1/todos), in its list (`finance`, `support`, `product`).
+// `detail` is the line under its title, who has it and the day it came ("Gianfranco Piana · Nov 21", TodoIssue.detail),
+// and `mine` says it is the person's.
+shape Todo
+  number: number
+  title: string
+  list: string
+  detail: string
+  urgent: bool
+  working: bool
+  mine: bool
+  url: string
+
+// One figure of a page of the business (a tile of Grow or Support): what it counts, its value, a short note, and the
+// detail that a tap opens (`to`, empty for none).
+shape Tile
+  id: string
+  label: string
+  value: string
+  note: string
+  to: string
+
+// One bar of a chart of the support details: its label, the short label of the axis, its count, its share of the
+// largest bar (0 to 100), and whether it is past the limit.
+shape Bar
+  id: string
+  label: string
+  short: string
+  count: number
+  share: number
+  late: bool
+
+// A line of a page of the business: a conversation that waits (Support). `at` is the time that it waited from, in
+// milliseconds, and `limited` says a limit of 8 hours counts for it (a conversation of Support), so the row shows red
+// once it waited longer.
+shape Row
+  id: string
+  title: string
+  detail: string
+  at: number
+  limited: bool
+
+// What the three pages of the business (Grow, Support, Ship) show. `financeLate` and `supportLate` count the lines past
+// their limit, which the badge of the tab adds to its to-dos; `error` says why the Mac did not answer; `loaded` is false
+// until it did. `repository` holds the to-dos, and `closes` says that a hold on one can close it: the copy of the list
+// that Gumclaw shares, which the Mac reads without a GitHub login, is read only (TodoIssues.movable).
+shape Business
+  todos: Todo[]
+  repository: string
+  closes: bool
+  finance: Tile[]
+  support: Tile[]
+  waiting: Row[]
+  queue: Row[]
+  volume: Bar[]
+  buckets: Bar[]
+  closers: Bar[]
+  resolved: number
+  median: string
+  p90: string
+  financeLate: number
+  supportLate: number
+  error: string
+  loaded: bool
+
+// A tab of the person's layout (skills/coconut/references/layout.md): `id` is its kind, or `page:<key>` for a
+// pinned page; `symbol` an SF Symbol name; `page` the key of a pinned page; `slot` the tab of the routes that shows it
+// (finance, support, product, inbox, chats, pages, or page1 to page4). `owner` is the team of a pinned page, by its name
+// or ID, empty for the person's own; `guide` the name of a page that Coconut makes from a guide (Spend), or empty.
+shape TabSpec
+  id: string
+  kind: string
+  name: string
+  symbol: string
+  page: string
+  slot: string
+  owner: string
+  guide: string
+
+// The person's arrangement: the tabs in order, the one that opens first, Inbox's settings (`inboxAs` stack or list,
+// `inboxFrom` the names of the agents it shows, empty for all), the file as JSON, and where it is kept: `mac`, `phone`
+// (the demo) or `old` (a Mac without the route, so the phone keeps it). `search` is `tab` (the system search tab at
+// the end of the bar) or `chats` (a field under the title of the chats tab, and no search tab); `sections` says the
+// chats tab shows Working, Pinned, Unread and Chats under their titles, with the count of unread chats on its tab.
 shape Layout
+  tabs: TabSpec[]
+  opens: string
+  inboxAs: string
+  inboxFrom: string[]
   json: string
+  where: string
+  search: string
+  sections: bool
+  // The layout of one bar (docs/exact.md, One bar): no tab bar; Home, the pages and the bar of one agent are the app.
+  oneBar: bool
+  // The size of the root text that a sentence set (`text` of the file): `medium` is the system's size.
   textSize: string
 
-// The answer of a change of the layout: the file after it, and why it did not happen, or empty.
+// What happened to the words of Ask Coconut: the line that the bar shows (empty until an answer comes), the
+// conversation that a tap on it opens, and whether the turn ended.
+shape Told
+  line: string
+  chat: string
+  done: bool
+
+// The answer of a change of the arrangement: the file after it, and why it did not happen, or empty.
 shape Arranged
   json: string
   error: string
@@ -364,6 +473,13 @@ shape Edited
   ok: bool
   error: string
 
+// The reply of Mark as done or Won't do of a to-do (GitHubItemView.setState): which to-do, and whether the Mac closed it,
+// else why not.
+shape TodoClosed
+  number: number
+  ok: bool
+  error: string
+
 // The reply of a write that makes a thing: the id of the chat or of the project.
 shape Made
   id: string
@@ -405,6 +521,47 @@ shape Live
   quick: bool
   // Each update of the Mac that says a page changed.
   pages: number
+  // Each update of the Mac that says the to-dos, the reports or the support mail changed (business_watch.py).
+  business: number
+
+// What the phone finds for the words of the search field of Home (OmniSearch): `q` is the search it answers, `chats`
+// the chats whose names have its words, `cards` the cards that wait whose titles have them, and `messages` the text
+// messages that have every word, newest first.
+shape Found
+  q: string
+  chats: ChatRow[]
+  cards: FoundCard[]
+  messages: FoundMessage[]
+
+// A card that waits, found by its title: `chat` holds it, `row` is the row of that chat that shows it (empty when the
+// phone has none), and `detail` is the name of that chat, or Waiting.
+shape FoundCard
+  id: string
+  chat: string
+  title: string
+  detail: string
+  row: string
+
+// A message of a search (OmniSearch.MessageHit): its chat and the name of the chat, its time, and its words around the
+// first word of the search, cut in runs where each word of the search is `hit`. `continued` is a message in the chat of
+// the one above it, whose row leaves out the name.
+shape FoundMessage
+  id: string
+  chat: string
+  name: string
+  at: number
+  runs: Span[]
+  continued: bool
+
+shape Span
+  text: string
+  hit: bool
+
+// The pages of the Library whose titles have the words of a search (OmniSearch.pages), at most 8: the agent that keeps
+// the page, its last change and its summary.
+shape FoundPages
+  q: string
+  pages: FoundPage[]
 
 shape FoundPage
   id: string
@@ -439,13 +596,17 @@ shape PageWords
   text: string
   error: string
 
-// Every page of the Library for All pages, in the order of the Library. `error` says why the list did not load, and `pairs`
+// Every page of the Library for Pages, in the order of the Library. `error` says why the list did not load, and `pairs`
 // names the pairing that read it.
 shape PageList
   pages: FoundPage[]
   error: string
   loaded: bool
   pairs: number
+  // The teams that the person is in, for a page tab of a team.
+  teams: PageShare[]
+  // Why the teams were not read, so a team's tab does not say that the person left it.
+  teamsError: string
   // The Mac runs Coconut for a team only and keeps no pages: no All pages pin, and no read of the Library.
   teamOnly: bool
 
@@ -472,3 +633,7 @@ shape PageAsk
   chat: string
   page: string
 
+// The messages of a search with those that the Mac finds (GET /v1/search), newest first.
+shape MacFound
+  q: string
+  messages: FoundMessage[]

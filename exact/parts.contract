@@ -1,8 +1,9 @@
-// The parts of Coconut's screens: a face, the rows of a chat (a message, a photo, a card and its options, a file, a page
-// of the Library, a background process, a notice, the day and the New line), the working line, and the parts of Home
-// and the bar. A part draws what it is given. An action is the caller's: a part takes one as a prop, already bound to
+// The parts of Coconut's screens: a face, a count, a row of the list of chats, the rows of a
+// search (the title of a group, a card, a page, a message and its words), the rows of a chat (a message, a photo, a card and
+// its options, a file, a page of the Library, a background process, a notice, the day and the New line), the
+// and the working line. A part draws what it is given. An action is the caller's: a part takes one as a prop, already bound to
 // its item (`choose=openChat(c.id)`), as ItemSections does in the list-detail pattern.
-use Card, Choice, Draft, InboxItem, Message, Photo, Turn, Group, Para from "./shapes.contract"
+use Bar, Card, ChatRow, Choice, Draft, FoundCard, FoundMessage, FoundPage, InboxItem, Message, Photo, Row, Tile, Todo, Turn, Group, Para from "./shapes.contract"
 use CoconutLoader from "./loader.contract"
 
 // The time of a turn to the second, without leading zeros: 9s, 4m 5s, 1h 2m 5s (ConversationActivity.elapsed).
@@ -14,6 +15,11 @@ fn span(ms: number): string = ms < 60000 ? elapsed(ms) : ms < 3600000 ? `${floor
 // The solid colour under the gradient: the end of the gradient.
 fn faceBase(i: number): string = i == 0 ? "light-dark(#5b8def, #4a78d0)" : i == 1 ? "light-dark(#41ad6c, #34925a)" : i == 2 ? "light-dark(#9064dc, #7a52c2)" : i == 3 ? "light-dark(#ea8338, #cf6e2b)" : i == 4 ? "light-dark(#df5f8f, #c44c79)" : i == 5 ? "light-dark(#38a6b1, #2c8d97)" : i == 6 ? "light-dark(#c49a1f, #a88318)" : i == 7 ? "light-dark(#6670d9, #5560c2)" : i == 8 ? "light-dark(#1c1c1e, #3a3a3c)" : "light-dark(#aeaeb2, #636366)"
 fn faceFill(i: number): string = i == 0 ? "linear-gradient(light-dark(#8fb3f0, #6f97dc), light-dark(#5b8def, #4a78d0))" : i == 1 ? "linear-gradient(light-dark(#86d6a4, #63b885), light-dark(#41ad6c, #34925a))" : i == 2 ? "linear-gradient(light-dark(#c6a6f2, #a98ad8), light-dark(#9064dc, #7a52c2))" : i == 3 ? "linear-gradient(light-dark(#f6b67c, #dc9a62), light-dark(#ea8338, #cf6e2b))" : i == 4 ? "linear-gradient(light-dark(#f2a3c2, #d886a6), light-dark(#df5f8f, #c44c79))" : i == 5 ? "linear-gradient(light-dark(#80d1d7, #64b5bb), light-dark(#38a6b1, #2c8d97))" : i == 6 ? "linear-gradient(light-dark(#e6c76c, #c9ab55), light-dark(#c49a1f, #a88318))" : i == 7 ? "linear-gradient(light-dark(#a0aaf2, #8590d8), light-dark(#6670d9, #5560c2))" : i == 8 ? "linear-gradient(light-dark(#545458, #636366), light-dark(#1c1c1e, #3a3a3c))" : "linear-gradient(light-dark(#c7c7cc, #8e8e93), light-dark(#aeaeb2, #636366))"
+// The day of an instant as a key in the zone of the person; two keys are the same day when they are equal.
+fn dayKey(ms: number, offset: number): string = formatDate(ms, offset, "iso")
+// The time of a message, as MessageTimes.label shows it: 4:02 PM today, Yesterday 4:02 PM, Mon 4:02 PM within six days,
+// else Nov 3, 4:02 PM.
+fn messageTime(at: number, now: number, offset: number): string = dayKey(at, offset) == dayKey(now, offset) ? formatTime(at, offset, "short") : dayKey(at, offset) == dayKey(now - 86400000, offset) ? `Yesterday ${formatTime(at, offset, "short")}` : now - at < 518400000 ? `${formatDay(at, now, offset, "day").slice(0, 3)} ${formatTime(at, offset, "short")}` : `${formatDate(at, offset, "month-day")}, ${formatTime(at, offset, "short")}`
 // The age of a row of a list: Now under a minute, then 4 min and 3 hr, and from a day on the date, Nov 3
 // (CompactAgeLabel).
 fn compactAge(at: number, now: number, offset: number): string = now - at < 60000 ? "Now" : now - at < 3600000 ? `${floor((now - at) / 60000)} min` : now - at < 86400000 ? `${floor((now - at) / 3600000)} hr` : formatDate(at, offset, "month-day")
@@ -36,6 +42,118 @@ component Face
   view
     column width=size height=size border-radius=(size * 0.3) background-color=faceBase(face) background-image=faceFill(face) color="light-dark(#ffffff, #ffffff)" align-items="center" justify-content="center" flex-shrink=0 aria-hidden=true
       text letter font-size=(size * 0.56) font-weight=500
+
+// One row of Chats: one conversation, as a row of Messages (iOS 26, measured: exact-look/metrics.md): its face of 45
+// points (a rounded square) in the colour of its agent, the title with the
+// age of the newest message, one line that starts with the one fact of the row in medium, and the agent's name in small
+// type under the topic of a further conversation. The title is medium only
+// when the conversation needs the person or is unread. A working chat shows the time of its newest step in place of the
+// age, to the second. The separator runs from the text to the right edge.
+component ChatRowView
+  props
+    chat: ChatRow
+    now: number
+    offset: number
+    choose: action
+  derive age = chat.step > 0 ? elapsed(now - chat.step) : compactAge(chat.at, now, offset)
+  derive marked = chat.unread > 0
+  view
+    button press=choose appearance="none" display="flex" flex-direction="row" align-items="center" text-align="start" box-sizing="border-box" padding="0px 0px 0px 16px" min-height=76 width="100%" aria-label=(chat.unread > 0 ? `${chat.title}, unread` : chat.title) testId=`chat-${chat.id}`
+      Face(letter=chat.letter, face=chat.face, size=45)
+      column flex=1 min-width=0 align-self="stretch" justify-content="center" gap=1 margin-left=12 padding="10px 16px 10px 0px" border-bottom-width=0.5 border-bottom-style="solid" border-color="-exact-separator"
+        row align-items="baseline" gap=8
+          text chat.title font="-exact-body" font-weight=(marked ? 500 : 400) line-clamp=1 flex=1 min-width=0 testId=`title-${chat.id}`
+          text age font="-exact-subheadline" font-variant-numeric="tabular-nums" color="-exact-secondary-label" flex-shrink=0 testId=`age-${chat.id}`
+        text font="-exact-subheadline" color="-exact-secondary-label" line-clamp=1 testId=`line-${chat.id}`
+          if chat.lead != ""
+            text `${chat.lead} ` font-weight=500 color="-exact-label"
+          text chat.line
+        if chat.agent != ""
+          text chat.agent font="-exact-footnote" color="-exact-secondary-label" line-clamp=1 testId=`agent-${chat.id}`
+
+// The title of a section of the chats tab with sections (ChatList.sections): one level, nothing folds.
+component ChatSectionHeader
+  props
+    title: string
+    first: bool
+  view
+    row align-items="center" padding=(first ? "8px 16px" : "16px 16px 8px")
+      text title role="heading" aria-level=3 font="-exact-title3" font-weight=500 color="-exact-label" line-clamp=1 flex=1 testId=`chats-section-${title.toLowerCase()}`
+
+// The title of a group of a search, in the quiet colour of a title; the first group starts close under the field
+// (HomeView.searchHeader).
+component SearchHeader
+  props
+    title: string
+    first: bool
+    more: bool
+    open: bool
+    toggle: action
+  view
+    row align-items="center" padding=(first ? "8px 16px" : "16px 16px 8px")
+      text title role="heading" aria-level=2 font="-exact-title3" font-weight=500 color="-exact-label" line-clamp=1 flex=1 testId=`search-section-${title.toLowerCase()}`
+      if more
+        button press=toggle appearance="none" testId=`search-more-${title.toLowerCase()}`
+          text (open ? "Show Less" : "See All") font="-exact-body" font-weight=500 color="light-dark(#1c1c1e, #f2f2f7)"
+
+// A card of a search, as a row of a to-do list: the symbol of a card that waits, its title, and the agent of the card
+// (HomeView.searchRow).
+component SearchCardRow
+  props
+    card: FoundCard
+    choose: action
+  view
+    button press=choose appearance="none" display="flex" flex-direction="row" align-items="center" gap=12 text-align="start" box-sizing="border-box" padding="12px 16px" min-height=68 width="100%" testId=`search-card-${card.id}`
+      image "symbol:sf/circle.inset.filled" font="-exact-title3" color=ink() width="1.5rem" flex-shrink=0 aria-hidden=true
+      column flex=1 min-width=0 gap=4
+        text card.title font="-exact-body" line-clamp=2
+        text card.detail font="-exact-subheadline" color="-exact-secondary-label" line-clamp=1
+
+// A page of the Library in a search or in Pages (HomeView.searchRow): the symbol of a page, its title (DocumentRow), the agent that keeps it and its age, and its summary.
+component SearchPageRow
+  props
+    page: FoundPage
+    now: number
+    offset: number
+    choose: action
+  derive detail = page.owner != "" ? `${page.owner} · ${compactAge(page.at, now, offset)}` : compactAge(page.at, now, offset)
+  view
+    button press=choose appearance="none" display="flex" flex-direction="row" align-items="center" gap=12 text-align="start" box-sizing="border-box" padding="12px 16px" min-height=68 width="100%" testId=`search-page-${page.id}`
+      image "symbol:document" width="1.5rem" height="1.5rem" color="-exact-secondary-label" flex-shrink=0 aria-hidden=true
+      column flex=1 min-width=0 gap=4
+        row align-items="baseline" gap=4
+          text page.title font="-exact-body" line-clamp=2 min-width=0
+        text detail font="-exact-subheadline" color="-exact-secondary-label" line-clamp=1
+        if page.sharedWith != ""
+          text `Shared with ${page.sharedWith}` font="-exact-subheadline" color="-exact-secondary-label" line-clamp=1 testId=`page-shared-${page.id}`
+        if page.summary != ""
+          text page.summary font="-exact-subheadline" color="-exact-secondary-label" line-clamp=2
+
+// A message of a search (HomeView.messageRow): the name of its chat and its age, and under them its words around the
+// first word of the search, two lines at most, where each word of the search has the weight and colour of a title. A
+// message in the chat of the row above shows only its words and its age.
+component SearchMessageRow
+  props
+    hit: FoundMessage
+    now: number
+    offset: number
+    choose: action
+  derive age = compactAge(hit.at, now, offset)
+  view
+    button press=choose appearance="none" display="flex" flex-direction="column" justify-content="center" gap=2 text-align="start" box-sizing="border-box" padding=(hit.continued ? "0px 16px 12px" : "12px 16px") min-height=(hit.continued ? 0 : 76) width="100%" testId=`search-message-${hit.id}`
+      if hit.continued
+        row align-items="baseline" gap=16
+          text font="-exact-subheadline" color="-exact-secondary-label" line-clamp=2 flex=1 min-width=0
+            for r, i in hit.runs key=i
+              text r.text font-weight=(r.hit ? 500 : 400) color=(r.hit ? "-exact-label" : "-exact-secondary-label")
+          text age font="-exact-footnote" font-variant-numeric="tabular-nums" color="-exact-secondary-label" flex-shrink=0
+      else
+        row align-items="baseline" gap=16
+          text hit.name font="-exact-body" line-clamp=1 flex=1 min-width=0
+          text age font="-exact-footnote" font-variant-numeric="tabular-nums" color="-exact-secondary-label" flex-shrink=0
+        text font="-exact-subheadline" color="-exact-secondary-label" line-clamp=2
+          for r, i in hit.runs key=i
+            text r.text font-weight=(r.hit ? 500 : 400) color=(r.hit ? "-exact-label" : "-exact-secondary-label")
 
 // The time above a group of rows, small and grey in the middle, as Messages shows it: the day in medium and the time on
 // the first row of a day (Today 9:41 AM), the time alone after 15 quiet minutes. It replaces the time under each row.
@@ -232,17 +350,19 @@ component Switch
     input type="checkbox" switch accent-color="light-dark(#34c759, #30d158)" checked=on change=change aria-label=label testId=id
 
 // The About line at the top of a field, inside it, as Messages shows a reply: what the words are about (a page, a
-// card) on one line, and an x with a 44-point tap area that sends them without it. The bar shows it on the surface of
-// its notice (BarNote) over the field, in the words of that notice.
+// card) in the secondary colour on one line, and an x with a 44-point tap area that sends them without it. Ask
+// Coconut and the composer of a conversation opened by Reply in chat show it in the field. The one bar shows it as a
+// pill (`pill`) on the surface of its notice (BarNote) over the field, in the words of that notice.
 component AboutLine
   props
     title: string
     drop: action
     test: string
+    pill: bool
   view
-    row align-items="center" gap=4 padding="2px 0px 0px 0px" min-height=28 flex-shrink=1 min-width=0 testId=test
-      text `About: ${title}` font="-exact-subheadline" color="-exact-label" line-clamp=1 flex=1 min-width=0
-      button press=drop appearance="none" aria-label="Send without it" width=44 height=44 margin="-8px -14px -8px 0px" display="flex" align-items="center" justify-content="center" flex-shrink=0 testId=`${test}-drop`
+    row align-items="center" gap=4 padding=(pill ? "2px 0px 0px 0px" : "2px 0px 0px 16px") min-height=28 flex-shrink=(pill ? 1 : 0) min-width=0 testId=test
+      text `About: ${title}` font=(pill ? "-exact-subheadline" : "-exact-footnote") color=(pill ? "-exact-label" : "-exact-secondary-label") line-clamp=1 flex=1 min-width=0
+      button press=drop appearance="none" aria-label="Send without it" width=44 height=44 margin=(pill ? "-8px -14px -8px 0px" : "-8px 0px") display="flex" align-items="center" justify-content="center" flex-shrink=0 testId=`${test}-drop`
         image "symbol:close" width=10 height=10 color="-exact-secondary-label"
 
 // The reply line at the top of the composer, as AboutLine: the arrow of Reply, who wrote the message and its first line
@@ -325,7 +445,7 @@ component Composer
             button press=stop retainFocus=true aria-label="Stop" class=InputSend testId="composer-stop"
               image "symbol:stop-fill" font-size=13 color="light-dark(#ffffff, #ffffff)"
 
-// The one bar: the one control at the foot of every screen, above the keys as the chat's
+// The one bar (layout field `oneBar`): the one control at the foot of every screen of it, above the keys as the chat's
 // composer is. It floats over the screen in a BarLayer, as the bar of the conversations of Messages in iOS 26: no band
 // and no fade behind it, so the list shows around each piece of glass to the foot of the screen, and only the glass
 // takes a touch. The plus is its own round glass button at the left of the field, as
@@ -543,12 +663,15 @@ component NoticeCard
 // A card of an agent (DecisionCard): the earlier choice of a follow-up, the title with its sources and the size of a
 // pull request, and the X that dismisses it. While it waits, the context, the task of each option for the person's own
 // agent and the risk; then what the caller puts in it (its previews, its draft and its options); then a choice that
-// waits for its Undo, why the last answer did not go, and once answered the receipt.
+// waits for its Undo, why the last answer did not go, and once answered the receipt. In Inbox (`inbox`) the stack draws
+// the card's ground, so the card has none of its own, no X (a swipe or the menu of the card dismisses it), and one
+// paragraph of its context.
 component CardView
   props
     card: Card
     dismiss: action
     undo: action
+    inbox: bool
   slot
   derive closed = not card.pending and not card.refreshing
   derive tasks = card.options.filter(o => o.task != "")
@@ -556,7 +679,7 @@ component CardView
   derive markLabel = card.sending ? "Sending choice" : card.mark == "symbol:close" ? "Dismissed" : card.mark == "symbol:alert" ? "Action failed" : "Choice recorded"
   view
     // In a chat the card is a bubble of the agent's reply (Grok Bot): the bubble's gray, round at 18.
-    column gap=16 padding=16 border-radius=18 background-color="light-dark(#e9e9eb, #1c1c1e)" width="100%" box-sizing="border-box" testId=`card-${card.ref}`
+    column gap=16 padding=(inbox ? 0 : 16) border-radius=(inbox ? 24 : 18) background-color=(inbox ? "transparent" : "light-dark(#e9e9eb, #1c1c1e)") width="100%" box-sizing="border-box" testId=`card-${card.ref}`
       if card.earlier != ""
         row gap=6 align-items="center" testId=`earlier-${card.ref}`
           image "symbol:reply" width=14 height=14 color="-exact-secondary-label" aria-hidden=true
@@ -575,8 +698,12 @@ component CardView
               text card.diff font="-exact-footnote" font-variant-numeric="tabular-nums" color="-exact-secondary-label" testId=`card-diff-${card.ref}`
           if card.pending and card.context.length > 0
             column gap=8
-              for p in card.context key=p
-                text p font="-exact-subheadline" color="-exact-secondary-label" class=Breaks
+              if inbox
+                for p in card.context key=p
+                  text p font="-exact-body" color="light-dark(#48484a, #c7c7cc)" class=Breaks
+              else
+                for p in card.context key=p
+                  text p font="-exact-subheadline" color="-exact-secondary-label" class=Breaks
           // The task of an option for the person's own agent, whole and outside its button, so a tap while reading
           // chooses nothing. With two tasks or more, each line names its option.
           if card.pending and tasks.length > 0
@@ -590,7 +717,7 @@ component CardView
             column gap=4 testId=`card-risk-${card.ref}`
               text card.risk font="-exact-subheadline" font-weight=500 class=Breaks
               text card.reason font="-exact-subheadline" color="-exact-secondary-label" class=Breaks
-        if card.dismissible
+        if card.dismissible and not inbox
           button press=dismiss appearance="none" aria-label="Dismiss card" width=44 height=44 margin="-10px -10px 0px 0px" display="flex" align-items="center" justify-content="center" flex-shrink=0 testId=`dismiss-${card.ref}`
             image "symbol:close" width=16 height=16 color="-exact-secondary-label"
       if card.waiting
@@ -601,7 +728,7 @@ component CardView
       if card.refreshing
         text "Updating this card…" font="-exact-subheadline" color="-exact-secondary-label"
       else if card.sending or closed
-        row gap=12 align-items="center" padding="12px 14px" min-height=44 box-sizing="border-box" border-radius=14 background-color=raised() testId=`receipt-${card.ref}`
+        row gap=12 align-items="center" padding=(inbox ? 12 : "12px 14px") min-height=44 box-sizing="border-box" border-radius=(inbox ? 12 : 14) border-width=(inbox ? 1 : 0) border-style="solid" border-color=line() background-color=(inbox ? page() : raised()) testId=`receipt-${card.ref}`
           text card.receipt font="-exact-subheadline" color=(card.dim ? "-exact-secondary-label" : "-exact-label") flex=1 min-width=0 class=Breaks
           if card.mark != ""
             image card.mark width=16 height=16 color=markTint aria-label=markLabel
@@ -637,6 +764,43 @@ component ChoiceButton
           column gap=4 padding-top=4
             text option.risk font="-exact-subheadline" font-weight=500 class=Breaks
             text option.reason font="-exact-subheadline" color="-exact-secondary-label" class=Breaks
+
+// One option on the summary card of Inbox: the ChoiceButton row, compact. The whole label in medium, on as many lines
+// as it needs, so the person can choose from the summary (the owner, 2026-12-02); what it does on two lines at most
+// under it. The whole explanation, and the risk, are in the full card.
+component ChoiceRow
+  props
+    option: Choice
+    disabled: bool
+    pick: action
+  view
+    button press=pick disabled=disabled appearance="none" display="flex" flex-direction="column" align-items="stretch" gap=1 padding="9px 14px" min-height=44 width="100%" box-sizing="border-box" text-align="start" border-radius=14 background-color=page() opacity=(disabled ? 0.5 : 1) aria-label=`${option.label}${option.recommended ? ", Recommended" : ""}${option.task != "" ? `. Your agent does this: ${option.task}` : ""}` testId=`option-${option.id}`
+      row align-items="baseline" gap=8
+        text option.label font="-exact-body" font-weight=500 flex=1 min-width=0 class=Breaks
+        if option.recommended
+          text "Recommended" font="-exact-footnote" font-weight=500 flex-shrink=0
+      if option.task != ""
+        text "Your agent does this:" font="-exact-footnote" color="-exact-secondary-label" class=Breaks
+        text option.task font="-exact-subheadline" line-clamp=2 class=Breaks
+      if option.explanation != ""
+        text option.explanation font="-exact-subheadline" color="-exact-secondary-label" line-clamp=2 class=Breaks
+
+// A picture on the summary card of Inbox: a 56-point square that opens the viewer at it. The last one of the row says
+// how many more the card has ("+2").
+component Thumb
+  props
+    photo: Photo
+    more: number
+    open: action
+  view
+    button press=open disabled=(photo.state != "ready") opacity=1 appearance="none" width=56 height=56 padding=0 flex-shrink=0 position="relative" border-radius=10 border-width=1 border-style="solid" border-color=line() overflow="hidden" background-color=surface() box-sizing="border-box" aria-label=(more > 0 ? `Photo, and ${more} more` : (photo.caption != "" ? `Photo, ${photo.caption}` : "Photo")) testId=`thumb-${photo.key}`
+      if photo.state == "ready"
+        image photo.src width=56 height=56 object-fit="cover" aria-hidden=true
+      else
+        image "symbol:photo" width=18 height=18 color="-exact-secondary-label" margin="18px" aria-hidden=true
+      if more > 0
+        column position="absolute" inset=0 align-items="center" justify-content="center" background-color="light-dark(rgba(0,0,0,0.45), rgba(0,0,0,0.55))"
+          text `+${more}` font="-exact-body" font-weight=500 color="light-dark(#ffffff, #ffffff)"
 
 // The message of a draft card (MessageDraftContent): Via, From, To, Reply to and Subject, a rule, and the body.
 component DraftBox
@@ -715,6 +879,99 @@ component WorkingLine
         text `${turn.phase} ${span(now - turn.startedAt)}` flex-shrink=0 font="-exact-subheadline" font-variant-numeric="tabular-nums" color="-exact-secondary-label" testId="working-phase"
         if turn.stepAt > turn.startedAt + 1000
           text `· this step ${span(now - turn.stepAt)}` flex-shrink=0 font="-exact-subheadline" font-variant-numeric="tabular-nums" color="-exact-secondary-label" testId="working-meta"
+
+// How long a line has waited, in the largest unit that fits: 12 min, 5 hr, 3 days.
+fn waited(at: number, now: number): string = now - at < 3600000 ? `${max(floor((now - at) / 60000), 0)} min` : now - at < 86400000 ? `${floor((now - at) / 3600000)} hr` : `${floor((now - at) / 86400000)} ${floor((now - at) / 86400000) == 1 ? "day" : "days"}`
+
+// One figure of a page of the business (a tile of Grow or Support, BentoTile): what it counts, the value large, and a
+// note of up to two lines, so a comparison is not cut. A tile with a detail is a button that opens it; one without is
+// no button, so its figure does not look disabled.
+component TileView
+  props
+    tile: Tile
+    open: action
+  view
+    if tile.to != ""
+      button press=open appearance="none" display="flex" flex-direction="column" align-items="flex-start" text-align="start" flex="1 1 9rem" min-width=0 gap=2 padding="12px 14px" border-radius=14 background-color=surface() testId=`tile-${tile.id}`
+        text tile.label font="-exact-footnote" color="-exact-secondary-label" line-clamp=1
+        text tile.value font="-exact-title3" font-weight=500 font-variant-numeric="tabular-nums" line-clamp=1
+        if tile.note != ""
+          text tile.note font="-exact-footnote" color="-exact-secondary-label" line-clamp=2
+    else
+      column display="flex" flex-direction="column" align-items="flex-start" flex="1 1 9rem" min-width=0 gap=2 padding="12px 14px" border-radius=14 background-color=surface() testId=`tile-${tile.id}`
+        text tile.label font="-exact-footnote" color="-exact-secondary-label" line-clamp=1
+        text tile.value font="-exact-title3" font-weight=500 font-variant-numeric="tabular-nums" line-clamp=1
+        if tile.note != ""
+          text tile.note font="-exact-footnote" color="-exact-secondary-label" line-clamp=2
+
+// A chart of bars (the incoming volume, the time to resolution): a row for each, its label and count over a bar. A bar
+// past its limit is red. Rows fit the largest text size, where a column chart does not.
+component BarChart
+  props
+    title: string
+    bars: Bar[]
+    id: string
+  view
+    column gap=2 padding="12px 14px" border-radius=14 background-color=surface() testId=`chart-${id}`
+      text title font="-exact-footnote" color="-exact-secondary-label"
+      for b in bars key=b.id
+        column gap=4 padding="6px 0px" testId=`bar-${b.id}`
+          row gap=8
+            text b.label font="-exact-subheadline" line-clamp=1 flex=1 min-width=0 color=(b.late ? attention() : "-exact-label")
+            text `${b.count}` font="-exact-subheadline" font-weight=500 font-variant-numeric="tabular-nums"
+          row height=6 border-radius=3 background-color="-exact-tertiary-fill"
+            column width=`${b.share}%` height=6 border-radius=3 background-color=(b.late ? attention() : done()) aria-hidden=true
+
+// A person who closed conversations, with a bar for how many next to the most.
+component CloserRow
+  props
+    bar: Bar
+  view
+    column gap=4 padding="6px 0px" testId=`closer-${bar.id}`
+      row gap=8
+        text bar.label font="-exact-subheadline" line-clamp=1 flex=1 min-width=0
+        text `${bar.count}` font="-exact-subheadline" font-weight=500 font-variant-numeric="tabular-nums"
+      row height=6 border-radius=3 background-color="-exact-tertiary-fill"
+        column width=`${bar.share}%` height=6 border-radius=3 background-color=done() aria-hidden=true
+
+// A to-do of a list (TodoIssueRows): its title, and under it who has it and the day it came, as a tool for to-dos
+// shows one, with nothing of GitHub (no number, label or login). The circle is red for high priority. A hold runs `aim`
+// and opens the app's `todo-menu` (Mark as done, Won't do), unless the list is read only (`menu` false).
+component TodoRowView
+  props
+    todo: Todo
+    menu: bool
+    aim: action
+  view
+    row align-items="center" gap=12 padding="10px 16px" min-height=56 contextmenu=aim contextPopover=(menu ? "todo-menu" : "") testId=`todo-${todo.number}`
+      image "symbol:circle" font="-exact-title3" color=(todo.urgent ? attention() : "-exact-secondary-label") width="1.5rem" flex-shrink=0 aria-hidden=true
+      column flex=1 min-width=0 gap=2
+        text todo.title font="-exact-body" line-clamp=2
+        if todo.detail != ""
+          text todo.detail font="-exact-footnote" color="-exact-secondary-label" line-clamp=1
+
+// The lines of a queue past their limit (support past SLA, risk reviews past SLA), in red, counted in the badge.
+component BreachRow
+  props
+    title: string
+    count: number
+    id: string
+  view
+    row align-items="center" gap=12 padding="10px 16px" min-height=56 testId=`breach-${id}`
+      image "symbol:alert-fill" font="-exact-title3" color=attention() width="1.5rem" flex-shrink=0 aria-hidden=true
+      text `${title}: ${count}` font="-exact-body" font-weight=500 color=attention() flex=1 min-width=0 line-clamp=2
+
+// A conversation that waits: its title, who, and how long it waited (red past the limit).
+component WaitRow
+  props
+    row: Row
+    now: number
+  view
+    row align-items="center" gap=12 padding="10px 16px" min-height=56 testId=`wait-${row.id}`
+      column flex=1 min-width=0 gap=2
+        text row.title font="-exact-body" line-clamp=1
+        text row.detail font="-exact-footnote" color="-exact-secondary-label" line-clamp=1
+      text waited(row.at, now) font="-exact-subheadline" font-variant-numeric="tabular-nums" color=(row.limited and now - row.at > 28800000 ? attention() : "-exact-secondary-label") flex-shrink=0
 
 // The one bar (the canvas "Coconut: one bar" v5, accepted 2026-12-03): the look of Apple Health. These values are
 // written out here and only the views of the one bar use them, so the default app keeps its black and white

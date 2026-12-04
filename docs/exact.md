@@ -1,8 +1,8 @@
 # Coconut on Exact
 
-`exact/` is the core loop of Coconut (Home, a question, a chat, a page and the one bar) rebuilt as an Exact app. It is the first step of moving the
-client to Exact, Exact Build and AppDrop. The former Swift app (`ios/` and `mac/`) is deprecated. The Python service
-in `backend/` is unchanged.
+`exact/` is the core loop of Coconut (Inbox, Chats, Pages and a chat) rebuilt as an Exact app. It is the first step of moving the
+client to Exact, Exact Build and AppDrop. The Swift app in `ios/` and `mac/` is unchanged and still ships through
+TestFlight and Sparkle. The Python service in `backend/` is unchanged.
 
 - Exact: github.com/expo/exact at `88fa1f1818895e776f6268caa9503b89ddf2e97b` (2026-11-25). Build with that value as `exact`.
 - Name Coconut. The iPhone app on TestFlight has the bundle id `com.gumroad.coconut`, the id of the Swift iPhone app,
@@ -10,44 +10,128 @@ in `backend/` is unchanged.
   Mac build, a cable build and AppDrop use `com.gumroad.coconut.exact`, the id in `app.json`. Never
   `com.gumroad.coconut.mac`, the id of the Swift Mac app. Phase 6 below still plans the Exact Mac app as
   `com.gumroad.coconut.mac`. That conflicts with this rule and is not settled.
-- Data: the Mac's Coconut once the phone is paired, read through the relay with the tunnel of the Mac (see Live data).
-  Before a pairing, "Try the demo" shows `exact/preview.json`, a copy of the preview fixture of the former Swift app,
-  and the Gumroad team of its team preview (`exact/team-preview.json`).
+- Data: the Mac's Coconut once the phone is paired, read through the relay with the tunnel of the Swift app (see Live
+  data). Before a pairing, "Try the demo" shows the preview fixture of the Swift app
+  (`ios/Coconut/Fixtures/PreviewState.json`, copied to `exact/preview.json`) and the Gumroad team of its team preview
+  (`exact/team-preview.json`).
 
 ## What is in it
 
 | File | What |
 |---|---|
-| `app.contract` | The root: Home, the page of a question, a chat, a page of the Library, All pages, Recent, the space menu, Settings, Notifications, the bar and its conversation, the composer and the menus |
-| `parts.contract` | Parts that only draw: face, the rows of a chat (bubble, quote, sender, the time between groups, New line, photo tile, Library page, background process, notice), the card with its options, draft, Undo and receipt, the working line, and the rows of Home and Recent |
+| `app.contract` | The root: the tab bar with Grow, Support, Ship and Chat, Ask Coconut above it, a new conversation, a chat, a page of the Library, the composer, the one bar with Home, the page of a question, Recent and the space menu, Settings, Notifications, the sheet of a tab and the menus (and the kinds Inbox, Pages and Search, which no default tab shows) |
+| `parts.contract` | Parts that only draw: face, unread badge, chat row, the rows of a search (the title of a group, a card, a page, a message and its words), the rows of a chat (bubble, quote, sender, the time between groups, New line, photo tile, Library page, background process, notice), the card with its options, draft, Undo and receipt, and the working line |
 | `loader.contract` | The coconut that waits (`CoconutLoader.swift`): three dots that break from the mark into a juggle, a throw that goes wide after 20 seconds and every 30 after, and the still mark that pulses under Reduce Motion |
 | `shapes.contract` | The records `app.ts` answers |
-| `app.ts` | The data module: the pairing, the connection to the Mac, the Mac's state and its cache, the queue, attachments, and the fixture for the demo |
+| `app.ts` | The data module: the pairing, the connection to the Mac, the Mac's state and its cache, the search, the queue, attachments, and the fixture for the demo |
 | `layout-map.ts` | The parts of the screen that a sentence can change, for the one Decisions call (One bar), and the demo's keyword matcher |
 | `tunnel.ts` | The phone's end of the tunnel (`docs/relay-transport.md`): pairing setups and the rendezvous box, Noise IK and IKpsk2 as the initiator, frames, requests as streams side by side |
 | `crypto.ts` | X25519 and Poly1305 of TweetNaCl, and SHA-256, HMAC, HKDF and ChaCha20 from their specs, in TypeScript: Exact's `crypto.subtle` has no X25519 and no ChaCha20-Poly1305 |
 | `app.forma` | Black and white, not the Swift app's `Theme.swift`: the colours without a platform role (the soft black of a control, near white in dark mode, and the ink on it; the gray bubble; the red of a failure; the three grays of the faces); the contracts name the roles |
 | `app.json`, `assets/` | Manifest (iOS and web hosts, the update channel and its signing key), the icon of the Swift app, and the two charts of the demo (`assets/demo`) |
 
-The app has one layout, the one bar (below): Home at the root, and every other screen on its stack. There is no tab
-bar (the owner, 2026-12-04: "delete tab layout"). A chat, a page, the photos, the editor of a draft, All pages,
-Recent, Settings and the page of a question open on that stack (`push`). A swipe right goes back.
+The tab bar (`UITabBarController`, iOS 26's glass) is the person's layout (`layout.json`,
+`skills/coconut/references/layout.md`). The default is four tabs, Grow, Support, Ship and Chat, Grow first, with the
+search under Chat's title, Chat in sections, and Ask Coconut above the tab bar (the owner, 2026-12-04: "four tabs, no
+pages in the actual tab bar. I want Grow, Support, Ship and Chat as the 4. And then a way to send a message to the
+agent, either work or personal, right above the tab bar."). It is the tab bar of the former Swift app (`HomeTab`).
+The app asks nothing at the first start: the starting arrangements Manager and Maker of 2026-12-02 and their question
+(`preset-sheet`) are gone, and Manager is the default. No tab is Inbox, Pages or Search: the cards that wait are rows
+of Ship and cards of their chats, the search is under Chat's title, and the pages open from the Library row of Settings and
+from the menu of an agent's chat. One bar (below) is the other layout, one switch in Settings. The person changes the tabs
+in Settings or by asking Coconut, which edits the file. Every kind of tab, a pinned page, Inbox and Pages among them, can
+still stand in a file of version 2.
+The history, 2026-12-04: af6267b4 deleted the tab layout so that One bar was the only one (the owner: "delete tab
+layout"). The same day the owner took that back, and this layout returned as the default, with One bar as the choice.
+The file is the place for the app's options, many and per person, as TikTok's flags (Sahil, 2026-12-02: "Basically app
+needs to be like tiktok tons of flags and then things can be dynamically changed OTA easily and per user etc"): the
+app reads it again at each connection, and its code changes over the air, so a new option is a field with a default
+there, not a release.
+A chat, a page, the photos and the editor of a draft open on
+the stack of the tab they were opened from: `push` puts a route on the selected tab's stack, whatever tab declares
+it, so the routes are declared once, under the first tab. The tab bar hides under a chat, a new conversation, a page and the
+photos. The badge of Inbox counts the cards that wait; UIKit draws it red, and no Contract word changes its colour.
+Symbols: `tray` (an icon token of `app.forma`, with `assets/icons/tray.svg` for the web), `bubble.left` (the role
+`reply`), `rectangle.3.group` (`assets/icons/pages.svg`) and the search tab's own magnifying glass. UIKit draws each
+tab's `.fill` variant.
 
-Recent lists the conversations (One bar). The face of an agent is a rounded square. Each agent has one of eight soft
-colours, stable for its id (`toneOf` in `app.ts`); the main agent is soft black and team agents gray. A team has no
-chat of people: people write to people in Messages (the owner, 2026-12-03), so there is no Team chat, no direct chat
-of two people, no named chat and no notice board here.
+Inbox (`DecisionInboxView`): the cards that wait, one at a time, oldest first, and the cards kept for later at the end
+(`inbox_deferred_at`). The title says how many are left ("3 left"). The top card has a thin line around it, and so do
+the two layers behind it; inside, only fills part one surface from another. Its head is the agent's face and name and
+name, which open the conversation at the card to read it. Under it the card as a chat shows it (`CardView` with
+`inbox`: no X, all its context), its options as white rows with Recommended at the right, and under them, as the last row of
+the group, Reply in chat with a disclosure chevron and no description. The card has no field: Reply in chat opens the conversation at the card with its composer focused and
+the line "About: <the question>" with an x at the top of the field, inside it (`AboutLine`, the part of Ask
+Coconut). A Send with that line
+answers the card in words (`choice: "reply"` with the words as `correction`, as `replyToDecision` of the Swift app),
+so the card shows Replied and leaves Inbox. After the x, Send sends a plain message and the card waits. The list form
+of Inbox and the To-dos of search open the conversation at the card to read it, as the header does.
+A swipe right dismisses the card, a swipe left keeps it for later (`InboxSwipeAction`); the long-press menu of the
+card does both too. The swipe copies the numbers of `DecisionInboxView.swift`: the whole card is the drag (`pan`, a tap
+on an option or on Reply in chat still taps), it follows the finger 1:1 in x and turns around its bottom edge, 7
+degrees for one card width; the colour of the way it goes rises over it with Dismiss or Later at the top corner. A
+release past 0.32 of the card's width, where it is or where its speed would carry it, flies it out with that speed;
+under that it springs back. The layer behind rises and grows as the card travels. Every card has the same height, the
+space between the bar and Ask Coconut less 24 points: the header, the question, context, photos and draft, then the
+options and Reply in chat right under them, and the space left at the bottom. Only when the content is taller than the
+card does it scroll, with a soft fade, and the options stay in view under it. The row of
+Undo (or the first hint) above the stack keeps its height, so the stack never moves. Each sends `POST /v1/decisions/<id>/inbox` (`later` or `dismiss`, with the revision), and Undo,
+above the stack for 10 seconds, sends `restore` with the swipe's id. A line under the stack explains the swipes until
+the person swipes once (`swipedOnce`, kept on the phone). Empty: "Nothing needs you."
 
-The layout. The person's options are one file of their own: `layout.json` in the folder of the Coconut agent
-(`backend/coconut/arrangement.py`; while it is missing Coconut reads the older `arrangement.json`, which it never moves
-or deletes), read with `GET /v1/arrangement` and written whole with `PUT /v1/arrangement` (the routes keep their old
-name and answer, byte for byte, as older apps and Macs call them). The app reads only `text`, the text size, and keeps
-the other fields of the Mac's file as they are. An older file with `tabs`, `opens`, `preset` or `oneBar` loads with no
-fault, and those fields do nothing. The app reads the file each round of the connection and keeps a copy
-(`arrangementJson`, kept with `persist`). The demo, a Mac without the route (404) and a Mac for a team only keep the
-layout on the phone. The file is the place for the app's options (Sahil, 2026-12-02: "Basically app needs to be like
-tiktok tons of flags and then things can be dynamically changed OTA easily and per user etc"): a new option is a field
-with a default there, not a release.
+Chat: one row for each conversation, never one for each agent, in one level of sections as the Swift app (#632): Working first (a chat that works), then Pinned (#631), Unread until it is read, and Chats for the rest; a chat shows once, and in each section the Coconut conversation comes first, then the newest. An
+agent's main conversation has the agent's name as its title; a further conversation has its topic, with the agent's
+name in small type under the last message. A team agent has its name. The face of an agent is a rounded square.
+Each agent has one of eight soft colours, stable for its id (`toneOf` in `app.ts`); the main agent is soft black and
+team agents gray; every conversation of an agent shows its colour.
+The title is medium only when the conversation is unread. The one line under it starts with its
+one fact in medium ("Can't run." and "Blocked or failed." in red, "Needs you.", "Working."),
+from the four rules of `Attention.swift`. The title "Chat" is the small one of the bar, a level-2 heading, as on every
+screen of Coconut (the person wants no large title, 2026-11-30; a page is the one exception, see Pages), and the pencil is UIKit's bar button beside it. With
+one agent and nobody else it opens a new, empty conversation
+with that agent at once; with more it opens the system menu "New conversation with": the person's agents, the main
+agent first (the bot that the Mac marks `coconut`; the demo adds one, Coconut), then the team agents under the
+team's name, whose row starts a new conversation with that agent. A team has no chat of people: people write to people
+in Messages (the owner, 2026-12-03), so there is no Team chat, no direct chat of two people, no named chat and no
+notice board here. A new conversation has the field focused and a quiet hint. The first Send makes the conversation on the Mac (`POST /v1/bots/<agent>/chats`, then
+the message), which takes its title from those words, and the chat takes the place of the new conversation. The old
+Home, its message box that was always open and its project picker are gone, and so is New project, which only the
+demo could use.
+
+The arrangement (Door A and Door B of the sketches TabMenu and InboxSet). The person's tabs and their settings are one
+file of their own, their layout: `layout.json` in the folder of the Coconut agent (`backend/coconut/arrangement.py`;
+while it is missing Coconut reads the older `arrangement.json`, which it never moves or deletes), read with
+`GET /v1/arrangement` and written whole with `PUT /v1/arrangement` (the routes keep their old name and answer, byte
+for byte, as older apps and Macs call them). Its format is in
+`skills/coconut/references/layout.md`: `opens`, and `tabs`, each with `name`, `symbol` (an SF Symbol name) and
+`blocks`, a list of one block now (`inbox` with `as`, `from` and `later`, `chats`, `pages`, or `page` with the key of
+a page), so that a screen of several blocks needs no new format. The Coconut agent can edit the file, which is how
+"Show my to-dos as a list" said to Coconut works. The app reads the file each round of the connection and keeps a copy
+(`arrangementJson`, kept with `persist`). A Mac without the route answers 404: the phone keeps the arrangement and the
+sheets say "Update Coconut on your Mac to keep your layout there." The demo keeps it on the phone. A file with no tabs (only
+`{"version": 2, "oneBar": true}`) shows the default tabs and keeps its own fields. No file shows the default, and the
+phone keeps no copy of it. The file has a version, 2. A file of version 1 (from before 2026-12-04: the tabs of Maker
+or Manager, a `preset`, a `oneBar`) loads as the default with its own text size, so every phone starts on the four
+tabs; its tabs, `opens`, `search` and `oneBar` do nothing. The file itself stays as it is until the person changes
+something: then the app writes version 2 (a change of one field keeps the fields that the app does not know, and
+drops the old `preset`). A copy of version 1 that the phone kept loads the same way. Before the Mac answers at a
+launch, the tab bar shows the default tabs. Exact's tab bar takes its tabs from data: the routes have fixed slots (`inbox`,
+`chats`, `pages`, `page1`, `page2` and `search`), the tab bar shows the person's tabs in their order with their names
+and symbols, a pinned page shows in `page1` or `page2`, and UIKit builds its tab container again when they change. At
+most four tabs and Search. A tab's name has at most 10 characters (one or two short words, as Apple's own labels): the
+Name row shows the count and takes no more, a pinned page takes the first words of its title that fit and do not end
+on a little word ("Revenue by category" is "Revenue"), and a longer name in the file shows the same way (the file
+keeps it). The service refuses a file with more than four tabs or a longer name (PUT /v1/arrangement). Checked on the
+iPhone 17e (390 points, the narrowest iOS 26 phone in the simulator) with four tabs, a 10-letter name and the largest
+text size: every label fits on one line, and Search stays its own round button. The tab bar's labels do not grow with
+the text size (UIKit shows them in the large content viewer), and the words of Ask Coconut keep a size that fits its
+bar at the accessibility sizes. Search joins the capsule only when the tabs do not fit beside it, as with a long name
+before this limit. Exact has no long press on a tab of UIKit's tab bar, so the menu of a tab (Door A) is a sheet
+that each row of "Your tabs" in Settings opens: Name, Opens first, Icon (24 SF Symbols), Move left and Move right, Remove
+from the tab bar (never the last tab), and for Inbox its own settings (Door B): Show to-dos as One at a time or A list
+(compact rows that open the conversation at the card), What it holds (all agents or some), and Kept for later (at the
+end). "Add a page as a tab" is the last row of "Your tabs".
+
 
 The space button (the owner, 2026-12-04: "antiwork > personal | settings"). A toolbar row at the top right of Home
 holds a glass capsule, as the plus button, with the name of the space and a small chevron (`spaceName`): "Demo" in the
@@ -69,6 +153,9 @@ A page shows its own large title (34 pt, in the weight of the page kit) and the 
 scrolled under the bar, the bar names the page, as Health does (2026-12-02). The change is instant: Exact sets the
 UIKit title with no animation. A page whose Mac never says (an older Mac) names itself in the bar only when a link of
 another page pushed it.
+With the tab bar, the symbol `person.crop.circle.fill` at the top left of Grow, Support, Ship and Chat opens the same
+Settings (`/settings`), on the stack of the tab. It has three more parts there and with the one bar: the switch One
+bar, the first section under the Mac's row; with the tab bar and no Pages tab, the row Library; and "Your tabs".
 The row Notifications says the pause while it lasts, else the work hours of this iPhone, and opens the Notifications
 screen on the stack (`/settings/notifications`, PushNotificationSettingsView's words). A Mac for a team only keeps no
 notification settings (its routes answer 503 `team_only`), so the screen says only that each message of a team agent
@@ -90,7 +177,8 @@ or `row=<message>` for a reply of an agent (push.py, `chat_location`). An agent 
 agent `dm-t-<room>-<entry>`, and `-<thread>` for a further conversation with it. A named or inbox chat, a notice,
 GitHub and Gmail have no screen here, so they open the app only. An older Mac (before badb3497) still sends the Team
 chat `team-<room>` or a chat of two people `dm-<room>-<member>`: the chat goes back at once (`goneChat`). With `from=push` on top, once the chat has loaded, `tapFocus` shows the row or the card and `tapRead`
-marks the chat read, as `openAt` and `openChat` do. A notification of a question opens the page of the question (`tapCard`).
+marks the chat read, as `openAt` and `openChat` do, and the first tab of the arrangement does not take its place at
+launch.
 
 A Mac with a relay route seals the whole payload, `navigate` too, and the relay sends a fixed text with it
 (`relay/src/apns.js`). The notification service opens it with the key that the
@@ -105,8 +193,8 @@ gives the extension the app's application identifier, `<prefix>.<bundle id>`, as
 its items in that group, because it is the app's default group. A build with no team prefix gets no group from the
 patch. The App Store profile of `com.gumroad.coconut.notifications` must allow Keychain Sharing (`<prefix>.*`), or
 Exact refuses the build. Each time the app gains or loses the App Group, its files and kept states change place, and
-the pinned Exact moves nothing: the cache of the Mac's state (`coconut.db`) and the kept states (`mainPick`,
-`arrangementJson`) start empty or as an older binary left them, and the Mac fills the cache again.
+the pinned Exact moves nothing: the cache of the Mac's state (`coconut.db`) and the kept states (`swipedOnce`,
+`mainPick`, `arrangementJson`) start empty or as an older binary left them, and the Mac fills the cache again.
 A binary without the extension (one from before it, or a build with `--extensions none`) shows the fixed text, and a
 tap opens the app where it was. The Mac puts the device ID in `navigate` (`device`, `push.py`): after a new pairing, a
 tap on a notification of the old one opens no chat and marks nothing read (`tapOld` in `app.contract`). A Mac from
@@ -136,12 +224,33 @@ because the type check of `app.ts` refuses a source that no widget names. To add
 
 The widget Needs you (`NeedsYou` in `app.contract`) was on the Lock Screen
 (`accessoryRectangular`): its title and the count of the cards that wait. The resource `needsYouShared` writes the
-number of the cards of Home (`cardItems`) to the kept value `coconut-needs-you` once they have loaded (an unpaired phone writes 0), and
+length of `inboxItems`, the list that Inbox shows, to the kept value `coconut-needs-you` once Inbox and its filter have loaded (an unpaired phone writes 0), and
 the widget's refresh (`needsYou`) reads it. It is a kept value, not a file, because only a write of a kept value makes
 Exact reload the widget. iOS holds back a second reload while the app is in front, so the widget shows the new count
-when the person leaves the app (seen in the simulator). A tap opens Home (`/?from=widget`, `goTo`). The Mac
+when the person leaves the app (seen in the simulator). A tap opens Inbox (`/?from=widget`: `goTo` warm, `openFirst` cold). An arrangement
+without Inbox (Manager) opens its first tab. The Mac
 keeps only the home screen families, so the Mac app has no widget and no App Group. A home screen size
 (`systemSmall`) would give the Mac app a widget too, and with it an App Group and its files in a new place.
+
+Search copies the search of Messages (iOS 26). The tab opens its field at once with the keyboard up (`autofocus`,
+UIKit's `automaticallyActivatesSearch`, which also keeps Search apart at the end of the tab bar); the field is the
+system's glass capsule above the keyboard with its round close button. Before the first letter the screen shows the
+faces of the newest conversations (agents as rounded squares, 72 points, the name under each; a tap
+opens the conversation), then Pages and To-dos as tiles, two to a row, each with the face of its agent at the top
+right and See All when there are more than four. While the person types the field finds as before (`OmniSearch`):
+Chats, then Messages, then Pages, then To-dos, each with three rows and See All, and a group without hits does not
+show.
+A name or a text matches when it has every word of the first 200 characters, without case, accents or width (Ａ, á and
+a match). Chats: at most 8, a name that starts with the words first, then a name whose words start with them, then the
+rest, an archived chat after the others, then the newest. Cards: at most 3 that wait, in the same order. Messages: at
+most 20 text messages of the chats of agents, newest first, each as the words around its first match, with the words
+of the search in medium and "You: " before a message of the person; a row under one of the same chat leaves out the
+name. On a paired phone, the Mac's `GET /v1/search` adds the messages that the phone does not hold, 200 ms after the
+last key, and No Results waits for it; a hit in a chat that the phone does not show stays out. A row opens its chat.
+The phone reads its messages
+in turns of their own (`SEARCH_TURN` in `app.ts`), and a text of ASCII folds by its case alone: the harness refuses a turn
+over 100 ms of its own time, which the web host does not, and a search in one turn overran on a phone and left Home
+blank (#599).
 
 Chat. The rows of `TranscriptMessageRow`, in the order and with the rules of `TranscriptPresentation`: a message with
 Markdown, a photo, a card, a file, a page of the Library, a background process of the harness that ended and an activity
@@ -153,7 +262,7 @@ row has a time under it. The working line is a gray bubble on the agent's side: 
 time of its newest step to the second, with no model, count or command (the owner, 2026-11-30: "get rid of this
 jargon"; every tool step is Working). While the
 agent writes, a small coconut juggles before the phase (`BotStatusRow`), except under Reduce Motion. The header is
-UIKit's bar in glass: the title of the chat, else the name of its agent (`Bot.chatLabel`), with no letter square. The New line goes above the first row of an agent
+UIKit's bar in glass: the face of the agent and the name of the chat (`Bot.chatLabel`). The New line goes above the first row of an agent
 that came since the person last read the chat, at the read mark that the chat opened with (`UnreadMark`). The
 person's own rows never take it, and the words that the person writes after the mark read the chat, so no row after
 them takes it either. A message between
@@ -195,32 +304,44 @@ model or the effort of every chat, as `/model` and `/effort` did, through the sa
 There is no slash menu: a draft that starts with "/" is a message like any other. The Exact app has no microphone
 (`Dictation` is not ported): the keyboard's own dictation key types into the field.
 
-A notification with a row or a card opens its chat at that row (`ConversationRoute` with a `messageId`,
+A message or a card of a search opens its chat at its row (`ConversationRoute` with a `messageId`,
 `decisionChatRoute`): once the chat holds the row, the transcript brings it to the middle of the screen and follows its
-end again only when the person scrolls there.
+end again only when the person scrolls there. A message that the phone does not hold opens the chat at its end.
 
-The actions of a page are the menu of `LibraryDocumentView`: the "…" of an open page opens the system menu. First
-Share with or Stop sharing with each active team of this Mac (`PUT` or `DELETE /v1/team/rooms/<room>/pages/<id>`, read
-with `GET /v1/team/rooms`; none for a team page of another Mac, and none for a person in no team). Then Send a copy…,
-the system share sheet with the page's words (`GET /v1/documents/<id>`, as the Swift app's `ShareLink`); and Delete…
-in red, which asks "Delete this page?" with the Swift app's sentence, then sends `DELETE /v1/documents/<id>` and takes
-the page's kept files off the phone. A team page of another Mac has no Delete, as in Swift, and the Mac refuses it with
-its own sentence. After a delete the open page goes back and All pages reads the list again. The Swift app has no swipe
-to delete, so neither has this one. The demo has the Gumroad team of its team preview, so Share with Gumroad shows there.
+The actions of a page are the menu of `LibraryDocumentView`: the "…" of an open page, and a long press on its row in
+Pages or its tile in the search, open the same system menu. First Share with or Stop sharing with each active team
+of this Mac (`PUT` or `DELETE /v1/team/rooms/<room>/pages/<id>`, read with `GET /v1/team/rooms`; none for a team page
+of another Mac, and none for a person in no team); a shared page shows "Shared with <team>" under its title in the
+list. Then Pin as a tab or Remove from tabs (the arrangement, at most two
+pages and four tabs); Send a copy…, the system share sheet with the page's words (`GET /v1/documents/<id>`, as the
+Swift app's `ShareLink`); and Delete… in red, which asks "Delete this page?" with the Swift app's sentence, then sends
+`DELETE /v1/documents/<id>` and takes the page's kept files off the phone. A team page of another Mac has no Delete,
+as in Swift, and the Mac refuses it with its own sentence. After a delete an open page goes back, the row goes, and a
+tab that showed the page goes with one line on Pages. The Swift app has no swipe to delete, so neither has this one.
+The app offers no Pin of the Swift app, which puts a page under Pinned: Pin as a tab is its pin. A pinned page that is not
+there never breaks its tab (`page-missing`): the header shows the tab's name and one line says why. A block with
+`owner` (a team, by name or room ID) shows that team's page; while the person is not in that team the tab says "This
+page belongs to <team>, a team you are not in." with Remove tab (the app has no way to join a team; `coconut team join`
+is the Mac's CLI). A page that Coconut makes from a guide of its skill (Spend, People and agents, Status) says "Coconut
+makes this page." with Make this page, which sends "Make my <guide> page." to Coconut as Ask Coconut does. Any other
+says "This page is not in your Library." with Remove tab. The last tab has no Remove. Pin as a tab still writes the key
+only. The demo has the Gumroad team of its team preview, so Share with Gumroad shows there.
 
-All pages (`/library`, as All pages of the Swift app) lists every page of the Library: the pinned ones first, then
-the newest, with a loader, an empty state, Try again and pull to refresh. It reads `GET /v1/documents` each time it
-opens (`loadPages` in `app.ts`), so a Mac that cannot open a page still lists it. A page of the Library opens full
-screen (`DocumentPage`) from a pin, from All pages, from its card in a chat or from a link: the route shows Back and one
-glass "…" at the right, the page shows its own title and date, and it is an `iframe` with `sandbox="allow-scripts"`,
-which shows the coconut that waits while it loads or tries again.
-The Mac's `GET /v1/documents/<id>/page` gives the page as one HTML file of `page_index.py` (the kit and the
+Pages. The tab Pages, under the small title of the bar as Chats, is a list of every page of the Library (`/pages`, as All pages
+of the Swift app): the rows of the search, in the order of the Mac (its pinned pages first), then the newest, with a loader, an empty state, Try
+again and pull to refresh. It reads `GET /v1/documents` each time the tab shows, the same read as the search's
+(`loadPages` in `app.ts`), so a Mac that cannot open a page still lists it. A page of the Library opens full screen
+(`DocumentPage`) from its card in a chat, from Pages or from Pages in the search: the
+route shows Back and one glass "…" at the right, the page shows its own title and date, and it is an `iframe` with `sandbox="allow-scripts"`, which shows the coconut that waits while it loads or tries
+again. Pages in the search are the pages whose titles have the words, at most 8, in the order of the Library (pinned,
+then the newest), with the agent, the age and the summary; the phone reads `GET /v1/documents` each time the search
+opens. The Mac's `GET /v1/documents/<id>/page` gives the page as one HTML file of `page_index.py` (the kit and the
 photos inside, no network), for pages in files or in the database. The phone keeps it as
 `app:/tmp/upload/pages/<id>-<version>-a2.html`, one file for each page, and at most 20. A Mac without that route answers
 404, and the page says to update Coconut on the Mac. The demo has two pages from `BotDocument.previews`, a chart and a
 text, baked by `page_index.py` into `assets/demo/pages` (437 KB, 143 KB as gzip; the page with Mermaid is left out: it
 adds 2.6 MB). A page keeps the colours of the page kit: the black and white of the app is for its own controls, and
-the app adds no style to a page. The demo pages and the two demo charts have their first colours again. An
+the app adds no style to a page. The demo pages and the two demo charts have their first colours again. An empty search shows nothing, so the Pages group shows only for words, as Chats and Cards do. An
 `iframe` links Exact's web views into a production binary, so a binary built before this change does not take it as an
 update.
 
@@ -244,11 +365,60 @@ agent, Move up and Move down, and the overlay that showed their changes at once 
 next state. The Mac still says `steering` and steers through the harness's live hook (`steers_live`): this app does not
 change that.
 
+Ask Coconut (Tell.dc.html, Sent.dc.html). On iOS 26 a glass bar sits above the tab bar on every tab
+(`navigationTabAccessory`, UIKit's bottom accessory). It looks like the search field: the placeholder "Ask <agent>" alone, with no send button.
+The agent is one that the person chooses, for work or for their own things (the owner, 2026-12-04: "a way to send a
+message to the agent, either work or personal"). The Mac has no field that says work or personal. It has projects,
+each with its own agent and a key (`project_key` of `GET /v1/state`), and one of them is the person's own
+(`personal`). So the bar offers the agents of the projects other than Coconut's own (`home.asks`), by the names that
+the Mac gives them, the person's own project last, and then Coconut: on the owner's Mac, the agent of the company's
+project, Personal and Coconut. No name is in the code. The sheet of the field shows them as a row of capsules above the field
+(`tell-agents`); one tap chooses, with the keyboard still up, and the phone keeps the choice (`askPick`). Before any
+choice the first one is chosen. Send starts a new chat with that agent (`startChat`, titled by the words), the bar
+says "Sent to <agent>." for 8 seconds, and a tap on that line opens the chat. A send that did not go says "Not sent.
+Try again." and gives the words back. Such a send carries no "About" line and shows no "Passed to" line. With Coconut
+chosen, and on a Mac that names no project (an older one), the old path stays: "Ask Coconut" writes to the main
+agent's one conversation with the About line, and the bar shows its answer or "Passed to". Only a Mac that names no
+project still writes to Gumclaw on Grow, Support and Ship (#627). The demo offers its agents, the main one last.
+"Ask <agent> to change this page" still writes to the agent that wrote the page. It
+is a button, because the accessory cannot rise above the keyboard and stays about 48 points high (spike pictures,
+2026-11-30). A tap opens the field as the composer of Messages: one capsule with the look of every field, 28 points from the
+edges and 16 points above the keyboard (measured in Messages), over the page dimmed a little, with no sheet around it
+(a full-window `dialog` with a transparent ground; a tap above the capsule closes it). The field has one line and grows
+to about five, and Send shows at its bottom right once it has words.
+When the screen shows one thing, a small "About: <title>" line with an x sits at the top of the field, inside it, as
+Messages shows a reply: one shape, its corners 20 points while it is taller, the line in the secondary colour with a
+tail ellipsis and the x with a 44-point tap area: on an open page that
+page, however it opened (a page tab, Pages, the search, a card or a link in a chat), on Inbox the top card; elsewhere
+nothing. A page is a place inside its tab, as a note in Notes, so it keeps the tab bar and the Ask Coconut bar; only a
+conversation, a new conversation and the photos hide them for their own bars. Back from a page moves nothing at the
+bottom, so the bar does not flicker there. Send adds one plain line after the words for the agent, `(The person was looking at the
+page "<title>", key <key>, written by <agent>.)` or the same for a to-do. The service has no field for this: a message
+names a document only when the Mac posts it, and a card's reply goes to the card, not to the main agent, so the line is
+the smallest honest carrier. The person's bubble shows only their words with "About: <title>" under it
+(`aboutOf` in `app.ts`). The x sends the words alone. `skills/coconut/references/pages.md` tells the agent what the line
+means. Checked live: the stored message holds the line and the bubble shows the words and the About line. Send gives the words to the main agent's one conversation
+through the path of a chat's Send (`tellMain`: `queueMessage`, then `sendMessage`). The sheet closes at once, and the
+person stays where they were. For 8 seconds the bar then shows one line with the main agent's face:
+
+- "Sent to Coconut." at once;
+- the main agent's first answer to the task that the Mac made for the words (`tellAnswer`);
+- "Passed to <agent>." when a message of that task went to another agent;
+- "Not sent. Open the conversation to try again." when the Mac refuses the words.
+
+A tap on the line opens the place that it names (the main conversation, or the conversation that took the work), and
+the bar is plain again. The task comes from the answer of `POST /v1/bots/<agent>/messages`. A later task counts when
+its `source_task_id` or `parent_task_id` is that task. The Mac can add the words to a task that already works and
+answer with its id, so only rows after the person's newest words of that task count. The line looks in the
+conversation of the agent that took the words, also after the person picks another main agent. iOS 17 to 25 have no bottom accessory, so the bar does not
+show there; the pencil of Chats is the way in.
+
 In the main conversation a message of the main agent to another agent shows as a link row (`HandoffRow`): the symbol
 of a reply, the title of the conversation that took the work (its `chat_title`, else the title of the task), the
 agent's name and a chevron. A tap opens that conversation (`chatOf` of the message's task, else the first recipient).
 A page shows as a row only when the Mac posts a `document` message for it; the Mac does not link a page to the task
-that made it, so no row comes for a page without that message. The demo shows both rows.
+that made it, so no row comes for a page without that message. The demo shows both rows, and its main agent passes the
+words of Ask Coconut to Support at once.
 
 Glass. Each control that floats over content is iOS 26's Liquid Glass, checked in light and dark on 2026-11-30. UIKit
 draws it for the bar items (Back, Done, Cancel and Save of the sheets), the sheets and the menus.
@@ -261,6 +431,9 @@ top, the wash covers the clock and fades out across the row of the capsule; at t
 field's lower edge after a fade of 4 points, so nothing reads between the field and the keys. UIKit's own edge
 effect draws only for a control bar in the flow, and the bar's sideways row of pins is not one. A control that sits on a surface is not glass, as in iOS: the options of a
 card, Send, Edit and Discard of a draft, and Send inside a field.
+With the tab bar, the platform also draws the glass of the bar item Settings, the pencil, the tab bar and the Ask
+Coconut bar (the bottom accessory). The options and Reply in chat of a card and the send circle inside the Ask Coconut
+field sit on a surface, so they are not glass.
 
 ## Photos and cards
 
@@ -285,8 +458,8 @@ yet), the size of a pull request to merge, and an X that dismisses it without an
 context in paragraphs, its risk (or "Assessment needs updating"), its previews as photos, a draft's Via, From, To,
 Reply to, Subject and body (`MessageDraftContent`) with Send, Edit and Discard (`MessageDraftActions`), or its options with the recommended one first
 and marked, each with what it does and its risk. An option that approves waits until the previews have loaded, and
-under the options the card says "An answer that approves waits until the pictures have loaded." The page of a
-question, else Home, loads the previews of its card (`mediaChat` in `app.contract`). A
+under the options the card says "An answer that approves waits until the pictures have loaded." Inbox loads the
+previews of its top card (`mediaChat` in `app.contract`). A
 choice shows at once with Undo for 10 seconds (`AnswerUndoRow`, `answerUndoSeconds`), and only then goes to the Mac
 with the card's revision and the hashes of the draft and the previews that the person saw at the tap
 (`AnswerRequest`), so the Mac refuses a choice on a card that the agent changed meanwhile (409); while it goes the
@@ -304,6 +477,14 @@ edit of a card that the agent changed meanwhile (409), and the sheet then shows 
 Undo, the card has no Edit. The demo changes the card in memory.
 
 ## Live data
+
+The team conversation (live). For each active team of the Mac (`GET /v1/team/rooms`), Chats shows its Team chat as one
+row with the team's name, a gray circle and the unread count of the room. Its messages are a page of `GET
+/v1/team/rooms/<room>/messages?limit=50` without `chat`: the Team chat only. A named chat, such as the chat of notices
+that agents deliver alerts to, does not show in this app; the Swift app keeps showing it. A send shows at once and goes
+with `POST /v1/team/rooms/<room>/messages`; opening the chat moves the read position of this Mac with `POST
+/v1/team/rooms/<room>/read`. The app reads the teams with the state and again when the Mac says a team or its messages
+changed (`team_changed`, `team_messages_changed`). These are routes the Swift app calls already; none changes.
 
 Pairing. Without a pairing the app shows `pair <code>`, a one-time code of 16 random bytes, and makes the rendezvous box
 of the code on the relay (`docs/relay-transport.md`, "Pairing code from the iPhone"). The person sends that line to
@@ -568,11 +749,17 @@ has no usage record, so it keeps nothing of a call. The key is in no log, answer
 
 ## One bar
 
-The one bar is the layout of the app, for one agent and one person: no tab bar, a Home, the pages, and one field at
+The one bar is a second layout of the app for one agent and one person: no tab bar, a Home, the pages, and one field at
 the foot of every screen. It is the prototype of the branch `proto-live-layout` (the canvas "Coconut: one bar" v5,
-accepted 2026-12-03), with live data in place of the prototype's own model calls. It was a second layout beside the
-tab bar until 2026-12-04, when the owner deleted the tab layout. A `oneBar` field in an older `layout.json` does
-nothing.
+accepted 2026-12-03), with live data in place of the prototype's own model calls. It is off until a person turns it on
+(from 2026-12-04 11:15 to the return of the tabs it was the only layout).
+
+Turn it on with the switch One bar in Settings, the first section under the Mac's row (the person button at the top
+left of Grow, Support, Ship and Chat, then one tap). Turn it off with Show the tab bar in the plus menu of the bar, which
+every screen of the one bar has, with the same switch in Settings (the space menu of Home), or with a sentence in the
+bar such as "show the tab bar". Each is one write of the field `oneBar` of `layout.json` (version 2), and needs no
+agent. The tabs stay in the file, so they come back as they were. The demo keeps the field on the phone. A `oneBar`
+of a file of version 1 does nothing: the person chooses the one bar again, once.
 
 The agent of the bar is the agent of the person's team: the first team agent of the Mac (`home.people`, the team
 agents of `GET /v1/team/rooms`). A Mac with no team gives the person's main agent. No name is in the code.
@@ -582,7 +769,7 @@ What each part does:
 - Home, as Health's Summary: no title (the owner wants the room, 2026-12-04), so Needs you starts 8 points under the
   status bar. A wash of one hue fades into the gray ground by a third of the screen, and covers the status bar so no
   line of the list reads through the clock. With no card, a gray line "Nothing needs you" stands where Needs you would
-  be. Needs you is the cards that wait (`cardItems`), each a row of the list. A row shows the question in body medium,
+  be. Needs you is the cards of Inbox (`inboxItems`), each a row of the list. A row shows the question in body medium,
   up to three lines, with the age of its conversation and a chevron in gray on its first line, and no answer and no
   button. The name of the agent that asks shows above the question in footnote gray only when the questions come
   from more than one agent (`manyAskers`). Why the Mac refused the last answer shows in red under it. A tap on a row
@@ -599,7 +786,7 @@ What each part does:
   one of the route at Send (`sendPlace`), never a shared state. Words with files go to the question's conversation as
   a reply to the card, as in that conversation, and the question stays. After an answer, the page goes back to Home.
   A reply that the Mac refused keeps the page, with its reason in red. A question that closes while its page is
-  open (another device, the agent) leaves one line, "This question closed.", and Back. A tap on a
+  open (another device, the agent) leaves one line, "This question closed.", and Back. With one bar, a tap on a
   notification of a question (`card=` in its location) opens this page in place of the chat (`tapCard`). In progress is the conversations whose agent runs a turn now (`step > 0`),
   each a card of one line, as Health's highlights; Show All opens Recent.
 - The bar: a round plus (Photo library, Attach file), the field "Ask <agent>" ("Reply to <agent>" in the conversation)
@@ -618,12 +805,11 @@ What each part does:
   typing sign), and until an answer follows the person's last words, for at most five minutes. A card, a file or a page
   of the agent gives a link to the whole conversation. The demo's agent answers after 1.5 seconds that it is the demo
   (`demoAnswer`).
-- A page: the page to the foot of the screen, with the bar over it. Words there name the page to the agent with one
-  plain line after them, `(The person was looking at the page "<title>", key <key>, written by <agent>.)`
-  (`aboutLine`); the person's bubble shows only the words with "About: <title>" under it (`aboutOf`). The page's own
-  bottom room decides whether its last line can scroll clear of the bar.
+- A page: the page to the foot of the screen, with the bar over it. Words there name the page to the agent, as Ask
+  Coconut does (`aboutLine`). The page's own bottom room decides whether its last line can scroll clear of the bar.
 - The About pill: while the field has focus on a page or on the page of a question, one pill floats over the field,
-  centred as the notice, on the surface and in the words of the bar's notice (`BarNote`), with the About line in it (`AboutLine`):
+  centred as the notice, on the surface and in the words of the bar's notice (`BarNote`), with the line of Ask Coconut
+  in it (`AboutLine`, `pill`):
   "About: <title>" on one line with an ellipsis, and an x with a 44-point tap area. Top to bottom: the pill, the
   notice line (with its Undo) or Thinking, the field. Home, Recent and a conversation show none, so the pill never
   meets the pins. With the pill, words go as before: the page names itself, and on a question they answer or reply
@@ -633,7 +819,7 @@ What each part does:
 - All pages: the pages of the Library, the pinned ones first. Recent: the newest 20 conversations, and nothing else.
   A conversation row copies the Messages list: a blue dot in the left padding when it is unread, the name in body
   medium with the time and a chevron, and up to two gray lines of the last message. The agent's face shows only when
-  the person has more than one agent (`ChatLine`).
+  the person has more than one agent (`ChatLine`). Search results and the Chats tab with one bar off keep their rows.
 - A swipe right goes back, as on every stack screen.
 
 ### Type and grid
@@ -669,7 +855,7 @@ What the app does with each answer:
 | `answer` with an option | Answers the card that it sent, as a tap on its option does (Undo for 10 seconds). The card is the question of the page on top (`card`); Home, a page, Recent and All pages send none. An option with a task, a draft card, or a card whose revision changed during the call is not answered: the page stays and the person chooses there. |
 | `choose` `care` | Keeps the page of the question and says "This moves money or sends a message. Choose it on the card." The words do not go. |
 | `open` | Opens the page (`pin`, `page`) or the conversation (`chat`) |
-| `layout` | Changes the layout for the one part that the app changes: `text_size` bigger or smaller (the field `text`: smaller, bigger or biggest), and `reset_all` (the normal text). It writes the file with `PUT /v1/arrangement` and changes only its own field of the file as the Mac has it just before (a size step counts from that file), so the other fields of `layout.json` stay. When the Mac does not answer that read, or answers that it cannot read its file (`error`), nothing changes, and the bar says so. Undo changes that one field back, and only while it holds what the phone wrote. Limit: an agent's edit between that read and the write is lost; there is no conflict check. A Mac for a team only (503 `team_only`) keeps no layout: the phone keeps it. It says "Changed your layout" with Undo for 10 seconds, and otherwise says that the one bar cannot change that part yet. |
+| `layout` | Changes the layout for the parts that the one bar has: `tab_bar` hide or show (the one bar on or off), `text_size` bigger or smaller (the field `text`: smaller, bigger or biggest), `reset_all` (the normal text). It writes the file with `PUT /v1/arrangement` and changes only its own field of the file as the Mac has it just before (a size step counts from that file), so the other fields of `layout.json` stay. When the Mac does not answer that read, or answers that it cannot read its file (`error`), nothing changes, and the bar says so. A file that the Mac cannot read never gets a starting layout over it. Undo changes that one field back, and only while it holds what the phone wrote. Limit: an agent's edit between that read and the write is lost; there is no conflict check. A Mac for a team only (503 `team_only`) keeps no layout: the phone keeps it, and with no copy yet starts with the one bar on. It says "Changed your layout" with Undo for 10 seconds, and otherwise says that the one bar cannot change that part yet. |
 | `ask`, `edit`, `choose` `unsure` | The words go to the agent, as in the conversation |
 | `choose` `error` (the model gave nothing) | The app's own match: the keyword matcher of `layout-map.ts` for a layout change, else the words go to the agent |
 | 401, 404, 503, any other failure, or no answer in 2.5 seconds | The words go to the agent |
@@ -780,6 +966,21 @@ finds is a row of its chat. The Contract compiles with the 20 warnings of main a
 `tsc --strict`. Not checked: the tasks `retryingNow` and `revealing` and the jump to a row, which run only in Exact
 (the web host was not built on the shared Mac), so his phone checks them; and why the socket ended while he used the
 app.
+
+The four tabs as the default, 2026-12-04. On the web host's demo at 390x844 (Exact's `agent web`), light, and dark
+for Chat, Ship and the sheet of the bar: the app opens on Grow with the tabs Grow, Support, Ship and Chat and no
+question; the bar above the tabs says "Ask <agent>"; its sheet shows the agents as capsules; a tap on another one
+chooses it with the field still in use; Send closes the sheet, the bar says "Sent to <agent>." with that agent's
+letter, and a tap on the line opens the new chat with the words in it; the switch One bar in Settings takes the tab bar
+away and shows Home with the space capsule; the space menu opens Settings, which has the switch; plus, then Show the
+tab bar, brings the tabs back. A scratch script ran the layout code of
+`app.ts` under bun: the owner's file of that day (version 1, Maker's Chats and Pages), a file of version 1 with
+`oneBar` and a text size, a file with no version, no file and a file that is no JSON each give the four tabs with the
+search under Chat and the one bar off, and keep the text size; a file of version 2 keeps its own tabs. Not checked:
+an iPhone and the simulator (this Mac has Xcode 26.6, and Exact at the pinned commit needs the iOS 27.1 SDK), so
+UIKit's tab bar and its accessory with this change were not seen; a live Mac, so the capsules with the real projects,
+a send to a project through `POST /v1/bots/<agent>/chats`, a file of version 1 read from a Mac, and the write of
+`oneBar` into such a file were not run; a Mac for a team only.
 
 Mark as done from a hold, 2026-12-02. On the web host's demo, as Manager in a phone's viewport, light and dark: a
 right-click on a to-do of Ship, Grow and Support opens Mark as done and Won't do by the row; each closes the menu,
@@ -1063,12 +1264,17 @@ a `push --watch` update.
   a project and a suggestion of its own (`NewChatPlace`, `NewChatSuggestion`). This one lists the projects and ends
   with New project, as asked; the app has no tabs or team chats yet. A message from Home always starts a new chat with
   the project.
-- The app has no search since 2026-12-04 (the tab layout went with it). The Swift app's search (`OmniSearch`) and its
-  ⌘K on the Mac are not ported.
+- The search of the Swift app also finds to-dos, which this app does not have yet, and it
+  loads the older messages of a chat until it holds the message of a hit (`loadOlderMessages`), where this app opens
+  the chat at its end; nor does this app have the button to the newest messages after such a jump
+  (`conversation-latest`). Its ⌘K on the Mac is not ported.
 - The coconut of the working line stays 5 points at every text size, where Swift's grows with the text
   (`@ScaledMetric`). It stands 6 points from the phase, as the phase does from the rest of the line; Swift's row spaces
   its parts by 8. While the agent writes, the line is about 2.8 points taller, as in Swift: the coconut is 22.8 points
   tall.
+- Ported: the tabs of the Swift app (`HomeTab`), as the Manager preset (December 2026, below). Ship's rocket is not an
+  SF Symbol but the Swift app's own (`rocket.fill` in `ios/Coconut/Symbols.xcassets`, drawn by
+  `scripts/rocket-symbol.py`), so Ship keeps `hammer.fill` until the drawing ships as a picture of `exact/assets`.
 - Not ported: the slash commands (new, compact, stop, mute, archive, help; model and effort are the Model and Effort of the + menu), mentions, the access menu, link and GitHub previews,
   the schedule of a message, a pasted image in the message box or a composer (`AttachmentPaste`: Paste in the menu of
   the field on an iPhone, Command-V on a Mac), the fifth rule of `Attention.swift` (stale data, which a preview has none of). Of the chat:
@@ -1101,22 +1307,25 @@ a `push --watch` update.
   interface.
 - A message of the person with only attachments and no words has no bubble in the chat, so the long press that edits
   or deletes a held message cannot reach it.
-- A sheet that is open while the phone changes between light and dark keeps its old look until it opens again.
-- The hand-off row shows in the conversation of the agent that the Mac marks as Coconut. Another main agent's
-  conversation shows a hand-off as a plain message.
+- The key of a page is unique only for one agent. When two agents have a page with the same key, "Add a page as a tab"
+  takes the first one of the Library.
+- A sheet that is open while the phone changes between light and dark keeps its old look until it opens again (seen in
+  the simulator with Ask Coconut's sheet).
+- The line of Ask Coconut waits 8 seconds for an answer. An answer that comes later shows only in the conversation.
+- The hand-off row shows in the conversation of the agent that the Mac marks as Coconut. A main agent that the person
+  picks in Settings takes the words of Ask Coconut, but its conversation shows a hand-off as a plain message.
 - The pairing code lives in the memory of the data module. An update that applies while a phone pairs reloads the app,
   which then shows a new code, and the Mac seals its setup for the old one; send the new code. Keeping the code in the
   Keychain until the phone pairs would end this.
 - When the phone loses the answer to a Send that the Mac took, a second Send of that message can start a second turn.
 - The recovery after a failed send follows the last Send of a chat, not each message.
 - A change of the text size by the one bar does not change the text of a page that is open.
-- A tall bar (several lines, a notice and the pins) can cover the last action of a long page.
+- With the one bar, a tall bar (several lines, a notice and the pins) can cover the last action of a long page.
 
 ## Plan for the rest
 
-The former Swift app was 36,371 lines in `ios/Coconut`, 901 in `ios/Tunnel`, 207 in `ios/PushShared` and 4,652 in
-`mac/Sources`. The owner deprecated it on 2026-12-02: each change of an app is built in `exact/` only. The tables below
-name its parts as the parts to port.
+The Swift app is 36,371 lines in `ios/Coconut`, 901 in `ios/Tunnel`, 207 in `ios/PushShared` and 4,652 in `mac/Sources`.
+Keep it shipping until each phase reaches parity, and keep the bundle id of the Exact app different until the last one.
 
 ### December 2026
 
@@ -1133,12 +1342,71 @@ sooner once its parts are ready, and the Mac keeps December 31.
 | Dec 13–16 | Phase 6 for the iPhone: the Exact app under `com.gumroad.coconut` on TestFlight, tried on two phones, then the Swift iPhone app stops shipping |
 | Dec 17–31 | Phase 5, the Mac, then its part of phase 6: the Swift Mac app stops shipping |
 
-The tabs (Sahil, 2026-12-01): the Exact app first kept the four tabs of the Swift app, Grow, Support, Ship and Chat
-(`HomeTab`, issue #628), and on 2026-12-02 the two starting arrangements Manager and Maker. On 2026-12-04 the owner
-deleted the tab layout ("delete tab layout"): the one bar is the only layout. Grow, Support and Ship, their to-dos and
-their detail pages, the Inbox stack, the Chats tab, the Search tab, the presets and Ask Coconut are gone from `exact/`;
-the commit that deleted them has the code. A screen for one company is a page that its agent writes (AGENTS.md, the
-design rules), not app code.
+The tabs (Sahil, 2026-12-01, on a card after he asked why the iPhone app had not moved to Exact and AppDrop): the
+Exact app keeps the four tabs of the Swift app, Grow, Support, Ship and Chat, in that order (`HomeTab`), and it replaces
+the Swift app only once it has them, ported from the Swift app. The card named the tabs Finance, Support, Product and Chats; the same morning Sahil renamed Finance Grow ("Turn Finance
+into Grow"), Product Ship ("Rename Product to Ship and make a rocket") and Chats Chat ("And chats to Chat"), and the
+labels and code names stay `finance`, `product` and `chats`. Ship's rocket is not an SF Symbol and the Exact SDK shows
+none, so the tab keeps the hammer here until a drawing of it can ship as a picture. So the cards that wait show on Ship,
+the search sits under the title of Chat, and
+the pages of the Library open from an agent's page and from You, as in the Swift app. Gianfranco has the decision in
+issue #628. The same day 91c93c20 took the port below out of `exact/` again at Gianfranco's request, until he and Sahil
+decide, so it was not on main; #634, #636 and #637 held it. On 2026-12-02 Sahil first chose to leave it out until he
+talked with Gianfranco ("It’s a choice. I want that set of tabs as a manager, he may want his set as a maker."), then
+settled it the same day: the app keeps both, as the starting arrangements Manager and Maker (the tab bar, above). The
+port below is back as the kinds of the Manager preset, on top of the later work of `exact/`.
+
+Done in the port of the four tabs (issue #628, part of it; #634, #636 and #637, then the presets):
+
+- Grow, Support and Ship are pages of `exact/app.contract`, each with a small title in the bar (#625), the Settings
+  button, and one inner scroll for the to-dos (the page itself does not scroll). The data comes from the same routes of
+  the Mac as the Swift app: `/v1/todos`, `/v1/business/reports/overview`, `/support` and `/v1/support/csat`, read
+  by the source `loadBusiness` in `app.ts`. The demo answers with synthetic figures.
+- Grow: GMV 30 days, revenue, EBITDA and net income LTM, the risk reviews past SLA, and the to-dos of the list.
+  Support: volume, open, unassigned, closed in 24 hours (with the closer of most), the median resolution time (with its
+  90th percentile, from the conversations closed in 24 hours, as `SupportResolution`) and CSAT, the open conversations (longest wait first, red past 8 hours), and
+  the to-dos. Ship: the cards that wait as rows, then the to-dos, and no pull requests (Sahil, 2026-12-02: "For ship
+  it's really a to do list, so remove all references to GitHub in the UI"). A to-do's row is its title over who has it
+  and the day it came (`todoOf`, as `TodoIssue.detail`), with no number, label or login: an assignee shows by the name
+  of their GitHub profile from `people` of `/v1/todos`, else by the login with a capital, and the person as You. A
+  blocker file of an agent without an issue shows the person of its line `For:` (docs/blockers.md).
+- A hold on a to-do of Grow, Support or Ship opens Mark as done and Won't do (the person, 2026-12-02: "Should be able
+  to mark as done by tap hold straight from ship"), the two closes of the menu of the page of a to-do in the Swift app
+  (`GitHubItemView.menu`). The source `closeTodo` asks the Mac to close the issue as completed or as not planned
+  (`PATCH /v1/github/item`, which forgets the Mac's list of the to-dos). A to-do that is a blocker file of an agent
+  (`file` and `sha` of `/v1/todos`) gets the answer at the end of the file instead (`PATCH /v1/todos {file, sha,
+  reason}`, docs/blockers.md). The row and the count of the badge go at once, and a refusal brings the row back, with
+  a line over the list for 6 seconds that names the to-do and gives the Mac's reason. Gumclaw's read-only copy of the
+  list (`source: gumclaw` of `/v1/todos`) opens no menu. Won't do's `slash.circle` is the icon token
+  `icon.slash-circle` (app.forma), so the web draws it too (`assets/icons/slash-circle.svg`). Move to each other list,
+  the hold menu of a row in the Swift app (`TodoLists.swift`), is not ported.
+- The badges: the to-dos of the list plus the items past SLA on the first three tabs, and the chats with unread
+  messages on Chat. A to-do is an issue of antiwork/gumroad-private; its label (`finance`, `support`, `product`)
+  decides the page, and an issue with none is Ship.
+- The composer opens with Gumclaw on the first three tabs (#627) and with the agent of the chat elsewhere. The demo
+  has no Gumclaw among its people, so it shows "Ask Coconut".
+- Manager's Chat has the search field under its title (`search: chats`); its results replace the list, and its list
+  has one level of sections (`sections: true`): Working, Pinned, Unread and Chats (no section for each project yet).
+  Without a Pages tab the Library opens on the stack (`library`) from a "Library" row of Settings and from the menu of an
+  agent's chat. Grow, Support and Ship read the Mac only in an arrangement that has one of them, again when an update
+  says the business changed (`business_changed`), after a new pairing, and every ten minutes. There
+  is no Brainstorm (#626).
+
+- The tiles of Support open the detail pages of the Swift `SupportDetailView`: Volume, Open and Unassigned open the
+  conversations (the volume of each of the last 7 days, the open and unassigned counts, and the open conversations with
+  a search field), and Closed and Median resolution open the times to resolution (the median, the 90th percentile, the
+  conversations closed in 24 hours, the buckets from under 15 minutes to over 24 hours, and who closed them). The bars
+  are rows with a bar under each (a column chart does not fit at the largest text size). The tiles of Grow and Ship, and
+  the CSAT tile, open nothing yet.
+
+Not ported yet (so #628 stays open): a section for each project in Chat, the detail pages of the tiles of Grow (reports,
+accounting, risk, ledger) and the CSAT page of Support, the support deck (the open conversations show their queue and date),
+the decisions of risk reviews, the page of a to-do (`GitHubItemView` as a to-do: its title, assignee, text and comments,
+with Mark as done, Won't do and a box that comments; a tap on a row of a list opens nothing here, and its hold has the
+two closes only), and the stack of cards on Ship
+(the rows open the card; the stack stays in the optional
+Inbox tab). The Search tab has no tiles before the letters: the Swift Chats search (`ChatSearchField`, `OmniSearch`) shows
+none either.
 
 From December 14 a new feature of either app is built in `exact/` first, and in Swift only when a release before the
 switch needs it. The Exact Build sign-in of the shared Mac expires on December 17: renew it the week before.
@@ -1146,7 +1414,7 @@ switch needs it. The Exact Build sign-in of the shared Mac expires on December 1
 | Phase | Swift to port | Exact |
 |---|---|---|
 | 1 Live data | `APIClient`, `AppStore` (4,102), `Models`, `TunnelConnection`, `Onboarding`, pairing | Done: the pairing, the tunnel, the state and its updates, the model and effort (Model and Effort of the + menu), attachments and the SQLite cache for a launch without the Mac are in `app.ts`, `tunnel.ts` and `crypto.ts` (see Live data). Attachments and the cache need the binary of their grants |
-| 2 Conversation | `ConversationView` (1,642), `Cards`, `MessagePhotos`, `MessageQueue`, `BotMentions`, `ModelSettingsView`, `LiveView`, `OmniSearch`, previews | Rows and cards done: days, the New line, senders and quotes, photos with their viewer, cards with sources, risk, previews, drafts, Undo and receipts, background processes and Library pages (see Photos and cards), the coconut that waits in photos and the working line, the editor of a draft card, and the queue (see Queue). Left: the editing, the holding, the search (removed with the tab layout) and the queue in Not ported, `BotMentions`, `LiveView` |
+| 2 Conversation | `ConversationView` (1,642), `Cards`, `MessagePhotos`, `MessageQueue`, `BotMentions`, `ModelSettingsView`, `LiveView`, `OmniSearch`, previews | Rows and cards done: days, the New line, senders and quotes, photos with their viewer, cards with sources, risk, previews, drafts, Undo and receipts, background processes and Library pages (see Photos and cards), the coconut that waits in photos and the working line, the editor of a draft card, the search of chats, cards and messages (see Search), and the queue (see Queue). Left: the editing, the holding and the rest of the search and the queue in Not ported, `BotMentions`, `LiveView` |
 | 3 Team | `TeamChat` (2,093), `TeamChatView` (1,710), `TeamViews`, `Team`, `PeopleView` | A second family of chats and a notice board, over the same list |
 | 4 Business and library | The tabs Grow, Support and Ship (`BusinessHomeView`, `BusinessWorkspaceView`, `HomeLaunchView(part: .product)`), `BusinessDashboard` and the other Business files, `Library`, `DocumentPage`, `UsageViews`, `DecisionInboxView`, `AgentProject`, `Bento`, `ChatDeckView`, `SupportDeck` (the rows of Support's open conversations and their deck) | Routes and tabs (`select(nav, name)`); Markdown for documents; charts as `svg`. Since 2026-11-30 a page of the Library already renders through the page kit in a web view (see Pages), so Markdown for documents may not be needed |
 | 5 Mac | `CoconutMac` (1,599: the window, the sidebar, ⌘K, the inbox), `CoconutApp` (992: the menu bar, Sparkle), `CoconutKit` (2,166: login items, the install, pairing, the service), `CoconutTool` (428), and `ios/Coconut` as the Mac compiles it | `host.macos` in `app.json`; a layout for a wide window with the sidebar of the Swift app; the native parts below. Exact Build builds iOS only, so the Mac app builds on CI |
@@ -1154,11 +1422,11 @@ switch needs it. The Exact Build sign-in of the shared Mac expires on December 1
 
 Native parts:
 
-| Part | The former Swift app | On Exact |
+| Part | Swift today | On Exact |
 |---|---|---|
-| Noise tunnel | `Tunnel`, now `tunnel/` for the Mac (Noise IK and IKpsk2, 25519, ChaChaPoly, SHA-256; frames of `TunnelFrames`), `URLSessionWebSocketTask` to the relay | TypeScript in the data module (`tunnel.ts`, `crypto.ts`): a stream resource for the socket under `net.websocket`, the same frames. If a phone finds it too slow, a Swift `ExactModule` in `modules/apple/` with the same CryptoKit code. The Mac sidecar keeps `Noise.swift` unchanged |
+| Noise tunnel | `ios/Tunnel` (Noise IK and IKpsk2, 25519, ChaChaPoly, SHA-256; frames of `TunnelFrames`), `URLSessionWebSocketTask` to the relay | TypeScript in the data module (`tunnel.ts`, `crypto.ts`): a stream resource for the socket under `net.websocket`, the same frames. If a phone finds it too slow, a Swift `ExactModule` in `modules/apple/` with the same CryptoKit code. The Mac sidecar keeps `Noise.swift` unchanged |
 | Push | `PushNotifications.swift`, APNs from the service | `@exact/push`: `subscribePush()` and `pushSubscription()` give `{apple: {deviceToken}}`; the app sends it to the service, which sends APNs with `apns-topic` `com.gumroad.coconut.exact` (then the final id) and a top-level `navigate`. Grants `device.notifications purpose.notifications` and `device.push`. Needs the App ID with Push and a key valid for the topic |
-| Notification service | `CoconutNotificationService`, `PushShared` (207) | Swift in `exact/notification-service/` (copied for iOS builds to `modules/apple/notification-service`), with a copy of the `PushShared` file `NotificationContent.swift`. It runs no Contract or TypeScript. It gets the app's application identifier as its Keychain group from the patch `notification-service-keychain-group.patch`, so it can read the key the app keeps. It gets no App Group |
+| Notification service | `CoconutNotificationService`, `PushShared` (207) | Swift in `exact/notification-service/` (copied for iOS builds to `modules/apple/notification-service`), with the `PushShared` files copied there (links are refused). It runs no Contract or TypeScript. It gets the app's application identifier as its Keychain group from the patch `notification-service-keychain-group.patch`, so it can read the key the app keeps. It gets no App Group |
 | Share extensions | `CoconutShare`, `ShareShared`, `CoconutMacShare` | `share_target` in `app.json` derives an Apple share extension (presentation `compose` or `confirmation`); a route such as `/share` reads `searchParam(entry, "text")` and `sharedFiles(entry, "files")`, and the app asks for the project. `apps/fieldnotes` does it. The extension of the Mac is not checked |
 | Mac menu bar | The status item of `mac/Sources` | A `button` with `-exact-menu="status"` is the status item; its `popovertarget` menu is the menu |
 | Sparkle | `mac/Sources/CoconutApp/Updater.swift`, the feed in `updates/` | Exact updates the Contract, assets and `app.ts` of an installed Mac app with signed updates (`deploy.store.macos`). A new grant or native code still needs a new binary, so Sparkle or a notarized download stays for those. Exact's recipe `docs/recipes/mac-binary-updates.md` (new at the pin of Nov 25) links Sparkle 2.10.1 through `host.macos.swiftPackages`, with an `Updates` module in `macos/modules/` |
