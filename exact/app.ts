@@ -3184,9 +3184,10 @@ const tidyPages = async (storage: Storage, id: string, keep: string): Promise<vo
 const startThread = async (s: State, main: ChatState, words: string, at: number, ref: string, store: Store, storage: Storage, native?: NativeModule | null): Promise<{ id: string }> => {
   const bot = main.bot ?? main.id.slice(3);
   const held = ref === '' ? null : cardIn(s, ref)?.card ?? (decisions.get(ref) ? cardOf(decisions.get(ref) as LvDecision, decisions) : null);
-  // On a Mac for a team only, the card of a team agent is the question itself: its ID is the entry of the question
-  // (team_phone_cards.py). Else the Mac's card names the agent, and the question is found by its title.
-  const own = ref !== '' && cardIn(s, ref)?.chat.id === main.id;
+  // On a Mac for a team only, the card of a team agent is the question itself: its ID is the entry of the question, and
+  // its `bot_id` the direct chat (team_phone_cards.py). Else the Mac's card names the agent, and the question is found
+  // by its title.
+  const own = ref !== '' && (decisions.get(ref)?.bot_id ?? cardIn(s, ref)?.chat.id) === main.id;
   const asked = held && !own ? askerOf(s, held) : null;
   const question = own ? ref : asked && asked.chat === main.id ? asked.entry : '';
   s.counter += 1;
