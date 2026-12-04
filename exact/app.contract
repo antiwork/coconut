@@ -545,9 +545,10 @@ component Coconut
   // Inbox with one bar off; none elsewhere.
   derive decideItems = top(nav).name != "inbox" ? [] : oneBar ? inboxItems.filter(i => i.ref == cardOpen or inboxItems.length == 1) : inboxItems.slice(0, 1)
   derive manyAskers = inboxItems.filter(i => i.agent != (match inboxItems.at(0) { case some(f) => f.agent, case none => "" })).length > 0
-  // The photos to load: the open chat's, else the previews of the top card of Inbox while Inbox shows.
-  derive inboxMissing = match inboxItems.at(0) { case some(i) => i.card.previews.filter(p => p.state == "loading").length, case none => 0 }
-  derive mediaChat = openId != "" ? openId : (nav.tab == "inbox" and inboxMissing > 0 ? (match inboxItems.at(0) { case some(i) => i.chat, case none => "" }) : "")
+  // The photos to load: the open chat's, else the previews of the open card of Home (else the top card) while it shows.
+  derive mediaItem = inboxItems.filter(i => i.ref == cardOpen).concat(inboxItems).at(0)
+  derive inboxMissing = match mediaItem { case some(i) => i.card.previews.filter(p => p.state == "loading").length, case none => 0 }
+  derive mediaChat = openId != "" ? openId : (nav.tab == "inbox" and inboxMissing > 0 ? (match mediaItem { case some(i) => i.chat, case none => "" }) : "")
   // The card's width (16 points from each edge) and how far it travelled, 0 to 1: the layers behind rise with it.
   derive cardW = max(viewport.width - 32, 1)
   // The times of Messages: the rows follow the finger with a resistance that settles near 56 points for a long drag,
@@ -2198,6 +2199,12 @@ component Coconut
                                 HomeAnswered(label=barAnswer, canUndo=(undoRef == barAnswerRef and undoIsAnswer), undo=undoBar)
                               for it in inboxItems key=it.ref
                                 HomeCard(item=it, agent=(manyAskers ? it.agent : ""), age=compactAge(it.at, now, time.utcOffset), open=(cardOpen == it.ref), toggle=toggleCard(it.ref))
+                                  // The pictures that an approval needs load when the card opens; one that failed offers Try again.
+                                  if it.card.previews.length > 0
+                                    scroll overflow-x="auto" overflow-y="hidden" scrollbar-width="none" padding="0px 16px 12px"
+                                      row gap=8
+                                        for p, i in it.card.previews key=p.key
+                                          PhotoTile(photo=p, wide=(it.card.previews.length == 1), still=still, open=openPhotos(it.card.previews, i), retry=retryPhoto(p.key))
                                   // A draft shows whole (who it goes to and its words) before Send can go, as on the full card.
                                   for d in it.card.drafts key=d.to
                                     view padding="0px 16px 12px"
