@@ -26,7 +26,7 @@ from . import team_keys
 from .team_helper import TeamFormatError, TeamHelperError, TeamHelperMissing
 from .team_keys import TeamKeysError
 from .team_relay import TIMEOUT_SECONDS, TeamRelayError
-from .team_store import (ACTIVE, BOT_DIRECTS_EVENT, DIRECTS_EVENT, DROPPED, GONE, JOINING, MESSAGES_EVENT, PENDING,
+from .team_store import (ACTIVE, BOT_DIRECTS_EVENT, DIRECTS_EVENT, DROPPED, GONE, JOINING, PENDING,
                          REFUSED, REMOVED, SKIPPED, TYPING_EVENT, direct_fields, direct_typing_fields,
                          reaction_box_fields, read_entry)
 
@@ -539,9 +539,9 @@ class TeamSync:
 
         The phone learns of a local document from its `document.*` event in GET /v1/updates, so a change of the team
         pages or bots of the Library uses the same type. A change of the members or of the bots of the team adds
-        TEAM_EVENT for the Team screen, a change of the chat adds MESSAGES_EVENT, and a change of who types adds
-        TYPING_EVENT. Each type is in the `known` set of GET /v1/updates, so an event does not make a phone of today
-        read the whole state again. The fresh messages of other members go to `_team_notify` in the same transaction.
+        TEAM_EVENT for the Team screen, and a change of the typing sign of a bot adds TYPING_EVENT. Each type is in the
+        `known` set of GET /v1/updates, so an event does not make a phone of today read the whole state again. The fresh
+        direct messages of other members go to `_team_notify_directs` in the same transaction.
         The caller holds the transaction.
         """
         if room_id in self.team_store.touched:
@@ -551,14 +551,10 @@ class TeamSync:
         if changed:
             self.team_store.changed.discard(room_id)
             self._event(TEAM_EVENT, {'team': room_id})
-        chatted = room_id in self.team_store.chatted
-        if chatted:
-            self.team_store.chatted.discard(room_id)
-            self._event(MESSAGES_EVENT, {'team': room_id})
         asked = self.team_store.asked.pop(room_id, [])
-        # A question and its answer are in the Team chat (builds before 2026-12-01) or in a direct chat with an agent.
-        # A change of the members can end a direct question: its agent left.
-        chatted = chatted or changed or any(room == room_id for room, _ in self.team_store.bot_directed)
+        # A question and its answer are in a direct chat with an agent. A change of the members can end a direct
+        # question: its agent left.
+        chatted = changed or any(room == room_id for room, _ in self.team_store.bot_directed)
         if (asked or chatted) and not self.team_store.answers:
             # A question for this Mac's person makes a card, and an answer or a removal closes it (team_asks.py).
             self._team_asks(room_id, asked)
@@ -577,18 +573,11 @@ class TeamSync:
         for bot in sorted(bot for room, bot in self.team_store.bot_directed if room == room_id):
             self.team_store.bot_directed.discard((room_id, bot))
             self._event(BOT_DIRECTS_EVENT, {'team': room_id, 'bot': f't-{room_id}-{bot}'})
-        fresh = self.team_store.fresh.pop(room_id, None)
-        if fresh:
-            self._team_notify(room_id, fresh)
         fresh = self.team_store.fresh_directs.pop(room_id, None)
         if fresh:
             self._team_notify_directs(room_id, fresh)
         # A notice of the board of an older Mac is kept in the log. It shows nowhere and notifies nobody.
         self.team_store.fresh_notices.pop(room_id, None)
-
-    def _team_notify(self, room_id: str, entries: list[str]) -> None:
-        """Fresh messages of other members wait in the room. Only a person's Mac has phones, and Service queues a
-        notification for each one (PushDelivery.record_team). A team-only Mac does nothing here."""
 
     def _team_notify_directs(self, room_id: str, entries: list[str]) -> None:
         """Fresh direct messages of other members wait in the room. Service queues a notification for each one

@@ -6,7 +6,8 @@ One JSON object in the settings table, under `notifications`:
   arrives during a pause never notifies later.
 - `people`: `all` (each message of the team), `mentions` (direct messages, notices, mentions and keywords), `nothing`.
 - `agents`: `all` (cards and replies), `cards`, `urgent` (cards that need attention now).
-- `keywords`: words that notify in a team chat as a mention does, whole words, in any case.
+- `keywords`: words that notified in a team chat as a mention did. A team has no chat of people since 2026-12-04,
+  so the list is kept for an older app and decides nothing.
 - `github`: `all` (each unread notification of the GitHub inbox), `mentions` (mentions, review requests and
   assignments), `nothing`.
 - `mail`: `all` (each new message in the Gmail inbox), `important` (what Gmail marks important), `nothing`. Both read
@@ -20,7 +21,6 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
 import json
-import re
 import time
 
 KEY = 'notifications'
@@ -72,7 +72,7 @@ def paused(settings: dict, current: float | None = None) -> bool:
 
 def notifies(settings: dict, kind: str, urgent=False, current: float | None = None) -> bool:
     """Whether the settings let an item of this kind notify (push.PushDelivery.record). A card that needs attention
-    now always does. A team message also needs team_notifies, which reads the people level and the keywords."""
+    now always does."""
     if kind == 'decision' and urgent:
         return True
     if paused(settings, current):
@@ -84,14 +84,6 @@ def notifies(settings: dict, kind: str, urgent=False, current: float | None = No
     if kind == 'decision':
         return settings['agents'] != 'urgent'
     return settings['agents'] == 'all'
-
-
-def keyword_match(keywords, text) -> bool:
-    """Whether the text has one of the keywords as a whole word, in any case."""
-    if not keywords or not text:
-        return False
-    pattern = '|'.join(re.escape(word) for word in keywords)
-    return re.search(rf'(?<!\w)(?:{pattern})(?!\w)', text, re.IGNORECASE) is not None
 
 
 def migrated(level: str | None, messages: bool | None) -> dict:

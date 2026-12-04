@@ -9,8 +9,6 @@ import re
 import subprocess
 from urllib.parse import quote, urlencode, urlsplit
 
-from .team_store import shown_text
-
 # The release uses one public relay. No user supplies Apple credentials.
 RELAY_URL = 'https://coconut-push.gumroad.workers.dev'
 MAX_CONTENT_BYTES = 2200
@@ -260,22 +258,6 @@ def notification_alert(service, job, bot, task, decision):
     if texts:
         return with_subject(title, task, body_text('\n\n'.join(texts)))
     return {'title': title, 'subtitle': 'Finished', 'body': notification_text(task['title'])}
-
-
-def team_alert(store, room, entry):
-    """The alert of a team message, in the pattern of a group chat: the writer in the title, the team in the
-    subtitle, the text in the body. A message of a bot names the bot. A message of a named chat has the name of the chat
-    and the name of the team in the subtitle, for example "Design · Example Team". When the store has no name for the
-    writer, the title is that subtitle, and the alert has no subtitle."""
-    message = store.message(room, entry)
-    chat = store.chat(room, message['chat']) if message['chat'] else None
-    team = store.room(room)['name']
-    team = notification_text(f'{chat["name"]} · {team}' if chat else team, limit=140, byte_limit=512)
-    writer = notification_text(message['bot_name'] if message['bot'] else message['member_name'], limit=80, byte_limit=256)
-    body = body_text(shown_text(message['text'], message['files']))
-    if not writer:
-        return {'title': team, 'body': body}
-    return {'title': writer, 'subtitle': team, 'body': body}
 
 
 def direct_alert(store, room, entry):

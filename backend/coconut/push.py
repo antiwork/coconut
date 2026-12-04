@@ -22,12 +22,12 @@ import time
 from urllib.parse import quote
 from uuid import NAMESPACE_URL, uuid5
 from . import app_badge, unread
-from .push_relay import (APNsTransport, RelayTransport, validate_route, notification_alert, group_text, team_alert,
+from .push_relay import (APNsTransport, RelayTransport, validate_route, notification_alert, group_text,
                          direct_alert, source_alert, direct_thread, direct_target, chat_location)
 from .team_store import ACTIVE, thread_key
 from .push_schedule import (LEGACY_SCHEDULE, OUTSIDE, due, holds_urgent, merge as merge_schedule,
                             stored as stored_schedule)
-from .notification_settings import DEFAULTS as NOTIFICATION_DEFAULTS, SOURCE_KINDS, keyword_match, notifies
+from .notification_settings import DEFAULTS as NOTIFICATION_DEFAULTS, SOURCE_KINDS, notifies
 
 LEVELS = ('every', 'grouped', 'urgent_only')
 # A phone that never sent its preferences keeps the old categories: cards, failed and finished tasks, no messages.
@@ -52,14 +52,6 @@ CHAT_KINDS = ('team', 'direct', 'notice')
 # A phone reaches the Mac only through the relay tunnel, which needs the phone's static key. A device without one is an
 # old version 1 pairing or a tool on this Mac, so it is not paired for notifications.
 PHONES = 'SELECT id FROM devices WHERE peer_key IS NOT NULL'
-
-
-def team_thread(room, chat):
-    """The thread of the alerts of one chat of a team: the room ID for the Team chat, and the room ID, a colon and the
-    chat ID for a named chat. A direct chat of two people has the 64 characters of a member ID after the colon (see
-    direct_thread). A named chat and a direct chat with a bot have 32: the entry ID of the `chat` or `bot` entry. No
-    code tells a chat by this length."""
-    return f'{room}:{chat}' if chat else room
 
 
 def direct_location(store, room, chat, entry):
@@ -429,36 +421,6 @@ class PushDelivery:
                     VALUES (?,?,?,?,?,?,?,?,?,?,'waiting')''',
                     (device_id, event_key, kind, bot_id, task_id, decision_id, message_id, turn, urgent, stamp))
 
-    def record_team(self, room, entry):
-        """Queue one item for each phone for a fresh team message (TeamStore._note_fresh). The caller holds the
-        transaction that accepts the entry."""
-        store = self.service.team_store
-        found, message = store.room(room), store.message(room, entry)
-        # People write to people in Messages, so a team has no chat of people. A message of an older Mac in the Team
-        # chat or in a named chat of people is kept in the log and notifies nobody. An inbox chat still does.
-        if found is None or message is None or not store.inbox(room, message['chat']):
-            return
-        if not self.team_notifies(found, entry):
-            return
-        self._record_chat('team', room, entry)
-
-    def team_notifies(self, room, entry):
-        """Whether a message of a team chat can notify the person: the switch `notifications` of the room is on and the
-        person did not mute the named chat of the message, or the message names this Mac's person or has one of the
-        keywords of the notification settings. A mention reaches the person also in a quiet team and in a muted chat.
-        With People "Direct messages, mentions and keywords" only a mention and a keyword do, and with Nothing no
-        message does. This is the one place of that rule."""
-        store = self.service.team_store
-        settings = self.service.stored_notification_settings() or NOTIFICATION_DEFAULTS
-        if settings['people'] == 'nothing':
-            return False
-        if settings['people'] == 'all' and room['notifications'] and not store.in_muted_chat(room['room'], entry):
-            return True
-        if store.names_member(room['room'], entry, room['member']):
-            return True
-        message = store.message(room['room'], entry) if settings['keywords'] else None
-        return message is not None and keyword_match(settings['keywords'], message.get('text'))
-
     def _record_chat(self, kind, room, entry):
         """Queue one item of a chat of a team (CHAT_KINDS) for each phone that allows it."""
         event_key = ':'.join((kind, room, entry))
@@ -480,21 +442,9 @@ class PushDelivery:
                     (device_id,event_key,kind,bot_id,task_id,decision_id,message_id,turn_id,urgent,created,status,data)
                     VALUES (?,?,?,'','',NULL,NULL,'',0,?,'waiting',?)''', (device_id, item['id'], item['kind'], stamp, data))
 
-    def team_relevant(self, item):
-        """Whether a team message still notifies: the room is active, the message shows after the read position of
-        its chat, and team_notifies holds. So a message that the person read, a removed message, a team that the person
-        left, a quiet team and a muted chat send nothing, except a mention of the person."""
-        store = self.service.team_store
-        room = store.room(item['team'])
-        if room is None or room['state'] != ACTIVE:
-            return False
-        message = store.message(item['team'], item['message_id'])
-        return (message is not None and store.message_unread(item['team'], message)
-                and self.team_notifies(room, item['message_id']))
-
     def record_direct(self, room, entry):
         """Queue one item for each phone for a fresh direct message (TeamStore._note_direct_fresh). The switch
-        `notifications` of the room is for the team chat, so it does not decide. The caller holds the transaction
+        `notifications` of the room does not decide. The caller holds the transaction
         that accepts the entry. Only a chat with an agent notifies: a direct message of a person, which an older Mac
         can still send, is kept in the log and notifies nobody."""
         message = self.service.team_store.direct(room, entry)
@@ -520,32 +470,14 @@ class PushDelivery:
         message = self.service.team_store.direct(item['team'], item['message_id'])
         return (message['member'], message['bot']) if message else None
 
-    def named_chat(self, item):
-        """The named chat of a team item (docs/team-log.md, "Chats of a team"), or None for the Team chat and for a
-        message that no longer shows."""
-        message = self.service.team_store.message(item['team'], item['message_id'])
-        return message['chat'] if message else None
-
-    def notice_thread(self, item):
-        """The thread of a team item in an inbox chat (docs/team-log.md, "Inbox chats"): the notice that a tap opens.
-        None in each other chat and for a message that no longer shows."""
-        store = self.service.team_store
-        message = store.message(item['team'], item['message_id'])
-        if message is None or not store.inbox(item['team'], message['chat']):
-            return None
-        return message['thread']
-
     def relevant(self, item):
         """Whether the item still describes something the person has not seen: an open card, a visible message,
         or a task that is still failed or finished in the same turn."""
         service = self.service
-        # The kind decides, because a team item and a direct item both have a room.
-        if item['kind'] == 'team':
-            return self.allows(item['device_id'], item['kind']) and self.team_relevant(item)
         if item['kind'] == 'direct':
             return self.allows(item['device_id'], item['kind']) and self.direct_relevant(item)
-        if item['kind'] == 'notice':
-            # An item of the notice board that waited when this version came: the board is gone.
+        if item['kind'] in ('team', 'notice'):
+            # An item of the Team chat or of the notice board that waited when this version came: both are gone.
             return False
         if item['kind'] in SOURCE_KINDS:
             # Read on GitHub or in Gmail, or a newer notification of the same thread: it notifies no more.
@@ -659,18 +591,10 @@ class PushDelivery:
             payload['aps']['alert'] = self._group_alert(device_id, items, payload['aps']['alert'])
             return payload, subject
         if len(items) > 1:
-            # One chat: its kind, its room, and for a direct chat its other member or for a team item its named chat.
-            # The kind decides, because a team item and a direct item of one room are two chats.
-            chats = {(item['kind'], item['team'], self.direct_chat(item) if item['kind'] == 'direct'
-                      else self.named_chat(item) if item['kind'] == 'team' else None) for item in items}
+            # One chat: its kind, its room, and for a direct chat its other member.
+            chats = {(item['kind'], item['team'], self.direct_chat(item) if item['kind'] == 'direct' else None)
+                     for item in items}
             kind, room, member = next(iter(chats)) if len(chats) == 1 else (None, None, None)
-            if kind == 'team':
-                # A group of one chat of a team has the thread of that chat, and a tap opens it. An older app opens
-                # Inbox, or the Team chat for a group of a named chat.
-                return {'aps': {'alert': {'title': 'Coconut', 'body': group_text(items)}, 'sound': 'default',
-                                'thread-id': team_thread(room, member)},
-                        'coconut': {'version': 1, 'device_id': device_id, 'kind': 'group', 'count': len(items),
-                                    'team': room, **({'chat': member} if member else {})}}, None
             if kind == 'direct' and member:
                 # A group of one direct chat has the thread of the chat. It has no `team` at the top, because the app
                 # of today would open the team chat.
@@ -679,7 +603,7 @@ class PushDelivery:
                         'coconut': {'version': 1, 'device_id': device_id, 'kind': 'group', 'count': len(items),
                                     'direct': direct_target(room, member)}}, None
             # Apps before groups need a bot, task, and card to open a notification. They open the first card in Inbox.
-            # A team item and a direct item have none, so they come from another item. A group of such items only has
+            # A direct item has none, so they come from another item. A group of such items only has
             # none.
             first = next((item for item in items if item['decision_id']), None) or next(
                 (item for item in items if item['kind'] not in CHAT_KINDS + SOURCE_KINDS), None)
@@ -711,18 +635,6 @@ class PushDelivery:
                 payload['aps']['alert'] = direct_alert(service.team_store, room, item['message_id'])
             if chat:
                 payload['navigate'] = direct_location(service.team_store, room, chat, item['message_id'])
-            return payload, item['message_id']
-        if item['kind'] == 'team':
-            # A message of a named chat carries its chat, so a tap opens that chat. An older app opens the Team chat.
-            # A message of an inbox chat carries its thread too, so a tap opens that notice. An older app ignores it.
-            chat, thread = self.named_chat(item), self.notice_thread(item)
-            payload = {'aps': {'alert': team_alert(service.team_store, item['team'], item['message_id']), 'sound': 'default',
-                               'thread-id': team_thread(item['team'], chat)},
-                       'coconut': {'version': 1, 'device_id': device_id, 'kind': 'team', 'team': item['team'],
-                                   **({'chat': chat} if chat else {}), **({'thread': thread} if thread else {})}}
-            if not chat:
-                # The Exact app has the Team chat of a team only, so a message of a named or inbox chat opens the app.
-                payload['navigate'] = chat_location('team-' + item['team'])
             return payload, item['message_id']
         task = service._get('tasks', item['task_id'])
         bot = service._get('bots', item['bot_id'])

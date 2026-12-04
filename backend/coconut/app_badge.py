@@ -45,19 +45,11 @@ def pending_cards(service) -> int:
 
 
 def team_unread(service) -> int:
-    """The unread messages of the active teams: the inbox chats that are not muted, and the direct chats with a
-    bot. A team has no chat of people, so a message of an older Mac in one counts nowhere."""
+    """The unread messages of the direct chats with a bot in the active teams. A team has no chat of people, so a
+    message of an older Mac in one counts nowhere."""
     store = service.team_store
-    total = 0
-    for room in store.rooms():
-        if room['state'] != ACTIVE:
-            continue
-        name, member = room['room'], room['member']
-        muted = store.muted_chats(name)
-        total += sum(store.unread(name, member, chat['entry']) for chat in store.chats(name)
-                     if chat['entry'] not in muted and store.inbox(name, chat['entry']))
-        total += sum(store.direct_unread(name, row['member'], row['bot']) for row in store.bot_direct_chats(name))
-    return total
+    return sum(store.direct_unread(room['room'], row['member'], row['bot']) for room in store.rooms()
+               if room['state'] == ACTIVE for row in store.bot_direct_chats(room['room']))
 
 
 def unread_chats(service) -> int:

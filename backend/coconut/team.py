@@ -234,8 +234,6 @@ class Team(TeamSync, TeamSocket, TeamPages, TeamMessages, TeamDirects, TeamEpoch
         self._team_replies_lock = threading.Lock()
         # The monotonic time of the last pass of the old pieces of each room (TeamFiles._team_clean_pieces).
         self._team_cleaned: dict[str, float] = {}
-        # The files of the deleted own messages of each room, by file ID with their size (TeamFiles._team_note_pieces).
-        self._team_noted: dict[str, dict[str, int]] = {}
         self._init_team_sync()
         self._init_team_socket()
         self._init_team_pages()
@@ -901,8 +899,7 @@ class Team(TeamSync, TeamSocket, TeamPages, TeamMessages, TeamDirects, TeamEpoch
                 self._team_asks(room_id, [])
         team_keys.remove(self.root, room_id)
         for state in (self._team_failures, self._team_status, self._team_announced, self._team_locks,
-                      self._team_refusals, self._team_told, self._team_cleaned,
-                      self._team_noted):
+                      self._team_refusals, self._team_told, self._team_cleaned):
             state.pop(room_id, None)
         self._team_retried.discard(room_id)
         self._team_asks_found.discard(room_id)

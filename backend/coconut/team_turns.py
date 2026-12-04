@@ -508,8 +508,7 @@ class TeamTurns:
                             chat_name=turn['chat_name'], team=turn['team'], deadline=time.monotonic() + TURN_SECONDS)
                         reply.gateway_turn = turn_id
                         self._turns_replies[turn_id] = reply
-                typing = BotTyping(self, room, bot, lambda: self._team_turn_shown(turn_id), turn['chat'],
-                                   turn['direct']).start()
+                typing = BotTyping(self, room, bot, lambda: self._team_turn_shown(turn_id), turn['direct']).start()
                 with self._turns_lock:
                     # Only a writer whose thread still runs needs the wait of _close_team_turns.
                     self._turns_typing = {key: kept for key, kept in self._turns_typing.items()

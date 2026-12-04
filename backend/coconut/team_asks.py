@@ -2,9 +2,8 @@
 
 The question is a direct message of the agent to the member, with `ask` in its box. That member's Mac makes a card of
 it, and a tap writes "Chose: <option>" with `answer` as a direct reply to the question. The agent side is
-team_turns.question. A Mac on a build before 2026-12-01 asks with a `message` of the Team chat with `ask`, whose
-`mentions` names the member, and its answer is a reply there: such a question still makes a card.
-This replaces later the alerts of team_alerts.py and the inbox chat as the way to reach one person.
+team_turns.question. A Mac on a build before 2026-12-01 asked with a `message` of the Team chat. A team has no Team
+chat since 2026-12-04, so such a question makes no card, and its open card closes at the next pass of its room.
 """
 from __future__ import annotations
 
@@ -22,8 +21,6 @@ MAX_OPTIONS = 8
 # A question older than this, for example in the history that a Mac reads again, makes no card.
 ASK_SECONDS = 7 * 86400
 CHOSE = 'Chose: {label}'
-GONE = 'The question is no longer in the team chat.'
-ANSWERED = '{name} answered in the team chat.'
 GONE_DIRECT = 'The question is no longer in your chat with the agent.'
 GONE_CHAT_ASK = 'This question was in the Team chat, which a team no longer has: ask the agent in its direct chat.'
 ANSWERED_DIRECT = 'You answered in your chat with the agent.'
@@ -45,13 +42,7 @@ CARD = ("SELECT 1 FROM decisions WHERE json_extract(data,'$._team_ask.room')=? A
 NO_CARD = ("NOT EXISTS (SELECT 1 FROM decisions WHERE json_extract(data,'$._team_ask.room')=? "
            "AND json_extract(data,'$._team_ask') IS NOT NULL AND json_extract(data,'$._team_ask.entry')={})")
 # The stored questions for this Mac's person that are new enough and have no card: the direct messages of agents of
-# other members with `ask`, and the messages of the Team chat of other members' agents that name the person. Only a
-# first write counts, as in TeamStore.accept. The payload of a member stays out of SQL: _team_asks reads its `ask`.
-STORED = ("SELECT m.entry FROM team_messages m JOIN team_entries e ON e.room=m.room AND e.id=m.entry "
-          "JOIN team_members w ON w.room=m.room AND w.member=m.member WHERE m.room=? AND m.member<>? "
-          "AND m.bot IS NOT NULL AND e.kind='message' AND e.rev=1 "
-          "AND EXISTS (SELECT 1 FROM json_each(m.mentions) WHERE value=?) AND e.at>=? AND " + NO_CARD.format('m.entry')
-          + " ORDER BY m.first")
+# other members with `ask`. Only a first write counts, as in TeamStore.accept.
 STORED_DIRECT = ("SELECT d.entry FROM team_directs d JOIN team_entries e ON e.room=d.room AND e.id=d.entry "
                  "JOIN team_members w ON w.room=d.room AND w.member=d.writer WHERE d.room=? AND d.writer<>? "
                  "AND d.bot IS NOT NULL AND d.ask IS NOT NULL AND e.kind='direct' AND e.rev=1 AND (e.at>=? OR "
@@ -134,12 +125,10 @@ class TeamAsks:
     """The cards of the questions of team agents on a person's Mac. Team mixes this class in."""
 
     def _team_ask_of(self, room_id: str, entry: str) -> tuple[dict | None, dict | None, dict | None]:
-        """The `ask` of a question, the row of its entry, and the question as its chat shows it (None while it does not
-        show): a direct message of an agent, or a message of the Team chat. The caller holds the service lock."""
+        """The `ask` of a question, the row of its entry, and the direct message of the agent as its chat shows it
+        (None while it does not show). The caller holds the service lock."""
         store = self.team_store
         row = store.entry(room_id, entry)
-        if row is not None and row['kind'] == 'message':
-            return ask_fields(json.loads(row['payload']).get('ask')), row, store.message(room_id, entry)
         if row is not None and row['kind'] == 'direct':
             found = self.db.execute('SELECT ask FROM team_directs WHERE room=? AND entry=? AND writer=?',
                                     (room_id, entry, row['member'])).fetchone()
@@ -165,10 +154,9 @@ class TeamAsks:
         bot = self._agent_fuse_chat() if own and entries else None
         for entry in dict.fromkeys(entries) if own else []:
             ask, row, message = self._team_ask_of(room_id, entry)
-            # A question that is gone, erased, too old, of a member who left, or with its card already makes none. A
-            # close of any age still closes its card: a Mac that was off for a week reads it late.
-            if (ask is None or 'closed' in ask and row['kind'] != 'direct' or store.erased(room_id, entry)
-                    or 'closed' not in ask and store.clock() * 1000 - row['at'] >= ASK_SECONDS * 1000
+            # A question that is gone, too old, of a member who left, or with its card already makes none. A close of
+            # any age still closes its card: a Mac that was off for a week reads it late.
+            if (ask is None or 'closed' not in ask and store.clock() * 1000 - row['at'] >= ASK_SECONDS * 1000
                     or store.member(room_id, row['member']) is None
                     or self.db.execute(CARD, (room_id, entry)).fetchone()):
                 queue.remove(entry)
@@ -176,17 +164,12 @@ class TeamAsks:
             if message is None:
                 # The `bot` entry or the chat of the question can come on a later page of the log. It waits for them.
                 continue
-            direct = row['kind'] == 'direct'
-            if direct:
-                # Only the person of the chat answers a direct question.
-                members = [room['member']] if message['bot'] and message['member'] == row['member'] else []
-            else:
-                members = [member['member'] for member in store.members(room_id)
-                           if member['entry'] in json.loads(message['mentions'])]
-            if room['member'] not in members or self._team_ask_answer(room_id, message, members, direct) is not None:
+            # Only the person of the chat answers a direct question.
+            members = [room['member']] if message['bot'] and message['member'] == row['member'] else []
+            if room['member'] not in members or self._team_ask_answer(room_id, message, members) is not None:
                 queue.remove(entry)
                 continue
-            key = ask.get('key') if direct else None
+            key = ask.get('key')
             if key and self._team_ask_keyed(room_id, message['bot'], key, ask, row, message):
                 queue.remove(entry)
                 continue
@@ -196,34 +179,29 @@ class TeamAsks:
             if bot is None:
                 # A Mac without its Coconut chat has no place for the card. It waits for the chat.
                 continue
-            chat = store.chat(room_id, message['chat']) if not direct and message['chat'] else None
-            place = room['name'] + (f' · {chat["name"]}' if chat else '')
             context = ask_context(message['text'], ask)
-            text = f'{message["bot_name"] or "An agent"} asks you in {place}.' + (f'\n\n{context}' if context else '')
+            text = f'{message["bot_name"] or "An agent"} asks you in {room["name"]}.' + (
+                f'\n\n{context}' if context else '')
             options = ask_options(ask)
-            # A card of a direct question names the agent (`bot`, its `bot` entry) and its Mac (`peer`).
-            # A question with a key names it, and the time of its newest line (_team_ask_keyed).
-            where = dict(bot=message['bot'], peer=message['member'], **(dict(key=key, at=row['at']) if key else {})) \
-                if direct else {}
+            # A card names the agent (`bot`, its `bot` entry) and its Mac (`peer`). A question with a key names it, and
+            # the time of its newest line (_team_ask_keyed).
+            where = dict(bot=message['bot'], peer=message['member'], **(dict(key=key, at=row['at']) if key else {}))
             self._lone_card(bot, ask['title'], text, options, {'type': 'team_ask'},
-                            _team_ask=dict(room=room_id, entry=entry, chat=None if direct else message['chat'],
-                                           members=members, **where))
+                            _team_ask=dict(room=room_id, entry=entry, chat=None, members=members, **where))
         for decision in (json.loads(data) for (data,) in self.db.execute(PENDING, (room_id,)).fetchall()):
             ask = decision['_team_ask']
-            direct = 'bot' in ask
-            message = store.direct(room_id, ask['entry']) if direct else store.message(room_id, ask['entry'])
-            answer = self._team_ask_answer(room_id, message, ask['members'], direct) if message else None
-            if direct and answer is None and store.member(room_id, ask['peer']) is None:
+            if 'bot' not in ask:
+                # A card of a question of the Team chat (the form before 2026-12-01). The chat is gone.
+                self._team_ask_close(decision, GONE_CHAT_ASK)
+                continue
+            message = store.direct(room_id, ask['entry'])
+            answer = self._team_ask_answer(room_id, message, ask['members']) if message else None
+            if answer is None and store.member(room_id, ask['peer']) is None:
                 # The chat keeps its history after the Mac of the agent left, but nobody can answer there.
                 message = None
             if message is None or answer is not None:
-                if direct:
-                    outcome = GONE_DIRECT if message is None else ANSWERED_DIRECT
-                else:
-                    name = 'You' if answer == (room or {}).get('member') else (
-                        (store.member(room_id, answer) or {}).get('name') or 'A member')
-                    outcome = GONE if message is None else ANSWERED.format(name=name)
-                self._team_ask_close(decision, outcome, bump=answer is None or answer != (room or {}).get('member'))
+                self._team_ask_close(decision, GONE_DIRECT if message is None else ANSWERED_DIRECT,
+                                     bump=answer is None or answer != (room or {}).get('member'))
 
     def _team_ask_keyed(self, room_id: str, bot: str, key: str, ask: dict, row: dict, message: dict) -> bool:
         """A direct question or close with a key of the agent of the `bot` entry: one card for each room, `bot` entry
@@ -271,8 +249,6 @@ class TeamAsks:
                     since = int((store.clock() - ASK_SECONDS) * 1000)
                     entries += [entry for (entry,) in self.db.execute(
                         STORED_DIRECT, (room_id, room['member'], since, room_id))]
-                    entries += [entry for (entry,) in self.db.execute(STORED, (room_id, room['member'], own['entry'],
-                                                                               since, room_id))]
                 self._team_asks(room_id, entries)
             return own is not None
         except Exception:
@@ -280,19 +256,14 @@ class TeamAsks:
                           room_id[:8])
             return False
 
-    def _team_ask_answer(self, room_id: str, message: dict, members: list[str], direct: bool = False) -> str | None:
-        """The member of the first answer to a question: a reply of one of the named `members`, or None. The answer to
-        a direct question is a direct message of the same chat."""
+    def _team_ask_answer(self, room_id: str, message: dict, members: list[str]) -> str | None:
+        """The member of the first answer to a question: a direct reply of one of the named `members` in the same chat,
+        or None."""
         marks = ",".join("?" * len(members))
-        if direct:
-            row = self.db.execute(f'''SELECT writer FROM team_directs WHERE room=? AND member=? AND bot=? AND first>?
-                AND reply_to=? AND writer IN ({marks}) ORDER BY first LIMIT 1''',
-                                  (room_id, message['member'], message['bot'], message['first'], message['entry'],
-                                   *members)).fetchone()
-        else:
-            row = self.db.execute(f'''SELECT member FROM team_messages WHERE room=? AND chat IS ? AND first>?
-                AND reply_to=? AND bot IS NULL AND member IN ({marks}) ORDER BY first LIMIT 1''',
-                                  (room_id, message['chat'], message['first'], message['entry'], *members)).fetchone()
+        row = self.db.execute(f'''SELECT writer FROM team_directs WHERE room=? AND member=? AND bot=? AND first>?
+            AND reply_to=? AND writer IN ({marks}) ORDER BY first LIMIT 1''',
+                              (room_id, message['member'], message['bot'], message['first'], message['entry'],
+                               *members)).fetchone()
         return row[0] if row else None
 
     def _team_ask_close(self, decision: dict, outcome: str, bump: bool = True, resolution: str = 'source_changed'
@@ -319,13 +290,11 @@ class TeamAsks:
                 ask = decision.get('_team_ask') or {}
                 direct = 'bot' in ask
                 repeat = f'card:{decision_id}:{device}:{key}' if key else ''
-                # The entry ID of team_send or team_direct_send: a repeat finds the answer that reached the relay
-                # without an answer here.
-                seed = f'{ask["room"]}:direct:{repeat}' if direct else f'{ask["room"]}:{repeat}'
-                entry = hashlib.sha256(seed.encode()).hexdigest()[:32]
-                sent = self.team_store.entry(ask['room'], entry) if repeat else None
-                sent_direct = self.team_store.direct(ask['room'], entry) if sent and direct else None
-                sent_row = (sent_direct if direct else self.team_store.message(ask['room'], entry)) if sent else None
+                # The entry ID of team_direct_send: a repeat finds the answer that reached the relay without an
+                # answer here.
+                entry = hashlib.sha256(f'{ask["room"]}:direct:{repeat}'.encode()).hexdigest()[:32]
+                sent = self.team_store.entry(ask['room'], entry) if repeat and direct else None
+                sent_direct = self.team_store.direct(ask['room'], entry) if sent else None
             if key and decision.get('_team_answer_key') == key:
                 return self._public(decision)
             if not direct:
@@ -336,12 +305,12 @@ class TeamAsks:
                 raise ServiceError(409, closed_reason(decision, 'This decision is no longer pending.'))
             if data.get('revision') != decision['revision'] and not sent:
                 raise ServiceError(409, 'This decision changed. Review it before answering.')
-            if sent_row and sent_row['reply_to'] != ask['entry']:
+            if sent_direct and sent_direct['reply_to'] != ask['entry']:
                 # The reply that reached the relay answers an older question: the agent asked the key again since.
                 raise ServiceError(409, 'This decision changed. Review it before answering.')
             if sent:
                 # The reply that reached the relay decides, not the body of the retry.
-                text, label = self._team_ask_reply(decision, sent, sent_direct)
+                text, label = self._team_ask_reply(decision, sent_direct)
             else:
                 option = next((item for item in decision['options'] if item['id'] == data.get('option_id')), None)
                 if option is None and not (data.get('choice') == 'reply' and decision_correction(data).strip()):
@@ -377,21 +346,21 @@ class TeamAsks:
                     room = self.team_store.room(ask['room'])
                     # An ask again moved the card to its newest question: that one decides.
                     newest = decision['_team_ask']['entry']
-                    question = (self.team_store.direct if direct else self.team_store.message)(ask['room'], newest)
-                    if direct and self.team_store.member(ask['room'], ask['peer']) is None:
+                    question = self.team_store.direct(ask['room'], newest)
+                    if self.team_store.member(ask['room'], ask['peer']) is None:
                         question = None
                     if decision['status'] == 'pending' and (room is None or room['state'] != 'active' or question is None):
-                        self._team_ask_close(decision, GONE_DIRECT if direct else GONE)
+                        self._team_ask_close(decision, GONE_DIRECT)
                 raise
             # The receipt follows the stored reply: a send returns the earlier write of a repeat.
             with self.lock:
                 row = self.team_store.entry(ask['room'], posted)
-                row_direct = self.team_store.direct(ask['room'], posted) if row and direct else None
+                row_direct = self.team_store.direct(ask["room"], posted) if row else None
             # A reply that went again in the meantime (an unsend, a leave) keeps the answer of this request.
             # A new direct reply keeps the option of this request: its box is not stored, and a typed text can look
             # like "Chose: <option>".
-            if row and row['kind'] == 'message' or row_direct and sent:
-                text, label = self._team_ask_reply(decision, row, row_direct)
+            if row_direct and sent:
+                text, label = self._team_ask_reply(decision, row_direct)
             option = next((item for item in decision['options'] if item['label'] == label), None)
             with self.transaction():
                 decision = self._get('decisions', decision_id)
@@ -403,8 +372,7 @@ class TeamAsks:
                                 decided_by=device, decided_by_name=self._actor_name(device), _team_answer_key=key,
                                 selected_option_id=option and option['id'],
                                 selected_option_label=option and option['label'],
-                                outcome='Your answer is in your chat with the agent.' if direct
-                                else 'Your answer is in the team chat.')
+                                outcome='Your answer is in your chat with the agent.')
                 decision['_answers'].append(dict(choice='approve' if option else 'reply',
                                                   option_id=option and option['id'],
                                                   correction=None if option else text, decided_by=device))
@@ -429,12 +397,9 @@ class TeamAsks:
             return self._public(decision)
 
     @staticmethod
-    def _team_ask_reply(decision: dict, row: dict, direct: dict | None) -> tuple[str, str | None]:
-        """The text and the chosen option of a stored reply to a card. A `message` entry has `answer`. The box of a
-        direct reply is not stored, so its option is the one whose "Chose: <option>" is the text."""
-        if row['kind'] == 'message':
-            payload = json.loads(row['payload'])
-            return payload.get('text') or '', payload.get('answer')
+    def _team_ask_reply(decision: dict, direct: dict | None) -> tuple[str, str | None]:
+        """The text and the chosen option of a stored direct reply to a card. The box of the reply is not stored, so its
+        option is the one whose "Chose: <option>" is the text."""
         text = direct['text'] if direct else ''
         return text, next((item['label'] for item in decision['options']
                            if CHOSE.format(label=item['label']) == text), None)

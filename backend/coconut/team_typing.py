@@ -1,18 +1,10 @@
-"""Who types in the Team chat (docs/team-log.md, "Typing").
+"""The typing sign of a bot in a direct chat (docs/team-log.md, "The Mac for a team only", rule 12).
 
-A `typing` entry is a small entry of the log, not kept. A Mac keeps one such entry for its person in each room, and one
-for each of its bots in each room, and replaces it (`rev` grows). So the relay holds one small entry for each subject,
-not one for each key press. TeamStore.accept reads the entries of the other members into memory (`TeamStore.typing`),
-and `GET /v1/team/rooms` gives the list in `typing`.
-
-- A Mac for a team only writes the entry of a bot while a turn of the bot runs (BotTyping): `on` true when the turn
-  starts in the gateway, again every AGAIN_SECONDS, and `on` false at the end of the turn.
-
-A `typing` entry would tell each member that two people talk, so a direct chat has no such entry. In a direct chat of a
-person with a bot, the Mac for a team only writes the typing sign of the bot as a `direct` entry that only the person's
-Mac opens (docs/team-log.md, "The Mac for a team only", rule 12): BotTyping with `direct`. The person's Mac reads it in
-TeamStore.accept and gives `typing` in each item of `bot_directs`. A person types in a direct chat without a sign. No
-log line of this module has a name.
+While a turn of a bot runs, the Mac for a team only writes the typing sign of the bot as a `direct` entry that only the
+person's Mac opens (BotTyping): `on` true when the turn starts in the gateway, again every AGAIN_SECONDS, and `on` false
+at the end of the turn. The person's Mac reads it in TeamStore.accept and gives `typing` in each item of `bot_directs`.
+A person types in a direct chat without a sign. A team has no Team chat since 2026-12-04, so no Mac writes a `typing`
+entry. No log line of this module has a name.
 """
 from __future__ import annotations
 
@@ -26,47 +18,25 @@ from . import team_keys
 
 log = logging.getLogger(__name__)
 
-# A Mac for a team only writes the `typing` entry of a bot again this often while the turn runs. A reader shows a bot
+# A Mac for a team only writes the typing sign of a bot again this often while the turn runs. A reader shows a bot
 # for TYPING_BOT_SECONDS (team_store.py) after each read, so the row does not go between two writes.
 AGAIN_SECONDS = 20
 # How often BotTyping looks whether the adapter of the gateway took the turn.
 SHOWN_SECONDS = 0.2
-# The label of the entry ID of a `typing` entry (typing_entry), and of the typing sign of a bot in a direct chat
-# (direct_typing_entry).
-TYPING_LABEL = b'coconut room typing'
+# The label of the entry ID of the typing sign of a bot in a direct chat (direct_typing_entry).
 DIRECT_TYPING_LABEL = b'coconut room direct typing'
-
-
-def typing_entry(token: str, room: str, bot: str | None = None) -> str:
-    """The entry ID of the `typing` entry of the person of this Mac, or of one of its bots (the entry ID of its `bot`
-    entry), in a room. The same subject keeps one entry ID, also after a restart, so the relay holds one entry.
-
-    The member token is the key of the HMAC, as for a `remove` entry. Another member cannot compute the ID and take it
-    first, because the relay gives an entry ID to one member only."""
-    message = TYPING_LABEL + bytes.fromhex(room) + (bytes.fromhex(bot) if bot else b'')
-    return hmac.new(token.encode(), message, hashlib.sha256).hexdigest()[:32]
 
 
 def direct_typing_entry(token: str, room: str, bot: str, member: str) -> str:
     """The entry ID of the typing sign of a bot of this Mac (the entry ID of its `bot` entry) in its direct chat with
-    `member`. One entry for each room, bot and person, by the rule of typing_entry."""
+    `member`. One entry for each room, bot and person, so the relay holds one small entry, also after a restart.
+    The member token is the key of the HMAC, so another member cannot compute the ID and take it first."""
     message = DIRECT_TYPING_LABEL + bytes.fromhex(room) + bytes.fromhex(bot) + bytes.fromhex(member)
     return hmac.new(token.encode(), message, hashlib.sha256).hexdigest()[:32]
 
 
 class TeamTyping:
     """The writes of the typing of a bot. Team mixes this class in."""
-
-    def _team_typing_write(self, room: dict, bot: str | None, on: bool, chat: str | None = None) -> None:
-        """Write the `typing` entry of the person of this Mac, or of the bot with the `bot` entry `bot`, in `chat` (None
-        for the Team chat), with the next `rev`. The caller holds the lock of the room."""
-        token = team_keys.read(self.root, room['room'])['token']
-        fields = {'kind': 'typing', 'on': on}
-        if bot is not None:
-            fields['bot'] = bot
-        if chat is not None:
-            fields['chat'] = chat
-        self._team_write(room, typing_entry(token, room['room'], bot), False, fields)
 
     def _team_direct_typing_write(self, room: dict, bot: str, member: str, agreement: str, on: bool) -> None:
         """Write the typing sign of the bot with the `bot` entry `bot` in its direct chat with `member`: a `direct`
@@ -79,18 +49,17 @@ class TeamTyping:
                                            agreement, plaintext)
         self._team_write(room, entry, False, {'kind': 'direct', 'box': box})
 
+
 class BotTyping:
-    """The `typing` entry of one bot of a Mac for a team only while one turn runs (team_turns.py), on a thread of its
-    own, so a write never fails or delays the turn. In a direct chat (`direct`, the member ID of the person), it writes
-    the typing sign of the bot for that person in place of the `typing` entry.
+    """The typing sign of one bot of a Mac for a team only for the person `direct` (a member ID) while one turn runs
+    (team_turns.py), on a thread of its own, so a write never fails or delays the turn.
 
     The thread waits until the adapter of the gateway shows the turn (`started`). Then it writes `on` true, again every
     AGAIN_SECONDS, and `on` false after `stop`. A turn that ends before the adapter shows it writes nothing. A turn that
     gets a notice at once (no adapter) never starts this thread. A failed write gives one log line."""
 
-    def __init__(self, service, room: str, bot: str, started, chat: str | None = None, direct: str | None = None):
-        self.service, self.room, self.bot, self.started, self.chat = service, room, bot, started, chat
-        self.direct = direct
+    def __init__(self, service, room: str, bot: str, started, direct: str):
+        self.service, self.room, self.bot, self.started, self.direct = service, room, bot, started, direct
         self.done = threading.Event()
         self.thread = threading.Thread(target=self.run, name='coconut-team-typing', daemon=True)
 
@@ -114,21 +83,18 @@ class BotTyping:
             self.write(False)
 
     def write(self, on: bool) -> bool:
-        """Write the entry while the bot still answers in the room, and in a direct chat while the person is in the
-        member list. True when the relay took it."""
+        """Write the sign while the bot still answers in the room and the person is in the member list. True when
+        the relay took it."""
         service = self.service
         try:
             with service._team_room_lock(self.room):
                 with service.lock:
                     room = service.team_store.room(self.room)
                     share = service._team_share(self.room, self.bot, None)
-                    person = service.team_store.member(self.room, self.direct) if self.direct else None
-                if room is None or share is None or (self.direct and person is None):
+                    person = service.team_store.member(self.room, self.direct)
+                if room is None or share is None or person is None:
                     return False
-                if self.direct:
-                    service._team_direct_typing_write(room, share, self.direct, person['agreement'], on)
-                else:
-                    service._team_typing_write(room, share, on, self.chat)
+                service._team_direct_typing_write(room, share, self.direct, person['agreement'], on)
             return True
         except Exception as error:
             log.warning('coconut.team_turns room %s: the typing entry of the bot %s did not reach the relay (%s).',

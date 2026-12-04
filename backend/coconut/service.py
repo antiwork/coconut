@@ -561,11 +561,6 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
         self.db.execute('INSERT INTO events(type,bot_id,task_id,data,created_at) VALUES (?,?,?,?,?)', (event_type, bot_id, task_id, encoded(data), now()))
         self.push.record(event_type, data, bot_id, task_id)
 
-    def _team_notify(self, room_id: str, entries: list[str]):
-        # TeamSync._team_tell calls this in the transaction that accepts the messages.
-        for entry in entries:
-            self.push.record_team(room_id, entry)
-
     def _team_notify_directs(self, room_id: str, entries: list[str]):
         # TeamSync._team_tell calls this in the transaction that accepts the direct messages.
         for entry in entries:
