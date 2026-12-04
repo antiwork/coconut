@@ -3031,6 +3031,17 @@ let lastArranged: string | null = null;
 // in the file stays.
 let rawFile: Record<string, unknown> | null = null;
 let undoFile: Record<string, unknown> | null = null;
+// The Mac's file as it is now, read just before a change of one field, so an agent's newer edit stays. A write by an
+// agent between this read and the write is lost, and Undo writes back the whole file from before (docs/exact.md).
+const readRaw = async (): Promise<void> => {
+  try {
+    const reply = await (tunnel as Tunnel).request('GET', '/v1/arrangement', headers('GET'));
+    const file = reply.status === 200 ? ((await jsonOf(reply)) as { arrangement?: unknown }).arrangement : null;
+    if (filed(file)) rawFile = file as Record<string, unknown>;
+  } catch {
+    // The copy that the phone read last.
+  }
+};
 const fieldsKept = (next: RawArrangement): Record<string, unknown> => (rawFile ? { ...rawFile, oneBar: next.oneBar === true, text: next.text ?? 'normal' } : { ...next });
 // A Mac that keeps no layout for the phone: one that runs Coconut for a team only (503 `team_only`), or one without the
 // route (404). The phone keeps the layout then.
@@ -4710,6 +4721,7 @@ const sources: Sources = {
     const base = lastArranged ?? json;
     const next = layoutChange(parsedOf(base), str(d.element), str(d.operation));
     if (typeof next === 'string') return { ...agent, action, reason: next };
+    if (live && connected()) await readRaw();
     const file = fieldsKept(next);
     if (live) {
       try {
@@ -4884,6 +4896,7 @@ const sources: Sources = {
     if (!next) return { json: base, error: op === 'remove' ? 'The last tab stays.' : op === 'rename' && y.trim().length > NAME_MOST ? `A tab's name has at most ${NAME_MOST} letters.` : op === 'add' ? 'The tab bar holds four tabs and Search.' : '' };
     const text = JSON.stringify(next);
     // The one bar changes its own field only; Undo of a sentence writes back the whole file from before it.
+    if (live && op === 'oneBar' && connected()) await readRaw();
     const file = op === 'oneBar' ? fieldsKept(next) : op === 'restore' && undoFile ? undoFile : next;
     if (live) {
       try {
