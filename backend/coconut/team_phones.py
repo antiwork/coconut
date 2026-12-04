@@ -23,6 +23,7 @@ sign of the agent, files, reactions, and push notifications. A phone sees the re
 """
 from __future__ import annotations
 
+import json
 import sqlite3
 import threading
 import time
@@ -307,8 +308,19 @@ class TeamPhones:
 
     def _phone_view(self, room: str, member: str, share: str, rows: list[dict]) -> list[dict]:
         """The messages as the app gets them. The views of a person's Mac (TeamDirects._team_direct_views) take the
-        member of the phone as "this Mac", so `this_mac` is true for the messages of the member."""
-        return self._team_direct_views(dict(self.team_store.room(room), member=member), member, share, rows)
+        member of the phone as "this Mac", so `this_mac` is true for the messages of the member. A quote (`reply`)
+        comes from the chat of the member, with the checks of a send: the agent of a team-only Mac is not of `member`,
+        so the views of a person's Mac find no quote. The caller holds the service lock."""
+        views = self._team_direct_views(dict(self.team_store.room(room), member=member), member, share, rows)
+        answered = [row['reply_to'] for row in rows if row['reply_to']]
+        quoted = {row['entry']: row for row in self._phone_rows(
+            room, member, share, 'AND d.entry IN (SELECT value FROM json_each(?))', (json.dumps(answered),),
+            len(answered))} if answered else {}
+        for view in views:
+            row = quoted.get(view['reply_to'])
+            view['reply'] = row and {'id': row['entry'], 'this_mac': row['writer'] == member,
+                                     'text': row['text'][:PREVIEW]}
+        return views
 
     def _phone_messages(self, room: str, member: str, share: str, data: dict) -> dict:
         before = query_number(data, 'before', None, 1, MAX_NUMBER, 'Use a whole number for before.')
