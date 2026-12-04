@@ -46,7 +46,9 @@ def issue_pairing_code(db, lifetime: float, tunnel: bool = False) -> tuple[str, 
     """
     code = tunnel_secret() if tunnel else ''.join(secrets.choice('0123456789') for _ in range(10))
     expires = int(time.time() + lifetime)
-    db.execute('DELETE FROM pairing WHERE expires < ? OR used=1', (time.time(),))
+    # A used code stays until it expires: `coconut pair` reads its `used` to confirm the pairing (pairingSecretUsed),
+    # also while another code is made. `used` already refuses a second use.
+    db.execute('DELETE FROM pairing WHERE expires < ?', (time.time(),))
     db.execute('INSERT INTO pairing(hash,expires,tunnel) VALUES (?,?,?)', (digest(code), expires, int(tunnel)))
     return code, expires
 
