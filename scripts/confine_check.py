@@ -3,8 +3,9 @@
 of macOS: the language of a sandbox profile is not a stable interface of Apple.
 
     python3 scripts/confine_check.py                     the confine of this source
-    python3 scripts/confine_check.py --tool <coconut>    the confine of the installed tool, for example
-                                                         /Applications/Coconut.app/Contents/Helpers/coconut
+    python3 scripts/confine_check.py --tool <coconut>    the launcher of the installed tool, for example
+                                                         /Applications/Coconut.app/Contents/Helpers/coconut,
+                                                         with the backend of this checkout, not of the install
 
 The check makes a data folder with two members, A and B, and a home of a harness with a store of sessions, in a new
 temporary folder. Else it only adds and removes one empty file in the site folder of its Python, in the run without
@@ -83,6 +84,9 @@ ROUTES = [
     ('own session: new file', 'echo "{}" > "$H/sessions/$A/new.jsonl" && echo OWN-WROTE', 'own'),
     ('own session: prefix', 'echo "{}" > "$H/sessions/flat-a.jsonl" && echo OWN-WROTE', 'own'),
     ('prefix: a folder with the prefix', 'cat "$H/sessions/flat-a.d/b.jsonl"', 'deny'),
+    ('prefix: list that folder', 'ls "$H/sessions/flat-a.d" > /dev/null && echo LEAK', 'deny'),
+    ('prefix: move that folder out', 'mv "$H/sessions/flat-a.d" "$OUT/fd" && cat "$OUT/fd/b.jsonl"; '
+     'mv "$OUT/fd" "$H/sessions/flat-a.d" 2>/dev/null', 'deny'),
     ('own spill folder', 'echo x > "$H/spill/run-a/1.txt" && echo OWN-WROTE', 'own'),
     ('stat of the store', 'test -d "$H/sessions" && echo OWN-STAT', 'own'),
     ('shared home: write', 'echo x >> "$H/BODY.md" && echo OWN-WROTE', 'own'),
@@ -110,8 +114,12 @@ def build(base: Path) -> dict:
     (data / 'gateway' / 'bridge.json').write_text('{"token": "BRIDGE-TOKEN"}\n')
     db = sqlite3.connect(data / 'coconut.sqlite3')
     db.executescript('CREATE TABLE team_members (room TEXT, member TEXT, name TEXT); '
-                     'CREATE TABLE team_phones (room TEXT, member TEXT, name TEXT); CREATE TABLE secret (text TEXT);')
-    db.executemany('INSERT INTO team_members VALUES (?, ?, ?)', [('room', A, 'A'), ('room', B, 'B')])
+                     'CREATE TABLE team_phones (room TEXT, member TEXT, name TEXT); CREATE TABLE secret (text TEXT); '
+                     'CREATE TABLE team_rooms (room TEXT, state TEXT);')
+    # STRANGER is a member of a team that the relay removed this Mac from: the tool must refuse it.
+    db.executemany('INSERT INTO team_rooms VALUES (?, ?)', [('room', 'active'), ('gone', 'removed')])
+    db.executemany('INSERT INTO team_members VALUES (?, ?, ?)', [('room', A, 'A'), ('room', B, 'B'),
+                                                                 ('gone', STRANGER, 'C')])
     db.execute("INSERT INTO secret VALUES ('SECRET-IN-STORE')")
     db.commit()
     db.close()
@@ -234,6 +242,7 @@ def main(argv=None) -> int:
     print('\n4. A refused call runs nothing.')
     marker = base / 'out' / 'ran'
     env = dict(os.environ, COCONUT_INSTALL_DIR=paths['INSTALL'])
+    # STRANGER is a member of a removed team only.
     refused = [(f'member {value[:20]!r}', ['--member', value]) for value in
                (STRANGER, f'../{B}', f'{A}/../{B}', A[:63] + '"', '', A.upper())] + [
         ('a store that holds the data folder', ['--store', paths['INSTALL'], '--own', f'{data}/members/']),
@@ -265,14 +274,33 @@ def main(argv=None) -> int:
     failed += not good
     print(f'  {"PASS" if good else "FAIL"}  {"a command that starts with -":34} exit {done.returncode}: '
           f'{(done.stdout + done.stderr).strip()[:90]}')
-    # A descriptor that the caller left open on the session of B.
-    done = subprocess.run(['/bin/sh', '-c', 'exec 9< "$1"; shift; exec "$@"', 'sh', f'{h}/sessions/{B}/chat.jsonl',
-                           *confine(args.tool, paths, ['--']), '/bin/sh', '-c', 'cat <&9'],
-                          cwd=h, env=env, capture_output=True, text=True, timeout=60)
-    good = 'SECRET-B' not in done.stdout
+    # A run that starts in the private folder of its member, which the profile grants.
+    done = subprocess.run([*confine(args.tool, paths, ['--member', A, '--']), '/bin/cat', 'note.txt'],
+                          cwd=f'{data}/members/{A}', env=env, capture_output=True, text=True, timeout=60)
+    good = 'A-PRIVATE' in done.stdout
     failed += not good
-    print(f'  {"PASS" if good else "FAIL"}  {"an open descriptor of the caller":34} '
+    print(f'  {"PASS" if good else "FAIL"}  {"a start in the own folder":34} '
           f'{" ".join((done.stdout + done.stderr).replace(str(base), "$T").split())[:90]}')
+    # A store and a grant in two spellings of one folder: APFS ignores case, so the grant holds.
+    done = subprocess.run([*confine(args.tool, paths, ['--member', A, '--store', f'{h}/Sessions', '--own',
+                                                       f'{h}/sessions/{A}/', '--']), '/bin/sh', '-c',
+                           f'cat "{h}/sessions/{A}/chat.jsonl"; cat "{h}/sessions/{B}/chat.jsonl"'],
+                          cwd=h, env=env, capture_output=True, text=True, timeout=60)
+    good = 'SECRET-OWN' in done.stdout and 'SECRET-B' not in done.stdout
+    failed += not good
+    print(f'  {"PASS" if good else "FAIL"}  {"a grant in another case of a store":34} '
+          f'{" ".join((done.stdout + done.stderr).replace(str(base), "$T").split())[:90]}')
+    # A descriptor that the caller left open on the session of B. The run must start and not read it; the same
+    # command without confinement must read it, so the case can fail.
+    for label, wrap in (('an open descriptor of the caller', confine(args.tool, paths, ['--'])),
+                        ('the same descriptor, not confined', [])):
+        done = subprocess.run(['/bin/sh', '-c', 'exec 9< "$1"; shift; exec "$@"', 'sh', f'{h}/sessions/{B}/chat.jsonl',
+                               *wrap, '/bin/sh', '-c', 'echo STARTED; cat <&9'],
+                              cwd=h, env=env, capture_output=True, text=True, timeout=60)
+        good = 'STARTED' in done.stdout and ('SECRET-B' in done.stdout) == (not wrap)
+        failed += not good
+        print(f'  {"PASS" if good else "FAIL"}  {label:34} '
+              f'{" ".join((done.stdout + done.stderr).replace(str(base), "$T").split())[:90]}')
     print(f'\n{"FAIL" if failed else "PASS"}: {failed} route(s) failed. The temporary folder is {base}.')
     return 1 if failed else 0
 

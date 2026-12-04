@@ -23,13 +23,13 @@ It allows again:
 
 - with `--member`, the private folder `<data>/members/<member ID>/` of that member, which it makes (mode 0700). An
   explicit `--read-only` path inside it stays read-only,
-- each `--own` path inside a store. A path that ends with `/` is a folder. Another path is a prefix of file names in
-  one folder: it does not open the files in a folder whose name has the prefix. A symbolic link inside the store
+- each `--own` path inside a store. A path that ends with `/` is a folder. Another path is a prefix of the names of
+  regular files in one folder: a folder whose name has the prefix stays closed. A symbolic link inside the store
   refuses the grant.
 
 The promise is no direct read: a run cannot read the private folder or the sessions of another member, or the data of
 Coconut. It is not a guard against a run that leaves code or text for a later process to use. The docs list these
-limits. The data folder must have coconut.sqlite3. A member ID must be one of the members of the teams of this Mac.
+limits. The data folder must have coconut.sqlite3. A member ID must be a member of an active team of this Mac.
 The tool closes each open descriptor above 2 before the run. A path with a `..` part is refused. Each path
 goes to the profile as a parameter, never as text of the profile. Each failure exits with 1 and runs nothing: the
 command never runs without the sandbox.
@@ -58,14 +58,15 @@ class Refusal(Exception):
 
 
 def members(root: Path) -> set[str]:
-    """The member IDs of the teams of this Mac: the members of the log and the phone members. Read only."""
+    """The member IDs of the active teams of this Mac: the members of the log and the phone members. Read only."""
     found = set()
     try:
         with closing(sqlite3.connect((root / 'coconut.sqlite3').as_uri() + '?mode=ro', uri=True, timeout=10)) as db:
             tables = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
             for table in ('team_members', 'team_phones'):
-                if table in tables:
-                    found.update(row[0] for row in db.execute(f'SELECT member FROM {table}'))
+                if table in tables and 'team_rooms' in tables:
+                    found.update(row[0] for row in db.execute(f"SELECT t.member FROM {table} t JOIN team_rooms r "
+                                                              "ON r.room=t.room WHERE r.state='active'"))
     except sqlite3.Error as error:
         raise Refusal(f'Coconut could not read the members of this Mac: {error}.') from None
     return found
@@ -116,9 +117,9 @@ def owned(value: str, stores: list[str]) -> Path:
     path = given(value)
     for store in stores:
         for base in (given(store), real(store)):
-            if path != base and inside(path, base):
+            if folded(path) != folded(base) and inside(folded(path), folded(base)):
                 grant = real(store)
-                for part in path.relative_to(base).parts:
+                for part in path.parts[len(base.parts):]:
                     grant /= part
                     if grant.is_symlink():
                         raise Refusal(f'--own {value} goes through the symbolic link {grant}.')
@@ -140,9 +141,6 @@ def profile(options: dict) -> tuple[str, dict[str, str]]:
     # A missing data folder means that the service keeps its data elsewhere, which this profile would leave open.
     if not (root / 'coconut.sqlite3').is_file():
         raise Refusal(f'{root} is not the data folder of Coconut (it has no coconut.sqlite3), so the run is refused.')
-    if inside(folded(real(os.getcwd())), folded(root)):
-        raise Refusal(f'The folder of the run, {os.getcwd()}, is inside the data folder of Coconut, which the run '
-                      'cannot read.')
     rules = ['(version 1)', '(allow default)', '(deny appleevent-send)', '(deny lsopen)']
     params: dict[str, str] = {}
     denied: list[Path] = [root]
@@ -155,13 +153,18 @@ def profile(options: dict) -> tuple[str, dict[str, str]]:
     if options['--member']:
         member = options['--member'][0]
         if not MEMBER.fullmatch(member) or member not in members(root):
-            raise Refusal('This member ID is not a member of a team of this Mac. Run coconut phones or coconut team.')
+            raise Refusal('This member ID is not a member of an active team of this Mac. Run coconut phones or '
+                          'coconut team.')
         folder = root / 'members' / member
         for path in (folder.parent, folder):
             if path.is_symlink():
                 raise Refusal(f'{path} is a symbolic link.')
             path.mkdir(mode=0o700, exist_ok=True)
             os.chmod(path, 0o700)
+    cwd = folded(real(os.getcwd()))
+    if inside(cwd, folded(root)) and not (options['--member'] and inside(cwd, folded(folder))):
+        raise Refusal(f'The folder of the run, {os.getcwd()}, is inside the data folder of Coconut, which the run '
+                      'cannot read.')
     for number, value in enumerate(options['--store']):
         # A run could replace a symbolic link on the path, and the next call would then keep the wrong folder.
         # The links of the system belong to root, and a run cannot replace them.
@@ -183,8 +186,10 @@ def profile(options: dict) -> tuple[str, dict[str, str]]:
             rules.append(f'(allow file-read* file-write* (subpath {param(f"OWN{number}", own)}))')
             continue
         pattern = param(f'OWN{number}', SPECIAL.sub(r'\\\1', str(own)))
-        # The rest of the name has no /, so a folder whose name starts with the prefix does not open its files.
-        rules.append(f'(allow file-read* file-write* (regex (string-append "^" {pattern} "[^/]*$")))')
+        # Regular files only, with no / after the prefix: a folder whose name has the prefix stays closed, so a run
+        # can neither list it nor move it out of the store.
+        rules.append(f'(allow file-read* file-write* (require-all (regex (string-append "^" {pattern} "[^/]*$")) '
+                     '(vnode-type REGULAR-FILE)))')
 
     def keep(prefix: str, values: list[str]) -> None:
         for number, path in enumerate(dict.fromkeys(p for value in values for p in (given(value), real(value)))):
