@@ -654,7 +654,8 @@ component Coconut
   derive hits = more.q == query ? more.messages : found.messages
   derive searched = found.q == query and (mode != "live" or more.q == query)
   derive searchEmpty = searched and found.chats.length == 0 and found.cards.length == 0 and hits.length == 0 and pages.q == query and pages.pages.length == 0
-  derive canSend = chatHasText or attached.length > 0
+  // Send waits while the draft holds more files than the chat takes (`chat.files`): the line under the files says so.
+  derive canSend = (chatHasText or attached.length > 0) and attached.length <= chat.files
   // A reply quotes a message of the chat that shows: another chat, or a message that went, drops it.
   derive replying = replyMsg != "" and chat.messages.filter(x => x.id == replyMsg).length > 0
   // The card of Reply in chat still waits in the open conversation: only then the About line shows and Send answers it.
@@ -1564,7 +1565,7 @@ component Coconut
       chatDraft = ""
       replyRef = ""
     // A chat takes at most `chat.files` files; over that, the draft and its files stay.
-    else if canSend and not sending and attached.length <= chat.files
+    else if canSend and not sending
       // A sent message taps lightly, as in Messages.
       haptic("impact-light")
       send queued = queueMessage(chat.id, chatDraft.trim(), attached, photos, performanceNow(), replying ? replyMsg : "")
@@ -2724,6 +2725,8 @@ component Coconut
                                 button appearance="none" press=detach(n.path) aria-label=`Remove ${n.name}` display="flex" flex-direction="row" align-items="center" gap=4 padding="4px 10px" border-radius=12 background-color="-exact-fill" testId=`attached-${n.name}`
                                   text n.name font="-exact-footnote" line-clamp=1 max-width=160
                                   image "symbol:close" width=10 height=10 aria-hidden=true
+                          if attached.length > chat.files
+                            text (chat.files == 0 ? "This chat takes no files. Remove them to send." : `This chat takes at most ${chat.files} ${chat.files == 1 ? "file" : "files"}. Remove ${attached.length - chat.files} to send.`) font="-exact-footnote" color="-exact-secondary-label" padding="4px 12px 0px" testId="attach-limit"
               // A page of the Library (DocumentPage): Back, and the page in a web view, which shows its own title and date and
               // draws no menu or bar of its own. Its scripts run in a sandbox with no network (page_index.py). Under the page
               // the screen takes the grouped ground of the Mac's page.css (#f2f2f7, black in the dark), so no seam and no white
