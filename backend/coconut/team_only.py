@@ -496,7 +496,14 @@ class TeamOnlyService(TeamPhonePush, TeamPhoneFiles, TeamPhoneCards, TeamPhonePe
             if not line or 'closed' in json.loads(line[2]) or line[4]:
                 return {'recorded': False, 'card': False, 'reason': 'This person has no open card with this key.'}
             pieces, direct, thread = [f'Handled: {reason}.'], line[0], line[1]
-            fields = {'ask': {'key': key, 'closed': reason}}
+
+            def same(refresh=False, last=line):
+                # Inside the write, as Reply.close_card: a turn can ask again with the key or the person can answer.
+                with self.lock:
+                    fresh = self.db.execute(KEY_LINE, (room, share, key, last[0])).fetchone()
+                if not fresh or fresh[3] != last[3] or fresh[4]:
+                    raise ServiceError(409, 'The card of this key changed. Read the chat again, then close it.')
+            fields = {'ask': {'key': key, 'closed': reason}, 'check': same}
         elif direct is None:
             return {'recorded': False, 'reason': NO_PERSON}
         shown, result = 0, SAID
