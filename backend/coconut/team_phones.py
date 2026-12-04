@@ -612,8 +612,9 @@ class TeamPhones:
         ask = row and json.loads(row[2])
         if row is None or 'closed' in ask or row[0] not in (member, self._team_phone_of(room, member)):
             return None
-        # A keyed card has one conversation, wherever the agent asked. Each other card has its own.
-        thread = digest(f'{room}:{member}:{share}:card:{ask["key"]}')[:32] if 'key' in ask else card
+        # A keyed card has one conversation, wherever the agent asked. Each other card has its own. A linked phone can
+        # have a card of a key for itself and one for its member of the log, so the ID names the person asked.
+        thread = digest(f'{room}:{member}:{share}:card:{row[0]}:{ask["key"]}')[:32] if 'key' in ask else card
         if row[0] == member and row[1] == thread:
             return thread
         self.db.execute('''INSERT OR IGNORE INTO team_direct_threads (room, member, bot, thread, title)
