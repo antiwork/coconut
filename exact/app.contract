@@ -865,6 +865,11 @@ component Coconut
   action focusTapped
     tapLoaded = tapAt
     focusRow = searchParam(top(nav), "row") != "" ? searchParam(top(nav), "row") : (match chat.messages.filter(m => m.kind == "decision" and m.card.filter(c => c.ref == searchParam(top(nav), "card")).length > 0).at(0) { case some(m) => m.id, case none => "" })
+  // With one bar, a tap on a notification of a question opens the page of the question in place of its chat.
+  task tapCard when oneBar and tapAt != "" and searchParam(top(nav), "card") != "" key=tapAt
+    after(1, openTapped)
+  action openTapped
+    nav = replace(nav, path("card", searchParam(top(nav), "card")))
   task tapRead when tapAt != "" and tapLoaded == tapAt key=tapAt
     change(readTapped)
   action readTapped

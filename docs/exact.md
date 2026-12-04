@@ -737,7 +737,8 @@ What each part does:
   one of the route at Send (`sendPlace`), never a shared state. Words with files go to the question's conversation as
   a reply to the card, as in that conversation, and the question stays. After an answer, the page goes back to Home.
   A reply that the Mac refused keeps the page, with its reason in red. A question that closes while its page is
-  open (another device, the agent) leaves one line, "This question closed.", and Back. In progress is the conversations whose agent runs a turn now (`step > 0`),
+  open (another device, the agent) leaves one line, "This question closed.", and Back. With one bar, a tap on a
+  notification of a question (`card=` in its location) opens this page in place of the chat (`tapCard`). In progress is the conversations whose agent runs a turn now (`step > 0`),
   each a card of one line, as Health's highlights; Show All opens Recent.
 - The bar: a round plus (Photo library, Attach file), the field "Ask <agent>" ("Reply to <agent>" in the conversation)
   and Send. Each is a piece of glass that floats over the screen, as in Messages: no band behind it, and the screen
