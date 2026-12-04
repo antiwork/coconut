@@ -466,8 +466,10 @@ func setTeamPhones(_ on: Bool) -> Never {
         fail("The service of this installation runs outside its login item (process \(running)). Stop it, then try "
              + "again. Coconut changed nothing.")
     }
-    // The running service serves the setting already: a restart would only stop the turns of the agents.
-    if job != nil, jsonObject(at: record)?["phones"] as? Bool == on, FileManager.default.fileExists(atPath: file.path) == on {
+    // The running service serves the setting already: a restart would only stop the turns of the agents. With the
+    // phones on, that needs the relay route and a live sidecar of this data folder (its tunnel/status.json), as below.
+    let served = jsonObject(at: record)?["phones"] as? Bool == on && FileManager.default.fileExists(atPath: file.path) == on
+    if job != nil, served, !on || install.hasRelayRoute() && pid(in: status).map(alive) == true {
         print("The phones of the members are already \(on ? "on" : "off"). Coconut did not start the service again.")
         exit(0)
     }
