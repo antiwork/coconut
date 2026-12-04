@@ -361,9 +361,8 @@ shape TabSpec
 // (the demo) or `old` (a Mac without the route, so the phone keeps it). `search` is `tab` (the system search tab at
 // the end of the bar) or `chats` (a field under the title of the chats tab, and no search tab); `sections` says the
 // chats tab shows Working, Pinned, Unread and Chats under their titles, with the count of unread chats on its tab.
-// `search` `none` has neither. `preset` is the starting arrangement that the file came from (`manager`, `maker` or
-// `agent`), and `ask` is true while there is no file yet, so the app asks which one to start from. `agent` is `team`
-// when the person has one agent, the agent of the team: Ask writes to it and Inbox shows its conversation.
+// `preset` is the starting arrangement that the file came from (`manager` or `maker`), and `ask` is true while there
+// is no file yet, so the app asks which one to start from.
 shape Layout
   tabs: TabSpec[]
   opens: string
@@ -375,7 +374,6 @@ shape Layout
   sections: bool
   preset: string
   ask: bool
-  agent: string
 
 // What happened to the words of Ask Coconut: the line that the bar shows (empty until an answer comes), the
 // conversation that a tap on it opens, and whether the turn ended.

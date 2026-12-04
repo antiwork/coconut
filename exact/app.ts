@@ -2739,9 +2739,7 @@ const demoBusiness = (zero: number): Business => ({
 // each field it knows and keeps its default for the rest. The demo, and a Mac without the route, keep it on the phone.
 interface Block { kind: string; page?: string; owner?: string; as?: string; from?: string | string[]; later?: string; sections?: boolean }
 interface RawTab { name: string; symbol: string; blocks: Block[] }
-// `agent` is `team` when the person has one agent, the agent of the team: Ask writes to it and Inbox shows its
-// conversation. `search` `none` has no search tab.
-interface RawArrangement { version: number; preset?: string; opens: string; search?: string; agent?: string; tabs: RawTab[] }
+interface RawArrangement { version: number; preset?: string; opens: string; search?: string; tabs: RawTab[] }
 // Grow, Support and Ship keep the code names of the Swift app's tabs: finance, support and product.
 const KINDS = ['finance', 'support', 'product', 'inbox', 'chats', 'pages', 'page'];
 const MOST_TABS = 4;
@@ -2774,15 +2772,9 @@ const SYMBOLS: Record<string, string> = {
 // shaco's are the 2 options when you first start and then can customize it to your liking"). Manager is the tab bar of
 // the Swift app (HomeTab): Grow, Support, Ship and Chat, Grow first, with the search under Chat's title and Chat in
 // sections. Ship's rocket is no SF Symbol, so it keeps the hammer. Maker is Gianfranco's of 2026-11-30: Inbox, Chats,
-// Pages and the search tab. One agent is Inbox only, as a list, with the conversation of the team's agent, and Ask
-// writes to that agent: no list of agents and no search tab. Without a file the app asks which one to start from
-// (`ask`), with Maker behind the question.
-const PRESETS = ['manager', 'maker', 'agent'];
-const presetOf = (name: string): RawArrangement => (name === 'agent' ? {
-  version: 1, preset: 'agent', opens: 'inbox', search: 'none', agent: 'team', tabs: [
-    { name: 'Inbox', symbol: 'tray', blocks: [{ kind: 'inbox', as: 'list', from: 'all', later: 'end' }] },
-  ],
-} : name === 'manager' ? {
+// Pages and the search tab. Without a file the app asks which one to start from (`ask`), with Maker behind the question.
+const PRESETS = ['manager', 'maker'];
+const presetOf = (name: string): RawArrangement => (name === 'manager' ? {
   version: 1, preset: 'manager', opens: 'finance', search: 'chats', tabs: [
     { name: 'Grow', symbol: 'chart.xyaxis.line', blocks: [{ kind: 'finance' }] },
     { name: 'Support', symbol: 'lifepreserver.fill', blocks: [{ kind: 'support' }] },
@@ -2838,9 +2830,8 @@ const arrangementOf = (value: unknown): RawArrangement => {
   const opens = textOf(v.opens, 220);
   const preset = textOf(v.preset, 20);
   // The search sits under the title of the chats tab only while there is one; a file without `search` keeps the tab.
-  const search = v.search === 'chats' && seen.has('chats') ? 'chats' : v.search === 'none' ? 'none' : 'tab';
-  const agent = (value as { agent?: unknown }).agent === 'team' ? { agent: 'team' } : {};
-  return { version: 1, ...(PRESETS.includes(preset) ? { preset } : {}), opens: seen.has(opens) ? opens : tabId(tabs[0]), search, ...agent, tabs };
+  const search = v.search === 'chats' && seen.has('chats') ? 'chats' : 'tab';
+  return { version: 1, ...(PRESETS.includes(preset) ? { preset } : {}), opens: seen.has(opens) ? opens : tabId(tabs[0]), search, tabs };
 };
 const parsedOf = (json: string): RawArrangement => {
   try {
@@ -2866,8 +2857,7 @@ const layoutOf = (a: RawArrangement, where: string, ask = false): Layout => {
     opens: a.opens, inboxAs: inbox?.as ?? 'stack', inboxFrom: Array.isArray(inbox?.from) ? inbox.from : [],
     // While the app asks, the file stays empty, so the phone keeps no copy of the arrangement behind the question.
     json: ask ? '' : JSON.stringify(a), where,
-    search: a.search === 'chats' || a.search === 'none' ? a.search : 'tab', sections: chats?.sections === true, preset: a.preset ?? '', ask,
-    agent: a.agent ?? '',
+    search: a.search === 'chats' ? 'chats' : 'tab', sections: chats?.sections === true, preset: a.preset ?? '', ask,
   };
 };
 

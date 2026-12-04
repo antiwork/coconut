@@ -35,14 +35,8 @@ manager and maker config defaults so me and shaco’s are the 2 options when you
 your liking. 100% of the pixels on screen should be customizable."). **Manager** is the tab bar of the Swift app
 (`HomeTab`): Grow, Support, Ship and Chat, Grow first, with the search under Chat's title, Chat in sections, and the
 Library from You and from the menu of an agent's chat. **Maker** is Gianfranco's of 2026-11-30 (the sketches Inbox,
-People, NewMenu, NewChat, Tell, Sent, Coconut, You, TabMenu and InboxSet): Inbox, Chats, Pages and the search tab.
-**One agent** (`preset: "agent"`, 2026-12-03) has one agent, the agent of the team: the first team agent of the Mac
-(`home.people`), else the main agent. Its file has `"agent": "team"` and `"search": "none"`, and one tab: Inbox as a
-plain list under a large title, with the cards that wait ("Needs you") and the one-to-one conversation with that agent
-("Conversation"). Ask writes to that agent, and after a send the bar says "Sent to <agent>." and opens the conversation
-at a tap. There is no list of agents, no search tab, and no Main agent row in You. Pages can still be pinned as tabs.
-With no arrangement yet the app asks which one to start from (`preset-sheet`), and the "Start from" row of You
-replaces the tabs with another starting arrangement at once, and the person changes the tabs after that in
+People, NewMenu, NewChat, Tell, Sent, Coconut, You, TabMenu and InboxSet): Inbox, Chats, Pages and the search tab. With
+no arrangement yet the app asks which one to start from (`preset-sheet`), and the person changes the tabs after that in
 You or by asking Coconut, which edits the file. Every kind of tab, a pinned page among them, can stand in either one.
 The file is the place for the app's options, many and per person, as TikTok's flags (Sahil, 2026-12-02: "Basically app
 needs to be like tiktok tons of flags and then things can be dynamically changed OTA easily and per user etc"): the
