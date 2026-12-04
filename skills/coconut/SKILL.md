@@ -28,7 +28,7 @@ This guide names the Coconut tools by their long names, such as `coconut_save_do
 | A People and agents page: who owns which agent, its model, routines, pages and folder (`coconut_read_agents`) | `references/people-page.md` |
 | A turn that starts "... tapped ... on a team card": a task that the person approved, a comment on GitHub | `references/agent-tasks.md` |
 | A Status page: the alarms that are open and the states you watch, one line each (`coconut_save_document`) | `references/status-page.md` |
-| The person's layout: their tabs, which tab opens first, Inbox as a list (`layout.json`) | `references/layout.md` |
+| The person's layout: the size of the text (`layout.json`) | `references/layout.md` |
 | The memory of the space: a note from the person (a voice note, a quote, a link, "note ...", "remember ..."), where it goes, how to find it in a later chat, an undo, the care pass | `references/memory.md` |
 | The limits of parallel work, the task data of Coconut | `references/work-queues.md` |
 | The private folder of a team member, the record of decisions and actions (`record/`) | `references/record.md` |
@@ -57,7 +57,6 @@ If the app is in `~/Applications`, use `~/Applications/Coconut.app/Contents/Help
 | Print a one-time setup link | `coconut pair` |
 | Turn automatic updates on or off | `coconut settings automatic-updates on` or `off` |
 | Show or choose the harness of every agent | `coconut harness`, `coconut harness <name>` |
-| Say where the business reports are (the branch `dashboards-data` of a repository of the business owner) | setting `business_reports` of `coconut_settings`, `{"repository": "<name>", "earlier": null}`; null reads the default repository of the to-dos |
 | Show the teams of this Mac, their members and their agents | `coconut team` |
 | Join a team with an invite link | pipe the link to `coconut team join` |
 | On a Mac for a team only: add an agent to the team, or remove it | `coconut team add-agent <agent>`, `coconut team remove-agent <agent>` |

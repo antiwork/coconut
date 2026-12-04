@@ -35,9 +35,7 @@ Read these before you change how data is kept or shared. If a change breaks one,
 - There are no projects. An owner is a person or a team, and each owner has one folder. Do not add a fixed list of
   owners, agents or chats to the code. (Target: `PROJECTS` in `bot_profiles.py` goes.)
 - No name of a company, a repository or a product of one company is in the code. Such a name is a setting of an owner.
-  (Target: the business reports, the risk reviews and the support screens go, or read their place from a setting.)
 - A screen for one company or one team is a page that its agent writes, pinned as a tab. It is never app code.
-  (Target: the tab kinds `finance`, `support` and `product` go.)
 - A person's tabs and settings are one file, `layout.json` (today `arrangement.json`). A tab that names a missing page
   never breaks: it says why, and offers to remove the tab.
 - An owner's agents and pages are plain files in one folder. Do not keep them in the database. (Target: pages are
