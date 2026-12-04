@@ -388,7 +388,7 @@ component Coconut
   mutation renamed as shape Edited queue refreshes chat, home, inbox, found then afterRename
   // A write needs no read of its own after it: the Mac's change ends the read that waits for one (see `following`).
   mutation queued as shape Made refreshes chat, home, found then afterQueued
-  mutation sent as shape Ack queue refreshes chat, home, found
+  mutation sent as shape Ack queue refreshes chat, home, found then afterSent
   mutation stopped as shape Ack queue refreshes chat, home, found
   // Edit and Delete of a message that a task holds for its next turn.
   mutation queueChanged as shape Ack queue refreshes chat, home, found
@@ -1573,6 +1573,10 @@ component Coconut
       attached = []
       photos = []
     focus(`chat-input-${top(nav).id}`)
+  // Words of the bar that did not go say so in the bar; the whole conversation shows why under the message.
+  action afterSent
+    if onAsk and (match sent { case some(a) => not a.ok, case none => false })
+      barNote = "Not sent. Open the conversation to see why."
   action afterQueued
     if queuedId != ""
       send sent = sendMessage(queuedId)

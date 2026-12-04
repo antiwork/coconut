@@ -683,6 +683,14 @@ const showOutgoing = (chatId: string): void => {
   const rows = (outgoing.get(chatId) ?? []).flatMap((send) => send.rows.map((m) => ({ ...m, at: m.at - zero })));
   chat.messages = [...chat.messages.filter((m) => !m.id.startsWith('out-')), ...rows];
 };
+// A message that did not go stays under its rows with the reason, in a chat with an agent of the person or a team's.
+const notSent = (chatId: string, mine: Outgoing | null | undefined, at: number, error: unknown): void => {
+  if (mine) {
+    mine.failed = true;
+    mine.rows = [...mine.rows, message(`${mine.rows[0]?.id ?? 'out'}-f`, 'activity', false, launchAt + at, `Not sent: ${failed(error)}`)];
+  }
+  showOutgoing(chatId);
+};
 
 // MARK: Delivered and Read
 
@@ -4291,6 +4299,7 @@ const sources: Sources = {
         return { ok: true };
       } catch (error) {
         lastError = failed(error);
+        notSent(chatId, send.send, send.at, error);
         return { ok: false };
       }
     }
@@ -4310,11 +4319,7 @@ const sources: Sources = {
         })) as { id?: string };
         if (task.id) sentTasks.set(chatId, task.id);
       } catch (error) {
-        if (mine) {
-          mine.failed = true;
-          mine.rows = [...mine.rows, message(`${mine.rows[0]?.id ?? 'out'}-f`, 'activity', false, launchAt + send.at, `Not sent: ${failed(error)}`)];
-        }
-        showOutgoing(chatId);
+        notSent(chatId, mine, send.at, error);
         return { ok: false };
       }
       // The Mac has the message. A state that came while it went can show it already: then its rows go now, and
