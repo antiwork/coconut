@@ -221,11 +221,13 @@ class TeamPhones:
     def phone_pair(self, data: dict, peer: str) -> dict:
         """POST /v1/pair through the tunnel, with a code of `phone_pairing`. The device keeps the member of the code."""
         def bind(device_id):
+            # Only after a valid code. The refusal names no phone of another member: `coconut phones` shows them.
+            if relay_full(self.db, self.root, peer):
+                raise ServiceError(409, 'This Mac has no room for one more phone. Ask its owner to remove a phone.')
             self.db.execute('UPDATE devices SET member=(SELECT member FROM pairing WHERE hash=?) WHERE id=?',
                             (digest(str(data['code'])), device_id))
         with self.transaction():
-            full = relay_full(self.db, self.root, peer)
-            result = ServiceError(409, full) if full else pair_device(self.db, data, bind, peer)
+            result = pair_device(self.db, data, bind, peer)
         if isinstance(result, ServiceError):
             raise result
         return result
