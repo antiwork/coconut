@@ -516,6 +516,8 @@ component Coconut
   derive barTeam = home.people.length > 0
   derive barChat = barAgent.id
   derive agentName = barAgent.name != "" ? barAgent.name : "your agent"
+  // Who the field sends to: in Ask, the agent of its route, as Send (toAgent); else the agent of the bar.
+  derive toName = onAsk and chat.id == top(nav).params.id and chat.project != "" ? chat.project : agentName
   // The field in use with no words: the pins show above it.
   derive barOpen = oneBar and barFocus and tellDraft.trim() == ""
   derive barCanSend = tellDraft.trim() != "" or attached.length > 0
@@ -1352,7 +1354,7 @@ component Coconut
       if withFiles
         tellDraft = words
     else if withFiles and (onAsk or barTeam) and attached.length > most
-      barNote = most == 0 ? `${agentName} takes no files yet. Send the words alone.` : `${agentName} takes at most ${most} ${most == 1 ? "file" : "files"} in one message.`
+      barNote = most == 0 ? `${toName} takes no files yet. Send the words alone.` : `${toName} takes at most ${most} ${most == 1 ? "file" : "files"} in one message.`
       tellDraft = words
     else
       barFiles = withFiles and filesHere ? attached : []
@@ -2437,7 +2439,7 @@ component Coconut
                           text "Open the whole conversation" font="-exact-subheadline" color=tint()
                           image "symbol:forward-chevron" width=7 height=11 color=tint() aria-hidden=true
                   column class=BarLayer
-                    AskBar(value=tellDraft, edit=editBar, began=barBegan, ended=barEnded, send=barSend, canSend=barCanSend, placeholder=`Reply to ${agentName}`, keys=(viewport.keyboardHeight > 0), menu="bar-plus-menu", note=barNote, busy=pending(decided), canUndo=(layoutBefore != ""), undo=undoLayout)
+                    AskBar(value=tellDraft, edit=editBar, began=barBegan, ended=barEnded, send=barSend, canSend=barCanSend, placeholder=`Reply to ${toName}`, keys=(viewport.keyboardHeight > 0), menu="bar-plus-menu", note=barNote, busy=pending(decided), canUndo=(layoutBefore != ""), undo=undoLayout)
                       FileChips(count=attached.length)
                         for n in attached key=n.path
                           FileChip(name=n.name, remove=detach(n.path))
