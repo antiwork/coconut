@@ -97,6 +97,13 @@ component Coconut
   state chatDraft = ""
   // The words of the last Send, which come back to an empty field when they did not go.
   state sentWords = ""
+  // What the person saw at the last Send of the bar: the agent that it named, the place of its field, and its words.
+  // Every later step uses these, and a failure gives the words back only to that place.
+  state barTo = ""
+  state sendPlace = ""
+  state barWords = ""
+  // The chat of the last message that went to the Mac (queueMessage), whose words come back only to its own field.
+  state sentChat = ""
   // The message that a task holds which the sheet of Edit changes, and its words.
   state editingHeld = ""
   state heldDraft = ""
@@ -510,7 +517,9 @@ component Coconut
   derive barOpen = oneBar and barFocus and tellDraft.trim() == ""
   derive barCanSend = tellDraft.trim() != "" or attached.length > 0
   derive onAsk = top(nav).name == "ask"
-  derive attachPlace = match stack(nav).filter(e => e.name == "chat").at(-1) { case some(e) => e.params.id, case none => "bar" }
+  // The field in sight: a chat's, an Ask's, a page's, else the bar. A photo or a file over it keeps it.
+  derive attachPlace = match stack(nav).filter(e => e.name != "photo" and e.name != "file").at(-1) { case some(e) => e.name == "chat" or e.name == "ask" ? `${e.name}:${e.params.id}` : (shownPage != "" ? `page:${shownPage}` : "bar"), case none => "bar" }
+  derive filesHere = attachedAt == attachPlace
   // Pins: the pages pinned in the Library. In progress: the conversations whose agent runs a turn now. Recent: the 20
   // newest conversations by their last message (the list of Home puts the main conversation first, whatever its age).
   derive pinPages = library.pages.filter(p => p.pinned)
@@ -1317,10 +1326,13 @@ component Coconut
       layoutBefore = ""
       askTitle = title
       askKey = key
+      barTo = onAsk ? top(nav).params.id : barChat
+      sendPlace = attachPlace
+      barWords = tellDraft.trim()
       if onAsk or attached.length > 0 or tellDraft.trim() == ""
         let words = tellDraft.trim()
         tellDraft = ""
-        toAgent(words, title, key, true)
+        toAgent(words, title, key, true, onAsk ? top(nav).params.id : barChat)
       else
         decideRef = match decideItems.at(0) { case some(it) => it.ref, case none => "" }
         decideRev = match decideItems.at(0) { case some(it) => it.card.revision, case none => 0 }
@@ -1329,10 +1341,8 @@ component Coconut
   // The words go to the agent's one-to-one chat. A new conversation of the bar starts at the newest message of the
   // chat; a question in it goes on. The words and the files go as they were at Send: what the person writes or picks
   // after it is the next draft, which this never clears. Words that did not go come back to the field only when they
-  // left it just now (`withFiles`): after the Decisions call the field may hold the next draft. A reply in Ask goes to
-  // the agent of its route, even when another agent became the bar's since.
-  action toAgent(words: string, title: string, key: string, withFiles: bool)
-    let to = onAsk ? top(nav).params.id : barChat
+  // left it just now (`withFiles`). `to` is the agent that the bar named at Send.
+  action toAgent(words: string, title: string, key: string, withFiles: bool, to: string)
     let most = onAsk ? chat.files : home.teamFiles
     if to == ""
       barNote = "Pair this iPhone with your Mac to ask an agent."
@@ -1342,8 +1352,8 @@ component Coconut
       barNote = most == 0 ? `${agentName} takes no files yet. Send the words alone.` : `${agentName} takes at most ${most} ${most == 1 ? "file" : "files"} in one message.`
       tellDraft = words
     else
-      barFiles = withFiles ? attached : []
-      barPhotos = withFiles ? photos : []
+      barFiles = withFiles and filesHere ? attached : []
+      barPhotos = withFiles and filesHere ? photos : []
       attached = withFiles ? [] : attached
       photos = withFiles ? [] : photos
       send askMarked = askMark(to, time.epochAtZero, words, title, key)
@@ -1382,8 +1392,13 @@ component Coconut
       openChat(decidedTarget)
     else if decision == "open"
       openPin(decidedTarget)
+    // Work for an agent when the phone has none yet: the words come back to an empty field.
+    else if barTo == ""
+      barNote = "Pair this iPhone with your Mac to ask an agent."
+      if tellDraft == ""
+        tellDraft = barWords
     else
-      toAgent(decidedWords, askTitle, askKey, false)
+      toAgent(decidedWords, askTitle, askKey, false, barTo)
   // Undo of a change of the layout by a sentence: the file before it.
   action undoLayout
     if layoutBefore != ""
@@ -1405,8 +1420,11 @@ component Coconut
   action afterMark
     if markChat == ""
       barNote = "The words did not go. Try again."
-      attached = barFiles.concat(attached)
-      photos = barPhotos.concat(photos)
+      if attachPlace == sendPlace
+        attached = barFiles.concat(attached)
+        photos = barPhotos.concat(photos)
+        if tellDraft == ""
+          tellDraft = barWords
     else
       if not (onAsk and askChat == markChat)
         askChat = markChat
@@ -1419,6 +1437,7 @@ component Coconut
       haptic("impact-light")
       send queued = queueMessage(markChat, markWords, barFiles, barPhotos, performanceNow(), "")
       sentWords = markWords
+      sentChat = markChat
     barFiles = []
     barPhotos = []
   // A card answered by its pill: the path of Inbox (`inboxPick`), which holds the answer for 10 seconds, so Undo takes
@@ -1592,8 +1611,9 @@ component Coconut
     else if canSend and not sending
       // A sent message taps lightly, as in Messages.
       haptic("impact-light")
-      send queued = queueMessage(chat.id, chatDraft.trim(), attached, photos, performanceNow(), replying ? replyMsg : "")
+      send queued = queueMessage(chat.id, chatDraft.trim(), filesHere ? attached : [], filesHere ? photos : [], performanceNow(), replying ? replyMsg : "")
       sentWords = chatDraft.trim()
+      sentChat = chat.id
       chatDraft = ""
       replyMsg = ""
       attached = []
@@ -1603,9 +1623,9 @@ component Coconut
   action afterSent
     if onAsk and (match sent { case some(a) => not a.ok, case none => false })
       barNote = "Not sent. Open the conversation to see why."
-      if tellDraft == ""
+      if tellDraft == "" and attachPlace == `ask:${sentChat}`
         tellDraft = sentWords
-    else if top(nav).name == "chat" and chatDraft == "" and (match sent { case some(a) => not a.ok, case none => false })
+    else if attachPlace == `chat:${sentChat}` and chatDraft == "" and (match sent { case some(a) => not a.ok, case none => false })
       chatDraft = sentWords
   action afterQueued
     if queuedId != ""
