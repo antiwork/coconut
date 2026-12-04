@@ -257,6 +257,8 @@ shape Chat
   heard: string
   // When that message was written: a change to an older one (the newest was unsent) is no message that came.
   heardAt: number
+  // The most files that one message of this chat takes: 0 in a chat with a team agent whose Mac takes none.
+  files: number
 
 // A card of Inbox: the card as a chat shows it, the conversation that holds it and the row there (`row`, empty when
 // the phone does not hold it), the agent that asks, and whether the person kept it for later. `asker` is the original

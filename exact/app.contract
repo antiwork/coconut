@@ -1528,7 +1528,8 @@ component Coconut
       send repliedCard = replyCard(replyRef, chatDraft.trim(), replyRev)
       chatDraft = ""
       replyRef = ""
-    else if canSend and not sending
+    // A chat takes at most `chat.files` files; over that, the draft and its files stay.
+    else if canSend and not sending and attached.length <= chat.files
       // A sent message taps lightly, as in Messages.
       haptic("impact-light")
       send queued = queueMessage(chat.id, chatDraft.trim(), attached, photos, performanceNow(), replying ? replyMsg : "")

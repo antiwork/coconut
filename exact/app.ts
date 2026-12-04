@@ -976,7 +976,7 @@ const directRows = (d: LiveDirect, m: LvDirectMessage, at: number): Msg[] => {
   const author = m.this_mac ? '' : d.name;
   return [
     ...(m.text === '' ? [] : [directRow(d, m, at)]),
-    ...(photos.length === 0 ? [] : [message(`${d.id}-${m.id}-p`, 'photos', m.this_mac, at, '', { author, entry: m.id, photos })]),
+    ...(photos.length === 0 ? [] : [message(`${d.id}-${m.id}-p`, 'photos', m.this_mac, at, '', { author, entry: m.id, photos, from: m.this_mac ? 'user' : `assistant ${d.other}` })]),
     ...files.filter((f) => !pictures.includes(f)).map((f) => message(`${d.id}-${m.id}-${f.id}`, 'artifact', m.this_mac, at, bytesText(f.size), { author, entry: m.id, title: f.name })),
   ];
 };
@@ -1867,7 +1867,7 @@ const none: Project = { id: '', name: '', letter: '', face: 0 };
 const idle: Turn = { running: false, startedAt: 0, stepAt: 0, phase: '', writing: false, detail: '', model: '' };
 const emptyChat: Chat = {
   id: '', kind: 'agent', title: '', project: '', letter: '', face: 0, messages: [], turn: idle, toolbar: false, live: false, missing: 0, muted: false, canDelete: false, canRename: false, waiting: '',
-  heard: '', heardAt: 0,
+  heard: '', heardAt: 0, files: 0,
 };
 const rowDefaults: Message = {
   id: '', kind: 'text', mine: false, author: '', at: 0, title: '', body: '', detail: '', failed: false, startsDay: false, stamped: false, follows: false, newLine: false, sender: '',
@@ -3946,6 +3946,8 @@ const sources: Sources = {
       waiting: [...lines].reverse().find((l) => l.kind === 'decision' && l.card.some((c) => c.pending && !c.waiting && !c.sending))?.id ?? '',
       // The newest message that came from another side and is whole: when it changes in the open chat, the phone taps.
       heard: heardOf(chat.messages)?.id ?? '', heardAt: heardOf(chat.messages)?.at ?? 0,
+      // A chat with a team agent takes files only when its Mac says so (`direct_files`), at most TEAM_FILES.
+      files: chat.kind !== 'direct' || !live ? MOST_FILES : directOf(chat.id)?.files === true ? TEAM_FILES : 0,
     };
   },
 
