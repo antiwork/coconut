@@ -166,8 +166,8 @@ component DayPill
   view
     row justify-content="center" gap=4 padding=(day ? "16px 0px 8px" : "12px 0px 8px") testId=(day ? "day" : "stamp")
       if day
-        text formatDay(at, now, offset, "section") role="heading" aria-level=3 font="-exact-caption2" font-weight=500 color="-exact-secondary-label"
-      text formatTime(at, offset, "short") font="-exact-caption2" font-weight=500 font-variant-numeric="tabular-nums" color="-exact-secondary-label"
+        text formatDay(at, now, offset, "section") role="heading" aria-level=3 font="-exact-footnote" font-weight=500 color="-exact-secondary-label"
+      text formatTime(at, offset, "short") font="-exact-footnote" font-weight=500 font-variant-numeric="tabular-nums" color="-exact-secondary-label"
 
 // Slack's line above the first message that came since the person last read the chat: a thin rule and New
 // (NewMessagesLine), in the ink of a control.
@@ -175,7 +175,7 @@ component NewLine
   view
     row align-items="center" gap=8 padding="8px 0px" aria-label="New messages" testId="new-line"
       view flex=1 height=1 background-color=ink() aria-hidden=true
-      text "New" font="-exact-caption1" font-weight=500 color=ink() aria-hidden=true
+      text "New" font="-exact-footnote" font-weight=500 color=ink() aria-hidden=true
 
 // Who wrote a message to another agent and to whom, or the agents that a message of the person went to
 // (TranscriptMessageRow).
@@ -282,9 +282,9 @@ component Bubble
               BubbleWords(m=m, g=g, first=(i == 0))
         children
       if m.mine and m.kind == "text" and m.detail != ""
-        text m.detail font="-exact-caption1" color="-exact-secondary-label" padding-right=4 line-clamp=1 testId=`about-${m.id}`
+        text m.detail font="-exact-footnote" color="-exact-secondary-label" padding-right=4 line-clamp=1 testId=`about-${m.id}`
       if m.receipt != ""
-        text m.receipt font="-exact-caption2" font-weight=500 color="-exact-secondary-label" padding-right=4 testId=`receipt-${m.id}`
+        text m.receipt font="-exact-footnote" font-weight=500 color="-exact-secondary-label" padding-right=4 testId=`receipt-${m.id}`
 
 // One photo (PhotoTileRow.tile): a tile of 280 by 180 points alone, 236 by 180 beside others, with its caption under it.
 // A photo alone whose size the Mac knows keeps its shape, from 140 to 360 points high, as Messages shows a picture.
@@ -366,7 +366,7 @@ component ReplyLine
 // tint and no edge, which adapts to what is under it, 40 points high at one line and round at 20 at any height, the
 // words 16 points in at the body size with their baseline 26 points under the top, and the placeholder the search
 // field's gray. Send shows only with words: Messages' pill of 38 by 28 points, round at 14, 6 points from the top, the
-// right and the bottom edge, with a bold arrow 13 by 16 points. Messages fills it with its blue; this app is black and
+// right and the bottom edge, with an arrow 13 by 16 points. Messages fills it with its blue; this app is black and
 // white, so it takes the primary fill and the arrow the opposite colour. The Ask Coconut bar stays 48 points: UIKit
 // sizes the tab bar's accessory.
 style InputBox
@@ -422,7 +422,7 @@ component Composer
         row align-items="center" margin-bottom=6 flex-shrink=0 min-width=38
           if canSend
             button press=send disabled=busy retainFocus=true aria-label="Send" class=InputSend testId=sendTest
-              image "symbol:send" font-size=17 font-weight=700 color="light-dark(#ffffff, #1c1c1e)"
+              image "symbol:send" font-size=17 font-weight=500 color="light-dark(#ffffff, #1c1c1e)"
           else if running
             button press=stop retainFocus=true aria-label="Stop" class=InputSend testId="composer-stop"
               image "symbol:stop-fill" font-size=13 color="light-dark(#ffffff, #1c1c1e)"
@@ -453,17 +453,17 @@ component AskBar
     undo: action
   slot
   view
-    column position="relative" top=(keys ? 0 : 6) padding=(keys ? "0px 16px 8px 14px" : "0px 24px") pointer-events="none" testId="one-bar"
+    column position="relative" top=(keys ? 0 : 6) padding=(keys ? "0px 16px 8px 16px" : "0px 16px") pointer-events="none" testId="one-bar"
       if busy
-        row align-self="center" padding="6px 14px" margin-bottom=10 border-radius=20 backgroundMaterial="glass" -exact-glass-tint=barGlass()
+        row align-self="center" align-items="center" min-height=40 padding="0px 16px" margin-bottom=8 border-radius=20 backgroundMaterial="glass" -exact-glass-tint=barGlass()
           Working(word="Thinking")
       else if note != ""
-        row align-self="center" align-items="center" gap=8 min-height=40 padding=(canUndo ? "0px 4px 0px 14px" : "0px 14px") margin-bottom=10 border-radius=20 backgroundMaterial="glass" -exact-glass-tint=barGlass() pointer-events="auto" testId="bar-note"
-          text note font="-exact-subheadline" font-weight=600 line-clamp=2 class=Breaks
+        row align-self="center" align-items="center" gap=8 min-height=40 padding=(canUndo ? "0px 4px 0px 16px" : "0px 16px") margin-bottom=8 border-radius=20 backgroundMaterial="glass" -exact-glass-tint=barGlass() pointer-events="auto" testId="bar-note"
+          text note font="-exact-subheadline" line-clamp=2 class=Breaks
           if canUndo
-            button press=undo appearance="none" display="flex" align-items="center" min-height=44 padding="0px 10px" testId="bar-undo"
-              text "Undo" font="-exact-subheadline" font-weight=600 color=tint()
-      row align-items="flex-end" gap=(keys ? 6 : 10) pointer-events="auto"
+            button press=undo appearance="none" display="flex" align-items="center" min-height=44 padding="0px 12px" testId="bar-undo"
+              text "Undo" font="-exact-body" color=tint()
+      row align-items="flex-end" gap=8 pointer-events="auto"
         button appearance="none" popovertarget=menu retainFocus=true aria-label="Attach" aria-haspopup="menu" width=(keys ? 44 : 48) height=(keys ? 44 : 48) margin-bottom=(keys ? -2 : 0) display="flex" align-items="center" justify-content="center" flex-shrink=0 testId="bar-plus"
           column width=(keys ? 40 : 48) height=(keys ? 40 : 48) border-radius=24 backgroundMaterial="glass" -exact-glass-tint=barGlass() align-items="center" justify-content="center" aria-hidden=true
             image "symbol:add" font-size=19 font-weight=500 color="-exact-label"
@@ -474,7 +474,7 @@ component AskBar
             if canSend
               button press=send retainFocus=true aria-label="Send" appearance="none" width=44 height=44 margin="-2px 0px" display="flex" align-items="center" justify-content="center" flex-shrink=0 testId="bar-send"
                 column width=30 height=30 border-radius=15 background-color=tint() align-items="center" justify-content="center" aria-hidden=true
-                  image "symbol:sf/arrow.up" font-size=15 font-weight=700 color="light-dark(#ffffff, #ffffff)"
+                  image "symbol:send" font-size=15 font-weight=500 color="light-dark(#ffffff, #ffffff)"
 
 // The layer of the one bar over a screen: at its foot, the width of the screen. It takes no touch of its own.
 style BarLayer
@@ -502,7 +502,7 @@ component FileChips
   slot
   view
     if count > 0
-      row flex-wrap="wrap" gap=6 padding="6px 6px 0px 6px" testId="bar-attachments"
+      row flex-wrap="wrap" gap=8 padding="8px 8px 0px 8px" testId="bar-attachments"
         children
 // One file attached to the bar; its tap removes that file only.
 component FileChip
@@ -510,7 +510,7 @@ component FileChip
     name: string
     remove: action
   view
-    button appearance="none" press=remove aria-label=`Remove ${name}` display="flex" flex-direction="row" align-items="center" gap=6 height=28 padding="0px 8px" border-radius=14 background-color=graySoft() testId=`bar-attached-${name}`
+    button appearance="none" press=remove aria-label=`Remove ${name}` display="flex" flex-direction="row" align-items="center" gap=4 height=28 padding="0px 8px" border-radius=14 background-color=graySoft() testId=`bar-attached-${name}`
       image "symbol:sf/paperclip" width=14 height=14 color=quiet() aria-hidden=true
       text name font="-exact-subheadline" line-clamp=1 max-width=200
       image "symbol:sf/xmark.circle.fill" width=16 height=16 color="light-dark(#8e8e93, #8e8e93)" aria-hidden=true
@@ -605,11 +605,11 @@ component ProcessRow
           image (m.failed ? "symbol:sf/xmark.circle.fill" : "symbol:select-fill") width=20 height=20 color=tint aria-hidden=true
           column flex=1 min-width=0 gap=1
             text (m.failed ? "A background job failed" : "A background job finished") font="-exact-subheadline" font-weight=500 line-clamp=1
-            text m.body font="-exact-caption1" font-variant-numeric="tabular-nums" color="-exact-secondary-label" line-clamp=1
+            text m.body font="-exact-footnote" font-variant-numeric="tabular-nums" color="-exact-secondary-label" line-clamp=1
           if not m.failed and m.detail != ""
             image (open ? "symbol:sf/chevron.down" : "symbol:forward-chevron") width=12 height=12 color="-exact-tertiary-label" aria-hidden=true
         if shows
-          text m.detail font="-exact-caption1" font-family="monospace" padding=8 margin-bottom=4 border-radius=8 background-color=page() overflow-wrap="anywhere" testId=`process-detail-${m.id}`
+          text m.detail font="-exact-footnote" font-family="monospace" padding=8 margin-bottom=4 border-radius=8 background-color=page() overflow-wrap="anywhere" testId=`process-detail-${m.id}`
 
 // A notice of a team: its kind in medium, its words and who posted it; its time is the one above its group.
 component NoticeCard
@@ -619,7 +619,7 @@ component NoticeCard
     column gap=2 padding=12 border-radius=16 background-color=surface() testId=`notice-${m.id}`
       text m.title font="-exact-footnote" font-weight=500
       text m.body markup="markdown" class=Breaks
-      text m.author font="-exact-caption2" color="-exact-secondary-label"
+      text m.author font="-exact-footnote" color="-exact-secondary-label"
 
 // A card of an agent (DecisionCard): the earlier choice of a follow-up, the title with its sources and the size of a
 // pull request, and the X that dismisses it. While it waits, the context, the task of each option for the person's own
@@ -713,7 +713,7 @@ component ChoiceButton
     button press=pick disabled=disabled appearance="none" display="flex" flex-direction="row" align-items="flex-start" gap=10 padding="12px 14px" min-height=44 width="100%" box-sizing="border-box" text-align="start" border-radius=14 background-color="light-dark(#ffffff, #3a3a3c)" opacity=(disabled ? 0.5 : 1) aria-label=`${option.label}${option.recommended ? ", Recommended" : ""}${option.task != "" ? ". Your agent does the task above" : ""}` testId=`option-${option.id}`
       if letter != ""
         column width=22 height=22 border-radius=11 flex-shrink=0 align-items="center" justify-content="center" background-color="light-dark(#e9e9eb, #48484a)" margin-top=1 aria-hidden=true
-          text letter font="-exact-caption1" font-weight=500 color="-exact-secondary-label"
+          text letter font="-exact-footnote" font-weight=500 color="-exact-secondary-label"
       column flex=1 min-width=0 gap=2
         row align-items="baseline" gap=8
           text option.label font="-exact-body" font-weight=500 flex=1 min-width=0 class=Breaks
@@ -855,13 +855,13 @@ component TileView
     if tile.to != ""
       button press=open appearance="none" display="flex" flex-direction="column" align-items="flex-start" text-align="start" flex="1 1 9rem" min-width=0 gap=2 padding="12px 14px" border-radius=14 background-color=surface() testId=`tile-${tile.id}`
         text tile.label font="-exact-footnote" color="-exact-secondary-label" line-clamp=1
-        text tile.value font="-exact-title2" font-weight=500 font-variant-numeric="tabular-nums" line-clamp=1
+        text tile.value font="-exact-title3" font-weight=500 font-variant-numeric="tabular-nums" line-clamp=1
         if tile.note != ""
           text tile.note font="-exact-footnote" color="-exact-secondary-label" line-clamp=2
     else
       column display="flex" flex-direction="column" align-items="flex-start" flex="1 1 9rem" min-width=0 gap=2 padding="12px 14px" border-radius=14 background-color=surface() testId=`tile-${tile.id}`
         text tile.label font="-exact-footnote" color="-exact-secondary-label" line-clamp=1
-        text tile.value font="-exact-title2" font-weight=500 font-variant-numeric="tabular-nums" line-clamp=1
+        text tile.value font="-exact-title3" font-weight=500 font-variant-numeric="tabular-nums" line-clamp=1
         if tile.note != ""
           text tile.note font="-exact-footnote" color="-exact-secondary-label" line-clamp=2
 
@@ -950,7 +950,7 @@ fn chevron(): string = "light-dark(#c4c4c7, #5a5a5e)"
 fn barGlass(): string = "light-dark(rgba(255,255,255,0.25), rgba(28,28,30,0.25))"
 
 // A card that needs the person, at rest: where it comes from (the name of the conversation that asks) in gray with the
-// age and a chevron, and the question in semibold. No answer shows at rest: a tap opens the card in place, with the
+// age and a chevron, and the question in medium. No answer shows at rest: a tap opens the card in place, with the
 // context in gray and every option (the caller's rows).
 component HomeCard
   props
@@ -962,20 +962,20 @@ component HomeCard
   slot
   view
     column border-radius=22 background-color=cardFill() overflow="hidden" testId=`home-card-${item.ref}`
-      button press=toggle appearance="none" display="flex" flex-direction="column" align-items="stretch" text-align="start" padding="14px 16px" aria-expanded=open aria-label=item.card.title testId=`home-toggle-${item.ref}`
-        row align-items="center" gap=6 min-height=20
+      button press=toggle appearance="none" display="flex" flex-direction="column" align-items="stretch" text-align="start" padding=16 aria-expanded=open aria-label=item.card.title testId=`home-toggle-${item.ref}`
+        row align-items="center" gap=8 min-height=20
           text topic font="-exact-subheadline" color=quiet() line-clamp=1 flex=1 min-width=0
-          text age font="-exact-subheadline" color=quiet() flex-shrink=0
+          text age font="-exact-subheadline" font-variant-numeric="tabular-nums" color=quiet() flex-shrink=0
           image "symbol:forward-chevron" width=8 height=13 color=chevron() rotate=(open ? 90 : 0) transition="rotate -exact-spring(300, 30, 1)" aria-hidden=true
-        text item.card.title font="-exact-body" font-weight=600 padding-top=8 line-clamp=3 class=Breaks
+        text item.card.title font="-exact-body" font-weight=500 padding-top=8 line-clamp=3 class=Breaks
       if open
         column testId=`home-open-${item.ref}`
           if item.card.context.length > 0
-            text item.card.context.join("\n") font="-exact-subheadline" color=quiet() padding="0px 16px 10px" line-clamp=5 class=Breaks
+            text item.card.context.join("\n") font="-exact-subheadline" color=quiet() padding="0px 16px 12px" line-clamp=5 class=Breaks
           children
           view height=4
 
-// One option of an open card: its label in the tint, Recommended in gray caps at the right, its explanation in gray,
+// One option of an open card: its label in the tint, Recommended in gray at the right, its explanation in gray,
 // and a hairline from the text to the right edge. A tap answers at once; Undo takes it back.
 component HomeOption
   props
@@ -983,40 +983,38 @@ component HomeOption
     disabled: bool
     pick: action
   view
-    button press=pick disabled=disabled appearance="none" display="flex" flex-direction="column" align-items="stretch" gap=2 text-align="start" margin-left=16 padding="11px 16px 11px 0px" min-height=44 box-sizing="border-box" border-top-width=0.5 border-top-style="solid" border-top-color=hair() testId=`home-option-${option.id}`
+    button press=pick disabled=disabled appearance="none" display="flex" flex-direction="column" align-items="stretch" gap=4 text-align="start" margin-left=16 padding="12px 16px 12px 0px" min-height=44 box-sizing="border-box" border-top-width=0.5 border-top-style="solid" border-top-color=hair() testId=`home-option-${option.id}`
       row align-items="baseline" gap=8
         text option.label font="-exact-body" color=tint() flex=1 min-width=0 class=Breaks
         if option.recommended
-          text "Recommended" font="-exact-footnote" font-weight=600 color=quiet() flex-shrink=0
+          text "Recommended" font="-exact-footnote" color=quiet() flex-shrink=0
       if option.explanation != ""
         text option.explanation font="-exact-subheadline" color=quiet() line-clamp=3 class=Breaks
 
-// A card that the person answered: the green check of done, the answer, and Undo in a gray capsule while the answer
-// waits.
+// A card that the person answered: the green check of done, the answer, and Undo in the tint while the answer waits.
 component HomeAnswered
   props
     label: string
     canUndo: bool
     undo: action
   view
-    row align-items="center" gap=10 min-height=60 padding="0px 10px 0px 16px" border-radius=22 background-color=cardFill() testId="home-answered"
+    row align-items="center" gap=12 min-height=56 padding="0px 16px" border-radius=22 background-color=cardFill() testId="home-answered"
       view width=22 height=22 border-radius=11 background-color="light-dark(#34c759, #30d158)" display="flex" align-items="center" justify-content="center" flex-shrink=0 aria-hidden=true
-        image "symbol:checkmark" width=11 height=11 font-weight=700 color="light-dark(#ffffff, #ffffff)"
-      text label font="-exact-subheadline" font-weight=600 line-clamp=1 flex=1 min-width=0 testId="home-answer"
+        image "symbol:checkmark" width=11 height=11 font-weight=500 color="light-dark(#ffffff, #ffffff)"
+      text label font="-exact-body" font-weight=500 line-clamp=1 flex=1 min-width=0 testId="home-answer"
       if canUndo
-        button press=undo appearance="none" display="flex" align-items="center" min-height=44 testId="undo-answer"
-          row height=34 padding="0px 14px" border-radius=17 background-color=graySoft() align-items="center"
-            text "Undo" font="-exact-subheadline" font-weight=600 color=tint()
+        button press=undo appearance="none" display="flex" align-items="center" min-height=44 padding-left=8 testId="undo-answer"
+          text "Undo" font="-exact-body" color=tint()
 
-// The title of a section of Home: 22 points bold, and its action in the tint at the right.
+// The title of a section of Home: 20 points medium, and its action in the tint at the right.
 component HomeSection
   props
     title: string
     more: string
     open: action
   view
-    row align-items="center" padding="0px 0px 10px"
-      text title role="heading" aria-level=2 font="-exact-title2" font-weight=700 flex=1 min-width=0 testId=`home-section-${title.toLowerCase()}`
+    row align-items="center" padding="0px 0px 8px"
+      text title role="heading" aria-level=2 font="-exact-title3" font-weight=500 flex=1 min-width=0 testId=`home-section-${title.toLowerCase()}`
       if more != ""
         button press=open appearance="none" min-height=44 margin="-8px 0px" display="flex" align-items="center" testId=`home-more-${title.toLowerCase()}`
           text more font="-exact-body" color=tint()
@@ -1036,17 +1034,17 @@ component HomeRow
     open: action
     test: string
   view
-    button press=open appearance="none" display="flex" flex-direction="row" align-items="center" text-align="start" width="100%" min-height=62 padding="0px 0px 0px 16px" box-sizing="border-box" testId=test
+    button press=open appearance="none" display="flex" flex-direction="row" align-items="center" text-align="start" width="100%" min-height=60 padding="0px 0px 0px 16px" box-sizing="border-box" testId=test
       if symbol != ""
-        image symbol width=22 height=22 color=color flex-shrink=0 margin-right=14 aria-hidden=true
+        image symbol width=22 height=22 color=color flex-shrink=0 margin-right=12 aria-hidden=true
       else
-        view width=10 height=10 border-radius=5 background-color=(dot ? tint() : "rgba(0,0,0,0)") flex-shrink=0 margin="0px 9px 0px -7px" aria-label=(dot ? "Unread" : "")
-      row flex=1 min-width=0 align-self="stretch" align-items="center" gap=8 padding="10px 16px 10px 0px" border-top-width=(first ? 0 : 0.5) border-top-style="solid" border-top-color=hair()
-        column flex=1 min-width=0 gap=2
+        view width=8 height=8 border-radius=4 background-color=(dot ? tint() : "rgba(0,0,0,0)") flex-shrink=0 margin="0px 4px 0px -12px" aria-label=(dot ? "Unread" : "")
+      row flex=1 min-width=0 align-self="stretch" align-items="center" gap=8 padding="12px 16px 12px 0px" border-top-width=(first ? 0 : 0.5) border-top-style="solid" border-top-color=hair()
+        column flex=1 min-width=0 gap=4
           row align-items="baseline" gap=8
-            text title font="-exact-body" font-weight=(dot ? 600 : 400) line-clamp=1 flex=1 min-width=0
+            text title font="-exact-body" font-weight=(dot ? 500 : 400) line-clamp=1 flex=1 min-width=0
             if time != ""
-              text time font="-exact-subheadline" color=quiet() flex-shrink=0
+              text time font="-exact-subheadline" font-variant-numeric="tabular-nums" color=quiet() flex-shrink=0
           if detail != ""
             text detail font="-exact-subheadline" color=quiet() line-clamp=1
         if pinned
@@ -1063,6 +1061,6 @@ component PinCapsule
     open: action
     test: string
   view
-    button press=open appearance="none" display="flex" flex-direction="row" align-items="center" gap=7 height=44 padding="0px 16px 0px 12px" border-radius=22 backgroundMaterial="thin" border-width=0.5 border-style="solid" border-color="light-dark(rgba(255,255,255,0.7), rgba(255,255,255,0.14))" box-shadow="0px 4px 14px rgba(0,0,0,0.08)" flex-shrink=0 testId=test
+    button press=open appearance="none" display="flex" flex-direction="row" align-items="center" gap=8 height=44 padding="0px 16px 0px 12px" border-radius=22 backgroundMaterial="thin" border-width=0.5 border-style="solid" border-color="light-dark(rgba(255,255,255,0.7), rgba(255,255,255,0.14))" box-shadow="0px 4px 14px rgba(0,0,0,0.08)" flex-shrink=0 testId=test
       image symbol width=17 height=17 color="-exact-label" aria-hidden=true
-      text label font="-exact-subheadline" font-weight=600 color="-exact-label" line-clamp=1
+      text label font="-exact-subheadline" font-weight=500 color="-exact-label" line-clamp=1

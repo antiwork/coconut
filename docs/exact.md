@@ -81,8 +81,8 @@ agent's main conversation has the agent's name as its title; a further conversat
 name in small type under the last message. A team agent has its name. The face of an agent is a rounded square.
 Each agent has one of eight soft colours, stable for its id (`toneOf` in `app.ts`); the main agent is soft black and
 team agents gray; every conversation of an agent shows its colour.
-The title is semibold only when the conversation is unread. The one line under it starts with its
-one fact in bold ("Can't run." and "Blocked or failed." in red, "Needs you.", "Working."),
+The title is medium only when the conversation is unread. The one line under it starts with its
+one fact in medium ("Can't run." and "Blocked or failed." in red, "Needs you.", "Working."),
 from the four rules of `Attention.swift`. The title "Chat" is the small one of the bar, a level-2 heading, as on every
 screen of Coconut (the person wants no large title, 2026-11-30; a page is the one exception, see Pages), and the pencil is UIKit's bar button beside it. With
 one agent and nobody else it opens a new, empty conversation
@@ -127,7 +127,7 @@ end). "Add a page as a tab" is the last row of "Your tabs".
 You (`You.dc.html`): the symbol `person.crop.circle.fill` at the top left of every tab opens a sheet (`YouButton` in
 `parts.contract`). The rule: you are at the left, the action of the screen is at the right. You is the leading item of
 UIKit's bar, in glass, on Inbox, Chats, Pages and a page pinned as a tab; the pencil of Chats is the trailing item, and
-Inbox has none. A page, pinned or pushed, shows its own large title (34 pt bold, as iOS) and the bar has no title;
+Inbox has none. A page, pinned or pushed, shows its own large title (34 pt, in the weight of the page kit) and the bar has no title;
 once that title has scrolled under the bar, the bar names the page, as Health does (2026-12-02). The change is
 instant: Exact sets the UIKit title with no animation. A page whose Mac never says (an older Mac) keeps the old bar:
 pinned with no title, pushed with its name. The sheet has the paired Mac and
@@ -219,7 +219,7 @@ A name or a text matches when it has every word of the first 200 characters, wit
 a match). Chats: at most 8, a name that starts with the words first, then a name whose words start with them, then the
 rest, an archived chat after the others, then the newest. Cards: at most 3 that wait, in the same order. Messages: at
 most 20 text messages of the chats of agents, newest first, each as the words around its first match, with the words
-of the search in bold and "You: " before a message of the person; a row under one of the same chat leaves out the
+of the search in medium and "You: " before a message of the person; a row under one of the same chat leaves out the
 name. On a paired phone, the Mac's `GET /v1/search` adds the messages that the phone does not hold, 200 ms after the
 last key, and No Results waits for it; a hit in a chat that the phone does not show stays out. A row opens its chat.
 The phone reads its messages
@@ -449,7 +449,7 @@ the device token and the relay's client token in the Keychain (`secret.keep coco
 instead.
 
 The screen copies the welcome screen of Fitness (measured, exact-look/metrics.md): the heading "Pair with your Mac" on
-the left in Title 1 bold, then three rows of a symbol in the label colour and a bold title: "Open Coconut on your Mac"
+the left in Title 1 medium, then three rows of a symbol in the label colour and a medium title: "Open Coconut on your Mac"
 with "Start a conversation with Coconut."; "Send this command" with the command in a cell (monospaced, one line at the
 usual sizes; a tap on the cell copies it and shows "Copied" in its place for two seconds); "This iPhone connects" with
 the live state ("Waiting for your Mac…" with the spinner, "This code ended.", or what went wrong with its cause). At
@@ -743,6 +743,17 @@ What each part does:
   Coconut does (`aboutLine`). The page's own bottom room decides whether its last line can scroll clear of the bar.
 - All pages: the pages of the Library, the pinned ones first. Recent: the newest 20 conversations, then You.
 - A swipe right goes back, as on every stack screen.
+
+### Type and grid
+
+The app has two weights, regular (400) and medium (500), and one type scale: footnote 13, subheadline 15, body 17,
+title 3 20, title 1 28 and large title 34 (the Exact roles, so Dynamic Type still counts). A heading of a native bar
+names medium too, because UIKit draws its titles semibold or bold. Space comes from one scale: 4, 8, 12, 16, 24, 32.
+Three vertical lines hold on every screen of the one bar: the screen margin (16 points: the large title, a section
+title, the edge of a card, the pins, the plus of the bar), the card text edge (16 points inside a card or a row) and,
+on the right, the same two lines (the field of the bar and Show All on the margin, a time and a chevron on the card
+text edge). A card and a row are round at 22, a capsule is round at half its height. 8 points separate the label line
+of a card from its question, 4 separate two lines of one row, 12 separate two cards and 24 come before a section title.
 
 ### The one Decisions call: what the app does
 
