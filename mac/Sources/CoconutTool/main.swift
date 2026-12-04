@@ -54,7 +54,8 @@ let commands = [
           pair <code> <member> [<team>]
                     On a Mac that runs Coconut for a team only, with the phones of the members on: pair the phone
                     that shows this code for this member of a team. <team> names the team when the Mac has more than
-                    one. The member then writes to the agents of this Mac in a private chat.
+                    one. The member then writes to the agents of this Mac in a private chat. A new name makes a
+                    new member. For one more phone of a member, give its member ID (coconut phones) as <member>.
         """, example: "coconut pair <the code on the iPhone>", arguments: 0...3),
     Command(name: "agent", text: """
           agent [--json]

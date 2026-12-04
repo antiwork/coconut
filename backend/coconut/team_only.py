@@ -63,6 +63,7 @@ from .service_restart import ServiceRestart
 from .team import SCHEMA as TEAM_SCHEMA, Team, member_profile
 from .team_alerts import alert_request, split_target
 from .team_store import ACTIVE, MAX_TEXT, unicode_text
+from .team_phone_people import TeamPhonePeople
 from .team_phones import TeamPhones
 from .team_sync import TEAM_EVENT
 from .team_turns import KEY_LINE, SAID, SAY_FAILED, TeamTurns, parse_chat, parts, question, reply_entry
@@ -123,7 +124,7 @@ def code_version(project: Path) -> str | None:
         return None
 
 
-class TeamOnlyService(TeamPhones, TeamTurns, Documents, Team):
+class TeamOnlyService(TeamPhonePeople, TeamPhones, TeamTurns, Documents, Team):
     """The service object of the team-only mode. server.Handler serves it with Handler._team_only."""
 
     team_only = True

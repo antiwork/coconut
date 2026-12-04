@@ -6,10 +6,9 @@ writes to the agents of this Mac in a private chat. Without the setting, nothing
 none of its tables. `coconut settings team-phones on|off` of the Mac app writes and removes the file.
 
 - The operator makes a pairing code for a named member of a team of this Mac (`phone_pairing`, the command
-  `--team-only --pair --tunnel --member <name> [--team <team>]`). The first code for a name makes the
-  member: a member ID of 64 random hex characters, in `team_phones` with the room and the name, and the name in
-  `team_names`, as for a member of the log. A later code for the same name in the same room names the same member, so
-  a second phone of the member reads the same chat.
+  `--team-only --pair --tunnel --member <name> [--team <team>]`). A new name makes the member: a member ID of 64
+  random hex characters, in `team_phones` with the room and the name, and the name in `team_names`, as for a member
+  of the log. A second phone of the member pairs with the member ID in place of the name (phone_pairing).
 - A phone pairs with the code through the tunnel (pairing.py). Its row in `devices` keeps the member of the code
   (`member`). A device without a member of `team_phones` gets 401 on each route.
 - The chat of a phone member with an agent is the direct chat of today: rows of `team_directs` with `member` the member
@@ -24,6 +23,7 @@ sign of the agent, files, reactions, and push notifications. A phone sees the re
 from __future__ import annotations
 
 import json
+import re
 import sqlite3
 import threading
 import time
@@ -54,6 +54,7 @@ NOT_ACTIVE = 'This team is not active on this Mac now.'
 NO_THREADS = 'This Mac has one conversation with each agent.'
 # A long poll waits at most this long. The socket of a request closes after 35 seconds (server.py).
 WAIT_SECONDS = 25
+MEMBER_ID = re.compile('[0-9a-f]{64}')
 
 
 def phones_on(data_dir) -> bool:
@@ -82,12 +83,20 @@ def migrate(db) -> None:
 
 
 def phone_pairing(data_dir, name: str, team: str | None = None, lifetime: int = 600) -> tuple[str, int]:
-    """The operator command: a version 2 pairing secret for the phone of the member `name` of a team of this Mac, and
-    its expiry in Unix seconds. `team` is the room ID or the name of the team; without it, this Mac must have one
-    active team. The store keeps only the hash of the secret. A name of a member of the log is refused: that member
-    writes to the agent from their own Mac."""
+    """The operator command: a version 2 pairing secret for the phone of a member of a team of this Mac, and its
+    expiry in Unix seconds. `team` is the room ID or the name of the team; without it, this Mac must have one active
+    team. The store keeps only the hash of the secret.
+
+    The rule of the identity (docs/team-log.md, "Phones of a Mac for a team only"):
+    - A new name makes a new member, with a new member ID.
+    - A name of a phone member of the team is refused, and the refusal gives the member ID. The member ID in place of
+      the name pairs one more phone of that member, so only an explicit ID reads an existing chat.
+    - A name of a member of the log (a member with a Mac of their own) makes a new member with the same name. The
+      chat of the phone starts empty, and the old direct chat stays on that Mac. The agent gets one note
+      (team_phone_people.py)."""
     from .team import checked_name
-    name = checked_name(name, 'the name of the member', person=True)
+    given = name.strip().lower() if isinstance(name, str) and MEMBER_ID.fullmatch(name.strip().lower()) else None
+    name = name if given else checked_name(name, 'the name of the member', person=True)
     if not phones_on(data_dir):
         raise ServiceError(409, 'The phones of the members are off on this Mac. Run coconut settings team-phones on.')
     path = Path(data_dir).expanduser() / 'coconut.sqlite3'
@@ -100,20 +109,28 @@ def phone_pairing(data_dir, name: str, team: str | None = None, lifetime: int = 
         migrate(db)
         db.execute('BEGIN IMMEDIATE')
         try:
+            # A member ID names its team.
+            home = given and db.execute('SELECT room FROM team_phones WHERE member=?', (given,)).fetchone()
             rooms = [row for row in db.execute('SELECT room, name, member FROM team_rooms WHERE state=?', (ACTIVE,))
-                     if team is None or team == row[0] or same_name(team, row[1])]
+                     if (team is None or team == row[0] or same_name(team, row[1]))
+                     and (not given or home and home[0] == row[0])]
+            if given and not rooms:
+                raise ServiceError(409, 'No phone member of an active team of this Mac has this member ID. Run '
+                                        'coconut phones.')
             if len(rooms) != 1:
                 raise ServiceError(409, 'Name one active team of this Mac with --team.' if rooms or team is None
                                    else 'This Mac has no active team with this ID or name.')
             room = rooms[0][0]
-            if any(same_name(row[0], name)
-                   for row in db.execute('SELECT name FROM team_members WHERE room=?', (room,))):
-                raise ServiceError(409, 'A member of the team with a Mac of their own has this name. That member '
-                                        'writes to the agent from their Mac. Choose another name.')
-            found = [row[0] for row in db.execute('SELECT member, name FROM team_phones WHERE room=?', (room,))
-                     if same_name(row[1], name)]
-            member = found[0] if found else token_hex(32)
-            if not found:
+            phones = db.execute('SELECT member, name FROM team_phones WHERE room=?', (room,)).fetchall()
+            if given:
+                member = given
+            else:
+                found = [row for row in phones if same_name(row[1], name)]
+                if found:
+                    raise ServiceError(409, f'A phone member of this team has the name {found[0][1]}: member ID '
+                                            f'{found[0][0]}. To pair one more phone of that member, give this member ID '
+                                            'in place of the name. For another person, choose another name.')
+                member = token_hex(32)
                 db.execute('INSERT INTO team_phones (room, member, name, created_at) VALUES (?, ?, ?, ?)',
                            (room, member, name, now()))
                 # The turn and the quoted context take the name of the person from team_names, as for a member of

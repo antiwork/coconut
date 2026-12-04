@@ -440,6 +440,8 @@ class TeamTurns:
             if self.team_store.seated(room, row['entry']):
                 rules += '\n\n' + RULES_SEAT.format(name=name)
         rules += member_rules(self.root, request['member'], record['home'], direct is not None)
+        # A phone member with the name of a member of the log: one note in the first turn (team_phone_people.py).
+        rules += self._team_person_note(room, person, share) if direct is not None else ''
         team = {'member': request['member'], 'member_name': name, 'context': context, 'rules': rules}
         if direct is not None:
             # A quote only of a message of the same chat: the same person and the same bot.
