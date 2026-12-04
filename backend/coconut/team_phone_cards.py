@@ -10,7 +10,8 @@ each state.
 - The card names the direct chat of the phone with the agent (`dm-<team bot ID>`), so it waits in the Inbox of the app
   (exact/app.ts). Its ID is the entry of the question, and its revision is 1: an ask again with the key is a new card.
 - POST /v1/decisions/<card>/answer writes "Chose: <option>" or the typed reply as a reply of the member to the question
-  (TeamPhones._phone_send), and the reply starts the next turn of the agent in that chat.
+  (TeamPhones._phone_send), in the conversation of the card (TeamPhones._phone_card_thread), and the reply starts
+  the next turn of the agent in that conversation.
 - A phone member linked to a member of the log (`of`, team_phones.phone_pairing) also has the open keyed questions of
   that member, with their own entry: one record for each card. Its answer first closes the card for that member
   through the log ("Handled: Answered on the phone."), under the lock of the room and only while the question is still

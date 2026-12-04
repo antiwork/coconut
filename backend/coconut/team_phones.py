@@ -21,7 +21,8 @@ A question of an agent for the member is a card of the phone (team_phone_cards.p
 
 A chat has conversations, as a chat with an agent of another Mac (team_directs.py): the routes take `thread`, and
 `GET .../threads` and `PUT .../threads/<id>` list and archive them. The turn of a message in a conversation has the
-session `...:direct:<member>:<thread>`. An app without conversations sends and reads without `thread`, so it sees each
+session `...:direct:<member>:<thread>`. Each answered card has a conversation of its own (_phone_card_thread), named
+by the question of the card. An app without conversations sends and reads without `thread`, so it sees each
 message of the chat in one list.
 
 While a turn of an agent for the member waits or runs, the chat has `typing` (_phone_typing). Not in this version:
@@ -452,7 +453,8 @@ class TeamPhones:
         """A message of the member to the agent, and its trigger. With an `Idempotency-Key`, the entry ID comes from
         the room, the member and the key, so a repeat finds the first write. A key of another message (other text,
         reply or agent) answers 409, as in team.team_request. `thread` names the conversation (`main`, `new` or one of
-        the chat). `about_document_id` is ignored: the phone has no Library. A card answer (team_phone_cards.py) gives
+        the chat), and a reply to a question of a card goes to the conversation of the card (_phone_card_thread) in
+        its place. `about_document_id` is ignored: the phone has no Library. A card answer (team_phone_cards.py) gives
         the option in `answer`, and `check` runs in the transaction before the write, in place of the check that the
         answered message is in this chat: the card of a linked member is in the chat of that member."""
         # With files (team_phone_files.py), the text can be empty.
@@ -492,7 +494,9 @@ class TeamPhones:
                     card['id'] == reply_to for card in self._phone_cards(room, member))
                 if closes and any(self.team_store.full(room, bot) for bot in bots):
                     raise ServiceError(503, 'The agent has too many messages that wait. Try again in a minute.')
-                thread = self._phone_thread(room, member, share, data.get('thread'), entry)
+                thread = reply_to and self._phone_card_thread(room, member, share, reply_to)
+                if thread is None:
+                    thread = self._phone_thread(room, member, share, data.get('thread'), entry)
                 if thread and thread == entry:
                     self.db.execute('INSERT INTO team_direct_threads (room, member, bot, thread) VALUES (?, ?, ?, ?)',
                                     (room, member, share, thread))
@@ -553,6 +557,28 @@ class TeamPhones:
                 (room, member, share, value)).fetchone()):
             raise ServiceError(404, NO_THREAD)
         return '' if value == MAIN else value
+
+    def _phone_card_thread(self, room: str, member: str, share: str, card: str) -> str | None:
+        """The conversation of a reply to a question of a card (team_phone_cards.py), or None for another message. A
+        question in a conversation keeps it. Else the conversation of its key, or of the question without a key: the
+        question moves into it from the original conversation, so it is the first message and the title. The card of
+        a linked member is in the chat of that member, so its text comes in as the first message of the agent. The
+        caller holds the transaction."""
+        row = self.db.execute(f'''SELECT d.member, {THREAD_OF}, d.ask, d.text FROM team_directs d WHERE d.room=?
+            AND d.entry=? AND d.bot=? AND d.ask IS NOT NULL''', (room, card, share)).fetchone()
+        ask = row and json.loads(row[2])
+        if row is None or 'closed' in ask or row[0] not in (member, self._team_phone_of(room, member)):
+            return None
+        if row[0] == member and row[1]:
+            return row[1]
+        thread = digest(f'{room}:{member}:{share}:card:{ask["key"]}')[:32] if 'key' in ask else card
+        if self.db.execute('INSERT OR IGNORE INTO team_direct_threads (room, member, bot, thread) VALUES (?, ?, ?, ?)',
+                           (room, member, share, thread)).rowcount and row[0] != member:
+            self._phone_write(room, digest(f'{room}:{member}:card:{card}')[:32], self.team_store.room(room)['member'],
+                              member, share, row[3], thread=thread)
+        if row[0] == member:
+            self.db.execute('UPDATE team_directs SET thread=? WHERE room=? AND entry=?', (thread, room, card))
+        return thread
 
     def _phone_threads(self, room: str, member: str, share: str) -> dict:
         """GET .../threads: the conversations of the chat as TeamDirects.team_direct_threads gives them, newest first,
