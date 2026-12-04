@@ -1027,8 +1027,10 @@ The Mac app, since 2026-12-01: `host.macos` is in `app.json`, and `bun exact.mjs
 Application certificate, notarizes and staples it, and the artifact `coconut-exact-mac` holds `Coconut.dmg` and
 `Coconut.zip` for `npx appdrop Coconut.dmg`. It is the window only, with the layout of the iPhone: it pairs with the
 Coconut of a Mac as the phone does and installs beside the Swift app, which keeps the service, the login items and
-the menu bar until phase 5. `deploy.store.macos` is `"0"`, so the Mac app takes no update over the air yet and a
-change needs a new build.
+the menu bar until phase 5. `deploy.store.macos` is `"A"`, so the Mac app takes the updates of `push` over the air, as
+the iPhone app does (Hot reload). The build starts its own stream, and the artifact `coconut-exact-mac-receipt` keeps
+its receipt. Native code and a new grant need a new build. Not checked yet on a Mac: the first build with a store and
+its first update.
 
 ### TestFlight for the Exact app
 
@@ -1129,7 +1131,10 @@ The target of Exact is 100 ms from saving an edit to seeing it, on the web host 
    as every update does, so the build leaves that to the next push and a first launch can pair undisturbed. A binary
    built before a grant cannot take a module that declares it, so it keeps what it has: since 88fa1f18, Exact's `push`
    leaves a stream that provably needs a new binary as it is (LLP 1156.006.000 D25), so Coconut's patch for that is
-   gone. CI applies `.github/exact-patches/push-dry-run.patch`, the dry run of `check`; when `EXACT_COMMIT` moves, check
+   gone. The Mac app keeps the id of `app.json`, so `push` and `check` run a second time with that id and the newest
+   `coconut-exact-mac-receipt`, only for macOS streams. CI applies `.github/exact-patches/push-dry-run.patch`, the dry
+   run of `check`, and `push-platforms.patch`, which keeps the Mac run from the old AppDrop iPhone streams of that id
+   (`EXACT_PUSH_PLATFORMS`); when `EXACT_COMMIT` moves, check
    that it applies.
    Icons: a system symbol and an SVG path icon go over the air. Exact records only whether the app has any icon with
    `fill-rule="evenodd"`, and a binary takes no update that changes this. `assets/icons/tray.svg` and `pages.svg` are

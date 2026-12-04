@@ -25,6 +25,11 @@ name: Exact updates
 # patches in .github/exact-patches: push-dry-run.patch gives push the dry run of check (EXACT_PUSH_DRY_RUN=1), which
 # Exact's push lacks.
 #
+# The Mac app (exact-mac.yml) keeps the id of app.json, so its stream is apart. After the iPhone, push and check run
+# once more with that id and the newest coconut-exact-mac-receipt, only for macOS streams (EXACT_PUSH_PLATFORMS of
+# push-platforms.patch): the old AppDrop iPhone binaries of that id stay as they are. Without a Mac receipt the step
+# does nothing.
+#
 # The channel is "appdrop": AppDrop's origin for the signing key, with no server and no account. The private key is the
 # secret EXACT_SIGNING_KEY of the environment exact-updates (main only); its public half is deploy.signing.keys.coconut
 # in exact/app.json, and a binary takes only updates signed by it.
@@ -145,6 +150,39 @@ jobs:
         run: |
           set -euo pipefail
           sh ../scripts/exact-own-id.sh push
+
+      - name: Restore the receipt of the newest Mac binary
+        if: inputs.action != 'build'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXACT_BAKE_OUTPUT: ${{ runner.temp }}/exact-bake-mac
+        run: |
+          set -euo pipefail
+          mkdir -p "$EXACT_BAKE_OUTPUT"
+          id=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=coconut-exact-mac-receipt&per_page=100" \
+            --jq '[.artifacts[] | select(.expired | not)] | sort_by(.created_at) | last | .id // empty')
+          if [ -z "$id" ]; then
+            echo "No Mac receipt: no Mac app takes updates yet."
+            exit 0
+          fi
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$RUNNER_TEMP/mac-receipt.zip"
+          unzip -q -o "$RUNNER_TEMP/mac-receipt.zip" -d "$RUNNER_TEMP/mac-receipt"
+          name=$(jq -r '"macos-\(.build.compat.target).build.json"' "$RUNNER_TEMP/mac-receipt/receipt.json")
+          jq '.build' "$RUNNER_TEMP/mac-receipt/receipt.json" > "$EXACT_BAKE_OUTPUT/$name"
+          jq -r '"The receipt of Mac binary \(.binary.sha256[0:12]), stream \(.compat.id[0:8])"' "$EXACT_BAKE_OUTPUT/$name"
+          echo "MAC_RECEIPT=1" >> "$GITHUB_ENV"
+
+      # The id of app.json, so no exact-own-id.sh.
+      - name: Push an update to installed Mac apps
+        if: inputs.action != 'build' && env.MAC_RECEIPT == '1'
+        working-directory: exact
+        env:
+          EXACT_BAKE_OUTPUT: ${{ runner.temp }}/exact-bake-mac
+          EXACT_PUSH_DRY_RUN: ${{ inputs.action == 'check' && '1' || '0' }}
+          EXACT_PUSH_PLATFORMS: macos
+        run: |
+          set -euo pipefail
+          bun exact.mjs push
 
       - name: Remove the signing key
         if: always()

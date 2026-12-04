@@ -8,8 +8,11 @@ name: Exact Mac app
 # the Swift app (its bundle id is com.gumroad.coconut.exact). The service, the login items and the menu bar stay in
 # the Swift app until phase 5 of docs/exact.md moves them.
 #
-# The Mac app has no update store yet (deploy.store.macos is "0" in exact/app.json), so a change reaches a Mac only
-# with a new build from this workflow. It uses the secrets of the environment mac-release, as the Swift release does:
+# The Mac app has an update store (deploy.store.macos is "A" in exact/app.json), so it takes the signed updates that
+# push of exact-updates.yml publishes: the Contract, the assets and app.ts. Native code and a new grant need a new
+# build from this workflow. The binary starts its own update stream (EXACT_UPDATE_GENESIS=1), and the artifact
+# coconut-exact-mac-receipt keeps its build receipt: push reads the newest one to start the stream. This job publishes
+# no update. It uses the secrets of the environment mac-release, as the Swift release does:
 #
 #   MAC_DEVELOPER_ID_P12, MAC_DEVELOPER_ID_P12_PASSWORD   the Developer ID Application identity, base64 .p12
 #   ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8                  an App Store Connect API key for notarytool
@@ -132,9 +135,17 @@ jobs:
       - name: Build, sign and notarize Coconut.app
         run: |
           set -euo pipefail
-          EXACT_APP_DIR="$GITHUB_WORKSPACE/exact" EXACT_BUILD_NUMBER="$GITHUB_RUN_NUMBER" \
+          EXACT_UPDATE_GENESIS=1 EXACT_APP_DIR="$GITHUB_WORKSPACE/exact" EXACT_BUILD_NUMBER="$GITHUB_RUN_NUMBER" \
             bun "$EXACT/scripts/exact.mjs" release "$GITHUB_WORKSPACE/exact"
           ls -l "$GITHUB_WORKSPACE"/exact/target/dist/*/
+          # The receipt of the build, which the app carries. A binary without an update store cannot take an update.
+          unzip -p "$GITHUB_WORKSPACE"/exact/target/dist/*/*.zip '*.app/Contents/Resources/receipt.json' > "$RUNNER_TEMP/receipt.json"
+          if [ "$(jq -r '.build.compat.inputs.store.L' "$RUNNER_TEMP/receipt.json")" = 0 ]; then
+            echo "::error::The Mac app has no update store. deploy.store.macos in exact/app.json must be \"A\"."
+            exit 1
+          fi
+          jq -r '"Coconut for Mac, binary \(.build.binary.sha256[0:12]), stream \(.build.compat.id[0:8])"' \
+            "$RUNNER_TEMP/receipt.json" >> "$GITHUB_STEP_SUMMARY"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -142,6 +153,14 @@ jobs:
           path: |
             exact/target/dist/*/*.dmg
             exact/target/dist/*/*.zip
+          retention-days: 90
+          if-no-files-found: error
+
+      # push of exact-updates.yml starts the stream of this binary from the newest such receipt.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coconut-exact-mac-receipt
+          path: ${{ runner.temp }}/receipt.json
           retention-days: 90
           if-no-files-found: error
 

@@ -1,0 +1,16 @@
+diff --git a/scripts/push.mjs b/scripts/push.mjs
+index 1268e5223..4084e8843 100644
+--- a/scripts/push.mjs
++++ b/scripts/push.mjs
+@@ -89,7 +89,10 @@ export async function pusher(opts) {
+   async function push() {
+     requireReleasePins(app);
+     const started = performance.now();
+-    const found = await streams(origin, app, channel, { builds: readBuilds(app, env) });
++    // Coconut's patch (.github/exact-patches in antiwork/coconut): EXACT_PUSH_PLATFORMS=macos pushes only to the
++    // streams of the platforms it names, as `deploy --platform` does. The workflow's Mac push uses it.
++    const platforms = (process.env.EXACT_PUSH_PLATFORMS ?? '').split(',').filter(Boolean);
++    const found = await streams(origin, app, channel, { platforms, builds: readBuilds(app, env) });
+     const updates = await streamCandidates(app, origin, found, env, { baker, tools });
+     const bakedIn = seconds(started);
+     const release = defaultRelease(gitHead()).replace(/^r-/, 'p-');

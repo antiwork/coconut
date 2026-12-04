@@ -20,7 +20,7 @@
     "store": {
       "web": "0",
       "ios": "A",
-      "macos": "0"
+      "macos": "A"
     },
     "channels": {
       "prod": "appdrop"
