@@ -12,7 +12,7 @@
 // token name as a colour. Floating controls are iOS 26's Liquid Glass (`backgroundMaterial="glass"`).
 // Colours, fonts, sizes and the safe area are the platform's unless a row says otherwise.
 use Ack, Arranged, AskMark, Decided, PageWords, Chat, DeliveryState, Draft, Edited, Home, Inbox, Layout, Live, Made, Media, ModelOptions, PageAsk, PageFile, PageList, PairCode, PairState, Photo, Saved, Sock, Time, Viewport, Notify, Page from "./shapes.contract"
-use AskBar, BarNote, ParaText, Working, FileChips, FileChip, fadeIn, riseIn, HomeCard, CardPage, HomeOption, HomeCapsule, HomeAnswered, HomeSection, HomeLine, HomeRow, ChatLine, PinCapsule, BarLayer, tint, tintFill, ground, cardFill, primary, quiet, compactAge, AboutLine, Breaks, Composer, HoldAction, PairRow, ArtifactCard, Bubble, HandoffRow, Switch, CardView, ChoiceButton, DayPill, DocumentCard, DraftBox, DraftButton, DraftEdit, Face, NewLine, NoticeCard, PhotoTile, ProcessRow, SenderLine, WorkingLine, ReplyLine, chevron, attention, barGlass from "./parts.contract"
+use AskBar, BarNote, ParaText, Working, FileChips, FileChip, fadeIn, riseIn, HomeCard, CardPage, HomeOption, HomeCapsule, HomeAnswered, HomeSection, HomeLine, HomeRow, ChatLine, PinCapsule, BarLayer, tint, tintFill, ground, cardFill, primary, quiet, compactAge, AboutLine, Breaks, Composer, HoldAction, PairRow, ArtifactCard, Bubble, HandoffRow, Switch, CardView, ChoiceButton, DayPill, DocumentCard, DraftBox, DraftButton, DraftEdit, Face, NewLine, NoticeCard, PhotoTile, ProcessRow, SenderLine, WorkingLine, ReplyLine, chevron, attention from "./parts.contract"
 use EmptyState from "exact:content"
 use CoconutLoader from "./loader.contract"
 use subscribePush, pushSubscription, pushPermissionState, PushSubscription, PushPermissionStatus from "@exact/push"
@@ -1436,16 +1436,20 @@ component Coconut
             // UIKit draws no edge effect where no bar is, so the wash covers the status bar and fades out under it:
             // no line of the list reads through the clock.
             view position="absolute" top=0 left=0 right=0 height="calc(var(--exact-safe-area-inset-top) + 16px)" z-index=2 pointer-events="none" background-image="linear-gradient(light-dark(#d5ddf7, #12151f) 60%, light-dark(rgba(213,221,247,0), rgba(18,21,31,0)))" aria-hidden=true
+            // The toolbar of Home: the space of this phone at the trailing side, as Health puts the account (the
+            // leading side of iOS is for Back). A glass capsule as the plus button, the name and a small chevron; a
+            // tap opens the space menu under it. It floats: the list scrolls under its glass. A phone that is not
+            // paired has no space yet.
+            if mode != "pair"
+              row position="absolute" top="var(--exact-safe-area-inset-top)" right=16 z-index=3 pointer-events="none"
+                button popovertarget="space-menu" appearance="none" display="flex" flex-direction="row" align-items="center" gap=6 min-height=44 min-width=0 max-width="12.5rem" padding="0px 14px" box-sizing="border-box" border-radius=22 backgroundMaterial="glass" pointer-events="auto" testId="space-button"
+                  text spaceName font="-exact-subheadline" font-weight=600 color=primary() line-clamp=1 min-width=0
+                  image "symbol:sf/chevron.down" width=11 height=11 font-weight=600 color=quiet() flex-shrink=0 aria-hidden=true
             scroll id="home-scroll" flex=1 min-height=0 keyboardDismissMode="on-drag" testId="home"
               column position="relative" padding-bottom=(barOpen ? 140 : 88)
-                // The toolbar row of Home: the space of this phone at the trailing side, as Health puts the account
-                // (the leading side of iOS is for Back). A glass capsule as the plus button: the name and a small
-                // chevron; a tap opens the space menu under it. A phone that is not paired has no space yet.
+                // The room of the toolbar, so the first heading starts under it.
                 if mode != "pair"
-                  row justify-content="flex-end" padding="0px 16px" position="relative"
-                    button popovertarget="space-menu" appearance="none" display="flex" flex-direction="row" align-items="center" gap=6 min-height=44 min-width=0 max-width="12.5rem" padding="0px 14px" box-sizing="border-box" border-radius=22 backgroundMaterial="glass" -exact-glass-tint=barGlass() testId="space-button"
-                      text spaceName font="-exact-subheadline" font-weight=600 color=primary() line-clamp=1 min-width=0
-                      image "symbol:sf/chevron.down" width=11 height=11 font-weight=600 color=quiet() flex-shrink=0 aria-hidden=true
+                  view height=44 aria-hidden=true
                 // No count under the title: "Needs you" heads the cards (the owner, 2026-12-03). The line says only
                 // that nothing needs the person while work is in progress.
                 if cardItems.length == 0 and inbox.loaded and barAnswerRef == "" and progChats.length > 0

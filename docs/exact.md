@@ -252,8 +252,11 @@ that made it, so no row comes for a page without that message. The demo shows bo
 
 Glass. Each control that floats over content is iOS 26's Liquid Glass, checked in light and dark on 2026-11-30. UIKit
 draws it for the bar items (Back, Done, Cancel and Save of the sheets), the sheets and the menus.
-`backgroundMaterial="glass"` draws it for the plus and the field of the composer, the bar, its pins and its notice, and
-Close and the arrows of the photo viewer. A control that sits on a surface is not glass, as in iOS: the options of a
+`backgroundMaterial="glass"` draws it for the plus and the field of the composer, the bar, its pins and its notice, the
+space capsule of Home, and Close and the arrows of the photo viewer. On iOS 26 it is UIKit's regular `UIGlassEffect`,
+interactive only on a control with a press. It has no tint and no fill behind it: a white tint and a solid fade under
+the bar made it a flat fill (the owner, 2026-12-04: "They don't look like glass to me"). The space capsule floats over
+the list of Home, so the list scrolls under it. Under the bar, only the last 34 points fade to the ground. A control that sits on a surface is not glass, as in iOS: the options of a
 card, Send, Edit and Discard of a draft, and Send inside a field.
 
 ## Photos and cards

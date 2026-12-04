@@ -353,16 +353,16 @@ component AskBar
   view
     column position="relative" top=(keys ? 0 : 6) padding=(keys ? "0px 16px 8px 16px" : "0px 16px") pointer-events="none" testId="one-bar"
       if busy
-        row align-self="center" align-items="center" min-height=40 padding="0px 16px" margin-bottom=8 border-radius=20 backgroundMaterial="glass" -exact-glass-tint=barGlass()
+        row align-self="center" align-items="center" min-height=40 padding="0px 16px" margin-bottom=8 border-radius=20 backgroundMaterial="glass"
           Working(word="Thinking")
       else if note != ""
         BarNote(canUndo=canUndo, undo=undo)
           text note font="-exact-subheadline" line-clamp=2 class=Breaks
       row align-items="flex-end" gap=8 pointer-events="auto"
         button appearance="none" popovertarget=menu retainFocus=true aria-label="Attach" aria-haspopup="menu" width=(keys ? 44 : 48) height=(keys ? 44 : 48) margin-bottom=(keys ? -2 : 0) display="flex" align-items="center" justify-content="center" flex-shrink=0 testId="bar-plus"
-          column width=(keys ? 40 : 48) height=(keys ? 40 : 48) border-radius=24 backgroundMaterial="glass" -exact-glass-tint=barGlass() align-items="center" justify-content="center" aria-hidden=true
+          column width=(keys ? 40 : 48) height=(keys ? 40 : 48) border-radius=24 backgroundMaterial="glass" align-items="center" justify-content="center" aria-hidden=true
             image "symbol:add" font-size=19 font-weight=500 color="-exact-label"
-        column class=InputBox flex=1 min-width=0 min-height=(keys ? 40 : 48) border-radius=(keys ? 20 : 24) -exact-glass-tint=barGlass() testId="one-bar-box"
+        column class=InputBox flex=1 min-width=0 min-height=(keys ? 40 : 48) border-radius=(keys ? 20 : 24) testId="one-bar-box"
           children
           row align-items="center" min-height=(keys ? 40 : 48)
             input id="bar-field" value=value input=edit focus=began blur=ended submit=send placeholder=placeholder enterkeyhint="send" aria-label=placeholder autocorrect="off" spellcheck=false class=InputText testId="bar-field"
@@ -378,16 +378,17 @@ component BarNote
     undo: action
   slot
   view
-    row align-self="center" align-items="center" gap=8 min-height=40 min-width=0 max-width="calc(100% - 32px)" box-sizing="border-box" padding=(canUndo ? "0px 4px 0px 16px" : "0px 16px") margin-bottom=8 border-radius=20 backgroundMaterial="glass" -exact-glass-tint=barGlass() pointer-events="auto" testId="bar-note"
+    row align-self="center" align-items="center" gap=8 min-height=40 min-width=0 max-width="calc(100% - 32px)" box-sizing="border-box" padding=(canUndo ? "0px 4px 0px 16px" : "0px 16px") margin-bottom=8 border-radius=20 backgroundMaterial="glass" pointer-events="auto" testId="bar-note"
       children
       if canUndo
         button press=undo appearance="none" display="flex" align-items="center" min-height=44 padding="0px 12px" testId="bar-undo"
           text "Undo" font="-exact-body" color=tint()
 
-// The layer of the one bar over a screen: at its foot, the width of the screen. It takes no touch of its own. The
-// ground fades in behind the pins and the field, so the content under them never shows sharp: UIKit draws no edge
-// effect for a layer that floats over the scroller. The screen of the one bar ends over the home indicator and the
-// scroller does not, so the layer reaches down past that end to the foot of the screen.
+// The layer of the one bar over a screen: at its foot, the width of the screen. It takes no touch of its own. Nothing
+// is behind the pins and the field, so the content shows through their glass, blurred, as under the composer of
+// Messages (a wash there made the glass a flat fill, 2026-12-04). Only the strip under the field, by the home
+// indicator or over the keys, fades to the ground: a fixed 34 points, then 18 more. The screen of the one bar ends over the home indicator and the scroller does not,
+// so the layer reaches down past that end to the foot of the screen.
 style BarLayer
   position="absolute"
   left=0
@@ -398,7 +399,7 @@ style BarLayer
   pointer-events="none"
   padding-top=24
   padding-bottom="var(--exact-safe-area-inset-bottom)"
-  background-image="linear-gradient(light-dark(rgba(242,242,247,0), rgba(15,15,17,0)), light-dark(#f2f2f7, #0f0f11) 45%)"
+  background-image="linear-gradient(to top, light-dark(#f2f2f7, #0f0f11) 34px, light-dark(rgba(242,242,247,0), rgba(15,15,17,0)) 52px)"
 
 // The one load state of the one bar: the system spinner and one gray word, Thinking. It fades in, and out when the
 // answer comes.
@@ -733,9 +734,6 @@ fn quiet(): string = "light-dark(rgba(0,0,0,0.6), rgba(255,255,255,0.65))"
 fn hair(): string = "light-dark(rgba(60,60,67,0.29), rgba(255,255,255,0.16))"
 fn graySoft(): string = "light-dark(rgba(118,118,128,0.12), rgba(118,118,128,0.24))"
 fn chevron(): string = "light-dark(rgba(0,0,0,0.25), rgba(255,255,255,0.4))"
-// A light tint of the glass of the one bar, as little as keeps its words readable over a busy list: the list stays in
-// sight under it, blurred, as under the search field of Messages. In dark mode it is the raised level.
-fn barGlass(): string = "light-dark(rgba(255,255,255,0.25), rgba(44,44,46,0.4))"
 
 // A question that needs the person, as a row of Home: the question in body medium (up to three lines), with its age
 // and a chevron in gray on its first line. A row is as high as its words. The name of the agent that asks shows above
@@ -935,6 +933,6 @@ component PinCapsule
     open: action
     test: string
   view
-    button press=open appearance="none" display="flex" flex-direction="row" align-items="center" gap=8 height=44 padding="0px 16px 0px 12px" border-radius=22 backgroundMaterial="glass" -exact-glass-tint=barGlass() flex-shrink=0 testId=test
+    button press=open appearance="none" display="flex" flex-direction="row" align-items="center" gap=8 height=44 padding="0px 16px 0px 12px" border-radius=22 backgroundMaterial="glass" flex-shrink=0 testId=test
       image symbol width=17 height=17 color="-exact-label" aria-hidden=true
       text label font="-exact-subheadline" font-weight=500 color="-exact-label" line-clamp=1
