@@ -4,9 +4,9 @@ when: 30 3 * * *
 ---
 First go to your home, the folder that holds `memory/` (on mote, `mote home` prints it), and run this command there:
 
-    [ "$(date +%u)" = 7 ] && echo all; find memory sources -type f -mtime -1
+    [ "$(date +%u)" = 7 ] && echo all; find memory $(ls -d sources 2>/dev/null) -type f -mtime -1
 
-If it reports that a folder is missing, reply with that in one line and stop. If it prints nothing, stop now and reply with nothing. Otherwise care for the files of `memory/`, as the guide `references/memory.md` of the skill coconut describes them:
+If it reports that `memory` is missing, reply with that in one line and stop. If it prints nothing, stop now and reply with nothing. Otherwise care for the files of `memory/`, as the guide `references/memory.md` of the skill coconut describes them:
 
 1. Run `head -n 1 memory/*.md` to see each name and its first line. Read the files that the command printed and the files on the same topic. When the command printed `all`, read every file.
 2. Doubles: two files on one topic. Put the facts in the file with the better name, and keep each source. Do not delete the other file: add the last line `> Check: double of <file>, delete?` to it.
