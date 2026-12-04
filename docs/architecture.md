@@ -388,10 +388,10 @@ files of the agent in its profile folder and everything between turns.
   pull stops with both sides kept, and each turn starts with a note that asks the agent to tell the person
   (`mote_repo.notice`); a failed push keeps the commit for the next turn; a failed clone runs the turn on the harness, and a
   clone that stopped stays in `<profile>/mote-repo.partial`, which Coconut never deletes, until a person removes it. The
-  transcripts, `spill/`, the `.env` files, `connectors/`, `mcp.json`, the files of Coconut and its skills, the stock
+  transcripts, `sources/` (the notes of a person as they came), `spill/`, the `.env` files, `connectors/`, `mcp.json`, the files of Coconut and its skills, the stock
   skills of the harness (the profile's `skills/.bundled_manifest`) and the built `SOUL.md`, which holds the private
-  `USER.md`, stay on the Mac: the clone's `.git/info/exclude` lists them, and `_commit` unstages `SOUL.md` even when a
-  `.gitignore` brings it back. A `SOUL.md` that an earlier Coconut pushed leaves the branch at the next push; one that a
+  `USER.md`, stay on the Mac: the clone's `.git/info/exclude` lists them, and `_commit` unstages `SOUL.md` and each change of `sources/` even when a
+  `.gitignore` brings it back, or the branch already has the file. A `SOUL.md` that an earlier Coconut pushed leaves the branch at the next push; one that a
   person may have changed there is also kept as `SOUL.edited.md`, on the Mac only, and the next turn says so
   (`mote_repo._keep_soul`). While a commit that waits holds `SOUL.md`, Coconut pushes nothing and each turn says how
   to remove it (`_held`), and so it does when git cannot tell; while a person has a rebase, a merge or a file with a

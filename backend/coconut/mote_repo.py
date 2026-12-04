@@ -15,9 +15,9 @@ turn starts with a note that asks the agent to tell the person (CONFLICT, notice
 the commit on this Mac, and the next turn tries again; a clone that fails runs the turn on the harness (runtimes.turn_home).
 
 What stays on this Mac never reaches git: SOUL.md, which Coconut builds with the private USER.md of the profile
-(_keep_soul), the transcripts (sessions/), spill/, the secrets of skills (.env), mote's
-connectors/ and mcp.json, the files of Coconut and its skills (place_skills), and the stock skills of the harness, which the
-profile's skills/.bundled_manifest names. The clone's .git/info/exclude lists them (EXCLUDE), so the folder holds no
+(_keep_soul), the notes of a person as they came (sources/, SOURCES), the transcripts (sessions/), spill/, the secrets
+of skills (.env), mote's connectors/ and mcp.json, the files of Coconut and its skills (place_skills), and the stock
+skills of the harness, which the profile's skills/.bundled_manifest names. The clone's .git/info/exclude lists them (EXCLUDE), so the folder holds no
 ignore file of Coconut. Coconut's routines of such an agent are the files of the folder's calendar/ (routines_home);
 the first turn moves the routines of the profile there, with their marks. A new folder also takes a copy of the
 agent's earlier mote home (`<profile>/mote`), so the agent keeps its memory, skills and the sessions of its chats; the
@@ -52,8 +52,10 @@ PART = re.compile(r'[A-Za-z0-9_][A-Za-z0-9_.-]*')
 # What stays on this Mac, as paths in the home (EXCLUDE).
 # SOUL.md is local because Coconut builds it with the member's private USER.md (mote_runtime.write_soul).
 SOULS = ('SOUL.md', 'SOUL.edited*.md')
+# SOURCES holds the exact words of a person (the guide references/memory.md). memory/, in the agent's words, is shared.
+SOURCES = 'sources'
 LOCAL = ('sessions/', 'spill/', 'connectors/', 'mcp.json', 'coconut-sessions.json', *SOULS, 'SOUL.before-one-copy.md',
-         'calendar/.ran/')
+         'calendar/.ran/', SOURCES + '/')
 # The files of a git command that a person runs in the clone, as for a conflict: Coconut leaves git alone (_busy).
 BUSY = ('rebase-merge', 'rebase-apply', 'MERGE_HEAD', 'CHERRY_PICK_HEAD')
 # Git settings that run no program of the repository and sign nothing, as mote's own git (mote/home.py, INERT).
@@ -350,6 +352,13 @@ def _commit(clone: Path, folder: str) -> None:
                  *_souls(clone, folder)).stdout.split()
     if souls:
         _git(clone, 'rm', '--cached', '--quiet', '--', *souls)
+    # The exclude does not cover a source that the branch already has, or that a .gitignore brings back: Coconut
+    # commits no change of it, and deletes nothing.
+    sources = _git(clone, 'diff', '--cached', '--name-only', '--', f'{folder}/{SOURCES}').stdout.split()
+    if sources:
+        _git(clone, 'restore', '--staged', '--', f'{folder}/{SOURCES}')
+        LOG.warning('Coconut commits no change of %s/%s: these stay as they are on this Mac and on the branch: %s',
+                    folder, SOURCES, ', '.join(sources[:3]))
     outside = _git(clone, 'diff', '--cached', '--name-only', '--', '.', f':(exclude){folder}').stdout.split()
     if outside:
         LOG.warning('Files outside %s wait in the index of %s, so Coconut commits nothing: %s', folder, clone,
