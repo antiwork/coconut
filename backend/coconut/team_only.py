@@ -95,6 +95,14 @@ def checked_home(value, refusal: str = HOME) -> str:
     return os.path.realpath(value)
 
 
+def checked_folder(value) -> str:
+    """The real path of the folder of a team, which must exist, so its identity is its device and inode."""
+    folder = checked_home(value, TEAM_FOLDER)
+    if not os.path.isdir(folder):
+        raise ServiceError(400, 'The folder does not exist.')
+    return folder
+
+
 def default_home() -> str:
     """The agents folder of this process: COCONUT_AGENTS_HOME, else the folder of an earlier version."""
     return checked_home(os.environ.get('COCONUT_AGENTS_HOME') or os.environ.get('HERMES_HOME')
@@ -302,15 +310,13 @@ class TeamOnlyService(TeamPhonePush, TeamPhoneFiles, TeamPhoneCards, TeamPhonePe
                 if flag in data:
                     bot[flag] = data[flag]
             if 'folder' in data:
-                folder = checked_home(data['folder'], TEAM_FOLDER)
-                if taken(self._all('bots'), bot_id, folder):
-                    raise ServiceError(409, 'Another agent has this folder.')
+                folder = checked_folder(data['folder'])
                 if folder != bot.get('folder') and isinstance(self._pages, FilePages) and any(
                         scan(self._pages.home(bot), False)):
                     raise ServiceError(409, 'Coconut found pages of the agent in its folder, or could not read it. '
                                             'Move them with --back and --move.')
                 bot['folder'] = folder
-            self._check_bot(bot['name'], bot['home'], bot['id'])
+            self._check_bot(bot['name'], bot['home'], bot['id'], bot.get('folder'))
             self._put('bots', bot)
             answer = {'bot': self._bot_view(bot)}
         if data.get('chat') is False:
@@ -328,8 +334,8 @@ class TeamOnlyService(TeamPhonePush, TeamPhoneFiles, TeamPhoneCards, TeamPhonePe
                 raise ServiceError(409, CHAT_CONNECTED.format(name=bot['name']))
             for room in self.team_store.rooms_of(bot_id):
                 self.team_store.unshare(room, bot_id)
-            # The page files belong to the folder of the team, so they stay. The sync deletes their entries.
-            if not isinstance(self._pages, FilePages):
+            # The page files of a team folder stay. The sync deletes their entries.
+            if not (isinstance(self._pages, FilePages) and bot.get('folder')):
                 self._remove_bot_documents(bot_id)
             self.db.execute('DELETE FROM bots WHERE id=?', (bot_id,))
         self.team_wake()
@@ -341,8 +347,8 @@ class TeamOnlyService(TeamPhonePush, TeamPhoneFiles, TeamPhoneCards, TeamPhonePe
             raise ServiceError(404, 'This Mac has no agent with this ID.')
         return bot
 
-    def _check_bot(self, name: str, home: str, bot_id: str | None = None) -> None:
-        """Refuse a second bot for one home or one name. The caller holds the transaction."""
+    def _check_bot(self, name: str, home: str, bot_id: str | None = None, folder: str | None = None) -> None:
+        """Refuse a second bot for one home, one name or one folder of pages. The caller holds the transaction."""
         for other in self._all('bots'):
             if other['id'] == bot_id:
                 continue
@@ -352,6 +358,8 @@ class TeamOnlyService(TeamPhonePush, TeamPhoneFiles, TeamPhoneCards, TeamPhonePe
             if other['name'].casefold() == name.casefold():
                 raise ServiceError(409, f'This Mac already has an agent with the name {other["name"]}. Choose another '
                                         'name.')
+        if taken(self._all('bots'), bot_id, folder or home):
+            raise ServiceError(409, 'Another agent has this folder.')
 
     def gateway_document(self, data: dict) -> dict:
         """POST /v1/gateway/document: a page of a declared bot for its teams. The rules are those of a full Mac

@@ -481,11 +481,12 @@ def _move(db, bots: dict, home, write_files: bool, team: bool = False) -> list[s
     if not team and any('audience' in document for document in rows):
         return ['  PROBLEM Some pages still have the team shares of an older Coconut. Start Coconut once, quit it, '
                 'then run this again.']
-    known = {document['id'] for document in rows}
-    for _, folder in owners.values():
-        lines += [f'  PROBLEM {folder / PAGES / page["key"]}: a page that Coconut no longer has, for example one '
-                  'deleted after --back. Remove the folder.' for page in scan(folder, False)[0]
-                  if page['id'] not in known]
+    known = {document['id']: (bots.get(document['bot_id']) or {}).get('chat_of') or document['bot_id']
+             for document in rows}
+    for agent, folder in owners.values():
+        lines += [f'  PROBLEM {folder / PAGES / page["key"]}: a page that Coconut no longer has, or a page of another '
+                  'agent, for example one deleted after --back. Remove the folder.' for page in scan(folder, False)[0]
+                  if known.get(page['id']) != agent]
     for document in rows:
         bot = bots.get(document['bot_id'])
         agent = bots.get(bot.get('chat_of')) if bot and bot.get('chat_of') else bot
@@ -508,8 +509,8 @@ def _move(db, bots: dict, home, write_files: bool, team: bool = False) -> list[s
         targets[_identity(folder), document['key']] = name
         try:
             existing = _place(Path(folder), document['key']) / META
-            if existing.is_file() and _fields(existing)['id'] != document['id']:
-                raise PageError(f'{existing} holds another page.')
+            if target.exists() and not (existing.is_file() and _fields(existing)['id'] == document['id']):
+                raise PageError(f'{target} holds files that are not this page.')
         except (OSError, ValueError) as error:
             lines.append(f'  PROBLEM {name}: {error}')
             continue
@@ -538,7 +539,7 @@ def _photos(db, bots: dict, agent: str):
     return photo
 
 
-def _back(db, bots: dict, home, write_rows: bool) -> list[str]:
+def _back(db, bots: dict, home, write_rows: bool, team: bool = False) -> list[str]:
     """`--back` and its dry run: the file of each page becomes the current version of its row. A row without a file
     goes: its page was deleted while the pages were files. Return the lines, with PROBLEM for each reason to change
     nothing."""
@@ -585,8 +586,9 @@ def _back(db, bots: dict, home, write_rows: bool) -> list[str]:
         db.execute('DELETE FROM document_versions WHERE document_id=? AND version<=?',
                    (document['id'], document['version'] - KEPT_VERSIONS))
     db.execute('DELETE FROM settings WHERE key=?', (SETTING,))
-    # The rows are the pages again, so the copy for a browser goes. page.md and page.json stay.
-    for _, folder in owners.values():
+    # The rows are the pages again, so the copy for a browser goes. page.md and page.json stay. A team-only Mac wrote
+    # no copy, so it removes nothing.
+    for _, folder in [] if team else owners.values():
         for found in scan(folder, False)[0]:
             target = Path(folder) / PAGES / found['key'] / INDEX
             if S_ISREG(_lstat(target)[0]):
@@ -626,7 +628,7 @@ def run(data_dir, action=None, folders=()) -> str:
                     return 'The pages of this Mac are rows already. Nothing changed.'
                 if action:
                     db.execute('BEGIN IMMEDIATE')
-                lines = _back(db, bots, home, action == 'back')
+                lines = _back(db, bots, home, action == 'back', team)
                 if action:
                     db.execute('ROLLBACK' if any('PROBLEM' in line for line in lines) else 'COMMIT')
                 done = ('The pages are rows again. Their files stay.' if action else
@@ -656,7 +658,7 @@ def run(data_dir, action=None, folders=()) -> str:
 def _named_folders(bots: dict, folders, team: bool) -> list[str] | str:
     """Set the folder of each `--folder <agent>=<path>` on its bot in `bots`. The IDs, or the reason to refuse."""
     from .service_base import ServiceError
-    from .team_only import TEAM_FOLDER, checked_home
+    from .team_only import checked_folder
     named = []
     for text in folders:
         name, _, path = text.partition('=')
@@ -664,7 +666,7 @@ def _named_folders(bots: dict, folders, team: bool) -> list[str] | str:
         try:
             if not team or len(found) != 1:
                 raise ServiceError(400, 'Name one agent of a team-only Mac as <agent>=<path>.')
-            found[0]['folder'] = checked_home(path, TEAM_FOLDER)
+            found[0]['folder'] = checked_folder(path)
             if taken(bots.values(), found[0]['id'], found[0]['folder']):
                 raise ServiceError(409, 'Another agent has this folder.')
         except ServiceError as error:
