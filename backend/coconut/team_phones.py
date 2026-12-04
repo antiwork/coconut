@@ -185,6 +185,11 @@ def phone_pairing(data_dir, name: str, team: str | None = None, lifetime: int = 
     return code, expires, note
 
 
+def page_thread(room: str, member: str, share: str, page: str) -> str:
+    """The ID of the conversation of a member about a page (its `page` entry) with the agent of the `bot` entry."""
+    return digest(f'{room}:{member}:{share}:page:{page}')[:32]
+
+
 class TeamPhones:
     """The phone side of TeamOnlyService. TeamTurns calls `_team_person` and `_team_request_at`, so a message of a
     phone member starts a turn as a `direct` entry does. Without the setting, each method answers for the log only."""
@@ -643,16 +648,16 @@ class TeamPhones:
         if (document is None or document.get('bot_id') not in bots or document.get('audience') != 'team'
                 or expired(document, self._now())):
             raise ServiceError(409, CHOOSE_PAGE)
-        thread = digest(f'{room}:{member}:{share}:page:{entry}')[:32]
+        thread = page_thread(room, member, share, entry)
         self.db.execute('''INSERT OR IGNORE INTO team_direct_threads (room, member, bot, thread, title)
             VALUES (?, ?, ?, ?, ?)''', (room, member, share, thread, chat_title(document['title']) or None))
         return thread
 
     def _phone_threads(self, room: str, member: str, share: str) -> dict:
         """GET .../threads: the conversations of the chat as TeamDirects.team_direct_threads gives them, newest first,
-        each with `typing` (_phone_typing) and `card` (true for the conversation of a card). The title is the one in
-        team_direct_threads: the first line of the first message, the model title (_phone_model_title) or the title of
-        the card. The original conversation has none."""
+        each with `typing` (_phone_typing) and `card` (true for the conversation of a card, false for one about a page,
+        _phone_about). The title is the one in team_direct_threads: the first line of the first message, the model
+        title (_phone_model_title) or the title of the card. The original conversation has none."""
         items = []
         with self.lock:
             titles = dict(self.db.execute('''SELECT thread, title FROM team_direct_threads WHERE room=? AND member=?
@@ -662,10 +667,13 @@ class TeamPhones:
                 if not rows or archived is not None and rows[0]['first'] <= archived:
                     continue
                 last = next((row for row in rows if not card_kind(row)), rows[0])
-                # A conversation that the member started has the ID of its first message. Each other one is the
-                # conversation of a card (_phone_card_thread).
+                # A conversation that the member started has the ID of its first message, and the conversation of a
+                # page has the ID of page_thread. Each other one is the conversation of a card (_phone_card_thread).
+                pages = self.db.execute('''SELECT DISTINCT page FROM team_directs WHERE room=? AND member=? AND bot=?
+                    AND thread=? AND page IS NOT NULL''', (room, member, share, thread)).fetchall()
                 card = bool(thread) and not self.db.execute(
-                    'SELECT 1 FROM team_directs WHERE room=? AND entry=? AND writer=?', (room, thread, member)).fetchone()
+                    'SELECT 1 FROM team_directs WHERE room=? AND entry=? AND writer=?', (room, thread, member)
+                ).fetchone() and not any(page_thread(room, member, share, page) == thread for (page,) in pages)
                 items.append({'id': thread or MAIN, 'card': card, 'title': titles.get(thread) or None,
                               'unread': self._phone_unread(room, member, share, thread),
                               'typing': self._phone_typing(room, member, share, thread),
