@@ -204,6 +204,7 @@ component Coconut
   state barLeaving = false
   state askChat = ""
   state askFrom = 0
+  state askAfter = ""
   state barAnswer = ""
   state barAnswerRef = ""
   state cardOpen = ""
@@ -510,8 +511,11 @@ component Coconut
   derive oneVoice = oneBar and chat.messages.filter(m => not m.mine and m.author != "" and m.author != (match chat.messages.filter(x => not x.mine and x.author != "").at(0) { case some(x) => x.author, case none => "" })).length == 0
   // The conversation of the bar: the words of the person and the agent since the first question, and how many other
   // rows (a card, a file, a page) came, which the whole conversation shows.
-  derive askMessages = chat.id == askChat ? chat.messages.filter(m => m.at > askFrom and m.kind == "text") : []
-  derive askOthers = chat.id == askChat ? chat.messages.filter(m => m.at > askFrom and m.kind != "text" and m.kind != "status").length : 0
+  // It starts after the message that was newest when it began (`askAfter`), else (that message gone) by time.
+  derive askIdx = chat.messages.map(m => m.id).indexOf(askAfter)
+  derive askRows = chat.id != askChat ? [] : askAfter == "" ? chat.messages : askIdx >= 0 ? chat.messages.slice(askIdx + 1) : chat.messages.filter(m => m.at > askFrom)
+  derive askMessages = askRows.filter(m => m.kind == "text")
+  derive askOthers = askRows.filter(m => m.kind != "text" and m.kind != "status").length
   derive askWaits = match askMessages.at(-1) { case some(m) => m.mine and now - m.at < 300000, case none => false }
   // Thinking: while the words go, while the agent's turn runs, and until an answer follows the person's last words (at
   // most five minutes).
@@ -532,6 +536,7 @@ component Coconut
   derive decidedReason = match decided { case some(d) => d.reason, case none => "" }
   derive decidedJson = match decided { case some(d) => d.json, case none => "" }
   derive markAt = match askMarked { case some(a) => a.at, case none => 0 }
+  derive markAfter = match askMarked { case some(a) => a.after, case none => "" }
   derive markChat = match askMarked { case some(a) => a.chat, case none => "" }
   derive markWords = match askMarked { case some(a) => a.words, case none => "" }
   // The pages that You opens by their keys, when the Library has them.
@@ -1382,6 +1387,7 @@ component Coconut
       if not (onAsk and askChat == markChat)
         askChat = markChat
         askFrom = markAt
+        askAfter = markAfter
         blur("bar-field")
         nav = push(nav, path("ask", markChat))
         send read = markRead(markChat, opened + 1)

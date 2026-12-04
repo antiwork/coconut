@@ -411,6 +411,7 @@ shape Arranged
 shape AskMark
   chat: string
   at: number
+  after: string
   words: string
 
 // What the one Decisions call made of the words of the bar (docs/exact.md, "POST /v1/decide"): `action` is `layout`

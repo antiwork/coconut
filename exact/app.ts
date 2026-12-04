@@ -4685,8 +4685,11 @@ const sources: Sources = {
     const s = ensure();
     const chat = s.chats.get(chatId);
     const last = chat ? newest(chat) : Number.NaN;
+    // The conversation of the bar starts after this message, by its place in the chat: two messages of one second
+    // stay apart, and an empty chat shows all that comes.
+    const after = chat ? ([...chat.messages].reverse().find((m) => m.kind !== 'notice')?.id ?? '') : '';
     const words = title === '' ? said.trim() : `${said.trim()}\n\n${aboutLine('page', title, key, '')}`;
-    return { chat: chat ? chatId : '', at: zeroOf(s, zero) + (Number.isFinite(last) ? last : 0), words };
+    return { chat: chat ? chatId : '', at: zeroOf(s, zero) + (Number.isFinite(last) ? last : 0), after, words };
   },
 
   // The one bar in the demo: the agent answers after a short turn, as a Mac would. The demo has no model, so the answer
