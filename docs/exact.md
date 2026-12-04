@@ -49,15 +49,18 @@ layout on the phone. The file is the place for the app's options (Sahil, 2026-12
 tiktok tons of flags and then things can be dynamically changed OTA easily and per user etc"): a new option is a field
 with a default there, not a release.
 
-The space button (the owner, 2026-12-04: "antiwork > personal | settings"). The top left of Home names the space in
-plain text with a small chevron (`spaceName`): "Demo" in the demo, the team name on a Mac for a team only (`team` of
-`GET /v1/team/rooms`), else the name of the paired Mac (`macName` of the pairing), else "Your Mac". A tap opens a
-native menu: the present space with a checkmark, "Add a space", a divider, and Settings. "Add a space" is dimmed with
-"Not available yet": the phone keeps one pairing, and the state of the app, its cache and its files are not kept per
-Mac, so a second Mac is not a small change.
+The space button (the owner, 2026-12-04: "antiwork > personal | settings"). A toolbar row at the top right of Home
+holds a glass capsule, as the plus button, with the name of the space and a small chevron (`spaceName`): "Demo" in the
+demo, the team name on a Mac for a team only (`team` of `GET /v1/team/rooms`), else the name of the paired Mac
+(`macName` of the pairing), else "Your Mac". The right is the place of an account in Health; the left of iOS is for
+Back. A long name ends in an ellipsis at 12.5 rem. A tap opens a native menu under it, with no title and no icons: the
+present space with a checkmark, a divider, and Settings. There is no "Add a space" (the owner hid it, 2026-12-04): the
+phone keeps one pairing, and the state of the app, its cache and its files are not kept per Mac, so a second Mac is
+not a small change.
 
 Settings: the space menu opens it on the stack (`/settings`). It replaces the You page (2026-12-04). It shows only what
-works for this phone: the paired Mac and whether the app reads it now, Notifications, and the build line. On a full
+works for this phone: the paired Mac and whether the app reads it now, Notifications (with no icon), and the build line on one line ("0.1.0 (1) · update 0": the update number names the
+content, so there is no content stamp). On a full
 Mac it also shows the main agent and Deleted chats, as they have no other place; a Mac for a team only shows neither.
 The main agent is a pop-up of the person's agents; the choice stays on this phone (`mainPick`, kept with `persist`),
 and the bar talks to it when the Mac has no team. People and agents and Spend are not rows: they are pages, and All

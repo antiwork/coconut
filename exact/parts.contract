@@ -218,9 +218,10 @@ component PhotoTile
       if photo.caption != ""
         text photo.caption font="-exact-footnote" color="-exact-secondary-label" line-clamp=2 width=w class=Breaks
 
-// Every switch of the app: on, a soft black track in light mode and a mid gray (#8e8e93, 3.3:1 against the white
-// knob) in dark mode, never the near white accent of the app; off, the system's gray track. The knob is white. iOS
-// takes the accent of the sheet that holds the switch, so a sheet with a switch sets the same pair.
+// Every switch of the app: on, the system green of iOS (light #34c759, dark #30d158), as UISwitch draws it; off, the
+// system's gray track. The knob is white. The root's black accent must not reach it, so the switch sets its own.
+// The web draws it so. Exact's iOS host (2026-12-04) still draws the root's black: in a grouped list it sets
+// `onTintColor` to UIKit's dynamic tint, which resolves to the accent of `main`.
 component Switch
   props
     on: bool
@@ -228,7 +229,7 @@ component Switch
     label: string
     id: string
   view
-    input type="checkbox" switch accent-color="light-dark(#1c1c1e, #8e8e93)" checked=on change=change aria-label=label testId=id
+    input type="checkbox" switch accent-color="light-dark(#34c759, #30d158)" checked=on change=change aria-label=label testId=id
 
 // The About line at the top of a field, inside it, as Messages shows a reply: what the words are about (a page, a
 // card) on one line, and an x with a 44-point tap area that sends them without it. The bar shows it on the surface of
@@ -924,9 +925,9 @@ component ChatLine
         if preview != ""
           text preview font="-exact-subheadline" color=quiet() line-clamp=2 class=Breaks
 
-// A pinned page, All pages or Recent above the bar: a capsule of the thin system material, its symbol and words in the
-// label colour, in reach of the thumb. Not glass: glass in a sideways scroller draws a pale band the size of the row
-// on iOS (Exact's native glass in a UIScrollView), and the material does not.
+// A pinned page, All pages or Recent above the bar: a glass capsule, as the plus button, the field and the space
+// button (one material for every floating control; the owner, 2026-12-04), its symbol and words in the label colour,
+// in reach of the thumb. The pale band that glass once drew in a sideways scroller does not show on iOS 26.5.
 component PinCapsule
   props
     symbol: string
@@ -934,6 +935,6 @@ component PinCapsule
     open: action
     test: string
   view
-    button press=open appearance="none" display="flex" flex-direction="row" align-items="center" gap=8 height=44 padding="0px 16px 0px 12px" border-radius=22 backgroundMaterial="thin" border-width=0.5 border-style="solid" border-color="light-dark(rgba(255,255,255,0.7), rgba(255,255,255,0.14))" box-shadow="0px 4px 14px rgba(0,0,0,0.08)" flex-shrink=0 testId=test
+    button press=open appearance="none" display="flex" flex-direction="row" align-items="center" gap=8 height=44 padding="0px 16px 0px 12px" border-radius=22 backgroundMaterial="glass" -exact-glass-tint=barGlass() flex-shrink=0 testId=test
       image symbol width=17 height=17 color="-exact-label" aria-hidden=true
       text label font="-exact-subheadline" font-weight=500 color="-exact-label" line-clamp=1

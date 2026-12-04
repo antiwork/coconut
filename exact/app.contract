@@ -12,7 +12,7 @@
 // token name as a colour. Floating controls are iOS 26's Liquid Glass (`backgroundMaterial="glass"`).
 // Colours, fonts, sizes and the safe area are the platform's unless a row says otherwise.
 use Ack, Arranged, AskMark, Decided, PageWords, Chat, DeliveryState, Draft, Edited, Home, Inbox, Layout, Live, Made, Media, ModelOptions, PageAsk, PageFile, PageList, PairCode, PairState, Photo, Saved, Sock, Time, Viewport, Notify, Page from "./shapes.contract"
-use AskBar, BarNote, ParaText, Working, FileChips, FileChip, fadeIn, riseIn, HomeCard, CardPage, HomeOption, HomeCapsule, HomeAnswered, HomeSection, HomeLine, HomeRow, ChatLine, PinCapsule, BarLayer, tint, tintFill, ground, cardFill, primary, quiet, compactAge, AboutLine, Breaks, Composer, HoldAction, PairRow, ArtifactCard, Bubble, HandoffRow, Switch, CardView, ChoiceButton, DayPill, DocumentCard, DraftBox, DraftButton, DraftEdit, Face, NewLine, NoticeCard, PhotoTile, ProcessRow, SenderLine, WorkingLine, ReplyLine, chevron, attention from "./parts.contract"
+use AskBar, BarNote, ParaText, Working, FileChips, FileChip, fadeIn, riseIn, HomeCard, CardPage, HomeOption, HomeCapsule, HomeAnswered, HomeSection, HomeLine, HomeRow, ChatLine, PinCapsule, BarLayer, tint, tintFill, ground, cardFill, primary, quiet, compactAge, AboutLine, Breaks, Composer, HoldAction, PairRow, ArtifactCard, Bubble, HandoffRow, Switch, CardView, ChoiceButton, DayPill, DocumentCard, DraftBox, DraftButton, DraftEdit, Face, NewLine, NoticeCard, PhotoTile, ProcessRow, SenderLine, WorkingLine, ReplyLine, chevron, attention, barGlass from "./parts.contract"
 use EmptyState from "exact:content"
 use CoconutLoader from "./loader.contract"
 use subscribePush, pushSubscription, pushPermissionState, PushSubscription, PushPermissionStatus from "@exact/push"
@@ -454,9 +454,8 @@ component Coconut
   derive wordsTitle = match pageText { case some(w) => w.title, case none => "" }
   derive wordsText = match pageText { case some(w) => w.text, case none => "" }
   derive wordsError = match pageText { case some(w) => w.error, case none => "" }
-  // The stamp of the content: change it in each commit of exact/, so the footnote of Settings names the content that runs.
-  derive contentStamp = "2026-12-04 space menu"
-  derive buildLine = `Build ${delivery.version != "" ? delivery.version : "?"} (${delivery.buildNumber != "" ? delivery.buildNumber : "?"}) · update ${delivery.seq} · content ${contentStamp}`
+  // The footnote of Settings: the binary and the number of the update that runs, which names the content.
+  derive buildLine = `${delivery.version != "" ? delivery.version : "?"} (${delivery.buildNumber != "" ? delivery.buildNumber : "?"}) · update ${delivery.seq}`
 
   derive chatHasText = chatDraft.trim() != ""
   // Send waits while the draft holds more files than the chat takes (`chat.files`): the line under the files says so.
@@ -1370,18 +1369,13 @@ component Coconut
         button press=pickFile popovertarget="bar-plus-menu" popovertargetaction="hide" testId="bar-attach-file"
           image "symbol:sf/paperclip"
           text "Attach file"
-      // The space menu of Home: the space of this phone, checked; Add a space, which waits for a second pairing of the
-      // phone; Settings.
-      column id="space-menu" popover="auto" role="menu" aria-label="Space"
+      // The space menu of Home, with no title and no icons, so every label starts in one column after the check:
+      // the space of this phone, checked, then Settings. A second space waits for a second pairing of the phone.
+      column id="space-menu" popover="auto" role="menu"
         button role="menuitemradio" aria-checked=true press=keepSpace popovertarget="space-menu" popovertargetaction="hide" testId="space-current"
           text spaceName
-        button press=keepSpace disabled=true testId="space-add"
-          image "symbol:add"
-          text "Add a space"
-          text "Not available yet"
         hr
         button press=openSettings popovertarget="space-menu" popovertargetaction="hide" testId="space-settings"
-          image "symbol:settings"
           text "Settings"
       column id="plus-menu" popover="auto" role="menu" aria-label="More options"
         button press=pickFile popovertarget="plus-menu" popovertargetaction="hide" testId="attach-file-item"
@@ -1444,12 +1438,14 @@ component Coconut
             view position="absolute" top=0 left=0 right=0 height="calc(var(--exact-safe-area-inset-top) + 16px)" z-index=2 pointer-events="none" background-image="linear-gradient(light-dark(#d5ddf7, #12151f) 60%, light-dark(rgba(213,221,247,0), rgba(18,21,31,0)))" aria-hidden=true
             scroll id="home-scroll" flex=1 min-height=0 keyboardDismissMode="on-drag" testId="home"
               column position="relative" padding-bottom=(barOpen ? 140 : 88)
-                // The space of this phone, as a menu button: its name and a small chevron. A tap opens the space menu.
-                // A phone that is not paired has no space yet: the pair screen covers Home.
+                // The toolbar row of Home: the space of this phone at the trailing side, as Health puts the account
+                // (the leading side of iOS is for Back). A glass capsule as the plus button: the name and a small
+                // chevron; a tap opens the space menu under it. A phone that is not paired has no space yet.
                 if mode != "pair"
-                  button popovertarget="space-menu" appearance="none" display="flex" flex-direction="row" align-items="center" gap=4 align-self="flex-start" min-height=44 padding="0px 32px" position="relative" testId="space-button"
-                    text spaceName font="-exact-headline" color=primary() line-clamp=1
-                    image "symbol:sf/chevron.down" width=12 height=12 color="-exact-secondary-label" aria-hidden=true
+                  row justify-content="flex-end" padding="0px 16px" position="relative"
+                    button popovertarget="space-menu" appearance="none" display="flex" flex-direction="row" align-items="center" gap=6 min-height=44 min-width=0 max-width="12.5rem" padding="0px 14px" box-sizing="border-box" border-radius=22 backgroundMaterial="glass" -exact-glass-tint=barGlass() testId="space-button"
+                      text spaceName font="-exact-subheadline" font-weight=600 color=primary() line-clamp=1 min-width=0
+                      image "symbol:sf/chevron.down" width=11 height=11 font-weight=600 color=quiet() flex-shrink=0 aria-hidden=true
                 // No count under the title: "Needs you" heads the cards (the owner, 2026-12-03). The line says only
                 // that nothing needs the person while work is in progress.
                 if cardItems.length == 0 and inbox.loaded and barAnswerRef == "" and progChats.length > 0
@@ -1807,7 +1803,6 @@ component Coconut
                   text (mode == "demo" ? "Not paired with a Mac" : home.connected ? "Connected" : "Not connected") font="-exact-subheadline" color="-exact-secondary-label" testId="settings-connection"
                 // Notifications (ProfileView's row): the pause while it lasts, else the work hours of this iPhone.
                 button press=openNotifications testId="settings-notifications"
-                  image "symbol:notifications" width=22 height=22 color="-exact-label" aria-hidden=true
                   column flex=1 min-width=0 gap=2
                     text "Notifications"
                     if notifyDetail != ""
@@ -1836,7 +1831,7 @@ component Coconut
               // Which binary and which content this phone runs, so the person can say it when something is wrong.
               section
                 footer
-                  text buildLine testId="settings-build"
+                  text buildLine line-clamp=1 testId="settings-build"
         // Notifications (PushNotificationSettingsView): what notifies, when, and a pause. A choice goes at once. What
         // notifies and the pause are the person's, on the Mac; the work hours are this iPhone's, in its zone.
         if e.name == "notifications"
