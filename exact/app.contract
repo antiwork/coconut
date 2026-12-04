@@ -2334,7 +2334,7 @@ component Coconut
                       if recentChats.length > 0
                         column border-radius=22 background-color=cardFill() overflow="hidden"
                           for c, i in recentChats key=c.id
-                            HomeRow(symbol="", color="", title=c.title, detail=(c.lead != "" ? `${c.lead} ${c.line}` : c.line), time=compactAge(c.at, now, time.utcOffset), dot=(c.unread > 0), pinned=false, first=(i == 0), open=openChat(c.id), test=`recent-${c.id}`)
+                            HomeRow(symbol=(c.unread > 0 ? "symbol:sf/bubble.left.fill" : "symbol:sf/bubble.left"), color=(c.unread > 0 ? tint() : quiet()), title=c.title, detail=(c.lead != "" ? `${c.lead} ${c.line}` : c.line), time=compactAge(c.at, now, time.utcOffset), dot=(c.unread > 0), pinned=false, first=(i == 0), open=openChat(c.id), test=`recent-${c.id}`)
                       column border-radius=22 background-color=cardFill() overflow="hidden"
                         HomeRow(symbol="symbol:person-fill", color=quiet(), title="You", detail="Your Mac, notifications and layout", time="", dot=false, pinned=false, first=true, open=openYou, test="recent-you")
                   column class=BarLayer

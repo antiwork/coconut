@@ -1056,8 +1056,9 @@ component HomeLine
       text status font="-exact-footnote" font-variant-numeric="tabular-nums" color=quiet() flex-shrink=0
       image "symbol:forward-chevron" width=7 height=11 color=chevron() flex-shrink=0 aria-hidden=true
 
-// A row of an inset grouped list: a gray line symbol (or an unread dot), the title and a gray line under it, the time,
-// and a chevron. The hairline runs from the text to the right edge, none above the first row.
+// A row of an inset grouped list, as Health's: a symbol in its own column, the title and a gray line under it, the
+// time, and a chevron. The hairline runs from the text to the right edge, none above the first row. An unread row has
+// its title in medium and the caller's symbol in the tint.
 component HomeRow
   props
     symbol: string
@@ -1072,10 +1073,7 @@ component HomeRow
     test: string
   view
     button press=open appearance="none" display="flex" flex-direction="row" align-items="center" text-align="start" width="100%" min-height=60 padding="0px 0px 0px 16px" box-sizing="border-box" testId=test
-      if symbol != ""
-        image symbol width=22 height=22 color=color flex-shrink=0 margin-right=12 aria-hidden=true
-      else
-        view width=8 height=8 border-radius=4 background-color=(dot ? tint() : "rgba(0,0,0,0)") flex-shrink=0 margin="0px 4px 0px -12px" aria-label=(dot ? "Unread" : "")
+      image symbol width=22 height=22 color=color flex-shrink=0 margin-right=12 aria-hidden=(not dot) aria-label=(dot ? "Unread" : "")
       row flex=1 min-width=0 align-self="stretch" align-items="center" gap=8 padding="12px 16px 12px 0px" border-top-width=(first ? 0 : 0.5) border-top-style="solid" border-top-color=hair()
         column flex=1 min-width=0 gap=4
           row align-items="baseline" gap=8
