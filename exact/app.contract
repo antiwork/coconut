@@ -2166,7 +2166,7 @@ component Coconut
                               if barAnswerRef != ""
                                 HomeAnswered(label=barAnswer, canUndo=(undoRef == barAnswerRef and undoIsAnswer), undo=undoBar)
                               for it in inboxItems key=it.ref
-                                HomeCard(item=it, topic=(match home.chats.filter(c => c.id == (it.asker != "" ? it.asker : it.chat)).at(0) { case some(c) => c.title, case none => "" }), age=(match home.chats.filter(c => c.id == it.chat).at(0) { case some(c) => compactAge(c.at, now, time.utcOffset), case none => "" }), open=(cardOpen == it.ref), toggle=toggleCard(it.ref))
+                                HomeCard(item=it, topic=(match home.chats.filter(c => c.id == (it.asker != "" ? it.asker : it.chat)).at(0) { case some(c) => c.title, case none => "" }), age=compactAge(it.at, now, time.utcOffset), open=(cardOpen == it.ref), toggle=toggleCard(it.ref))
                                   for o in it.card.options key=o.id
                                     HomeOption(option=o, disabled=(o.approve and not it.card.previewsReady), pick=barPick(it.chat, it.ref, o.id, it.card.revision, o.label))
                           else if not inbox.loaded

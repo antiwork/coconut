@@ -2132,7 +2132,7 @@ const replied = new Set<string>();
 // The cards that wait, as Inbox shows them: the oldest first, then those kept for later. A card whose message the
 // phone does not hold comes from the Mac's decision. A card that its agent refreshes, or that the person dismissed or
 // answered in words, does not show; a choice that waits for its Undo or goes to the Mac keeps its card.
-const inboxItems = (s: State): InboxItem[] => {
+const inboxItems = (s: State, zero: number): InboxItem[] => {
   const rows: Array<{ item: InboxItem; at: number; later: number }> = [];
   for (const w of s.waits) {
     if (dismissed.has(w.ref) || replied.has(w.ref)) continue;
@@ -2146,7 +2146,7 @@ const inboxItems = (s: State): InboxItem[] => {
     rows.push({
       item: {
         ref: w.ref, chat: chat?.id ?? w.chat, row: where?.row ?? '', agent: chat?.projectName ?? 'Agent', letter: chat?.letter ?? 'A',
-        face: chat?.face ?? 0, card, later: w.later > 0, asker: askerOf(s, data)?.chat ?? '',
+        face: chat?.face ?? 0, card, later: w.later > 0, asker: askerOf(s, data)?.chat ?? '', at: zero + w.at,
       },
       at: w.at, later: w.later,
     });
@@ -4463,7 +4463,8 @@ const sources: Sources = {
   loadInbox: ([live, _version, _media, zero]): Inbox => {
     useLive = live;
     launchAt = zero;
-    return { items: inboxItems(ensure()), loaded: !live || liveState !== undefined };
+    const s = ensure();
+    return { items: inboxItems(s, zeroOf(s, zero)), loaded: !live || liveState !== undefined };
   },
 
   // The count of the Inbox list that the person sees (`inboxItems` of app.contract), for the widget.
