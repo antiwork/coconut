@@ -45,7 +45,7 @@ Use this when you cannot run commands, or when the person asks for a link:
 1. Run `coconut pair` with no code. It prints a one-time setup link. The link works for ten minutes.
 2. Send the link only to the person who pairs. The person opens it on the iPhone.
 
-The person can also do it without an agent. On the iPhone, **Need help?** shows the download link of Coconut.app. The person installs the app, chooses **Pair iPhone…** in its menu bar menu, and scans the QR code in Coconut on the iPhone.
+The person can also do it without an agent. On the iPhone, **Need help?** shows the download link of Coconut.app. The person installs the app, chooses **Pair iPhone…** in **Coconut > Settings…**, and scans the QR code in Coconut on the iPhone.
 
 ## Pair again
 

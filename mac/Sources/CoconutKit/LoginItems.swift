@@ -3,7 +3,7 @@ import ServiceManagement
 
 /// A login item of Coconut.app: the app itself, or one of its two agents.
 ///
-/// The agents start the service and the relay. The app opens too, so the menu bar icon shows and Sparkle, which runs
+/// The agents start the service and the relay. The app opens too, so Sparkle, which runs
 /// in the app, checks for updates after a restart of the Mac.
 public enum LoginItem: Hashable, CaseIterable, Sendable {
     case app

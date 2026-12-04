@@ -187,7 +187,7 @@ def start_app(app: Path) -> None:
     try:
         deploy.Operations().health(ROOT)
     except deploy.DeployError as error:
-        raise SystemExit(f"{error} Open the Coconut menu in the menu bar. If it asks, allow Coconut in "
+        raise SystemExit(f"{error} Open Coconut > Settings. If it asks, allow Coconut in "
                          f"System Settings → General → Login Items. Then run this command again.") from None
     # The health check answers for any Coconut on this Mac. The process record says that this checkout serves.
     if host.owned_process() is None:

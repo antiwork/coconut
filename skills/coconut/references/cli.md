@@ -51,5 +51,5 @@ Coconut records the usage of each turn that it starts. A run that a script of an
 
 ## Setup and removal
 
-- `Coconut.app --set-up` sets up Coconut without a click, as **Set Up Coconut** in the menu does. The install script opens the app with it.
+- `Coconut.app --set-up` sets up Coconut without a click, as **Set Up Coconut** in Settings does. The install script opens the app with it.
 - `Uninstall Coconut.command` in the install folder removes Coconut's data. Run it only when the person asks.

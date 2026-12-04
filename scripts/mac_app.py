@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Build Coconut.app: the menu bar app, the `coconut` tool, the relay sidecar, the team helper and the two login items.
+"""Build Coconut.app: the app, the `coconut` tool, the relay sidecar, the team helper and the two login items.
 
 The bundle:
-  Contents/MacOS/Coconut                      the menu bar app (mac/Sources/CoconutApp)
+  Contents/MacOS/Coconut                      the app (mac/Sources/CoconutApp)
   Contents/Helpers/coconut                    the tool that the login items run (mac/Sources/CoconutTool)
   Contents/Helpers/tunnel-sidecar             the relay sidecar (scripts/tunnel-sidecar.swift)
   Contents/Helpers/team-helper                the helper of the team log (scripts/team-helper.swift)
@@ -53,7 +53,7 @@ FEED_URL = 'https://coconut-updates.gumroad.workers.dev/mac/appcast.xml'
 ED_PUBLIC_KEY = 'bsZLk/GXxQHmjyBDgQ/RY31DmKYvGBLPmJhzOFCkAWE='
 # The iPhone icon is the one source of the app icon.
 ICON_SOURCE = ROOT / 'ios/Coconut/Assets.xcassets/CoconutAppIcon.appiconset/CoconutAppIcon.png'
-# The app target of ios/project.yml. It compiles the views of the iPhone app with the menu bar code.
+# The app target of ios/project.yml. It compiles the views of the iPhone app with the Mac code.
 PROJECT = ROOT / 'ios/Coconut.xcodeproj'
 APP_SCHEME = 'CoconutMac'
 # The entitlements of each app extension of the bundle, by its name in Contents/PlugIns. macOS loads an app extension
@@ -95,7 +95,7 @@ def info_plist(version: str, build: str) -> dict:
         'CFBundleVersion': build,
         'LSApplicationCategoryType': 'public.app-category.productivity',
         'LSMinimumSystemVersion': MINIMUM_SYSTEM,
-        # The chat window has a Dock icon and a main menu. The menu bar item shows the service of this Mac.
+        # The chat window has a Dock icon and a main menu.
         'LSUIElement': False,
         # A pairing link from the harness opens the pairing page of the chat window.
         'CFBundleURLTypes': [{'CFBundleURLName': 'Pairing', 'CFBundleURLSchemes': ['coconut']}],

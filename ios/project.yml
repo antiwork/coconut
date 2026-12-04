@@ -102,7 +102,7 @@ targets:
           - INSendMessageIntent
         # The work of the agents on the Lock Screen and in the Dynamic Island (ios/HomeScreen/WorkActivity.swift).
         NSSupportsLiveActivities: true
-  # The main executable of Coconut.app: the service controls in the menu bar and, later, the chat client. It compiles the
+  # The main executable of Coconut.app: the chat client, with the service controls in its Settings. It compiles the
   # views and state of the iPhone app; the iPhone-only views stay out. scripts/mac_app.py builds it and makes the bundle.
   CoconutMac:
     type: application

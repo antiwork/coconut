@@ -149,7 +149,7 @@ let usage = """
     For the app only:
     \(commands.filter(\.appOnly).map(\.text).joined(separator: "\n"))
 
-    Coconut.app --set-up sets up Coconut without a click, as Set Up Coconut in the menu does. The install script
+    Coconut.app --set-up sets up Coconut without a click, as Set Up Coconut in Settings does. The install script
     opens the app with it. Coconut.app --set-up --team-only sets up a Mac with no person for a team only: Coconut keeps
     its teams and the pages of its agents, and touches nothing of the harness until coconut team connect-chat --confirm.
     Coconut.app --remove removes a team-only install. See docs/install-and-update.md, "A Mac without a person".

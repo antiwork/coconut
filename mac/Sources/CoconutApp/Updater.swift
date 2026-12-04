@@ -114,7 +114,7 @@ final class Updater: NSObject, ObservableObject, SPUUpdaterDelegate {
         Task { @MainActor in self.endRequest() }
     }
 
-    /// A menu bar app seldom quits, so an update that waits for the quit would wait for days. Install it now.
+    /// The app seldom quits, so an update that waits for the quit would wait for days. Install it now.
     nonisolated func updater(_ updater: SPUUpdater, willInstallUpdateOnQuit item: SUAppcastItem,
                              immediateInstallationBlock immediateInstallHandler: @escaping () -> Void) -> Bool {
         let version = "\(item.displayVersionString) (\(item.versionString))"

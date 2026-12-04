@@ -1,7 +1,6 @@
 import AppKit
 import CoconutKit
 import CoreImage.CIFilterBuiltins
-import ServiceManagement
 import SwiftUI
 
 @main
@@ -37,6 +36,8 @@ struct CoconutApp: App {
                 .modifier(ShareDirectoryPublisher())
                 .modifier(MacShareDelivery(model: model))
                 .environment(store)
+                .environmentObject(model)
+                .environmentObject(updater)
                 // Controls take the coconut brown of the app, never black (BoardStyle.control).
                 .tint(BoardStyle.control)
                 .modifier(BannerWindowOpener(banners: banners))
@@ -52,12 +53,13 @@ struct CoconutApp: App {
                 }
         }
         .defaultSize(width: 1100, height: 760)
-        // Nobody sits at a team-only Mac, so its app is a menu bar item only: the window does not open at launch.
+        // Nobody sits at a team-only Mac, so its window does not open at launch. A click on its Dock icon opens it.
         // .automatic is the behavior of a scene without this modifier, so a full install opens it as before.
         .defaultLaunchBehavior(model.mode == .team ? .suppressed : .automatic)
         // Coconut has no settings window. Coconut > Settings shows Profile in the main window: the things of this
         // device and the defaults of the agents. The Coconut chat changes the rest.
         .commands {
+            CommandGroup(after: .appInfo) { UpdateCommand(updater: updater) }
             CommandGroup(replacing: .appSettings) { ProfileCommand(model: model) }
             // File > New chat (Command-N): the message box with a project chosen.
             CommandGroup(replacing: .newItem) { NewChatCommands(model: model) }
@@ -71,19 +73,6 @@ struct CoconutApp: App {
                 UnreadsOnlyCommand(model: model)
             }
         }
-
-        MenuBarExtra {
-            MenuContent(model: model, updater: updater, store: store)
-        } label: {
-            // The label shows while the app runs, also without a window, so it gives the banners the action that opens
-            // the main window.
-            Image(nsImage: model.status.service == .running ? MenuBarIcon.running : MenuBarIcon.stopped)
-                .modifier(BannerWindowOpener(banners: banners))
-                .modifier(DockBadge(store: store, enabled: model.mode == .full && !TestIsolation.active))
-                .modifier(AgentBannerWatcher(banners: banners, store: store,
-                                             enabled: model.mode == .full && !TestIsolation.active))
-        }
-        .menuBarExtraStyle(.menu)
 
         Window("Pair iPhone", id: "pair") {
             PairingView(model: model)
@@ -173,100 +162,6 @@ struct ProfileCommand: View {
             NSApp.activate(ignoringOtherApps: true)
         }
         .keyboardShortcut(",", modifiers: .command)
-    }
-}
-
-struct MenuContent: View {
-    @ObservedObject var model: AppModel
-    @ObservedObject var updater: Updater
-    let store: AppStore
-    @Environment(\.openWindow) private var openWindow
-
-    var body: some View {
-        if model.mode == .team {
-            // A team-only Mac has no relay and no phone.
-            Text("Mode: team only")
-        }
-        Text("Mac: \(Self.describe(model.status.service))")
-        if model.mode == .full {
-            Text("Relay: \(model.status.relay.replacingOccurrences(of: "_", with: " "))")
-        }
-        if let activity = model.activity {
-            Text(activity)
-        }
-        if let error = model.updateError {
-            Text(error)
-        }
-        // A Mac for a team is set up with Coconut.app --set-up --team-only, never with a click.
-        if model.mode == .full {
-            if !model.legacyAgents.isEmpty {
-                Text("Runs from the earlier LaunchAgent")
-                Button("Move Coconut to This App") { Task { await model.moveToApp() } }
-                    .disabled(model.activity != nil || model.status.service == .notInstalled)
-            } else if model.status.service == .notInstalled {
-                Button("Set Up Coconut") { Task { await model.setUp() } }
-                    .disabled(model.activity != nil)
-            }
-        }
-        if let error = model.loginError {
-            Text(error)
-        }
-        if model.startAtLogin && model.legacyAgents.isEmpty && model.status.service != .notInstalled {
-            // The status of each login item that does not run at login yet: the app and its two agents.
-            ForEach(model.mode.loginItems.filter { model.loginItems[$0].map { $0 != .enabled } ?? false }, id: \.self) { item in
-                Text("Login item \(item.name): \(Self.describe(model.loginItems[item] ?? .notFound))")
-            }
-        }
-        if model.needsApproval {
-            Button("Allow Coconut in Login Items…") { model.openLoginItemsSettings() }
-        }
-        Divider()
-        if model.mode == .full {
-            Button("Open Coconut") {
-                openWindow(id: "main")
-                NSApp.activate(ignoringOtherApps: true)
-            }
-            PauseNotificationsMenu(store: store)
-        }
-        if model.mode == .full {
-            Button("Pair iPhone…") {
-                openWindow(id: "pair")
-                NSApp.activate(ignoringOtherApps: true)
-            }
-            .disabled(model.status.service == .notInstalled)
-        }
-        Toggle("Start at Login", isOn: Binding(get: { model.startAtLogin }, set: { model.setStartAtLogin($0) }))
-            .disabled(!model.legacyAgents.isEmpty)
-        Button("Open Logs") { model.openLogs() }
-        Divider()
-        Text("Coconut \(model.version)")
-        if let result = updater.lastResult, result.outcome == .failed {
-            Text("Last update error: \(result.message ?? "unknown")")
-        }
-        Button("Check for Updates…") { updater.checkForUpdates() }
-            .disabled(!updater.canCheckForUpdates)
-        Toggle("Automatic Updates", isOn: Binding(get: { updater.automaticUpdates }, set: { updater.setAutomaticUpdates($0) }))
-        Button("Quit Coconut") { NSApp.terminate(nil) }
-            .keyboardShortcut("q")
-    }
-
-    static func describe(_ service: Status.Service) -> String {
-        switch service {
-        case .notInstalled: return "not installed"
-        case .stopped: return "stopped"
-        case .starting: return "starting"
-        case .running: return "running"
-        }
-    }
-
-    static func describe(_ status: SMAppService.Status) -> String {
-        switch status {
-        case .enabled: return "on"
-        case .requiresApproval: return "waits for approval"
-        case .notRegistered: return "off"
-        case .notFound: return "not found"
-        @unknown default: return "unknown"
-        }
     }
 }
 

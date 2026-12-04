@@ -1,6 +1,6 @@
 import Foundation
 
-/// What the menu bar shows about this Mac. The service writes the files that this reads; see backend/coconut/server.py
+/// What Settings shows about this Mac. The service writes the files that this reads; see backend/coconut/server.py
 /// (process.json), and scripts/tunnel-sidecar.swift (status.json).
 public struct Status: Codable, Equatable {
     public enum Service: String, Codable {

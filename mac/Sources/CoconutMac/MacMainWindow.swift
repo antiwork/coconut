@@ -55,6 +55,7 @@ struct MacMainWindow: View {
     @State private var searchOpen = false
     // The card or the message of a chat that the search opened. The chat shows it first.
     @State private var chatFocus: ChatFocus?
+    @State private var settingsOpen = false
 
     var body: some View {
         if model.mode == .team {
@@ -114,7 +115,7 @@ struct MacMainWindow: View {
         // Coconut > Settings asks for Profile. The window shows its root.
         .onChange(of: model.shownProfile, initial: true) { _, shown in
             guard shown else { return }
-            go(.profile)
+            if store.hasPairing || store.isDemo { go(.profile) } else { settingsOpen = true }
             model.shownProfile = false
         }
         // A share from the share menu went to an agent. The window shows its chat.
@@ -162,6 +163,7 @@ struct MacMainWindow: View {
         .background(BoardStyle.paper)
         .announcesErrors(store.error)
         // A sheet of the window shows the error itself. While it is open, the notice of the window shows none.
+        .sheet(isPresented: $settingsOpen) { MacSettingsSheet() }
         .sheet(isPresented: $pairingOpen) { MacPairingView(model: model).frame(width: 520, height: 600).sheetShowsError() }
         .onChange(of: store.setupLink) { _, link in if link != nil { pairingOpen = true } }
         // The sheet waits for each pairing page: the sheet of a link, and the page of a window without a pairing.
@@ -953,12 +955,14 @@ private struct MacSidebarLabel: View {
     }
 }
 
-/// What a window shows on a Mac that runs Coconut for a team only (InstallMode.team), when the system opens one, for
-/// example by state restoration. Nobody sits at this Mac: its reader works in a terminal.
+/// What the window shows on a Mac that runs Coconut for a team only (InstallMode.team): the note of the mode and the
+/// settings of this Mac. Nobody sits at this Mac: its reader works in a terminal.
 struct TeamOnlyNote: View {
     var body: some View {
-        Text("This Mac runs Coconut for a team only. Run coconut status in Terminal.")
-            .padding(24)
-            .frame(minWidth: 480, minHeight: 120)
+        BoardPage {
+            Text("This Mac runs Coconut for a team only. Run coconut status in Terminal.")
+            MacAppSettings()
+        }
+        .frame(minWidth: 480, minHeight: 480)
     }
 }

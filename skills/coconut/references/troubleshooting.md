@@ -1,6 +1,6 @@
 # Find why Coconut does not work
 
-Start with `coconut status`, by the full path of the command (`references/cli.md`). Read the `Service` and `Relay` lines. Then use the section for the first line that is not healthy. The menu bar icon of Coconut.app shows the same state.
+Start with `coconut status`, by the full path of the command (`references/cli.md`). Read the `Service` and `Relay` lines. Then use the section for the first line that is not healthy. **Coconut > Settings…** in Coconut.app shows the same state.
 
 ## The service
 
@@ -11,15 +11,15 @@ The `Service` line shows the state and the install folder, for example `Service:
 | `running` | The service answers its health check. | Nothing. |
 | `starting` | The process runs, but the health check does not answer yet. | Wait. A start can take minutes on a large database. Then read `error.log`. |
 | `stopped` | No service process runs. | See "The service is stopped". |
-| `not installed` | The install folder has no Coconut. | Run the setup: send the install command without a code, or choose **Set Up Coconut** in the menu. |
+| `not installed` | The install folder has no Coconut. | Run the setup: send the install command without a code, or choose **Set Up Coconut** in **Coconut > Settings…**. |
 
 ### The service is stopped
 
 The service runs as a login item of Coconut.app.
 
 1. Make sure that Coconut.app runs: `open -g /Applications/Coconut.app`.
-2. If the menu shows **Allow Coconut in Login Items…**, the person must allow Coconut in **System Settings → General → Login Items**. You cannot do this for the person.
-3. Make sure that **Start at Login** is on in the menu. When it is off, the service does not run.
+2. If Settings shows **Allow Coconut in Login Items…**, the person must allow Coconut in **System Settings → General → Login Items**. You cannot do this for the person.
+3. Make sure that **Start at Login** is on in Settings. When it is off, the service does not run.
 4. Read `error.log` and `service.log`.
 
 ## The relay
@@ -77,4 +77,4 @@ All Coconut data is in the install folder (default `~/Coconut`). Read the files 
 | `.runtime/host/bots/<agent ID>` | Coconut's own files of one agent: its workspace, its browser and its temporary files. Its `SOUL.md`, `config.yaml` and memory are in the folder of its project (`~/.hermes/profiles/<name>`). |
 | `skills/coconut` | This skill. |
 
-The menu item **Open Logs** opens the logs folder.
+**Open Logs** in Settings opens the logs folder.

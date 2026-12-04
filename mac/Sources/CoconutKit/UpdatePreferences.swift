@@ -65,7 +65,7 @@ public struct UpdateResult: Equatable {
     }
 }
 
-/// The update settings and state that an agent reads and changes with the `coconut` tool, and the menu shows.
+/// The update settings and state that an agent reads and changes with the `coconut` tool, and Settings shows.
 public struct UpdatePreferences {
     /// Sparkle's own keys. Info.plist sets both to true, so Sparkle never asks at the first start whether to check.
     public static let automaticChecksKey = "SUEnableAutomaticChecks"

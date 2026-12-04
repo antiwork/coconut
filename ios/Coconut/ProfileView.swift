@@ -70,6 +70,9 @@ struct ProfileView: View {
                 BoardRow(symbol: "shippingbox", title: "Repositories", value: repositorySummary)
                     .boardButton("profile-repositories") { pushRoute?(BusinessRoute.projects) }
             }
+            #if os(macOS)
+            MacAppSettings()
+            #endif
             // What the agents do now, what they cost and what they use. The Mac has Live and Spend in its sidebar.
             BoardSection("Agents") {
                 #if os(iOS)
@@ -97,10 +100,12 @@ struct ProfileView: View {
                 }
                 BoardRow(symbol: "person.2", title: "Team", value: teamSummary)
                     .boardButton("profile-team") { pushRoute?(ProfileRoute.team) }
+                #if os(iOS)
                 // One row has the version and where Coconut runs.
                 BoardRow(symbol: "info.circle", title: "Version", detail: "Runs on your Mac",
                          value: Self.appVersion, chevron: false)
                     .accessibilityIdentifier("profile-version")
+                #endif
             }
         }
         // The bar of the iPhone says You, as VoiceOver reads the face that opens the page (YouButton).

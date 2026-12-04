@@ -17,6 +17,7 @@ final class MacBanners: NSObject, UNUserNotificationCenterDelegate {
     /// The last change of Notification Center. Each change waits for the one before it, so a removal never comes
     /// before an earlier banner of the same chat.
     private var lastChange: Task<Void, Never>?
+    private var watchers: [AnyObject] = []
     private var askedForPermission = false
     private var posted = PostedBanners()
     /// The cards and the chats of the agents at the last change, nil before the first.
@@ -54,6 +55,17 @@ final class MacBanners: NSObject, UNUserNotificationCenterDelegate {
                 try? await Task.sleep(for: .seconds(30))
             }
         }
+        watchers = [
+            Watcher({ [store] in AgentActivity(bots: store.bots, decisions: store.decisions) }) { [weak self, store] _, activity in
+                if !store.isDemo { self?.agentsChanged(activity) }
+            },
+            Watcher({ [store] in store.sourceAlerts }) { [weak self, store] before, after in
+                if let before, !store.isDemo { self?.alertsChanged(before: before, after: after) }
+            },
+            Watcher({ [store] in store.reconciledBadgeCount }) { [store] _, _ in
+                if !store.isDemo { store.reconcileBadge() }
+            },
+        ]
     }
 
     /// A change of the alerts of GitHub and Gmail (AgentBannerWatcher).
@@ -212,59 +224,5 @@ struct BannerWindowOpener: ViewModifier {
 
     func body(content: Content) -> some View {
         content.onAppear { banners.openWindow = openWindow }
-    }
-}
-
-/// Gives each change of the cards and the chats of the agents, and of the alerts of GitHub and Gmail, to the banners.
-/// It sits on the menu bar label, which shows while the app runs, as DockBadge.
-struct AgentBannerWatcher: ViewModifier {
-    let banners: MacBanners
-    let store: AppStore
-    let enabled: Bool
-
-    func body(content: Content) -> some View {
-        content.onChange(of: AgentActivity(bots: store.bots, decisions: store.decisions), initial: true) { _, activity in
-            if enabled && !store.isDemo { banners.agentsChanged(activity) }
-        }
-        .onChange(of: store.sourceAlerts) { before, after in
-            if enabled && !store.isDemo { banners.alertsChanged(before: before, after: after) }
-        }
-    }
-}
-
-/// Pause Notifications in the menu bar, as in the menu of Slack. An urgent card still notifies during a pause.
-struct PauseNotificationsMenu: View {
-    let store: AppStore
-
-    var body: some View {
-        if let settings = store.notificationSettings {
-            if let end = settings.pauseEnd, end > .now {
-                Text(NotificationSettings.pauseText(end))
-                Button("Resume Notifications") {
-                    var resumed = settings
-                    resumed.pausedUntil = nil
-                    store.setNotificationSettings(resumed)
-                }
-            } else {
-                Menu("Pause Notifications") {
-                    ForEach(NotificationSettings.Pause.allCases, id: \.self) { choice in
-                        Button(choice.title) { store.setNotificationSettings(settings.paused(choice)) }
-                    }
-                }
-            }
-        }
-    }
-}
-
-/// Keeps the badge on the Dock tile at the count of the app (AppStore.appBadgeCount). It sits on the menu bar label,
-/// which shows while the app runs, so the number stays right with the window closed.
-struct DockBadge: ViewModifier {
-    let store: AppStore
-    let enabled: Bool
-
-    func body(content: Content) -> some View {
-        content.onChange(of: store.reconciledBadgeCount, initial: true) { _, _ in
-            if enabled && !store.isDemo { store.reconcileBadge() }
-        }
     }
 }

@@ -41,10 +41,6 @@ public enum InstallMode: String, Sendable, Equatable {
     /// The value of the preference. Nil removes it: a full install has none, as before this mode existed.
     public var preferenceValue: String? { self == .team ? rawValue : nil }
 
-    /// Whether the app has a Dock icon. Nobody sits at a team-only Mac, so its app is a menu bar item only (the
-    /// accessory activation policy). A full install keeps the Dock icon of its chat window.
-    public var showsDockIcon: Bool { self == .full }
-
     /// The login items of the mode. A team-only Mac has no relay login item: while the phones of the members of its
     /// teams are on, its service runs the relay sidecar itself (backend/coconut/team_phone_relay.py).
     public var loginItems: [LoginItem] { self == .team ? [.app, .agent(.service)] : LoginItem.allCases }

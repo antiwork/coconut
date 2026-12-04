@@ -154,14 +154,14 @@ A developer with a checkout of this repository runs `python3 ~/Coconut/scripts/s
 5. It installs Coconut.app when it is missing. It downloads the newest build from the update feed. It accepts the app only when `codesign` and Gatekeeper accept it. The app goes in `/Applications`, or in `~/Applications` when `/Applications` is not writable.
 6. It makes the app run this checkout (the preference `InstallDirectory` of `com.gumroad.coconut.mac`). If the app ran another folder, that service finishes its running turns, and the login items start again with this checkout.
 7. It moves a service of the earlier LaunchAgents to the app with `host.py migrate-to-app`. The running agent turns finish first. The data stays in place.
-8. It opens the app. The app registers its login items (the app itself, the service and the relay), and Coconut and its menu bar app start again after a restart. The command waits for the local health check.
+8. It opens the app. The app registers its login items (the app itself, the service and the relay), and Coconut and its app start again after a restart. The command waits for the local health check.
 9. It registers the relay route with the sidecar of the app, and restarts the relay login item.
 10. It runs `python3 scripts/pairing.py --share`. It prints the setup link and the path of a QR image that holds the same link last.
 
 Each failed check prints what to do. You can run the command again at any time. It skips the steps that are complete, and it prints a new setup link.
 
 Sparkle updates Coconut.app by itself. The source in this checkout stays yours: update it with `git pull`, then run `python3 scripts/host.py restart` while no agent works. The restart stops running agent turns at once.
-The menu bar icon shows the state of the service, the relay and the harness. **Pair iPhone…** shows a new setup link and its QR code.
+**Coconut > Settings…** shows the state of the service and the relay. **Pair iPhone…** there shows a new setup link and its QR code.
 an agent can print a link without the Command Line Tools: `/Applications/Coconut.app/Contents/Helpers/coconut pair`.
 
 If the iPhone already has a pairing, Coconut asks before a link replaces it.

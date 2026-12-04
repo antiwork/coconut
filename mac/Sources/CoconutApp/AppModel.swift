@@ -3,7 +3,7 @@ import CoconutKit
 import Foundation
 import ServiceManagement
 
-/// The state of the menu bar: the status of this Mac, the login items and the pairing link.
+/// The state of this Mac for Settings: its status, the login items and the pairing link.
 @MainActor
 final class AppModel: ObservableObject {
     static let startAtLoginKey = "startAtLogin"
@@ -15,7 +15,7 @@ final class AppModel: ObservableObject {
     @Published private(set) var pairing: PairingLink?
     @Published private(set) var pairingError: String?
     @Published private(set) var isPairing = false
-    /// The install, update or move that runs now, with the text that the menu shows for it.
+    /// The install, update or move that runs now, with the text that Settings shows for it.
     @Published private(set) var activity: String?
     @Published private(set) var updateError: String?
     /// The mode of the install (InstallMode). Only `--set-up` changes it, before the first view shows.
@@ -65,13 +65,7 @@ final class AppModel: ObservableObject {
             }
         }
         self.mode = mode
-        // The model starts before any scene shows, so a team-only Mac never shows a Dock icon. A full install keeps the
-        // policy of Info.plist.
-        if !mode.showsDockIcon {
-            NSApplication.shared.setActivationPolicy(.accessory)
-        }
         status = StatusReader(install: install).read(healthy: false)
-        // SwiftUI gives the label of a menu bar extra no dependable task, so the model starts itself.
         start()
     }
 
@@ -258,7 +252,7 @@ final class AppModel: ObservableObject {
         guard mode == .team else { return failed(RemoveRequest.fullInstall) }
         let install = install
         let key = Self.startAtLoginKey
-        // The menu shows the removal at once, also while the question of the store waits for a busy store.
+        // Settings shows the removal at once, also while the question of the store waits for a busy store.
         activity = "Removing Coconut…"
         // The question of the store, each change of a login item and the uninstaller run off the main thread (pull
         // request 441), in the order of RemoveRequest.run: a refusal of the question changes nothing, also not Start at
@@ -343,7 +337,7 @@ final class AppModel: ObservableObject {
     /// Run the `coconut` tool of this bundle. Return its exit code and its output.
     func runTool(_ arguments: [String]) async -> (Int32, String) {
         let tool = tool
-        // The tool must use the folder that the menu shows, also when the app inherited another COCONUT_INSTALL_DIR.
+        // The tool must use the folder that Settings shows, also when the app inherited another COCONUT_INSTALL_DIR.
         var environment = ProcessInfo.processInfo.environment
         environment["COCONUT_INSTALL_DIR"] = install.root.path
         // With COCONUT_INSTALL_DIR, the tool takes the mode from COCONUT_MODE (InstallMode.standard).
