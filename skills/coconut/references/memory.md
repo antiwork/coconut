@@ -38,7 +38,7 @@ A note is something that the person gives you to keep, not a task: a voice note,
 Search before you answer a question that the facts, people, plans, preferences or earlier decisions of the person can change. Do not search for a question that they cannot change, such as a code fix.
 
 1. Search by words in `memory/` of your home: `grep -ril <word> <home>/memory`. Try a second word for the same thing. Use `mote recall <words>` only when your harness is mote: on another harness it searches the home of another agent.
-2. When the words find nothing, read the index: `head -n 1 memory/*.md` prints each name and its first line.
+2. When the words find nothing, read the index: `head -n 1 <home>/memory/*.md` prints each name and its first line.
 3. Read the files that fit. An answer comes from a file of `memory/`. A file of `sources/` alone is not a fact, because the person can have undone it: read one only for the exact words of a fact that `memory/` still has.
 4. Use what you found, and name the file in one short phrase: "from your note on Ana".
 5. Before you say that nothing is there, search two more places, and only read them: the folder `notes/` of your profile folder when it exists (notes from before this guide), and, in a direct chat that names a private folder of the member, that folder.
@@ -50,7 +50,7 @@ The history is the git history of your home. On mote, `mote git` starts it, and 
 
 1. First check that `git -C <home> log -1` works. When it does not, there is no history: say so. On mote, offer `mote git` to the person once, and run it only after a yes.
 2. When the person asks what changed, run `git -C <home> log --stat -10 -- memory sources` and say it in plain words.
-3. An undo changes only the fact that the person means. Read the old text with `git -C <home> show <commit>~1:memory/<file>`, and put back only that fact in the present file: later changes of other facts stay. When the file has no later change, `git -C <home> checkout <commit>~1 -- memory/<file>` brings it back. To remove a file of `memory/` that the change made, delete that file. Never use `git revert` or `git reset`: a commit of a turn also holds files that are not memory.
+3. An undo changes only the fact that the person means. Read the old text with `git -C <home> show <commit>~1:./memory/<file>`, and put back only that fact in the present file: later changes of other facts stay. Only when the undo covers all that the turn changed in the file, and the file has no later change, `git -C <home> checkout <commit>~1 -- memory/<file>` brings it back. To remove a file of `memory/` that the change made, delete that file. Never use `git revert` or `git reset`: a commit of a turn also holds files that are not memory.
 4. Leave `sources/` as it is, unless the person asks to change a source.
 5. When a later change touched the same fact, do not choose. Show the person the two versions, and wait for the answer.
 6. When the undo brings back a fact that a file of `sources/` contradicts, add one line to the file of `memory/`: `Kept by the person on <date>, against <source>`. Without that line, the care pass applies the source again.
