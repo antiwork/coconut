@@ -1051,9 +1051,14 @@ component Coconut
     goneTodos = goneTodos.filter(n => todoNumbers.includes(n))
 
   // The pencil of Chats: a new, empty conversation with the main agent. Its first Send makes the conversation on the
-  // Mac, which takes its title from those words, and the chat takes the place of the new conversation.
+  // Mac, which takes its title from those words, and the chat takes the place of the new conversation. A phone with no
+  // agent of its own and one team agent (a member of a team on a Mac for a team only) gets that team agent.
   action newConversation
-    newWith(home.main.id != "" ? home.main.id : (match home.agents.at(0) { case some(a) => a.id, case none => "" }))
+    let mine = home.main.id != "" ? home.main.id : (match home.agents.at(0) { case some(a) => a.id, case none => "" })
+    if mine != ""
+      newWith(mine)
+    else
+      startWith(match home.people.at(0) { case some(p) => p.id, case none => "" })
   // A team agent in the pencil's menu (`dm-t-…`) gets a new conversation, as an agent of the person does.
   action startWith(id: string)
     replyAgent = ""
