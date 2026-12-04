@@ -152,10 +152,12 @@ a group has the small corner (`Message.tail`). The agent's words have no bubble 
 editorial feel with richer formatting"): plain text on the ground at the full width between the margins, as the
 conversation of Home shows them, with the same part (`Bubble`). The person's rows sit 2 points apart and 10 from
 the other side; an agent's row stands 12 points under its own row and 20 under the person's, so a short first
-message and the long one read as one text. Rows are 16 points from the edges. A card keeps its own surface. A small
+message and the long one read as one text. Rows are 16 points from the edges. A card keeps its own surface. A code
+block and a table (GitHub's form) show as a page shows them: a quiet surface round at 10 that scrolls sideways when
+it is wider than the text; a code line never wraps, and a table's header row is quiet. A small
 gray time in the middle opens a group, with the day on the first row of each day (`DayPill`) and the time alone
-after a quiet hour; no row has a time under it. A soft edge of the ground under the header fades the transcript out
-before it reaches the title. In a chat with a team agent, the agent's typing sign is three small dots at the text
+after a quiet hour; no row has a time under it. The ground covers the header and its "working" line, then fades out
+over 12 points, so the first line under it reads in full; UIKit's own edge effect is hidden on the transcript. In a chat with a team agent, the agent's typing sign is three small dots at the text
 margin that pulse one after another, with no bubble (`TypingDots`; still under Reduce Motion), the last row of the chat, and "working" shows under the name in
 the header. The sign stays between the agent's short first message and the long one that follows, and each message
 comes in above it. The sign comes from `typing` of the service's `bot_directs` (the seconds left of the sign) through

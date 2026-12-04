@@ -12,7 +12,7 @@
 // token name as a colour. Floating controls are iOS 26's Liquid Glass (`backgroundMaterial="glass"`).
 // Colours, fonts, sizes and the safe area are the platform's unless a row says otherwise.
 use Ack, Arranged, AskMark, Decided, PageWords, Chat, DeliveryState, Draft, Edited, Home, Inbox, Layout, Live, Made, Media, ModelOptions, PageAsk, PageFile, PageList, PairCode, PairState, Photo, Saved, Sock, Time, Viewport, Notify, Page from "./shapes.contract"
-use AskBar, BarNote, ParaText, Working, FileChips, FileChip, fadeIn, riseIn, HomeCard, CardPage, HomeOption, HomeAnswered, HomeSection, HomeLine, HomeRow, ChatLine, PinCapsule, BarLayer, tint, tintFill, ground, cardFill, primary, quiet, compactAge, AboutLine, Breaks, Composer, HoldAction, PairRow, ArtifactCard, Bubble, HandoffRow, Switch, CardView, ChoiceButton, DayPill, DocumentCard, DraftBox, DraftButton, DraftEdit, Face, NewLine, NoticeCard, PhotoTile, ProcessRow, SenderLine, WorkingLine, TypingDots, ReplyLine, chevron, attention from "./parts.contract"
+use AskBar, BarNote, Paras, Working, FileChips, FileChip, fadeIn, riseIn, HomeCard, CardPage, HomeOption, HomeAnswered, HomeSection, HomeLine, HomeRow, ChatLine, PinCapsule, BarLayer, tint, tintFill, ground, cardFill, primary, quiet, compactAge, AboutLine, Breaks, Composer, HoldAction, PairRow, ArtifactCard, Bubble, HandoffRow, Switch, CardView, ChoiceButton, DayPill, DocumentCard, DraftBox, DraftButton, DraftEdit, Face, NewLine, NoticeCard, PhotoTile, ProcessRow, SenderLine, WorkingLine, TypingDots, ReplyLine, chevron, attention from "./parts.contract"
 use EmptyState from "exact:content"
 use CoconutLoader from "./loader.contract"
 use subscribePush, pushSubscription, pushPermissionState, PushSubscription, PushPermissionStatus from "@exact/push"
@@ -1331,13 +1331,7 @@ component Coconut
             column padding="9px 14px" border-radius=18 width=(holdW > 0 ? holdW : "auto") max-width="87%" box-sizing="border-box" scale=(still ? 1 : 1.095) translate=(still ? "0% 0%" : (heldMine ? "-4.75% 0%" : "4.75% 0%")) animation=(still ? "none" : (heldMine ? "holdLiftMine 240ms cubic-bezier(0.22, 1, 0.36, 1) both" : "holdLiftTheirs 240ms cubic-bezier(0.22, 1, 0.36, 1) both")) background-color=(heldMine ? "light-dark(#1c1c1e, #f2f2f7)" : "light-dark(#e9e9eb, #2c2c2e)") testId="hold-bubble"
               if heldParas.length > 0
                 column color=(heldMine ? "light-dark(#ffffff, #1c1c1e)" : "-exact-label")
-                  for b in heldParas key=b.key
-                    if b.kind == "item"
-                      row margin-top=b.space padding-left=(b.level * 18)
-                        text b.mark width=(b.mark.length > 1 ? 24 : 18) flex-shrink=0 aria-hidden=true
-                        ParaText(b=b, grow=true)
-                    else
-                      ParaText(b=b, grow=false)
+                  Paras(paras=heldParas)
               else
                 text heldBody markup="markdown" line-clamp=12 color=(heldMine ? "light-dark(#ffffff, #1c1c1e)" : "-exact-label") class=Breaks
             column width=250 padding="8px 0px" border-radius=20 backgroundMaterial="glass" overflow="hidden" animation=(still ? "none" : "holdFade 200ms ease-out both") testId="hold-actions"
@@ -1663,7 +1657,7 @@ component Coconut
               if chat.canDelete or chat.canRename
                 button popovertarget="agent-menu" aria-label=(chat.canDelete ? "Agent actions" : "Chat actions") testId="agent-actions"
                   image "symbol:ellipsis"
-            list id="transcript" appearance="none" -exact-scroll-edge-effect-style="top soft" virtualized=true scroll-start="end" scrollFollowEnd=true keyboardDismissMode="interactive" flex=1 min-height=0 overflow-x="hidden" touch-action="pan-y" pan=dragTimes panrelease=releaseTimes testId="transcript"
+            list id="transcript" appearance="none" -exact-scroll-edge-effect-hidden="top" virtualized=true scroll-start="end" scrollFollowEnd=true keyboardDismissMode="interactive" flex=1 min-height=0 overflow-x="hidden" touch-action="pan-y" pan=dragTimes panrelease=releaseTimes testId="transcript"
               for m in chat.messages key=m.id
                 // Rows of the person sit 2 points apart and a new side opens 10 points (Message.follows), 16 points
                 // from the edges of the screen, as Messages (exact-look/metrics.md). An agent's rows read as one text:
@@ -1770,9 +1764,10 @@ component Coconut
                         text formatTime(m.at, time.utcOffset, "short") font="-exact-footnote" color="-exact-secondary-label" text-align="right" white-space="nowrap" font-variant-numeric="tabular-nums"
               // The space under the last message that the fade above the field lies over.
               view height=16 aria-hidden=true testId="transcript-end"
-            // The soft top edge, as Home's under the clock: the ground covers the status bar and the header, so the
-            // transcript fades out fully before it reaches the title line.
-            view position="absolute" top=0 left=0 right=0 height="calc(var(--exact-safe-area-inset-top) + 64px)" z-index=1 pointer-events="none" background-image="linear-gradient(light-dark(#f2f2f7, #0f0f11) 76%, light-dark(rgba(242,242,247,0), rgba(15,15,17,0)))" aria-hidden=true
+            // The soft top edge, as Home's under the clock: the ground covers the status bar and the bar (the safe area
+            // holds both) and the "working" line 6 points under it, then fades out over 12 points, so the first line
+            // under it reads in full. UIKit's own soft edge, hidden on the transcript, reached about 50 points lower.
+            view position="absolute" top=0 left=0 right=0 height="calc(var(--exact-safe-area-inset-top) + 18px)" z-index=1 pointer-events="none" background-image="linear-gradient(light-dark(#f2f2f7, #0f0f11) 90%, light-dark(rgba(242,242,247,0), rgba(15,15,17,0)))" aria-hidden=true
             // As Messages: the transcript fades to the ground over the 16 points above the field, so no
             // words read through the glass behind the placeholder. The fade lies over the end of the transcript, which
             // keeps 16 points of space there, so the last message still scrolls fully above the field.

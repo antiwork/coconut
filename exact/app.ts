@@ -834,7 +834,8 @@ interface LvDirectMessage {
   files?: Array<{ id: string; name: string; type: string | null; size: number; width: number | null; height: number | null }> | null;
 }
 // A conversation with a team agent of `GET <chat>/threads`, newest first.
-interface LvThread { id: string; title: string | null; unread: number }
+// `typing`: the seconds left of the agent's sign in this conversation; `card`: the conversation came from a card.
+interface LvThread { id: string; title: string | null; unread: number; typing?: number | null; card?: boolean }
 // One conversation with a team agent. A Mac with conversations names each of them
 // (`thread`: `main` or the ID that the person started, `title` its first line); an older Mac has one ('').
 interface LiveDirect {
@@ -933,6 +934,8 @@ const directsOf = async (mac: Tunnel, r: LvRoom): Promise<LiveDirect[]> => {
     d.unread = 0;
     for (const t of ((await jsonOf(listed)) as { threads?: LvThread[] }).threads ?? []) {
       const into = t.id === 'main' ? d : { ...d, id: threadChatId(d.other, t.id), thread: t.id, title: t.title ?? '' };
+      // A Mac that names the typing of each conversation; an older Mac names only the agent's (`bot_directs`).
+      into.typing = t.typing !== undefined ? (t.typing ?? 0) > 0 : d.typing;
       into.unread = t.unread ?? 0;
       into.messages = await read(t.id);
       archivedThreads.delete(into.id);
@@ -1950,7 +1953,7 @@ const MOST_BUBBLES = 6;
 const bubblesOf = (paras: Para[]): Group[] => {
   const groups: { kind: string; paras: Para[] }[] = [];
   for (const p of paras) {
-    const kind = p.kind === 'item' ? 'list' : FENCE.test(p.text) ? 'code' : 'text';
+    const kind = p.kind === 'item' ? 'list' : p.kind === 'code' || p.kind === 'table' ? 'code' : 'text';
     const last = groups[groups.length - 1];
     const lead = last?.kind === 'text' ? last.paras[last.paras.length - 1] : undefined;
     if (last && last.kind === kind && kind !== 'code') last.paras.push(p);
@@ -1979,21 +1982,25 @@ const parasOf = (body: string): Para[] => {
   let code: string[] | null = null;
   let levels: number[] = [];
   let blank = false;
-  const add = (kind: string, level: number, mark: string, text: string): void => {
+  const add = (kind: string, level: number, mark: string, text: string, rows: Para['rows'] = []): void => {
     const last = out[out.length - 1];
-    const space = !last ? 0 : kind === 'item' && last.kind === 'item' && !blank ? 3 : 7;
-    out.push({ key: `${out.length}`, kind, level, mark, text, space, runs: strongRuns(text) });
+    const space = !last ? 0 : kind === 'item' && last.kind === 'item' && !blank ? 3 : kind === 'code' || kind === 'table' || last.kind === 'code' || last.kind === 'table' ? 12 : 7;
+    out.push({ key: `${out.length}`, kind, level, mark, text, space, runs: kind === 'code' || kind === 'table' ? [] : strongRuns(text), rows });
     blank = false;
   };
+  // A paragraph whose lines all start with "|" and whose second line is a rule of dashes is a table (GitHub's form).
+  const cellsOf = (line: string): string[] => line.trim().replace(/^\||\|$/g, '').split('|').map((c) => c.trim());
   const flush = (): void => {
-    if (lines.length > 0) add('text', 0, '', lines.join('\n'));
+    if (lines.length > 1 && lines.every((l) => l.trim().startsWith('|')) && /^[\s|:-]+$/.test(lines[1])) {
+      add('table', 0, '', lines.join('\n'), [lines[0], ...lines.slice(2)].map((l, i) => ({ key: `${i}`, cells: cellsOf(l).map((c, j) => ({ key: `${j}`, text: c, strong: i === 0 })) })));
+    } else if (lines.length > 0) add('text', 0, '', lines.join('\n'));
     lines = [];
   };
   for (const line of body.replace(/\r\n?/g, '\n').split('\n')) {
     if (code) {
       code.push(line);
       if (FENCE.test(line)) {
-        add('text', 0, '', code.join('\n'));
+        add('code', 0, '', code.slice(1, -1).join('\n'));
         code = null;
       }
       continue;
@@ -2025,7 +2032,9 @@ const parasOf = (body: string): Para[] => {
       last.runs = strongRuns(last.text);
       blank = false;
     } else {
-      if (blank) flush();
+      // The lines after a blank line make one paragraph (a flush here split off its first line, so a table lost its
+      // header row).
+      blank = false;
       levels = [];
       if (/^#{1,6}\s/.test(line)) {
         flush();
@@ -2035,7 +2044,7 @@ const parasOf = (body: string): Para[] => {
       }
     }
   }
-  if (code) add('text', 0, '', code.join('\n'));
+  if (code) add('code', 0, '', code.slice(1).join('\n'));
   flush();
   if (parasKept.size > 500) parasKept.clear();
   parasKept.set(body, out);
@@ -3600,7 +3609,8 @@ const sources: Sources = {
     try {
       const listed = (await jsonOf(await (tunnel as Tunnel).request('GET', `${base}/threads`, headers('GET')))) as { threads?: Array<LvThread & { last_message?: { this_mac: boolean } }> };
       const t = (listed.threads ?? []).find((x) => x.id === direct.thread);
-      if (!t || t.unread !== 0 || t.last_message?.this_mac !== false) return { ok: false, error: '' };
+      // A conversation that the Mac made for a card (`card`) stays in Recent.
+      if (!t || t.card === true || t.unread !== 0 || t.last_message?.this_mac !== false) return { ok: false, error: '' };
       checked = await newestNow();
     } catch {
       return { ok: false, error: '' };
@@ -4160,7 +4170,7 @@ const sources: Sources = {
     const s = ensure();
     s.counter += 1;
     chat.messages = [...chat.messages, message(`${chatId}-a${s.counter}`, 'text', false, newest(chat) + SECOND,
-      'Done. Two refunds of Friday went to the same buyer:\n\n- **Studio A**: $42, reversed\n- **Studio B**: $38, reversed\n\nThe check that found them:\n\n```\nrefunds --day friday --same-buyer\n```\n\nBoth sellers have an email from me. Nothing else is open.', { author: chat.projectName })];
+      'Done. Two refunds of Friday went to the same buyer:\n\n- **Studio A**: $42, reversed\n- **Studio B**: $38, reversed\n\n| Seller | Refund | State |\n| --- | --- | --- |\n| Studio A | $42 | Reversed |\n| Studio B | $38 | Reversed |\n\nThe check `refunds` found them:\n\n```\nrefunds --day friday --same-buyer --sellers all --since 2026-11-27\n```\n\nBoth sellers have an email from me. Nothing else is open.', { author: chat.projectName })];
     chat.run = null;
     return { ok: true };
   },

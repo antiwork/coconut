@@ -113,6 +113,18 @@ component Paras
           row margin-top=b.space padding-left=(b.level * 18)
             text b.mark width=(b.mark.length > 1 ? 24 : 18) flex-shrink=0 aria-hidden=true
             ParaText(b=b, grow=true)
+        // A code block and a table as a page shows them (kit/page.css): a quiet surface, round at 10, that scrolls
+        // sideways when a line or a row is wider than the screen; a code line never wraps.
+        else if b.kind == "code"
+          scroll overflow-x="auto" overflow-y="hidden" margin-top=b.space border-radius=10 background-color=graySoft()
+            text b.text font="-exact-callout" font-family="ui-monospace" white-space="pre" padding=12
+        else if b.kind == "table"
+          scroll overflow-x="auto" overflow-y="hidden" margin-top=b.space border-radius=10 background-color=graySoft()
+            column padding="4px 0px"
+              for r in b.rows key=r.key
+                row
+                  for c in r.cells key=c.key
+                    text c.text font=(c.strong ? "-exact-footnote" : "-exact-callout") color=(c.strong ? quiet() : primary()) font-variant-numeric="tabular-nums" min-width=96 max-width=220 padding="8px 12px" class=Breaks
         else
           ParaText(b=b, grow=false)
 
@@ -168,7 +180,7 @@ component Bubble
       // blue, and only the last bubble of a group has the small corner (`tail`); bubbles of one message sit 2 points
       // apart. An agent's blocks (`bubbles`) are paragraphs 10 points apart at the full width. Each block is pressed
       // and held on its own.
-      column gap=(m.mine ? 2 : 10) align-items=(m.mine ? "flex-end" : "flex-start") max-width=(not m.mine ? "100%" : (plain ? "87%" : "75%")) position="relative" id=`bubble-${m.id}` testId=`message-${m.id}`
+      column gap=(m.mine ? 2 : 10) align-items=(m.mine ? "flex-end" : "stretch") align-self=(m.mine ? "auto" : "stretch") max-width=(not m.mine ? "100%" : (plain ? "87%" : "75%")) position="relative" id=`bubble-${m.id}` testId=`message-${m.id}`
         for g, i in m.bubbles key=g.key
           // Messages (iOS 26, measured frame by frame: exact-look/metrics.md) grows a held bubble about 5 percent while
           // the finger holds it; the host eases it there on its press curve. Reduce Motion keeps it still.
@@ -773,8 +785,9 @@ fn raised(): string = "light-dark(#ffffff, #2c2c2e)"
 fn primary(): string = "light-dark(#000000, rgba(255,255,255,0.9))"
 fn quiet(): string = "light-dark(rgba(0,0,0,0.6), rgba(255,255,255,0.65))"
 fn hair(): string = "light-dark(rgba(60,60,67,0.29), rgba(255,255,255,0.16))"
-// The height of five lines of the body type at its default size (20.29 points a line, measured on iOS 26).
-fn fiveLines(): number = 101.5
+// The height of five lines of the body type: a line is 1.194 of the root font (20.29 points at 17, measured on iOS
+// 26), and `rem` follows the text size of the phone.
+fn fiveLines(): string = "5.97rem"
 fn graySoft(): string = "light-dark(rgba(118,118,128,0.12), rgba(118,118,128,0.24))"
 fn chevron(): string = "light-dark(rgba(0,0,0,0.25), rgba(255,255,255,0.4))"
 

@@ -251,6 +251,12 @@ shape Para
   text: string
   space: number
   runs: Run[]
+  // The rows of a table (kind table), the header row first; a cell is a Run, and `strong` marks the header.
+  rows: Cells[]
+
+shape Cells
+  key: string
+  cells: Run[]
 
 // What the agent of a chat does now. `startedAt` is the start of the turn, `stepAt` the start of its newest step, whose
 // command, file or query is `detail`. `writing` is true in the phase Writing…, when the working line juggles (BotStatusRow).
