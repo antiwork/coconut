@@ -18,7 +18,7 @@ none of its tables. `coconut settings team-phones on|off` of the Mac app writes 
 - Each route reads and writes only the chat of the member of the device. A route names the agent, never the member.
 
 Not in this version: conversations (`thread`), a question of the agent (coconut_ask names no phone member), the typing
-sign of the agent, reactions, and push notifications. Photos and files are in team_phone_files.py. A phone sees the reply when it asks for updates.
+sign of the agent and reactions. Photos and files are in team_phone_files.py, notifications in team_phone_push.py.
 """
 from __future__ import annotations
 

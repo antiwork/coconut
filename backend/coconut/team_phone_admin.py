@@ -5,10 +5,12 @@ The command writes the store directly, so it works while the service runs or is 
 (team_phones.phone_member), so the token of a removed phone answers 401 on the next request, also after the setting
 goes off and on again.
 
-- `remove <device ID>` deletes the row of that phone in `devices`. The member and the other phones of the member stay.
-- `remove <member ID>` deletes the member: the rows of its phones in `devices`, its unused codes in `pairing`, and its
-  row in `team_phones`. Its chat stays in `team_directs`, and its name in `team_names`, as the record of what the agent
-  was told. Nobody can read that chat again: a new pairing makes a new member (team_phones.phone_pairing).
+- `remove <device ID>` deletes the row of that phone in `devices`, with its push rows (team_phone_push.py). The member
+  and the other phones of the member stay.
+- `remove <member ID>` deletes the member: the rows of its phones in `devices` with their push rows, its unused codes in
+  `pairing`, and its row in `team_phones`. Its chat stays in `team_directs`, and its name in `team_names`, as the record
+  of what the agent was told. Nobody can read that chat again: a new pairing makes a new member
+  (team_phones.phone_pairing).
 
 The relay sidecar keeps the phone key of a removed phone in its list until a newer phone takes its place
 (scripts/tunnel-sidecar.swift, addClient). That key opens a tunnel, but each request of it answers 401.
@@ -63,6 +65,14 @@ def phones(db) -> list[dict]:
     return members
 
 
+def forget_push(db, where: str, value: str) -> None:
+    """Delete the push rows of the devices that `where` names (team_phone_push.py), before the devices go. A Mac whose
+    setting was never on has no such table."""
+    tables = db.execute("SELECT name FROM sqlite_master WHERE name IN ('push_devices', 'push_routes')").fetchall()
+    for (table,) in tables:
+        db.execute(f'DELETE FROM {table} WHERE device_id IN (SELECT id FROM devices WHERE {where}=?)', (value,))
+
+
 def remove(db, target: str) -> dict:
     """Remove the phone or the member that `target` names, in one transaction. Return what it deleted. Raise
     LookupError when no phone and no phone member has this ID."""
@@ -71,12 +81,14 @@ def remove(db, target: str) -> dict:
         listed = phones(db)
         member = next((item for item in listed if item['member'] == target), None)
         if member is not None:
+            forget_push(db, 'member', target)
             deleted = {'devices': db.execute('DELETE FROM devices WHERE member=?', (target,)).rowcount,
                        'pairing': db.execute('DELETE FROM pairing WHERE member=?', (target,)).rowcount,
                        'team_phones': db.execute('DELETE FROM team_phones WHERE member=?', (target,)).rowcount}
             result = {'removed': 'member', 'member': target, 'name': member['name'], 'deleted': deleted}
         elif any(phone['id'] == target for item in listed for phone in item['phones']):
             owner = next(item for item in listed if any(phone['id'] == target for phone in item['phones']))
+            forget_push(db, 'id', target)
             deleted = {'devices': db.execute('DELETE FROM devices WHERE id=?', (target,)).rowcount}
             result = {'removed': 'phone', 'device': target, 'member': owner['member'], 'name': owner['name'],
                       'deleted': deleted}
