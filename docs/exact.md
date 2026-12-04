@@ -665,7 +665,15 @@ The answer (200):
 - `element`, `operation` and `color`: the change of the layout (the ids of `exact/proto/layout-map.ts`).
 - `scores`: `intent`, `option`, `target`, `layout` and `care`, each from 0 to 1.
 - `ms`: the time of the model call. `error`: empty, or why the model gave no answer. With an error the answer has only
-  `action` (`choose`), `reason` (`error`), `ms` and `error`, and the app uses its own match.
+  `action` (`choose`), `reason` (`error`), `ms` and `error`, and the app uses its own match. The service gives this
+  answer when the model takes more than 2 seconds for the whole call, answers with a redirect or an HTTP error, or
+  answers an option of no card, or a card answer without a valid care score. A layout change that the app cannot
+  apply (an operation of another element, `recolor` without a known color) gives `choose` with `reason` `unsure`.
+
+The instructions to the model are fixed. The screen, the card and the places go to the model as JSON data in a
+message of their own, because a shared page title is text of another person.
+
+On a team-only Mac, the route answers 409 while the team of the phone is not active.
 
 Other answers: 503 when the Mac has no settings file, 400 for a bad request, 401 for a caller that is not paired.
 

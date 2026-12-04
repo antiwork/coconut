@@ -251,8 +251,13 @@ class TeamPhones:
         if (method, path) == ('GET', '/v1/updates'):
             return self._phone_updates(room, member, data)
         if (method, path) == ('POST', '/v1/decide'):
-            # The context comes from the phone, so the call reads nothing of another member (decide.py).
+            # The context comes from the phone, so the call reads nothing of another member (decide.py). The Mac pays
+            # for the call only while the team is active, as for a send.
             from .decide import decide
+            with self.lock:
+                row = self.team_store.room(room)
+            if row is None or row['state'] != ACTIVE:
+                raise ServiceError(409, NOT_ACTIVE)
             return decide(self, data)
         if (method, path) == ('GET', '/v1/team/rooms'):
             with self.lock:
