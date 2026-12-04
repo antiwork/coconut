@@ -187,7 +187,7 @@ If macOS asks to allow Coconut in Login Items, allow it in System Settings → G
 2. Run `coconut team new-agent Reporter --home <agent folder>`. Give the full path of the agent folder of your agent.
 3. Run `coconut team add-agent Reporter --team "Example Team"`.
 
-With pages as files (`python3 -m coconut.page_files`), each page of the agent is a file in the folder of the team, not in the agent folder. Set that folder once: `PATCH /v1/team/bots/<agent ID>` with `{"folder": "<team folder>"}`, or `--folder Reporter=<team folder>` of the move. Coconut never derives it from the home.
+With pages as files (`python3 -m coconut.page_files`), each page of the agent is a file in the folder of the team, not in the agent folder. Set that folder once: `PATCH /v1/team/bots/<agent ID>` with `{"folder": "<team folder>"}`, or `--folder Reporter=<team folder>` of the move. One team folder has one agent. Without it, the pages stay in the agent folder.
 
 ### Publish a page
 

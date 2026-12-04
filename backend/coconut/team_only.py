@@ -57,7 +57,7 @@ import time
 
 from .documents import SCHEMA as DOCUMENTS_SCHEMA, Documents
 from .gateway_bridge import GatewayBridge
-from .page_files import FilePages
+from .page_files import FilePages, scan, taken
 from .service_base import (MODE_MARK, TEAM_MODE, ServiceError, check_data_folder, encoded, now, open_store,
                            release_data_folder, take_data_folder, uid)
 from .service_restart import ServiceRestart
@@ -301,10 +301,15 @@ class TeamOnlyService(TeamPhonePush, TeamPhoneFiles, TeamPhoneCards, TeamPhonePe
             for flag in ('chat', 'plugin'):
                 if flag in data:
                     bot[flag] = data[flag]
-            if 'folder' in data and checked_home(data['folder'], TEAM_FOLDER) != bot.get('folder'):
-                if self._pages.of_bot(bot_id):
-                    raise ServiceError(409, 'The pages of the agent stay in its folder. Delete them first.')
-                bot['folder'] = checked_home(data['folder'], TEAM_FOLDER)
+            if 'folder' in data:
+                folder = checked_home(data['folder'], TEAM_FOLDER)
+                if taken(self._all('bots'), bot_id, folder):
+                    raise ServiceError(409, 'Another agent has this folder.')
+                if folder != bot.get('folder') and isinstance(self._pages, FilePages) and any(
+                        scan(self._pages.home(bot), False)):
+                    raise ServiceError(409, 'Coconut found pages of the agent in its folder, or could not read it. '
+                                            'Move them with --back and --move.')
+                bot['folder'] = folder
             self._check_bot(bot['name'], bot['home'], bot['id'])
             self._put('bots', bot)
             answer = {'bot': self._bot_view(bot)}
