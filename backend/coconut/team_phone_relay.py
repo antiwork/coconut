@@ -40,19 +40,24 @@ def stop_left(root) -> None:
         pid = int(path.read_text())
     except (OSError, ValueError):
         return
-    try:
-        name = subprocess.run(['ps', '-o', 'comm=', '-p', str(pid)], capture_output=True, text=True,
-                              timeout=5).stdout.strip()
-    except (OSError, subprocess.SubprocessError):
-        name = ''
-    # A process ID can belong to another program after a restart of the Mac.
-    if name.endswith('tunnel-sidecar'):
+    def ours():
+        # A process ID can belong to another program after a restart of the Mac, or to the sidecar of another
+        # installation: its arguments must name this data folder, as RelaySidecar.start gives them.
+        try:
+            words = subprocess.run(['ps', '-ww', '-o', 'args=', '-p', str(pid)], capture_output=True, text=True,
+                                   timeout=5).stdout.strip()
+        except (OSError, subprocess.SubprocessError):
+            return False
+        return f'tunnel-sidecar run --data-dir {Path(root)} --backend ' in words
+
+    if ours():
         try:
             os.kill(pid, signal.SIGTERM)
             for _ in range(50):
                 time.sleep(0.1)
                 os.kill(pid, 0)
-            os.kill(pid, signal.SIGKILL)
+            if ours():
+                os.kill(pid, signal.SIGKILL)
         except ProcessLookupError:
             pass
         except PermissionError:
