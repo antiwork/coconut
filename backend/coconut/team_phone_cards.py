@@ -41,6 +41,9 @@ OPEN = ("SELECT d.entry, d.bot, d.text, d.ask, d.created_at FROM team_directs d 
         "AND json_extract(n.ask,'$.key')=json_extract(d.ask,'$.key')) ORDER BY d.first")
 # The first answer of a repeat: the reply of the member to the card with the entry of the Idempotency-Key.
 FIRST = 'SELECT answer FROM team_directs WHERE room=? AND entry=? AND writer=? AND reply_to=?'
+# The answer of this phone to a card of its member of the log (`of`): a send again with a new key closes that card.
+MINE = ('SELECT a.answer FROM team_directs a JOIN team_directs q ON q.room=a.room AND q.entry=a.reply_to '
+        'WHERE a.room=? AND a.writer=? AND a.reply_to=? AND q.member=?')
 # An answer of any phone linked to a member of the log to a card of that member: the room, the member and the card.
 ANSWERED = ('SELECT 1 FROM team_directs d JOIN team_phones p ON p.room=d.room AND p.member=d.writer '
             'WHERE d.room=? AND p.of=? AND d.reply_to=?')
@@ -102,7 +105,10 @@ class TeamPhoneCards:
             found = next((item for item in self._phone_cards(room, member) if item['id'] == card), None)
             first = self.db.execute(FIRST, (room, digest(f'{room}:phone:{member}:{repeat}')[:32], member, card)
                                     ).fetchone() if repeat else None
+            mine = None if found else self.db.execute(MINE, (room, member, card, self._team_phone_of(room, member))
+                                                      ).fetchone()
         done = dict(id=card, outcome='Your answer is in your chat with the agent.')
+        first = first or mine
         if first is not None:
             self._phone_card_close(room, member, card)
             return dict(done, status='approved' if first[0] else 'replied', selected_option_label=first[0])
