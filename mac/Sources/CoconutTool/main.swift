@@ -469,7 +469,8 @@ func setTeamPhones(_ on: Bool) -> Never {
     if on {
         var environment = commandEnvironment(loginPath: nil)
         guard let python = PythonLocator(environment: environment, mode: mode).locate() else { fail(noPython) }
-        // tunnel.py uses the sidecar of this bundle, as in an update (Launch.update), and compiles nothing.
+        // tunnel.py uses the sidecar of this bundle, as in an update (Launch.update), and compiles no sidecar. It can
+        // still build another helper, such as the helper of the notifications.
         environment["COCONUT_SIDECAR"] = helpers.appendingPathComponent("tunnel-sidecar").path
         let script = install.root.appendingPathComponent("scripts/tunnel.py").path
         guard wait(python, [script, "route", "--data-dir", install.data.path], environment: environment) == 0 else {
