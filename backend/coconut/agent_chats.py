@@ -89,6 +89,40 @@ def chat_title(text: str) -> str:
     return line if len(line) <= TITLE_LENGTH else line[:TITLE_LENGTH - 1].rstrip() + '…'
 
 
+def model_title(service, text: str) -> str | None:
+    """One call of the model of connections/title.json (a chat completions URL) for a better title of a chat whose
+    first message is `text`, or None. A fault leaves one log line. The call makes one row of turn_usage under the agent
+    `title` (decide.record), on a service with a usage record."""
+    from http.client import HTTPException
+    from urllib.error import HTTPError
+    from urllib.request import Request
+    from .decide import TITLE, _call, _settings, record
+    from .service_base import ServiceError
+    started, log = time.time(), logging.getLogger(__name__)
+    try:
+        settings = _settings(service.root, TITLE_SETTINGS)
+        body = {'model': settings['model'], 'max_tokens': 40, 'messages': [
+            {'role': 'system', 'content': TITLE_PROMPT}, {'role': 'user', 'content': str(text)[:TITLE_INPUT]}]}
+        reply = _call(Request(settings['url'], data=json.dumps(body).encode(), headers={
+            'Content-Type': 'application/json', 'User-Agent': 'Coconut', 'Authorization': 'Bearer ' + settings['key']}),
+            time.monotonic() + TITLE_SECONDS, TITLE_SECONDS)
+        usage = reply.get('usage') if isinstance(reply.get('usage'), dict) else {}
+        record(service, {'input_tokens': usage.get('prompt_tokens'), 'output_tokens': usage.get('completion_tokens'),
+                         'input_tokens_details': usage.get('prompt_tokens_details'),
+                         'output_tokens_details': usage.get('completion_tokens_details')}, settings['model'], started,
+               TITLE)
+        content = reply['choices'][0]['message']['content']
+        if not isinstance(content, str):
+            raise TypeError
+        return chat_title(content).strip(QUOTES).rstrip('.').strip(QUOTES) or None
+    except HTTPError as fault:
+        # The body of the error can quote the key, so only the status goes in the log.
+        log.warning('chat-title: the model of %s answered HTTP %s.', TITLE_SETTINGS, fault.code)
+    except (ServiceError, OSError, ValueError, HTTPException, LookupError, TypeError, AttributeError) as fault:
+        log.warning('chat-title: the model of %s gave no title (%s).', TITLE_SETTINGS, type(fault).__name__)
+    return None
+
+
 def chat_name(bot: dict) -> str:
     """The name of a chat in a merge message, as the grid of the apps shows it: the title of a further chat, or the
     name of a project."""
@@ -189,39 +223,17 @@ class AgentChats:
                 logging.getLogger(__name__).warning('chat-title: the title call did not start.')
 
     def _model_title(self, bot_id: str, first_line: str, text: str) -> None:
-        """One call of the model of connections/title.json (a chat completions URL) for a better title. It writes the
-        title only while the chat keeps its first-line title: a rename or a deletion wins. A fault leaves one
-        log line and the first-line title. The call makes one row of turn_usage under the agent `title`."""
-        from http.client import HTTPException
-        from urllib.error import HTTPError
-        from urllib.request import Request
-        from .decide import TITLE, _call, _settings, record
-        from .service_base import ServiceError, encoded
-        started, log = time.time(), logging.getLogger(__name__)
-        try:
-            settings = _settings(self.root, TITLE_SETTINGS)
-            body = {'model': settings['model'], 'max_tokens': 40, 'messages': [
-                {'role': 'system', 'content': TITLE_PROMPT}, {'role': 'user', 'content': str(text)[:TITLE_INPUT]}]}
-            reply = _call(Request(settings['url'], data=json.dumps(body).encode(), headers={
-                'Content-Type': 'application/json', 'User-Agent': 'Coconut', 'Authorization': 'Bearer ' + settings['key']}),
-                time.monotonic() + TITLE_SECONDS, TITLE_SECONDS)
-            usage = reply.get('usage') if isinstance(reply.get('usage'), dict) else {}
-            record(self, {'input_tokens': usage.get('prompt_tokens'), 'output_tokens': usage.get('completion_tokens'),
-                          'input_tokens_details': usage.get('prompt_tokens_details'),
-                          'output_tokens_details': usage.get('completion_tokens_details')}, settings['model'], started, TITLE)
-            content = reply['choices'][0]['message']['content']
-            if not isinstance(content, str):
-                raise TypeError
-            title = chat_title(content).strip(QUOTES).rstrip('.').strip(QUOTES)
-        except HTTPError as fault:
-            # The body of the error can quote the key, so only the status goes in the log.
-            return log.warning('chat-title: the model of %s answered HTTP %s.', TITLE_SETTINGS, fault.code)
-        except (ServiceError, OSError, ValueError, HTTPException, LookupError, TypeError, AttributeError) as fault:
-            return log.warning('chat-title: the model of %s gave no title (%s).', TITLE_SETTINGS, type(fault).__name__)
+        """The model title of a chat (model_title). It writes the title only while the chat keeps its first-line title:
+        a rename or a deletion wins. A fault keeps the first-line title."""
+        from .service_base import encoded
+        log = logging.getLogger(__name__)
+        title = model_title(self, text)
+        if title is None:
+            return
         try:
             with self.transaction():
                 bot = self._get('bots', bot_id)
-                if title in ('', first_line) or bot.get('_deleted') or bot.get('chat_title') != first_line:
+                if title == first_line or bot.get('_deleted') or bot.get('chat_title') != first_line:
                     return
                 bot['chat_title'] = title
                 self._put('bots', bot)
