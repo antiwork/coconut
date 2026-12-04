@@ -40,7 +40,16 @@ name: Exact updates
 # push and check skip setup when `setup --check` passes, and Cargo finds the tools current. No cached path is in
 # ~/.config/exact, where the signing key is, and the job saves the cache only after it removes the key. Only runs on
 # main restore or save it: GitHub gives a cache only to the ref that saved it and to runs on the default branch.
+#
+# A push to main that changes exact/ runs push by itself, so an installed app follows main without a person: such a
+# run has no inputs, and the steps then take the path of push. A change that needs a new binary fails its run, and the
+# apps keep what they have until the next build. Runs wait in the concurrency group, and GitHub keeps only the newest
+# waiting one, which publishes the newest main.
 on:
+  push:
+    branches: [main]
+    paths:
+      - 'exact/**'
   workflow_dispatch:
     inputs:
       action:
