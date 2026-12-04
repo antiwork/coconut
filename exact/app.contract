@@ -696,7 +696,7 @@ component Coconut
   action takePicture
     if pageId != "" and pageFile.id == pageId and not (pageYOf == pageId and pageY > 0)
       picturing = `${pageId}-${theme}`
-      captureScreenshot("page-frame", picturePath(picturing), clip=DOMRect(x=0, y=0, width=viewport.width, height=viewport.width * 1.2))
+      captureScreenshot("page-frame", picturePath(`${pageId}-${theme}`), clip=DOMRect(x=0, y=0, width=viewport.width, height=viewport.width * 1.2))
   action pictured(e: FrameCapture)
     if e.error == "" and picturing != ""
       pagesPictured = [picturing].concat(pagesPictured.filter(p => p != picturing)).slice(0, 40)
