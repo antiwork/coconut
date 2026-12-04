@@ -74,6 +74,9 @@ STEER_LINE = '{"type": "message"'
 _STEERS: list = [None, False, None]
 _STEERS_LOCK = threading.Lock()
 STEER_RETRY_SECONDS = 60
+# Held by each read and write back of a home's config.json in this service (prepare, fill_owner and
+# MoteCatalog.set_default), so a model that the person saves is never written over by a turn's older copy.
+CONFIG_LOCK = threading.Lock()
 PROMPT_FILES = ('SOUL.md',)
 # The first line of a SOUL.md that Coconut builds (write_soul), and the heading of mote's own BODY.md (mote/BODY.md).
 MARKER = '<!-- Coconut builds this file before each turn. -->'
@@ -235,15 +238,18 @@ def owner() -> str:
 
 def fill_owner(home: Path) -> None:
     """Name the owner in the config.json of a home that names none (owner), as mote's setup would at a terminal
-    (mote/home.py, ask_owner). A file that is not a JSON object stays as it is, for mote to report at the turn."""
+    (mote/home.py, ask_owner). A config.json that is a link, as for the other readers of it (read_regular), or that is
+    not a JSON object stays as it is, for mote to report at the turn."""
+    from .profiles import ProfileError, read_regular
     path = home / 'config.json'
-    try:
-        config = json.loads(read_file(path) or 'null')
-    except ValueError:
-        return
-    if isinstance(config, dict) and not str(config.get('owner') or '').strip():
-        config['owner'] = owner()
-        write_file(path, json.dumps(config, indent=2) + '\n')
+    with CONFIG_LOCK:
+        try:
+            config = json.loads(read_regular(path, 'config.json', limit=65536, kind='The mote config'))
+        except (OSError, ValueError, ProfileError, RecursionError):
+            return
+        if isinstance(config, dict) and not str(config.get('owner') or '').strip():
+            config['owner'] = owner()
+            write_file(path, json.dumps(config, indent=2) + '\n')
 
 
 def prepare(profile) -> Path:
@@ -274,9 +280,10 @@ def prepare(profile) -> Path:
                        text=True, timeout=60, cwd=str(home))
         if not (home / 'config.json').is_file():
             raise RuntimeError(f'{mote} made no config.json in {home}.')
-        config = json.loads(read_file(home / 'config.json') or '{}')
-        config['body_in_prompt'] = max(int(config.get('body_in_prompt') or 0), BODY_IN_PROMPT)
-        write_file(home / 'config.json', json.dumps(config, indent=2) + '\n')
+        with CONFIG_LOCK:
+            config = json.loads(read_file(home / 'config.json') or '{}')
+            config['body_in_prompt'] = max(int(config.get('body_in_prompt') or 0), BODY_IN_PROMPT)
+            write_file(home / 'config.json', json.dumps(config, indent=2) + '\n')
         # The one seed of BODY.md, in a new home without it. A BODY.md that exists, or that mote deletes later, stays.
         memory = memory_text('', read_file(profile / 'memories' / 'MEMORY.md'))
         if seed and (memory or not (home / 'BODY.md').exists()):

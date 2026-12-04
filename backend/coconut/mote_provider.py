@@ -141,14 +141,16 @@ class MoteCatalog:
     def set_default(self, selection) -> dict:
         chosen = self.resolve(selection)
         path = self._settings()
-        config = _read(path)
-        if not config:
-            raise MoteCatalogError(f'{path} cannot be read, so the model stays as it is.')
-        config['model'] = chosen['model']
-        if chosen.get('reasoning_effort'):
-            config['effort'] = chosen['reasoning_effort']
+        from .mote_runtime import CONFIG_LOCK
         from .runner import write_file
-        write_file(path, json.dumps(config, indent=2) + '\n')
+        with CONFIG_LOCK:
+            config = _read(path)
+            if not config:
+                raise MoteCatalogError(f'{path} cannot be read, so the model stays as it is.')
+            config['model'] = chosen['model']
+            if chosen.get('reasoning_effort'):
+                config['effort'] = chosen['reasoning_effort']
+            write_file(path, json.dumps(config, indent=2) + '\n')
         if self.on_change:
             self.on_change()
         return self.get()
