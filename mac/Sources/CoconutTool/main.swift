@@ -693,6 +693,7 @@ case "sidecar":
                  environment: ProcessInfo.processInfo.environment))
 case "pair":
     guard install.isInstalled() else { fail("Coconut is not installed in \(install.root.path).") }
+    takeModeFromFolder()
     // A member name pairs the phone of a member of a team, only on a team-only Mac (TeamOnlyRefusal for the phones).
     guard arguments.count < 2 || mode == .team else {
         fail("coconut pair: a member name works only on a Mac that runs Coconut for a team only.", code: 64)
