@@ -2446,7 +2446,6 @@ component Coconut
                   // The pins over the bar while its field is in use with no words: the pinned pages, All pages, Recent. They
                   // sit 10 points over the field and never move it; the row scrolls sideways to its last pin.
                   if oneBar
-                    // With a card open, the field names the card's job: its words answer or reply to that card.
                     column class=BarLayer
                       if barOpen
                         scroll overflow-x="auto" scrollbar-width="none" height=60 pointer-events="auto" testId="pins"
@@ -2457,7 +2456,7 @@ component Coconut
                               PinCapsule(symbol="symbol:sf/square.grid.2x2", label="All pages", open=openAllPages, test="pin-all-pages")
                             PinCapsule(symbol="symbol:sf/clock", label="Recent", open=openRecent, test="pin-recent")
                             view width=8 height=1 flex-shrink=0 aria-hidden=true
-                      AskBar(value=tellDraft, edit=editBar, began=barBegan, ended=barEnded, send=barSend, canSend=barCanSend, placeholder=(inboxItems.filter(i => i.ref == cardOpen).length > 0 ? "Answer or reply to this card" : `Ask ${agentName}`), keys=(viewport.keyboardHeight > 0), menu="bar-plus-menu", note=barNote, busy=pending(decided), canUndo=(layoutBefore != ""), undo=undoLayout)
+                      AskBar(value=tellDraft, edit=editBar, began=barBegan, ended=barEnded, send=barSend, canSend=barCanSend, placeholder=`Ask ${agentName}`, keys=(viewport.keyboardHeight > 0), menu="bar-plus-menu", note=barNote, busy=pending(decided), canUndo=(layoutBefore != ""), undo=undoLayout)
                         FileChips(count=attached.length)
                           for n in attached key=n.path
                             FileChip(name=n.name, remove=detach(n.path))
