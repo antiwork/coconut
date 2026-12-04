@@ -2575,12 +2575,13 @@ component Coconut
                             else if m.kind == "handoff"
                               HandoffRow(m=m, open=openChat(m.detail))
                             // The question of a card of a team agent: a quiet card with a line around it and no fill, because
-                            // its card waits in Inbox; the option that the person tapped is one small line under it.
+                            // its card waits in Inbox; each option one gray line on the left edge of the question, with no
+                            // list mark. The option that the person tapped is one small line under it.
                             else if m.kind == "asked"
-                              column gap=4 max-width="87%" padding="10px 14px" border-radius=18 border-width=1 border-style="solid" border-color="-exact-separator" box-sizing="border-box" testId=`asked-${m.id}`
+                              column gap=4 max-width="87%" padding="12px 16px" border-radius=18 border-width=1 border-style="solid" border-color="-exact-separator" box-sizing="border-box" testId=`asked-${m.id}`
                                 text m.title font="-exact-subheadline" font-weight=500 class=Breaks
-                                if m.body != ""
-                                  text m.body markup="markdown" font="-exact-footnote" color="-exact-secondary-label" class=Breaks
+                                for o, i in m.body.split("\n").filter(l => l.trim() != "") key=`${i}`
+                                  text (o.startsWith("- ") or o.startsWith("* ") ? o.slice(2) : o) font="-exact-footnote" color="-exact-secondary-label" class=Breaks
                             else if m.kind == "chose"
                               text `You chose: ${m.body}` font="-exact-footnote" color="-exact-secondary-label" padding="0px 14px" class=Breaks testId=`chose-${m.id}`
                             else if m.kind == "decision"
