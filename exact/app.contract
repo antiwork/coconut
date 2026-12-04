@@ -105,8 +105,11 @@ component Coconut
   state barTo = ""
   state sendPlace = ""
   state barWords = ""
-  // The chat of the last message that went to the Mac (queueMessage), whose words come back only to its own field.
+  // The chat of the last message that went to the Mac (queueMessage), and its files, which come back with its words
+  // only to its own field.
   state sentChat = ""
+  state sentFiles: Picked[] = []
+  state sentPhotos: string[] = []
   // The message that a task holds which the sheet of Edit changes, and its words.
   state editingHeld = ""
   state heldDraft = ""
@@ -1439,6 +1442,8 @@ component Coconut
       send queued = queueMessage(markChat, markWords, barFiles, barPhotos, performanceNow(), "")
       sentWords = markWords
       sentChat = markChat
+      sentFiles = barFiles
+      sentPhotos = barPhotos
     barFiles = []
     barPhotos = []
   // A card answered by its pill: the path of Inbox (`inboxPick`), which holds the answer for 10 seconds, so Undo takes
@@ -1615,19 +1620,28 @@ component Coconut
       send queued = queueMessage(chat.id, chatDraft.trim(), filesHere ? attached : [], filesHere ? photos : [], performanceNow(), replying ? replyMsg : "")
       sentWords = chatDraft.trim()
       sentChat = chat.id
+      sentFiles = filesHere ? attached : []
+      sentPhotos = filesHere ? photos : []
       chatDraft = ""
       replyMsg = ""
       attached = []
       photos = []
     focus(`chat-input-${top(nav).id}`)
   // Words of the bar that did not go say so in the bar; the whole conversation shows why under the message.
+  // The words and files come back only to an empty field of the same chat or Ask, while the person is there.
   action afterSent
     if onAsk and (match sent { case some(a) => not a.ok, case none => false })
       barNote = "Not sent. Open the conversation to see why."
-      if tellDraft == "" and attachPlace == `ask:${sentChat}`
+      if tellDraft == "" and attached.length == 0 and attachPlace == `ask:${sentChat}`
         tellDraft = sentWords
-    else if attachPlace == `chat:${sentChat}` and chatDraft == "" and (match sent { case some(a) => not a.ok, case none => false })
+        giveBack()
+    else if attachPlace == `chat:${sentChat}` and chatDraft == "" and attached.length == 0 and (match sent { case some(a) => not a.ok, case none => false })
       chatDraft = sentWords
+      giveBack()
+  action giveBack
+    attached = sentFiles
+    photos = sentPhotos
+    attachedAt = attachPlace
   action afterQueued
     if queuedId != ""
       send sent = sendMessage(queuedId)
