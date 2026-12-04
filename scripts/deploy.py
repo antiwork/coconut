@@ -948,11 +948,10 @@ def install_package(root, package, *, operations=None, team_only=False):
             detail = str(error) if isinstance(error, DeployError) else type(error).__name__
             raise DeployError('The update failed. Previous source and mode were restored; runtime data was not rewound. ' + detail) from error
         if team_only:
+            # No relay step: the service of a team-only Mac with its phones on runs the sidecar of the app as its
+            # child, and the restart of the update starts the new one (backend/coconut/team_phone_relay.py).
             result['team_only'] = True
-            # A team-only Mac has a relay sidecar only while the phones of its members are on: the file `team-phones`
-            # in the data folder (backend/coconut/team_phones.py, SETTING).
-            if not (root / '.runtime/host/team-phones').is_file():
-                return result
+            return result
         result['tunnel'] = operations.tunnel(root)
         return result
 

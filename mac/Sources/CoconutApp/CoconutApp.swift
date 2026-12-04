@@ -213,7 +213,7 @@ struct MenuContent: View {
         }
         if model.startAtLogin && model.legacyAgents.isEmpty && model.status.service != .notInstalled {
             // The status of each login item that does not run at login yet: the app and its two agents.
-            ForEach(model.mode.loginItems(phones: model.phones).filter { model.loginItems[$0].map { $0 != .enabled } ?? false }, id: \.self) { item in
+            ForEach(model.mode.loginItems.filter { model.loginItems[$0].map { $0 != .enabled } ?? false }, id: \.self) { item in
                 Text("Login item \(item.name): \(Self.describe(model.loginItems[item] ?? .notFound))")
             }
         }

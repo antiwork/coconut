@@ -38,7 +38,8 @@ let commands = [
                     Turn automatic updates on or off. When on, Coconut.app checks every hour and installs.
           settings team-phones on|off
                     On a Mac that runs Coconut for a team only: let the phones of the members of its teams pair
-                    with coconut pair <code> <member>, or stop them. The service starts again.
+                    with coconut pair <code> <member>, or stop them. The service starts again, and with the phones on
+                    it runs the relay sidecar. The command waits for that, and exits with 1 when it fails.
         """, example: "coconut settings automatic-updates on", flags: ["--json"], arguments: 0...2),
     Command(name: "harness", text: """
           harness [--json]
@@ -444,13 +445,27 @@ func pairPhone(code: PairingCode, launch: Launch) -> Never {
 
 /// `coconut settings team-phones on|off` on a team-only Mac: the phones of the members of its teams
 /// (backend/coconut/team_phones.py). On registers a relay route once (scripts/tunnel.py route), then writes the file of
-/// the setting (TeamPhones). Off removes the file. Then the service starts again, because it reads the setting only when
-/// it starts, and Coconut.app adds or removes the relay login item within five seconds (AppModel.refresh).
+/// the setting (TeamPhones). Off removes the file. The service reads the setting only when it starts, so the command
+/// starts it again with launchd and waits until the new process serves the setting: its process.json says `phones`,
+/// and with the phones on its relay sidecar child runs (backend/coconut/team_phone_relay.py). A failure exits with 1.
+/// The login item must run the service of this installation (COCONUT_INSTALL_DIR), else nothing changes.
 func setTeamPhones(_ on: Bool) -> Never {
     guard install.isInstalled() else { fail("Coconut is not installed in \(install.root.path).") }
     takeModeFromFolder()
     guard mode == .team else { fail("coconut settings team-phones works only on a Mac that runs Coconut for a team only.") }
     let file = TeamPhones.file(install: install)
+    let record = install.data.appendingPathComponent("process.json")
+    let status = install.tunnel.appendingPathComponent("status.json")
+    let running = pid(in: record).flatMap { alive($0) ? $0 : nil }
+    let job = serviceJob()
+    if let job, job != running {
+        fail("The login item \(Agent.service.rawValue) runs the service of another installation of Coconut (process "
+             + "\(job)). Coconut changed nothing.")
+    }
+    if job == nil, let running {
+        fail("The service of this installation runs outside its login item (process \(running)). Stop it, then try "
+             + "again. Coconut changed nothing.")
+    }
     if on {
         var environment = commandEnvironment(loginPath: nil)
         guard let python = PythonLocator(environment: environment, mode: mode).locate() else { fail(noPython) }
@@ -471,15 +486,79 @@ func setTeamPhones(_ on: Bool) -> Never {
             fail("Coconut could not remove \(file.path): \(error.localizedDescription)")
         }
     }
-    // A team-only service stops cleanly on SIGTERM (server.py), and launchd starts it again.
-    let restarted = wait(URL(fileURLWithPath: "/bin/launchctl"),
-                         ["kickstart", "-k", "gui/\(getuid())/\(Agent.service.rawValue)"], quiet: true) == 0
     print("The phones of the members are \(on ? "on" : "off").")
-    print(restarted ? "Coconut started the service again." : "The service does not run now. It reads the setting when it starts.")
-    print("Coconut.app \(on ? "adds" : "removes") the relay login item.")
-    if on { print("Pair the phone of a member with coconut pair <code> <member> [<team>].") }
-    exit(0)
+    guard let job else {
+        print("The service does not run now. It reads the setting when it starts.")
+        exit(0)
+    }
+    let oldSidecar = pid(in: status).flatMap { alive($0) ? $0 : nil }
+    let started = Date()
+    // A team-only service stops its relay sidecar on SIGTERM (server.py), and launchd starts the service again.
+    guard wait(URL(fileURLWithPath: "/bin/launchctl"),
+               ["kickstart", "-k", "gui/\(getuid())/\(Agent.service.rawValue)"], quiet: true) == 0 else {
+        fail("launchctl did not start the service again, so the running service (process \(job)) serves the phones as "
+             + "before. Run the command again.")
+    }
+    let logs = install.logs.path
+    var problem = "The service did not start again in 30 seconds. Look in \(logs)/error.log."
+    for _ in 0..<30 {
+        sleep(1)
+        guard let now = serviceJob(), now != job, pid(in: record) == now,
+              let served = jsonObject(at: record)?["phones"] as? Bool else { continue }
+        guard served == on else {
+            problem = "The service started again, but it \(on ? "does not serve" : "still serves") the phones."
+            continue
+        }
+        if on {
+            let state = jsonObject(at: status)
+            guard let sidecar = pid(in: status), sidecar != oldSidecar, alive(sidecar),
+                  let updated = (state?["updated"] as? String).flatMap({ ISO8601DateFormatter().date(from: $0) }),
+                  updated >= started.addingTimeInterval(-1) else {
+                problem = "The service started again, but its relay sidecar does not run. Look in \(logs)/service.log "
+                    + "and \(logs)/tunnel-error.log."
+                continue
+            }
+            print("Coconut started the service again. Its relay sidecar runs (\(state?["state"] as? String ?? "starting")).")
+            print("Pair the phone of a member with coconut pair <code> <member> [<team>].")
+        } else {
+            if let oldSidecar, alive(oldSidecar) {
+                problem = "The service started again, but the relay sidecar \(oldSidecar) still runs."
+                continue
+            }
+            print("Coconut started the service again. It serves no phone, and no relay sidecar runs.")
+        }
+        exit(0)
+    }
+    fail(problem)
 }
+
+/// The process ID of the login item of the service, or nil while it does not run.
+func serviceJob() -> Int32? {
+    let process = Process()
+    let output = Pipe()
+    process.executableURL = URL(fileURLWithPath: "/bin/launchctl")
+    process.arguments = ["print", "gui/\(getuid())/\(Agent.service.rawValue)"]
+    process.standardOutput = output
+    process.standardError = FileHandle.nullDevice
+    guard (try? process.run()) != nil else { return nil }
+    let text = String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+    process.waitUntilExit()
+    guard process.terminationStatus == 0 else { return nil }
+    return text.split(separator: "\n").lazy.compactMap { line -> Int32? in
+        let parts = line.split(separator: "=").map { $0.trimmingCharacters(in: .whitespaces) }
+        return parts.count == 2 && parts[0] == "pid" ? Int32(parts[1]) : nil
+    }.first
+}
+
+func jsonObject(at url: URL) -> [String: Any]? {
+    guard let data = try? Data(contentsOf: url) else { return nil }
+    return (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+}
+
+/// The `pid` of a JSON file of a process: process.json of the service, status.json of the sidecar.
+func pid(in url: URL) -> Int32? { (jsonObject(at: url)?["pid"] as? NSNumber)?.int32Value }
+
+func alive(_ pid: Int32) -> Bool { pid > 0 && (kill(pid, 0) == 0 || errno == EPERM) }
 
 /// Run a program, wait for it, and return its exit status, or -1 when it did not start. Its output goes to the terminal,
 /// or nowhere when `quiet`.
@@ -605,7 +684,8 @@ case "service":
     let environment = commandEnvironment(loginPath: LoginEnvironment.loginPath())
     guard let python = PythonLocator(environment: environment, mode: mode).locate() else { waitAndExit(noPython) }
     run(.service(install: install, python: python, environment: environment,
-                 teamHelper: helpers.appendingPathComponent("team-helper"), mode: mode))
+                 teamHelper: helpers.appendingPathComponent("team-helper"), mode: mode,
+                 sidecar: helpers.appendingPathComponent("tunnel-sidecar")))
 case "sidecar":
     guard install.hasRelayRoute() else { waitAndExit("This Mac has no relay route yet. Pair an iPhone first.") }
     run(.sidecar(install: install, binary: helpers.appendingPathComponent("tunnel-sidecar"),

@@ -45,11 +45,9 @@ public enum InstallMode: String, Sendable, Equatable {
     /// accessory activation policy). A full install keeps the Dock icon of its chat window.
     public var showsDockIcon: Bool { self == .full }
 
-    /// The login items of the mode. A team-only Mac has a relay sidecar only while the phones of the members of its teams
-    /// are on (`phones`, TeamPhones.isOn).
-    public func loginItems(phones: Bool = false) -> [LoginItem] {
-        self == .team ? [.app, .agent(.service)] + (phones ? [.agent(.relay)] : []) : LoginItem.allCases
-    }
+    /// The login items of the mode. A team-only Mac has no relay login item: while the phones of the members of its
+    /// teams are on, its service runs the relay sidecar itself (backend/coconut/team_phone_relay.py).
+    public var loginItems: [LoginItem] { self == .team ? [.app, .agent(.service)] : LoginItem.allCases }
 
     /// The listener that answers `/health`. A team-only service has no tunnel listener (server.py), only the main one.
     public var healthURL: URL {
@@ -278,7 +276,6 @@ public enum TeamOnlyRefusal {
         case "pair": return pair
         case "migrate": return migrate
         case "install-source" where arguments.contains(SetUpRequest.argument): return setUpSkill
-        case "sidecar" where phones: return nil
         case "sidecar": return sidecar
         case "harness": return harness
         case "agent": return agent

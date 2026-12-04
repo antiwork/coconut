@@ -12,14 +12,19 @@ public struct Launch: Equatable {
 
     /// The service: `host.py serve`.
     /// `teamHelper` is the helper of the team log in this bundle, which the service runs (team_helper.py).
-    /// In team-only mode, `COCONUT_MODE=team` makes the service a team-only service (server.py).
+    /// In team-only mode, `COCONUT_MODE=team` makes the service a team-only service (server.py). `sidecar` is the relay
+    /// sidecar of this bundle, which a team-only service runs as its child while the phones of the members are on
+    /// (backend/coconut/team_phone_relay.py).
     public static func service(install: Install, python: URL, environment: [String: String],
-                               teamHelper: URL? = nil, mode: InstallMode = .full) -> Launch {
+                               teamHelper: URL? = nil, mode: InstallMode = .full, sidecar: URL? = nil) -> Launch {
         var environment = environment
         mode.apply(to: &environment)
         environment["PYTHONUNBUFFERED"] = "1"
         if let teamHelper {
             environment["COCONUT_TEAM_HELPER"] = teamHelper.path
+        }
+        if let sidecar, mode == .team {
+            environment["COCONUT_SIDECAR"] = sidecar.path
         }
         // host.py asks launchd whether this login item runs this process. Then a bot can ask for a restart: the service
         // exits, and launchd starts it again.

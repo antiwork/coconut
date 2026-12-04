@@ -539,8 +539,9 @@ def write_process_record(service):
         'pid': os.getpid(), 'data_dir': str(service.root),
         'project': str(Path(__file__).resolve().parents[2]),
         'drain': getattr(service, 'drains', True),
-        # The Mac app and the tool tell a team-only service from a full one (team_only.py).
-        **({'mode': 'team'} if getattr(service, 'team_only', False) else {}),
+        # The Mac app and the tool tell a team-only service from a full one (team_only.py). `phones` is the setting
+        # that this process serves (team_phones.py), which `coconut settings team-phones` checks.
+        **({'mode': 'team', 'phones': service.team_phones} if getattr(service, 'team_only', False) else {}),
     }))
 
 
@@ -621,7 +622,10 @@ def main(argv=None):
                               agents_home=home)
     except ServiceError as error:
         parser.error(str(error))
-    server = tunnel = None
+    server = tunnel = relay = None
+    if team_only:
+        from .team_phone_relay import RelaySidecar, stop_left
+        stop_left(service.root)
     try:
         # The phone reaches this Mac only through the tunnel sidecar, so no listener accepts connections from the network.
         server = APIServer(('127.0.0.1', args.port), service)
@@ -647,8 +651,10 @@ def main(argv=None):
         if tunnel:
             threading.Thread(target=tunnel.serve_forever, kwargs={'poll_interval': .2}, name='tunnel-listener',
                              daemon=True).start()
-            print(f'The phones of the members connect through the tunnel sidecar to 127.0.0.1:{args.tunnel_port}.',
-                  flush=True)
+            relay = RelaySidecar(service.root, args.tunnel_port)
+            reason = relay.start()
+            print(reason or f'The phones of the members connect through the relay sidecar of this service to '
+                            f'127.0.0.1:{args.tunnel_port}.', flush=True)
         elif args.tunnel_port:
             print('A team-only service has no phone, so it opens no tunnel listener.', flush=True)
     else:
@@ -675,6 +681,8 @@ def main(argv=None):
     except KeyboardInterrupt:
         pass
     finally:
+        if relay:
+            relay.close()
         if team_only:
             # The order of a clean stop: the listener answers again while the adapters collect the stops of the
             # running turns of the team chat (team_turns.TeamTurns.team_close_turns), then it stops, then the service.

@@ -66,13 +66,11 @@ public struct LoginItems {
         Dictionary(uniqueKeysWithValues: LoginItem.allCases.map { ($0, service($0).status) })
     }
 
-    /// Register the items of the mode, and remove each other item. A team-only Mac has no relay sidecar while its phones
-    /// are off (`phones`), also when a person changed a full install by hand. Return a message for the last item that
-    /// failed, or nil.
-    public func register(for mode: InstallMode, phones: Bool = false) -> String? {
-        let items = mode.loginItems(phones: phones)
-        let failure = register(items)
-        let removed = unregister(LoginItem.allCases.filter { !items.contains($0) })
+    /// Register the items of the mode, and remove each other item. A team-only Mac has no relay sidecar, also when a
+    /// person changed a full install by hand. Return a message for the last item that failed, or nil.
+    public func register(for mode: InstallMode) -> String? {
+        let failure = register(mode.loginItems)
+        let removed = unregister(LoginItem.allCases.filter { !mode.loginItems.contains($0) })
         return removed ?? failure
     }
 
