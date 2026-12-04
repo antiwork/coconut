@@ -1458,13 +1458,14 @@ component Coconut
                       text "Nothing needs you" font="-exact-title3" font-weight=500 text-align="center"
                       text `${agentName} asks here when it needs you.` font="-exact-subheadline" color=quiet() text-align="center"
             // The pins over the bar while its field is in use with no words: the pinned pages, All pages, Recent. They
-            // sit 10 points over the field and never move it; the row scrolls sideways to its last pin. Before a
-            // pairing, the pairing screen covers Home, and Home shows no bar.
+            // sit 10 points over the field and never move it; the row scrolls sideways to its last pin, and only
+            // sideways, so a drag never moves it up or down. Its foot holds the shadow of the pills, and that foot
+            // goes under the field. Before a pairing, the pairing screen covers Home, and Home shows no bar.
             if mode != "pair"
               column class=BarLayer
                 if barOpen
-                  scroll overflow-x="auto" scrollbar-width="none" height=60 pointer-events="auto" testId="pins"
-                    row gap=8 padding="8px 0px 8px 16px"
+                  scroll overflow-x="auto" overflow-y="hidden" scrollbar-width="none" height=70 margin-bottom=-10 pointer-events="auto" testId="pins"
+                    row gap=8 padding="8px 0px 18px 16px"
                       for p in pinPages key=p.id
                         PinCapsule(symbol="symbol:document", label=p.title, open=openPin(p.id), test=`pin-${p.id}`)
                       if not library.teamOnly
