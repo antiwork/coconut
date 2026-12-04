@@ -1415,6 +1415,7 @@ const forget = (store: Store, storage: Storage): void => {
   directPaths.clear();
   kept.clear();
   unloadable.clear();
+  teamOnlyMac = false;
   for (const folder of [FILES, PHOTOS]) void storage.fs.readdir(folder).then((names) => Promise.all(names.map((name) => storage.fs.rm(`${folder}/${name}`)))).catch(() => undefined);
   pairs += 1;
   try {
@@ -2574,8 +2575,11 @@ let teamRooms: { room: string; name: string; state: string }[] = [];
 let teamRoomsError = '';
 let pageListRead: Promise<string> = Promise.resolve('');
 
+// A Mac for a team only (503 `team_only` on the layout or the Library) keeps no pages: the phone asks it for none.
+let teamOnlyMac = false;
 const readPageList = async (): Promise<LvDocument[]> => {
   const reply = await (tunnel as Tunnel).request('GET', '/v1/documents', headers('GET', { 'Accept-Encoding': 'gzip' }));
+  teamOnlyMac = teamOnlyMac || (reply.status === 503 && codeOf(reply) === 'team_only');
   if (reply.status !== 200) throw new Error(failureOf(reply));
   const listed = (await jsonOf(reply)) as { documents?: LvDocument[]; team_bots?: typeof pageBots };
   pageList = listed.documents ?? [];
@@ -3787,13 +3791,15 @@ const sources: Sources = {
     const s = ensure();
     // The teams of the person, for a page tab of a team (its `owner`).
     const teams = () => roomsNow().filter((r) => r.state === 'active').map((r) => ({ room: r.room, name: r.name, shared: true }));
-    if (!live) return { pages: demoPages.map((d) => foundPage(s, d, parse(d.updated_at) + zero - parse(fx.server_time))), error: '', loaded: true, pairs, teams: teams(), teamsError: '' };
+    if (!live) return { pages: demoPages.map((d) => foundPage(s, d, parse(d.updated_at) + zero - parse(fx.server_time))), error: '', loaded: true, pairs, teams: teams(), teamsError: '', teamOnly: false };
+    if (teamOnlyMac) return { pages: [], error: '', loaded: true, pairs, teams: [], teamsError: '', teamOnly: true };
     for (let waited = 0; opens !== pageListOpens && !connected(); waited += CONNECT_LOOK) {
-      if (waited >= CONNECT_WAIT) return { pages: [], error: lastError || 'Your Mac is not connected.', loaded: true, pairs, teams: [], teamsError: '' };
+      if (waited >= CONNECT_WAIT) return { pages: [], error: lastError || 'Your Mac is not connected.', loaded: true, pairs, teams: [], teamsError: '', teamOnly: false };
       await new Promise<void>((resolve) => setTimeout(resolve, CONNECT_LOOK));
     }
     const error = await pageListFor(opens);
-    return { pages: error ? [] : pageList.map((d) => foundPage(s, d, parse(d.updated_at))), error, loaded: true, pairs, teams: error ? [] : teams(), teamsError: error ? '' : teamRoomsError };
+    if (teamOnlyMac) return { pages: [], error: '', loaded: true, pairs, teams: [], teamsError: '', teamOnly: true };
+    return { pages: error ? [] : pageList.map((d) => foundPage(s, d, parse(d.updated_at))), error, loaded: true, pairs, teams: error ? [] : teams(), teamsError: error ? '' : teamRoomsError, teamOnly: false };
   },
 
   // A message of the open page's web view (`message=` of its iframe): what it asks, or nothing.
@@ -4850,6 +4856,7 @@ const sources: Sources = {
       if (reply.status === 404) return kept('old', !filedJson(local));
       // A Mac for a team only keeps no layout: the phone keeps it, and starts with one bar, which has the team's agent.
       if (reply.status === 503 && codeOf(reply) === 'team_only') {
+        teamOnlyMac = true;
         return filedJson(local) ? kept('phone', false) : layoutOf({ ...defaultArrangement(), oneBar: true }, 'phone');
       }
       if (reply.status !== 200) return unanswered();

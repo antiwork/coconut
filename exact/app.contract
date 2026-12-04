@@ -2452,7 +2452,8 @@ component Coconut
                           row gap=8 padding="8px 0px 8px 16px"
                             for p in pinPages key=p.id
                               PinCapsule(symbol="symbol:document", label=p.title, open=openPin(p.id), test=`pin-${p.id}`)
-                            PinCapsule(symbol="symbol:sf/square.grid.2x2", label="All pages", open=openAllPages, test="pin-all-pages")
+                            if not library.teamOnly
+                              PinCapsule(symbol="symbol:sf/square.grid.2x2", label="All pages", open=openAllPages, test="pin-all-pages")
                             PinCapsule(symbol="symbol:sf/clock", label="Recent", open=openRecent, test="pin-recent")
                             view width=8 height=1 flex-shrink=0 aria-hidden=true
                       AskBar(value=tellDraft, edit=editBar, began=barBegan, ended=barEnded, send=barSend, canSend=barCanSend, placeholder=`Ask ${agentName}`, keys=(viewport.keyboardHeight > 0), menu="bar-plus-menu", note=barNote, busy=pending(decided), canUndo=(layoutBefore != ""), undo=undoLayout)

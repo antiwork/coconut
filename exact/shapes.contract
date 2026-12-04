@@ -604,6 +604,8 @@ shape PageList
   teams: PageShare[]
   // Why the teams were not read, so a team's tab does not say that the person left it.
   teamsError: string
+  // The Mac runs Coconut for a team only and keeps no pages: no All pages pin, and no read of the Library.
+  teamOnly: bool
 
 // A page of the Library as one HTML file for the web view (GET /v1/documents/<id>/page): `path` is an app file, or a
 // page of the demo under assets/. `error` says why it did not open, and `old` is a Mac whose Coconut has no such route.
