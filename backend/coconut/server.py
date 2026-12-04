@@ -251,7 +251,7 @@ class Handler(BaseHTTPRequestHandler):
         """The routes of a team-only service (team_only.py): the team routes and the page route (POST saves, DELETE
         deletes), for a tool of this Mac, and the routes of the adapter of the team mode (TEAM_GATEWAY_ROUTES), each
         with the token of the bridge file. Each other route says that this Mac runs Coconut for a team only. The tunnel
-        listener, which only the setting `--team-phones` opens, serves the phones of the members (_team_phone)."""
+        listener, which only the setting `team-phones` opens, serves the phones of the members (_team_phone)."""
         if self.server.tunnel:
             self._team_phone(service, method, url)
             return
@@ -271,8 +271,8 @@ class Handler(BaseHTTPRequestHandler):
             self._team(service, method, url)
 
     def _team_phone(self, service, method, url):
-        """The routes of the phone of a member on a team-only service with `--team-phones` (team_phones.py): the pairing
-        with a code of the operator, then each route with the token of the device and the same phone key."""
+        """The routes of the phone of a member on a team-only service with the setting `team-phones` (team_phones.py):
+        the pairing with a code of the operator, then each route with the token of the device and the same phone key."""
         peer = self.headers.get('X-Coconut-Peer', '')
         if not PEER_KEY.fullmatch(peer):
             raise ServiceError(401, 'Pair this phone with the Mac to continue.')
@@ -555,12 +555,12 @@ def main(argv=None):
     parser.add_argument('--tunnel', action='store_true',
                         help='With --pair: print the secret for a version 2 pairing link and its expiry in Unix seconds.')
     parser.add_argument('--team-only', action='store_true',
-                        help='Keep only the team rooms and the pages of the agents that this Mac declares (team_only.py). '
-                             'COCONUT_MODE=team in the environment does the same.')
-    parser.add_argument('--team-phones', action='store_true',
-                        help='With --team-only: pair the phone of a member of a team, and serve it on the tunnel '
-                             'listener (team_phones.py). With --pair, give --member and --tunnel.')
-    parser.add_argument('--member', help='With --team-phones --pair: the name of the member whose phone pairs.')
+                        help='Keep only the team rooms and the pages of the agents that this Mac declares '
+                             '(team_only.py). COCONUT_MODE=team in the environment does the same. With the file '
+                             'team-phones in the data folder, also serve the phones of the members on the tunnel '
+                             'listener (team_phones.py).')
+    parser.add_argument('--member', help='With --team-only --pair --tunnel and the phones on: the name of the member '
+                                         'whose phone pairs.')
     parser.add_argument('--team', help='With --member: the room ID or the name of the team. Needed only when this Mac '
                                        'has more than one active team.')
     args = parser.parse_args(sys.argv[1:] if argv is None else argv)
@@ -568,14 +568,19 @@ def main(argv=None):
     if mode not in ('', 'team'):
         parser.error('COCONUT_MODE must be team, or empty for the full service.')
     team_only = args.team_only or mode == 'team'
-    if args.team_phones and not team_only:
-        parser.error('--team-phones works only with --team-only.')
-    # The setting is read here only. Without it, a team-only service pairs no phone and opens no tunnel listener.
-    if team_only and args.pair and not args.team_phones:
+    phones = False
+    if team_only:
+        # The setting is read here only. Without it, a team-only service pairs no phone and opens no tunnel listener.
+        from .team_phones import phones_on
+        phones = phones_on(args.data_dir)
+    # Each check comes before a secret is made: a member option never falls through to the pairing of a person's Mac.
+    if (args.member is not None or args.team is not None) and not (team_only and phones):
+        parser.error('--member and --team work only on a team-only service with its phones on.')
+    if team_only and args.pair and not phones:
         parser.error('A team-only service pairs no phone.')
-    if args.pair and args.team_phones:
-        if not args.member or not args.tunnel:
-            parser.error('Give --member and --tunnel: a member pairs only a phone, through the tunnel.')
+    if args.pair and phones or args.member is not None or args.team is not None:
+        if not (args.pair and args.tunnel and args.member):
+            parser.error('Give --pair --tunnel --member <name>: a member pairs only a phone, through the tunnel.')
         from .team_phones import phone_pairing
         try:
             print(*phone_pairing(args.data_dir, args.member, args.team))
@@ -597,7 +602,7 @@ def main(argv=None):
     try:
         if team_only:
             from .team_only import TeamOnlyService
-            service = TeamOnlyService(args.data_dir, phones=args.team_phones)
+            service = TeamOnlyService(args.data_dir, phones=phones)
         elif args.provider == 'fixture':
             from .providers import FixtureProvider
             from .service import Service
@@ -620,7 +625,7 @@ def main(argv=None):
     try:
         # The phone reaches this Mac only through the tunnel sidecar, so no listener accepts connections from the network.
         server = APIServer(('127.0.0.1', args.port), service)
-        if args.tunnel_port and (not team_only or args.team_phones):
+        if args.tunnel_port and (not team_only or phones):
             tunnel = TunnelServer(args.tunnel_port, service)
     except OSError as error:
         if server:

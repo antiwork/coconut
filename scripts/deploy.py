@@ -41,7 +41,7 @@ APP_MANAGED = 'COCONUT_APP_MANAGED'
 APP_SERVICE_LABEL = 'com.gumroad.coconut.service'
 # Coconut.app sets COCONUT_MODE=team for a Mac that runs Coconut for a team only (backend/coconut/team_only.py). Such an
 # install and each of its updates build no notification helper and
-# start no relay sidecar. Its service has no tunnel listener, so the health check asks the main listener.
+# start no relay sidecar, unless the phones of its members are on. Its health check asks the main listener.
 MODE_ENVIRONMENT = 'COCONUT_MODE'
 TEAM_MODE = 'team'
 # The service answers its health check after startup finishes.
@@ -948,9 +948,11 @@ def install_package(root, package, *, operations=None, team_only=False):
             detail = str(error) if isinstance(error, DeployError) else type(error).__name__
             raise DeployError('The update failed. Previous source and mode were restored; runtime data was not rewound. ' + detail) from error
         if team_only:
-            # No relay sidecar: a team-only Mac has no phone.
             result['team_only'] = True
-            return result
+            # A team-only Mac has a relay sidecar only while the phones of its members are on: the file `team-phones`
+            # in the data folder (backend/coconut/team_phones.py, SETTING).
+            if not (root / '.runtime/host/team-phones').is_file():
+                return result
         result['tunnel'] = operations.tunnel(root)
         return result
 

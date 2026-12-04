@@ -56,7 +56,7 @@ def local_payload(member: str | None = None, team: str | None = None) -> dict:
     data = host.DEFAULT_DATA
     if not (data / "tunnel/route.json").is_file():
         raise SystemExit("Install the relay tunnel with scripts/setup_coconut.py before pairing.")
-    options = ["--team-only", "--team-phones", "--member", member, *(["--team", team] if team else [])] if member else []
+    options = ["--team-only", "--member", member, *(["--team", team] if team else [])] if member else []
     return tunnel_payload(data, options)
 
 

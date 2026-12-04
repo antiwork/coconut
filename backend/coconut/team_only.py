@@ -15,8 +15,8 @@ does four things:
 It imports no harness module and none of the full runtime (service.py and what it loads). It reads and changes no file
 under an agent folder, starts no gateway, loads no plugin, copies no key, runs no scheduler, worker or kanban adapter,
 opens no tunnel listener, pairs no phone and sends no push notification. Its only child process is the team helper.
-The setting `--team-phones` (server.py) is the exception: with it, the service pairs the phone of a member of a team
-and serves it on the tunnel listener (team_phones.py).
+The setting `team-phones` (team_phones.SETTING) is the exception: with it, the service pairs the phone of a member of
+a team and serves it on the tunnel listener (team_phones.py).
 Only the operator's command `coconut team connect-chat` adds the plugin to the agent folder of a bot
 (scripts/team_chat.py), in a process of its own. It sets `plugin` on the record of the bot before the first change
 of the home, and `chat` after the last one.
@@ -160,7 +160,7 @@ class TeamOnlyService(TeamPhones, TeamTurns, Documents, Team):
         self.gateway_bridge = GatewayBridge(self.root)
         self._init_team()
         self._init_team_turns()
-        # The setting `--team-phones`: the phones of the members (team_phones.py).
+        # The setting `team-phones`: the phones of the members (team_phones.py).
         self._init_team_phones(phones)
 
     # What the team modules and Documents need of a service

@@ -1,11 +1,12 @@
 """The phones of the members of a team on a Mac for a team only (docs/team-log.md, "Phones of a Mac for a team only").
 
-A member of a team can have no Mac of their own. With the setting `--team-phones`, the team-only service (team_only.py)
-pairs a phone of such a member and serves it on the tunnel listener, so the member writes to the agents of this Mac
-in a private chat. Without the setting, nothing of this module runs, and the store has none of its tables.
+A member of a team can have no Mac of their own. With the setting `team-phones`, a file in the data folder, the
+team-only service (team_only.py) pairs a phone of such a member and serves it on the tunnel listener, so the member
+writes to the agents of this Mac in a private chat. Without the setting, nothing of this module runs, and the store has
+none of its tables. `coconut settings team-phones on|off` of the Mac app writes and removes the file.
 
 - The operator makes a pairing code for a named member of a team of this Mac (`phone_pairing`, the command
-  `--team-only --team-phones --pair --tunnel --member <name> [--team <team>]`). The first code for a name makes the
+  `--team-only --pair --tunnel --member <name> [--team <team>]`). The first code for a name makes the
   member: a member ID of 64 random hex characters, in `team_phones` with the room and the name, and the name in
   `team_names`, as for a member of the log. A later code for the same name in the same room names the same member, so
   a second phone of the member reads the same chat.
@@ -38,6 +39,9 @@ from .team_relay import MAX_NUMBER, number
 from .team_store import ACTIVE, DIRECT_FIELDS, OWN_BOT_DIRECT, TeamStore, entry_id, same_name
 from .team_turns import NOT_SAID, SAID, reply_entry
 
+# The setting: the phones of the members are on while this file is in the data folder. server.main reads it, and the
+# Mac app reads it for the relay login item (TeamPhones in mac/Sources/CoconutKit/InstallMode.swift).
+SETTING = 'team-phones'
 SCHEMA = '''
 CREATE TABLE IF NOT EXISTS team_phones (room TEXT NOT NULL, member TEXT NOT NULL, name TEXT NOT NULL,
     created_at TEXT NOT NULL, PRIMARY KEY (room, member));
@@ -48,6 +52,11 @@ NOT_ACTIVE = 'This team is not active on this Mac now.'
 NO_THREADS = 'This Mac has one conversation with each agent.'
 # A long poll waits at most this long. The socket of a request closes after 35 seconds (server.py).
 WAIT_SECONDS = 25
+
+
+def phones_on(data_dir) -> bool:
+    """True when the phones of the members are on in this data folder."""
+    return (Path(data_dir).expanduser() / SETTING).is_file()
 
 
 def migrate(db) -> None:
@@ -67,6 +76,8 @@ def phone_pairing(data_dir, name: str, team: str | None = None, lifetime: int = 
     writes to the agent from their own Mac."""
     from .team import checked_name
     name = checked_name(name, 'the name of the member', person=True)
+    if not phones_on(data_dir):
+        raise ServiceError(409, 'The phones of the members are off on this Mac. Run coconut settings team-phones on.')
     path = Path(data_dir).expanduser() / 'coconut.sqlite3'
     if not path.is_file():
         raise ServiceError(409, 'Start the team-only service once in this data folder first.')

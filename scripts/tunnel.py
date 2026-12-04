@@ -138,11 +138,16 @@ def app_rebuild(data_dir: Path) -> None:
 
     The app replaces its sidecar with each app update, so nothing compiles here.
     """
-    if not (data_dir.resolve() / 'tunnel/route.json').is_file():
-        setup(data_dir, saved_relay(data_dir) or RELAY_URL)
+    route(data_dir)
     if launchctl('kickstart', '-k', f'gui/{os.getuid()}/{APP_LABEL}').returncode:
         raise SystemExit(f'launchctl did not restart {APP_LABEL}. Open Coconut.app and turn on Start at Login.')
     print('Restarted the tunnel sidecar of Coconut.app.')
+
+
+def route(data_dir: Path) -> None:
+    """Register a route with the relay once. `coconut settings team-phones on` runs this on a team-only Mac."""
+    if not (data_dir.resolve() / 'tunnel/route.json').is_file():
+        setup(data_dir, saved_relay(data_dir) or RELAY_URL)
 
 
 def uninstall(data_dir: Path) -> None:
@@ -167,7 +172,7 @@ def status(data_dir: Path) -> dict:
 def main() -> None:
     os.umask(0o077)
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('command', choices=['build', 'rebuild', 'install', 'uninstall', 'status'])
+    parser.add_argument('command', choices=['build', 'rebuild', 'route', 'install', 'uninstall', 'status'])
     parser.add_argument('--data-dir', type=Path, default=DEFAULT_DATA)
     parser.add_argument('--relay', default=RELAY_URL)
     args = parser.parse_args()
@@ -176,6 +181,8 @@ def main() -> None:
             print(build(args.data_dir))
         elif args.command == 'rebuild':
             rebuild(args.data_dir)
+        elif args.command == 'route':
+            route(args.data_dir)
         elif args.command == 'install':
             install(args.data_dir, args.relay)
         elif args.command == 'uninstall':
