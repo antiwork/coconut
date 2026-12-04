@@ -296,8 +296,8 @@ TRIGGER_SECONDS = 3600
 MAX_WAITING = 8
 TRIGGER_FIELDS = ('number', 'room', 'bot', 'entry', 'started')
 # The chat of a trigger `t` in which its turns run one at a time (TeamTurns): each conversation of each direct chat
-# (`direct:<member>:<thread>`, an empty thread for the original one), and one for the Team chat and the named chats
-# together, whose `typing` entry of the bot names one chat at a time (team_typing.py). Other chats run at once.
+# (`direct:<member>:<thread>`, an empty thread for the original one). Other chats run at once. A trigger of a message of
+# the Team chat, of a version before 2026-12-04, has `chats`: its turn finds no direct message and drops it.
 TRIGGER_CHAT = f'''COALESCE((SELECT 'direct:' || d.member || ':' || COALESCE({THREAD_OF}, '') FROM team_directs d
     WHERE d.room=t.room AND d.entry=t.entry), 'chats')'''
 # The end date of a page as documents.end_time writes it.

@@ -147,20 +147,19 @@ def member_rules(root: Path, member: str, home: str, direct: bool) -> str:
     return '\n\n' + RULES_MEMBER.format(folder=folder) + rules
 
 
-def chat_id(room: str, bot: str, chat: str | None = None, direct: str | None = None, thread: str | None = None) -> str:
-    """The chat of a bot in one chat of a team: one for each bot, room and chat, so two bots of this Mac and two chats
-    of a team never share a session. The Team chat has `<bot>:team:<room>`, a named chat `<bot>:team:<room>:<chat>`,
-    the direct chat with the person `direct` (a member ID) `<bot>:team:<room>:direct:<member>`, and a conversation that
-    the person started in it (`thread`, docs/team-log.md, "Conversations with an agent") that ID with `:<thread>`."""
-    if direct:
-        return f'{bot}:team:{room}:direct:{direct}' + (f':{thread}' if thread else '')
-    return f'{bot}:team:{room}' + (f':{chat}' if chat else '')
+def chat_id(room: str, bot: str, direct: str, thread: str | None = None) -> str:
+    """The chat of a bot in one conversation of a direct chat of a team, so two bots of this Mac and two conversations
+    never share a session: `<bot>:team:<room>:direct:<member>` for the direct chat with the person `direct` (a member
+    ID), and that ID with `:<thread>` for a conversation that the person started in it (docs/team-log.md,
+    "Conversations with an agent")."""
+    return f'{bot}:team:{room}:direct:{direct}' + (f':{thread}' if thread else '')
 
 
 def parse_chat(chat) -> tuple[str, str, str | None, str | None, str | None] | None:
-    """The room, the bot, the named chat (None for the Team chat), the person of a direct chat (None for another
-    chat) and the conversation of a direct chat (None for the original one) of a chat ID of a team chat, or None. A
-    named chat has an entry ID, so it is never `direct`."""
+    """The room, the bot, the named chat, the person of a direct chat and the conversation of a direct chat (None for
+    the original one) of a chat ID of a team, or None. A harness can still name the Team chat (`<bot>:team:<room>`, the
+    third value None and no person) or a named chat (`<bot>:team:<room>:<chat>`) from a session of before 2026-12-04.
+    Such a chat has no person, so a send there goes nowhere (team_only.NO_PERSON)."""
     bot, separator, rest = str(chat).partition(':team:')
     room, _, place = rest.partition(':')
     if not (separator and room and bot):
@@ -446,7 +445,7 @@ class TeamTurns:
             team['reply_to'] = {'id': answered['entry'], 'text': answered['text'] + (f'\n\nCard: {key}' if key else ''),
                                 'own': answered['writer'] == room_row['member']}
         return {'number': row['number'], 'room': room, 'bot': bot, 'entry': row['entry'], 'home': record['home'],
-                'text': request['text'], 'chat_name': chat_name, 'chat': None, 'direct': person, 'thread': thread,
+                'text': request['text'], 'chat_name': chat_name, 'direct': person, 'thread': thread,
                 'team': team}
 
     def _team_page_context(self, room: str, bot: str, page: str | None, name: str) -> str | None:
@@ -504,7 +503,7 @@ class TeamTurns:
                     with self.gateway_bridge.lock:
                         turn_id = self.gateway_bridge.submit_turn(
                             f'team:{room}:{bot}', home,
-                            chat_id(room, bot, turn['chat'], turn['direct'], turn['thread']), turn['text'],
+                            chat_id(room, bot, turn['direct'], turn['thread']), turn['text'],
                             chat_name=turn['chat_name'], team=turn['team'], deadline=time.monotonic() + TURN_SECONDS)
                         reply.gateway_turn = turn_id
                         self._turns_replies[turn_id] = reply
