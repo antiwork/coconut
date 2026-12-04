@@ -15,8 +15,8 @@ goes off and on again.
 When no phone of this Mac has the key of a removed phone any more, the command takes the key out of the list of the
 relay sidecar and adds the hash of its relay token to <data>/tunnel/revoked.json (forget_peers). The sidecar starts
 again and asks the relay to remove each token in that file (scripts/tunnel-sidecar.swift). The relay ends the open
-sockets of that phone with `revoked` and refuses its token after it, so the app forgets the pairing and says "This phone
-is no longer paired with your Mac."
+sockets of that phone with `revoked` and refuses its token after it, so the app forgets the pairing and shows its
+pairing screen.
 """
 from __future__ import annotations
 
@@ -130,7 +130,9 @@ def forget_peers(root: Path, keys: list[str]) -> None:
         revoked = []
     revoked = [h for h in revoked if isinstance(h, str)] if isinstance(revoked, list) else []
     revoked += [item['token_hash'] for item in peers if item not in kept and isinstance(item.get('token_hash'), str)]
-    write_private(path.with_name('revoked.json'), revoked)
+    # The newest 64 only: the relay got each older hash at an earlier connection, and the sidecar sends the whole list
+    # at each connection, inside the frame limit of the relay.
+    write_private(path.with_name('revoked.json'), revoked[-64:])
     write_private(path, kept)
     stop_left(root)
 
