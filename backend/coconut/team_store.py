@@ -2069,6 +2069,10 @@ class TeamStore:
             WHERE team_names.member!=excluded.member OR team_names.kind!=excluded.kind
                 OR team_names.name!=excluded.name''', (room, entry, member, kind, name)).rowcount:
             self._names_changed(room, member if kind == 'member' else None)
+            if kind == 'bot':
+                # The name of a bot decides whether a phone of a member lists it (team_phones._phone_names), and the
+                # Team screen shows it, so a new or changed name is a change of the team (TEAM_EVENT).
+                self.changed.add(room)
             # A chat with a bot shows its messages once the `bot` entry comes, and it names the bot.
             if kind == 'bot' and self.db.execute('SELECT 1 FROM team_directs WHERE room=? AND bot=? LIMIT 1',
                                                  (room, entry)).fetchone():
