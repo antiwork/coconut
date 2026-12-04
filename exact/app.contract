@@ -208,10 +208,11 @@ component Coconut
   state barAnswerRef = ""
   state cardOpen = ""
   state barNote = ""
-  // The one Decisions call (`decideWords`): the card it was asked about, and the page that the words came from (its
-  // title and key name it to the agent); the layout before a change by a sentence, for its Undo; and the text size that
-  // the root has now.
+  // The one Decisions call (`decideWords`): the card it was asked about and its revision then, and the page that the
+  // words came from (its title and key name it to the agent); the layout before a change by a sentence, for its Undo;
+  // and the text size that the root has now.
   state decideRef = ""
+  state decideRev = 0
   state askTitle = ""
   state askKey = ""
   state layoutBefore = ""
@@ -512,12 +513,13 @@ component Coconut
   // Thinking: while the words go, while the agent's turn runs, and until an answer follows the person's last words (at
   // most five minutes).
   derive thinking = chat.id == askChat and (chat.turn.running or sending or pending(askMarked) or pending(demoAnswered) or askWaits)
-  // What the one Decisions call reads (docs/exact.md, "POST /v1/decide"): the screen, the top card of Home and its
-  // options, and the person's places (the pinned pages, six more pages and eight conversations), as lines of fields
-  // apart by tabs. On a page no card is open: the words are about the page first.
+  // What the one Decisions call reads (docs/exact.md, "POST /v1/decide"): the screen, the card that the person sees
+  // (the open card of Home, or its one card), and the person's places (the pinned pages, six more pages and eight
+  // conversations), as lines of fields apart by tabs. A screen with no card in sight (a page, Recent, All pages) sends
+  // no card: the words cannot answer a card the person does not see.
   derive decideScreen = top(nav).name == "page" ? "a page" : "the Inbox"
-  derive decideCard = top(nav).name == "page" ? "" : match inboxItems.at(0) { case some(it) => `${it.ref}\t${it.agent}\t${it.card.title}`, case none => "" }
-  derive decideOptions = top(nav).name == "page" ? "" : match inboxItems.at(0) { case some(it) => it.card.options.map(o => `${o.id}\t${o.label}\t${o.explanation}\t${o.recommended ? "recommended" : ""}`).join("\n"), case none => "" }
+  derive decideCard = match decideItems.at(0) { case some(it) => `${it.ref}\t${it.agent}\t${it.card.title}`, case none => "" }
+  derive decideOptions = match decideItems.at(0) { case some(it) => it.card.options.map(o => `${o.id}\t${o.label}\t${o.explanation}\t${o.recommended ? "recommended" : ""}`).join("\n"), case none => "" }
   derive decideGo = pinPages.map(p => `pin\t${p.id}\t${p.title}`).concat(library.pages.filter(p => not p.pinned).slice(0, 6).map(p => `page\t${p.id}\t${p.title}`)).concat(home.chats.slice(0, 8).map(c => `chat\t${c.id}\t${c.title}`)).join("\n")
   derive decision = match decided { case some(d) => d.action, case none => "" }
   derive decidedWords = match decided { case some(d) => d.sentence, case none => "" }
@@ -536,6 +538,9 @@ component Coconut
   // A card that the person swiped away leaves at once (`goneRefs`), before the Mac answers the swipe.
   derive inboxItems = (layout.inboxFrom.length == 0 ? inbox.items : inbox.items.filter(i => layout.inboxFrom.includes(i.agent))).filter(i => not goneRefs.includes(i.ref) and not i.card.waiting and not i.card.sending)
   // The cards name the agent that asks only when they come from more than one agent.
+  // The card that the one Decisions call names: on Home the open card, or the one card; the top card of the stack of
+  // Inbox with one bar off; none elsewhere.
+  derive decideItems = top(nav).name != "inbox" ? [] : oneBar ? inboxItems.filter(i => i.ref == cardOpen or inboxItems.length == 1) : inboxItems.slice(0, 1)
   derive manyAskers = inboxItems.filter(i => i.agent != (match inboxItems.at(0) { case some(f) => f.agent, case none => "" })).length > 0
   // The photos to load: the open chat's, else the previews of the top card of Inbox while Inbox shows.
   derive inboxMissing = match inboxItems.at(0) { case some(i) => i.card.previews.filter(p => p.state == "loading").length, case none => 0 }
@@ -1292,7 +1297,8 @@ component Coconut
       if onAsk or attached.length > 0 or tellDraft.trim() == ""
         toAgent(tellDraft.trim(), title, key)
       else
-        decideRef = match inboxItems.at(0) { case some(it) => (top(nav).name == "page" ? "" : it.ref), case none => "" }
+        decideRef = match decideItems.at(0) { case some(it) => it.ref, case none => "" }
+        decideRev = match decideItems.at(0) { case some(it) => it.card.revision, case none => 0 }
         send decided = decideWords(tellDraft.trim(), mode == "live", decideScreen, decideCard, decideOptions, decideGo, arrangementJson != "" ? arrangementJson : layout.json)
         tellDraft = ""
   // The words go to the agent's one-to-one chat. A new conversation of the bar starts at the newest message of the
@@ -1317,13 +1323,17 @@ component Coconut
       barNote = decidedReason
     else if decision == "answer"
       match inboxItems.filter(i => i.ref == decideRef).at(0)
-        // Words never choose a draft or a task: the card opens and shows it whole, and a tap there chooses.
+        // Words never choose a draft or a task, nor a card that changed while the call ran: the card opens and shows
+        // it whole, and a tap there chooses.
         case some(it)
-          if it.card.drafts.length > 0 or it.card.options.filter(o => o.id == decidedOption and o.task != "").length > 0
+          if it.card.revision != decideRev
+            cardOpen = it.ref
+            barNote = "The card changed. Read it again, then choose."
+          else if it.card.drafts.length > 0 or it.card.options.filter(o => o.id == decidedOption and o.task != "").length > 0
             cardOpen = it.ref
             barNote = "Read what this does on the card, then choose it there."
           else
-            barPick(it.chat, it.ref, decidedOption, it.card.revision, it.card.options.filter(o => o.id == decidedOption).map(o => o.label).join(""))
+            barPick(it.chat, it.ref, decidedOption, decideRev, it.card.options.filter(o => o.id == decidedOption).map(o => o.label).join(""))
         case none
           toAgent(decidedWords, askTitle, askKey)
     else if decision == "care"

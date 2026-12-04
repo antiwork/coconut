@@ -781,7 +781,7 @@ What the app does with each answer:
 
 | Answer | The app |
 |---|---|
-| `answer` with an option | Answers the card that it sent, as a tap on its option does (Undo for 10 seconds) |
+| `answer` with an option | Answers the card that it sent, as a tap on its option does (Undo for 10 seconds). The card is the one the person sees: the open card of Home, or its one card; a page, Recent and All pages send none. An option with a task, a draft card, or a card whose revision changed during the call is not answered: the card opens and the person chooses there. |
 | `choose` `care` | Opens that card in place and says "This moves money or sends a message. Choose it on the card." The words do not go. |
 | `open` | Opens the page (`pin`, `page`) or the conversation (`chat`) |
 | `layout` | Changes the layout for the parts that the one bar has: `tab_bar` hide or show (the one bar on or off), `text_size` bigger or smaller (the field `text`: smaller, bigger or biggest), `reset_all` (the normal text). It writes the file with `PUT /v1/arrangement`, says "Changed your layout" with Undo for 10 seconds, and otherwise says that the one bar cannot change that part yet. |
