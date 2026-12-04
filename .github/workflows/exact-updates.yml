@@ -201,8 +201,9 @@ jobs:
           set -euo pipefail
           sh ../scripts/exact-own-id.sh push
 
+      # The Mac steps run also after a failed iPhone push: the two streams are apart.
       - name: Restore the receipt of the newest Mac binary
-        if: inputs.action != 'build'
+        if: ${{ !cancelled() && inputs.action != 'build' }}
         env:
           GH_TOKEN: ${{ github.token }}
           EXACT_BAKE_OUTPUT: ${{ runner.temp }}/exact-bake-mac
@@ -224,7 +225,7 @@ jobs:
 
       # The id of app.json, so no exact-own-id.sh.
       - name: Push an update to installed Mac apps
-        if: inputs.action != 'build' && env.MAC_RECEIPT == '1'
+        if: ${{ !cancelled() && inputs.action != 'build' && env.MAC_RECEIPT == '1' }}
         working-directory: exact
         env:
           EXACT_BAKE_OUTPUT: ${{ runner.temp }}/exact-bake-mac
