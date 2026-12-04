@@ -320,8 +320,9 @@ component PhotoTile
       if photo.caption != ""
         text photo.caption font="-exact-footnote" color="-exact-secondary-label" line-clamp=2 width=w class=Breaks
 
-// Every switch of the app: on, the system green, as in Settings; off, the system's gray track. The knob is white.
-// iOS takes the accent of the sheet that holds the switch, so the tab sheet keeps its own pair (black, gray).
+// Every switch of the app: on, a soft black track in light mode and a mid gray (#8e8e93, 3.3:1 against the white
+// knob) in dark mode, never the near white accent of the app; off, the system's gray track. The knob is white. iOS
+// takes the accent of the sheet that holds the switch, so a sheet with a switch sets the same pair.
 component Switch
   props
     on: bool
@@ -329,7 +330,7 @@ component Switch
     label: string
     id: string
   view
-    input type="checkbox" switch accent-color="light-dark(#34c759, #30d158)" checked=on change=change aria-label=label testId=id
+    input type="checkbox" switch accent-color="light-dark(#1c1c1e, #8e8e93)" checked=on change=change aria-label=label testId=id
 
 // The About line at the top of a field, inside it, as Messages shows a reply: what the words are about (a page, a
 // card) in the secondary colour on one line, and an x with a 44-point tap area that sends them without it. Ask
