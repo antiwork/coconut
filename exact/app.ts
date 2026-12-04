@@ -167,6 +167,8 @@ interface CardData {
   ref: string; title: string; sources: string[]; diff: string; context: string[]; risk: string; reason: string; stale: boolean;
   previews: PhotoRef[]; draft: Draft | null; options: Opt[]; status: string; refreshing: boolean; decidedBy: string; selected: string;
   outcome: string; earlier: string; revised: boolean; revision: number; draftHash: string; previewsHash: string; agentTask?: string;
+  // The kind of the decision (`action_type`): a native approval needs a tap for any choice but no.
+  kind?: string;
 }
 // A row of a chat. `from` joins the photos that one agent sent one after another into one row (Message.photoSender).
 // `reads` marks words that the person wrote in the chat, which read it (`unread.mark_read`): not a file, a photo or the
@@ -359,7 +361,7 @@ const cardOf = (d: RawDecision, all: Map<string, RawDecision>): CardData => {
     draft, options: optionsOf(d), status: d.status, refreshing: d.status === 'refreshing' || (d.status === 'pending' && d.source_refreshing === true),
     decidedBy: d.decided_by ?? '', selected: d.selected_option_label ?? '', outcome: said(d.outcome),
     earlier: previous && previous.status !== 'replied' && previous.selected_option_label ? `Earlier choice: ${previous.selected_option_label}` : '',
-    revised: !!d.replaced_by_decision_id, revision: d.revision ?? 0, draftHash: d.draft_hash ?? '', previewsHash: d.previews_hash ?? '', agentTask: d.agent_task_id ?? '',
+    revised: !!d.replaced_by_decision_id, revision: d.revision ?? 0, draftHash: d.draft_hash ?? '', previewsHash: d.previews_hash ?? '', agentTask: d.agent_task_id ?? '', kind: d.action_type ?? '',
   };
 };
 
@@ -2105,6 +2107,13 @@ const markOf = (chat: ChatState, opened: number): void => {
   newLines.set(chat.id, chat.unread > 0 ? chat.readMark : '');
 };
 
+// Whether words may choose an option, or only a tap on the card. It mirrors the follow-up rule of the Mac
+// (decision_inbox.py, answer of a reply): a native approval takes only "no" from words; an approval of a card with
+// pictures, of a draft, or of a decision that is not a question needs the tap; and so does a task for the person's agent.
+const typedOk = (c: CardData, o: Opt): boolean => !(
+  (o.task ?? '') !== ''
+  || (c.kind === 'native_approval' && o.answer !== 'reject')
+  || (o.answer === 'approve' && (c.previews.length > 0 || c.draft !== null || (c.kind ?? 'question') !== 'question')));
 // A card as the chat shows it, with the answer that the phone holds for it.
 const cardView = (c: CardData): Card => {
   const holding = answers.get(c.ref);
@@ -2116,7 +2125,7 @@ const cardView = (c: CardData): Card => {
     ref: c.ref, title: c.title, sources: c.sources, diff: c.diff, context: c.context, risk: c.risk, reason: c.reason, stale: c.stale, previews,
     previewsReady: previews.every((p) => p.state === 'ready'), drafts: c.draft ? [c.draft] : [],
     options: c.options.map((o) => ({ id: o.id, label: o.label, explanation: o.explanation, recommended: o.recommended, risk: o.risk, reason: o.reason, approve: o.answer === 'approve',
-      task: o.task ?? '' })),
+      task: o.task ?? '', typed: typedOk(c, o) })),
     pending: open, refreshing: c.refreshing && !gone, dismissible: open && !holding, chosen: holding?.option ?? '', chosenLabel: holding?.label ?? '',
     waiting: !!holding && !holding.sending, sending: !!holding?.sending, receipt: receipt.label, mark: receipt.mark, dim: receipt.dim, note: receipt.note,
     outcome: c.status === 'failed' ? c.outcome : '', earlier: c.earlier, revised: c.revised, error: failures.get(c.ref) ?? '',

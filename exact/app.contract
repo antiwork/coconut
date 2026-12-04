@@ -1367,19 +1367,15 @@ component Coconut
       barNote = decidedReason
     else if decision == "answer"
       match inboxItems.filter(i => i.ref == decideRef).at(0)
-        // Words never choose a draft or a task, nor a card that changed while the call ran: the card opens and shows
-        // it whole, and a tap there chooses.
+        // Words choose only an option that the Mac takes from words (`typed`), on a card that did not change while the
+        // call ran. Else the card opens whole, and a tap there chooses.
         case some(it)
           if it.card.revision != decideRev
             cardOpen = it.ref
             barNote = "The card changed. Read it again, then choose."
-          else if it.card.drafts.length > 0 or it.card.options.filter(o => o.id == decidedOption and o.task != "").length > 0
+          else if it.card.options.filter(o => o.id == decidedOption and not o.typed).length > 0
             cardOpen = it.ref
-            barNote = "Read what this does on the card, then choose it there."
-          // An approval waits for the pictures of its card, as its button on Home does.
-          else if not it.card.previewsReady and it.card.options.filter(o => o.id == decidedOption and o.approve).length > 0
-            cardOpen = it.ref
-            barNote = "Look at the pictures on the card, then choose it there."
+            barNote = "Read the card, then tap your choice there."
           else
             barPick(it.chat, it.ref, decidedOption, decideRev, it.card.options.filter(o => o.id == decidedOption).map(o => o.label).join(""))
         // The card closed while the call ran (another device answered it): the answer goes nowhere.

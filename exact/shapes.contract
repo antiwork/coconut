@@ -117,6 +117,8 @@ shape Choice
   approve: bool
   // A team card: the whole task that a tap gives the person's own agent, or empty.
   task: string
+  // Whether words of the bar may choose it (typedOk in app.ts), else only a tap on the card.
+  typed: bool
 
 // The message that a draft card sends once the person chooses Send (MessageDraftContent). An empty field shows no row.
 shape Draft
