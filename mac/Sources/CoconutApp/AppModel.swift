@@ -42,6 +42,8 @@ final class AppModel: ObservableObject {
     let install = Install.standard(environment: [:])
     private var timer: Timer?
     private var couldRegister = false
+    /// The phones of the members of the teams of a team-only Mac are on (TeamPhones). refresh() reads it.
+    @Published private(set) var phones = false
     private var loginItemReads = LatestRead()
     /// Why `--set-up` did not run: the Mac has an install of the other mode.
     private var setUpRefusal: String?
@@ -134,9 +136,13 @@ final class AppModel: ObservableObject {
         if status != self.status { self.status = status }
         let legacyAgents = LegacyAgents.present()
         if legacyAgents != self.legacyAgents { self.legacyAgents = legacyAgents }
+        // `coconut settings team-phones on|off` adds or removes the relay login item of a team-only Mac.
+        let phones = TeamPhones.isOn(install: install)
+        let phonesChanged = phones != self.phones
+        if phonesChanged { self.phones = phones }
         // Coconut can be installed, or the earlier LaunchAgents removed, while the app runs. Register then.
         let canRegister = legacyAgents.isEmpty && status.service != .notInstalled
-        if canRegister && !couldRegister { registerIfNeeded() }
+        if canRegister && (!couldRegister || phonesChanged) { registerIfNeeded() }
         couldRegister = canRegister
         // Each status is a request to launchd. On the main thread the three of them held the app for about 95 ms every
         // five seconds, also while the person clicked in a chat.
@@ -154,11 +160,11 @@ final class AppModel: ObservableObject {
     func registerIfNeeded(beforeInstall: Bool = false) {
         legacyAgents = LegacyAgents.present()
         guard startAtLogin, legacyAgents.isEmpty, beforeInstall || install.isInstalled() else { return }
-        loginError = LoginItems().register(for: mode)
+        loginError = LoginItems().register(for: mode, phones: phones)
     }
 
     /// True while a login item of the mode waits for the approval of the person.
-    var needsApproval: Bool { mode.loginItems.contains { loginItems[$0] == .requiresApproval } }
+    var needsApproval: Bool { mode.loginItems(phones: phones).contains { loginItems[$0] == .requiresApproval } }
 
     func setStartAtLogin(_ value: Bool) {
         UserDefaults.standard.set(value, forKey: Self.startAtLoginKey)
@@ -270,7 +276,7 @@ final class AppModel: ObservableObject {
                                   return LoginItems().unregister()
                               },
                               unloaded: RemoveRequest.serviceUnloaded, uninstall: { Self.uninstall(install) },
-                              register: { LoginItems().register(for: .team) })
+                              register: { LoginItems().register(for: .team, phones: TeamPhones.isOn(install: install)) })
         }.value
         if let failure {
             // A removal that put the login items back keeps Start at Login.

@@ -36,6 +36,9 @@ let commands = [
                     Print the update settings.
           settings automatic-updates on|off [--json]
                     Turn automatic updates on or off. When on, Coconut.app checks every hour and installs.
+          settings team-phones on|off
+                    On a Mac that runs Coconut for a team only: let the phones of the members of its teams pair
+                    with coconut pair <code> <member>, or stop them. The service starts again.
         """, example: "coconut settings automatic-updates on", flags: ["--json"], arguments: 0...2),
     Command(name: "harness", text: """
           harness [--json]
@@ -430,6 +433,65 @@ func pairPhone(code: PairingCode, launch: Launch) -> Never {
     fail("The iPhone did not pair before the code expired. Make a new code on the iPhone, then try again.")
 }
 
+/// `coconut settings team-phones on|off` on a team-only Mac: the phones of the members of its teams
+/// (backend/coconut/team_phones.py). On registers a relay route once (scripts/tunnel.py route), then writes the file of
+/// the setting (TeamPhones). Off removes the file. Then the service starts again, because it reads the setting only when
+/// it starts, and Coconut.app adds or removes the relay login item within five seconds (AppModel.refresh).
+func setTeamPhones(_ on: Bool) -> Never {
+    guard install.isInstalled() else { fail("Coconut is not installed in \(install.root.path).") }
+    takeModeFromFolder()
+    guard mode == .team else { fail("coconut settings team-phones works only on a Mac that runs Coconut for a team only.") }
+    let file = TeamPhones.file(install: install)
+    if on {
+        var environment = commandEnvironment(loginPath: nil)
+        guard let python = PythonLocator(environment: environment, mode: mode).locate() else { fail(noPython) }
+        // tunnel.py uses the sidecar of this bundle, as in an update (Launch.update), and compiles nothing.
+        environment["COCONUT_SIDECAR"] = helpers.appendingPathComponent("tunnel-sidecar").path
+        let script = install.root.appendingPathComponent("scripts/tunnel.py").path
+        guard wait(python, [script, "route", "--data-dir", install.data.path], environment: environment) == 0 else {
+            fail("Coconut could not register a relay route. Check the network, then try again.")
+        }
+        guard FileManager.default.createFile(atPath: file.path, contents: Data(),
+                                             attributes: [.posixPermissions: 0o600]) else {
+            fail("Coconut could not write \(file.path).")
+        }
+    } else if FileManager.default.fileExists(atPath: file.path) {
+        do {
+            try FileManager.default.removeItem(at: file)
+        } catch {
+            fail("Coconut could not remove \(file.path): \(error.localizedDescription)")
+        }
+    }
+    // A team-only service stops cleanly on SIGTERM (server.py), and launchd starts it again.
+    let restarted = wait(URL(fileURLWithPath: "/bin/launchctl"),
+                         ["kickstart", "-k", "gui/\(getuid())/\(Agent.service.rawValue)"], quiet: true) == 0
+    print("The phones of the members are \(on ? "on" : "off").")
+    print(restarted ? "Coconut started the service again." : "The service does not run now. It reads the setting when it starts.")
+    print("Coconut.app \(on ? "adds" : "removes") the relay login item.")
+    if on { print("Pair the phone of a member with coconut pair <code> <member> [<team>].") }
+    exit(0)
+}
+
+/// Run a program, wait for it, and return its exit status, or -1 when it did not start. Its output goes to the terminal,
+/// or nowhere when `quiet`.
+func wait(_ executable: URL, _ arguments: [String], environment: [String: String]? = nil, quiet: Bool = false) -> Int32 {
+    let process = Process()
+    process.executableURL = executable
+    process.arguments = arguments
+    if let environment { process.environment = environment }
+    if quiet {
+        process.standardOutput = FileHandle.nullDevice
+        process.standardError = FileHandle.nullDevice
+    }
+    do {
+        try process.run()
+    } catch {
+        return -1
+    }
+    process.waitUntilExit()
+    return process.terminationStatus
+}
+
 /// The invite link from standard input. A terminal does not show it.
 @Sendable func readInviteLink() -> String? {
     guard isatty(STDIN_FILENO) == 1 else {
@@ -641,9 +703,11 @@ case "settings":
         break
     case ("automatic-updates"?, let value?) where value == "on" || value == "off":
         preferences.setAutomaticUpdates(value == "on")
+    case ("team-phones"?, let value?) where value == "on" || value == "off":
+        setTeamPhones(value == "on")
     default:
-        fail("coconut settings: the form is coconut settings automatic-updates on|off. Run coconut help settings.",
-             code: 64)
+        fail("coconut settings: the form is coconut settings automatic-updates on|off, or team-phones on|off. Run "
+             + "coconut help settings.", code: 64)
     }
     DistributedNotificationCenter.default().postNotificationName(.init(UpdatePreferences.settingsChanged), object: nil,
                                                                  userInfo: nil, deliverImmediately: true)
