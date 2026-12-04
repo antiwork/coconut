@@ -597,20 +597,18 @@ class TeamPhones:
 
     def _phone_card_thread(self, room: str, member: str, share: str, card: str) -> str | None:
         """The conversation of a reply to a question of a card (team_phone_cards.py), or None for another message. A
-        keyed question goes to the conversation of its key. A question without a key keeps its conversation, or else
-        gets one of its own. The question moves into it from the conversation where the agent asked, so it is the
-        first message and the title. The card of
-        a linked member is in the chat of that member, so each of its questions comes in once as a message of the agent
-        (copy_entry). The member read it on the card, so the copy gives no notice and, when nothing before it waits, no
+        keyed question goes to the conversation of its key. A question without a key gets a conversation of its own,
+        with the ID of the question, so two cards never share one. The question moves into it from the conversation
+        where the agent asked, so it is the first message and the title. The card of a linked member is in the chat
+        of that member, so each of its questions comes in once as a message of the agent (copy_entry). The member read it on the card, so the copy gives no notice and, when nothing before it waits, no
         unread count. The caller holds the transaction."""
         row = self.db.execute(f'''SELECT d.member, {THREAD_OF}, d.ask, d.text FROM team_directs d WHERE d.room=?
             AND d.entry=? AND d.bot=? AND d.ask IS NOT NULL''', (room, card, share)).fetchone()
         ask = row and json.loads(row[2])
         if row is None or 'closed' in ask or row[0] not in (member, self._team_phone_of(room, member)):
             return None
-        # A keyed card has one conversation, wherever the agent asked.
-        thread = digest(f'{room}:{member}:{share}:card:{ask["key"]}')[:32] if 'key' in ask else \
-            row[0] == member and row[1] or card
+        # A keyed card has one conversation, wherever the agent asked. Each other card has its own.
+        thread = digest(f'{room}:{member}:{share}:card:{ask["key"]}')[:32] if 'key' in ask else card
         if row[0] == member and row[1] == thread:
             return thread
         self.db.execute('''INSERT OR IGNORE INTO team_direct_threads (room, member, bot, thread, title)
