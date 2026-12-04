@@ -1,4 +1,6 @@
-// PROTOTYPE (branch proto-live-layout, never main): map one sentence to one change of the interface.
+// REFERENCE for the one Decisions call of the service (backend/coconut/decide.py; docs/exact.md, "The Decisions call").
+// The app never calls this file: it calls POST /v1/decide on the paired Mac, whose shape is `/route` below.
+// Map one sentence to one change of the interface.
 //
 //   bun exact/proto/decide.mjs "hide the pages tab"      prints the decision as JSON
 //   bun exact/proto/decide.mjs --serve [port]            serves POST /decide on 127.0.0.1 (default 8790)
@@ -10,7 +12,7 @@
 import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { COLORS, ELEMENTS, OPERATIONS, matchLocally } from './layout-map.ts';
+import { COLORS, ELEMENTS, OPERATIONS, matchLocally } from '../layout-map.ts';
 
 const MODEL = 'gpt-6-luna';
 const API = 'https://api.openai.com/v1/decisions';
@@ -124,7 +126,6 @@ const serve = (port) => {
       if (request.method === 'OPTIONS') return new Response(null, { headers: cors });
       const asked = Date.now();
       const where = new URL(request.url).pathname;
-      // The one bar (answer.mjs): the top of a page, and layer 2.
       // The router (route.mjs): one call for the whole intent, at Enter and at a pause in typing (`peek`).
       if (request.method === 'POST' && where === '/route') {
         const { route, contextOf } = await import('./route.mjs');
@@ -132,15 +133,6 @@ const serve = (port) => {
         const out = await route(String(ask.sentence ?? ''), contextOf(ask));
         const { usage, ...rest } = out;
         console.log(JSON.stringify({ where, asked, done: Date.now(), peek: ask.peek === true, sentence: ask.sentence, ...rest, inputTokens: usage?.input_tokens ?? 0, cachedTokens: usage?.input_tokens_details?.cached_tokens ?? 0 }));
-        return Response.json(out, { headers: cors });
-      }
-      if (request.method === 'POST' && ['/top', '/fill', '/edit'].includes(where)) {
-        const a = await import('./answer.mjs');
-        const ask = await request.json().catch(() => ({}));
-        const out = where === '/top' ? a.pageTop(String(ask.id ?? ''))
-          : where === '/edit' ? await a.editPage(String(ask.page ?? ''), String(ask.sentence ?? ''), String(ask.markdown ?? ''))
-          : await a.fillAnswer(String(ask.question ?? ''), String(ask.page ?? ''));
-        console.log(JSON.stringify({ where, asked, done: Date.now(), file: out.file, ask: { ...ask, markdown: ask.markdown ? `${String(ask.markdown).length} chars` : undefined }, ms: out.ms, usage: out.usage, error: out.error }));
         return Response.json(out, { headers: cors });
       }
       if (request.method !== 'POST' || where !== '/decide') return new Response('not found', { status: 404, headers: cors });

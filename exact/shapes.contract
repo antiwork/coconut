@@ -374,14 +374,10 @@ shape Layout
   sections: bool
   preset: string
   ask: bool
-  // PROTOTYPE (proto-live-layout): the elements that the person hid, the root text size, the search tab first.
-  hidden: string[]
-  textSize: string
-  searchFirst: bool
-  flags: string[]
-  pageStyle: string
-  // The one bar: no tab bar; the Inbox and the bar are the whole app.
+  // The layout of one bar (docs/exact.md, One bar): no tab bar; Home, the pages and the bar of one agent are the app.
   oneBar: bool
+  // The size of the root text that a sentence set (`text` of the file): `medium` is the system's size.
+  textSize: string
 
 // What happened to the words of Ask Coconut: the line that the bar shows (empty until an answer comes), the
 // conversation that a tap on it opens, and whether the turn ended.
@@ -395,76 +391,27 @@ shape Arranged
   json: string
   error: string
 
-// PROTOTYPE (proto-live-layout): the layout after a sentence, whether the sentence changed the screen, and the sentence.
-shape LayoutAsked
-  json: string
-  applied: bool
-  sentence: string
+// The one bar before it sends: the time of the newest message of the agent's chat, as `loadChat` gives times (the
+// conversation of the bar shows only what comes after it), and the words to send, with one line for the agent that
+// names the page the person looked at.
+shape AskMark
+  chat: string
+  at: number
+  words: string
 
-// PROTOTYPE (proto-live-layout, one bar): what the router made of the words in the bar (proto/route.mjs). `action` is
-// answer (the open card's `option`), open (`target`, a page or a chat), layout (the new file in `json`), ask, edit (the
-// open page) or choose (the plain list; `reason` says why: unsure, care, or a reason of the layout). `local` is true when the call failed or took over 600 ms and the local match of the names answered.
-shape RouteAsked
-  json: string
-  applied: bool
+// What the one Decisions call made of the words of the bar (docs/exact.md, "POST /v1/decide"): `action` is `layout`
+// (the new file in `json`, empty with `reason` when the change cannot happen), `answer` (`option` of the top card),
+// `care` (the answer moves money or sends a message: the person chooses on the card), `open` (`target` of
+// `targetKind` pin, page or chat), or `agent` (the words go to the agent: a question, a task, an edit of a page, an
+// unsure decision, and every failure of the call).
+shape Decided
   sentence: string
   action: string
   reason: string
-  intent: string
   option: string
   target: string
   targetKind: string
-  targetName: string
-  scores: string
-  modelMs: number
-  local: bool
-
-// The top blocks of a page, read from the page's own file: its first figures as tiles, and its first sentence.
-// PROTOTYPE (one bar): a space of the space control, its one agent, and its conversations: each one's topic (with the
-// face that gives its colour and symbol) and its subject. `recent` is false for one that Recent leaves out.
-shape SpaceChat
-  id: string
-  topic: string
-  face: number
-  subject: string
-  recent: bool
-
-shape Space
-  name: string
-  agent: string
-  letter: string
-  face: number
-  chats: SpaceChat[]
-
-// PROTOTYPE (one bar): an edit of the open page by one sentence: the new Markdown and the one before it, as the messages
-// that the page takes (`post`, `undo`), and one line of what changed.
-shape PageEdit
-  page: string
-  post: string
-  undo: string
-  markdown: string
-  summary: string
-  ms: number
-  error: string
-
-shape SpaceList
-  spaces: Space[]
-
-shape PageTop
-  id: string
-  tiles: Tile[]
-  line: string
-
-// The content of an answer's blocks, which a slower model writes. A list may be empty: only the blocks that came show.
-shape Filled
-  sentence: string
-  text: string
-  tiles: Tile[]
-  chartTitle: string
-  bars: Bar[]
-  question: string
-  options: Choice[]
-  error: string
+  json: string
 
 // Whether the app is in front: a message that comes while it is in the background plays no tap (`hearing`).
 shape Page

@@ -24,6 +24,8 @@ TestFlight and Sparkle. The Python service in `backend/` is unchanged.
 | `loader.contract` | The coconut that waits (`CoconutLoader.swift`): three dots that break from the mark into a juggle, a throw that goes wide after 20 seconds and every 30 after, and the still mark that pulses under Reduce Motion |
 | `shapes.contract` | The records `app.ts` answers |
 | `app.ts` | The data module: the pairing, the connection to the Mac, the Mac's state and its cache, the search, the queue, attachments, and the fixture for the demo |
+| `layout-map.ts` | The parts of the screen that a sentence can change, for the one Decisions call (One bar), and the demo's keyword matcher |
+| `proto/` | The reference of `POST /v1/decide` (`backend/coconut/decide.py`) and its test sentences (One bar); the app never calls it |
 | `tunnel.ts` | The phone's end of the tunnel (`docs/relay-transport.md`): pairing setups and the rendezvous box, Noise IK and IKpsk2 as the initiator, frames, requests as streams side by side |
 | `crypto.ts` | X25519 and Poly1305 of TweetNaCl, and SHA-256, HMAC, HKDF and ChaCha20 from their specs, in TypeScript: Exact's `crypto.subtle` has no X25519 and no ChaCha20-Poly1305 |
 | `app.forma` | Black and white, not the Swift app's `Theme.swift`: the colours without a platform role (the soft black of a control, near white in dark mode, and the ink on it; the gray bubble; the red of a failure; the three grays of the faces); the contracts name the roles |
@@ -697,6 +699,73 @@ read -rs KEY && umask 077 && mkdir -p "<data>/connections" && printf '{"url": "%
 
 Each call with tokens writes one row of `turn_usage` under the agent `decide`, so Spend counts it. A team-only service
 has no usage record, so it keeps nothing of a call. The key is in no log, answer or error.
+
+## One bar
+
+The one bar is a second layout of the app for one agent and one person: no tab bar, a Home, the pages, and one field at
+the foot of every screen. It is the prototype of the branch `proto-live-layout` (the canvas "Coconut: one bar" v5,
+accepted 2026-12-03), with live data in place of the prototype's own model calls. It is off for everyone.
+
+Turn it on. Set `"oneBar": true` in `layout.json` in the folder of the Coconut agent on the Mac (the app keeps the
+field and every other field of the file), or turn on One bar in You. Turn it off with `"oneBar": false`, with One bar
+in You (Home, then Recent, then You), or with a sentence in the bar such as "show the tab bar". The tabs stay in the
+file, so they come back as they were. The demo keeps the field on the phone.
+
+The agent of the bar is the agent of the person's team: the first team agent of the Mac (`home.people`, the team
+agents of `GET /v1/team/rooms`). A Mac with no team gives the person's main agent. No name is in the code.
+
+What each part does:
+
+- Home ("Inbox"): a wash of colour at the top, the count ("2 need you"), Needs you, and In progress. Needs you is the
+  cards of Inbox (`inboxItems`). A card shows the agent that asks as its topic, the age of its conversation, the
+  question and one pill: the recommended option, else the first. The pill answers at once through the path of Inbox
+  (`inboxPick`, then `answerCard` after 10 seconds), and the line "✓ <answer>" shows for 10 seconds with Undo while the
+  answer waits (`undoAnswer`). The demo answers at once, as before, so it has no Undo. A tap on the card opens it in
+  place with every option. A card whose answer waits for its previews, or that has no option, opens instead. In
+  progress is the conversations whose agent runs a turn now (`step > 0`); Show All opens Recent.
+- The bar: a round plus (Photo library, Attach file), the field "Ask <agent>" ("Reply to <agent>" in the conversation)
+  and Send. Over the field: the pins (the pages pinned in the Library, All pages, Recent) while the field is in use and
+  empty; Thinking while the app decides; one line of what happened, with Undo after a change of the layout.
+- Words alone on Home, a page, All pages or Recent go first to the one Decisions call (below). Words in the
+  conversation, and words with files, go to the agent at once. A team agent takes no file yet, so the bar says so and
+  keeps the words.
+- The conversation (`ask`): the words go to the agent's one-to-one chat by the path of a chat's Send (`queueMessage`,
+  then `sendMessage`). Before the first question, `askMark` takes the time of the chat's newest message, and the
+  conversation shows the texts that come after it: the person's words in a gray capsule, the agent's name over its
+  answer in plain text. Thinking shows while the words go, while the agent's turn runs (`turn.running`; a team agent's
+  typing sign), and until an answer follows the person's last words, for at most five minutes. A card, a file or a page
+  of the agent gives a link to the whole conversation. The demo's agent answers after 1.5 seconds that it is the demo
+  (`demoAnswer`).
+- A page: the page full screen with the bar under it. Words there name the page to the agent, as Ask Coconut does
+  (`aboutLine`).
+- All pages: the pages of the Library, the pinned ones first. Recent: the newest 20 conversations, then You.
+- A swipe right goes back, as on every stack screen.
+
+### The one Decisions call: what the app does
+
+The words go to `POST /v1/decide` of the paired Mac through the tunnel, as every other route (`decideWords` in
+`app.ts`). The section "The Decisions call" gives the request and the answer. The app sends `peek` false. Words over
+1,000 characters, or a context over 32 KiB, go to the agent with no call.
+
+What the app does with each answer:
+
+| Answer | The app |
+|---|---|
+| `answer` with an option | Answers the card that it sent, as its pill does (Undo for 10 seconds) |
+| `choose` `care` | Opens that card in place and says "This moves money or sends a message. Choose it on the card." The words do not go. |
+| `open` | Opens the page (`pin`, `page`) or the conversation (`chat`) |
+| `layout` | Changes the layout for the parts that the one bar has: `tab_bar` hide or show (the one bar on or off), `text_size` bigger or smaller (the field `text`: smaller, bigger or biggest), `reset_all` (the normal text). It writes the file with `PUT /v1/arrangement`, says "Changed your layout" with Undo for 10 seconds, and otherwise says that the one bar cannot change that part yet. |
+| `ask`, `edit`, `choose` `unsure` | The words go to the agent, as in the conversation |
+| `choose` `error` (the model gave nothing) | The app's own match: the keyword matcher of `layout-map.ts` for a layout change, else the words go to the agent |
+| 401, 404, 503, any other failure, or no answer in 2.5 seconds | The words go to the agent |
+
+The demo decides on the phone, with no Mac: the keyword matcher of `layout-map.ts`, then an option whose label the
+words hold, then (not for a question) a place whose name holds a word of four letters or more, else the agent.
+
+What the prototype did that the one bar does not do: an answer that a model wrote into the page of the conversation
+(figures and a card of its own, `answer.mjs`); an edit of a page by a sentence with Undo; the look of a page by a
+sentence (it needed `page_index.py` and the Library's `page.css`); the rows that typing showed (the `peek` call); the
+spaces and their menu. A question and an edit of a page go to the agent, which does that work in its conversation.
 
 ## What was checked, and what was not
 

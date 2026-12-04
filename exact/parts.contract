@@ -3,7 +3,7 @@
 // its options, a file, a page of the Library, a background process, a notice, the day and the New line), the
 // and the working line. A part draws what it is given. An action is the caller's: a part takes one as a prop, already bound to
 // its item (`choose=openChat(c.id)`), as ItemSections does in the list-detail pattern.
-use SpaceChat, Bar, Card, ChatRow, Choice, Draft, FoundCard, FoundMessage, FoundPage, InboxItem, Message, Photo, Row, Tile, Todo, Turn, Group from "./shapes.contract"
+use Bar, Card, ChatRow, Choice, Draft, FoundCard, FoundMessage, FoundPage, InboxItem, Message, Photo, Row, Tile, Todo, Turn, Group from "./shapes.contract"
 use CoconutLoader from "./loader.contract"
 
 // The time of a turn to the second, without leading zeros: 9s, 4m 5s, 1h 2m 5s (ConversationActivity.elapsed).
@@ -55,28 +55,20 @@ component ChatRowView
     now: number
     offset: number
     choose: action
-    hide: string[]
   derive age = chat.step > 0 ? elapsed(now - chat.step) : compactAge(chat.at, now, offset)
   derive marked = chat.unread > 0
-  // PROTOTYPE (proto-live-layout): the person's look of the rows (`hide` holds the layout's flags): compact rows are one
-  // line with a small face, roomy rows have more space and two lines of preview, and big faces are 64 points.
-  derive compact = hide.includes("chats.rows:compact")
-  derive roomy = hide.includes("chats.rows:roomy")
-  derive faceSize = hide.includes("chats.faces:big") ? 64 : compact ? 30 : roomy ? 54 : 45
   view
-    button press=choose appearance="none" display="flex" flex-direction="row" align-items="center" text-align="start" box-sizing="border-box" padding="0px 0px 0px 16px" min-height=(compact ? 48 : roomy ? 96 : hide.includes("chats.faces:big") ? 88 : 76) width="100%" aria-label=(chat.unread > 0 ? `${chat.title}, unread` : chat.title) testId=`chat-${chat.id}`
-      if not hide.includes("chat_faces")
-        Face(letter=chat.letter, face=chat.face, size=faceSize)
-      column flex=1 min-width=0 align-self="stretch" justify-content="center" gap=(roomy ? 4 : 1) margin-left=(hide.includes("chat_faces") ? 0 : 12) padding=(compact ? "6px 16px 6px 0px" : roomy ? "14px 16px 14px 0px" : "10px 16px 10px 0px") border-bottom-width=0.5 border-bottom-style="solid" border-color="-exact-separator"
+    button press=choose appearance="none" display="flex" flex-direction="row" align-items="center" text-align="start" box-sizing="border-box" padding="0px 0px 0px 16px" min-height=76 width="100%" aria-label=(chat.unread > 0 ? `${chat.title}, unread` : chat.title) testId=`chat-${chat.id}`
+      Face(letter=chat.letter, face=chat.face, size=45)
+      column flex=1 min-width=0 align-self="stretch" justify-content="center" gap=1 margin-left=12 padding="10px 16px 10px 0px" border-bottom-width=0.5 border-bottom-style="solid" border-color="-exact-separator"
         row align-items="baseline" gap=8
           text chat.title font="-exact-body" font-weight=(marked ? 500 : 400) line-clamp=1 flex=1 min-width=0 testId=`title-${chat.id}`
           text age font="-exact-subheadline" font-variant-numeric="tabular-nums" color="-exact-secondary-label" flex-shrink=0 testId=`age-${chat.id}`
-        if not hide.includes("chat_preview") and not compact
-          text font="-exact-subheadline" color="-exact-secondary-label" line-clamp=(roomy ? 2 : 1) testId=`line-${chat.id}`
-            if chat.lead != ""
-              text `${chat.lead} ` font-weight=500 color="-exact-label"
-            text chat.line
-        if chat.agent != "" and not compact
+        text font="-exact-subheadline" color="-exact-secondary-label" line-clamp=1 testId=`line-${chat.id}`
+          if chat.lead != ""
+            text `${chat.lead} ` font-weight=500 color="-exact-label"
+          text chat.line
+        if chat.agent != ""
           text chat.agent font="-exact-footnote" color="-exact-secondary-label" line-clamp=1 testId=`agent-${chat.id}`
 
 // The title of a section of the chats tab with sections (ChatList.sections): one level, nothing folds.
@@ -245,9 +237,11 @@ component Bubble
     hold: action
     reply: action
     still: bool
-    // PROTOTYPE (one bar, canvas v5 "Plain talk"): the talk reads as a page. The person's lines are quiet gray capsules
+    // The one bar (canvas v5 "Plain talk"): the talk reads as a page. The person's lines are quiet gray capsules
     // at the right; the agent's words stand on the ground with no bubble.
     plain: bool
+    // The screen names the agent itself, above its words (the one bar's conversation): no author line.
+    titled: bool
   // The reactions on the bubble, which the screen draws with their taps.
   slot
   // A tap on a bubble does nothing, as in Messages; the press only gives the bubble its pressed look.
@@ -261,7 +255,7 @@ component Bubble
     // A long press lifts the message with its reactions and its actions (`hold`, the screen's overlay); under the last
     // one that a task held, Delivered or Read, as Messages.
     column gap=2 align-items=(m.mine ? "flex-end" : "flex-start") testId=`entry-${m.id}`
-      if m.author != ""
+      if m.author != "" and not titled
         text m.author font="-exact-footnote" color="-exact-secondary-label" padding-left=12
       if m.sender != ""
         SenderLine(sender=m.sender, mine=m.mine)
@@ -433,13 +427,13 @@ component Composer
             button press=stop retainFocus=true aria-label="Stop" class=InputSend testId="composer-stop"
               image "symbol:stop-fill" font-size=13 color="light-dark(#ffffff, #1c1c1e)"
 
-// PROTOTYPE (proto-live-layout, one bar): the one control that is always there, at the foot of every screen of the
-// one bar, above the keys as the chat's composer is, with a fade of the ground behind it. The plus is its own round glass
-// button at the left of the field, as in Messages: 48 points at rest, 40 in a target of 44 while the keys are up. It
-// opens the app's two choices (`menu`, a popover). The field is a glass capsule; the files that it holds sit in it as
-// chips (the caller's slot). A field (not the composer's text area) says when it is in use (`began`, `ended`), so the
-// screen above can change. Send is a filled circle in the tint, only with words. The app has no dictation, so no
-// microphone shows. For 2 seconds after a send it shows the time of the change or of the frame, larger than the words.
+// The one bar (layout field `oneBar`): the one control at the foot of every screen of it, above the keys as the chat's
+// composer is, with a fade of the ground behind it. The plus is its own round glass button at the left of the field, as
+// in Messages: 48 points at rest, 40 in a target of 44 while the keys are up. It opens the app's two choices (`menu`, a
+// popover). The field is a glass capsule; the files that it holds sit in it as chips (the caller's slot). The field says
+// when it is in use (`began`, `ended`), so the screen above can change. Send is a filled circle in the tint, with words
+// or files. Over the field: Thinking while the app decides what the words want (`busy`), else one line (`note`), such
+// as what changed with its Undo, or why the words did not go. The app has no dictation, so no microphone shows.
 component AskBar
   props
     value: string
@@ -447,29 +441,24 @@ component AskBar
     began: action
     ended: action
     send: action
+    canSend: bool
     placeholder: string
-    flash: string
     keys: bool
     ground: string
     menu: string
-    said: string
-    busy: string
     note: string
-    undo: action
+    busy: bool
     canUndo: bool
-    still: bool
+    undo: action
   slot
   view
     column flex-shrink=0 margin-top=-16 padding=(keys ? "22px 16px 8px 14px" : "22px 24px 0px 24px") margin-bottom=(keys ? 0 : -6) background-image=`linear-gradient(rgba(0,0,0,0), ${ground} 16px)` testId="one-bar"
-      if said != ""
-        column gap=10 padding-bottom=10 animation=(still ? "fadeIn 150ms ease both" : "riseIn 200ms ease both") testId="bar-said"
-          text said font="-exact-body" align-self="flex-end" max-width="85%" padding="8px 14px" border-radius=20 background-color="light-dark(#e5e5ea, #2c2c2e)" line-clamp=3 class=Breaks
-          if busy != ""
-            Working(word=busy)
-      if note != ""
-        row align-self="center" align-items="center" gap=8 min-height=40 padding="0px 4px 0px 14px" margin-bottom=10 border-radius=20 backgroundMaterial="glass" animation=(still ? "fadeIn 150ms ease both" : "riseIn 200ms ease both") testId="bar-note"
-          image "symbol:checkmark" width=12 height=12 font-weight=700 color=tint() aria-hidden=true
-          text note font="-exact-subheadline" font-weight=600 line-clamp=2 padding-right=(canUndo ? 0 : 14) class=Breaks
+      if busy
+        row justify-content="center" padding-bottom=10
+          Working(word="Thinking")
+      else if note != ""
+        row align-self="center" align-items="center" gap=8 min-height=40 padding=(canUndo ? "0px 4px 0px 14px" : "0px 14px") margin-bottom=10 border-radius=20 backgroundMaterial="glass" testId="bar-note"
+          text note font="-exact-subheadline" font-weight=600 line-clamp=2 class=Breaks
           if canUndo
             button press=undo appearance="none" display="flex" align-items="center" min-height=44 padding="0px 10px" testId="bar-undo"
               text "Undo" font="-exact-subheadline" font-weight=600 color=tint()
@@ -480,17 +469,14 @@ component AskBar
         column class=InputBox flex=1 min-width=0 min-height=(keys ? 40 : 48) border-radius=(keys ? 20 : 24) testId="one-bar-box"
           children
           row align-items="center" min-height=(keys ? 40 : 48)
-            if flash != ""
-              text flash font="-exact-title2" font-family="ui-rounded, system-ui" font-weight=700 font-variant-numeric="tabular-nums" color="-exact-label" flex=1 min-width=0 padding="3px 16px" testId="one-bar-ms"
-            else
-              input id="bar-field" value=value input=edit focus=began blur=ended submit=send placeholder=placeholder enterkeyhint="send" aria-label=placeholder autocorrect="off" spellcheck=false class=InputText testId="bar-field"
-              if value.trim() != ""
-                button press=send retainFocus=true aria-label="Send" appearance="none" width=44 height=44 margin="-2px 0px" display="flex" align-items="center" justify-content="center" flex-shrink=0 testId="bar-send"
-                  column width=30 height=30 border-radius=15 background-color=tint() align-items="center" justify-content="center" aria-hidden=true
-                    image "symbol:sf/arrow.up" font-size=15 font-weight=700 color="light-dark(#ffffff, #ffffff)"
+            input id="bar-field" value=value input=edit focus=began blur=ended submit=send placeholder=placeholder enterkeyhint="send" aria-label=placeholder autocorrect="off" spellcheck=false class=InputText testId="bar-field"
+            if canSend
+              button press=send retainFocus=true aria-label="Send" appearance="none" width=44 height=44 margin="-2px 0px" display="flex" align-items="center" justify-content="center" flex-shrink=0 testId="bar-send"
+                column width=30 height=30 border-radius=15 background-color=tint() align-items="center" justify-content="center" aria-hidden=true
+                  image "symbol:sf/arrow.up" font-size=15 font-weight=700 color="light-dark(#ffffff, #ffffff)"
 
-// PROTOTYPE (one bar): the one load state of the app: the system spinner and one gray word, such as Thinking. It fades
-// in, and out when the content comes.
+// The one load state of the one bar: the system spinner and one gray word, Thinking. It fades in, and out when the
+// answer comes.
 keyframes fadeIn
   from opacity=0
   to opacity=1
@@ -938,7 +924,7 @@ component WaitRow
         text row.detail font="-exact-footnote" color="-exact-secondary-label" line-clamp=1
       text waited(row.at, now) font="-exact-subheadline" font-variant-numeric="tabular-nums" color=(row.limited and now - row.at > 28800000 ? attention() : "-exact-secondary-label") flex-shrink=0
 
-// PROTOTYPE (one bar, the canvas "Coconut: one bar" v5, accepted 2026-12-03): the look of Apple Health. These values are
+// The one bar (the canvas "Coconut: one bar" v5, accepted 2026-12-03): the look of Apple Health. These values are
 // written out here and only the views of the one bar use them, so the default app keeps its black and white
 // (app.forma). Ground #f2f2f7, white cards round at 22 with no line, the system blue for every action, labels in a
 // topic's darker colour that reaches 4.5:1 on white.
@@ -950,13 +936,9 @@ fn hair(): string = "light-dark(rgba(60,60,67,0.29), rgba(84,84,88,0.6))"
 fn tintSoft(): string = "light-dark(rgba(0,122,255,0.12), rgba(10,132,255,0.24))"
 fn graySoft(): string = "light-dark(rgba(118,118,128,0.12), rgba(118,118,128,0.24))"
 fn chevron(): string = "light-dark(#c4c4c7, #5a5a5e)"
-// A topic of a space's conversation: its colour and line symbol follow its face (0 to 9), so no name is in the code.
+// The topic of a card (the agent that asks): its colour and line symbol follow its face (0 to 9), so no name is in the code.
 fn topicCol(i: number): string = i % 8 == 0 ? "light-dark(#5856d6, #5e5ce6)" : i % 8 == 1 ? "light-dark(#30b0c7, #40cbe0)" : i % 8 == 2 ? "light-dark(#af52de, #bf5af2)" : i % 8 == 3 ? "light-dark(#34c759, #30d158)" : i % 8 == 4 ? "light-dark(#ff9500, #ff9f0a)" : i % 8 == 5 ? "light-dark(#ff3b30, #ff453a)" : i % 8 == 6 ? "light-dark(#ff2d55, #ff375f)" : "light-dark(#007aff, #0a84ff)"
 fn topicText(i: number): string = i % 8 == 0 ? "light-dark(#5856d6, #7d7aff)" : i % 8 == 1 ? "light-dark(#0071a4, #5ac8f5)" : i % 8 == 2 ? "light-dark(#8944ab, #da8fff)" : i % 8 == 3 ? "light-dark(#248a3d, #30d158)" : i % 8 == 4 ? "light-dark(#c93400, #ff9f0a)" : i % 8 == 5 ? "light-dark(#d70015, #ff6961)" : i % 8 == 6 ? "light-dark(#d30f45, #ff6482)" : "light-dark(#007aff, #0a84ff)"
-// A conversation of a space: its subject, its topic and its face, from the space's list (the fallback outside it).
-fn subjectOf(list: SpaceChat[], id: string, fallback: string): string = match list.filter(c => c.id == id).at(0) { case some(c) => c.subject, case none => fallback }
-fn topicOf(list: SpaceChat[], id: string, fallback: string): string = match list.filter(c => c.id == id).at(0) { case some(c) => c.topic, case none => fallback }
-fn faceOf(list: SpaceChat[], id: string, fallback: number): number = match list.filter(c => c.id == id).at(0) { case some(c) => c.face, case none => fallback }
 fn topicSymbol(i: number): string = i % 8 == 0 ? "symbol:sf/shippingbox" : i % 8 == 1 ? "symbol:sf/envelope" : i % 8 == 2 ? "symbol:sf/doc.text" : i % 8 == 3 ? "symbol:sf/chart.bar" : i % 8 == 4 ? "symbol:sf/externaldrive" : i % 8 == 5 ? "symbol:sf/list.bullet" : i % 8 == 6 ? "symbol:sf/arrow.left.arrow.right" : "symbol:sf/bubble.left"
 
 // A card that needs the person, at rest: the topic in its colour with the age and a chevron, the question in semibold,
@@ -1009,19 +991,21 @@ component HomeOption
       if option.explanation != ""
         text option.explanation font="-exact-subheadline" color=quiet() line-clamp=3 class=Breaks
 
-// A card that the person answered: the tint check, the answer, and Undo in a gray capsule.
+// A card that the person answered: the tint check, the answer, and Undo in a gray capsule while the answer waits.
 component HomeAnswered
   props
     label: string
+    canUndo: bool
     undo: action
   view
     row align-items="center" gap=10 min-height=60 padding="0px 10px 0px 16px" border-radius=22 background-color=cardFill() testId="home-answered"
       view width=22 height=22 border-radius=11 background-color=tint() display="flex" align-items="center" justify-content="center" flex-shrink=0 aria-hidden=true
         image "symbol:checkmark" width=11 height=11 font-weight=700 color="light-dark(#ffffff, #ffffff)"
       text label font="-exact-subheadline" font-weight=600 line-clamp=1 flex=1 min-width=0 testId="home-answer"
-      button press=undo appearance="none" display="flex" align-items="center" min-height=44 testId="undo-answer"
-        row height=34 padding="0px 14px" border-radius=17 background-color=graySoft() align-items="center"
-          text "Undo" font="-exact-subheadline" font-weight=600 color=tint()
+      if canUndo
+        button press=undo appearance="none" display="flex" align-items="center" min-height=44 testId="undo-answer"
+          row height=34 padding="0px 14px" border-radius=17 background-color=graySoft() align-items="center"
+            text "Undo" font="-exact-subheadline" font-weight=600 color=tint()
 
 // The title of a section of Home: 22 points bold, and its action in the tint at the right.
 component HomeSection
@@ -1081,40 +1065,7 @@ component PinCapsule
       image symbol width=17 height=17 color=color aria-hidden=true
       text label font="-exact-subheadline" font-weight=600 color="-exact-label" line-clamp=1
 
-// Two headline figures side by side, as Health compares this week and last: the first in the topic's colour with a dot,
-// the next in gray; each value is rounded and bold at 28 points and never cut. A third figure wraps to its own line.
-component FigurePair
-  props
-    tiles: Tile[]
-    face: number
-  view
-    row flex-wrap="wrap" row-gap=10 column-gap=8 testId="figures"
-      for t, i in tiles key=t.id
-        column flex="1 1 40%" min-width=0
-          row align-items="center" gap=5
-            view width=7 height=7 border-radius=4 background-color=(i == 0 ? topicCol(face) : "light-dark(#8e8e93, #8e8e93)") aria-hidden=true
-            text t.label font="-exact-footnote" font-weight=600 color=(i == 0 ? topicText(face) : quiet()) line-clamp=1
-          text t.value font=(t.value.length > 9 ? "-exact-title3" : "-exact-title1") font-family="ui-rounded, system-ui" font-weight=700 font-variant-numeric="tabular-nums" color=(i == 0 ? topicText(face) : quiet()) class=Breaks testId=`figure-${t.id}`
-
-// Bars by part: the name and the value over a bar in the topic's colour.
-component PartBars
-  props
-    title: string
-    bars: Bar[]
-    face: number
-  view
-    column testId="part-bars"
-      view height=0.5 background-color=hair() margin="12px 0px 6px"
-      text title font="-exact-footnote" font-weight=600 color=quiet()
-      for b in bars key=b.id
-        column gap=5 padding="5px 0px"
-          row gap=8
-            text b.label font="-exact-subheadline" flex=1 min-width=0 line-clamp=1
-            text (b.short != "" ? b.short : `${b.count}`) font="-exact-subheadline" font-weight=600 font-variant-numeric="tabular-nums"
-          row height=8 border-radius=4 background-color=graySoft()
-            column width=`${b.share}%` height=8 border-radius=4 background-color=topicCol(face) aria-hidden=true
-
-// The round face of a space or an agent: its gradient, with a white letter.
+// The round face of the agent of the bar: its gradient, with a white letter.
 component RoundFace
   props
     letter: string

@@ -16,8 +16,8 @@
 // accent of the app (`accent-color` on the root) is the soft black of a control, near white in dark mode. Floating
 // controls are iOS 26's Liquid Glass (`backgroundMaterial="glass"`).
 // Colours, fonts, sizes and the safe area are the platform's unless a row says otherwise.
-use Ack, Arranged, LayoutAsked, RouteAsked, PageTop, SpaceList, SpaceChat, PageEdit, Tile, Bar, Filled, Business, PageWords, Chat, DeliveryState, Draft, Edited, Found, FoundPages, Home, Inbox, Layout, Live, Told, MacFound, Made, Media, ModelOptions, PageAsk, PageFile, PageList, PairCode, PairState, Photo, Saved, Sock, Time, Viewport, Notify, Page, TodoClosed from "./shapes.contract"
-use AskBar, Working, FileChips, FileChip, fadeIn, riseIn, subjectOf, topicOf, faceOf, HomeCard, HomeOption, HomeAnswered, HomeSection, HomeRow, PinCapsule, FigurePair, PartBars, RoundFace, tint, ground, cardFill, quiet, hair, tintSoft, graySoft, chevron, topicCol, topicText, topicSymbol, compactAge, AboutLine, BarChart, BreachRow, ChatSectionHeader, CloserRow, TileView, TodoRowView, WaitRow, Breaks, ChoiceRow, Composer, HoldAction, Thumb, UndoRow, PairRow, ArtifactCard, Bubble, HandoffRow, Switch, CardView, ChatRowView, ChoiceButton, DayPill, DocumentCard, DraftBox, DraftButton, DraftEdit, Face, NewLine, NoticeCard, PhotoTile, ProcessRow, SearchCardRow, SearchHeader, SearchMessageRow, SearchPageRow, SenderLine, WorkingLine, ReplyLine from "./parts.contract"
+use Ack, Arranged, AskMark, Decided, Business, PageWords, Chat, DeliveryState, Draft, Edited, Found, FoundPages, Home, Inbox, Layout, Live, Told, MacFound, Made, Media, ModelOptions, PageAsk, PageFile, PageList, PairCode, PairState, Photo, Saved, Sock, Time, Viewport, Notify, Page, TodoClosed from "./shapes.contract"
+use AskBar, Working, FileChips, FileChip, fadeIn, riseIn, HomeCard, HomeOption, HomeAnswered, HomeSection, HomeRow, PinCapsule, RoundFace, tint, ground, cardFill, quiet, topicCol, topicText, topicSymbol, compactAge, AboutLine, BarChart, BreachRow, ChatSectionHeader, CloserRow, TileView, TodoRowView, WaitRow, Breaks, ChoiceRow, Composer, HoldAction, Thumb, UndoRow, PairRow, ArtifactCard, Bubble, HandoffRow, Switch, CardView, ChatRowView, ChoiceButton, DayPill, DocumentCard, DraftBox, DraftButton, DraftEdit, Face, NewLine, NoticeCard, PhotoTile, ProcessRow, SearchCardRow, SearchHeader, SearchMessageRow, SearchPageRow, SenderLine, WorkingLine, ReplyLine from "./parts.contract"
 use EmptyState from "exact:content"
 use CoconutLoader from "./loader.contract"
 use subscribePush, pushSubscription, pushPermissionState, PushSubscription, PushPermissionStatus from "@exact/push"
@@ -37,8 +37,8 @@ routes nav
     notifications "/you/notifications"
     library "/library"
     detail "/detail/:kind"
-    // PROTOTYPE (one bar): the answer to a question, as a page; and the person's recent conversations.
-    ask "/ask"
+    // The one bar: the conversation of the bar with its agent (`id` is the agent's chat), and the recent conversations.
+    ask "/ask/:id"
     recent "/recent"
   tab finance "/finance"
   tab support "/support"
@@ -83,7 +83,7 @@ keyframes holdLiftTheirs
 keyframes holdFade
   from opacity=0
   to opacity=1
-// PROTOTYPE (one bar): a page opens and closes with the fade of the other screens of the one bar.
+// The one bar: a page opens and closes with the fade of the other screens of the one bar.
 style FadeRoute
   ::view-transition-new
     animation="riseIn 200ms ease both"
@@ -197,61 +197,25 @@ component Coconut
   // The person's arrangement as the phone keeps it (JSON of layout.json), the tab that its sheet changes, the words
   // of its name, why the last change did not happen, and whether the tab that opens first was selected at launch.
   state arrangementJson = "" persist
-  // PROTOTYPE (proto-live-layout): when the last sentence was sent, to time it to the screen; the time that the bar
-  // shows for 2 seconds; and where a sentence that changes nothing goes on to.
-  state layoutAskedAt = 0
-  state layoutFlash = ""
-  // PROTOTYPE (one bar): whether the bar's field is in use; the stage of the screen ("" the Inbox, "answer", "work");
-  // the question, the page that matched it, when it was sent, and the time of the fill; the answer of a card from the
-  // bar; and the option of the answer's card.
+  // The one bar (layout field `oneBar`): whether its field is in use; the agent's chat of its conversation and the time
+  // of that chat's newest message before the first question (the conversation shows what comes after); the label and
+  // the card of the last answer by a pill; the card open in place on Home; and the line over the field.
   state barFocus = false
-  state barStage = ""
-  state answerQ = ""
-  state answerPage = ""
-  state fillQ = ""
-  state barAskedAt = 0
+  state barLeaving = false
+  state askChat = ""
+  state askFrom = 0
   state barAnswer = ""
-  state answerPicked = ""
-  state lastTop = ""
-  state barRef = ""
-  state barChat = ""
-  state barOpt = ""
-  state barRev = 0
-  // The router: the open card at Enter (its answer goes by its own path); what the last pause in typing made of the
-  // words (the rows that it puts first); and why the plain list shows.
-  state barCardRef = ""
-  state barCardChat = ""
-  state barCardRev = 0
-  state peekIntent = ""
-  state peekTarget = ""
-  state peekKind = ""
-  state peekName = ""
-  state peekOption = ""
-  state chooseWhy = ""
-  // PROTOTYPE (one bar, one load state): the person's line at Enter and the word of the spinner, until the router or
-  // the edit answers; the line of what changed with its Undo (`noteOf` "layout" or "page"); the layout before the
-  // change; the open page's Markdown after an edit (and its page); the time from Enter to the line; and the earlier
-  // turns of the conversation, as questions and answers.
-  state barSaid = ""
-  state barBusy = ""
-  state barNote = ""
-  state noteOf = ""
-  state layoutBefore = ""
-  state pageMd = ""
-  state pageMdId = ""
-  state pagePost = ""
-  state pageUndo = ""
-  state histQ = []
-  state histA = []
-  // The title of the card answered from the bar, in its Undo window.
-  state barTitle = ""
-  // PROTOTYPE (one bar, canvas v5): the card open in place on Home, and the space that shows (its place in the list).
+  state barAnswerRef = ""
   state cardOpen = ""
-  state spaceAt = 0
-  state fwdTo = ""
-  state fwdPage = ""
-  state fwdName = ""
-  state fwdChat = ""
+  state barNote = ""
+  // The one Decisions call (`decideWords`): the card it was asked about, and the page that the words came from (its
+  // title and key name it to the agent); the layout before a change by a sentence, for its Undo; and the text size that
+  // the root has now.
+  state decideRef = ""
+  state askTitle = ""
+  state askKey = ""
+  state layoutBefore = ""
+  state textSet = "medium"
   state editTab = ""
   state nameDraft = ""
   state arrangeError = ""
@@ -383,14 +347,10 @@ component Coconut
   resource business = loadBusiness(mode == "live", live.business, live.pairs, businessTick) with time.epochAtZero when hasBusiness and mode != "pair" as shape Business else empty()
   mutation todoClosed as shape TodoClosed queue refreshes business then afterTodoClose
   mutation arrangedNow as shape Arranged queue then afterArrange
-  mutation layoutAsked as shape LayoutAsked queue then afterLayoutAsk
-  // PROTOTYPE (one bar): one Enter (layer 1), the top of the page that the words match, and the answer's content (layer 2).
-  mutation barRouted as shape RouteAsked queue then afterRoute
-  mutation pageEdited as shape PageEdit queue then afterEdit
-  mutation peeked as shape RouteAsked queue then afterPeek
-  resource spaces = spacesOf() when oneBar as shape SpaceList else empty()
-  resource pageTop = topOfPage(topId) when oneBar and topId != "" as shape PageTop else empty()
-  resource filled = fillAnswer(fillQ, answerPage) when oneBar and fillQ != "" as shape Filled else empty()
+  // The one bar: the mark before its first send, and the demo's answer (a Mac's agent answers by itself).
+  mutation askMarked as shape AskMark queue then afterMark
+  mutation decided as shape Decided queue then afterDecide
+  mutation demoAnswered as shape Ack queue refreshes chat, home
   resource notify = loadNotify(mode == "live", live.version, notifyRound, floor(since / 60000), time.timeZone, time.formatLocale) with time.epochAtZero when (youShown or notifyShown) and mode != "pair" as shape Notify else empty()
   mutation notifyChanged as shape Edited queue refreshes notify then afterNotify
   mutation pageChanged as shape Edited queue refreshes library, pages then afterPageChange
@@ -504,7 +464,8 @@ component Coconut
   derive askedPage = match pageAsk { case some(a) => a.page, case none => "" }
   derive actedOk = match pageActed { case some(a) => a.ok, case none => false }
   derive actedError = match pageActed { case some(a) => a.error, case none => "" }
-  derive openId = match stack(nav).filter(e => e.name == "chat").at(-1) { case some(e) => e.params.id, case none => "" }
+  // The conversation of the one bar (`ask`) reads the agent's chat as a chat does.
+  derive openId = match stack(nav).filter(e => e.name == "chat" or e.name == "ask").at(-1) { case some(e) => e.params.id, case none => "" }
   // The agent of the new conversation that shows.
   derive newAgentId = match stack(nav).filter(e => e.name == "newChat").at(-1) { case some(e) => e.params.agent, case none => "" }
   // The label of the bar and its field: "Ask Coconut", or the name of the main agent that the person picked.
@@ -525,63 +486,47 @@ component Coconut
   // The tab bar hides under a chat, a new conversation and the photos, which have their own bars. A page is a place
   // inside its tab, as a note in Notes, so the tab bar and Ask Coconut stay over it.
   derive barHidden = top(nav).name == "chat" or top(nav).name == "newChat" or top(nav).name == "photo" or oneBar
-  // PROTOTYPE (one bar): the layout field; the bar in use with no words (the open card's options and questions); words
-  // in the bar (what they match); the screen away from the Inbox's cards; and the answer, once its content came.
+  // The one bar (docs/exact.md, One bar): the layout field, never in the pairing. Its agent is the agent of the
+  // person's team (the first team agent of the Mac), else the person's main agent; `barChat` is its one-to-one chat.
   derive oneBar = layout.oneBar and mode != "pair"
-  derive barOpen = oneBar and barStage == "" and barFocus and tellDraft.trim() == ""
-  derive barTyping = oneBar and barStage == "" and tellDraft.trim() != ""
-  derive barAway = barOpen or barTyping or (oneBar and barStage != "")
-  derive routeScreen = top(nav).name == "page" ? "a page" : "the Inbox"
-  derive topId = barTyping and pages.q == query ? (match pages.pages.at(0) { case some(p) => p.id, case none => "" }) : ""
-  derive routeAction = match barRouted { case some(a) => a.action, case none => "" }
-  derive routeReason = match barRouted { case some(a) => a.reason, case none => "" }
-  derive routeApplied = match barRouted { case some(a) => a.applied, case none => false }
-  derive routeJson = match barRouted { case some(a) => a.json, case none => "" }
-  derive routeOption = match barRouted { case some(a) => a.option, case none => "" }
-  derive routeTarget = match barRouted { case some(a) => a.target, case none => "" }
-  derive routeTargetKind = match barRouted { case some(a) => a.targetKind, case none => "" }
-  derive routeOptionLabel = match inboxItems.filter(i => i.ref == barCardRef).at(0) { case some(it) => it.card.options.filter(o => o.id == routeOption).map(o => o.label).join(""), case none => "" }
-  derive peekedSentence = match peeked { case some(a) => a.sentence, case none => "" }
-  derive peekedIntent = match peeked { case some(a) => a.intent, case none => "" }
-  derive peekedAction = match peeked { case some(a) => a.action, case none => "" }
-  derive peekedTarget = match peeked { case some(a) => a.target, case none => "" }
-  derive peekedKind = match peeked { case some(a) => a.targetKind, case none => "" }
-  derive peekedName = match peeked { case some(a) => a.targetName, case none => "" }
-  derive peekedOption = match peeked { case some(a) => a.option, case none => "" }
-  // What the router reads: the open card (its topic) and its options, and the person's places (pins first, then pages
-  // and the space's conversations by their subjects), as tab-separated lines. The agent follows from the space. On a page
-  // no card is open: the words are about the page first.
-  derive routeCard = top(nav).name == "page" ? "" : match inboxItems.at(0) { case some(it) => `${it.ref}\t${topicOf(spaceChats, it.chat, it.agent)}\t${it.card.title}`, case none => "" }
-  derive routeOptions = match inboxItems.at(0) { case some(it) => it.card.options.map(o => `${o.id}\t${o.label}\t${o.explanation}\t${o.recommended ? "recommended" : ""}`).join("\n"), case none => "" }
-  derive pinPages = library.pages.filter(p => tabPages.includes(p.key) and not p.team)
-  derive routeGo = pinPages.map(p => `pin\t${p.id}\t${p.title}`).concat(library.pages.filter(p => not tabPages.includes(p.key)).slice(0, 6).map(p => `page\t${p.id}\t${p.title}`)).concat(oneBar ? spaceChats.map(c => `chat\t${c.id}\t${c.subject}`) : home.chats.slice(0, 8).map(c => `chat\t${c.id}\t${c.title}`)).join("\n")
-  // While the person types, the last pause decides which group of rows comes first.
-  derive barOrder = peekIntent == "answer_card" ? ["card", "go", "ask"] : (peekIntent == "ask" ? ["ask", "go"] : ["go", "ask"])
-  derive barList = barOpen or (oneBar and barStage == "choose")
-  derive answerReady = fillQ != "" and filled.sentence == fillQ and filled.error == "" and not pending(filled)
-  derive barQuestions = ["Revenue this week: what drove it?", "What did the agents do today?"]
-  // PROTOTYPE (one bar, canvas v5). The space that shows: its name, letter and face, its one agent, and its
-  // conversations (topic and subject), all from the fixture. The first space has the demo's data; another is only a name.
-  derive spaceName = match spaces.spaces.at(spaceAt) { case some(x) => x.name, case none => home.main.name }
-  derive spaceLetter = match spaces.spaces.at(spaceAt) { case some(x) => x.letter, case none => home.main.letter }
-  derive spaceFace = match spaces.spaces.at(spaceAt) { case some(x) => x.face, case none => 8 }
-  derive agentName = match spaces.spaces.at(spaceAt) { case some(x) => x.agent, case none => "" }
-  derive agentFace = spaceFace
-  derive spaceChats = match spaces.spaces.at(spaceAt) { case some(x) => x.chats, case none => [] }
-  derive spaceIds = spaceChats.map(c => c.id)
-  derive pageEditError = match pageEdited { case some(e) => e.error, case none => "No answer came." }
-  derive editMd = match pageEdited { case some(e) => e.markdown, case none => "" }
-  derive editPageId = match pageEdited { case some(e) => e.page, case none => "" }
-  derive editPost = match pageEdited { case some(e) => e.post, case none => "" }
-  derive editUndo = match pageEdited { case some(e) => e.undo, case none => "" }
-  derive agentLetter = agentName.slice(0, 1)
-  derive homeCards = spaceAt == 0 ? inboxItems : []
-  // In progress: only work that an agent runs now (a working turn); talk goes to Recent.
-  derive progChats = home.chats.filter(c => c.step > 0 and spaceIds.includes(c.id))
-  derive recentChats = home.chats.filter(c => spaceChats.filter(x => x.id == c.id and x.recent).length > 0).slice(0, 12)
+  derive barAgent = match home.people.at(0) { case some(p) => p, case none => home.main }
+  derive barTeam = home.people.length > 0
+  derive barChat = barAgent.id
+  derive agentName = barAgent.name != "" ? barAgent.name : "your agent"
+  // The field in use with no words: the pins show above it.
+  derive barOpen = oneBar and barFocus and tellDraft.trim() == ""
+  derive barCanSend = tellDraft.trim() != "" or attached.length > 0
   derive onAsk = top(nav).name == "ask"
-  // The rows that typing found above the last row, Ask: with none, Ask draws no line on its top.
-  derive foundRows = (peekTarget != "" and peekTarget != topId ? 1 : 0) + pages.pages.filter(x => x.id != topId and x.id != peekTarget).slice(0, 2).length + (found.q == query ? found.chats.filter(x => x.id != peekTarget and spaceIds.includes(x.id)).slice(0, 2).length : 0)
+  // Pins: the pages pinned in the Library. In progress: the conversations whose agent runs a turn now. Recent: the
+  // newest conversations.
+  derive pinPages = library.pages.filter(p => p.pinned)
+  derive progChats = home.chats.filter(c => c.step > 0)
+  derive recentChats = home.chats.slice(0, 20)
+  // The conversation of the bar: the words of the person and the agent since the first question, and how many other
+  // rows (a card, a file, a page) came, which the whole conversation shows.
+  derive askMessages = chat.id == askChat ? chat.messages.filter(m => m.at > askFrom and m.kind == "text") : []
+  derive askOthers = chat.id == askChat ? chat.messages.filter(m => m.at > askFrom and m.kind != "text" and m.kind != "status").length : 0
+  derive askWaits = match askMessages.at(-1) { case some(m) => m.mine and now - m.at < 300000, case none => false }
+  // Thinking: while the words go, while the agent's turn runs, and until an answer follows the person's last words (at
+  // most five minutes).
+  derive thinking = chat.id == askChat and (chat.turn.running or sending or pending(askMarked) or pending(demoAnswered) or askWaits)
+  // What the one Decisions call reads (docs/exact.md, "POST /v1/decide"): the screen, the top card of Home and its
+  // options, and the person's places (the pinned pages, six more pages and eight conversations), as lines of fields
+  // apart by tabs. On a page no card is open: the words are about the page first.
+  derive decideScreen = top(nav).name == "page" ? "a page" : "the Inbox"
+  derive decideCard = top(nav).name == "page" ? "" : match inboxItems.at(0) { case some(it) => `${it.ref}\t${it.agent}\t${it.card.title}`, case none => "" }
+  derive decideOptions = top(nav).name == "page" ? "" : match inboxItems.at(0) { case some(it) => it.card.options.map(o => `${o.id}\t${o.label}\t${o.explanation}\t${o.recommended ? "recommended" : ""}`).join("\n"), case none => "" }
+  derive decideGo = pinPages.map(p => `pin\t${p.id}\t${p.title}`).concat(library.pages.filter(p => not p.pinned).slice(0, 6).map(p => `page\t${p.id}\t${p.title}`)).concat(home.chats.slice(0, 8).map(c => `chat\t${c.id}\t${c.title}`)).join("\n")
+  derive decision = match decided { case some(d) => d.action, case none => "" }
+  derive decidedWords = match decided { case some(d) => d.sentence, case none => "" }
+  derive decidedOption = match decided { case some(d) => d.option, case none => "" }
+  derive decidedTarget = match decided { case some(d) => d.target, case none => "" }
+  derive decidedKind = match decided { case some(d) => d.targetKind, case none => "" }
+  derive decidedReason = match decided { case some(d) => d.reason, case none => "" }
+  derive decidedJson = match decided { case some(d) => d.json, case none => "" }
+  derive markAt = match askMarked { case some(a) => a.at, case none => 0 }
+  derive markChat = match askMarked { case some(a) => a.chat, case none => "" }
+  derive markWords = match askMarked { case some(a) => a.words, case none => "" }
   // The pages that You opens by their keys, when the Library has them.
   derive peoplePage = match library.pages.filter(p => p.key == "people").at(0) { case some(p) => p.id, case none => "" }
   derive spendPage = match library.pages.filter(p => p.key == "spend").at(0) { case some(p) => p.id, case none => "" }
@@ -632,14 +577,9 @@ component Coconut
   derive editedKind = match layout.tabs.filter(b => b.id == editTab).at(0) { case some(b) => b.kind, case none => "" }
   derive editedSymbol = match layout.tabs.filter(b => b.id == editTab).at(0) { case some(b) => b.symbol, case none => "" }
   derive editedAt = layout.tabs.map(b => b.id).indexOf(editTab)
-  derive opensSlot = match layout.tabs.filter(b => b.id == layout.opens).at(0) { case some(b) => b.slot, case none => "inbox" }
+  derive opensSlot = oneBar ? "inbox" : match layout.tabs.filter(b => b.id == layout.opens).at(0) { case some(b) => b.slot, case none => "inbox" }
   derive arrangedJson = match arrangedNow { case some(a) => a.json, case none => "" }
   derive arrangedError = match arrangedNow { case some(a) => a.error, case none => "" }
-  derive askedJson = match layoutAsked { case some(a) => a.json, case none => "" }
-  derive layoutApplied = match layoutAsked { case some(a) => a.applied, case none => false }
-  derive layoutSentence = match layoutAsked { case some(a) => a.sentence, case none => "" }
-  // What the person looks at, for a short sentence such as "make it blue".
-  derive screenName = top(nav).name == "page" or onPageTab ? "an open page with number tiles and a chart" : `the ${nav.tab} tab`
   // The pages that are tabs, and whether the tab bar takes one more (four tabs in all).
   derive tabPages = layout.tabs.map(t => t.page).filter(k => k != "")
   derive tabRoom = layout.tabs.length < 4
@@ -673,9 +613,7 @@ component Coconut
   derive namedOk = match named { case some(a) => a.ok, case none => false }
   derive renamedOk = match renamed { case some(a) => a.ok, case none => false }
   derive renamedError = match renamed { case some(a) => a.error, case none => "" }
-  derive keptChats = home.chats.filter(c => not goneChats.includes(c.id))
-  // PROTOTYPE (proto-live-layout): the unread chats first, when the person asked for it.
-  derive shownChats = layout.flags.includes("chats.order:unread") ? keptChats.filter(c => c.unread > 0).concat(keptChats.filter(c => c.unread == 0)) : keptChats
+  derive shownChats = home.chats.filter(c => not goneChats.includes(c.id))
   // The groups of the chats tab: its sections in order with sections, else one group without a title.
   derive chatGroups = layout.sections ? ["Working", "Pinned", "Unread", "Chats"] : [""]
   derive firstSection = match ["Working", "Pinned", "Unread", "Chats"].filter(g => shownChats.filter(c => c.section == g).length > 0).at(0) { case some(g) => g, case none => "" }
@@ -987,7 +925,6 @@ component Coconut
       titleTold = [askedPage].concat(titleTold.filter(p => p != askedPage)).slice(0, 20)
       titleUp = askedY == 1 ? [askedPage].concat(titleUp.filter(p => p != askedPage)).slice(0, 20) : titleUp.filter(p => p != askedPage)
     else if askedType == "ready"
-      stylePage()
       // A new file of the page that shows opens where the person was.
       if pageYOf == pageId and pageY > 0
         postMessage(`{"type":"scroll","y":${pageY}}`, "page-frame")
@@ -1310,249 +1247,144 @@ component Coconut
   action arrange(op: string, x: string, y: string)
     arrangeError = ""
     send arrangedNow = changeArrangement(op, x, y, arrangementJson != "" ? arrangementJson : layout.json, mode == "live")
-  // PROTOTYPE (proto-live-layout): every sentence of Ask Coconut first asks whether it changes the screen (app.ts,
-  // askLayout). A change lands at once and the bar shows, for 2 seconds, the time from Send to the changed screen; any
-  // other sentence goes on to Coconut (or to the agent that the bar names), as before.
-  action askLayout(sentence: string)
-    layoutAskedAt = performanceNow()
-    fwdTo = askTo
-    fwdPage = askToPage
-    fwdName = askToName
-    fwdChat = askToChat
-    send layoutAsked = askLayout(sentence, arrangementJson != "" ? arrangementJson : layout.json, mode == "live", screenName)
-  action afterLayoutAsk
-    if layoutApplied
-      arrangementJson = askedJson
-      layoutFlash = `${round(performanceNow() - layoutAskedAt)} ms`
-    else if layoutSentence != ""
-      forwardTell(layoutSentence)
-  task flashing when layoutFlash != "" key=`${layoutAskedAt}`
-    after(2000, endFlash)
-  action endFlash
-    layoutFlash = ""
-  // PROTOTYPE (one bar). The field in use, the words, and Enter: on a page a sentence changes the layout (as askLayout);
-  // elsewhere one call decides whether it changes the layout or is a question, whose answer's frame shows at once.
+  // The one bar on or off (You): the tabs stay in the file for the way back.
+  action setOneBar(on: bool)
+    arrange("oneBar", on ? "on" : "off", "")
+  // The one bar. Its field in use, and its words.
+  // The pins row stays a moment after the field ends, so a tap on a pin lands before the row goes.
   action barBegan
     barFocus = true
+    barLeaving = false
   action barEnded
+    barLeaving = true
+  task barLeft when barLeaving
+    after(300, endBarFocus)
+  action endBarFocus
     barFocus = false
+    barLeaving = false
   action editBar(v: string)
     tellDraft = v
-    query = v
-    if v.trim() != ""
-      barStage = ""
-    if v.trim() == ""
-      lastTop = ""
-      peekIntent = ""
-      peekTarget = ""
-      peekOption = ""
-  action barSend
-    barAsk(tellDraft.trim())
-  action barAsk(words: string)
-    if words != "" and not pending(barRouted) and not pending(pageEdited)
-      barAskedAt = performanceNow()
-      barSaid = words
-      barBusy = "Thinking"
-      barNote = ""
-      tellDraft = ""
-      query = ""
-      answerQ = words
-      answerPage = topId != "" ? topId : lastTop
-      answerPicked = ""
-      barCardRef = match inboxItems.at(0) { case some(it) => it.ref, case none => "" }
-      barCardChat = match inboxItems.at(0) { case some(it) => it.chat, case none => "" }
-      barCardRev = match inboxItems.at(0) { case some(it) => it.card.revision, case none => 0 }
-      send barRouted = routeBar(words, arrangementJson != "" ? arrangementJson : layout.json, mode == "live", routeScreen, routeCard, routeOptions, routeGo, false)
-  action askQuestion(q: string)
-    barAsk(q)
-  // One action for each answer of the router; the time from Enter to the changed screen shows in the bar.
-  action afterRoute
-    let took = round(performanceNow() - barAskedAt)
-    tellDraft = ""
-    query = ""
-    blur("bar-field")
-    layoutAskedAt = barAskedAt
-    layoutFlash = `${took} ms`
-    chooseWhy = routeReason
-    barSaid = routeAction == "edit" ? barSaid : ""
-    barBusy = routeAction == "edit" ? "Working" : ""
-    if routeAction == "layout" and routeApplied
-      layoutBefore = arrangementJson != "" ? arrangementJson : layout.json
-      arrangementJson = routeJson
-      barStage = ""
-      barNote = "Changed your layout"
-      noteOf = "layout"
-    else if routeAction == "edit" and top(nav).name == "page"
-      layoutFlash = ""
-      send pageEdited = editPage(pageId, answerQ, pageMdId == pageId ? pageMd : "")
-    else if routeAction == "answer" and barCardRef != ""
-      barStage = ""
-      barPick(barCardChat, barCardRef, routeOption, barCardRev, routeOptionLabel)
-    else if routeAction == "open" and routeTarget != ""
-      barStage = ""
-      if routeTargetKind == "chat"
-        openChat(routeTarget)
-      else
-        openPage(routeTarget)
-    else if routeAction == "ask"
-      if onAsk and fillQ != ""
-        histQ = histQ.concat([fillQ])
-        histA = histA.concat([answerReady ? filled.text : ""])
-      else
-        histQ = []
-        histA = []
-      barStage = "answer"
-      fillQ = answerQ
-      if not onAsk
-        nav = push(nav, path("ask"))
-    else if top(nav).name != "inbox"
-      barNote = `${agentName} was not sure what you meant. Say it another way.`
-      noteOf = ""
-    else
-      barStage = "choose"
-  // A pause of 250 ms in typing asks the router once more, with the words so far; one call at a time.
-  task peeking when barTyping and tellDraft.trim().length >= 3 and peekedSentence != tellDraft.trim() and not pending(peeked) key=tellDraft
-    after(250, peekNow)
-  action peekNow
-    if barTyping and not pending(peeked) and not pending(barRouted)
-      send peeked = routeBar(tellDraft.trim(), layout.json, false, routeScreen, routeCard, routeOptions, routeGo, true)
-  action afterPeek
-    if peekedSentence == tellDraft.trim()
-      peekIntent = peekedAction == "choose" ? "" : peekedIntent
-      peekTarget = peekedAction == "open" ? peekedTarget : ""
-      peekKind = peekedKind
-      peekName = peekedName
-      peekOption = peekedOption
-  action barGo(kind: string, id: string)
-    blur("bar-field")
-    tellDraft = ""
-    query = ""
-    if kind == "chat"
-      openChat(id)
-    else
-      openPage(id)
-  task keepingTop when topId != "" and topId != lastTop key=topId
-    after(1, keepTop)
-  action keepTop
-    lastTop = topId
-  // An edit of the open page came: the page takes the new Markdown, and the line of what changed offers Undo.
-  action afterEdit
-    barSaid = ""
-    barBusy = ""
-    if pageEditError == ""
-      pageMd = editMd
-      pageMdId = editPageId
-      pagePost = editPost
-      pageUndo = editUndo
-      postMessage(editPost, "page-frame")
-      barNote = editUndo == "" ? "" : "Changed 1 file"
-      noteOf = editUndo == "" ? "" : "page"
-    else
-      barNote = pageEditError
-      noteOf = ""
-  // Undo of the last change: the layout before it, or the page's Markdown before it.
-  action undoNote
-    if noteOf == "layout" and layoutBefore != ""
-      arrangementJson = layoutBefore
-    else if noteOf == "page" and pageUndo != "" and not pending(pageEdited)
-      send pageEdited = editPage(pageId, "", pageUndo)
-      pageUndo = ""
     barNote = ""
-    noteOf = ""
+  // Send: the words go to the agent's one-to-one chat by the path of a chat's Send (`queueMessage`, then
+  // `sendMessage`), and the conversation of the bar shows them and the answer. A page names itself to the agent.
+  action barSend
+    barAsk("", "")
+  action pageSend
+    barAsk(pageFile.title, pageFile.key)
+  // Words alone, away from the conversation, go to the one Decisions call first: a change of the layout, the answer
+  // of the top card, a place to open, or work for the agent. A reply in the conversation, and words with files, go to
+  // the agent at once.
+  action barAsk(title: string, key: string)
+    if barCanSend and not sending and not pending(askMarked) and not pending(decided)
+      barNote = ""
+      layoutBefore = ""
+      askTitle = title
+      askKey = key
+      if onAsk or attached.length > 0 or tellDraft.trim() == ""
+        toAgent(tellDraft.trim(), title, key)
+      else
+        decideRef = match inboxItems.at(0) { case some(it) => (top(nav).name == "page" ? "" : it.ref), case none => "" }
+        send decided = decideWords(tellDraft.trim(), mode == "live", decideScreen, decideCard, decideOptions, decideGo, arrangementJson != "" ? arrangementJson : layout.json)
+        tellDraft = ""
+  // The words go to the agent's one-to-one chat. A new conversation of the bar starts at the newest message of the
+  // chat; a question in it goes on.
+  action toAgent(words: string, title: string, key: string)
+    if barChat == ""
+      barNote = "Pair this iPhone with your Mac to ask an agent."
+      tellDraft = words
+    else if barTeam and attached.length > 0
+      barNote = `${agentName} takes no files yet. Send the words alone.`
+      tellDraft = words
+    else
+      tellDraft = ""
+      send askMarked = askMark(barChat, time.epochAtZero, words, title, key)
+  // What the app does with each decision (docs/exact.md, "POST /v1/decide").
+  action afterDecide
+    if decision == "layout" and decidedJson != ""
+      layoutBefore = arrangementJson != "" ? arrangementJson : layout.json
+      arrangementJson = decidedJson
+      barNote = "Changed your layout"
+    else if decision == "layout"
+      barNote = decidedReason
+    else if decision == "answer"
+      match inboxItems.filter(i => i.ref == decideRef).at(0)
+        case some(it)
+          barPick(it.chat, it.ref, decidedOption, it.card.revision, it.card.options.filter(o => o.id == decidedOption).map(o => o.label).join(""))
+        case none
+          toAgent(decidedWords, askTitle, askKey)
+    else if decision == "care"
+      cardOpen = decideRef
+      barNote = "This moves money or sends a message. Choose it on the card."
+    else if decision == "open" and decidedKind == "chat"
+      openChat(decidedTarget)
+    else if decision == "open"
+      openPin(decidedTarget)
+    else
+      toAgent(decidedWords, askTitle, askKey)
+  // Undo of a change of the layout by a sentence: the file before it.
+  action undoLayout
+    if layoutBefore != ""
+      arrange("restore", layoutBefore, "")
+    layoutBefore = ""
+    barNote = ""
   task noteEnding when barNote != "" key=barNote
     after(10000, endNote)
   action endNote
     barNote = ""
-  // A card answered from the bar: its own path (inboxPick), and the Inbox shows the next card under its answer and Undo.
-  // The card leaves at once with its answer and Undo; the answer goes by the card's own path after 10 seconds, so
-  // Undo also works in the demo, which answers at once.
-  action barPick(chatId: string, ref: string, option: string, revision: number, label: string)
-    barAnswer = label
-    barStage = ""
-    chooseWhy = ""
-    barTitle = match inboxItems.filter(i => i.ref == ref).at(0) { case some(it) => it.card.title, case none => "" }
-    if barRef != "" and barRef != ref
-      barCommit()
-    barRef = ref
-    barChat = chatId
-    barOpt = option
-    barRev = revision
-    goneRefs = goneRefs.concat([ref])
-    cardOpen = ""
-    blur("bar-field")
-    barFocus = false
-  task barUndoing when barRef != "" key=barRef
-    after(10000, barCommit)
-  action barCommit
-    inboxPick(barChat, barRef, barOpt, barRev)
-    barRef = ""
-  action barUndo
-    goneRefs = goneRefs.filter(r => r != barRef)
-    barRef = ""
-  // PROTOTYPE (one bar, canvas v5): a card opens in place and closes again; a space of the menu shows its Home.
-  action toggleCard(ref: string)
-    cardOpen = cardOpen == ref ? "" : ref
-  action pickSpace(i: number)
-    spaceAt = i
-    cardOpen = ""
-  action openRecent
-    blur("bar-field")
-    tellDraft = ""
-    query = ""
-    nav = push(nav, path("recent"))
-  action openAllPages
-    blur("bar-field")
-    tellDraft = ""
-    query = ""
-    openLibrary()
-  // Back from the answer (its button, or the swipe) ends it, so the bar asks anew.
-  task leavingAsk when oneBar and (barStage == "answer" or barStage == "work") and not onAsk key=`${top(nav).id}`
-    after(1, barHome)
-  action barOpenPage(id: string)
-    blur("bar-field")
-    tellDraft = ""
-    query = ""
-    openPage(id)
-  action barHome
-    blur("bar-field")
-    barFocus = false
-    barStage = ""
-    chooseWhy = ""
-    tellDraft = ""
-    query = ""
-    answerPicked = ""
-    histQ = []
-    histA = []
-  // The option of the answer's card: its receipt shows in the card.
-  action answerPick(label: string)
-    answerPicked = label
-    barStage = "work"
-  action forwardTell(words: string)
-    if fwdTo != ""
-      send pageActed = askWriter(fwdPage, fwdTo, words)
-      actUrl = ""
-      actLine = `Sent to ${fwdName}`
-      actChat = fwdChat
-    else if home.main.id != ""
-      send told = tellMain(home.main.id, words, aboutKind, aboutTitle, aboutPageKey, aboutAgent)
-      toldPage = false
-      tellTask = ""
-      tellLine = "Sent to Coconut."
-      tellChat = home.main.id
-      tellAgent = home.main.id
-  // The page shows the person's look of pages: on each new file and at each change.
-  task stylingPage when pageFile.path != "" key=`${layout.pageStyle}|${oneBar}|${pageFile.path}`
-    after(1, stylePage)
-  // PROTOTYPE (one bar): the word "look-health" gives a page the look of the canvas, where the page's sheet knows it.
-  // The page takes only words of two parts (`color-purple`), with one space between them.
-  action stylePage
-    postMessage(`{"type":"style","style":"${[layout.pageStyle, oneBar ? "look-health" : ""].filter(w => w != "").join(" ")}"}`, "page-frame")
-    if pageMdId == pageId and pagePost != ""
-      postMessage(pagePost, "page-frame")
-  task sizingText when layout.textSize != "" key=layout.textSize
+    layoutBefore = ""
+  // The text size of the layout (`text`), which a sentence changes: a share of the size of the system, so Dynamic Type
+  // still counts. The root keeps the system's size until the layout names another.
+  task sizingText when layout.textSize != textSet key=layout.textSize
     after(1, applyTextSize)
   action applyTextSize
     setRootFontSize(layout.textSize)
+    textSet = layout.textSize
+  action afterMark
+    if markChat == ""
+      barNote = "The words did not go. Try again."
+    else
+      if not (onAsk and askChat == markChat)
+        askChat = markChat
+        askFrom = markAt
+        blur("bar-field")
+        nav = push(nav, path("ask", markChat))
+        send read = markRead(markChat, opened + 1)
+        opened = opened + 1
+      haptic("impact-light")
+      send queued = queueMessage(markChat, markWords, attached, photos, performanceNow(), "")
+      attached = []
+      photos = []
+  // A card answered by its pill: the path of Inbox (`inboxPick`), which holds the answer for 10 seconds, so Undo takes
+  // it back. The demo answers at once, so it has no Undo. The line of the answer stays for 10 seconds.
+  action barPick(chatId: string, ref: string, option: string, revision: number, label: string)
+    barAnswer = label
+    barAnswerRef = ref
+    cardOpen = ""
+    inboxPick(chatId, ref, option, revision)
+  // The pill of a card whose answer waits for its previews, or that has no option, opens the card instead.
+  action quickPick(chatId: string, ref: string, option: string, revision: number, label: string, ready: bool)
+    if ready and option != ""
+      barPick(chatId, ref, option, revision, label)
+    else
+      toggleCard(ref)
+  task barAnswering when barAnswerRef != "" key=barAnswerRef
+    after(10000, endBarAnswer)
+  action endBarAnswer
+    barAnswerRef = ""
+  action undoBar
+    undoLast()
+    barAnswerRef = ""
+  action toggleCard(ref: string)
+    cardOpen = cardOpen == ref ? "" : ref
+  action openRecent
+    blur("bar-field")
+    nav = push(nav, path("recent"))
+  action openAllPages
+    blur("bar-field")
+    openLibrary()
+  action openPin(id: string)
+    blur("bar-field")
+    openPage(id)
   action afterArrange
     if arrangedJson != ""
       arrangementJson = arrangedJson
@@ -1569,7 +1401,7 @@ component Coconut
     openedFirst = true
     if opensSlot != nav.tab and tapAt == "" and searchParam(top(nav), "from") != "widget"
       nav = select(nav, opensSlot)
-  task tabGone when layout.tabs.length > 0 and nav.tab != "search" and layout.tabs.filter(b => b.slot == nav.tab).length == 0 key=layout.json
+  task tabGone when layout.tabs.length > 0 and nav.tab != "search" and (oneBar ? nav.tab != "inbox" : layout.tabs.filter(b => b.slot == nav.tab).length == 0) key=`${layout.json}|${oneBar}`
     after(1, toFirstTab)
   action toFirstTab
     nav = select(nav, opensSlot)
@@ -1608,7 +1440,7 @@ component Coconut
   // the words to the main agent's one conversation, closes the sheet and leaves the person where they were; the bar then
   // says what happened for a few seconds, and a tap on that line opens the place it names.
   action tapTell
-    if tellLine != "" and tellChat != ""
+    if tellLine != ""
       openChat(tellChat)
       tellLine = ""
       tellTask = ""
@@ -1647,17 +1479,22 @@ component Coconut
     close("tell-sheet")
   action editTell(v: string)
     tellDraft = v
-  // PROTOTYPE (proto-live-layout): Return in the bar. The words go out as the sheet's Send sends them, and the keys go down.
-  action sendBar
-    if tellDraft.trim() != "" and (askTo != "" or home.main.id != "" or mode != "live")
-      askLayout(tellDraft.trim())
-      tellDraft = ""
-    blur("tell-field")
   action sendTell
-    if tellDraft.trim() != "" and (askTo != "" or home.main.id != "")
-      askLayout(tellDraft.trim())
+    if tellDraft.trim() != "" and askTo != ""
+      send pageActed = askWriter(askToPage, askTo, tellDraft.trim())
       tellDraft = ""
+      actUrl = ""
+      actLine = `Sent to ${askToName}`
+      actChat = askToChat
       askTo = ""
+    else if tellDraft.trim() != "" and home.main.id != ""
+      send told = tellMain(home.main.id, tellDraft.trim(), aboutKind, aboutTitle, aboutPageKey, aboutAgent)
+      toldPage = false
+      tellDraft = ""
+      tellTask = ""
+      tellLine = "Sent to Coconut."
+      tellChat = home.main.id
+      tellAgent = home.main.id
     tellOpen = false
     close("tell-sheet")
   // Only while the bar still shows the confirmation of a send: a tap on it before the Mac answered ends the line.
@@ -1702,6 +1539,8 @@ component Coconut
   action afterQueued
     if queuedId != ""
       send sent = sendMessage(queuedId)
+      if oneBar and mode != "live" and queuedId == askChat
+        send demoAnswered = demoAnswer(queuedId)
   // Reply to one message (Messages' swipe to the right, or Reply in its menu): the composer quotes it and takes the
   // focus, and the next message answers it. Only a message that takes a reaction takes a reply: the Mac refuses the
   // others (service.py, _interaction_target).
@@ -1979,7 +1818,7 @@ component Coconut
                 image "symbol:pin"
                 text "Pin as a tab"
           // A page of another agent: the person asks that agent, about this page, in its conversation.
-          if p.writer != "" and p.writer != home.main.id and not oneBar
+          if p.writer != "" and p.writer != home.main.id
             button press=askWriterOf(p.writer, p.owner, p.team, p.id) popovertarget=`page-menu-${p.id}` popovertargetaction="hide" testId=`page-ask-${p.id}`
               image "symbol:compose"
               text `Ask ${p.owner} to change this page…`
@@ -2133,24 +1972,15 @@ component Coconut
               text (editedKind == "inbox" ? "“Show my to-dos as a list.”" : `“Rename ${editedName} to Work.”`)
             footer
               text (layout.where == "mac" ? "Coconut changes the same file." : "Coconut changes the file on your Mac once it keeps your layout.")
-      // PROTOTYPE (one bar): the plus of the bar, the app's two choices; and the spaces, then Add a space.
+      // The plus of the composer: a file, or a photo (ComposerAttachments).
+      // The plus of the one bar: the app's two choices.
       column id="bar-plus-menu" popover="auto" role="menu" aria-label="Attach"
-        button press=pickFile popovertarget="bar-plus-menu" popovertargetaction="hide" testId="bar-attach-file"
-          image "symbol:sf/paperclip"
-          text "Attach file"
         button press=pickPhoto popovertarget="bar-plus-menu" popovertargetaction="hide" testId="bar-attach-photo"
           image "symbol:photo"
           text "Photo library"
-      column id="space-menu" popover="auto" role="menu" aria-label="Spaces"
-        for x, i in spaces.spaces key=x.name
-          button role="menuitemradio" aria-checked=(spaceAt == i) press=pickSpace(i) popovertarget="space-menu" popovertargetaction="hide" testId=`space-${i}`
-            text x.name
-        hr
-        // Inert in the prototype: it only closes the menu.
-        button press=pickSpace(spaceAt) popovertarget="space-menu" popovertargetaction="hide" testId="space-add"
-          image "symbol:add"
-          text "Add a space"
-      // The plus of the composer: a file, or a photo (ComposerAttachments).
+        button press=pickFile popovertarget="bar-plus-menu" popovertargetaction="hide" testId="bar-attach-file"
+          image "symbol:sf/paperclip"
+          text "Attach file"
       column id="plus-menu" popover="auto" role="menu" aria-label="More options"
         button press=pickFile popovertarget="plus-menu" popovertargetaction="hide" testId="attach-file-item"
           image "symbol:sf/paperclip"
@@ -2304,13 +2134,7 @@ component Coconut
                       if undoRef != ""
                         button href="/do/undo" aria-label=`Undo: ${undoText}` testId="inbox-undo-button"
                           text "Undo"
-                  // PROTOTYPE (one bar): the list after a low score has one way back to Home, with no title of its own.
-                  if oneBar and barStage == "choose"
-                    header display="flex" align-items="center" padding="8px 16px"
-                      button press=barHome aria-label="Back to Inbox" testId="bar-home"
-                        image "symbol:back"
-                      text "" role="heading" aria-level=2 flex=1
-                  if home.banner != "" and not barAway
+                  if home.banner != ""
                     text home.banner font="-exact-footnote" color="-exact-secondary-label" text-align="center" padding="0px 16px 6px" testId="inbox-banner"
                   // Notifications, as the Swift app's "Enable notifications": while iOS has not asked yet, one button
                   // above the cards that the notifications tell of.
@@ -2319,105 +2143,40 @@ component Coconut
                       button press=turnOnNotifications class=PrimaryButton testId="inbox-notifications"
                         text "Turn on notifications" font-weight=500 color="light-dark(#ffffff, #1c1c1e)"
                   // Before the first swipe one line explains the swipes; after it the card takes the whole height.
-                  if not tellOpen and not oneBar and not swipedOnce and layout.inboxAs != "list" and inboxItems.length > 0 and not layout.hidden.includes("inbox_hint")
+                  if not tellOpen and not oneBar and not swipedOnce and layout.inboxAs != "list" and inboxItems.length > 0
                     text "Swipe right to dismiss. Swipe left to keep it for later." font="-exact-footnote" color="-exact-secondary-label" text-align="center" padding="0px 16px 8px" testId="inbox-hint"
-                  // PROTOTYPE (one bar, canvas v5 "Coconut: one bar"). A low score never acts: the list says why, then the
-                  // open card's options, the pins and questions to ask, each a white card on the gray ground.
-                  if oneBar and barStage == "choose"
-                    scroll id="bar-open" flex=1 min-height=0 keyboardDismissMode="on-drag" background-color=ground() testId="bar-open"
-                      column gap=12 padding="4px 20px 24px"
-                        text (chooseWhy == "care" ? "This moves money or sends a message. Choose it yourself." : (chooseWhy == "unsure" or chooseWhy == "" ? `${agentName} was not sure what you meant. Choose one.` : chooseWhy)) font="-exact-subheadline" color=quiet() class=Breaks testId="bar-why"
-                        for it in homeCards.slice(0, 1) key=it.ref
-                          column border-radius=22 background-color=cardFill() overflow="hidden" testId="bar-card"
-                            row align-items="center" gap=6 padding="14px 16px 0px"
-                              image topicSymbol(faceOf(spaceChats, it.chat, it.face)) width=18 height=18 color=topicCol(faceOf(spaceChats, it.chat, it.face)) aria-hidden=true
-                              text topicOf(spaceChats, it.chat, it.agent) font="-exact-subheadline" font-weight=600 color=topicText(faceOf(spaceChats, it.chat, it.face)) line-clamp=1 flex=1 min-width=0
-                            text it.card.title font="-exact-body" font-weight=600 line-clamp=3 class=Breaks padding="8px 16px 10px" testId="bar-card-title"
-                            for o in it.card.options.filter(x => x.recommended).concat(it.card.options.filter(x => not x.recommended)) key=o.id
-                              HomeOption(option=o, disabled=(o.approve and not it.card.previewsReady), pick=barPick(it.chat, it.ref, o.id, it.card.revision, o.label))
-                        if pinPages.length > 0
-                          column border-radius=22 background-color=cardFill() overflow="hidden" testId="bar-pins"
-                            for p, i in pinPages key=p.id
-                              HomeRow(symbol="symbol:document", color=topicCol(i + 3), title=p.title, detail="Page", time="", dot=false, pinned=true, first=(i == 0), open=barOpenPage(p.id), test=`bar-pin-${p.id}`)
-                        column border-radius=22 background-color=cardFill() overflow="hidden" testId="bar-questions"
-                          for q, i in barQuestions key=q
-                            HomeRow(symbol="symbol:sf/bubble.left", color=tint(), title=q, detail="", time="", dot=false, pinned=false, first=(i == 0), open=askQuestion(q), test="bar-question")
-                  // Typing changes the whole screen, nearest the bar first: the open card when the words answer it, a page
-                  // that matches with its own figures, then the places that match and the question itself.
-                  else if barTyping
-                    scroll id="bar-found" flex=1 min-height=0 keyboardDismissMode="none" background-color=ground() animation=(still ? "fadeIn 150ms ease both" : "riseIn 200ms ease both") testId="bar-found"
-                      column justify-content="flex-end" gap=10 padding="12px 20px 12px" min-height="100%" box-sizing="border-box"
-                        if peekIntent == "answer_card"
-                          for it in homeCards.slice(0, 1) key=it.ref
-                            column border-radius=22 background-color=cardFill() overflow="hidden" testId="found-card"
-                              row align-items="center" gap=6 padding="14px 16px 0px"
-                                image topicSymbol(faceOf(spaceChats, it.chat, it.face)) width=18 height=18 color=topicCol(faceOf(spaceChats, it.chat, it.face)) aria-hidden=true
-                                text topicOf(spaceChats, it.chat, it.agent) font="-exact-subheadline" font-weight=600 color=topicText(faceOf(spaceChats, it.chat, it.face)) line-clamp=1 flex=1 min-width=0
-                              text it.card.title font="-exact-body" font-weight=600 line-clamp=2 class=Breaks padding="8px 16px 10px"
-                              for o in it.card.options.filter(x => x.id == peekOption).concat(it.card.options.filter(x => x.id != peekOption)).slice(0, 3) key=o.id
-                                HomeOption(option=o, disabled=(o.approve and not it.card.previewsReady), pick=barPick(it.chat, it.ref, o.id, it.card.revision, o.label))
-                        if topId != "" and pageTop.id == topId and pageTop.tiles.length > 0
-                          button press=barOpenPage(topId) appearance="none" display="flex" flex-direction="column" align-items="stretch" gap=10 text-align="start" padding="14px 16px" border-radius=22 background-color=cardFill() testId="found-page"
-                            row align-items="center" gap=6
-                              image "symbol:sf/chart.bar" width=18 height=18 color=topicCol(3) aria-hidden=true
-                              text (match pages.pages.filter(p => p.id == topId).at(0) { case some(p) => p.title, case none => "Page" }) font="-exact-subheadline" font-weight=600 color=topicText(3) line-clamp=1 flex=1 min-width=0
-                              text "Page" font="-exact-subheadline" color=quiet()
-                              image "symbol:forward-chevron" width=8 height=13 color=chevron() aria-hidden=true
-                            FigurePair(tiles=pageTop.tiles.slice(0, 2), face=3)
-                        column border-radius=22 background-color=cardFill() overflow="hidden" testId="found-rows"
-                          if peekIntent == "ask"
-                            button press=barSend appearance="none" display="flex" flex-direction="row" align-items="center" gap=12 text-align="start" width="100%" min-height=60 padding="8px 16px" box-sizing="border-box" testId="bar-ask-row"
-                              RoundFace(letter=agentLetter, face=agentFace, size=28)
-                              text font="-exact-body" line-clamp=2 flex=1 min-width=0
-                                text `Ask ${agentName}: ` font-weight=600
-                                text tellDraft.trim()
-                          if peekTarget != "" and peekTarget != topId
-                            HomeRow(symbol=(peekKind == "chat" ? "symbol:sf/bubble.left" : "symbol:document"), color=tint(), title=peekName, detail=(peekKind == "chat" ? "Conversation" : "Page"), time="", dot=false, pinned=false, first=(peekIntent != "ask"), open=barGo(peekKind, peekTarget), test="bar-go-row")
-                          for p, i in pages.pages.filter(x => x.id != topId and x.id != peekTarget).slice(0, 2) key=p.id
-                            HomeRow(symbol="symbol:document", color=topicCol(i + 2), title=p.title, detail=`Page · ${compactAge(p.at, now, time.utcOffset)}`, time="", dot=false, pinned=false, first=(i == 0 and peekIntent != "ask" and (peekTarget == "" or peekTarget == topId)), open=barOpenPage(p.id), test=`found-page-${p.id}`)
-                          if found.q == query
-                            for c, i in found.chats.filter(x => x.id != peekTarget and spaceIds.includes(x.id)).slice(0, 2) key=c.id
-                              HomeRow(symbol="symbol:sf/bubble.left", color=tint(), title=subjectOf(spaceChats, c.id, c.title), detail=`Conversation · ${compactAge(c.at, now, time.utcOffset)}`, time="", dot=false, pinned=false, first=(i == 0 and peekIntent != "ask" and (peekTarget == "" or peekTarget == topId) and pages.pages.filter(x => x.id != topId and x.id != peekTarget).length == 0), open=openChat(c.id), test=`found-chat-${c.id}`)
-                          if peekIntent != "ask"
-                            button press=barSend appearance="none" display="flex" flex-direction="row" align-items="center" gap=12 text-align="start" width="100%" min-height=60 padding="0px 0px 0px 16px" box-sizing="border-box" testId="bar-ask-row"
-                              RoundFace(letter=agentLetter, face=agentFace, size=28)
-                              row flex=1 min-width=0 align-self="stretch" align-items="center" padding="8px 16px 8px 0px" border-top-width=(foundRows > 0 ? 0.5 : 0) border-top-style="solid" border-top-color=hair()
-                                text font="-exact-body" line-clamp=2 flex=1 min-width=0
-                                  text tellDraft.trim()
-                  // Home, as Health's Summary: the large title with the space control, what needs the person, then the
-                  // work in progress. A card answers with its capsule, or opens in place to show every option.
-                  else if oneBar
-                    // As Health: the wash of the space stays behind the list, and its colour fades in under the status bar,
-                    // so the list never reads through the clock.
-                    // The canvas (Main.dc.html, `wash`): 320 points, the space's colour to clear; the work space is blue.
-                    view position="absolute" left=0 right=0 top=0 height=320 background-image=`linear-gradient(${spaceAt == 0 ? "light-dark(#d5ddf7, #161b30)" : "light-dark(#fbe3cc, #2a1f14)"}, light-dark(rgba(242,242,247,0), rgba(0,0,0,0)))` pointer-events="none" aria-hidden=true
-                    view position="absolute" top=0 left=0 right=0 height=64 z-index=2 pointer-events="none" background-image=`linear-gradient(${spaceAt == 0 ? "light-dark(#d5ddf7, #161b30)" : "light-dark(#fbe3cc, #2a1f14)"} 78%, light-dark(rgba(213,221,247,0), rgba(22,27,48,0)))` aria-hidden=true
+                  // The one bar's Home, as Health's Summary: the large title, the count of what needs the person, the cards
+                  // that need the person, then the work in progress. A card answers with its pill, or opens in place to
+                  // show every option. The wash of colour stays behind the list, and fades in under the status bar, so the
+                  // list never reads through the clock (the canvas, Main.dc.html, `wash`: 320 points, blue to clear).
+                  if oneBar
+                    view position="absolute" left=0 right=0 top=0 height=320 background-image="linear-gradient(light-dark(#d5ddf7, #161b30), light-dark(rgba(242,242,247,0), rgba(0,0,0,0)))" pointer-events="none" aria-hidden=true
+                    view position="absolute" top=0 left=0 right=0 height="calc(var(--exact-safe-area-inset-top) + 8px)" z-index=2 pointer-events="none" background-image="linear-gradient(light-dark(#d5ddf7, #161b30) 78%, light-dark(rgba(213,221,247,0), rgba(22,27,48,0)))" aria-hidden=true
                     scroll id="home-scroll" flex=1 min-height=0 keyboardDismissMode="on-drag" testId="home"
                       column position="relative" padding-bottom=24
-                        row align-items="center" gap=12 padding="8px 20px 0px" position="relative"
+                        row align-items="center" min-height=44 padding="8px 20px 0px" position="relative"
                           text "Inbox" role="heading" aria-level=1 font="-exact-large-title" font-weight=700 flex=1 min-width=0 testId="inbox-title"
-                          button popovertarget="space-menu" appearance="none" aria-label=`Space: ${spaceName}` display="flex" flex-direction="row" align-items="center" gap=7 height=44 max-width=170 padding="0px 12px 0px 6px" box-sizing="border-box" border-radius=22 backgroundMaterial="glass" flex-shrink=0 testId="space-button"
-                            RoundFace(letter=spaceLetter, face=spaceFace, size=32)
-                            text spaceName font="-exact-subheadline" font-weight=600 color="-exact-label" line-clamp=1 min-width=0
-                            image "symbol:sf/chevron.down" width=11 height=7 color=quiet() aria-hidden=true
-                        text (homeCards.length == 0 ? "" : homeCards.length == 1 ? "1 needs you" : `${homeCards.length} need you`) font="-exact-subheadline" color=quiet() padding="0px 20px" min-height=20 position="relative" testId="inbox-need"
+                        text (inboxItems.length == 0 ? (inbox.loaded and barAnswerRef == "" and progChats.length > 0 ? "Nothing needs you" : "") : inboxItems.length == 1 ? "1 needs you" : `${inboxItems.length} need you`) font="-exact-subheadline" color=quiet() padding="0px 20px" min-height=20 position="relative" testId="inbox-need"
                         column padding="18px 20px 0px" position="relative"
-                          if barRef != "" or homeCards.length > 0
-                            HomeSection(title="Needs you", more="", open=barHome)
+                          if barAnswerRef != "" or inboxItems.length > 0
+                            HomeSection(title="Needs you", more="", open=openRecent)
                             column gap=12 testId="home-cards"
-                              if barRef != ""
-                                HomeAnswered(label=barAnswer, undo=barUndo)
-                              for it in homeCards key=it.ref
-                                HomeCard(item=it, topic=topicOf(spaceChats, it.chat, it.agent), face=faceOf(spaceChats, it.chat, it.face), age=(match home.chats.filter(c => c.id == it.chat).at(0) { case some(c) => compactAge(c.at, now, time.utcOffset), case none => "" }), open=(cardOpen == it.ref), toggle=toggleCard(it.ref), quick=barPick(it.chat, it.ref, (match it.card.options.filter(o => o.recommended).concat(it.card.options).at(0) { case some(o) => o.id, case none => "" }), it.card.revision, (match it.card.options.filter(o => o.recommended).concat(it.card.options).at(0) { case some(o) => o.label, case none => "" })), quickLabel=(match it.card.options.filter(o => o.recommended).concat(it.card.options).at(0) { case some(o) => o.label, case none => "Open" }))
+                              if barAnswerRef != ""
+                                HomeAnswered(label=barAnswer, canUndo=(undoRef == barAnswerRef and undoIsAnswer), undo=undoBar)
+                              for it in inboxItems key=it.ref
+                                HomeCard(item=it, topic=it.agent, face=it.face, age=(match home.chats.filter(c => c.id == it.chat).at(0) { case some(c) => compactAge(c.at, now, time.utcOffset), case none => "" }), open=(cardOpen == it.ref), toggle=toggleCard(it.ref), quick=quickPick(it.chat, it.ref, (match it.card.options.filter(o => o.recommended).concat(it.card.options).at(0) { case some(o) => o.id, case none => "" }), it.card.revision, (match it.card.options.filter(o => o.recommended).concat(it.card.options).at(0) { case some(o) => o.label, case none => "" }), (match it.card.options.filter(o => o.recommended).concat(it.card.options).at(0) { case some(o) => o.approve == false or it.card.previewsReady, case none => false })), quickLabel=(match it.card.options.filter(o => o.recommended).concat(it.card.options).at(0) { case some(o) => o.label, case none => "Open" }))
                                   for o in it.card.options key=o.id
                                     HomeOption(option=o, disabled=(o.approve and not it.card.previewsReady), pick=barPick(it.chat, it.ref, o.id, it.card.revision, o.label))
+                          else if not inbox.loaded
+                            column align-items="center" padding="120px 12px 0px" testId="home-loading"
+                              CoconutLoader(coconut=12, still=still, label="Loading")
                           if progChats.length > 0
                             view height=18 aria-hidden=true
                             HomeSection(title="In progress", more="Show All", open=openRecent)
                             column border-radius=22 background-color=cardFill() overflow="hidden" testId="home-progress"
                               for c, i in progChats key=c.id
-                                HomeRow(symbol=topicSymbol(faceOf(spaceChats, c.id, c.face)), color=topicCol(faceOf(spaceChats, c.id, c.face)), title=subjectOf(spaceChats, c.id, c.title), detail=`Working · ${max(floor((now - c.step) / 60000), 1)} min`, time="", dot=false, pinned=false, first=(i == 0), open=openChat(c.id), test=`progress-${c.id}`)
-                          if barRef == "" and homeCards.length == 0 and progChats.length == 0
+                                HomeRow(symbol=topicSymbol(c.face), color=topicCol(c.face), title=c.title, detail=`Working · ${max(floor((now - c.step) / 60000), 1)} min`, time="", dot=false, pinned=false, first=(i == 0), open=openChat(c.id), test=`progress-${c.id}`)
+                          if inbox.loaded and barAnswerRef == "" and inboxItems.length == 0 and progChats.length == 0
                             column align-items="center" gap=4 padding="150px 12px 0px" testId="home-empty"
                               text "Nothing needs you" font="-exact-title2" font-weight=700 text-align="center"
                               text `${agentName} asks here when it needs you.` font="-exact-subheadline" color=quiet() text-align="center"
@@ -2490,21 +2249,20 @@ component Coconut
                                       DraftButton(label=o.label, primary=false, pick=inboxPick(it.chat, it.ref, o.id, it.card.revision))
                                 else
                                   column gap=8
-                                    // PROTOTYPE (proto-live-layout): only the recommended option, when the person asked for it.
-                                    for o in (layout.flags.includes("inbox.options:recommended") and it.card.options.filter(x => x.recommended).length > 0 ? it.card.options.filter(x => x.recommended) : it.card.options.slice(0, it.card.options.length > 4 ? 3 : 4)) key=o.id
+                                    for o in it.card.options.slice(0, it.card.options.length > 4 ? 3 : 4) key=o.id
                                       // The summary cuts the text of a task: its tap opens the whole card first.
                                       if o.task != ""
                                         ChoiceRow(option=o, disabled=(o.approve and not it.card.previewsReady), pick=openCardSheet)
                                       else
                                         ChoiceRow(option=o, disabled=(o.approve and not it.card.previewsReady), pick=inboxPick(it.chat, it.ref, o.id, it.card.revision))
-                                    if it.card.options.length > 4 and not layout.flags.includes("inbox.options:recommended")
+                                    if it.card.options.length > 4
                                       button press=openCardSheet appearance="none" display="flex" flex-direction="row" align-items="center" gap=8 padding="9px 14px" min-height=44 width="100%" box-sizing="border-box" text-align="start" border-radius=14 background-color="-exact-tertiary-background" testId="inbox-more-options"
                                         text `${it.card.options.length - 3} more options` font="-exact-body" font-weight=500 color="-exact-label" flex=1
                                         image "symbol:forward-chevron" width=12 height=12 color="-exact-tertiary-label" aria-hidden=true
                           // Reply in chat: in the row style of the options with a disclosure chevron, quieter than an option,
                           // pinned at the bottom. An answer in words goes from the composer of the card's conversation, the
                           // one field to write in (DecisionReplyComposer).
-                          if it.card.pending and it.card.chosen == "" and not oneBar
+                          if it.card.pending and it.card.chosen == ""
                             column padding="0px 14px 14px" flex-shrink=0
                               button press=replyInChat(it.chat, it.row, it.ref, it.card.title, it.card.revision, it.asker) appearance="none" display="flex" flex-direction="row" align-items="center" gap=8 padding="12px 14px" min-height=44 width="100%" box-sizing="border-box" text-align="start" border-radius=14 background-color="-exact-tertiary-background" testId="inbox-reply"
                                 text "Reply in chat" font="-exact-body" color="-exact-label" flex=1
@@ -2516,21 +2274,22 @@ component Coconut
                             column position="absolute" top=24 left=(swipeX > 0 ? 24 : "auto") right=(swipeX > 0 ? "auto" : 24) gap=8 align-items=(swipeX > 0 ? "flex-start" : "flex-end") max-width="9rem" opacity=min(mag(swipeX) / 60, 1) pointer-events="none" aria-hidden=true testId="inbox-swipe-hint"
                               image (swipeX > 0 ? "symbol:close" : "symbol:history") width=34 height=34 color=(swipeX > 0 ? "light-dark(#ffffff, #ffffff)" : "light-dark(#ffffff, #1c1c1e)")
                               text (swipeX > 0 ? "Dismiss" : "Later") font="-exact-title3" font-weight=500 color=(swipeX > 0 ? "light-dark(#ffffff, #ffffff)" : "light-dark(#ffffff, #1c1c1e)")
+                  // The pins over the bar while its field is in use with no words: the pinned pages, All pages, Recent.
                   if oneBar
                     if barOpen
                       scroll overflow-x="auto" overflow-y="hidden" scrollbar-width="none" flex-shrink=0 margin-bottom=-12 position="relative" z-index=1 testId="pins"
                         row gap=8 padding="8px 16px"
                           for p, i in pinPages key=p.id
-                            PinCapsule(symbol="symbol:document", color=topicCol(i + 3), label=p.title, open=barOpenPage(p.id), test=`pin-${p.id}`)
+                            PinCapsule(symbol="symbol:document", color=topicCol(i + 3), label=p.title, open=openPin(p.id), test=`pin-${p.id}`)
                           PinCapsule(symbol="symbol:sf/square.grid.2x2", color=tint(), label="All pages", open=openAllPages, test="pin-all-pages")
                           PinCapsule(symbol="symbol:sf/clock", color=tint(), label="Recent", open=openRecent, test="pin-recent")
-                    AskBar(value=tellDraft, edit=editBar, began=barBegan, ended=barEnded, send=barSend, placeholder=`Ask ${agentName}`, flash="", keys=(viewport.keyboardHeight > 0), ground=ground(), menu="bar-plus-menu", said=barSaid, busy=barBusy, note=barNote, undo=undoNote, canUndo=(noteOf != ""), still=still)
+                    AskBar(value=tellDraft, edit=editBar, began=barBegan, ended=barEnded, send=barSend, canSend=barCanSend, placeholder=`Ask ${agentName}`, keys=(viewport.keyboardHeight > 0), ground=ground(), menu="bar-plus-menu", note=barNote, busy=pending(decided), canUndo=(layoutBefore != ""), undo=undoLayout)
                       FileChips(count=attached.length)
                         for n in attached key=n.path
                           FileChip(name=n.name, remove=detach(n.path))
-              // PROTOTYPE (one bar): the answer to a question is a conversation that reads as a page. The person's line shows
-              // at once; one spinner waits; then each block fades in whole and never changes shape. Earlier turns stay above.
-              // Back, or a swipe right, returns Home.
+              // The conversation of the one bar, as a page: the person's words in a gray capsule at the right, the
+              // agent's name over its answer, which stands on the ground with no bubble, and Thinking with one spinner
+              // while the agent works. Earlier questions of this visit stay above. Back, or a swipe right, returns Home.
               if e.name == "ask"
                 column navigationKey=`${e.id}` navigationScroll="answer" position="absolute" inset=0 display="flex" flex-direction="column" background-color=ground() testId="ask-screen"
                   ::view-transition-new
@@ -2539,58 +2298,26 @@ component Coconut
                     text "" role="heading" aria-level=2 flex=1
                   scroll id="answer" flex=1 min-height=0 testId="answer"
                     column gap=12 padding="10px 20px 24px"
-                      for q, i in histQ key=`${i}`
-                        text q font="-exact-body" align-self="flex-end" max-width="85%" padding="8px 14px" border-radius=20 background-color="light-dark(#e5e5ea, #2c2c2e)" class=Breaks
-                        text (match histA.at(i) { case some(a) => a, case none => "" }) font="-exact-body" class=Breaks
-                      text answerQ font="-exact-body" align-self="flex-end" max-width="85%" padding="8px 14px" border-radius=20 background-color="light-dark(#e5e5ea, #2c2c2e)" class=Breaks testId="answer-question"
-                      if filled.error != "" and filled.sentence == fillQ
-                        text filled.error font="-exact-subheadline" color=quiet() class=Breaks testId="answer-error"
-                      else if not answerReady
+                      for m in askMessages key=m.id
+                        column gap=6 testId=`ask-${m.id}`
+                          if not m.mine and not m.follows
+                            row gap=6 align-items="center" min-height=20 testId="answer-state"
+                              RoundFace(letter=barAgent.letter, face=barAgent.face, size=18)
+                              text agentName font="-exact-subheadline" font-weight=600 line-clamp=1 flex=1 min-width=0
+                          Bubble(m=m, hold=holdMessage(m.id), reply=replyTo(m.id), still=still, plain=true, titled=true)
+                      if thinking
                         Working(word="Thinking")
-                      else
-                        column gap=12 animation=(still ? "fadeIn 150ms ease both" : "riseIn 220ms ease both") testId="answer-blocks"
-                          row gap=6 align-items="center" min-height=20
-                            RoundFace(letter=agentLetter, face=agentFace, size=18)
-                            text agentName font="-exact-subheadline" font-weight=600 line-clamp=1 flex=1 min-width=0 testId="answer-state"
-                          text filled.text font="-exact-body" class=Breaks testId="answer-text"
-                          if answerPage != ""
-                            button press=openPage(answerPage) appearance="none" display="flex" flex-direction="row" align-items="center" gap=6 min-height=44 margin="-8px 0px" testId="answer-read"
-                              text "Read 1 page" font="-exact-subheadline" color=tint()
-                              image "symbol:forward-chevron" width=7 height=11 color=tint() aria-hidden=true
-                          if filled.tiles.length > 0 or filled.bars.length > 0
-                            column padding="14px 16px 12px" border-radius=22 background-color=cardFill() testId="answer-figures"
-                              row align-items="center" gap=6 min-height=20 padding-bottom=10
-                                image "symbol:sf/chart.bar" width=18 height=18 color=topicCol(3) aria-hidden=true
-                                text (match pages.pages.filter(p => p.id == answerPage).at(0) { case some(p) => p.title, case none => "Figures" }) font="-exact-subheadline" font-weight=600 color=topicText(3) line-clamp=1 flex=1 min-width=0
-                                text "now" font="-exact-subheadline" color=quiet()
-                              if filled.tiles.length > 0
-                                FigurePair(tiles=filled.tiles, face=3)
-                              if filled.bars.length > 0
-                                PartBars(title=filled.chartTitle, bars=filled.bars, face=3)
-                          if filled.question != "" or barStage == "work"
-                            column gap=8 padding="14px 16px 16px" border-radius=22 background-color=cardFill() testId="answer-card"
-                              row align-items="center" gap=6 min-height=20
-                                RoundFace(letter=agentLetter, face=agentFace, size=18)
-                                text agentName font="-exact-subheadline" font-weight=600 line-clamp=1 flex=1 min-width=0
-                                text "asks you" font="-exact-subheadline" color=quiet()
-                              text filled.question font="-exact-body" font-weight=600 line-clamp=2 class=Breaks testId="answer-card-title"
-                              if barStage == "work"
-                                row gap=10 align-items="center" min-height=44 testId="answer-receipt"
-                                  view width=22 height=22 border-radius=11 background-color=tint() display="flex" align-items="center" justify-content="center" aria-hidden=true
-                                    image "symbol:checkmark" width=11 height=11 color="light-dark(#ffffff, #ffffff)"
-                                  text answerPicked font="-exact-subheadline" font-weight=600 flex=1 min-width=0 line-clamp=1
-                              else
-                                row gap=8 flex-wrap="wrap" padding-top=4
-                                  for o, i in filled.options key=o.id
-                                    button press=answerPick(o.label) appearance="none" display="flex" align-items="center" min-height=44 testId=`answer-option-${i}`
-                                      row height=34 padding="0px 16px" border-radius=17 background-color=(i == 0 ? tint() : graySoft()) align-items="center"
-                                        text o.label font="-exact-subheadline" font-weight=600 color=(i == 0 ? "light-dark(#ffffff, #ffffff)" : tint()) line-clamp=1
-                  AskBar(value=tellDraft, edit=editBar, began=barBegan, ended=barEnded, send=barSend, placeholder=`Reply to ${agentName}`, flash="", keys=(viewport.keyboardHeight > 0), ground=ground(), menu="bar-plus-menu", said=barSaid, busy=barBusy, note=barNote, undo=undoNote, canUndo=(noteOf != ""), still=still)
+                      if askOthers > 0
+                        button press=openChat(e.params.id) appearance="none" display="flex" flex-direction="row" align-items="center" gap=6 min-height=44 testId="ask-whole"
+                          text "Open the whole conversation" font="-exact-subheadline" color=tint()
+                          image "symbol:forward-chevron" width=7 height=11 color=tint() aria-hidden=true
+                  AskBar(value=tellDraft, edit=editBar, began=barBegan, ended=barEnded, send=barSend, canSend=barCanSend, placeholder=`Reply to ${agentName}`, keys=(viewport.keyboardHeight > 0), ground=ground(), menu="bar-plus-menu", note=barNote, busy=pending(decided), canUndo=(layoutBefore != ""), undo=undoLayout)
                     FileChips(count=attached.length)
                       for n in attached key=n.path
                         FileChip(name=n.name, remove=detach(n.path))
-              // PROTOTYPE (one bar, canvas v5 "Recent conversations"): talk with the agent, newest first, as an inset
-              // grouped list under a large title; a dot marks an unread one.
+              // The recent conversations of the one bar, newest first, as an inset grouped list under a large title; a dot
+              // marks an unread one. You (the Mac, notifications and the layout) is the last row, since the one bar has
+              // no tab bar.
               if e.name == "recent"
                 column navigationKey=`${e.id}` navigationScroll="recent-scroll" position="absolute" inset=0 display="flex" flex-direction="column" background-color=ground() testId="recent"
                   ::view-transition-new
@@ -2598,13 +2325,14 @@ component Coconut
                   header display="flex" align-items="center" padding="8px 16px"
                     text "Recent" role="heading" aria-level=1 flex=1 testId="recent-title"
                   scroll id="recent-scroll" flex=1 min-height=0
-                    column padding="0px 20px 24px"
-                      text `Conversations with ${agentName}` font="-exact-subheadline" color=quiet() padding-bottom=16
+                    column gap=24 padding="0px 20px 24px"
                       if recentChats.length > 0
                         column border-radius=22 background-color=cardFill() overflow="hidden"
                           for c, i in recentChats key=c.id
-                            HomeRow(symbol="", color="", title=subjectOf(spaceChats, c.id, c.title), detail=(c.lead != "" ? `${c.lead} ${c.line}` : c.line), time=compactAge(c.at, now, time.utcOffset), dot=(c.unread > 0), pinned=false, first=(i == 0), open=openChat(c.id), test=`recent-${c.id}`)
-                  AskBar(value=tellDraft, edit=editBar, began=barBegan, ended=barEnded, send=barSend, placeholder=`Ask ${agentName}`, flash="", keys=(viewport.keyboardHeight > 0), ground=ground(), menu="bar-plus-menu", said=barSaid, busy=barBusy, note=barNote, undo=undoNote, canUndo=(noteOf != ""), still=still)
+                            HomeRow(symbol="", color="", title=c.title, detail=(c.lead != "" ? `${c.lead} ${c.line}` : c.line), time=compactAge(c.at, now, time.utcOffset), dot=(c.unread > 0), pinned=false, first=(i == 0), open=openChat(c.id), test=`recent-${c.id}`)
+                      column border-radius=22 background-color=cardFill() overflow="hidden"
+                        HomeRow(symbol="symbol:person-fill", color=quiet(), title="You", detail="Your Mac, notifications and layout", time="", dot=false, pinned=false, first=true, open=openYou, test="recent-you")
+                  AskBar(value=tellDraft, edit=editBar, began=barBegan, ended=barEnded, send=barSend, canSend=barCanSend, placeholder=`Ask ${agentName}`, keys=(viewport.keyboardHeight > 0), ground=ground(), menu="bar-plus-menu", note=barNote, busy=pending(decided), canUndo=(layoutBefore != ""), undo=undoLayout)
                     FileChips(count=attached.length)
                       for n in attached key=n.path
                         FileChip(name=n.name, remove=detach(n.path))
@@ -2640,7 +2368,7 @@ component Coconut
                         if found.chats.length > 0
                           SearchHeader(title="Chats", first=true, more=(found.chats.length > 3), open=(searchMore == "chats"), toggle=showMore("chats"))
                           for c in (searchMore == "chats" ? found.chats : found.chats.slice(0, 3)) key=c.id
-                            ChatRowView(chat=c, now=now, offset=time.utcOffset, choose=openChat(c.id), hide=layout.flags)
+                            ChatRowView(chat=c, now=now, offset=time.utcOffset, choose=openChat(c.id))
                         if hits.length > 0
                           SearchHeader(title="Messages", first=(found.chats.length == 0), more=(hits.length > 3), open=(searchMore == "messages"), toggle=showMore("messages"))
                           for h in (searchMore == "messages" ? hits : hits.slice(0, 3)) key=h.id
@@ -2665,16 +2393,12 @@ component Coconut
                             for c in shownChats.filter(c => g == "" or c.section == g) key=c.id
                               scroll swipeContent=`row-${c.id}` swipeTrailing=(c.canDelete ? `delete-${c.id} read-${c.id}` : `read-${c.id}`) display="flex" width="100%" overflow-x="scroll" overflow-y="hidden" scrollbar-width="none" scroll-snap-type="x mandatory" testId=`swipe-${c.id}`
                                 row id=`row-${c.id}` width="100%" flex-shrink=0 scroll-snap-align="start" contextmenu=aimChat(c.id, c.title, c.canDelete) contextPopover="chat-row-menu" testId=`hold-${c.id}`
-                                  ChatRowView(chat=c, now=now, offset=time.utcOffset, choose=openChat(c.id), hide=layout.flags)
+                                  ChatRowView(chat=c, now=now, offset=time.utcOffset, choose=openChat(c.id))
                                 button id=`read-${c.id}` press=readChat(c.id) aria-label="Mark as read" flex-shrink=0 scroll-snap-align="start" testId=`read-${c.id}`
                                   image "symbol:sf/envelope.open.fill"
                                 if c.canDelete
                                   button id=`delete-${c.id}` press=deleteChat(c.id, c.title) destructive=true aria-label="Delete" flex-shrink=0 scroll-snap-align="start" testId=`delete-${c.id}`
                                     image "symbol:delete"
-                  // The list fades to the ground under Ask Coconut and the tab bar, as a chat's transcript fades under its
-                  // field, so no half row and no colour of a face reads through the glass.
-                  if not barHidden and not layout.hidden.includes("ask_bar")
-                    view position="absolute" left=0 right=0 bottom=0 height="calc(var(--exact-safe-area-inset-bottom) + 136px)" background-image="linear-gradient(light-dark(rgba(255,255,255,0), rgba(0,0,0,0)), light-dark(#ffffff, #000000) 48px)" pointer-events="none" aria-hidden=true testId="chats-fade"
                   // "Deleted <name>" with Undo, or why the Mac kept it: one line at the bottom, as a page's link says what it did.
                   if chatsLine != ""
                     row position="absolute" left=16 right=16 bottom="calc(var(--exact-safe-area-inset-bottom) + 12px)" gap=12 align-items="center" padding="10px 16px" border-radius=14 background-color="light-dark(#1c1c1e, #f2f2f7)" testId="chats-line"
@@ -2717,14 +2441,14 @@ component Coconut
                                   button press=openPage(p.id) appearance="none" display="flex" flex-direction="column" gap=4 width="calc(50% - 6px)" min-height=140 box-sizing="border-box" padding=12 border-radius=18 background-color="-exact-secondary-background" text-align="start" position="relative" aria-label=p.title contextPopover=`page-menu-${p.id}` testId=`search-page-${p.id}`
                                     column flex=1 justify-content="center"
                                       image "symbol:document" width=34 height=34 color="-exact-secondary-label" aria-hidden=true
-                                    match home.agents.filter(x => not oneBar and x.name == p.owner).at(0)
+                                    match home.agents.filter(x => x.name == p.owner).at(0)
                                       case some(a)
                                         column position="absolute" top=10 right=10
                                           Face(letter=a.letter, face=a.face, size=22)
                                       case none
                                         view display="none"
                                     text p.title font="-exact-subheadline" font-weight=500 color="-exact-label" line-clamp=2
-                                    text (p.owner != "" and not oneBar ? p.owner : "Page") font="-exact-footnote" color="-exact-secondary-label" line-clamp=1
+                                    text (p.owner != "" ? p.owner : "Page") font="-exact-footnote" color="-exact-secondary-label" line-clamp=1
                           if inboxItems.length > 0
                             column gap=10 testId="search-todos"
                               row align-items="center"
@@ -2748,7 +2472,7 @@ component Coconut
                           if found.chats.length > 0
                             SearchHeader(title="Chats", first=true, more=(found.chats.length > 3), open=(searchMore == "chats"), toggle=showMore("chats"))
                             for c in (searchMore == "chats" ? found.chats : found.chats.slice(0, 3)) key=c.id
-                              ChatRowView(chat=c, now=now, offset=time.utcOffset, choose=openChat(c.id), hide=layout.flags)
+                              ChatRowView(chat=c, now=now, offset=time.utcOffset, choose=openChat(c.id))
                           if hits.length > 0
                             SearchHeader(title="Messages", first=(found.chats.length == 0), more=(hits.length > 3), open=(searchMore == "messages"), toggle=showMore("messages"))
                             for h in (searchMore == "messages" ? hits : hits.slice(0, 3)) key=h.id
@@ -2791,11 +2515,8 @@ component Coconut
                     // The face of the agent before its name, as Messages shows a contact (the bar is UIKit's, in glass).
                     header display="flex" align-items="center" padding="8px 16px"
                       row align-items="center" gap=8 flex=1 min-width=0
-                        if oneBar
-                          RoundFace(letter=agentLetter, face=agentFace, size=30)
-                        else
-                          Face(letter=chat.letter, face=chat.face, size=30)
-                        text (oneBar ? subjectOf(spaceChats, chat.id, chat.title) : chat.title) role="heading" aria-level=2 line-clamp=1 testId="chat-title"
+                        Face(letter=chat.letter, face=chat.face, size=30)
+                        text chat.title role="heading" aria-level=2 line-clamp=1 testId="chat-title"
                       if chat.canDelete or chat.canRename or not hasPagesTab
                         button popovertarget="agent-menu" aria-label=(chat.canDelete ? "Agent actions" : "Chat actions") testId="agent-actions"
                           image "symbol:ellipsis"
@@ -2814,9 +2535,7 @@ component Coconut
                             if m.kind == "text"
                               // The reactions sit on the top corner of the bubble that faces the middle, as a tapback of
                               // Messages: a small capsule with a line around it. A tap on one removes it.
-                              if oneBar and m.mine and not m.follows
-                                text formatTime(m.at, time.utcOffset, "short") font="-exact-caption1" color=quiet() align-self="flex-end" padding="8px 4px 2px" testId=`plain-time-${m.id}`
-                              Bubble(m=m, hold=holdMessage(m.id), reply=replyTo(m.id), still=still, plain=oneBar)
+                              Bubble(m=m, hold=holdMessage(m.id), reply=replyTo(m.id), still=still, plain=oneBar, titled=false)
                                 if m.reactions.length > 0
                                   row position="absolute" top=-14 left=(m.mine ? -10 : "auto") right=(m.mine ? "auto" : -10) gap=2 padding="2px 6px" border-radius=14 background-color="light-dark(#ffffff, #2c2c2e)" border-width=1 border-style="solid" border-color="-exact-separator" testId=`reactions-${m.id}`
                                     for r in m.reactions key=r
@@ -2923,7 +2642,7 @@ component Coconut
                         button appearance="none" popovertarget="plus-menu" retainFocus=true aria-label="More options" width=44 height=44 margin="-2px" display="flex" align-items="center" justify-content="center" flex-shrink=0 testId="composer-plus"
                           column width=40 height=40 border-radius=20 backgroundMaterial="glass" align-items="center" justify-content="center" aria-hidden=true
                             image "symbol:add" font-size=19 font-weight=400 color="-exact-label"
-                        Composer(field=`chat-input-${e.id}`, value=chatDraft, edit=editChat, placeholder=(oneBar ? `Reply to ${agentName}` : `Message ${chat.project}`), about=(replyOpen or replying), canSend=canSend, send=sendChat, busy=sending, running=(chat.turn.running and chat.kind != "direct"), stop=stopChat, focus=false, boxTest="composer-box", inputTest="chat-input", sendTest="composer-send")
+                        Composer(field=`chat-input-${e.id}`, value=chatDraft, edit=editChat, placeholder=`Message ${chat.project}`, about=(replyOpen or replying), canSend=canSend, send=sendChat, busy=sending, running=(chat.turn.running and chat.kind != "direct"), stop=stopChat, focus=false, boxTest="composer-box", inputTest="chat-input", sendTest="composer-send")
                           if replyOpen
                             AboutLine(title=replyTitle, drop=dropReply, test="chat-about")
                           else if replying
@@ -2986,7 +2705,7 @@ component Coconut
                         button press=undoPageAct appearance="none" testId="page-act-undo"
                           text "Undo" font="-exact-subheadline" font-weight=500 color="light-dark(#64d2ff, #0a84ff)"
                   if oneBar
-                    AskBar(value=tellDraft, edit=editBar, began=barBegan, ended=barEnded, send=barSend, placeholder=`Ask ${agentName}`, flash="", keys=(viewport.keyboardHeight > 0), ground=ground(), menu="bar-plus-menu", said=barSaid, busy=barBusy, note=barNote, undo=undoNote, canUndo=(noteOf != ""), still=still)
+                    AskBar(value=tellDraft, edit=editBar, began=barBegan, ended=barEnded, send=pageSend, canSend=barCanSend, placeholder=`Ask ${agentName}`, keys=(viewport.keyboardHeight > 0), ground=ground(), menu="bar-plus-menu", note=barNote, busy=pending(decided), canUndo=(layoutBefore != ""), undo=undoLayout)
                       FileChips(count=attached.length)
                         for n in attached key=n.path
                           FileChip(name=n.name, remove=detach(n.path))
@@ -3074,6 +2793,13 @@ component Coconut
                             option p.title value=`${p.key}\t${p.title}`
                       footer
                         text (arrangeError != "" ? arrangeError : keepsText)
+                    // The one bar (docs/exact.md, One bar): Home and the pages with one field to ask one agent, and no tab bar.
+                    section
+                      row
+                        text "One bar" flex=1
+                        Switch(on=oneBar, change=setOneBar, label="One bar", id="you-one-bar")
+                      footer
+                        text `No tab bar. Home shows what needs you, and one field asks ${agentName}.`
                     section
                       header
                         text "Your agents"
@@ -3086,11 +2812,10 @@ component Coconut
                         text "People and agents" flex=1
                         if peoplePage != ""
                           image "symbol:forward-chevron" width=12 height=12 color="-exact-tertiary-label" aria-hidden=true
-                      if not layout.hidden.includes("you_spend")
-                        button press=openYouPage(spendPage) disabled=(spendPage == "") testId="you-spend"
-                          text "Spend" flex=1
-                          if spendPage != ""
-                            image "symbol:forward-chevron" width=12 height=12 color="-exact-tertiary-label" aria-hidden=true
+                      button press=openYouPage(spendPage) disabled=(spendPage == "") testId="you-spend"
+                        text "Spend" flex=1
+                        if spendPage != ""
+                          image "symbol:forward-chevron" width=12 height=12 color="-exact-tertiary-label" aria-hidden=true
                       footer
                         text (peoplePage == "" and spendPage == "" ? "Ask Coconut to write the People and agents page and the Spend page." : peoplePage == "" ? "Ask Coconut to write the People and agents page." : spendPage == "" ? "Ask Coconut to write the Spend page." : "")
                     // The chats and agents that the person deleted: Restore brings one back, with its routines.
@@ -3234,9 +2959,9 @@ component Coconut
                       if library.pages.length == 0
                         EmptyState(symbol="symbol:document", title="No pages yet", message="Ask an agent to write one.")
                       else if oneBar
-                        // PROTOTYPE (one bar, canvas v5 "All pages"): the pinned pages first, each with its colored glyph.
+                        // The one bar (canvas v5 "All pages"): the pinned pages first, each with its coloured glyph.
                         column padding="0px 20px 24px"
-                          text `${spaceName} · ${library.pages.length} pages` font="-exact-subheadline" color=quiet() padding-bottom=16
+                          text (library.pages.length == 1 ? "1 page" : `${library.pages.length} pages`) font="-exact-subheadline" color=quiet() padding-bottom=16
                           column border-radius=22 background-color=cardFill() overflow="hidden"
                             for p, i in library.pages.filter(x => x.pinned).concat(library.pages.filter(x => not x.pinned)) key=p.id
                               HomeRow(symbol="symbol:document", color=topicCol(i + 3), title=p.title, detail=compactAge(p.at, now, time.utcOffset), time="", dot=false, pinned=p.pinned, first=(i == 0), open=openPage(p.id), test=`all-page-${p.id}`)
@@ -3245,9 +2970,8 @@ component Coconut
                           for p in library.pages key=p.id
                             column contextPopover=`page-menu-${p.id}`
                               SearchPageRow(page=p, now=now, offset=time.utcOffset, choose=openPage(p.id))
-                  // PROTOTYPE (one bar): the bar stays at the bottom of All pages too.
                   if oneBar
-                    AskBar(value=tellDraft, edit=editBar, began=barBegan, ended=barEnded, send=barSend, placeholder=`Ask ${agentName}`, flash="", keys=(viewport.keyboardHeight > 0), ground=ground(), menu="bar-plus-menu", said=barSaid, busy=barBusy, note=barNote, undo=undoNote, canUndo=(noteOf != ""), still=still)
+                    AskBar(value=tellDraft, edit=editBar, began=barBegan, ended=barEnded, send=barSend, canSend=barCanSend, placeholder=`Ask ${agentName}`, keys=(viewport.keyboardHeight > 0), ground=ground(), menu="bar-plus-menu", note=barNote, busy=pending(decided), canUndo=(layoutBefore != ""), undo=undoLayout)
                       FileChips(count=attached.length)
                         for n in attached key=n.path
                           FileChip(name=n.name, remove=detach(n.path))
@@ -3360,21 +3084,25 @@ component Coconut
       // field but is a button: the accessory cannot rise above the keyboard or grow, so the field is in a small sheet.
       // After a send it shows one line of what happened, which opens that place. iOS 17 to 25 have no accessory, and
       // there the pencil of Chats is the way in.
-      if mode != "pair" and not barHidden and not layout.hidden.includes("ask_bar")
-        // PROTOTYPE (proto-live-layout): the bar is the field itself. The person taps it, types, and presses Return;
-        // the sheet below is no longer the way in. After a send the bar shows the time of a change, or the line of a reply.
-        row id="tell" display="flex" flex-direction="row" align-items="center" gap=10 padding="0px 8px 0px 16px" testId="tell"
-          if layoutFlash != ""
-            text layoutFlash font="-exact-title2" font-weight=500 font-variant-numeric="tabular-nums" color="-exact-label" flex=1 text-align="start" testId="tell-ms"
-          else if tellLine != ""
-            button press=tapTell appearance="none" display="flex" flex-direction="row" align-items="center" gap=10 flex=1 min-width=0 aria-label=tellLine testId="tell-open"
-              Face(letter=home.main.letter, face=home.main.face, size=24)
+      if mode != "pair" and not barHidden
+        button id="tell" press=tapTell appearance="none" display="flex" flex-direction="row" align-items="center" gap=10 padding="0px 8px 0px 16px" aria-label=(tellLine != "" ? tellLine : askLabel) testId="tell"
+          if tellLine != ""
+            Face(letter=home.main.letter, face=home.main.face, size=24)
+            if viewport.accessibilityTextSize
+              text tellLine font-size=15 color="-exact-label" line-clamp=1 flex=1 min-width=0 text-align="start" testId="tell-line"
+            else
               text tellLine font="-exact-subheadline" color="-exact-label" line-clamp=2 flex=1 min-width=0 text-align="start" testId="tell-line"
-              image "symbol:forward-chevron" width=12 height=12 color="-exact-tertiary-label" aria-hidden=true
-          else if home.main.id == "" and mode == "live"
-            text "Update Coconut on your Mac to ask here." font="-exact-subheadline" color="light-dark(#737373, #cbcbcd)" line-clamp=2 flex=1 text-align="start" testId="tell-old-mac"
+            image "symbol:forward-chevron" width=12 height=12 color="-exact-tertiary-label" aria-hidden=true
           else
-            input id="tell-field" value=tellDraft input=editTell submit=sendBar placeholder=askLabel enterkeyhint="send" aria-label=askLabel font="-exact-body" color="-exact-label" border="none" background-color="transparent" autocorrect="off" spellcheck=false flex=1 min-width=0 width="100%" height=44 testId="tell-field"
+            // The accessory keeps its height (about 48 points), so at the accessibility text sizes its words stay at the
+            // largest size that fits, as the tab bar's labels do.
+            // A Mac without the Coconut agent (an older Coconut) and no main agent picked: nobody takes the words.
+            if home.main.id == "" and mode == "live"
+              text "Update Coconut on your Mac to ask here." font="-exact-subheadline" color="light-dark(#737373, #cbcbcd)" line-clamp=2 flex=1 text-align="start" testId="tell-old-mac"
+            else if viewport.accessibilityTextSize
+              text askLabel font-size=17 color="light-dark(#737373, #cbcbcd)" line-clamp=1 flex=1 text-align="start"
+            else
+              text askLabel font="-exact-body" color="light-dark(#737373, #cbcbcd)" line-clamp=1 flex=1 text-align="start"
       // The field of Ask Coconut is the composer of a conversation (Composer): one glass capsule 28 points from the edges,
       // 16.5 points above the keys as drawn (measured in Messages, exact-look/metrics.md), with no sheet around it and no
       // dim. It takes its place above the keys in the commit that brings `keyboardHeight`, a few frames before the keys
@@ -3398,7 +3126,7 @@ component Coconut
       // search sits under the title of the chats tab. Badges: Inbox counts the cards that wait; Grow, Support and Ship
       // their to-dos and their lines past the limit; Chat with sections its unread chats. It hides under a chat, a new
       // conversation, a page and the photos.
-      row role="tablist" navigationTabAccessory=(mode != "pair" and not barHidden and not layout.hidden.includes("ask_bar") ? "tell" : "") display=(barHidden or mode == "pair" ? "none" : "flex") testId="tabs"
+      row role="tablist" navigationTabAccessory=(mode != "pair" and not barHidden ? "tell" : "") display=(barHidden or mode == "pair" ? "none" : "flex") testId="tabs"
         if layout.tabs.length == 0
           button role="tab" aria-controls="panel-inbox" aria-selected=(nav.tab == "inbox") press=pick("inbox") testId="tab-inbox" flex=1
             image "symbol:icon.tray"
@@ -3414,11 +3142,6 @@ component Coconut
             text "Pages"
         // The person's tabs, in their order, with their names and symbols (the arrangement).
         else
-          // PROTOTYPE (proto-live-layout): the search tab first when the layout says so.
-          if layout.search != "chats" and layout.searchFirst and not layout.hidden.includes("tab_search")
-            button role="tab" rel="search" aria-controls="panel-search" aria-selected=(nav.tab == "search") press=pick("search") testId="tab-search" flex=1
-              image "symbol:search"
-              text "Search"
           for b in layout.tabs key=b.id
             button role="tab" aria-controls=`panel-${b.slot}` aria-selected=(nav.tab == b.slot) press=pick(b.slot) testId=`tab-${b.slot}` flex=1
               image `symbol:sf/${b.symbol}`
@@ -3426,7 +3149,7 @@ component Coconut
               if (b.kind == "inbox" and inboxItems.length > 0) or (b.kind == "finance" and financeBadge > 0) or (b.kind == "support" and supportBadge > 0) or (b.kind == "product" and productBadge > 0) or (b.kind == "chats" and unreadBadge > 0)
                 row background-color="light-dark(#1c1c1e, #f2f2f7)" border-radius=12 testId=`badge-${b.slot}`
                   text `${b.kind == "finance" ? financeBadge : b.kind == "support" ? supportBadge : b.kind == "product" ? productBadge : b.kind == "chats" ? unreadBadge : inboxItems.length}` font-variant-numeric="tabular-nums" color="light-dark(#ffffff, #1c1c1e)"
-        if layout.search != "chats" and not layout.searchFirst and not layout.hidden.includes("tab_search")
+        if layout.search != "chats"
           button role="tab" rel="search" aria-controls="panel-search" aria-selected=(nav.tab == "search") press=pick("search") testId="tab-search" flex=1
             image "symbol:search"
             text "Search"

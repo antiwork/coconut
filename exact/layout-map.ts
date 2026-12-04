@@ -1,6 +1,7 @@
-// PROTOTYPE (branch proto-live-layout, never main): the parts of the interface that a sentence can change.
+// The parts of the interface that a sentence can change (the one Decisions call, docs/exact.md "POST /v1/decide").
 // Each element has an id, a plain name, other names a person may say, and the operations it allows. The decision
-// model chooses from these ids; it generates no interface. The local matcher below is the fallback without a key.
+// model chooses from these ids; it generates no interface. The local matcher below is the demo's decision, with no Mac.
+// The one bar applies `tab_bar`, `text_size` and `reset_all` (app.ts, layoutChange); the service's port names the rest.
 
 export const OPERATIONS = ['hide', 'show', 'move_first', 'move_last', 'bigger', 'smaller', 'compact', 'roomy', 'as_list', 'as_cards', 'one_column', 'recolor', 'reset_all'] as const;
 export type Operation = (typeof OPERATIONS)[number];
