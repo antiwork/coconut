@@ -1304,8 +1304,9 @@ component Coconut
   // `sendMessage`), and the conversation of the bar shows them and the answer. A page names itself to the agent.
   action barSend
     barAsk("", "")
+  // A page names itself by the route, not by the last page file, which can still be the page before.
   action pageSend
-    barAsk(pageFile.title, pageFile.key)
+    barAsk(aboutPageTitle, aboutPageKey)
   // Words alone, away from the conversation, go to the one Decisions call first: a change of the layout, the answer
   // of the top card, a place to open, or work for the agent. A reply in the conversation, and words with files, go to
   // the agent at once.
