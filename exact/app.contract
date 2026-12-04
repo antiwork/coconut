@@ -502,11 +502,11 @@ component Coconut
   derive barOpen = oneBar and barFocus and tellDraft.trim() == ""
   derive barCanSend = tellDraft.trim() != "" or attached.length > 0
   derive onAsk = top(nav).name == "ask"
-  // Pins: the pages pinned in the Library. In progress: the conversations whose agent runs a turn now. Recent: the
-  // newest conversations.
+  // Pins: the pages pinned in the Library. In progress: the conversations whose agent runs a turn now. Recent: the 20
+  // newest conversations by their last message (the list of Home puts the main conversation first, whatever its age).
   derive pinPages = library.pages.filter(p => p.pinned)
   derive progChats = home.chats.filter(c => c.step > 0)
-  derive recentChats = home.chats.slice(0, 20)
+  derive recentChats = sortBy(home.chats, c => c.at, "desc").slice(0, 20)
   // The one bar names who writes only in a conversation where more than one other party writes (a team chat).
   derive oneVoice = oneBar and chat.messages.filter(m => not m.mine and m.author != "" and m.author != (match chat.messages.filter(x => not x.mine and x.author != "").at(0) { case some(x) => x.author, case none => "" })).length == 0
   // The conversation of the bar: the words of the person and the agent since the first question, and how many other
