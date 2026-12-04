@@ -2263,8 +2263,8 @@ component Coconut
                                   for d in it.card.drafts key=d.to
                                     view padding="0px 16px 12px"
                                       DraftBox(draft=d)
-                                  // Exactly two short options with no explanation, task or draft are two equal capsules, as Apple Invites.
-                                  if it.card.drafts.length == 0 and it.card.options.length == 2 and it.card.options.filter(o => o.label.length > 18 or o.explanation != "" or o.task != "").length == 0
+                                  // Exactly two short options with no explanation, task, risk or draft are two equal capsules, as Apple Invites.
+                                  if it.card.drafts.length == 0 and it.card.options.length == 2 and it.card.options.filter(o => o.label.length > 18 or o.explanation != "" or o.task != "" or o.reason != "").length == 0
                                     row flex-wrap="wrap" gap=8 padding="4px 16px 12px"
                                       for o in it.card.options key=o.id
                                         HomeCapsule(option=o, disabled=(o.approve and not it.card.previewsReady), pick=barPick(it.chat, it.ref, o.id, it.card.revision, o.label))

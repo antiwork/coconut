@@ -1006,6 +1006,13 @@ component HomeCard
         column testId=`home-open-${item.ref}`
           if item.card.context.length > 0
             text item.card.context.join("\n") font="-exact-subheadline" color=quiet() margin-top=-8 padding="0px 16px 12px" line-clamp=5 class=Breaks
+          // The risk of the card, as the full card shows it, before any choice.
+          if item.card.stale
+            text "Assessment needs updating" font="-exact-subheadline" color=quiet() padding="0px 16px 12px"
+          else if item.card.reason != ""
+            column gap=2 padding="0px 16px 12px" testId=`home-risk-${item.ref}`
+              text item.card.risk font="-exact-subheadline" font-weight=500 class=Breaks
+              text item.card.reason font="-exact-subheadline" color=quiet() class=Breaks
           children
           view height=4
 
@@ -1027,6 +1034,8 @@ component HomeOption
         text option.explanation font="-exact-subheadline" color=quiet() line-clamp=3 class=Breaks
       if option.task != ""
         text `Your agent does: ${option.task}` font="-exact-subheadline" class=Breaks testId=`home-task-${option.id}`
+      if option.reason != ""
+        text `${option.risk}: ${option.reason}` font="-exact-subheadline" class=Breaks testId=`home-option-risk-${option.id}`
 
 // One of exactly two short options of an open card, as the buttons of Apple Invites: an equal capsule, the label in
 // the tint. A tap answers at once, as a row does. The basis is in rem, so at a larger text size the two stack.
