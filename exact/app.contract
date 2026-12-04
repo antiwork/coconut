@@ -1361,7 +1361,8 @@ component Coconut
       barTo = onAsk ? top(nav).params.id : barChat
       sendPlace = onCard and not barCard ? "bar" : attachPlace
       barWords = tellDraft.trim()
-      // Words with files on the page of a question go to its conversation as a reply to the card, as there.
+      // Words with files on the page of a question go to its conversation and name the card (app.ts, queueMessage).
+      // The line says whether they went when the queue answers (afterQueued).
       if barCard and attached.length > 0
         match decideItems.at(0)
           case some(it)
@@ -1373,7 +1374,6 @@ component Coconut
             tellDraft = ""
             attached = []
             photos = []
-            barNote = "Sent with your files."
           case none
             barNote = "This question closed. Your words were not sent."
       else if onAsk or attached.length > 0 or tellDraft.trim() == ""
@@ -1727,7 +1727,14 @@ component Coconut
     attached = sentFiles
     photos = sentPhotos
     attachedAt = attachPlace
+  // On the page of a question the bar stays, so its line says whether the words and files went. A queue that takes
+  // nothing (a team chat without files, or a message to it still going) gives them back to an empty field.
   action afterQueued
+    if onCard and sendPlace == attachPlace
+      barNote = queuedId != "" ? "Sent with your files." : "Not sent: this conversation takes no files, or a message to it still goes."
+      if queuedId == "" and tellDraft == "" and attached.length == 0
+        tellDraft = sentWords
+        giveBack()
     if queuedId != ""
       send sent = sendMessage(queuedId)
       if oneBar and mode != "live" and queuedId == askChat
