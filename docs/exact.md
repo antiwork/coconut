@@ -25,7 +25,6 @@ TestFlight and Sparkle. The Python service in `backend/` is unchanged.
 | `shapes.contract` | The records `app.ts` answers |
 | `app.ts` | The data module: the pairing, the connection to the Mac, the Mac's state and its cache, the search, the queue, attachments, and the fixture for the demo |
 | `layout-map.ts` | The parts of the screen that a sentence can change, for the one Decisions call (One bar), and the demo's keyword matcher |
-| `proto/` | The reference of `POST /v1/decide` (`backend/coconut/decide.py`) and its test sentences (One bar); the app never calls it |
 | `tunnel.ts` | The phone's end of the tunnel (`docs/relay-transport.md`): pairing setups and the rendezvous box, Noise IK and IKpsk2 as the initiator, frames, requests as streams side by side |
 | `crypto.ts` | X25519 and Poly1305 of TweetNaCl, and SHA-256, HMAC, HKDF and ChaCha20 from their specs, in TypeScript: Exact's `crypto.subtle` has no X25519 and no ChaCha20-Poly1305 |
 | `app.forma` | Black and white, not the Swift app's `Theme.swift`: the colours without a platform role (the soft black of a control, near white in dark mode, and the ink on it; the gray bubble; the red of a failure; the three grays of the faces); the contracts name the roles |
