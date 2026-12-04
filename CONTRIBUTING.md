@@ -20,12 +20,12 @@ Coconut is a client for the harness of the Mac: mote, Claude Code or Codex (`bac
 - The backend uses the Python standard library only. Do not add a dependency without a strong reason.
 - Keep modules small and single-purpose. Do not grow `backend/coconut/service.py`.
 - Do not hold the service lock during subprocess calls, network calls, or full table reads.
-- The iOS app uses SwiftUI, XcodeGen (`ios/project.yml`), and strict concurrency. Generate the project with `xcodegen generate --spec ios/project.yml`.
+- The apps are in `exact/` (`docs/exact.md`). `mac/` holds Coconut.app without a window and the `coconut` tool, built with SwiftPM (`mac/README.md`).
 - The relay is a Cloudflare Worker in plain JavaScript with exact dependency pins.
 
 ## Tests
 
 The repository has no tests, no commit hook and no regression CI. Do not write tests or run test suites. QA each change by hand
 before the push: build it and use it the way a person would (see [AGENTS.md](AGENTS.md)). The release agent starts the
-TestFlight and Mac release workflows twice a day.
+Mac release workflow twice a day.
 

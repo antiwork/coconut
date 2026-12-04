@@ -1,6 +1,6 @@
 # Install Coconut and update it
 
-The iPhone runs the native app. The Mac mini runs Coconut and the database.
+The iPhone runs the Exact app (`exact/`). The Mac mini runs Coconut and the database.
 The app reaches the Mac through Coconut's relay, end-to-end encrypted. The relay sees route IDs, timing, and sizes, never content. See [the relay transport](relay-transport.md).
 The Mac needs no VPN and no open port: Coconut listens only on `127.0.0.1`, and a sidecar keeps an outgoing connection to the relay.
 This Mac uses SSH to install and update the mini.
@@ -80,7 +80,7 @@ A Mac with no person at it can join a team from a message, as `coconut pair <cod
 - Each error prints the text of the service and exits with a status that is not 0. A service that does not answer, a service without the team routes, and a Coconut without its team helper each print one line that says what to do.
 - `COCONUT_INSTALL_DIR` points the tool at another install folder, for example the folder of a test service.
 
-The tool calls the team routes of the service with the token of `<data>/gateway/bridge.json`. See [the team log](team-log.md#mac). A person makes a team and an invite on the Team screen of the app.
+The tool calls the team routes of the service with the token of `<data>/gateway/bridge.json`. See [the team log](team-log.md#mac). On a Mac for a team only, `python3 scripts/team.py create --name <name>` makes a team, and `python3 scripts/team.py invite <room>` prints an invite link. On a person's Mac, the service takes these two routes only from a paired phone (`team.tool_route`), because a bot can read the bridge token. The Swift apps had these screens. The Exact app does not offer them yet, so a person's Mac cannot make a team or an invite today. It can join a team with an invite from another member.
 
 ## GitHub access
 
@@ -117,21 +117,18 @@ The Mac account's Keychain must permit access. See [native credential storage](h
 
 ## Pair the iPhone
 
-Install the signed iPhone app before pairing. See [the iPhone setup](iphone-install.md).
+Install the iPhone app from TestFlight before pairing. See [the iPhone setup](iphone-install.md).
 
-1. Open **Pair iPhone.command** on this Mac.
-2. Open Coconut on the iPhone. A new installation opens onboarding. Otherwise, open Settings and tap **Pair a new Mac**.
-3. Tap **Need help?**, then **Scan the QR code**.
-4. Scan the QR displayed on this Mac.
-5. Check the Mac name, then tap **Pair**.
+1. Open Coconut on the iPhone. Before a pairing, it shows the command `pair <code>`.
+2. Run `/Applications/Coconut.app/Contents/Helpers/coconut pair <code>` on this Mac, or send the command to an agent of this Mac that runs commands.
+3. The iPhone pairs by itself.
 
-The QR holds a `coconut://pair` link with the relay route, the Mac's public key, and a one-time secret. It does not contain a model key or device token.
-The secret works once, for ten minutes. If it expires, open the launcher again.
-If no mini configuration exists, the launcher pairs with this development Mac instead.
+The code works once, for ten minutes, and only for the iPhone that made it. The iPhone shows a new code when one ends.
+On a Mac for a team only, a member's phone pairs with `coconut pair <code> <member> [<team>]`. Add `--of <member ID>` when that member also has a Mac in the team.
 
 ### Pair through an agent
 
-A person whose Mac has an agent that runs commands can pair without this repository and without touching the Mac. Onboarding on the iPhone is one screen. It shows one message to send to the agent, for example in a chat with that agent:
+A person whose Mac has an agent that runs commands, but no Coconut, can install and pair without this repository and without touching the Mac. The person sends this message with the code of the iPhone to the agent:
 
 ```
 curl -fsSL https://coconut-updates.gumroad.workers.dev/install | bash -s <code>
@@ -145,7 +142,7 @@ curl -fsSL https://coconut-updates.gumroad.workers.dev/install | bash -s <code>
 
 The code works once, for 10 minutes, and only for the iPhone that made it. Telegram does not encrypt a chat with a Telegram bot end to end, so the code passes through Telegram's servers. After the iPhone pairs, the code is useless. `docs/relay-transport.md`, "Pairing code from the iPhone", describes the protocol.
 
-**Need help?** on the screen shows the download link of Coconut.app, for a harness that cannot run commands. The person installs the app by hand, chooses **Pair iPhone** in its menu, and scans the QR code. Settings has **Pair a new Mac**, which opens the same screen.
+A person without such an agent downloads Coconut.app from `https://coconut-updates.gumroad.workers.dev/mac/download`, opens it, chooses **Set Up** in its alert, and runs `/Applications/Coconut.app/Contents/Helpers/coconut pair <code>` in Terminal.
 
 A developer with a checkout of this repository runs `python3 ~/Coconut/scripts/setup_coconut.py` instead. The command does these steps:
 
@@ -161,8 +158,7 @@ A developer with a checkout of this repository runs `python3 ~/Coconut/scripts/s
 Each failed check prints what to do. You can run the command again at any time. It skips the steps that are complete, and it prints a new setup link.
 
 Sparkle updates Coconut.app by itself. The source in this checkout stays yours: update it with `git pull`, then run `python3 scripts/host.py restart` while no agent works. The restart stops running agent turns at once.
-**Coconut > Settings…** shows the state of the service and the relay. **Pair iPhone…** there shows a new setup link and its QR code.
-an agent can print a link without the Command Line Tools: `/Applications/Coconut.app/Contents/Helpers/coconut pair`.
+Coconut.app has no window. `/Applications/Coconut.app/Contents/Helpers/coconut status` shows the state of the service and the relay, and `coconut pair` prints a new setup link, also without the Command Line Tools.
 
 If the iPhone already has a pairing, Coconut asks before a link replaces it.
 
@@ -275,12 +271,12 @@ Coconut.app updates itself, as on every Mac. The Mac stays in team-only mode. To
 
 ### For developers
 
-The app reads `--set-up`, `--team-only` and `--remove` only when it starts, so a command for an app that runs does nothing. The app keeps the mode in its preference `InstallMode` (`team`) and registers two login items: the app and the service. In this mode the app has no Dock icon and opens no window. The service runs with `COCONUT_MODE=team` (see [team-only mode](team-log.md#team-only-mode)). An update of this mode runs no harness check, no skill or plugin step, no notification build and no relay sidecar step, and checks health on the main listener. The data folder decides too: when its store has the mark of a team-only service, the app and the tool take team-only mode, and `deploy.py`, `scripts/hermes_skills.py` and `scripts/setup_coconut.py` stop before they touch the harness (`service_base.team_folder`). `coconut pair`, `coconut migrate` and `coconut install-source --set-up` refuse on this Mac with one line.
+The app reads `--set-up`, `--team-only` and `--remove` only when it starts, so a command for an app that runs does nothing. The app keeps the mode in its preference `InstallMode` (`team`) and registers two login items: the app and the service. In each mode the app has no Dock icon and no window. The service runs with `COCONUT_MODE=team` (see [team-only mode](team-log.md#team-only-mode)). An update of this mode runs no harness check, no skill or plugin step, no notification build and no relay sidecar step, and checks health on the main listener. The data folder decides too: when its store has the mark of a team-only service, the app and the tool take team-only mode, and `deploy.py`, `scripts/hermes_skills.py` and `scripts/setup_coconut.py` stop before they touch the harness (`service_base.team_folder`). `coconut pair`, `coconut migrate` and `coconut install-source --set-up` refuse on this Mac with one line.
 
 ## Releases
 
-The release agent starts `mac-release.yml` and `testflight.yml` twice a day. Sparkle in Coconut.app installs
-a published Mac build on each Mac. See [the iPhone setup](iphone-install.md#testflight-releases) for TestFlight.
+The release agent starts `mac-release.yml` twice a day. Sparkle in Coconut.app installs a published Mac build on
+each Mac. `exact-testflight.yml` ships the iPhone app (`docs/exact.md`).
 
 Sparkle runs only inside the app, and the service keeps running when the person quits the app. So while the app does not
 run, the service reads the update feed every 30 minutes, and when a newer build is out it opens the app in the background
@@ -320,7 +316,7 @@ A connection failure can hide a completed update. Before retrying, inspect the r
 python3 scripts/remote.py status
 ```
 
-An iPhone interface change needs a separate signed app update. Backend changes do not install a new iPhone binary.
+An iPhone interface change ships with the Exact app. Backend changes do not install a new iPhone binary.
 
 ## Check remote use
 

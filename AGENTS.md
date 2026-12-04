@@ -8,8 +8,8 @@ CI, and a test suite is no substitute for that. Two checks exist, and steps 3 an
 checks of the Exact app, and the Codex review. Add a test only where that part of the code already has tests.
 
 1. Make the change.
-2. QA it by hand: build and use the change the way a person would, in the iPhone simulator, the Mac app or the
-   running service. Check the exact thing you changed and the screen or flow around it.
+2. QA it by hand: build and use the change the way a person would, in the Exact app or the running service. Check
+   the exact thing you changed and the screen or flow around it.
 3. Fetch and rebase onto `origin/main`. Read the commits that came to `main` after your work started. When you
    changed `exact/`, run `bun exact.mjs verify` on top of them: two changes that each pass can fail together.
 4. A change to the service, to the team record or to how data is kept gets a second reader before the push: one Codex
@@ -22,11 +22,10 @@ Each commit message and each pull request ends with one line: `Design rules: non
 Preserve other changes and never force-push `main`. Promptly revert a change that causes a confirmed fault, then fix
 forward. In your report, say what you checked by hand and what you did not.
 
-GitHub runs two workflows, `testflight.yml` and `mac-release.yml`, only when the release agent starts them twice a day. Do not start it yourself.
+GitHub runs `mac-release.yml` only when the release agent starts it twice a day. Do not start it yourself.
 
-The Swift apps in `ios/` and `mac/` are deprecated (the owner, 2026-12-02: "Deprecate swift to save time exact only
-Going go forward"). Build each feature and each change of an app in `exact/` only (`docs/exact.md`). Do not add a
-feature to the Swift apps and do not remove one from them to match.
+The Swift apps are gone (the owner, 2026-12-04). Build each feature and each change of an app in `exact/` only
+(`docs/exact.md`). `mac/` keeps Coconut.app without a window: the login items, the updates and the `coconut` tool.
 
 # Design rules
 

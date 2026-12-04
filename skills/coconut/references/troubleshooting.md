@@ -1,6 +1,6 @@
 # Find why Coconut does not work
 
-Start with `coconut status`, by the full path of the command (`references/cli.md`). Read the `Service` and `Relay` lines. Then use the section for the first line that is not healthy. **Coconut > Settings…** in Coconut.app shows the same state.
+Start with `coconut status`, by the full path of the command (`references/cli.md`). Read the `Service` and `Relay` lines. Then use the section for the first line that is not healthy. Coconut.app has no window, so this command is the only view of the state.
 
 ## The service
 
@@ -11,16 +11,15 @@ The `Service` line shows the state and the install folder, for example `Service:
 | `running` | The service answers its health check. | Nothing. |
 | `starting` | The process runs, but the health check does not answer yet. | Wait. A start can take minutes on a large database. Then read `error.log`. |
 | `stopped` | No service process runs. | See "The service is stopped". |
-| `not installed` | The install folder has no Coconut. | Run the setup: send the install command without a code, or choose **Set Up Coconut** in **Coconut > Settings…**. |
+| `not installed` | The install folder has no Coconut. | Run the setup: send the install command without a code, or open Coconut.app and choose **Set Up** in its alert. |
 
 ### The service is stopped
 
 The service runs as a login item of Coconut.app.
 
 1. Make sure that Coconut.app runs: `open -g /Applications/Coconut.app`.
-2. If Settings shows **Allow Coconut in Login Items…**, the person must allow Coconut in **System Settings → General → Login Items**. You cannot do this for the person.
-3. Make sure that **Start at Login** is on in Settings. When it is off, the service does not run.
-4. Read `error.log` and `service.log`.
+2. If `Last update error:` asks to allow Coconut in Login Items, or Coconut is off there, the person must allow Coconut in **System Settings → General → Login Items**. You cannot do this for the person.
+3. Read `error.log` and `service.log`.
 
 ## The relay
 
@@ -31,7 +30,7 @@ The iPhone reaches the Mac only through the relay. The relay sidecar keeps an ou
 | `connected` | The iPhone can reach the Mac. |
 | `connecting`, `starting` | The sidecar connects now. Wait a minute. |
 | `offline` | The sidecar cannot reach the relay. Check the internet connection of the Mac. |
-| `stopped` | The sidecar does not run. Make sure that Coconut.app runs and that **Start at Login** is on. |
+| `stopped` | The sidecar does not run. Make sure that Coconut.app runs and that Coconut is on in System Settings → General → Login Items. |
 | `not installed` | This Mac has no relay route. The setup is not complete. Run the setup again. |
 
 When the iPhone showed "Relay unreachable", find out why the connection ended:

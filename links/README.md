@@ -4,16 +4,16 @@ The web form of an invite link, `https://coconut.gumroad.com/i/<token>`, and the
 app owns that path.
 
 ```
-accepts https://coconut.gumroad.com/i/<token>   → page: the team name, the expiry, a button that opens the app
+accepts https://coconut.gumroad.com/i/<token>   → page: the team name, the expiry, the `coconut team join` command
 accepts https://coconut.gumroad.com/i/<token>/  → the same page: a browser adds one slash at the end of a path
 accepts https://coconut.gumroad.com/.well-known/apple-app-site-association
                                                → the associated domain file, as Apple reads it
 ```
 
-A person shares the web form, because a mail or a chat keeps an https link. A Mac without the app, and a person before
-they install it, read the page instead: it names the team, says when the invite ends, and links the download. The token
-is the same bytes as in `coconut://team/<token>`, so the app opens the same invite from either form
-(docs/team-log.md, "Invite and join").
+A person shares the web form, because a mail or a chat keeps an https link. The page names the team, says when the
+invite ends, tells the person to paste its address into `coconut team join` on the Mac that joins, and links the
+download. The token is the same bytes as in `coconut://team/<token>`, so the tool takes either form
+(docs/team-log.md, "Invite and join"). A change of `src/worker.js` reaches the page only with a deploy of this Worker.
 
 ## The secret of a link
 
@@ -32,7 +32,7 @@ The page is about one invite, and the invite is a secret. So:
 with the team ID and the bundle IDs of `wrangler.toml`. Apple reads it over HTTPS, without a redirect, from the exact
 path, so the route of the Worker covers it.
 
-The app declares the same domain in `ios/Coconut/Coconut.entitlements`:
+The phone app declares the same domain in its entitlements:
 
 ```xml
 <key>com.apple.developer.associated-domains</key>
@@ -43,7 +43,7 @@ The app declares the same domain in `ios/Coconut/Coconut.entitlements`:
 
 The profile of the app needs the Associated Domains capability for that declaration, so the App ID
 `com.gumroad.coconut` has it in the developer account. A link then opens the app instead of Safari, and the app joins
-from the same token (`TeamLinkCheck`, `onContinueUserActivity` in `ios/Coconut/CoconutApp.swift`).
+from the same token.
 
 ## Deploy
 

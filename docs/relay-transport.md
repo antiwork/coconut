@@ -4,7 +4,7 @@ The iPhone and the Mac talk only through the Cloudflare relay. The relay forward
 
 ## Encryption
 
-The iPhone and the Mac tunnel sidecar compile the same files: `tunnel/Noise.swift` and `tunnel/TunnelFrames.swift`. They use CryptoKit only.
+The Mac tunnel sidecar compiles `tunnel/Noise.swift` and `tunnel/TunnelFrames.swift`, with CryptoKit only. The iPhone app has the same protocol in TypeScript (`exact/tunnel.ts`).
 
 - **Pairing:** `Noise_IKpsk2_25519_ChaChaPoly_SHA256`. The pre-shared key comes from the one-time secret in the pairing link.
 - **Normal sessions:** `Noise_IK_25519_ChaChaPoly_SHA256`.
@@ -219,7 +219,7 @@ The relay sees only the box ID and the ciphertext, so it cannot read the setup o
 
 ## iPhone
 
-`ios/Coconut/TunnelConnection.swift` is the iPhone end. `APIClient` keeps its API and sends each request through it.
+`exact/tunnel.ts` is the iPhone end (`docs/exact.md`).
 
 - The app keeps one socket while it is in the foreground. Each request is one stream, with a 1 MB window in each direction. The phone extends the Mac's window after it reads 256 KB.
 - A short foreground read has 6 seconds, including the connection. Writes, long polls (`updates?wait=20`), and full downloads have 45 seconds. A timeout sends CANCEL and keeps the socket.

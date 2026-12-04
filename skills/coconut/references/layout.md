@@ -10,7 +10,7 @@ The person wants every part of the screen to be theirs to change, in the app and
 
 The two starting layouts:
 
-- **Manager**, Sahil's, the tab bar of the Swift app: Grow, Support, Ship and Chat. Grow opens first, the search sits under Chat's title, and Chat shows its chats in sections.
+- **Manager**, Sahil's: Grow, Support, Ship and Chat. Grow opens first, the search sits under Chat's title, and Chat shows its chats in sections.
 
   ```json
   {"version": 1, "preset": "manager", "opens": "finance", "search": "chats", "tabs": [{"name": "Grow", "symbol": "chart.xyaxis.line", "blocks": [{"kind": "finance"}]}, {"name": "Support", "symbol": "lifepreserver.fill", "blocks": [{"kind": "support"}]}, {"name": "Ship", "symbol": "hammer.fill", "blocks": [{"kind": "product"}]}, {"name": "Chat", "symbol": "bubble.left.and.bubble.right.fill", "blocks": [{"kind": "chats", "sections": true}]}]}
@@ -30,7 +30,7 @@ The fields:
 - `search`: `tab`, the system search tab at the end of the bar (also when the field is missing), or `chats`, a search field under the title of the chats tab and no search tab. `chats` needs a chats tab.
 - `tabs`: the tabs in order, at most four. The search tab comes last and is not in the list.
 - Each tab has `name` (one or two short words, at most 10 characters, as Apple's own tab labels; a page's tab takes the first words of its title that fit, for example "Revenue" for "Revenue by category"), `symbol` (an SF Symbol name, for example `tray`) and `blocks`.
-- `blocks` is a list of one block now. A block has `kind`: `finance` (Grow), `support` (Support), `product` (Ship), `inbox`, `chats`, `pages` or `page`. The code names `finance` and `product` stay from the Swift app.
+- `blocks` is a list of one block now. A block has `kind`: `finance` (Grow), `support` (Support), `product` (Ship), `inbox`, `chats`, `pages` or `page`. The code names `finance` and `product` stay from the earlier Swift app.
 - `finance`, `support` and `product` are the pages of the business: the to-dos of that list (issues of antiwork/gumroad-private labelled `finance`, `support` or `product`), the figures of the Mac's reports, and what waits. Each one's badge counts its to-dos and its lines past their limit.
 - A `chats` block has `sections`: true shows Working, Pinned, Unread and Chats under their titles, with the count of unread chats on the tab; false or missing shows one list, the main agent first.
 - A `page` block has `page`: the key of a page of the Library, for example `spend`. It may have `owner`: the team whose page it is, by the team's name or its room ID. Without `owner` it is the person's own page. A tab whose page is not there never breaks: it says why in one line. A page of a team that the person is not in offers Remove tab. A page that Coconut makes from a guide (`spend`, `people`, `status`) offers Make this page, which asks Coconut for it. Any other offers Remove tab.

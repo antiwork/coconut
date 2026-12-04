@@ -32,7 +32,7 @@ A word that is not a command, an unknown flag, or a wrong number of arguments pr
 The app and its login items use these commands. Do not run them yourself:
 
 - `coconut install-source` installs the source that the app carries. The app runs it after each update.
-- `coconut migrate` moves a service of the earlier LaunchAgents to the app's login items.
+- `coconut migrate` moves a service of the earlier LaunchAgents to the app's login items. It opens Coconut.app and waits up to one minute for the service.
 - `coconut service` and `coconut sidecar` run the service and the relay sidecar.
 
 ## Usage of a helper run
@@ -51,5 +51,5 @@ Coconut records the usage of each turn that it starts. A run that a script of an
 
 ## Setup and removal
 
-- `Coconut.app --set-up` sets up Coconut without a click, as **Set Up Coconut** in Settings does. The install script opens the app with it.
+- `Coconut.app --set-up` sets up Coconut without a click. The install script opens the app with it. Coconut.app has no window: a person who opens it sees one alert, which offers **Set Up** on a Mac without Coconut.
 - `Uninstall Coconut.command` in the install folder removes Coconut's data. Run it only when the person asks.

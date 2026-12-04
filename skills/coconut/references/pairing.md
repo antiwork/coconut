@@ -4,32 +4,32 @@ The iPhone and the Mac pair once. After that, the iPhone reaches the Mac through
 
 ## Pair with a code from the iPhone
 
-Onboarding on the iPhone shows one message for an agent. The person sends it to you, for example in Telegram:
-
-```
-curl -fsSL https://coconut-updates.gumroad.workers.dev/install | bash -s <code>
-```
-
-Run the message with `terminal`. The script does these steps:
-
-1. It installs the newest notarized Coconut.app, if this Mac has no usable one. It checks the download, the code signature, the team ID, and Gatekeeper.
-2. It opens the app, which sets up Coconut. The setup can take a few minutes.
-3. It waits for the service and the relay.
-4. It turns on automatic updates.
-5. It runs `coconut pair <code>`. The iPhone then pairs by itself.
-6. It prints a note for the agent: how to turn automatic updates off, and how to update Coconut.
-
-Tell the person the note. Ask whether to keep automatic updates on.
-
-The script is safe to run again. It keeps an installed Coconut.app that can do the setup.
-
-If Coconut is already installed, run only the pair step:
+Before a pairing, Coconut on the iPhone shows one command, `pair <code>`, with a **Copy the command** button. The person sends it to you, for example in Telegram or in a chat with Coconut. On this Mac, run:
 
 ```
 /Applications/Coconut.app/Contents/Helpers/coconut pair <code>
 ```
 
-The command prints `Sending the setup to the iPhone.`, then `Waiting for the iPhone to pair.`, then `The iPhone is paired with this Mac.`
+The command prints `Sending the setup to the iPhone.`, then `Waiting for the iPhone to pair.`, then `The iPhone is paired with this Mac.` The iPhone then pairs by itself.
+
+On a Mac for a team only, with the phones of the members on, the phone of a member pairs with `coconut pair <code> <member> [<team>]`. Add `--of <member ID>` when the member also has a Mac in the team: the phone then also shows and answers the cards of the agents for that person.
+
+If this Mac has no Coconut, install it and pair in one step:
+
+```
+curl -fsSL https://coconut-updates.gumroad.workers.dev/install | bash -s <code>
+```
+
+Run it with `terminal`. The script does these steps:
+
+1. It installs the newest notarized Coconut.app, if this Mac has no usable one. It checks the download, the code signature, the team ID, and Gatekeeper.
+2. It opens the app, which sets up Coconut. The setup can take a few minutes.
+3. It waits for the service and the relay.
+4. It turns on automatic updates.
+5. It runs `coconut pair <code>`.
+6. It prints a note for the agent: how to turn automatic updates off, and how to update Coconut.
+
+Tell the person the note. Ask whether to keep automatic updates on. The script is safe to run again. It keeps an installed Coconut.app that can do the setup.
 
 ## Rules for the code
 
@@ -38,22 +38,12 @@ The command prints `Sending the setup to the iPhone.`, then `Waiting for the iPh
 - Telegram does not encrypt a chat with a Telegram bot end to end. After the iPhone pairs, the code is useless.
 - If the code expired, the command says so. Ask the person to make a new code on the iPhone.
 
-## Pair with a setup link or a QR code
-
-Use this when you cannot run commands, or when the person asks for a link:
-
-1. Run `coconut pair` with no code. It prints a one-time setup link. The link works for ten minutes.
-2. Send the link only to the person who pairs. The person opens it on the iPhone.
-
-The person can also do it without an agent. On the iPhone, **Need help?** shows the download link of Coconut.app. The person installs the app, chooses **Pair iPhone…** in **Coconut > Settings…**, and scans the QR code in Coconut on the iPhone.
-
 ## Pair again
 
-- A new installation of the iPhone app opens onboarding, which shows a new message.
-- On an iPhone that is already paired, the person opens **Settings** in Coconut and taps **Pair a new Mac**. That opens the same screen.
-- If the iPhone already has a pairing, Coconut asks before a new link replaces it.
+- The iPhone app shows a new code when the code ends, and on a new installation.
+- A person without an agent installs Coconut.app from `https://coconut-updates.gumroad.workers.dev/mac/download`, opens it, chooses **Set Up** in its alert, and runs `coconut pair <code>` in Terminal.
 
 ## Pitfalls
 
 - `coconut pair` needs a running service and a relay route. If `coconut status` shows `Relay: not installed`, the setup is not complete. See `references/troubleshooting.md`.
-- Do not store a code or a setup link in memory or in a file.
+- Do not store a code in memory or in a file.

@@ -1,8 +1,8 @@
 # Coconut.app
 
-Coconut.app runs Coconut on the person's Mac. It is a window app with three login items: the app itself and two LaunchAgents.
+Coconut.app runs Coconut on the person's Mac. It has no window, no Dock icon and no menu (`LSUIElement`). It has three login items: the app itself and two LaunchAgents. The `coconut` tool in `Contents/Helpers` is its interface. The Exact app (`exact/`) is the client.
 
-The app is the `CoconutMac` target of `ios/project.yml`. It compiles the views and state of the iPhone app (`ios/Coconut`) with the app code in `mac/Sources/CoconutApp` and the main window in `mac/Sources/CoconutMac`. The iPhone-only views, such as the QR scanner and the swipe gestures, stay behind `#if os(iOS)`. `ios/Coconut/Platform.swift` names the few UIKit and AppKit differences. This package (`mac/Package.swift`) has `CoconutKit` and the `coconut` tool.
+This package (`mac/Package.swift`) has the app (`mac/Sources/CoconutApp`), `CoconutKit` and the `coconut` tool. The app registers the login items, installs the source that it carries, and runs Sparkle. A person who opens the app from Finder or the Dock sees one alert: Coconut runs in the background, and the command `coconut status`. On a Mac without Coconut, the alert offers **Set Up**, as `--set-up` does.
 
 - The app (`SMAppService.mainApp`) opens at login. Then Sparkle, which runs in the app, checks for updates after a restart of the Mac.
 - `com.gumroad.coconut.service` runs `coconut service`. The tool finds a Python 3.11 or later and starts `host.py serve` from the install folder.
@@ -16,25 +16,24 @@ defaults write com.gumroad.coconut.mac InstallDirectory /path/to/folder
 
 `COCONUT_INSTALL_DIR` changes the folder for one `coconut` command in Terminal. The folder must be inside the home folder.
 The app does not register its login items while the LaunchAgent of `host.py install-service` or `tunnel.py install` exists.
-Each launch registers a login item that is missing. **Start at Login** off removes all three. Settings (**Coconut > Settings…**, Command-comma) shows each login item that is not on, and **Allow Coconut in Login Items…** when one waits for approval in System Settings. The app has no menu bar item: Settings has the state of this Mac, **Pair iPhone…**, **Start at Login**, **Open Logs** and the updates, and **Coconut > Check for Updates…** checks too.
+Each launch registers a login item that is missing. A login item that waits for approval waits in System Settings → General → Login Items. A set-up that waits for it writes the command to run again as the last update error, which `coconut status` prints. To stop Coconut, turn it off in the same place.
 
 ## Install and update
 
 The app carries the Coconut source: `Contents/Resources/coconut-source.tar.gz`, its package ID, and `scripts/deploy.py`.
 `coconut install-source` installs that source with `deploy.py receive`, the same installer that `remote.py` and the Mac mini updater use.
 
-- **Set Up Coconut** in Settings (and `Coconut.app --set-up`) registers the three login items, then installs the source. The service tool waits until the source exists, and the install starts it.
+- `Coconut.app --set-up` registers the three login items, then installs the source. The service tool waits until the source exists, and the install starts it.
 - At each start, the app runs `coconut install-source --if-needed`. After an update of the app, the new source goes in at once.
 - An update lets the running turns finish first, for up to ten minutes (`host.drain_for_update`). Then `host.py` writes `.runtime/host/update-hold` and stops the service. The service gets two minutes to stop its agent runner and its workers. Then it gets SIGKILL, and `host.py` stops the child processes that remain. `deploy.py` uses the `host.py` of the new source for this stop, so a fix to the stop also stops the service of an older source. launchd starts the tool again, and the tool waits while the hold lasts. After the source changes, the hold goes away, the service starts, and `deploy.py` checks the harness and health. A failed check restores the earlier source. `deploy.py` adds the output of each run, with the traceback of a failure, to `.runtime/host/logs/install-source.log`.
 - The hold ends after 30 minutes, also when an update stops halfway.
 - `scripts/tunnel.py` uses the sidecar of the app (`COCONUT_SIDECAR`). It registers a relay route once, then restarts the relay login item. It compiles nothing.
 - The service uses the team helper of the app (`Contents/Helpers/team-helper`), which `coconut service` and `coconut update` name in `COCONUT_TEAM_HELPER`. So `scripts/team.py build` in an update compiles nothing. See [team log](../docs/team-log.md#mac).
-- **Move Coconut to This App** in Settings runs `coconut migrate` (`host.py migrate-to-app`). The running turns finish first, then the earlier LaunchAgents stop, and their files move to `.runtime/legacy-agents`. The data stays in place, so agents and paired iPhones keep working. Then the app registers its login items and updates the source.
+- A Mac that still runs the earlier LaunchAgents moves with `coconut install-source`, then `coconut migrate` (`host.py migrate-to-app`). The running turns finish first, then the earlier LaunchAgents stop, and their files move to `.runtime/legacy-agents`. The data stays in place, so agents and paired iPhones keep working. The command opens Coconut.app, whose login items take over, and waits up to one minute for the service. If the service does not start, it names the approval in System Settings > General > Login Items.
 
 The update still needs the Command Line Tools, because `push.py` compiles its notification helpers.
 
-Settings shows the state of the service and the relay. **Pair iPhone…** shows a one-time setup link and its QR code.
-An agent can print the same link. This command does not need the Command Line Tools:
+`coconut status` shows the state of the service and the relay. This command prints a one-time setup link for a phone. It does not need the Command Line Tools:
 
 ```sh
 /Applications/Coconut.app/Contents/Helpers/coconut pair
@@ -52,8 +51,7 @@ The iPhone can also start pairing: it shows a one-time code in a message for the
 python3 scripts/mac_app.py build
 ```
 
-After a change to `ios/project.yml`, run `xcodegen generate` in `ios/`.
-The build makes the app with `xcodebuild` in `mac/.build/xcode`, the tool with `swift build`, and writes `build/mac/Coconut.app` with an ad-hoc signature. It needs macOS 15 or later.
+The build makes the app and the tool with `swift build` in `mac/.build`, and writes `build/mac/Coconut.app` with an ad-hoc signature. SwiftPM downloads Sparkle into `mac/.build/artifacts`. It needs macOS 15 or later.
 
 ## Updates
 
@@ -74,7 +72,6 @@ coconut settings automatic-updates on|off
 
 `coconut update` installs a newer build also when automatic updates are off. It asks the app, and opens the app when it does not run.
 It returns when the install starts, because the service update waits for all running agent turns, also the one that ran the command. `coconut status` then shows "installing", and "installed" when the service runs the new version. `--wait` waits for the end; use it only outside an agent turn.
-Settings shows the same settings, the version and the last update error.
 
 The Worker `coconut-updates` (`updates/`) serves the feed. See `updates/README.md`.
 

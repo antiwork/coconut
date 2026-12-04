@@ -129,7 +129,7 @@ A repository of a business function has the GitHub topic `coconut-project`. Sear
 
 ## Teams
 
-A team is people who share pages and talk in one chat. A person makes a team and its invite links in the Coconut app.
+A team is people who share pages and talk in one chat. On a Mac for a team only, `python3 scripts/team.py create --name <name>` makes a team, and `python3 scripts/team.py invite <room>` makes an invite link. On a person's Mac, only the person makes a team or an invite, from a paired phone, and the Exact app has no screen for it yet. The service refuses the bridge token for both (403).
 
 1. When a message has an invite link of a team (it starts with `coconut://team/`), pipe the link to the command. Never give the link as an argument:
 
