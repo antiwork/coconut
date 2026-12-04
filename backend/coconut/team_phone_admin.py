@@ -12,17 +12,20 @@ goes off and on again.
   of what the agent was told. Nobody can read that chat again: a new pairing makes a new member
   (team_phones.phone_pairing).
 
-The relay sidecar keeps the phone key of a removed phone in its list until a newer phone takes its place
-(scripts/tunnel-sidecar.swift, addClient). That key opens a tunnel, but each request of it answers 401.
+When no phone of this Mac has the key of a removed phone any more, the command takes the key out of the list of the
+relay sidecar (forget_peers). The relay still has the token of that phone until a newer phone takes its place
+(scripts/tunnel-sidecar.swift, addClient), so the phone can still open a socket, but the sidecar refuses its handshake.
 """
 from __future__ import annotations
 
 import argparse
 import json
+import os
 import sqlite3
 import sys
 from contextlib import closing
 from pathlib import Path
+from secrets import token_hex
 
 from .service_base import TEAM_MODE, folder_mode
 
@@ -79,6 +82,7 @@ def remove(db, target: str) -> dict:
     db.execute('BEGIN IMMEDIATE')
     try:
         listed = phones(db)
+        keys = {key for (key,) in db.execute('SELECT peer_key FROM devices WHERE ? IN (id, member)', (target,)) if key}
         member = next((item for item in listed if item['member'] == target), None)
         if member is not None:
             forget_push(db, 'member', target)
@@ -94,11 +98,35 @@ def remove(db, target: str) -> dict:
                       'deleted': deleted}
         else:
             raise LookupError('No phone and no phone member of this Mac has this ID. Run coconut phones.')
+        result['peers'] = sorted(keys - {key for (key,) in db.execute('SELECT peer_key FROM devices')})
         db.execute('COMMIT')
     except BaseException:
         db.execute('ROLLBACK')
         raise
     return result
+
+
+def forget_peers(root: Path, keys: list[str]) -> None:
+    """Take the keys of removed phones out of <data>/tunnel/peers.json, in the format that the sidecar writes. The
+    sidecar reads that file only when it starts, so the command then stops the sidecar of this data folder
+    (team_phone_relay.stop_left), and the service starts it again within RESTART_SECONDS. With the service stopped,
+    the next start reads the file."""
+    from .team_phone_relay import stop_left
+    path = root / 'tunnel' / 'peers.json'
+    try:
+        peers = json.loads(path.read_text())
+    except (OSError, ValueError):
+        return
+    if not isinstance(peers, list):
+        return
+    kept = [item for item in peers if not isinstance(item, dict) or item.get('key') not in keys]
+    if len(kept) == len(peers):
+        return
+    part = path.with_name(f'.peers.json.{token_hex(8)}')
+    with os.fdopen(os.open(part, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600), 'w') as stream:
+        json.dump(kept, stream)
+    os.replace(part, path)
+    stop_left(root)
 
 
 def main(arguments: list[str]) -> int:
@@ -136,6 +164,7 @@ def main(arguments: list[str]) -> int:
         except LookupError as error:
             print(error, file=sys.stderr)
             return 1
+    forget_peers(path.parent, result.pop('peers'))
     if args.json:
         print(json.dumps(result))
     else:
