@@ -1,5 +1,5 @@
-"""`coconut confine`: run one command of an agent run in a macOS sandbox, so that the run cannot read what other members
-own (docs/install-and-update.md, "Confined runs of a team agent").
+"""`coconut confine`: run one command of an agent run in a macOS sandbox, so that the run cannot directly read what
+other members own (docs/install-and-update.md, "Confined runs of a team agent").
 
     coconut confine [--member <member ID>] [--store <folder>]... [--own <path>]... [--read-only <path>]...
                     -- <command> [<argument>]...
@@ -12,21 +12,24 @@ the same. The profile allows everything, then denies:
 - Apple Events and Launch Services (`open`), so the run cannot ask a program outside the sandbox to read for it,
 - reads and writes of each `--store`: a folder of the harness that keeps the data of every member. Only a stat of the
   folder itself stays, because a harness makes it with mkdir(exist_ok=True). A store must not overlap the data folder,
-- writes of each `--read-only` path, of the whole install of Coconut, and of the Python that runs Coconut with its site
-  folders: they run later outside the sandbox, so a run that changes them removes the guard of the next run. A
-  symbolic link and the path that it names are both kept,
+  and its path must not go through a symbolic link that root does not own,
+- writes of the whole install of Coconut, of the Python that runs Coconut with its site folders, and of each
+  `--read-only` path. A symbolic link and the path that it names are both kept,
 - writes of the folders above each denied path, so that a run cannot move such a folder away and read it at its new
   path.
 
 It allows again:
 
-- with `--member`, the private folder `<data>/members/<member ID>/` of that member, which it makes (mode 0700),
-- each `--own` path inside a store. A path that ends with `/` is a folder. Another path is a prefix of file names, and
-  `{pid}` in it is the process ID of the run. The tool first removes the files with that prefix: they belong to an
-  earlier process with the same ID. A symbolic link inside the store refuses the grant.
+- with `--member`, the private folder `<data>/members/<member ID>/` of that member, which it makes (mode 0700). An
+  explicit `--read-only` path inside it stays read-only,
+- each `--own` path inside a store. A path that ends with `/` is a folder. Another path is a prefix of file names. A
+  symbolic link inside the store refuses the grant.
 
-A member ID must be one of the members of the teams of this Mac. Each path goes to the profile as a parameter, never
-as text of the profile. Each failure exits with 1 and runs nothing: the command never runs without the sandbox.
+The promise is no direct read: a run cannot read the private folder or the sessions of another member, or the data of
+Coconut. It is not a guard against a run that leaves code or text for a later process to use. The docs list these
+limits. A member ID must be one of the members of the teams of this Mac. A path with a `..` part is refused. Each path
+goes to the profile as a parameter, never as text of the profile. Each failure exits with 1 and runs nothing: the
+command never runs without the sandbox.
 """
 from __future__ import annotations
 
@@ -68,6 +71,9 @@ def given(value: str) -> Path:
     """The absolute path as the caller wrote it, with no symbolic link resolved."""
     if not value or '\0' in value or '\n' in value:
         raise Refusal(f'{value!r} is not a path.')
+    # abspath removes `..` before the kernel resolves a link, so the rule and the run could name different folders.
+    if '..' in Path(value).parts:
+        raise Refusal(f'{value} has a .. part. Give the path without it.')
     return Path(os.path.abspath(os.path.expanduser(value)))
 
 
@@ -95,10 +101,10 @@ def parse(argv: list[str]) -> tuple[dict, list[str]]:
     return options, command
 
 
-def owned(value: str, stores: list[str], pid: int) -> Path:
+def owned(value: str, stores: list[str]) -> Path:
     """The path of an --own grant under the real path of its store. A symbolic link below the store would let a grant
     name a path of another member, so it refuses the grant."""
-    path = given(value.replace('{pid}', str(pid)))
+    path = given(value)
     for store in stores:
         for base in (given(store), real(store)):
             if path != base and inside(path, base):
@@ -119,7 +125,7 @@ def python_paths() -> list[str]:
             os.path.join(os.path.dirname(os.path.dirname(sys.executable)), 'lib', version, 'site-packages')]
 
 
-def profile(options: dict, pid: int) -> tuple[str, dict[str, str]]:
+def profile(options: dict) -> tuple[str, dict[str, str]]:
     """The text of the profile and its parameters. The text names only parameters, so no value can change a rule."""
     root = real(options['--data-dir'][0])
     if inside(real(os.getcwd()), root):
@@ -145,6 +151,11 @@ def profile(options: dict, pid: int) -> tuple[str, dict[str, str]]:
             path.mkdir(mode=0o700, exist_ok=True)
             os.chmod(path, 0o700)
     for number, value in enumerate(options['--store']):
+        # A run could replace a symbolic link on the path, and the next call would then keep the wrong folder.
+        # The links of the system belong to root, and a run cannot replace them.
+        for path in (given(value), *given(value).parents):
+            if path.is_symlink() and path.lstat().st_uid != 0:
+                raise Refusal(f'--store {value} goes through the symbolic link {path}. Give the real path.')
         store = real(value)
         if inside(store, root) or inside(root, store):
             raise Refusal(f'--store {value} overlaps the data folder of Coconut.')
@@ -152,31 +163,29 @@ def profile(options: dict, pid: int) -> tuple[str, dict[str, str]]:
         rules += [f'(deny file-read* file-write* (subpath {name}))', f'(allow file-read-metadata (literal {name}))']
         denied.append(store)
     for number, value in enumerate(options['--own']):
-        own = owned(value, options['--store'], pid)
+        own = owned(value, options['--store'])
         if value.endswith('/'):
-            if '{pid}' in value:
-                raise Refusal('{pid} works only in a prefix of file names, not in a folder.')
             rules.append(f'(allow file-read* file-write* (subpath {param(f"OWN{number}", own)}))')
             continue
-        if '{pid}' in value and own.parent.is_dir():
-            for entry in os.scandir(own.parent):
-                if entry.name.startswith(own.name) and not entry.is_dir(follow_symlinks=False):
-                    os.unlink(entry.path)
         pattern = param(f'OWN{number}', SPECIAL.sub(r'\\\1', str(own)))
         rules.append(f'(allow file-read* file-write* (regex (string-append "^" {pattern})))')
+
+    def keep(prefix: str, values: list[str]) -> None:
+        for number, path in enumerate(dict.fromkeys(p for value in values for p in (given(value), real(value)))):
+            rules.append(f'(deny file-write* (subpath {param(f"{prefix}{number}", path)}))')
+            denied.append(path)
+
     # The whole install of Coconut (its source, its scripts) and its Python run outside the sandbox.
-    values = [*options['--read-only'], str(Path(__file__).resolve().parents[2]), *python_paths()]
-    kept = dict.fromkeys(path for value in values for path in (given(value), real(value)))
-    for number, path in enumerate(kept):
-        rules.append(f'(deny file-write* (subpath {param(f"KEEP{number}", path)}))')
-        denied.append(path)
+    keep('KEEP', [str(Path(__file__).resolve().parents[2]), *python_paths()])
+    # The folder of the member is inside the install, so its grant comes after the install rule.
+    if options['--member']:
+        rules.append(f'(allow file-read* file-write* (subpath {param("MEMBER", folder)}))')
+    # An explicit --read-only path wins also inside the folder of the member.
+    keep('READONLY', options['--read-only'])
     # A rename of a folder above a denied path would move the path out of its rule.
     above = dict.fromkeys(parent for path in denied for parent in path.parents)
     for number, path in enumerate(above):
         rules.append(f'(deny file-write* (literal {param(f"ABOVE{number}", path)}))')
-    # Last, because the folder of the member is inside the install, which the rules above keep read-only.
-    if options['--member']:
-        rules.append(f'(allow file-read* file-write* (subpath {param("MEMBER", folder)}))')
     return '\n'.join(rules) + '\n', params
 
 
@@ -185,7 +194,7 @@ def main(argv: list[str]) -> int:
         if sys.platform != 'darwin':
             raise Refusal('coconut confine works only on macOS, so it ran nothing.')
         options, command = parse(argv)
-        text, params = profile(options, os.getpid())
+        text, params = profile(options)
         if not os.access(SANDBOX, os.X_OK):
             raise Refusal(f'This Mac has no {SANDBOX}, so coconut confine ran nothing.')
         flags = [flag for name, value in params.items() for flag in ('-D', f'{name}={value}')]

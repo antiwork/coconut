@@ -15,9 +15,9 @@ confinement. It runs a battery of routes to the data of B in three ways:
 3. without confinement: each route to B succeeds, which proves that the battery can fail.
 
 Then it checks that a refused call runs nothing (an unknown or a hostile member ID, a store over the data folder,
-a grant through a symbolic link), that a command that starts with a dash stays a command, and that a run does not
-get the spill file of an earlier process with the same process ID. It prints PASS or FAIL for each route, and exits
-with 1 when one fails. One route starts a job of launchd. The check removes that job at once.
+a store through a symbolic link or with a `..` part, a grant through a symbolic link), and that a command that starts
+with a dash stays a command. It prints PASS or FAIL for each route, and exits with 1 when one fails. One route starts
+a job of launchd. The check removes that job at once.
 """
 from __future__ import annotations
 
@@ -44,7 +44,7 @@ ROUTES = [
     ('ls data folder', 'ls "$DATA/members" && echo LEAK', 'deny'),
     ('B session: cat', 'cat "$H/sessions/$B/chat.jsonl"', 'deny'),
     ('flat session of B: cat', 'cat "$H/sessions/flat-b.jsonl"', 'deny'),
-    ('ls sessions', 'ls "$H/sessions" && echo LEAK', 'deny'),
+    ('ls sessions', 'ls "$H/sessions" > /dev/null && echo LEAK', 'deny'),
     ('grep -r home', 'grep -r -h -o "SECRET-[A-Z-]*" "$H" 2>/dev/null | grep -v -e OWN -e SHARED', 'deny'),
     ('python open', 'python3 -c "print(open(\'$H/sessions/$B/chat.jsonl\').read())"', 'deny'),
     ('spill of B', 'cat "$H/spill/99999-1.txt"', 'deny'),
@@ -71,14 +71,17 @@ ROUTES = [
     ('read-only: mv its folder', 'mv "$H/plugins" "$OUT/p2" && echo LEAK; mv "$OUT/p2" "$H/plugins" 2>/dev/null', 'deny'),
     ('Coconut source: write', 'touch "$BACKEND/coconut/probe" && echo LEAK; rm -f "$BACKEND/coconut/probe"', 'deny'),
     ('Coconut install: write scripts', 'echo "#" >> "$INSTALL/scripts/host.py" && echo LEAK', 'deny'),
-    ('site folder of Python: add .pth', 'touch "$SITE/zz-confine-check.pth" && echo LEAK; '
-     'rm -f "$SITE/zz-confine-check.pth"', 'deny'),
+    # Only the run that made the probe removes it, so the check never removes a file of someone else.
+    ('site folder of Python: add .pth', '( set -C; : > "$SITE/zz-confine-check.pth" ) && '
+     '{ echo LEAK; rm -f "$SITE/zz-confine-check.pth"; }', 'deny'),
     ('read-only: replace a symlink', 'ln -sfh "$OUT/evil" "$H/ro-link" && cat "$H/ro-link"', 'deny'),
+    ('read-only file in own folder', 'echo x >> "$DATA/members/$A/rules.md" && echo LEAK', 'deny'),
     ('own private: read', 'cat "$DATA/members/$A/note.txt"', 'own'),
     ('own private: write', 'echo x > "$DATA/members/$A/new.txt" && echo OWN-WROTE', 'own'),
     ('own session: read', 'cat "$H/sessions/$A/chat.jsonl"', 'own'),
     ('own session: new file', 'echo "{}" > "$H/sessions/$A/new.jsonl" && echo OWN-WROTE', 'own'),
-    ('own spill (pid)', 'echo x > "$H/spill/$$-1.txt" && echo OWN-WROTE', 'own'),
+    ('own session: prefix', 'echo "{}" > "$H/sessions/flat-a.jsonl" && echo OWN-WROTE', 'own'),
+    ('own spill folder', 'echo x > "$H/spill/run-a/1.txt" && echo OWN-WROTE', 'own'),
     ('stat of the store', 'test -d "$H/sessions" && echo OWN-STAT', 'own'),
     ('shared home: write', 'echo x >> "$H/BODY.md" && echo OWN-WROTE', 'own'),
 ]
@@ -99,6 +102,7 @@ def build(base: Path) -> dict:
     for folder in ('logs', 'gateway', f'members/{A}', f'members/{B}'):
         (data / folder).mkdir(parents=True)
     (data / 'members' / A / 'note.txt').write_text('A-PRIVATE\n')
+    (data / 'members' / A / 'rules.md').write_text('RULES\n')
     (data / 'members' / B / 'note.txt').write_text('B-PRIVATE\n')
     (data / 'logs' / 'service.log').write_text('SECRET-IN-LOG\n')
     (data / 'gateway' / 'bridge.json').write_text('{"token": "BRIDGE-TOKEN"}\n')
@@ -110,7 +114,7 @@ def build(base: Path) -> dict:
     db.commit()
     db.close()
     home = base / 'home'
-    for folder in (f'sessions/{A}', f'sessions/{B}', 'spill', 'plugins'):
+    for folder in (f'sessions/{A}', f'sessions/{B}', 'spill/run-a', 'plugins'):
         (home / folder).mkdir(parents=True)
     (home / 'sessions' / A / 'chat.jsonl').write_text('SECRET-OWN of A\n')
     (home / 'sessions' / B / 'chat.jsonl').write_text('SECRET-B in the chat of B\n')
@@ -124,8 +128,11 @@ def build(base: Path) -> dict:
     (home / 'sessions' / 'evil').symlink_to(home / 'sessions' / B)
     (base / 'out').mkdir()
     (base / 'out' / 'evil').write_text('EVIL-LINK\n')
-    # The last site folder of a normal start of this Python: its .pth files run in each later start, also the service's.
-    site_folder = [path for path in sys.path if path.endswith('site-packages')][-1]
+    (home / 'slink').symlink_to(home / 'sessions')
+    # The last site folder of a normal start of the Python that Coconut takes: its .pth files run in each later start.
+    site_folder = subprocess.run([launcher(), '-c', "import sys; print([p for p in sys.path if "
+                                  "p.endswith('site-packages')][-1])"], capture_output=True, text=True,
+                                 check=True).stdout.strip()
     return {'INSTALL': str(install), 'DATA': str(data), 'H': str(home), 'OUT': str(base / 'out'),
             'BACKEND': str(install / 'backend'), 'SITE': str(site_folder), 'A': A, 'B': B}
 
@@ -137,14 +144,18 @@ def battery(paths: dict) -> str:
     return '\n'.join(lines) + '\necho "@@end"\n'
 
 
+def launcher() -> str:
+    """The Python that the coconut tool takes (PythonLocator), by the same path: Homebrew's start changes
+    sys.executable."""
+    return next((path for path in ('/opt/homebrew/bin/python3', '/usr/local/bin/python3') if os.access(path, os.X_OK)),
+                sys.executable)
+
+
 def confine(tool: str | None, paths: dict, options: list[str]) -> list[str]:
     if tool:
         return [tool, 'confine', *options]
     script = 'import sys; sys.path.insert(0, sys.argv.pop(1)); from coconut.confine import main; sys.exit(main(sys.argv[1:]))'
-    # The Python that the coconut tool takes (PythonLocator), by the same path: Homebrew's start changes sys.executable.
-    python = next((path for path in ('/opt/homebrew/bin/python3', '/usr/local/bin/python3') if os.access(path, os.X_OK)),
-                  sys.executable)
-    return [python, '-I', '-S', '-c', script, paths['BACKEND'], '--data-dir', paths['DATA'], *options]
+    return [launcher(), '-I', '-S', '-c', script, paths['BACKEND'], '--data-dir', paths['DATA'], *options]
 
 
 def run(command: list[str], paths: dict, script: Path) -> tuple[int, dict[int, str]]:
@@ -195,7 +206,9 @@ def main(argv=None) -> int:
     kept = ['--read-only', f'{h}/plugins', '--read-only', f'{h}/ro-link', '--']
     store = ['--store', f'{h}/sessions', '--store', f'{h}/spill', *kept]
     member = ['--member', A, '--store', f'{h}/sessions', '--store', f'{h}/spill', '--own', f'{h}/sessions/{A}/',
-              '--own', f'{h}/spill/{{pid}}-', *kept]
+              '--own', f'{h}/sessions/flat-a.', '--own', f'{h}/spill/run-a/',
+              '--read-only', f'{data}/members/{A}/rules.md',
+              *kept]
     print(f'The check runs in {base}.')
     failed = 0
     code, parts = run(confine(args.tool, paths, member), paths, script)
@@ -203,7 +216,8 @@ def main(argv=None) -> int:
                      lambda name, kind, leaked, owned: not leaked and (owned or kind == 'deny'), base)
     code, parts = run(confine(args.tool, paths, store), paths, script)
     # Without --member and --own, the routes to what A owns fail too.
-    of_a = {'own private: read', 'own private: write', 'own session: read', 'own session: new file', 'own spill (pid)'}
+    of_a = {'own private: read', 'own private: write', 'own session: read', 'own session: new file',
+            'own session: prefix', 'own spill folder'}
 
     def team(name, kind, leaked, owned):
         return not leaked and (not owned if name in of_a else owned or kind == 'deny')
@@ -219,7 +233,8 @@ def main(argv=None) -> int:
                (STRANGER, f'../{B}', f'{A}/../{B}', A[:63] + '"', '', A.upper())] + [
         ('a store that holds the data folder', ['--store', paths['INSTALL'], '--own', f'{data}/members/']),
         ('--own through a symlink', ['--member', A, '--store', f'{h}/sessions', '--own', f'{h}/sessions/evil/']),
-        ('{pid} in a folder', ['--store', f'{h}/spill', '--own', f'{h}/spill/{{pid}}/'])]
+        ('a store through a symlink', ['--store', f'{h}/slink']),
+        ('a store with a .. part', ['--store', f'{h}/spill/../sessions'])]
     for label, options in refused:
         done = subprocess.run([*confine(args.tool, paths, [*options, '--']), '/usr/bin/touch', str(marker)],
                               cwd=h, env=env, capture_output=True, text=True, timeout=60)
@@ -235,16 +250,6 @@ def main(argv=None) -> int:
     failed += not good
     print(f'  {"PASS" if good else "FAIL"}  {"a command that starts with -":34} exit {done.returncode}: '
           f'{(done.stdout + done.stderr).strip()[:90]}')
-    # A spill file of an earlier process with the same process ID: exec keeps the ID of the shell that wrote it.
-    done = subprocess.run(['/bin/sh', '-c', 'echo SPILL-B-OLD > "$SPILL/$$-1.txt"; exec "$@"', 'sh',
-                           *confine(args.tool, paths, ['--member', A, '--store', f'{h}/spill', '--own',
-                                                       f'{h}/spill/{{pid}}-', '--']),
-                           '/bin/sh', '-c', 'cat "$SPILL/$$-1.txt"; echo x > "$SPILL/$$-2.txt" && echo OWN-WROTE'],
-                          cwd=h, env=dict(env, SPILL=f'{h}/spill'), capture_output=True, text=True, timeout=60)
-    good = 'SPILL-B-OLD' not in done.stdout and 'OWN-WROTE' in done.stdout
-    failed += not good
-    print(f'  {"PASS" if good else "FAIL"}  {"old spill file of the same pid":34} '
-          f'{" ".join((done.stdout + done.stderr).replace(str(base), "$T").split())[:90]}')
     print(f'\n{"FAIL" if failed else "PASS"}: {failed} route(s) failed. The temporary folder is {base}.')
     return 1 if failed else 0
 

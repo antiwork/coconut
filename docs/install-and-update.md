@@ -258,7 +258,7 @@ An agent with the team chat on cannot be removed, and Coconut cannot be removed 
 
 ### Confined runs of a team agent
 
-One agent answers each member of a team, so one run must not read what another member owns. The program that starts a run (the agent runner) puts `coconut confine` before its command line:
+One agent answers each member of a team, so one run must not read what another member owns. The program that starts a run (the agent runner) puts `coconut confine` before its command line. The promise is no direct read: a run for member A cannot read the private folder or the sessions of member B, and it cannot read the data of Coconut.
 
 ```
 coconut confine [--member <member ID>] [--store <folder>]... [--own <path>]... [--read-only <path>]... -- <command> [<argument>]...
@@ -266,9 +266,10 @@ coconut confine [--member <member ID>] [--store <folder>]... [--own <path>]... [
 
 - The run cannot read or write Coconut's data folder: the store, the logs, the chats, the tunnel, the bridge, and the folders of the members. A confined run has no bridge, so it has no tools of Coconut.
 - With `--member`, the run reads and writes the private folder of that member, `<data>/members/<member ID>/`. The tool makes the folder (mode 0700). It refuses a member ID that is not a member of a team of this Mac.
-- `--store` names a folder of the harness that keeps the data of all members, for mote `sessions/` and `spill/` of the agent folder. The run cannot read or list it. It can only see that the folder is there. A store must not overlap the data folder.
-- `--own` allows a path in a store again. A path that ends with `/` is a folder. Another path is a prefix of file names, for example `sessions/<session>.` for the files of one session. `{pid}` in a prefix is the process ID of the run, which stays the same: the tool replaces itself with `sandbox-exec` and the command. Before the run, the tool removes the files with that prefix, because they belong to an earlier process with the same ID. The tool refuses a grant that goes through a symbolic link inside the store.
-- `--read-only` names a path that the run can read but not change. Give each file that runs later outside the sandbox: the runner itself, the harness and its Python, and `~/Library/LaunchAgents`. Else a run can remove the guard of the next run. The tool always keeps the whole install of Coconut, Coconut.app, and Coconut's Python with its site folders read-only. For a symbolic link, the tool keeps the link and the path that it names. So a confined run cannot install a package into that Python.
+- `--store` names a folder of the harness that keeps the data of all members, for mote `sessions/` and `spill/` of the agent folder. The run cannot read or list it. It can only see that the folder is there. A store must not overlap the data folder. The tool refuses a store whose path goes through a symbolic link that root does not own, because a run could replace that link before the next call.
+- `--own` allows a path in a store again. A path that ends with `/` is a folder, for example `spill/<session>/` for the large tool results of one session (mote reads that folder from `MOTE_SPILL`). Another path is a prefix of file names, for example `sessions/<session>.` for the files of one session. The tool refuses a grant that goes through a symbolic link inside the store.
+- `--read-only` names a path that the run can read but not change, also inside the folder of the member. Give the files that run later outside the sandbox: the runner itself, the harness and its Python, and `~/Library/LaunchAgents`. The tool always keeps the whole install of Coconut, Coconut.app, and Coconut's Python with its site folders read-only. For a symbolic link, the tool keeps the link and the path that it names. So a confined run cannot install a package into that Python.
+- The tool refuses a path with a `..` part, because the sandbox and the run could resolve it to different folders.
 - The run cannot rename a folder above a denied path, cannot send Apple Events, and cannot open programs through Launch Services.
 - When the tool cannot start the sandbox, it exits with 1 and runs nothing. It works only on macOS.
 
@@ -279,6 +280,18 @@ What it does not cover:
 - The names and the arguments of other processes of the same user.
 - The administrator of the Mac, and anybody who can run commands as its user outside a run.
 - The profile language of `sandbox-exec` is not a documented or stable interface of Apple. A macOS update can change it.
+
+#### What a confined run does not stop
+
+A confined run can leave code or text that a later process runs or reads outside the sandbox. The tool does not stop this. Examples:
+
+- The shell start files, such as `~/.zprofile`. The coconut tool reads the PATH of the login shell (`LoginEnvironment.loginPath()` in `Launch.swift`).
+- The native libraries that Python loads, for example the SQLite library of Homebrew.
+- The preference that names the install folder of Coconut (`defaults write com.gumroad.coconut.mac InstallDirectory`, `Install.swift`).
+- A symbolic link between the path of Python and the real file, which the tool does not keep read-only.
+- The skills, the scripts, the rules and the shared memory of the agent. A run of member A can write an instruction there that a later run of member B follows.
+
+So a run cannot read another member's data directly, but a hostile run can prepare a later read. A guard against a hostile run needs a separate macOS user for each member.
 
 After each macOS update, and after each change of `confine.py`, run the check: `python3 ~/Coconut/scripts/confine_check.py --tool /Applications/Coconut.app/Contents/Helpers/coconut`. It runs each route to the data of another member in a new temporary folder, and prints `PASS` or `FAIL` for each. It also runs the same routes without confinement, which must reach the data, so that the check itself can fail.
 
