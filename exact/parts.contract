@@ -3,7 +3,7 @@
 // its options, a file, a page of the Library, a background process, a notice, the day and the New line), the
 // and the working line. A part draws what it is given. An action is the caller's: a part takes one as a prop, already bound to
 // its item (`choose=openChat(c.id)`), as ItemSections does in the list-detail pattern.
-use Bar, Card, ChatRow, Choice, Draft, FoundCard, FoundMessage, FoundPage, InboxItem, Message, Photo, Row, Tile, Todo, Turn, Group from "./shapes.contract"
+use Bar, Card, ChatRow, Choice, Draft, FoundCard, FoundMessage, FoundPage, InboxItem, Message, Photo, Row, Tile, Todo, Turn, Group, Para from "./shapes.contract"
 use CoconutLoader from "./loader.contract"
 
 // The time of a turn to the second, without leading zeros: 9s, 4m 5s, 1h 2m 5s (ConversationActivity.elapsed).
@@ -224,9 +224,22 @@ component BubbleWords
           if b.kind == "item"
             row margin-top=b.space padding-left=(b.level * 18)
               text b.mark width=(b.mark.length > 1 ? 24 : 18) flex-shrink=0 aria-hidden=true
-              text b.text markup="markdown" flex=1 min-width=0 class=Breaks
+              ParaText(b=b, grow=true)
           else
-            text b.text markup="markdown" margin-top=b.space class=Breaks
+            ParaText(b=b, grow=false)
+
+// The words of one paragraph: its runs, the strong ones at 500, or, for any other Markdown, Exact's reader.
+component ParaText
+  props
+    b: Para
+    grow: bool
+  view
+    if b.runs.length > 0
+      text flex-grow=(grow ? 1 : 0) min-width=0 margin-top=(grow ? 0 : b.space) class=Breaks
+        for r in b.runs key=r.key
+          text r.text font-weight=(r.strong ? 500 : 400)
+    else
+      text b.text markup="markdown" flex-grow=(grow ? 1 : 0) min-width=0 margin-top=(grow ? 0 : b.space) class=Breaks
 
 // A message: on the right in the soft black bubble of the person (near white in dark mode), on the left in the gray
 // bubble of an agent (ChatBubbleBackground). A link in the bubble of the person takes the ink of its words. A team's message names who wrote it, a message between agents its sender, and

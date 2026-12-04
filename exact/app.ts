@@ -1893,6 +1893,13 @@ const LIST_ITEM = /^( *)([-*+]|\d{1,3}[.)])\s+(.*)$/;
 const FENCE = /^\s*(```|~~~)/;
 const BULLETS = ['•', '◦', '–'];
 const parasKept = new Map<string, Para[]>();
+// The runs of a paragraph whose only Markdown is `**bold**`, for the 500 weight (shape Run); none for any other mark.
+const OTHER_MARK = /[*_`[\]~<>\\]|^\s*#/;
+const strongRuns = (text: string): Para['runs'] => {
+  const parts = text.split('**');
+  if (parts.length < 3 || parts.length % 2 === 0 || parts.some((x) => OTHER_MARK.test(x))) return [];
+  return parts.flatMap((x, i) => (x === '' ? [] : [{ key: `${i}`, text: x, strong: i % 2 === 1 }]));
+};
 // The bubbles of an agent's reply (Grok Bot): paragraphs that follow each other stay together; a list takes the line
 // before it when that line ends with ":"; a code block stands alone; the last paragraph of a group, when it is one short
 // sentence, stands alone; more than six bubbles go into the sixth.
@@ -1932,7 +1939,7 @@ const parasOf = (body: string): Para[] => {
   const add = (kind: string, level: number, mark: string, text: string): void => {
     const last = out[out.length - 1];
     const space = !last ? 0 : kind === 'item' && last.kind === 'item' && !blank ? 3 : 7;
-    out.push({ key: `${out.length}`, kind, level, mark, text, space });
+    out.push({ key: `${out.length}`, kind, level, mark, text, space, runs: strongRuns(text) });
     blank = false;
   };
   const flush = (): void => {

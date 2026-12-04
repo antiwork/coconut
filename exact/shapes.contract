@@ -214,6 +214,13 @@ shape Group
 
 // One block of the Markdown of a bubble: a paragraph, a heading, a quote or a whole code block (`text`), or one list
 // item (`item`) with its level (0 for the first), its bullet or number (`mark`), and the space above it in points.
+// A paragraph whose only Markdown is bold also comes as `runs`: its words, each strong or not. Exact's Markdown reader
+// draws bold at 700, and the app has two weights; the runs draw it at 500 (ParaText). Empty for any other Markdown.
+shape Run
+  key: string
+  text: string
+  strong: bool
+
 shape Para
   key: string
   kind: string
@@ -221,6 +228,7 @@ shape Para
   mark: string
   text: string
   space: number
+  runs: Run[]
 
 // What the agent of a chat does now. `startedAt` is the start of the turn, `stepAt` the start of its newest step, whose
 // command, file or query is `detail`. `writing` is true in the phase Writing…, when the working line juggles (BotStatusRow).
