@@ -320,9 +320,8 @@ component PhotoTile
       if photo.caption != ""
         text photo.caption font="-exact-footnote" color="-exact-secondary-label" line-clamp=2 width=w class=Breaks
 
-// Every switch of the app: on, a soft black track in light mode and a mid gray (#8e8e93, 3.3:1 against the white
-// knob) in dark mode, never the near white accent of the app; off, the system's gray track. The knob is white. iOS
-// takes the accent of the sheet that holds the switch, so a sheet with a switch sets the same pair.
+// Every switch of the app: on, the system green, as in Settings; off, the system's gray track. The knob is white.
+// iOS takes the accent of the sheet that holds the switch, so the tab sheet keeps its own pair (black, gray).
 component Switch
   props
     on: bool
@@ -330,7 +329,7 @@ component Switch
     label: string
     id: string
   view
-    input type="checkbox" switch accent-color="light-dark(#1c1c1e, #8e8e93)" checked=on change=change aria-label=label testId=id
+    input type="checkbox" switch accent-color="light-dark(#34c759, #30d158)" checked=on change=change aria-label=label testId=id
 
 // The About line at the top of a field, inside it, as Messages shows a reply: what the words are about (a page, a
 // card) in the secondary colour on one line, and an x with a 44-point tap area that sends them without it. Ask
@@ -388,7 +387,7 @@ style InputSend
   width=38
   height=28
   border-radius=14
-  background-color="light-dark(#1c1c1e, #f2f2f7)"
+  background-color="light-dark(#007aff, #0a84ff)"
   display="flex"
   align-items="center"
   justify-content="center"
@@ -422,10 +421,10 @@ component Composer
         row align-items="center" margin-bottom=6 flex-shrink=0 min-width=38
           if canSend
             button press=send disabled=busy retainFocus=true aria-label="Send" class=InputSend testId=sendTest
-              image "symbol:send" font-size=17 font-weight=500 color="light-dark(#ffffff, #1c1c1e)"
+              image "symbol:send" font-size=17 font-weight=500 color="light-dark(#ffffff, #ffffff)"
           else if running
             button press=stop retainFocus=true aria-label="Stop" class=InputSend testId="composer-stop"
-              image "symbol:stop-fill" font-size=13 color="light-dark(#ffffff, #1c1c1e)"
+              image "symbol:stop-fill" font-size=13 color="light-dark(#ffffff, #ffffff)"
 
 // The one bar (layout field `oneBar`): the one control at the foot of every screen of it, above the keys as the chat's
 // composer is. It floats over the screen in a BarLayer, as the bar of the conversations of Messages in iOS 26: no band
