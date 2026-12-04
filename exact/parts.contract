@@ -359,7 +359,7 @@ component AboutLine
     test: string
     pill: bool
   view
-    row align-items="center" gap=4 padding=(pill ? "2px 0px 0px 0px" : "2px 0px 0px 16px") min-height=28 flex-shrink=0 min-width=0 testId=test
+    row align-items="center" gap=4 padding=(pill ? "2px 0px 0px 0px" : "2px 0px 0px 16px") min-height=28 flex-shrink=(pill ? 1 : 0) min-width=0 testId=test
       text `About: ${title}` font=(pill ? "-exact-subheadline" : "-exact-footnote") color=(pill ? "-exact-label" : "-exact-secondary-label") line-clamp=1 flex=1 min-width=0
       button press=drop appearance="none" aria-label="Send without it" width=44 height=44 margin=(pill ? "-8px -14px -8px 0px" : "-8px 0px") display="flex" align-items="center" justify-content="center" flex-shrink=0 testId=`${test}-drop`
         image "symbol:close" width=10 height=10 color="-exact-secondary-label"
