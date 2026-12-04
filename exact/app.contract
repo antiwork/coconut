@@ -1403,12 +1403,15 @@ component Coconut
         tellDraft = barWords
     else
       toAgent(decidedWords, askTitle, askKey, false, barTo)
-  // Undo of a change of the layout by a sentence: the file before it.
+  // Undo of a change of the layout by a sentence: the file before it. The line and its Undo stay until the Mac takes
+  // it; a failure says why in the line and keeps Undo, so the person can try again.
+  state undoing = false
   action undoLayout
     if layoutBefore != ""
+      undoing = true
       arrange("restore", layoutBefore, "")
-    layoutBefore = ""
-    barNote = ""
+    else
+      barNote = ""
   task noteEnding when barNote != "" key=barNote
     after(10000, endNote)
   action endNote
@@ -1475,6 +1478,11 @@ component Coconut
     if arrangedJson != ""
       arrangementJson = arrangedJson
     arrangeError = arrangedError
+    if undoing
+      undoing = false
+      barNote = arrangedError
+      if arrangedError == ""
+        layoutBefore = ""
   task followingLayout when layout.json != "" and layout.json != arrangementJson and not pending(layout) and not pending(arrangedNow) key=layout.json
     after(1, keepLayout)
   action keepLayout
