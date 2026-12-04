@@ -3,8 +3,10 @@
 
 A person of the team writes a message that names a bot of this Mac or this Mac itself (`mentions`), or answers a
 message of that bot (`reply_to`), or writes to the bot in a direct chat (a `direct` entry with `bot`). TeamStore.accept
-queues the message as a trigger (`team_triggers`). The thread of this module gives each trigger, one at a time for each
-bot and room, to the agent runner of the bot through the gateway bridge, and writes each complete reply into the chat:
+queues the message as a trigger (`team_triggers`). The threads of this module give each trigger, one at a time for each
+bot, room and chat (team_store.TRIGGER_CHAT: each conversation of a direct chat, and the team chats together), to the
+agent runner of the bot through the gateway bridge, with at most BOT_TURNS chats of one bot at the same time. Each
+turn stops alone (_turns_check). The threads write each complete reply into the chat:
 a `message` entry with `bot`, or in a direct chat a `direct` entry with `bot` that only the Mac of the person opens.
 
 Only TeamOnlyService mixes this class in. A full Mac queues no trigger, because its bots are its person's.
@@ -58,6 +60,9 @@ ADAPTER_SECONDS = 120
 CLOSE_SECONDS = 10
 # A turn stops after this long. A person can ask again.
 TURN_SECONDS = 1800
+# At most this many turns of one bot run at the same time, each in another chat (team_store.TRIGGER_CHAT), so a Mac
+# does not start a run for each waiting chat at once. The other chats wait in the order of arrival.
+BOT_TURNS = 4
 # The turn gets at most this many messages since the bot's last message.
 CONTEXT_MESSAGES = 20
 # What the chat shows when a turn fails. The bot writes it as its own message.
@@ -281,20 +286,18 @@ class TeamTurns:
         self.team_store.answers = True
         self._turns_wake = threading.Event()
         self._turns_thread = None
-        # The thread that runs the turns of each room and bot, by (room, bot).
-        self._turns_running: dict[tuple[str, str], threading.Thread] = {}
+        # The thread that runs the turns of each room, bot and chat (TRIGGER_CHAT), by (room, bot, chat).
+        self._turns_running: dict[tuple[str, str, str], threading.Thread] = {}
         self._turns_lock = threading.Lock()
-        # The trigger of the turn that runs for each (room, bot), and the person of a direct chat (None for another
-        # chat). The loop stops a turn whose request is gone.
-        self._turns_current: dict[tuple[str, str], tuple[str, str | None]] = {}
         # Held from the last check of a turn to its registration in the bridge, and by each stop. So a stop either
         # sees the registered turn and cancels it, or comes first and the check refuses the turn.
         self._turns_gate = threading.Lock()
         # True while an update asks this service to drain (see _team_poll_drain).
         self._draining = False
-        # The typing writer of the turn of each (room, bot) that runs or ended last. Its thread ends by itself.
-        self._turns_typing: dict[tuple[str, str], BotTyping] = {}
-        # The reply of each running turn by the ID of its gateway turn, for coconut_ask (gateway_tool).
+        # The typing writer of the turn of each (room, bot, chat) that runs or ended last. Its thread ends by itself.
+        self._turns_typing: dict[tuple[str, str, str], BotTyping] = {}
+        # The reply of each running turn by the ID of its gateway turn: for coconut_ask (gateway_tool), a file of the
+        # turn (gateway_file), and the stop of a turn whose request is gone (_turns_check).
         self._turns_replies: dict[str, Reply] = {}
 
     def _start_team_turns(self):
@@ -346,21 +349,26 @@ class TeamTurns:
                 self.team_store.drop_trigger(row['number'])
 
     def _turns_start(self):
+        """Start a thread for each chat with a waiting trigger, in the order of arrival, while the bot runs fewer than
+        BOT_TURNS turns."""
         with self.lock:
             waiting = self.team_store.waiting()
         with self._turns_lock:
+            for key in [key for key, thread in self._turns_running.items() if not thread.is_alive()]:
+                del self._turns_running[key]
             for key in waiting:
-                thread = self._turns_running.get(key)
-                if thread is not None and thread.is_alive():
+                if key in self._turns_running or sum(running[1] == key[1] for running in self._turns_running) \
+                        >= BOT_TURNS:
                     continue
                 thread = threading.Thread(target=self._turns_run, args=key, name='coconut-team-turn', daemon=True)
                 self._turns_running[key] = thread
                 thread.start()
 
-    def _turns_run(self, room: str, bot: str):
-        """Run the triggers of one bot in one room, one after the other, in the order of the queue."""
+    def _turns_run(self, room: str, bot: str, chat: str):
+        """Run the triggers of one bot in one chat of a room (TRIGGER_CHAT), one after the other, in the order of the
+        queue. Other chats run at the same time."""
         while not self.stopping.is_set() and not self._draining:
-            turn = self._team_take(room, bot)
+            turn = self._team_take(room, bot, chat)
             if turn is None:
                 return
             if turn is False:
@@ -369,15 +377,13 @@ class TeamTurns:
                 # The bot still answers there, so the person gets a notice and not silence.
                 self._team_notice(turn, 'late')
                 continue
-            self._turns_current[(room, bot)] = turn['entry'], turn['direct']
+            turn['run'] = room, bot, chat
             try:
                 ended = self._team_turn(turn)
             except Exception:
                 log.exception('coconut.team_turns room %s: the turn of the bot %s failed.', room[:8], bot)
                 self._team_notice(turn, 'fault')
                 ended = True
-            finally:
-                self._turns_current.pop((room, bot), None)
             if not ended:
                 # The service stops in the turn. The row keeps `started`, so the next start posts UNFINISHED.
                 return
@@ -387,16 +393,16 @@ class TeamTurns:
                 # A phone member reads the end of the typing sign (TeamPhones._phone_typing).
                 self._phones_tell(turn['direct'])
 
-    def _team_take(self, room: str, bot: str):
-        """Begin the oldest trigger of the bot in the room. None when no trigger waits, False for a trigger that no
-        longer starts a turn (its row goes), else the turn.
+    def _team_take(self, room: str, bot: str, chat_key: str):
+        """Begin the oldest trigger of the bot in the room and chat (TRIGGER_CHAT). None when no trigger waits, False
+        for a trigger that no longer starts a turn (its row goes), else the turn.
 
         One transaction checks the trigger again and marks it: the message still shows and is under TRIGGER_SECONDS
         old, the room is active, its member is in the list, and the bot is shared, not archived, and has its chat. A
         direct message must still name the `bot` entry of the bot.
         """
         with self.transaction():
-            row = self.team_store.next_trigger(room, bot)
+            row = self.team_store.next_trigger(room, bot, chat_key)
             if row is None:
                 return None
             room_row = self.team_store.room(room)
@@ -522,9 +528,10 @@ class TeamTurns:
                         turn['text'],
                         chat_name=turn['chat_name'], team=turn['team'], deadline=time.monotonic() + TURN_SECONDS)
                     reply.gateway_turn = turn_id
-                typing = self._turns_typing[(room, bot)] = BotTyping(
+                    # Before an adapter can take the turn: a file or a tool of the turn finds its reply.
+                    self._turns_replies[turn_id] = reply
+                typing = self._turns_typing[turn['run']] = BotTyping(
                     self, room, bot, lambda: self._team_turn_shown(turn_id), turn['chat'], turn['direct']).start()
-                self._turns_replies[turn_id] = reply
                 try:
                     self.gateway_bridge.follow(turn_id, reply.emit)
                 finally:
@@ -641,9 +648,12 @@ class TeamTurns:
     def _turns_check(self) -> None:
         """Stop each running turn whose request is gone: a `delete` over the trigger, a sender that left or was
         removed, a bot that no longer answers there, or a room that this Mac left."""
-        for (room, bot), (trigger, direct) in list(self._turns_current.items()):
-            if not self._team_still_asked(room, bot, trigger, direct):
-                self._team_stop_turns(room=room, bot=bot)
+        for turn_id, reply in list(self._turns_replies.items()):
+            turn = reply.turn
+            if not self._team_still_asked(turn['room'], turn['bot'], turn['entry'], turn['direct']):
+                with self._turns_gate:
+                    # Only this turn: the other chats of the bot go on.
+                    self.gateway_bridge.cancel(turn_id)
 
     def _team_say(self, room: str, bot: str, trigger: str, part, text: str, reply_to: str | None = None,
                   request: bool = True, chat: str | None = None, direct: str | None = None,
@@ -782,8 +792,8 @@ class TeamTurns:
         """Stop the running turns of a room or of a bot. The reply that the harness still sends goes nowhere. The caller
         changed the state first, so a turn that is not registered yet fails its check (see `_turns_gate`)."""
         with self._turns_lock:
-            keys = [key for key in self._turns_running if (room is None or key[0] == room)
-                    and (bot is None or key[1] == bot)]
+            keys = {key[:2] for key in self._turns_running if (room is None or key[0] == room)
+                    and (bot is None or key[1] == bot)}
         with self._turns_gate:
             for key_room, key_bot in keys:
                 self.gateway_bridge.cancel(f'team:{key_room}:{key_bot}')

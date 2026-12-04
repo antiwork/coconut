@@ -420,10 +420,10 @@ class TeamOnlyService(TeamPhonePush, TeamPhoneFiles, TeamPhoneCards, TeamPhonePe
                         or (turn.home, turn.chat_id, turn.task_id) !=
                         (bot['home'], target, f'team:{room}:{bot_id}')):
                     raise ServiceError(409, 'This file no longer belongs to an active turn of this chat.')
-                current = self._turns_current.get((room, bot_id))
-            if current is None or current[1] is not None:
+                current = self._turns_replies.get(turn_id)
+            if current is None or current.turn['direct'] is not None:
                 raise ServiceError(409, 'This file has no active request in this chat.')
-            trigger_request = current[0]
+            trigger_request = current.turn['entry']
 
             def check(refresh=False):
                 if refresh:
@@ -436,7 +436,7 @@ class TeamOnlyService(TeamPhonePush, TeamPhoneFiles, TeamPhoneCards, TeamPhonePe
                             break
                 with self.gateway_bridge.lock:
                     active = turn.state == 'active' and self.gateway_bridge.turns.get(turn_id) is turn
-                if (not active or self._turns_current.get((room, bot_id)) != current
+                if (not active or self._turns_replies.get(turn_id) is not current
                         or not self._team_still_asked(room, bot_id, trigger_request)):
                     raise ServiceError(409, 'The request for this file has stopped.')
         budget = data.get('budget_seconds', 40)

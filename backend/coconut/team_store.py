@@ -381,6 +381,11 @@ TRIGGER_SECONDS = 3600
 # At most this many triggers wait for one bot in one room. A member can mention the bot again later.
 MAX_WAITING = 8
 TRIGGER_FIELDS = ('number', 'room', 'bot', 'entry', 'started')
+# The chat of a trigger `t` in which its turns run one at a time (TeamTurns): each conversation of each direct chat
+# (`direct:<member>:<thread>`, an empty thread for the original one), and one for the Team chat and the named chats
+# together, whose `typing` entry of the bot names one chat at a time (team_typing.py). Other chats run at once.
+TRIGGER_CHAT = f'''COALESCE((SELECT 'direct:' || d.member || ':' || COALESCE({THREAD_OF}, '') FROM team_directs d
+    WHERE d.room=t.room AND d.entry=t.entry), 'chats')'''
 # A named chat as TeamStore.chats gives it. `member` is the member that wrote its entry, the one who made the chat.
 CHAT_FIELDS = ('entry', 'first', 'name', 'created_at', 'member')
 CHAT_SELECT = '''SELECT c.entry, c.first, c.name, c.created_at, e.member FROM team_chats c
@@ -2754,16 +2759,17 @@ class TeamStore:
             return same[0]
         return answering[0][0] if len(answering) == 1 else None
 
-    def next_trigger(self, room: str, bot: str) -> dict | None:
-        """The oldest trigger of the bot in the room whose turn did not begin."""
-        rows = self._rows(TRIGGER_FIELDS, f'''SELECT {", ".join(TRIGGER_FIELDS)} FROM team_triggers
-            WHERE room=? AND bot=? AND started=0 ORDER BY number LIMIT 1''', (room, bot))
+    def next_trigger(self, room: str, bot: str, chat: str) -> dict | None:
+        """The oldest trigger of the bot in the room and in the chat `chat` (TRIGGER_CHAT) whose turn did not begin."""
+        rows = self._rows(TRIGGER_FIELDS, f'''SELECT {", ".join(TRIGGER_FIELDS)} FROM team_triggers t
+            WHERE room=? AND bot=? AND started=0 AND {TRIGGER_CHAT}=? ORDER BY number LIMIT 1''', (room, bot, chat))
         return rows[0] if rows else None
 
-    def waiting(self) -> list[tuple[str, str]]:
-        """Each room and bot with a trigger whose turn did not begin, in the order of their oldest trigger."""
-        return [tuple(row) for row in self.db.execute('''SELECT room, bot FROM team_triggers WHERE started=0
-            GROUP BY room, bot ORDER BY MIN(number)''')]
+    def waiting(self) -> list[tuple[str, str, str]]:
+        """Each room, bot and chat (TRIGGER_CHAT) with a trigger whose turn did not begin, in the order of their oldest
+        trigger."""
+        return [tuple(row) for row in self.db.execute(f'''SELECT room, bot, {TRIGGER_CHAT} AS chat FROM team_triggers t
+            WHERE started=0 GROUP BY room, bot, chat ORDER BY MIN(number)''')]
 
     def started_triggers(self) -> list[dict]:
         """The triggers whose turn began and did not end: the service stopped in their turn."""

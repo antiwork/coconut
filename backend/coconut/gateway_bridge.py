@@ -469,11 +469,11 @@ class GatewayBridge:
                     logging.getLogger(__name__).exception('The end of a turn did not ask for a read of the blockers.')
 
     def cancel(self, task_id: str) -> bool:
-        """Stop the turns of a task. Return whether a registered turn stops."""
+        """Stop the turns of a task, or the one turn with this ID. Return whether a registered turn stops."""
         stopped = False
         with self.lock:
             for turn in list(self.turns.values()):
-                if turn.task_id == task_id and turn.state in ('pending', 'active'):
+                if task_id in (turn.task_id, turn.id) and turn.state in ('pending', 'active'):
                     turn.state = 'stopping' if turn.state == 'active' else 'cancelled'
                     stopped = True
             self.lock.notify_all()

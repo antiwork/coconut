@@ -197,9 +197,9 @@ class TeamPhoneFiles:
             view['files'] = files.get(view['id'], [])
         return views
 
-    def _team_take(self, room: str, bot: str):
+    def _team_take(self, room: str, bot: str, chat: str):
         """The turn of a message of a phone member names each of its files with the path of its copy."""
-        turn = super()._team_take(room, bot)
+        turn = super()._team_take(room, bot, chat)
         if isinstance(turn, dict) and not turn.get('late') and turn.get('direct') and self.team_phones:
             with self.lock:
                 files = self._phone_files_of(turn['direct'], [turn['entry']]).get(turn['entry'], [])
@@ -222,10 +222,10 @@ class TeamPhoneFiles:
                 if (turn is None or not turn.team or turn.state != 'active'
                         or (turn.home, turn.chat_id, turn.task_id) != (bot['home'], target, f'team:{room}:{bot_id}')):
                     raise ServiceError(409, 'This file no longer belongs to an active turn of this chat.')
-                current = self._turns_current.get((room, bot_id))
-            if current is None or current[1] != direct:
+                current = self._turns_replies.get(turn_id)
+            if current is None or current.turn['direct'] != direct:
                 raise ServiceError(409, 'This file has no active request in this chat.')
-            request = current[0]
+            request = current.turn['entry']
         name, caption = data.get('filename'), data.get('caption')
         text = caption if isinstance(caption, str) and caption != name else ''
         if len(text) > MAX_TEXT or not unicode_text(text or ' '):
@@ -252,7 +252,7 @@ class TeamPhoneFiles:
                     # The turn can stop between its check above and this write.
                     with self.gateway_bridge.lock:
                         active = turn.state == 'active' and self.gateway_bridge.turns.get(turn_id) is turn
-                    if not active or self._turns_current.get((room, bot_id)) != current:
+                    if not active or self._turns_replies.get(turn_id) is not current:
                         raise ServiceError(409, 'The request for this file has stopped.')
                 share = self._team_share(room, bot_id, request, direct)
                 if share is None:
