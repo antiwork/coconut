@@ -50,11 +50,14 @@ def validate(payload: dict) -> dict:
     return dict(payload, name=name.strip())
 
 
-def local_payload(member: list[str] | None = None) -> dict:
+def local_payload(member: str | None = None, team: str | None = None) -> dict:
+    """The setup of this Mac. `member` and `team` name the member of a team whose phone pairs with a team-only Mac
+    (backend/coconut/team_phones.py). That phone pairs only by its code (`coconut pair <code> <member>`): no link."""
     data = host.DEFAULT_DATA
     if not (data / "tunnel/route.json").is_file():
         raise SystemExit("Install the relay tunnel with scripts/setup_coconut.py before pairing.")
-    return tunnel_payload(data, member)
+    options = ["--team-only", "--team-phones", "--member", member, *(["--team", team] if team else [])] if member else []
+    return tunnel_payload(data, options)
 
 
 def hkdf(secret: bytes, label: str) -> bytes:
@@ -82,8 +85,8 @@ def tunnel_payload(data: Path, member: list[str] | None = None) -> dict:
     """Create a version 2 setup: a 32-byte secret for the backend, and its ticket for the sidecar.
 
     The backend stores only the hash of the secret. The sidecar gets the ticket hash and the pre-shared key in
-    tunnel/tickets, and sends the ticket hash to the relay. `member` are the arguments of the backend for the phone of a
-    member on a team-only Mac (backend/coconut/team_phones.py).
+    tunnel/tickets, and sends the ticket hash to the relay. `member` are the options of the backend for the phone of a
+    member on a team-only Mac.
     """
     route = json.loads((data / "tunnel/route.json").read_text())
     result = subprocess.run([sys.executable, "-m", "coconut", "--data-dir", str(data), "--pair", "--tunnel",
@@ -181,14 +184,9 @@ def main() -> None:
     parser.add_argument("--no-open", action="store_true", help="Create the QR without opening Preview.")
     parser.add_argument("--share", action="store_true",
                         help="Print the setup link and the QR image path, so a harness agent can send them.")
-    parser.add_argument("--member",
-                        help="On a team-only Mac with --team-phones: the name of the member whose phone pairs.")
-    parser.add_argument("--team", help="With --member: the room ID or the name of the team of the member.")
     args = parser.parse_args()
-    member = ["--team-only", "--team-phones", "--member", args.member, *(["--team", args.team] if args.team else [])] \
-        if args.member else None
     try:
-        payload = json.load(sys.stdin) if args.stdin else local_payload(member)
+        payload = json.load(sys.stdin) if args.stdin else local_payload()
         render(payload, show=not args.no_open and not args.share, share=args.share)
     except (ValueError, KeyError, OSError, subprocess.CalledProcessError):
         raise SystemExit("Coconut could not create the setup QR. Check the host and Xcode Command Line Tools.") from None
