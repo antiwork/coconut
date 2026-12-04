@@ -419,6 +419,9 @@ class TeamPhones:
                     raise ServiceError(409, 'The message that you answer is no longer in the chat.')
                 if check:
                     check()
+                    # A card answer ends the card, so it must start a turn: with a full queue, the phone retries later.
+                    if any(self.team_store.full(room, bot) for bot in bots):
+                        raise ServiceError(503, 'The agent has too many messages that wait. Try again in a minute.')
                 self._phone_write(room, entry, member, member, share, text, reply_to, answer=answer)
                 self._phone_files_bind(room, member, entry, files)
                 for bot in bots:

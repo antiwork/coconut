@@ -2717,14 +2717,18 @@ class TeamStore:
     def _queue(self, room_id: str, bot: str, entry: str) -> None:
         """Add a trigger of a bot. The Team chat, the named chats and the direct chats share the bound of MAX_WAITING
         triggers that wait for one bot in one room. Over it, the bot skips the message, with a log line and no text."""
-        if self.db.execute('SELECT COUNT(*) FROM team_triggers WHERE room=? AND bot=? AND started=0',
-                           (room_id, bot)).fetchone()[0] >= MAX_WAITING:
+        if self.full(room_id, bot):
             log.warning('coconut.team_log room %s: the bot %s has %d messages that wait, so it skips the entry %s.',
                         room_id[:8], bot, MAX_WAITING, entry)
             return
         if self.db.execute('INSERT OR IGNORE INTO team_triggers (room, bot, entry) VALUES (?, ?, ?)',
                            (room_id, bot, entry)).rowcount:
             self.triggered.add(room_id)
+
+    def full(self, room_id: str, bot: str) -> bool:
+        """The bot has MAX_WAITING triggers that wait in the room, so _queue skips a new message."""
+        return self.db.execute('SELECT COUNT(*) FROM team_triggers WHERE room=? AND bot=? AND started=0',
+                               (room_id, bot)).fetchone()[0] >= MAX_WAITING
 
     def answering(self, room: str) -> list[tuple[str, str]]:
         """The bots of this Mac that answer in the chat of the room, each with the entry ID of its `bot` entry: shared
