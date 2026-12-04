@@ -268,7 +268,9 @@ def _pick(reply: dict, name: str) -> tuple[str, float]:
 
 
 def _yes(reply: dict, name: str) -> float:
-    return _number((_answer(reply, name) or {}).get('probability'))
+    """The probability of a predicate. A value outside 0 to 1 is a fault of the model, as in _probability: no."""
+    value = _number((_answer(reply, name) or {}).get('probability'))
+    return value if 0 <= value <= 1 else 0.0
 
 
 def action_of(reply: dict, ctx: dict) -> dict:
