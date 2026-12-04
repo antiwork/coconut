@@ -15,7 +15,7 @@ turn starts with a note that asks the agent to tell the person (CONFLICT, notice
 the commit on this Mac, and the next turn tries again; a clone that fails runs the turn on the harness (runtimes.turn_home).
 
 What stays on this Mac never reaches git: SOUL.md, which Coconut builds with the private USER.md of the profile
-(_keep_soul), the notes of a person as they came (sources/, SOURCES), the transcripts (sessions/), spill/, the secrets
+(_keep_soul), the older notes of a person as they came (sources/), the transcripts (sessions/), spill/, the secrets
 of skills (.env), mote's connectors/ and mcp.json, the files of Coconut and its skills (place_skills), and the stock
 skills of the harness, which the profile's skills/.bundled_manifest names. The clone's .git/info/exclude lists them
 (EXCLUDE), so the folder holds no ignore file of Coconut. Coconut's routines of such an agent are the files of the folder's calendar/ (routines_home);
@@ -52,10 +52,9 @@ PART = re.compile(r'[A-Za-z0-9_][A-Za-z0-9_.-]*')
 # What stays on this Mac, as paths in the home (EXCLUDE).
 # SOUL.md is local because Coconut builds it with the member's private USER.md (mote_runtime.write_soul).
 SOULS = ('SOUL.md', 'SOUL.edited*.md')
-# SOURCES holds the exact words of a person (the guide references/memory.md). memory/, in the agent's words, is shared.
-SOURCES = 'sources'
+# sources/ holds the notes of a person as they came, from a guide before 2026-12-04: they stay on this Mac.
 LOCAL = ('sessions/', 'spill/', 'connectors/', 'mcp.json', 'coconut-sessions.json', *SOULS, 'SOUL.before-one-copy.md',
-         'calendar/.ran/', SOURCES + '/')
+         'calendar/.ran/', 'sources/')
 # The files of a git command that a person runs in the clone, as for a conflict: Coconut leaves git alone (_busy).
 BUSY = ('rebase-merge', 'rebase-apply', 'MERGE_HEAD', 'CHERRY_PICK_HEAD')
 # Git settings that run no program of the repository and sign nothing, as mote's own git (mote/home.py, INERT).
@@ -294,11 +293,10 @@ def _held(clone: Path, folder: str, branch: str) -> list[str] | None:
     return None if found.returncode else list(dict.fromkeys(found.stdout.split()))
 
 
-def _souls(clone: Path, folder: str, names=SOULS) -> list[str]:
-    """The paths of SOUL.md and its kept copies, or of `names`. On a Mac whose disk ignores case, soul.md is the same
-    file."""
+def _souls(clone: Path, folder: str) -> list[str]:
+    """The paths of SOUL.md and its kept copies. On a Mac whose disk ignores case, soul.md is the same file."""
     icase = _git(clone, 'config', '--bool', 'core.ignorecase').stdout.strip() == 'true'
-    return [f'{":(icase)" if icase else ""}{folder}/{name}' for name in names]
+    return [f'{":(icase)" if icase else ""}{folder}/{name}' for name in SOULS]
 
 
 def notice(profile) -> str:
@@ -353,16 +351,6 @@ def _commit(clone: Path, folder: str) -> None:
                  *_souls(clone, folder)).stdout.split()
     if souls:
         _git(clone, 'rm', '--cached', '--quiet', '--', *souls)
-    # The exclude does not cover a source that the branch already has, or that a .gitignore brings back: Coconut
-    # commits no change of it, and deletes nothing. When git cannot tell or cannot unstage, this call commits nothing.
-    spec = _souls(clone, folder, (SOURCES,))[0]
-    sources = _git(clone, 'diff', '--cached', '--name-only', '--', spec)
-    if sources.returncode or sources.stdout.strip() and _git(clone, 'restore', '--staged', '--', spec).returncode:
-        LOG.warning('Coconut commits nothing in %s: git could not keep %s out of the commit.', clone, spec)
-        return
-    if sources.stdout.strip():
-        LOG.warning('Coconut commits no change of %s/%s: these stay as they are on this Mac and on the branch: %s',
-                    folder, SOURCES, ', '.join(sources.stdout.split()[:3]))
     outside = _git(clone, 'diff', '--cached', '--name-only', '--', '.', f':(exclude){folder}').stdout.split()
     if outside:
         LOG.warning('Files outside %s wait in the index of %s, so Coconut commits nothing: %s', folder, clone,

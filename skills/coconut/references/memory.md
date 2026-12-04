@@ -5,7 +5,6 @@ A space is one agent and its home. The memory of the space is plain files in tha
 ```
 <your home>/
   memory/     one file for one topic. You write these files and keep them current.
-  sources/    each note, capture and voice gist as it came. You add files. You never change one.
 ```
 
 There is no index file and no log file. The file names and the first lines are the index. The git history of the home is the log.
@@ -16,21 +15,20 @@ A note is something that the person gives you to keep, not a task: a voice note,
 
 ## Save a note
 
-1. In a team space, choose the place first (see "One member in a team space"): a note with a private part does not go into `sources/` of the team as it came. Else save the note exactly as you got it as a new file `sources/<UTC date and time>-<short-name>.md`, for example `sources/2026-12-04T0703Z-flight-preferences.md`. `date -u +%Y-%m-%dT%H%MZ` prints the time.
-2. Never change, move or delete a file in `sources/`. The one exception: the person asks you in this chat to change that file.
-3. Search `memory/` for the topic of each part of the note (see "Find a note"). Update the file of that topic. Make a new file only when no file fits.
-4. A thing that the person must do is a file too: `memory/to-do.md`, one line for each thing, with the date.
-5. A part that is work for another agent goes to that agent with `coconut_message_bot`. Send only that part. Never send a personal part to a work agent.
-6. When a part is not clear, ask the person one short question. Do not guess.
-7. Tell the person in one or two lines what went where. Always answer: never stay silent after a note.
+1. In a team space, choose the place first (see "One member in a team space"): the private part of a note goes to the private folder of the member.
+2. Search `memory/` for the topic of each part of the note (see "Find a note"). Update the file of that topic. Make a new file only when no file fits.
+3. A thing that the person must do is a file too: `memory/to-do.md`, one line for each thing, with the date.
+4. A part that is work for another agent goes to that agent with `coconut_message_bot`. Send only that part. Never send a personal part to a work agent.
+5. When a part is not clear, ask the person one short question. Do not guess.
+6. Tell the person in one or two lines what went where. Always answer: never stay silent after a note.
 
 ## How to write a file of `memory/`
 
 - One topic in one file: a person, a plan, a decision, a preference.
 - The name says what the file is, in small letters with hyphens: `ana-sister.md`, `flight-preferences.md`. A search for the topic must find the name.
 - The first line says the main fact in one sentence, with the words that a person would search for. Do not start with a heading. Leave the second line empty.
-- Write in your own words. After each fact, name its source: `(sources/2026-12-04T0703Z-flight-preferences.md)`.
-- When a new note changes an older fact, write the new fact, keep the old one in one line with its date, and name both sources.
+- Write in your own words. After each fact, name who said it and the date: `(Gianfranco, 2026-12-04)`.
+- When a new note changes an older fact, write the new fact, and keep the old one in one line with its date.
 - When a file names the topic of another file, write the name of that file.
 
 ## Find a note
@@ -39,7 +37,7 @@ Search before you answer a question that the facts, people, plans, preferences o
 
 1. Search by words in `memory/` of your home: `grep -ril <word> <home>/memory`. Try a second word for the same thing. Use `mote recall <words>` only when your harness is mote: on another harness it searches the home of another agent.
 2. When the words find nothing, read the index: `head -n 1 <home>/memory/*.md` prints each name and its first line.
-3. Read the files that fit. An answer comes from a file of `memory/`. A file of `sources/` alone is not a fact, because the person can have undone it: read one only for the exact words of a fact that `memory/` still has.
+3. Read the files that fit. An answer comes from a file of `memory/`. For the exact words of a fact, search the conversation of its date with the session search of your harness. When you do not find the words, say that the person can read them in the chat of that date. Do not write the words from memory.
 4. Use what you found, and name the file in one short phrase: "from your note on Ana".
 5. Before you say that nothing is there, search two more places, and only read them: the folder `notes/` of your profile folder when it exists (notes from before this guide), and, in a direct chat that names a private folder of the member, that folder.
 6. When the search finds nothing, and your instructions do not hold the fact, say that you have no note on it. Never fill the gap with a guess.
@@ -49,14 +47,12 @@ Search before you answer a question that the facts, people, plans, preferences o
 The history is the git history of your home. On mote, `mote git` starts it, and then mote makes one commit for each turn. A home in a git repository of a team has it too. You make no commit yourself.
 
 1. First check that `git -C <home> log -1` works. When it does not, there is no history: say so. On mote, offer `mote git` to the person once, and run it only after a yes.
-2. When the person asks what changed, run `git -C <home> log --stat -10 -- memory sources` and say it in plain words.
+2. When the person asks what changed, run `git -C <home> log --stat -10 -- memory` and say it in plain words.
 3. An undo changes only the fact that the person means. Read the old text with `git -C <home> show <commit>~1:./memory/<file>`, and put back only that fact in the present file: later changes of other facts stay. Only when the undo covers all that the turn changed in the file, and the file has no later change, `git -C <home> checkout <commit>~1 -- memory/<file>` brings it back. To remove a file of `memory/` that the change made, delete that file. Never use `git revert` or `git reset`: a commit of a turn also holds files that are not memory.
-4. Leave `sources/` as it is, unless the person asks to change a source.
-5. When a later change touched the same fact, do not choose. Show the person the two versions, and wait for the answer.
-6. When the undo brings back a fact that a file of `sources/` contradicts, add one line to the file of `memory/`: `Kept by the person on <date>, against <source>`. Without that line, the care pass applies the source again.
-7. Tell the person what came back and what went. An undo is a change too, so the person can undo it.
+4. When a later change touched the same fact, do not choose. Show the person the two versions, and wait for the answer.
+5. Tell the person what came back and what went. An undo is a change too, so the person can undo it.
 
-Change a file of `memory/` without a question. Change a note, a capture or a voice gist of the person only when the person asks.
+Change a file of `memory/` without a question.
 
 ## The care pass
 
@@ -67,4 +63,4 @@ The care pass is a routine: the calendar file `calendar/memory-care.md`, in the 
 
 ## One member in a team space
 
-In a team space, `memory/` is the memory of the team: each member can get an answer from it. Never put there what one member told you in a direct chat for that member only. When a note has a shared part and a private part, the private part and the note as it came go to the private folder of the member, and only the shared facts go to `memory/` and `sources/` of the team, in your own words. A team home can be a git repository of the team: each person with access to it reads `memory/`, also the files that were there before, while `sources/` stays on this Mac. One limit: an agent that works for several teams has one `memory/` for all of them. On a Mac for a team only, a direct chat names the private folder of the member: keep the notes about that member there, as plain files. That folder is outside your home, so it has no history and no undo. Tell the member this once.
+In a team space, `memory/` is the memory of the team: each member can get an answer from it. Never put there what one member told you in a direct chat for that member only. When a note has a shared part and a private part, the private part goes to the private folder of the member, and only the shared facts go to `memory/` of the team, in your own words. A team home can be a git repository of the team: each person with access to it reads `memory/`, also the files that were there before. One limit: an agent that works for several teams has one `memory/` for all of them. On a Mac for a team only, a direct chat names the private folder of the member: keep the notes about that member there, as plain files. That folder is outside your home, so it has no history and no undo. Tell the member this once.

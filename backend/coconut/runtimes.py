@@ -94,7 +94,7 @@ TOOLS_NOTE = ('Here the tools of Coconut are the shell command `coconut` (skill 
 # Where the memory of the space is, in the instructions of each harness (hint). mote lists no guide, and an agent that
 # got only the name of the guide did not find it, so the sentence names the guide by its full path.
 MEMORY_NOTE = ('What the person gives you to keep (a note, a capture, "remember ...", a decision or a preference that they '
-               'state) goes into the folders `memory/` and `sources/` of your home: on mote, the folder that `mote home` '
+               'state) goes into the folder `memory/` of your home: on mote, the folder that `mote home` '
                'prints, and not your profile folder. Read the guide {guide} first, and follow it. Before you answer a '
                'question that the facts, people, plans, preferences or earlier decisions of the person can change, '
                'search `memory/` as that guide says. When the search finds nothing and these instructions do not hold '
