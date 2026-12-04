@@ -117,7 +117,7 @@ One button can send several fields: name their IDs in `data-input`, with a space
 <a href="coconut://ask?text=" data-input="amount reason">Refund the order</a>
 ```
 
-The tap sends "Refund the order", "amount: 20" and "reason: damaged" as one message. Keep local state, such as a counter or a toggle, in a script of the page: only a tap on a button reaches you.
+The tap sends "Refund the order", "amount: 20" and "reason: damaged" as one message. On a page shared with a team, use one field for each button until each Mac of the team has this version of Coconut: an older Mac sends a button of several fields with no words. Keep local state, such as a counter or a toggle, in a script of the page: only a tap on a button reaches you.
 
 ## An HTML page
 

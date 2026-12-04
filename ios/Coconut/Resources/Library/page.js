@@ -256,13 +256,15 @@
         if (node.nodeType === Node.TEXT_NODE && !node.textContent.trim()) node.remove();
       }
       // A row with one link of the app that is the whole content of its cell is tappable as a whole, with a chevron:
-      // the cell of the link has no place in the record. A cell of several such links is a row of compact buttons.
+      // the cell of the link has no place in the record. A tap on a field or a label of the row stays in that field. A
+      // cell of several such links is a row of compact buttons.
       const links = row.querySelectorAll("a.action");
       const go = links.length === 1 && [...row.cells].find((cell) => actions(cell).length === 1);
       if (go) {
         row.classList.add("tap");
         go.classList.add("go");
-        row.addEventListener("click", (event) => { if (!event.target.closest("a")) links[0].click(); });
+        const own = "a, input, textarea, select, label";
+        row.addEventListener("click", (event) => { if (!event.target.closest(own)) links[0].click(); });
       }
       for (const cell of row.cells) if (cell !== go && actions(cell).length) cell.classList.add("acts");
       const cells = [...row.cells].filter((cell) => filled(cell) && cell !== go);
