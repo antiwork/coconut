@@ -2579,15 +2579,19 @@ component Coconut
                           FileChips(count=attached.length)
                             for n in attached key=n.path
                               FileChip(name=n.name, remove=detach(n.path))
+                    // Only a state that the Mac answered can say the question closed: the state that the phone kept, or
+                    // none yet (a cold start from its notification), shows the loader with Connecting (`home.banner`).
                     case none
-                      if inbox.loaded
+                      if inbox.loaded and home.banner == ""
                         column align-items="center" gap=8 padding="120px 16px 0px" testId="card-closed"
                           text "This question closed." font="-exact-body" color=quiet()
                           button press=back appearance="none" min-height=44 display="flex" align-items="center" testId="card-back"
                             text "Back" font="-exact-body" color=tint()
                       else
-                        column align-items="center" padding="120px 16px 0px"
+                        column align-items="center" gap=8 padding="120px 16px 0px" testId="card-waiting"
                           CoconutLoader(coconut=12, still=still, label="Loading")
+                          if home.banner != ""
+                            text home.banner font="-exact-footnote" color="-exact-secondary-label" text-align="center"
               // The recent conversations of the one bar, newest first, as an inset grouped list under a large title; a dot
               // marks an unread one. You (the Mac, notifications and the layout) is the last row, since the one bar has
               // no tab bar.
