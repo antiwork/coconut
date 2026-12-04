@@ -1092,10 +1092,6 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
         except (ValueError, TypeError, AttributeError):
             raise ServiceError(400, 'Supply a UUID in Idempotency-Key.')
         fingerprint = digest(encoded([device_id, method, path, data]))
-        if method == 'PUT' and path == '/v1/device/presence':
-            # A Mac reports the idle time of its input every 30 seconds. It changes no row, so it keeps no saved
-            # response (notification_settings.py).
-            return self.note_presence(device_id, data)
         if method == 'POST' and path == '/v1/brainstorm':
             # Brainstorm, a talk by voice on Product, was removed unused. iPhone builds from before still show its
             # button, and a 404 would tell the person to update the Mac, so the route says what happened.

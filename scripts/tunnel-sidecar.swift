@@ -3,7 +3,7 @@ import Foundation
 import Network
 
 // The Mac end of the relay tunnel (docs/relay-transport.md). scripts/tunnel.py compiles this file with
-// ios/Tunnel/Noise.swift, ios/Tunnel/TunnelFrames.swift, and scripts/tunnel-events.swift, and runs it as the LaunchAgent
+// tunnel/Noise.swift, tunnel/TunnelFrames.swift, and scripts/tunnel-events.swift, and runs it as the LaunchAgent
 // com.gumroad.coconut.tunnel.
 //
 // The sidecar keeps one WebSocket to the relay. Each iPhone socket arrives as a channel with its own Noise session.

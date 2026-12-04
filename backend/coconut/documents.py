@@ -256,7 +256,7 @@ def _selector_classes(css: str) -> set[str]:
 
 @cache
 def kit_classes() -> frozenset[str] | None:
-    """The parts of the kit (ios/Coconut/Resources/Library): each class that page.css styles, and each class that
+    """The parts of the kit (kit/): each class that page.css styles, and each class that
     page.js gives a block, such as "lead". None on a Mac without the kit, which then skips the check."""
     from .page_index import KIT
     try:

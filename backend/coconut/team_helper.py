@@ -2,7 +2,7 @@
 
 The backend uses the Python standard library only, which has no ChaChaPoly, no X25519 and no Ed25519. The helper seals
 and opens entries, the boxes of direct messages, the boxes of a room key and welcomes, signs, and reads and makes invite
-links, with the format code of ios/Tunnel/TeamLog.swift.
+links, with the format code of tunnel/TeamLog.swift.
 docs/team-log.md is the contract.
 
 Each call starts the helper once, sends one JSON object to its standard input and reads one JSON object from its

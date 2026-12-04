@@ -147,12 +147,11 @@ public enum UpdateRequestAction: Equatable {
 
     public static func decide(sessionInProgress: Bool, downloadsAutomatically: Bool) -> UpdateRequestAction {
         if sessionInProgress {
-            return .fail("Coconut.app has an update check in progress. It can wait for an answer in its window. "
-                         + "Open the Coconut menu to answer it, or run coconut update again later.")
+            return .fail("Coconut.app has an update check in progress. Run coconut update again later.")
         }
         if !downloadsAutomatically {
             return .fail("Sparkle cannot install without a question on this Mac, so Coconut.app did not check. "
-                         + "Use Check for Updates in the Coconut menu, or run coconut settings automatic-updates on.")
+                         + "Run coconut settings automatic-updates on, then coconut update.")
         }
         return .check
     }

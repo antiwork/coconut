@@ -1,7 +1,7 @@
 """index.html: a page folder that opens in a browser by itself (page_files.py).
 
 On a Mac with `pages_in_files` on, each page folder also holds `index.html`, one file that Safari or Chrome opens from
-the disk and that looks like the page in the app. It has the kit of the apps (ios/Coconut/Resources/Library: page.css,
+the disk and that looks like the page in the app. It has the kit of the apps (kit/: page.css,
 tokens.js, page.js, and marked, d3, Plot and Mermaid only when the page needs them), the page and its photos, and it
 loads nothing from the network.
 
@@ -29,7 +29,7 @@ import re
 from urllib.parse import quote
 
 NAME = 'index.html'
-KIT = Path(__file__).resolve().parents[2] / 'ios' / 'Coconut' / 'Resources' / 'Library'
+KIT = Path(__file__).resolve().parents[2] / 'kit'
 PHOTO = re.compile(r'coconut-file://([0-9A-Fa-f-]{36})')
 # A photo of the page is in the file up to this size. A larger one, or one that is not on this Mac, is a placeholder.
 PHOTO_BYTES = 8 * 1024 * 1024

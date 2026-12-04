@@ -2,7 +2,7 @@
 """The Linux end of the relay tunnel: a Python port of scripts/tunnel-sidecar.swift (docs/cloud.md).
 
 It keeps the files of the Swift sidecar in <data>/tunnel, speaks the same relay protocol (docs/relay-transport.md),
-and runs the same Noise IK and IKpsk2 (ios/Tunnel/Noise.swift) and frames (ios/Tunnel/TunnelFrames.swift), so the
+and runs the same Noise IK and IKpsk2 (tunnel/Noise.swift) and frames (tunnel/TunnelFrames.swift), so the
 iPhone app pairs with a Linux host exactly as with a Mac. Each stream of a Noise session is one HTTP request, sent to
 the backend's tunnel listener with X-Coconut-Peer set to the phone's static key.
 
@@ -58,7 +58,7 @@ def log(message):
     print(f'{datetime.now(timezone.utc).isoformat(timespec="seconds")} {message}', flush=True)
 
 
-# MARK: Noise (https://noiseprotocol.org/noise.html), as ios/Tunnel/Noise.swift
+# MARK: Noise (https://noiseprotocol.org/noise.html), as tunnel/Noise.swift
 
 
 class NoiseError(Exception):
@@ -257,7 +257,7 @@ class Handshake:
         return Session(send, receive, self.state.hash, self.remote_static)
 
 
-# MARK: Frames, as ios/Tunnel/TunnelFrames.swift
+# MARK: Frames, as tunnel/TunnelFrames.swift
 
 REQ_HEAD, BODY, END, RESP_HEAD, CANCEL, PING, PONG, REKEY, WINDOW, ERROR = range(1, 11)
 

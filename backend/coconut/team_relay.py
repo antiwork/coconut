@@ -50,7 +50,7 @@ def relay_origin(value) -> str:
 
     This is the rule of an invite link. The loopback relay of a test is the one exception, as in a debug build of
     the app: a release helper refuses to put it into a link. The result has the host in lowercase, because the rule
-    of the link (ios/Tunnel/TeamLog.swift) accepts a host with capital letters, and one relay has one address.
+    of the link (tunnel/TeamLog.swift) accepts a host with capital letters, and one relay has one address.
     """
     try:
         url = urlsplit(value)

@@ -191,8 +191,8 @@ public protocol TeamTransport: Sendable {
 /// The main listener of the service, with the address and the token that the service writes at each start.
 public struct BridgeTransport: TeamTransport {
     public let install: Install
-    /// A join and a leave call the relay, with retries, so they can take a while. scripts/team.py waits as long. The
-    /// menu of the app asks with a short timeout, so a service that hangs does not hold its refresh.
+    /// A join and a leave call the relay, with retries, so they can take a while. scripts/team.py waits as long. A
+    /// status read asks with a short timeout, so a service that hangs does not hold it.
     public let timeout: TimeInterval
 
     /// The timeout of the team read of `coconut status` on a team-only Mac and of the refresh of the app. The status

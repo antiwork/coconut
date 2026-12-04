@@ -1,17 +1,13 @@
 #!/usr/bin/env python3
-"""Open the local Coconut service or iPhone Simulator from Finder."""
+"""Start or remove the local Coconut service from Finder."""
 
 from __future__ import annotations
 
 import argparse
-import json
 import os
 from pathlib import Path
-import re
-import shutil
 import subprocess
 import sys
-import time
 
 import deploy
 import host
@@ -19,12 +15,6 @@ import host
 
 ROOT = Path(__file__).resolve().parents[1]
 DATA = ROOT / ".runtime/host"
-BUILD = ROOT / ".build/simulator"
-BUNDLE_ID = "com.gumroad.coconut"
-
-
-# The simulator shares this Mac's loopback. A debug build for the simulator connects there with plain HTTP.
-SIMULATOR_ADDRESS = f"http://127.0.0.1:{host.PORT}"
 
 
 def run(arguments: list[str], **kwargs) -> subprocess.CompletedProcess:
@@ -40,76 +30,14 @@ def start() -> None:
     run([sys.executable, "scripts/host.py", "start"])
 
 
-def simulator() -> None:
-    if not shutil.which("xcodebuild") or not shutil.which("xcrun"):
-        raise SystemExit("Install Xcode before opening the iPhone Simulator.")
-    result = run(["xcrun", "simctl", "list", "devices", "available", "--json"],
-                 capture_output=True, text=True)
-    runtimes = json.loads(result.stdout)["devices"]
-    supported = [key for key in runtimes if (match := re.search(r"\.iOS-(\d+)", key))
-                 and int(match.group(1)) >= 18]
-    supported.sort(key=lambda key: tuple(int(part) for part in key.split(".iOS-")[1].split("-")), reverse=True)
-    devices = [device for key in supported for device in runtimes[key]
-               if device.get("isAvailable") and device["name"].startswith("iPhone")]
-    devices.sort(key=lambda device: device.get("state") != "Booted")
-    if not devices:
-        raise SystemExit("Add an iPhone Simulator in Xcode Settings before continuing.")
-    device = devices[0]
-    BUILD.mkdir(parents=True, exist_ok=True)
-    log = ROOT / ".build/simulator-build.log"
-    print("Building Coconut for the iPhone Simulator.", flush=True)
-    with log.open("w") as output:
-        command = ["xcodebuild", "-project", "ios/Coconut.xcodeproj", "-scheme", "Coconut",
-                   "-configuration", "Debug", "-sdk", "iphonesimulator",
-                   "-destination", f"id={device['udid']}", "-derivedDataPath", str(BUILD),
-                   "CODE_SIGNING_ALLOWED=YES", "CODE_SIGN_IDENTITY=-", "build"]
-        result = subprocess.run(command, cwd=ROOT, stdout=output, stderr=subprocess.STDOUT)
-    if result.returncode:
-        raise SystemExit(f"The build failed. Read {log}.")
-    start()
-    if device.get("state") != "Booted":
-        run(["xcrun", "simctl", "boot", device["udid"]], stdout=subprocess.DEVNULL)
-    run(["xcrun", "simctl", "bootstatus", device["udid"], "-b"], stdout=subprocess.DEVNULL)
-    app = BUILD / "Build/Products/Debug-iphonesimulator/Coconut.app"
-    run(["xcrun", "simctl", "install", device["udid"], str(app)])
-    result = run([sys.executable, "scripts/host.py", "pair"], capture_output=True, text=True)
-    code = result.stdout.strip()
-    if not code or "\n" in code:
-        raise SystemExit("The Mac did not return one pairing code. Open Coconut Settings to pair manually.")
-    child_env = dict(os.environ)
-    for key in ("ANTHROPIC_API_KEY", "OPENAI_API_KEY", "OPENROUTER_API_KEY"):
-        child_env.pop(key, None)
-    child_env.update(SIMCTL_CHILD_COCONUT_SERVER_URL=SIMULATOR_ADDRESS, SIMCTL_CHILD_COCONUT_PAIR_CODE=code)
-    launched_at = time.time()
-    run(["xcrun", "simctl", "launch", "--terminate-running-process", device["udid"], BUNDLE_ID],
-        env=child_env, stdout=subprocess.DEVNULL)
-    run(["open", "-a", "Simulator", "--args", "-CurrentDeviceUDID", device["udid"]])
-    result = run(["xcrun", "simctl", "get_app_container", device["udid"], BUNDLE_ID, "data"],
-                 capture_output=True, text=True)
-    cache = Path(result.stdout.strip()) / "Library/Application Support/Coconut"
-    deadline = time.monotonic() + 30
-    while time.monotonic() < deadline:
-        try:
-            pairing = json.loads((cache / "pairing.json").read_text())
-            snapshot = cache / "snapshot.json"
-            if pairing["serverURL"] == SIMULATOR_ADDRESS and snapshot.stat().st_mtime >= launched_at:
-                json.loads(snapshot.read_text())["snapshot"]
-                print("Coconut is paired. The app displays a fresh snapshot from this Mac.")
-                return
-        except (OSError, ValueError, KeyError):
-            pass
-        time.sleep(.2)
-    raise SystemExit("Coconut opened, but synchronization did not finish. Inspect its connection message in Settings.")
-
-
 def uninstall(confirmed: bool = False) -> None:
     """Remove the data of Coconut. `confirmed` skips the question: `Coconut.app --remove` on a team-only Mac runs this
     without a person."""
     team_only = host.install_mode() == host.TEAM_MODE
     if team_only and host.login_item_loaded():
         # The login item would start the service again on an empty data folder.
-        raise SystemExit("Coconut.app runs this service. Turn off Start at Login in the Coconut menu, then run this "
-                         "command again.")
+        raise SystemExit("Coconut.app runs this service. Remove it with: pkill -x Coconut; "
+                         "open -g /Applications/Coconut.app --args --remove")
     run([sys.executable, "scripts/cleanup.py"])
     if team_only:
         print("This removes the teams of this Mac, their keys, the agents of this Mac and their pages stored in the local runtime.")
@@ -126,14 +54,14 @@ def uninstall(confirmed: bool = False) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("command", choices=["start", "simulator", "uninstall"])
+    parser.add_argument("command", choices=["start", "uninstall"])
     parser.add_argument("--yes", action="store_true", help="With uninstall: remove without the question.")
     args = parser.parse_args()
     try:
         if args.command == "uninstall":
             uninstall(confirmed=args.yes)
         else:
-            {"start": start, "simulator": simulator}[args.command]()
+            start()
     except subprocess.CalledProcessError as error:
         raise SystemExit(f"The Coconut command stopped with exit code {error.returncode}.") from None
 

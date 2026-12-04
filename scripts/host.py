@@ -746,7 +746,8 @@ def main() -> None:
         if args.command == "stop":
             if app_runs_service():
                 # A stop under the app holds the login item only until the hold ends.
-                raise SystemExit("Coconut.app runs this service. Turn off Start at Login in its menu to stop it.")
+                raise SystemExit("Coconut.app runs this service. Turn Coconut off in System Settings > General > Login "
+                                 "Items to stop it.")
             stop_for_update()
             print("Coconut is stopped. Its data remains in .runtime.")
         elif args.command == "restart":

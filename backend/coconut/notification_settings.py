@@ -7,8 +7,6 @@ One JSON object in the settings table, under `notifications`:
 - `people`: `all` (each message of the team), `mentions` (direct messages, notices, mentions and keywords), `nothing`.
 - `agents`: `all` (cards and replies), `cards`, `urgent` (cards that need attention now).
 - `keywords`: words that notify in a team chat as a mention does, whole words, in any case.
-- `mobile_delay`: null, or the minutes without input at a Mac after which the iPhone notifies. While the person works
-  at a Mac, the Mac shows the banners and the iPhone waits. What the person read in that time never reaches the iPhone.
 - `github`: `all` (each unread notification of the GitHub inbox), `mentions` (mentions, review requests and
   assignments), `nothing`.
 - `mail`: `all` (each new message in the Gmail inbox), `important` (what Gmail marks important), `nothing`. Both read
@@ -16,12 +14,8 @@ One JSON object in the settings table, under `notifications`:
 
 `PUT /v1/settings/notifications` changes some keys and answers the whole object. Each iPhone keeps its work hours and
 Outside work hours (push_schedule.py). Until the first change, each iPhone follows its own level and its switch for
-replies, as before, and the apps show the settings that match the newest iPhone. The Mac banners follow the same
-settings (ios/Coconut/NotificationSettings.swift).
-
-A Mac app reports the idle time of its keyboard and mouse with `PUT /v1/device/presence {idle}` every 30 seconds while
-`mobile_delay` is set. The service keeps the time of the last input of each Mac in memory: after a restart the iPhone
-notifies at once until the next report."""
+replies, as before, and the apps show the settings that match the newest iPhone. The read drops a stored
+`mobile_delay`: the iPhone waited while the person worked at the Mac window app, which is gone (2026-12-04)."""
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
@@ -35,14 +29,10 @@ AGENTS = ('all', 'cards', 'urgent')
 GITHUB = ('all', 'mentions', 'nothing')
 MAIL = ('all', 'important', 'nothing')
 LEVELS = (('people', PEOPLE), ('agents', AGENTS), ('github', GITHUB), ('mail', MAIL))
-DEFAULTS = {'paused_until': None, 'people': 'all', 'agents': 'all', 'keywords': [], 'mobile_delay': None,
-            'github': 'mentions', 'mail': 'important'}
+DEFAULTS = {'paused_until': None, 'people': 'all', 'agents': 'all', 'keywords': [], 'github': 'mentions', 'mail': 'important'}
 KEYWORDS = 30
 KEYWORD_LENGTH = 40
 PAUSE_DAYS = 30
-DELAY_MINUTES = 60
-# A delay of 0 is "as soon as I'm away": a minute without input, as one report of the Mac can be 30 seconds old.
-AWAY_AT_LEAST = 60
 CHAT_KINDS = ('team', 'direct', 'notice')
 SOURCE_KINDS = ('github', 'mail')
 
@@ -72,9 +62,6 @@ def normalized(value) -> dict:
     words = value.get('keywords')
     if isinstance(words, list):
         result['keywords'] = [w for w in words if isinstance(w, str) and 0 < len(w) <= KEYWORD_LENGTH][:KEYWORDS]
-    delay = value.get('mobile_delay')
-    if isinstance(delay, int) and not isinstance(delay, bool) and 0 <= delay <= DELAY_MINUTES:
-        result['mobile_delay'] = delay
     return result
 
 
@@ -170,38 +157,7 @@ class NotificationSettings:
             if len(kept) > KEYWORDS or any(len(w) > KEYWORD_LENGTH for w in kept):
                 raise ServiceError(400, f'Supply at most {KEYWORDS} keywords of at most {KEYWORD_LENGTH} characters.')
             settings['keywords'] = kept
-        if 'mobile_delay' in data:
-            delay = data['mobile_delay']
-            if delay is not None and (not isinstance(delay, int) or isinstance(delay, bool) or not 0 <= delay <= DELAY_MINUTES):
-                raise ServiceError(400, f'Choose minutes from 0 to {DELAY_MINUTES}, or null to notify the iPhone at once.')
-            settings['mobile_delay'] = delay
         self.db.execute('INSERT INTO settings(key,value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value',
                         (KEY, json.dumps(settings)))
         self._event('settings.updated', {KEY: settings})
         return settings
-
-    def note_presence(self, device: str, data) -> dict:
-        """PUT /v1/device/presence: the seconds since the last input at this Mac."""
-        from .service_base import ServiceError
-        idle = data.get('idle') if isinstance(data, dict) and set(data) == {'idle'} else None
-        if not isinstance(idle, (int, float)) or isinstance(idle, bool) or not 0 <= idle < 10 ** 9:
-            raise ServiceError(400, 'Supply idle as the seconds since the last input.')
-        inputs = self.__dict__.setdefault('_last_inputs', {})
-        inputs[device] = max(inputs.get(device, 0), time.time() - idle)
-        return {'away': round(self.away_seconds())}
-
-    def away_seconds(self, current: float | None = None) -> float:
-        """The seconds since the last input at any Mac that reports it. Infinite without a report."""
-        inputs = self.__dict__.get('_last_inputs') or {}
-        if not inputs:
-            return float('inf')
-        return max(0.0, (time.time() if current is None else current) - max(inputs.values()))
-
-    def holds_phones(self, current: float | None = None, settings: dict | None = None) -> bool:
-        """Whether the iPhone waits because the person works at a Mac (mobile_delay). Without a report of a Mac it
-        never waits, and the push loop reads no settings."""
-        if not self.__dict__.get('_last_inputs'):
-            return False
-        settings = settings or self.notification_settings()
-        delay = settings.get('mobile_delay')
-        return delay is not None and self.away_seconds(current) < max(delay * 60, AWAY_AT_LEAST)

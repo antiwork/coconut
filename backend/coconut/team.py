@@ -122,7 +122,7 @@ def checked_name(value, noun: str, *, person: bool, limit: int = MAX_NAME) -> st
 
     The name of a team follows the rule of a link (docs/team-log.md, "Invite and join"). The helper counts the
     characters that a person sees, trims white space and line breaks, and refuses each control and format character
-    (`validName` in ios/Tunnel/TeamLog.swift). This rule counts code points, which are never fewer, and refuses each
+    (`validName` in tunnel/TeamLog.swift). This rule counts code points, which are never fewer, and refuses each
     category that starts with "C" and each line break, so it is never wider than the rule of the helper.
 
     The name of a person (`person`) goes only into a sealed `member` entry, so no rule of the helper applies. It can

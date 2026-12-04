@@ -35,7 +35,7 @@ def main() -> None:
     if args.keep_deployment:
         targets = [path for path in sorted(RUNTIME.iterdir()) if path.name not in DEPLOYMENT_FILES] if RUNTIME.exists() else []
     if args.builds:
-        targets.extend([ROOT / "ios/.build", ROOT / "ios/DerivedData", ROOT / ".build"])
+        targets.extend([ROOT / "mac/.build", ROOT / ".build"])
     for target in targets:
         print(f"Remove: {target}")
     if not args.yes:

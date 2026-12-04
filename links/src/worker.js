@@ -1,12 +1,12 @@
-// The web form of an invite link: https://coconut.gumroad.com/i/<token>. The page opens the app, and the associated
-// domain file tells iOS that the app owns this domain, so a tap on the link goes to the app and not to Safari
-// (docs/team-log.md, "Invite and join"). The secret of the invite is in the token: this Worker decodes it and keeps no
+// The web form of an invite link: https://coconut.gumroad.com/i/<token>. The page tells the person to paste its address
+// into `coconut team join` on the Mac that joins (docs/team-log.md, "Invite and join"). The associated domain file
+// is unchanged. The secret of the invite is in the token: this Worker decodes it and keeps no
 // copy, so it never logs a link and never asks the relay for one.
 
 const ALPHABET = 'abcdefghijklmnopqrstuvwxyz234567';
 const DOWNLOAD = 'https://coconut-updates.gumroad.workers.dev/mac/download';
 
-/// Lowercase base32 without padding, as TeamLog spells a token (ios/Tunnel/TeamLog.swift).
+/// Lowercase base32 without padding, as TeamLog spells a token (tunnel/TeamLog.swift).
 function base32(text) {
   let bits = 0;
   let value = 0;
@@ -82,7 +82,7 @@ function page({ title, body }, status = 200) {
 }
 
 /// The file that Apple reads before it sends a link to the app: it names the apps of this team and the paths they own
-/// (ios/Coconut/Coconut.entitlements).
+/// (the associated domains of the phone app).
 function associatedDomains(env) {
   const appIDs = [env.APP_BUNDLE_ID, env.MAC_BUNDLE_ID].filter(Boolean).map((id) => `${env.APPLE_TEAM_ID}.${id}`);
   return { applinks: { details: [{ appIDs, components: [{ '/': '/i/*' }] }] } };
@@ -133,9 +133,11 @@ Ask an admin of the team for a new link.</p>`,
       title: `Join ${found.name} on Coconut`,
       body: `<h1>Join ${escape(found.name)} on Coconut</h1>
 <p>This invite ends ${escape(new Date(found.expires * 1000).toUTCString())}.</p>
-<a class="btn" href="coconut://team/${escape(found.token)}">Open Coconut</a>
-<p class="small">Nothing happened? Make sure Coconut is installed, then tap the button again.
-<a href="${DOWNLOAD}">Download Coconut for Mac</a></p>`,
+<p>On the Mac that joins, copy the address of this page. Run this command in Terminal, and paste the address when
+it asks for the invite link:</p>
+<p><code>/Applications/Coconut.app/Contents/Helpers/coconut team join</code></p>
+<p class="small">No Coconut on that Mac? <a href="${DOWNLOAD}">Download Coconut for Mac</a>, open it, and choose Set Up
+first.</p>`,
     });
   },
 };

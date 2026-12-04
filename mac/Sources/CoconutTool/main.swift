@@ -134,6 +134,7 @@ let commands = [
         """, example: "coconut install-source --if-needed", flags: ["--if-needed", "--set-up"], appOnly: true),
     Command(name: "migrate", text: """
           migrate   Stop the service of the earlier LaunchAgents and move them aside, so the app's login items run it.
+                    It opens Coconut.app and waits up to one minute for the service of its login items.
         """, example: "coconut migrate", appOnly: true),
     Command(name: "service", text: """
           service   Run the Coconut service. The login item uses this command.
@@ -151,8 +152,8 @@ let usage = """
     For the app only:
     \(commands.filter(\.appOnly).map(\.text).joined(separator: "\n"))
 
-    Coconut.app --set-up sets up Coconut without a click, as Set Up Coconut in Settings does. The install script
-    opens the app with it. Coconut.app --set-up --team-only sets up a Mac with no person for a team only: Coconut keeps
+    Coconut.app has no window. Coconut.app --set-up sets up Coconut without a click. The install script opens the
+    app with it. Coconut.app --set-up --team-only sets up a Mac with no person for a team only: Coconut keeps
     its teams and the pages of its agents, and touches nothing of the harness until coconut team connect-chat --confirm.
     Coconut.app --remove removes a team-only install. See docs/install-and-update.md, "A Mac without a person".
     """
@@ -286,6 +287,17 @@ struct UpdateReport: Encodable {
     var message: String?
 }
 
+/// Start the app around this tool in the background, or do nothing when it runs. The tool lives in Contents/Helpers of
+/// the app, so it opens that app, also one that Launch Services does not know.
+func openApp() {
+    let open = Process()
+    open.executableURL = URL(fileURLWithPath: "/usr/bin/open")
+    open.arguments = ["-g", helpers.deletingLastPathComponent().deletingLastPathComponent().path]
+    open.standardError = FileHandle.nullDevice
+    try? open.run()
+    open.waitUntilExit()
+}
+
 /// `coconut update`: ask the app to check now, wait for its result, and wait for the new version to serve. A failure
 /// goes to standard error. With `json`, only the result is printed, as one JSON object on standard output.
 func checkForUpdates(wait: Bool, json: Bool) -> Int32 {
@@ -306,20 +318,14 @@ func checkForUpdates(wait: Bool, json: Bool) -> Int32 {
     DistributedNotificationCenter.default().postNotificationName(.init(UpdatePreferences.checkRequested), object: nil,
                                                                  userInfo: nil, deliverImmediately: true)
     // A running app gets the notification. A stopped app reads the request when `open` starts it.
-    let open = Process()
-    open.executableURL = URL(fileURLWithPath: "/usr/bin/open")
-    // The tool lives in Contents/Helpers of the app, so it opens that app, also one that Launch Services does not know.
-    open.arguments = ["-g", helpers.deletingLastPathComponent().deletingLastPathComponent().path]
-    open.standardError = FileHandle.nullDevice
-    try? open.run()
-    open.waitUntilExit()
+    openApp()
     if !json {
         print("Checking for updates.")
         fflush(stdout)
     }
     guard let result = waitForResult(preferences, after: start, seconds: 300) else {
-        return finish("no_answer", 1, line: "Coconut.app did not answer within five minutes. Open the Coconut menu, then "
-                      + "run coconut update again.")
+        return finish("no_answer", 1, line: "Coconut.app did not answer within five minutes. Run "
+                      + "pkill -x Coconut, then coconut update again.")
     }
     switch result.outcome {
     case .upToDate:
@@ -797,7 +803,24 @@ case "migrate":
     guard let python = PythonLocator(environment: environment).locate() else {
         fail("Coconut found no Python 3.11 or later.")
     }
-    run(.migrate(install: install, python: python, environment: environment))
+    // Only the running app registers the login items that replace the earlier LaunchAgents.
+    openApp()
+    let migrate = Launch.migrate(install: install, python: python, environment: environment)
+    let process = Process()
+    process.executableURL = migrate.executable
+    process.arguments = Array(migrate.arguments.dropFirst())
+    process.environment = migrate.environment
+    process.currentDirectoryURL = migrate.directory
+    do { try process.run() } catch { fail("Coconut could not start Python: \(error.localizedDescription)") }
+    process.waitUntilExit()
+    guard process.terminationStatus == 0 else { exit(process.terminationStatus) }
+    print("Waiting for the login items of Coconut.app to start the service.")
+    for _ in 0..<30 where readStatus().service != .running { sleep(2) }
+    guard readStatus().service == .running else {
+        fail("The service did not start within one minute. If Coconut waits for approval, allow it in System Settings "
+             + "> General > Login Items. Then run: coconut status")
+    }
+    print("The service runs from the login items of Coconut.app.")
 case "status" where mode == .team:
     let status = readStatus()
     // A stopped service has no listener to ask.

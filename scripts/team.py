@@ -35,8 +35,8 @@ from urllib.parse import quote, urlsplit
 from host import DEFAULT_DATA, ROOT, private_directory
 from push import compile_swift
 
-# The helper compiles the format code of the app, as the tunnel sidecar compiles ios/Tunnel/Noise.swift.
-SOURCES = [ROOT / 'scripts/team-helper.swift', ROOT / 'ios/Tunnel/TeamLog.swift']
+# The helper compiles the format code of the app, as the tunnel sidecar compiles tunnel/Noise.swift.
+SOURCES = [ROOT / 'scripts/team-helper.swift', ROOT / 'tunnel/TeamLog.swift']
 # Coconut.app carries its own signed helper. Its login item and its update name that binary here.
 HELPER_ENVIRONMENT = 'COCONUT_TEAM_HELPER'
 

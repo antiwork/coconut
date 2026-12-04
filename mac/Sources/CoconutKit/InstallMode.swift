@@ -56,8 +56,7 @@ public enum InstallMode: String, Sendable, Equatable {
     }
 }
 
-/// `Coconut.app --set-up`, with `--team-only` for a Mac with no person. The first-run screens and "Set Up Coconut" in
-/// the menu make a full install.
+/// `Coconut.app --set-up`, with `--team-only` for a Mac with no person. Without `--team-only`, it makes a full install.
 public enum SetUpRequest {
     public static let argument = "--set-up"
     public static let teamOnlyArgument = "--team-only"

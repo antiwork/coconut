@@ -22,7 +22,7 @@ from .team_relay import TeamRelayError
 from .team_store import ACTIVE, MAX_USAGE_DAYS, USAGE_COUNTS, same_fields
 
 USAGE_LABEL = b'coconut room usage'
-# The days of an entry: the longest range of the Usage page (UsageRange.quarter in ios/Coconut/Usage.swift). The app
+# The days of an entry: the longest range of the Usage page (its quarter range). The app
 # reads the same days, so the write and the page share the cache of Usage.usage_report.
 USAGE_DAYS = 84
 # The least time between two checks of the entry of a room, and the wait after a start before the first one, so a

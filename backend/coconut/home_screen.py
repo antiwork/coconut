@@ -1,13 +1,13 @@
 """The glance of the Home Screen and the Lock Screen, sent from the Mac to each iPhone after the person leaves the app.
 
-The widgets and the Live Activity of the iPhone (ios/HomeScreen, ios/CoconutWidgets) show the cards that wait for the
+The widgets and the Live Activity of the iPhone show the cards that wait for the
 person, the agents that work with their step, and the unread chats. The app writes that glance while it runs, so before
 this sender the Lock Screen kept an agent that had finished and missed a card that came after the person left. Now the
 Mac sends the glance at each change of it (HomeScreenPush), sealed for the phone with the key of its notifications
 (push_relay.RelayTransport.seal_content). The relay keeps the newest glance for the widgets and gives it to the Live
 Activity as its content state, so APNs and the relay never see its text (relay/src/device.js, the glance routes).
 
-The glance is JSON that ios/HomeScreen/MacGlance.swift reads. Times are seconds since 1970:
+The glance is JSON that the widgets of the phone read. Times are seconds since 1970:
 
     {"coconut": {"version": 1, "device_id": "<phone>", "kind": "glance"}, "at": 1795660000.0,
      "cards": [{"id", "title", "chat", "name", "at"}],

@@ -81,7 +81,7 @@ def iso(stamp):
 
 
 def preview_report(value):
-    """One preview report of the phone (ios/PushShared/PreviewDiagnostics.swift), or None. It holds a reason code
+    """One preview report of the notification service of the phone, or None. It holds a reason code
     and times only. Raise ValueError when it is not valid."""
     if value is None:
         return None
@@ -599,7 +599,7 @@ class PushDelivery:
     def _run(self):
         while not self.service.stopping.is_set():
             # The glance goes before the notifications of the same change, so a widget that a notification reloads
-            # (ios/CoconutNotificationService) reads the new glance.
+            # (exact/notification-service) reads the new glance.
             try:
                 self.home_screen.tick()
                 self.home_screen_failure = None
@@ -640,10 +640,6 @@ class PushDelivery:
             db.execute("DELETE FROM push_items WHERE status<>'waiting' AND created<?", (current - HISTORY,))
             db.execute("DELETE FROM push_outbox WHERE status<>'queued' AND created<?", (current - HISTORY,))
             self.remove_stale(current)
-        # While the person works at a Mac, the Mac shows the banners and each phone waits, also with an urgent card
-        # (notification_settings, mobile_delay). After the delay, the items that the person did not read notify.
-        if self.service.holds_phones(current):
-            return
         for (device_id,) in db.execute("SELECT DISTINCT device_id FROM push_items WHERE status='waiting'").fetchall():
             device = db.execute('SELECT enabled FROM push_devices WHERE device_id=?', (device_id,)).fetchone()
             items = self._items("device_id=? AND status='waiting'", (device_id,))

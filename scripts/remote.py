@@ -66,9 +66,9 @@ def source_files() -> dict[str, bytes]:
     candidates += list((ROOT / "scripts").glob("*.py"))
     candidates += list((ROOT / "scripts").glob("*.swift"))
     # The tunnel sidecar compiles the shared Noise and frame code with scripts/tunnel-sidecar.swift.
-    candidates += list((ROOT / "ios/Tunnel").glob("*.swift"))
+    candidates += list((ROOT / "tunnel").glob("*.swift"))
     # The kit of a page and its licenses, for the index.html of a page folder. See backend/coconut/page_index.py.
-    kit = ROOT / "ios/Coconut/Resources/Library"
+    kit = ROOT / "kit"
     candidates += [path for path in kit.iterdir() if path.suffix in (".js", ".css", ".txt")]
     candidates += list((ROOT / "docs").rglob("*.md"))
     # The skills that the agents read from the install folder.

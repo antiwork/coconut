@@ -2,7 +2,7 @@ import CryptoKit
 import Foundation
 
 // The helper of the Mac backend for the team log (docs/team-log.md). The backend uses the Python standard library
-// only, so this helper does each step that needs CryptoKit. It compiles with ios/Tunnel/TeamLog.swift, which holds
+// only, so this helper does each step that needs CryptoKit. It compiles with tunnel/TeamLog.swift, which holds
 // the format. backend/coconut/team_helper.py calls it. scripts/team.py compiles it for a source install, and
 // scripts/mac_app.py puts it in Coconut.app.
 //

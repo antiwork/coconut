@@ -13,26 +13,15 @@ import Sparkle
 /// service. The `coconut` tool changes the settings and asks for checks through the preferences and distributed
 /// notifications, so an agent can manage the updates of a Mac that nobody watches.
 @MainActor
-final class Updater: NSObject, ObservableObject, SPUUpdaterDelegate {
-    @Published private(set) var canCheckForUpdates = false
-    @Published private(set) var automaticUpdates: Bool
-    @Published private(set) var lastResult: UpdateResult?
-
+final class Updater: NSObject, SPUUpdaterDelegate {
     private let preferences = UpdatePreferences()
     private var controller: SPUStandardUpdaterController!
-    private var observation: NSKeyValueObservation?
     /// True while a requested check uses automatic installs that the settings have off.
     private var installsForRequest = false
 
     override init() {
-        automaticUpdates = preferences.automaticUpdates
-        lastResult = preferences.lastResult
         super.init()
         controller = SPUStandardUpdaterController(startingUpdater: !TestIsolation.active, updaterDelegate: self, userDriverDelegate: nil)
-        observation = controller.updater.observe(\.canCheckForUpdates, options: [.initial, .new]) { [weak self] updater, _ in
-            let value = updater.canCheckForUpdates
-            Task { @MainActor in self?.canCheckForUpdates = value }
-        }
         let center = DistributedNotificationCenter.default()
         center.addObserver(forName: .init(UpdatePreferences.settingsChanged), object: nil, queue: .main) { [weak self] _ in
             Task { @MainActor in self?.applySettings() }
@@ -44,23 +33,12 @@ final class Updater: NSObject, ObservableObject, SPUUpdaterDelegate {
         checkForRequest()
     }
 
-    func checkForUpdates() {
-        NSApp.activate(ignoringOtherApps: true)
-        controller.checkForUpdates(nil)
-    }
-
-    func setAutomaticUpdates(_ value: Bool) {
-        preferences.setAutomaticUpdates(value)
-        applySettings()
-    }
-
-    /// Read the settings that the menu or the `coconut` tool changed.
+    /// Read the settings that `coconut settings automatic-updates` changed.
     func applySettings() {
         let updater = controller.updater
         let automatic = preferences.automaticUpdates
         updater.automaticallyChecksForUpdates = automatic
         updater.automaticallyDownloadsUpdates = automatic
-        automaticUpdates = automatic
         updater.resetUpdateCycle()
     }
 
@@ -86,9 +64,7 @@ final class Updater: NSObject, ObservableObject, SPUUpdaterDelegate {
     }
 
     private func record(_ outcome: UpdateResult.Outcome, version: String? = nil, message: String? = nil) {
-        let result = UpdateResult(time: Date(), outcome: outcome, version: version, message: message)
-        preferences.record(result)
-        lastResult = result
+        preferences.record(UpdateResult(time: Date(), outcome: outcome, version: version, message: message))
     }
 
     private func endRequest() {

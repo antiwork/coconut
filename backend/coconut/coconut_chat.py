@@ -31,8 +31,7 @@ NOTIFICATION_TEXT = {
                'nothing': 'nothing of GitHub'},
     'mail': {'all': 'each new message of the Gmail inbox', 'important': 'the mail that Gmail marks important',
              'nothing': 'no mail'},
-    'keywords': 'Words that notify in a team chat as a mention does.',
-    'mobile_delay': 'While the person works at a Mac, the iPhone waits this many minutes. Null: the iPhone notifies at once.'}
+    'keywords': 'Words that notify in a team chat as a mention does.'}
 ACCESS_TEXT = {'off': 'runs commands without asking', 'smart': 'asks for risky commands',
                'manual': 'asks before each command'}
 
@@ -69,8 +68,7 @@ SETTINGS_SCHEMA = {
                                      'pause_minutes (0 to resume) or paused_until (a UTC time, null to resume), '
                                      'people (all, mentions, nothing), agents (all, cards, urgent), github (all, '
                                      'mentions, nothing), mail (all, important, nothing), keywords (the '
-                                     'whole list of words) and mobile_delay (the minutes without input at a Mac '
-                                     'before the iPhone notifies, null for at once), or for '
+                                     'whole list of words), or for '
                                      'fallback_models the whole list in order, each item with a model and a provider '
                                      'from the catalog (an empty list for no fallback), or for business_reports '
                                      '{"repository": <name>, "earlier": <name or null>} (null to read the '

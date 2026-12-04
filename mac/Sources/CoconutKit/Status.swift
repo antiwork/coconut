@@ -102,7 +102,7 @@ public struct StatusReader {
         kill(pid, 0) == 0 || errno == EPERM
     }
 
-    /// Ask the service's `/health`. A short timeout keeps the menu responsive.
+    /// Ask the service's `/health`. A short timeout keeps the refresh of the app short.
     public static func checkHealth(session: URLSession = .shared, url: URL = healthURL) async -> Bool {
         var request = URLRequest(url: url, timeoutInterval: 2)
         request.cachePolicy = .reloadIgnoringLocalCacheData

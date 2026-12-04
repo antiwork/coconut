@@ -12,7 +12,7 @@ import subprocess
 CHANNELS = {
     'mac': ('coconut-mac-update', 'mac-release.yml', 'Deploy the feed to the Worker coconut-updates'),
 }
-MAC_INPUTS = ('backend/', 'ios/', 'mac/', 'scripts/', 'skills/', 'updates/',
+MAC_INPUTS = ('backend/', 'kit/', 'mac/', 'scripts/', 'skills/', 'tunnel/', 'updates/',
               '.github/workflows/mac-release.yml')
 
 

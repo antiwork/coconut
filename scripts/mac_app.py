@@ -2,17 +2,16 @@
 """Build Coconut.app: the app, the `coconut` tool, the relay sidecar, the team helper and the two login items.
 
 The bundle:
-  Contents/MacOS/Coconut                      the app (mac/Sources/CoconutApp)
+  Contents/MacOS/Coconut                      the app, without a window (mac/Sources/CoconutApp)
   Contents/Helpers/coconut                    the tool that the login items run (mac/Sources/CoconutTool)
   Contents/Helpers/tunnel-sidecar             the relay sidecar (scripts/tunnel-sidecar.swift)
   Contents/Helpers/team-helper                the helper of the team log (scripts/team-helper.swift)
   Contents/Frameworks/Sparkle.framework       the updater, which reads FEED_URL
-  Contents/PlugIns/CoconutMacShare.appex      "Coconut" in the share menu (ios/CoconutMacShare), with its sandbox
   Contents/Library/LaunchAgents/*.plist       the login items (mac/LaunchAgents)
   Contents/Resources/coconut-source.tar.gz    the source package of scripts/remote.py, which `coconut update` installs
   Contents/Resources/package.json             its package ID
   Contents/Resources/deploy.py                the scripts/deploy.py that installs it
-  Contents/Resources/Coconut.icns             the app icon, made from the iPhone icon (scripts/mac-icon.swift)
+  Contents/Resources/Coconut.icns             the app icon, made from mac/icon.png (scripts/mac-icon.swift)
 
 Each binary is universal (arm64 and x86_64). Without --identity, the bundle has an ad-hoc signature.
 
@@ -51,20 +50,11 @@ ARCHIVE_LIMIT = 25 * 1024 * 1024
 FEED_URL = 'https://coconut-updates.gumroad.workers.dev/mac/appcast.xml'
 # The public half of the EdDSA key in the secret SPARKLE_ED_PRIVATE_KEY. Sparkle installs only archives that it signed.
 ED_PUBLIC_KEY = 'bsZLk/GXxQHmjyBDgQ/RY31DmKYvGBLPmJhzOFCkAWE='
-# The iPhone icon is the one source of the app icon.
-ICON_SOURCE = ROOT / 'ios/Coconut/Assets.xcassets/CoconutAppIcon.appiconset/CoconutAppIcon.png'
-# The app target of ios/project.yml. It compiles the views of the iPhone app with the Mac code.
-PROJECT = ROOT / 'ios/Coconut.xcodeproj'
-APP_SCHEME = 'CoconutMac'
-# The entitlements of each app extension of the bundle, by its name in Contents/PlugIns. macOS loads an app extension
-# only with a sandbox, so each one is signed with its own entitlements, also in an ad-hoc build.
-EXTENSION_ENTITLEMENTS = {
-    'CoconutMacShare.appex': ROOT / 'ios/CoconutMacShare/CoconutMacShare.entitlements',
-}
-# The entitlements of the app. The hardened runtime of a release opens the microphone only with them.
-APP_ENTITLEMENTS = MAC / 'Coconut.entitlements'
-# Xcode keeps its build and the downloaded packages here. The release takes sign_update from the Sparkle package.
-XCODE_BUILD = MAC / '.build/xcode'
+# The source of the app icon. scripts/app-icon.py draws it.
+ICON_SOURCE = MAC / 'icon.png'
+# SwiftPM keeps its build and the downloaded packages here. The release takes sign_update from
+# mac/.build/artifacts/sparkle/Sparkle/bin.
+SCRATCH = MAC / '.build'
 
 
 def run(arguments: list, **options) -> subprocess.CompletedProcess:
@@ -95,15 +85,9 @@ def info_plist(version: str, build: str) -> dict:
         'CFBundleVersion': build,
         'LSApplicationCategoryType': 'public.app-category.productivity',
         'LSMinimumSystemVersion': MINIMUM_SYSTEM,
-        # The chat window has a Dock icon and a main menu.
-        'LSUIElement': False,
-        # A pairing link from the harness opens the pairing page of the chat window.
-        'CFBundleURLTypes': [{'CFBundleURLName': 'Pairing', 'CFBundleURLSchemes': ['coconut']}],
+        # The app has no window, no Dock icon and no main menu. The `coconut` tool is its interface.
+        'LSUIElement': True,
         'NSHighResolutionCapable': True,
-        # macOS asks for the microphone and for speech recognition with these words, at the first dictation of a
-        # message box (Dictation.swift). Without them it stops the app.
-        'NSMicrophoneUsageDescription': 'Coconut listens when you dictate a message.',
-        'NSSpeechRecognitionUsageDescription': 'Coconut writes down what you say in the message box.',
         'SUFeedURL': FEED_URL,
         'SUPublicEDKey': ED_PUBLIC_KEY,
         # Check every hour, and install an update without a question. The app updates its source after the relaunch.
@@ -119,25 +103,17 @@ def info_plist(version: str, build: str) -> dict:
     }
 
 
-def swift_tool(scratch: Path) -> Path:
-    """Build the `coconut` tool for both architectures. Return its path."""
-    command = ['swift', 'build', '-c', 'release', '--package-path', MAC, '--scratch-path', scratch]
+def swift_products() -> Path:
+    """Build the app and the `coconut` tool for both architectures. Return the folder of the products.
+
+    The folder also holds Sparkle.framework. sign() signs the finished bundle, so nothing is signed here.
+    """
+    command = ['swift', 'build', '-c', 'release', '--package-path', MAC, '--scratch-path', SCRATCH]
     for architecture in ARCHITECTURES:
         command += ['--arch', architecture]
     run(command + ['--product', 'CoconutTool'])
-    return Path(run(command + ['--show-bin-path'], capture_output=True, text=True).stdout.strip()) / 'CoconutTool'
-
-
-def xcode_app() -> Path:
-    """Build the app target for both architectures, without a signature. Return the app that Xcode made.
-
-    sign() signs the finished bundle, so Xcode does not sign here.
-    """
-    run(['xcodebuild', '-project', PROJECT, '-scheme', APP_SCHEME, '-configuration', 'Release',
-         '-destination', 'generic/platform=macOS', '-derivedDataPath', XCODE_BUILD,
-         '-clonedSourcePackagesDirPath', XCODE_BUILD / 'packages', f'ARCHS={" ".join(ARCHITECTURES)}',
-         'ONLY_ACTIVE_ARCH=NO', 'CODE_SIGNING_ALLOWED=NO', 'build'], stdout=subprocess.DEVNULL)
-    return XCODE_BUILD / 'Build/Products/Release/Coconut.app'
+    run(command + ['--product', 'CoconutApp'])
+    return Path(run(command + ['--show-bin-path'], capture_output=True, text=True).stdout.strip())
 
 
 def compile_helper(sources: list, output: Path, scratch: Path) -> None:
@@ -160,15 +136,10 @@ def assemble(output: Path, version: str, build: str) -> Path:
         (contents / folder).mkdir(parents=True)
     with tempfile.TemporaryDirectory() as temporary:
         scratch = Path(temporary)
-        built = xcode_app()
-        shutil.copy2(built / 'Contents/MacOS/Coconut', contents / 'MacOS/Coconut')
-        # The resources of the app target, such as the text of the harness pairing message.
-        for resource in sorted((built / 'Contents/Resources').iterdir()):
-            copy = shutil.copytree if resource.is_dir() else shutil.copy2
-            copy(resource, contents / 'Resources' / resource.name)
-        add_extensions(built / 'Contents/PlugIns', contents / 'PlugIns', version, build)
-        shutil.copy2(swift_tool(MAC / '.build'), contents / 'Helpers/coconut')
-        add_sparkle(built / 'Contents/Frameworks/Sparkle.framework', contents / 'Frameworks/Sparkle.framework')
+        built = swift_products()
+        shutil.copy2(built / 'CoconutApp', contents / 'MacOS/Coconut')
+        shutil.copy2(built / 'CoconutTool', contents / 'Helpers/coconut')
+        add_sparkle(built / 'Sparkle.framework', contents / 'Frameworks/Sparkle.framework')
         compile_helper(SIDECAR_SOURCES, contents / 'Helpers/tunnel-sidecar', scratch)
         # The service of a Mac without the Command Line Tools uses this helper (backend/coconut/team_helper.py).
         compile_helper(TEAM_HELPER_SOURCES, contents / 'Helpers/team-helper', scratch)
@@ -186,25 +157,6 @@ def make_icon(output: Path, scratch: Path) -> None:
     iconset = scratch / 'Coconut.iconset'
     run(['xcrun', 'swift', ROOT / 'scripts/mac-icon.swift', ICON_SOURCE, iconset])
     run(['iconutil', '-c', 'icns', iconset, '-o', output])
-
-
-def add_extensions(built: Path, destination: Path, version: str, build: str) -> None:
-    """Copy the app extensions that Xcode built, and give each one the version and the build of the app.
-
-    An extension without entitlements in EXTENSION_ENTITLEMENTS stops the build: macOS would not load it.
-    """
-    names = sorted(path.name for path in built.glob('*.appex'))
-    if names != sorted(EXTENSION_ENTITLEMENTS):
-        raise SystemExit(f'The app has the extensions {names}. mac_app.py signs {sorted(EXTENSION_ENTITLEMENTS)}.')
-    for name in names:
-        shutil.copytree(built / name, destination / name, symlinks=True)
-        path = destination / name / 'Contents/Info.plist'
-        with path.open('rb') as handle:
-            info = plistlib.load(handle)
-        info['CFBundleShortVersionString'] = version
-        info['CFBundleVersion'] = build
-        with path.open('wb') as handle:
-            plistlib.dump(info, handle)
 
 
 def add_sparkle(framework: Path, destination: Path) -> None:
@@ -239,10 +191,7 @@ def sign(app: Path, identity: str) -> None:
     for code in [sparkle / 'Versions/B/Autoupdate', sparkle / 'Versions/B/Updater.app', sparkle,
                  *sorted((app / 'Contents/Helpers').iterdir())]:
         run(['codesign', *options, code])
-    # Each extension keeps its sandbox: without it, macOS does not offer the extension.
-    for extension in sorted((app / 'Contents/PlugIns').glob('*.appex')):
-        run(['codesign', *options, '--entitlements', EXTENSION_ENTITLEMENTS[extension.name], extension])
-    run(['codesign', *options, '--entitlements', APP_ENTITLEMENTS, app])
+    run(['codesign', *options, app])
     run(['codesign', '--verify', '--deep', '--strict', app])
 
 

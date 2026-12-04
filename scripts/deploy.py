@@ -152,8 +152,8 @@ def allowed_path(name):
                  'Start Coconut.command', 'Uninstall Coconut.command'}
         or re.fullmatch(r'backend/coconut/(?:[A-Za-z_][A-Za-z0-9_]*/)*[A-Za-z_][A-Za-z0-9_]*\.py', name)
         or re.fullmatch(r'scripts/[A-Za-z0-9_-]+\.(?:py|swift)', name)
-        or re.fullmatch(r'ios/Tunnel/[A-Za-z0-9_-]+\.swift', name)
-        or re.fullmatch(r'ios/Coconut/Resources/Library/[A-Za-z0-9_.-]+\.(?:js|css|txt)', name)
+        or re.fullmatch(r'tunnel/[A-Za-z0-9_-]+\.swift', name)
+        or re.fullmatch(r'kit/[A-Za-z0-9_.-]+\.(?:js|css|txt)', name)
         or re.fullmatch(r'docs/(?:[A-Za-z0-9_-]+/)*[A-Za-z0-9_.-]+\.md', name)
         or re.fullmatch(r'skills/(?:[A-Za-z0-9_-]+/)+[A-Za-z0-9_.-]+\.md', name)
     )
@@ -167,8 +167,11 @@ RETIRED_PATHS = frozenset({
     # The list of the versions of the earlier harness that Coconut was tested with.
     'backend/coconut/hermes_versions.json',
 })
-# The plugin that the earlier harness loaded. Each install before the removal lists its files.
-RETIRED_PATTERN = re.compile(r'hermes_plugin/coconut/(?:[A-Za-z_][A-Za-z0-9_]*\.py|plugin\.yaml)')
+# The plugin that the earlier harness loaded, and the tunnel code and the page kit before they left ios/ (now tunnel/
+# and kit/). Each install before the change lists these files.
+RETIRED_PATTERN = re.compile(r'hermes_plugin/coconut/(?:[A-Za-z_][A-Za-z0-9_]*\.py|plugin\.yaml)'
+                             r'|ios/Tunnel/[A-Za-z0-9_-]+\.swift'
+                             r'|ios/Coconut/Resources/Library/[A-Za-z0-9_.-]+\.(?:js|css|txt)')
 
 
 def owned_path(name):

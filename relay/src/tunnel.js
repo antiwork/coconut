@@ -3,7 +3,7 @@ import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 // The tunnel relays end-to-end encrypted Noise traffic between one Mac (the host) and its iPhones
 // (the clients). The relay never sees plaintext. It stores only SHA-256 hashes of tokens and tickets.
 //
-// Wire format, agreed with RelayFrame in ios/Tunnel/TunnelFrames.swift:
+// Wire format, agreed with RelayFrame in tunnel/TunnelFrames.swift:
 // - Binary messages on the host socket are `channel u32 big-endian | payload`, at most 70 KB.
 //   - Channel 0 carries plain JSON control messages between the host and the relay.
 //   - Any other channel carries the ciphertext of one client. The relay adds the channel toward the
