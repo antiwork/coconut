@@ -474,11 +474,8 @@ component AskBar
         row align-self="center" align-items="center" min-height=40 padding="0px 16px" margin-bottom=8 border-radius=20 backgroundMaterial="glass" -exact-glass-tint=barGlass()
           Working(word="Thinking")
       else if note != ""
-        row align-self="center" align-items="center" gap=8 min-height=40 padding=(canUndo ? "0px 4px 0px 16px" : "0px 16px") margin-bottom=8 border-radius=20 backgroundMaterial="glass" -exact-glass-tint=barGlass() pointer-events="auto" testId="bar-note"
+        BarNote(canUndo=canUndo, undo=undo)
           text note font="-exact-subheadline" line-clamp=2 class=Breaks
-          if canUndo
-            button press=undo appearance="none" display="flex" align-items="center" min-height=44 padding="0px 12px" testId="bar-undo"
-              text "Undo" font="-exact-body" color=tint()
       row align-items="flex-end" gap=8 pointer-events="auto"
         button appearance="none" popovertarget=menu retainFocus=true aria-label="Attach" aria-haspopup="menu" width=(keys ? 44 : 48) height=(keys ? 44 : 48) margin-bottom=(keys ? -2 : 0) display="flex" align-items="center" justify-content="center" flex-shrink=0 testId="bar-plus"
           column width=(keys ? 40 : 48) height=(keys ? 40 : 48) border-radius=24 backgroundMaterial="glass" -exact-glass-tint=barGlass() align-items="center" justify-content="center" aria-hidden=true
@@ -491,6 +488,19 @@ component AskBar
               button press=send retainFocus=true aria-label="Send" appearance="none" width=44 height=44 margin="-2px 0px" display="flex" align-items="center" justify-content="center" flex-shrink=0 testId="bar-send"
                 column width=30 height=30 border-radius=15 background-color=tint() align-items="center" justify-content="center" aria-hidden=true
                   image "symbol:send" font-size=15 font-weight=500 color="light-dark(#ffffff, #ffffff)"
+
+// The one line over the field of the one bar: what changed or why words did not go (the caller's slot), with Undo.
+component BarNote
+  props
+    canUndo: bool
+    undo: action
+  slot
+  view
+    row align-self="center" align-items="center" gap=8 min-height=40 padding=(canUndo ? "0px 4px 0px 16px" : "0px 16px") margin-bottom=8 border-radius=20 backgroundMaterial="glass" -exact-glass-tint=barGlass() pointer-events="auto" testId="bar-note"
+      children
+      if canUndo
+        button press=undo appearance="none" display="flex" align-items="center" min-height=44 padding="0px 12px" testId="bar-undo"
+          text "Undo" font="-exact-body" color=tint()
 
 // The layer of the one bar over a screen: at its foot, the width of the screen. It takes no touch of its own. The
 // ground fades in behind the pins and the field, so the content under them never shows sharp: UIKit draws no edge

@@ -17,7 +17,7 @@
 // controls are iOS 26's Liquid Glass (`backgroundMaterial="glass"`).
 // Colours, fonts, sizes and the safe area are the platform's unless a row says otherwise.
 use Ack, Arranged, AskMark, Decided, Business, PageWords, Chat, DeliveryState, Draft, Edited, Found, FoundPages, Home, Inbox, Layout, Live, Told, MacFound, Made, Media, ModelOptions, PageAsk, PageFile, PageList, PairCode, PairState, Photo, Saved, Sock, Time, Viewport, Notify, Page, TodoClosed from "./shapes.contract"
-use AskBar, ParaText, Working, FileChips, FileChip, fadeIn, riseIn, HomeCard, HomeOption, HomeCapsule, HomeAnswered, HomeSection, HomeLine, HomeRow, ChatLine, PinCapsule, BarLayer, tint, tintFill, ground, cardFill, primary, quiet, compactAge, AboutLine, BarChart, BreachRow, ChatSectionHeader, CloserRow, TileView, TodoRowView, WaitRow, Breaks, ChoiceRow, Composer, HoldAction, Thumb, UndoRow, PairRow, ArtifactCard, Bubble, HandoffRow, Switch, CardView, ChatRowView, ChoiceButton, DayPill, DocumentCard, DraftBox, DraftButton, DraftEdit, Face, NewLine, NoticeCard, PhotoTile, ProcessRow, SearchCardRow, SearchHeader, SearchMessageRow, SearchPageRow, SenderLine, WorkingLine, ReplyLine from "./parts.contract"
+use AskBar, BarNote, ParaText, Working, FileChips, FileChip, fadeIn, riseIn, HomeCard, HomeOption, HomeCapsule, HomeAnswered, HomeSection, HomeLine, HomeRow, ChatLine, PinCapsule, BarLayer, tint, tintFill, ground, cardFill, primary, quiet, compactAge, AboutLine, BarChart, BreachRow, ChatSectionHeader, CloserRow, TileView, TodoRowView, WaitRow, Breaks, ChoiceRow, Composer, HoldAction, Thumb, UndoRow, PairRow, ArtifactCard, Bubble, HandoffRow, Switch, CardView, ChatRowView, ChoiceButton, DayPill, DocumentCard, DraftBox, DraftButton, DraftEdit, Face, NewLine, NoticeCard, PhotoTile, ProcessRow, SearchCardRow, SearchHeader, SearchMessageRow, SearchPageRow, SenderLine, WorkingLine, ReplyLine, chevron from "./parts.contract"
 use EmptyState from "exact:content"
 use CoconutLoader from "./loader.contract"
 use subscribePush, pushSubscription, pushPermissionState, PushSubscription, PushPermissionStatus from "@exact/push"
@@ -2876,11 +2876,15 @@ component Coconut
                   // The one line of a link of the app: what it did, Undo while it waits, and a tap opens the chat. With
                   // the one bar, it sits in the bar's layer above the field, so the field never covers it.
                   if not oneBar and actLine != "" and (e.name == "page" ? e.params.id : slotPageId) == pageId
-                    PageActLine(line=actLine, toChat=(actChat != ""), canUndo=(actUrl != ""), tap=tapPageAct, undo=undoPageAct, floating=true)
+                    PageActLine(line=actLine, toChat=(actChat != ""), canUndo=(actUrl != ""), tap=tapPageAct, undo=undoPageAct)
                   if oneBar
                     column class=BarLayer
                       if actLine != "" and (e.name == "page" ? e.params.id : slotPageId) == pageId
-                        PageActLine(line=actLine, toChat=(actChat != ""), canUndo=(actUrl != ""), tap=tapPageAct, undo=undoPageAct, floating=false)
+                        BarNote(canUndo=(actUrl != ""), undo=undoPageAct)
+                          button press=tapPageAct appearance="none" display="flex" align-items="center" gap=6 min-width=0 text-align="start" testId="page-act-line"
+                            text actLine font="-exact-subheadline" line-clamp=2 class=Breaks
+                            if actChat != ""
+                              image "symbol:forward-chevron" width=7 height=11 color=chevron() aria-hidden=true
                       AskBar(value=tellDraft, edit=editBar, began=barBegan, ended=barEnded, send=pageSend, canSend=barCanSend, placeholder=`Ask ${agentName}`, keys=(viewport.keyboardHeight > 0), menu="bar-plus-menu", note=barNote, busy=pending(decided), canUndo=(layoutBefore != ""), undo=undoLayout)
                         FileChips(count=attached.length)
                           for n in attached key=n.path
@@ -3413,8 +3417,8 @@ component Coconut
             button press=useDemo buttonStyle="plain" width="100%" min-height=44 testId="pair-demo"
               text "Try the demo"
 
-// The line of a page's link of the app (actLine): over the foot of the page, or (`floating` false) in the flow of the
-// one bar's layer, above its field.
+// The line of a page's link of the app (actLine) over the foot of the page, without the one bar. With the one bar, the
+// line is the bar's own notice (BarNote), above its field.
 component PageActLine
   props
     line: string
@@ -3422,9 +3426,8 @@ component PageActLine
     canUndo: bool
     tap: action
     undo: action
-    floating: bool
   view
-    row position=(floating ? "absolute" : "relative") left=(floating ? 16 : 0) right=(floating ? 16 : 0) bottom=(floating ? "calc(var(--exact-safe-area-inset-bottom) + 12px)" : 0) margin=(floating ? 0 : "0px 16px 8px 16px") gap=12 align-items="center" padding="10px 16px" border-radius=14 background-color="light-dark(#1c1c1e, #f2f2f7)" pointer-events="auto" testId="page-act"
+    row position="absolute" left=16 right=16 bottom="calc(var(--exact-safe-area-inset-bottom) + 12px)" gap=12 align-items="center" padding="10px 16px" border-radius=14 background-color="light-dark(#1c1c1e, #f2f2f7)" pointer-events="auto" testId="page-act"
       button press=tap appearance="none" display="flex" align-items="center" gap=6 flex=1 min-width=0 text-align="start" testId="page-act-line"
         text line font="-exact-subheadline" font-weight=500 color="light-dark(#ffffff, #1c1c1e)" line-clamp=2 flex=1 min-width=0
         if toChat
