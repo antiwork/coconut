@@ -57,6 +57,8 @@ NOT_ACTIVE = 'This team is not active on this Mac now.'
 NO_THREADS = 'This Mac has one conversation with each agent.'
 # A long poll waits at most this long. The socket of a request closes after 35 seconds (server.py).
 WAIT_SECONDS = 25
+# The calls of /v1/decide that one member can make in a minute: each call costs the Mac owner a model call.
+DECIDE_PER_MINUTE = 30
 MEMBER_ID = re.compile('[0-9a-f]{64}')
 
 
@@ -169,6 +171,7 @@ class TeamPhones:
         self._phones_changes = threading.Condition()
         self._phones_number = self._phones_start = int(time.time() * 1000)
         self._phones_changed: dict[tuple[str, str], int] = {}
+        self._phones_decides: dict[str, list[float]] = {}
 
     # What TeamTurns asks
 
@@ -261,7 +264,12 @@ class TeamPhones:
             # The context comes from the phone, so the call reads nothing of another member (decide.py). The Mac pays
             # for the call only while the team is active, as for a send.
             from .decide import decide
+            stamp = time.monotonic()
             with self.lock:
+                calls = [at for at in self._phones_decides.get(member, ()) if stamp - at < 60]
+                if len(calls) >= DECIDE_PER_MINUTE:
+                    raise ServiceError(429, 'Too many requests. Wait one minute.')
+                self._phones_decides[member] = calls + [stamp]
                 row = self.team_store.room(room)
             if row is None or row['state'] != ACTIVE:
                 raise ServiceError(409, NOT_ACTIVE)
