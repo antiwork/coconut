@@ -26,6 +26,7 @@ import time
 
 from .service_base import ServiceError, digest, instant
 from .team_asks import ASK_SECONDS, CHOSE, ask_context, ask_fields, ask_options
+from .team_messages import message_text
 from .team_pages import team_id, team_ids
 
 # The questions of the agents of this Mac in the chats of one member, oldest first, without a reply of the member and
@@ -106,18 +107,23 @@ class TeamPhoneCards:
                     selected_option_id=option and option['id'], selected_option_label=option and option['label'])
 
     def _phone_reply(self, room: str, member: str, share: str, data: dict, repeat: str) -> dict:
-        """POST .../messages. A quote of an open card of the member of the log of a linked phone ("Reply in chat" of
-        the app) answers that card as _phone_answer does: the card closes there first (_phone_card_check)."""
+        """POST .../messages. A quote of an open card ("Reply in chat" of the app) answers that card as _phone_answer
+        does (_phone_card_check): the write checks that the card is still open, so a second device gets 409, and a card
+        of the member of the log of a linked phone closes there first. The text and the drafts are checked before that
+        close, so a send that they would refuse closes nothing."""
         card, check = data.get('reply_to'), None
         with self.lock:
             # A repeat finds the first write in _phone_send.
-            linked = not (repeat and self.db.execute('SELECT 1 FROM team_directs WHERE room=? AND entry=?', (
+            answers = not (repeat and self.db.execute('SELECT 1 FROM team_directs WHERE room=? AND entry=?', (
                 room, digest(f'{room}:phone:{member}:{repeat}')[:32])).fetchone()) and any(
                 item['id'] == card and item['bot_id'] == f'dm-{team_id(room, share)}'
                 for item in self._phone_cards(room, member))
-            linked = linked and self.db.execute('SELECT member FROM team_directs WHERE room=? AND entry=?',
-                                                (room, card)).fetchone()[0] != member
-        if linked:
+            if answers:
+                # The rules of the text and the drafts of _phone_send.
+                self._phone_files_bind(room, member, None, data.get('files'))
+                if not data.get('files') or str(data.get('text') or '').strip():
+                    message_text(data.get('text'))
+        if answers:
             check = self._phone_card_check(room, member, card)
         return self._phone_send(room, member, share, data, repeat, check=check)
 

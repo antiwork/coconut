@@ -652,29 +652,33 @@ class TeamPhones:
 
     def _phone_archive(self, room: str, member: str, share: str, thread: str, data: dict, repeat: str = '') -> dict:
         """PUT .../threads/<id> with `{archived}`: hide a conversation up to its newest message, or show it again. A
-        repeat with the same Idempotency-Key keeps the mark of the first request (Team.team_request), so a reply that
-        came in between stays in view."""
+        repeat with the same Idempotency-Key gets the answer of the first request and writes nothing (as
+        Team.team_request), so it neither hides a reply that came in between nor undoes a later change. The service
+        lock holds from the look-up of the key to its save, so two requests with one key cannot both write."""
         from .team import clock
         if type(data.get('archived')) is not bool:
             raise ServiceError(400, 'Supply true or false for archived.')
         slot, request = (f'phone:{member}', repeat), (room, share, thread, data['archived'])
-        with self._team_replies_lock:
-            kept = self._team_replies.get(slot) if repeat else None
-        if kept is not None and kept['fingerprint'] != request:
-            raise ServiceError(409, 'This idempotency key belongs to a different request.')
         with self.transaction():
+            with self._team_replies_lock:
+                kept = self._team_replies.get(slot) if repeat else None
+            if kept is not None:
+                if kept['fingerprint'] != request:
+                    raise ServiceError(409, 'This idempotency key belongs to a different request.')
+                return dict(kept['answer'])
             thread = self._phone_thread(room, member, share, thread)
             rows = self._phone_rows(room, member, share, IN_THREAD, (thread,), 1)
-            mark = kept['mark'] if kept else rows[0]['first'] if data['archived'] and rows else None
             self.db.execute('''INSERT INTO team_direct_threads (room, member, bot, thread, archived) VALUES (?, ?, ?, ?, ?)
                 ON CONFLICT (room, member, bot, thread) DO UPDATE SET archived=excluded.archived''',
-                            (room, member, share, thread, mark))
+                            (room, member, share, thread, rows[0]['first'] if data['archived'] and rows else None))
             self._phones_tell(member)
-        if repeat:
-            with self._team_replies_lock:
-                self._team_replies[slot] = {'fingerprint': request, 'mark': mark, 'at': clock(), 'stored': True}
-                self._team_prune_replies()
-        return {'room': room, 'bot': team_id(room, share), 'thread': thread or MAIN, 'archived': data['archived']}
+            answer = {'room': room, 'bot': team_id(room, share), 'thread': thread or MAIN, 'archived': data['archived']}
+            if repeat:
+                with self._team_replies_lock:
+                    self._team_replies[slot] = {'fingerprint': request, 'answer': answer, 'at': clock(),
+                                                'stored': True}
+                    self._team_prune_replies()
+        return dict(answer)
 
     def _phone_write(self, room: str, entry: str, writer: str, member: str, share: str, text: str,
                      reply_to: str | None = None, thread: str | None = None, ask: dict | None = None,

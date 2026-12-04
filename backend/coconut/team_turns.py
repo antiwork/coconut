@@ -539,13 +539,15 @@ class TeamTurns:
                         return False
                     if not self._team_still_asked(room, bot, turn['entry'], turn['direct']):
                         return True
-                    turn_id = self.gateway_bridge.submit_turn(
-                        f'team:{room}:{bot}', home, chat_id(room, bot, turn['chat'], turn['direct'], turn['thread']),
-                        turn['text'],
-                        chat_name=turn['chat_name'], team=turn['team'], deadline=time.monotonic() + TURN_SECONDS)
-                    reply.gateway_turn = turn_id
-                    # Before an adapter can take the turn: a file or a tool of the turn finds its reply.
-                    self._turns_replies[turn_id] = reply
+                    # The bridge lock holds until the reply is registered: an adapter that takes the turn and
+                    # sends a file or a tool call at once finds its reply.
+                    with self.gateway_bridge.lock:
+                        turn_id = self.gateway_bridge.submit_turn(
+                            f'team:{room}:{bot}', home,
+                            chat_id(room, bot, turn['chat'], turn['direct'], turn['thread']), turn['text'],
+                            chat_name=turn['chat_name'], team=turn['team'], deadline=time.monotonic() + TURN_SECONDS)
+                        reply.gateway_turn = turn_id
+                        self._turns_replies[turn_id] = reply
                 typing = BotTyping(self, room, bot, lambda: self._team_turn_shown(turn_id), turn['chat'],
                                    turn['direct']).start()
                 with self._turns_lock:
@@ -933,7 +935,7 @@ class Reply:
             # Inside the write: a parallel turn can ask again with the key in the gap.
             with self.service.lock:
                 line = db.execute(KEY_LINE, (room, share, key, last[0])).fetchone()
-            if not line or line[3] != last[3]:
+            if not line or line[3] != last[3] or line[4]:
                 raise ServiceError(409, 'The card of this key changed. Read the chat again, then close it.')
         with self.lock:
             result = self.service._team_say(self.turn['room'], self.turn['bot'], self.turn['entry'], self.count,

@@ -177,7 +177,10 @@ class TeamPhonePush:
             # the room (_phone_share): nothing notifies.
             if (not rows or found is None or found['state'] != ACTIVE or share not in self._phone_names(found)
                     or rows[0]['member'] == member
-                    and rows[0]['first'] <= self._phone_read_position(room, member, share, rows[0]['thread'] or '')):
+                    and rows[0]['first'] <= self._phone_read_position(room, member, share, rows[0]['thread'] or '')
+                    # A question that the member answered before the notice is no longer a card.
+                    or card_kind(rows[0]) == 'ask' and entry not in {
+                        card['id'] for card in self._phone_cards(room, member)}):
                 return
             badge = sum(1 for chat in self._phone_room(found, member)['bot_directs'] if chat['unread'])
             devices = self.db.execute('''SELECT p.device_id, p.token, p.environment, p.updated, r.data

@@ -100,16 +100,20 @@ class TeamPhoneFiles:
                                                                          'height')), time.time(), entry))
         return {name: item[name] for name in FIELDS}
 
-    def _phone_files_bind(self, room: str, member: str, entry: str, ids) -> None:
-        """Bind the drafts of a send to its message, or answer 400. The caller holds the transaction."""
+    def _phone_files_bind(self, room: str, member: str, entry: str | None, ids) -> None:
+        """Bind the drafts of a send to its message, or answer 400. Without `entry`, only check that each draft can
+        still be bound. The caller holds the transaction, or the lock for a check."""
         if ids is None:
             return
         if (not isinstance(ids, list) or not 0 < len(ids) <= MAX_FILES or not all(map(entry_id, ids))
                 or len(set(ids)) != len(ids)):
             raise ServiceError(400, f'Add 1 to {MAX_FILES} files to a message.')
         for file in ids:
-            if not self.db.execute('''UPDATE team_phone_files SET entry=? WHERE member=? AND room=? AND id=?
-                AND entry IS NULL AND created>?''', (entry, member, room, file, time.time() - DRAFT_SECONDS)).rowcount:
+            where = 'member=? AND room=? AND id=? AND entry IS NULL AND created>?'
+            values = (member, room, file, time.time() - DRAFT_SECONDS)
+            if not (self.db.execute(f'SELECT 1 FROM team_phone_files WHERE {where}', values).fetchone()
+                    if entry is None else
+                    self.db.execute(f'UPDATE team_phone_files SET entry=? WHERE {where}', (entry, *values)).rowcount):
                 raise ServiceError(400, GONE_DRAFT)
 
     def _phone_files_same(self, member: str, entry: str, ids) -> bool:
