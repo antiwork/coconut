@@ -1362,8 +1362,9 @@ component Coconut
             barNote = "Look at the pictures on the card, then choose it there."
           else
             barPick(it.chat, it.ref, decidedOption, decideRev, it.card.options.filter(o => o.id == decidedOption).map(o => o.label).join(""))
+        // The card closed while the call ran (another device answered it): the answer goes nowhere.
         case none
-          toAgent(decidedWords, askTitle, askKey, false)
+          barNote = "This card closed. Your answer was not sent."
     else if decision == "care"
       cardOpen = decideRef
       barNote = "This moves money or sends a message. Choose it on the card."
