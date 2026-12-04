@@ -195,7 +195,9 @@ class TeamPhonePush:
                                    'thread-id': direct_thread(room, chat)},
                            'coconut': {'version': 1, 'device_id': device_id, 'kind': 'direct',
                                        'direct': direct_target(room, chat)},
-                           'navigate': chat_location(f'dm-t-{room}-{share}',
+                           # The conversation of the message, as push.direct_location names it.
+                           'navigate': chat_location(f'dm-t-{room}-{share}' + (f'-{rows[0]["thread"]}' if
+                                                                               rows[0]['thread'] else ''),
                                                      card=entry if card_kind(rows[0]) == 'ask' else None)
                            + '&device=' + quote(device_id, safe='')}
                 sent = {'payload': payload, 'expires': time.time() + LIFETIME}

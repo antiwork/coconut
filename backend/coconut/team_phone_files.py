@@ -190,8 +190,8 @@ class TeamPhoneFiles:
     def _phone_room(self, room: dict, member: str) -> dict:
         return dict(super()._phone_room(room, member), direct_files=True)
 
-    def _phone_view(self, room, member, share, rows):
-        views = super()._phone_view(room, member, share, rows)
+    def _phone_view(self, room, member, share, rows, threads=False):
+        views = super()._phone_view(room, member, share, rows, threads)
         files = self._phone_files_of(member, [view['id'] for view in views]) if views else {}
         for view in views:
             view['files'] = files.get(view['id'], [])
@@ -211,7 +211,7 @@ class TeamPhoneFiles:
     def _phone_gateway_file(self, data: dict, target: str, chat: tuple, bot: dict) -> dict:
         """POST /v1/gateway/files into the chat of a phone member: the file goes into `team_directs` of this Mac with
         a copy in the folder of the member, never into the log. Another direct chat takes no file."""
-        room, bot_id, _, direct, _ = chat
+        room, bot_id, _, direct, thread = chat
         with self.lock:
             if self._phone_room_of(direct) != room:
                 raise ServiceError(409, NO_FILES)
@@ -258,7 +258,8 @@ class TeamPhoneFiles:
                 if share is None:
                     raise ServiceError(409, 'Coconut could not send the file to this team chat.')
                 self._phone_file_keep(room, direct, item, content, entry)
-                self._phone_write(room, entry, self.team_store.room(room)['member'], direct, share, text)
+                # The file goes into the conversation of the chat ID (team_turns.chat_id).
+                self._phone_write(room, entry, self.team_store.room(room)['member'], direct, share, text, thread=thread)
         if turn is not None:
             with self.gateway_bridge.lock:
                 turn.file_sent = True
