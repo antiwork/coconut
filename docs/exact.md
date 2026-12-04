@@ -104,7 +104,8 @@ for byte, as older apps and Macs call them). Its format is in
 a page), so that a screen of several blocks needs no new format. The Coconut agent can edit the file, which is how
 "Show my to-dos as a list" said to Coconut works. The app reads the file each round of the connection and keeps a copy
 (`arrangementJson`, kept with `persist`). A Mac without the route answers 404: the phone keeps the arrangement and the
-sheets say "Update Coconut on your Mac to keep your layout there." The demo keeps it on the phone. The default is
+sheets say "Update Coconut on your Mac to keep your layout there." The demo keeps it on the phone. A file with no tabs (only
+`{"oneBar": true}`) shows the default tabs and keeps its own fields. The default is
 Inbox, Chat and Pages, with Inbox first (Chat was Chats until the person renamed the tab of the Swift app on
 2026-12-01; an arrangement that the person saved keeps its own names). Exact's tab bar takes its tabs from data: the routes have fixed slots (`inbox`,
 `chats`, `pages`, `page1`, `page2` and `search`), the tab bar shows the person's tabs in their order with their names

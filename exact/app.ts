@@ -2872,9 +2872,9 @@ const presetOf = (name: string): RawArrangement => (name === 'manager' ? {
   ],
 });
 const defaultArrangement = (): RawArrangement => presetOf('maker');
-// A file that holds tabs: anything else (no file, or no list of tabs) makes the app ask for a starting arrangement.
-const filed = (value: unknown): boolean => typeof value === 'object' && value !== null && Array.isArray((value as { tabs?: unknown }).tabs)
-  && ((value as { tabs: unknown[] }).tabs).length > 0;
+// A file is a JSON object; with no tabs (only {"oneBar": true}) it shows the default tabs and keeps its fields. No file
+// makes the app ask for a starting arrangement.
+const filed = (value: unknown): boolean => typeof value === 'object' && value !== null && !Array.isArray(value);
 const filedJson = (json: string): boolean => {
   try {
     return json !== '' && filed(JSON.parse(json));
@@ -2886,12 +2886,13 @@ const tabId = (t: RawTab): string => (t.blocks[0].kind === 'page' ? `page:${t.bl
 const textOf = (value: unknown, most: number): string => (typeof value === 'string' ? value.trim().slice(0, most) : '');
 
 // A file as the app uses it: known kinds, each kind once (a page once by its key), at most four tabs and at least one,
-// and `opens` one of them. A file that is no object, or has no tab left, gives the default.
+// and `opens` one of them. A file that is no object gives the default; one with no tab left gets the default tabs.
 const arrangementOf = (value: unknown): RawArrangement => {
-  if (typeof value !== 'object' || value === null || !Array.isArray((value as { tabs?: unknown }).tabs)) return defaultArrangement();
+  if (!filed(value)) return defaultArrangement();
   const seen = new Set<string>();
   const tabs: RawTab[] = [];
-  for (const raw of (value as { tabs: unknown[] }).tabs) {
+  const listed = (value as { tabs?: unknown }).tabs;
+  for (const raw of Array.isArray(listed) && listed.length > 0 ? listed : defaultArrangement().tabs) {
     const r = (typeof raw === 'object' && raw !== null ? raw : {}) as Record<string, unknown>;
     const first = (Array.isArray(r.blocks) ? r.blocks[0] : null) as Record<string, unknown> | null;
     const kind = textOf(first?.kind, 20);
@@ -2908,7 +2909,7 @@ const arrangementOf = (value: unknown): RawArrangement => {
     seen.add(tabId(tab));
     tabs.push(tab);
   }
-  if (tabs.length === 0) return defaultArrangement();
+  if (tabs.length === 0) return arrangementOf({ ...(value as object), tabs: [] });
   const v = value as { opens?: unknown; search?: unknown; preset?: unknown };
   const opens = textOf(v.opens, 220);
   const preset = textOf(v.preset, 20);
