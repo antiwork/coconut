@@ -571,7 +571,7 @@ component ArtifactCard
     m: Message
   view
     row gap=8 align-items="flex-start" padding=12 border-radius=16 background-color=surface() width="100%" box-sizing="border-box" testId=`artifact-${m.id}`
-      image "symbol:document" width=20 height=22 flex-shrink=0 aria-hidden=true
+      image "symbol:document" flex-shrink=0 aria-hidden=true
       column gap=4 flex=1 min-width=0
         text m.title font-weight=500 line-clamp=1
         text m.body font="-exact-subheadline" color="-exact-secondary-label" class=Breaks
