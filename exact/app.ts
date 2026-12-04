@@ -4305,13 +4305,18 @@ const sources: Sources = {
   // row of the photos, which show from the phone's copies, and a row for each other file (in the demo their names close
   // the words as a line of code). A chat of the Mac keeps its rows in `outgoing` until the Mac's state has them.
   queueMessage: ([chatId, typed, files, photos, at, replyId]) => {
-    const words = typed;
     const s = ensure();
     const chat = s.chats.get(chatId);
-    if (!chat || (words === '' && files.length === 0) || unsent.has(chatId)) return { id: '' };
+    if (!chat || (typed === '' && files.length === 0) || unsent.has(chatId)) return { id: '' };
     // A reply (a swipe on a message, or Reply in its menu) quotes the first line of the message, as the Mac's
     // `_reply_reference` does, and the Mac gets the message's ID (an agent's chat) or entry (a chat with a team agent).
-    const to = replyId ? chat.messages.find((m) => m.id === replyId) : undefined;
+    // An agent's chat takes only a text message as the target (service.py, _interaction_target): words about a card
+    // (the page of a question) name it in the about line instead, which the bubble shows as "About: <title>".
+    const target = replyId ? chat.messages.find((m) => m.id === replyId) : undefined;
+    const to = target && (chat.kind !== 'agent' || target.kind === 'text') ? target : undefined;
+    const card = to ? undefined : target?.card;
+    const about = card ? `\n\n${aboutLine('todo', card.title, '', chat.projectName)}` : '';
+    const words = typed + about;
     const reply = !to ? '' : chat.kind === 'agent' ? to.id : to.entry ?? '';
     const quoted = !to ? {} : {
       quote: to.body.split('\n')[0], quoteAuthor: to.mine ? 'You' : to.author || (chat.kind === 'agent' ? chat.label : ''),
