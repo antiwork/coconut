@@ -71,8 +71,9 @@ UIKit title with no animation. A page whose Mac never says (an older Mac) names 
 another page pushed it.
 The row Notifications says the pause while it lasts, else the work hours of this iPhone, and opens the Notifications
 screen on the stack (`/settings/notifications`, PushNotificationSettingsView's words). A Mac for a team only keeps no
-notification settings (its routes answer 503 `team_only`), so the screen says only that each message of a team agent
-notifies this iPhone, with no error. What notifies and the pause are
+notification settings and no work hours (its routes answer 503 `team_only`; `team_phone_push.py` ignores `schedule`),
+so the screen shows two grouped rows that change nothing, "Team agents: Every message" and "Work hours: Any time",
+with no error. What notifies and the pause are
 the person's, on the Mac: `notifications` of `GET /v1/state/settings`, changed with `PUT /v1/settings/notifications`,
 which answers all of them. GitHub shows when the Mac has the setting and `GET /v1/settings/github` does not say
 `connected: false`; Gmail only when `GET /v1/settings/google` says `connected: true`. The work hours are this
@@ -266,8 +267,10 @@ card, Send, Edit and Discard of a draft, and Send inside a field.
 
 Photos (`MessagePhotos.swift`). A message of an agent that is one Markdown image, `![caption](address)`, with a web
 address or a file of the Mac (`coconut-file://<artifact id>`), shows the photo, as does the older form (an image
-address with a caption line above it) and an image that the person attached. Photos that one agent sent one after
-another on one day are one row. One photo is a tile of 280 by 180 points on its side of the chat; more are tiles of
+address with a caption line above it) and an image that the person attached. In a team agent's chat, a picture file
+(`gateway_file`, by its type or its name) is a photo, and the words of its message (one line, at most 300 characters)
+are its caption, not a bubble of their own; a message that is one Markdown image with an https address is a photo
+too. Photos that one agent sent one after another on one day are one row. One photo is a tile of 280 by 180 points on its side of the chat; more are tiles of
 236 that scroll sideways, each with its caption under it and a hairline around it, so a white picture keeps its edge
 on the white page (the Swift tile has none). A tap opens the photos full screen on black, with Close, the
 caption, which one is in view and the next and the last one (`PhotoViewer`, without its zoom and swipe). The row of
@@ -588,29 +591,40 @@ What each part does:
   from more than one agent (`manyAskers`). Why the Mac refused the last answer shows in red under it. A tap on a row
   opens the question as a page (below). After an answer, Home shows the line "✓ <answer>" for 10 seconds, with Undo
   while a tapped answer waits (`inboxPick`, then `answerCard` after 10 seconds; `undoAnswer`). Undo brings the row
-  back. The demo answers at once, as before, so it has no Undo.
+  back. The Mac cannot take an answer back, so the answer waits on the phone; it goes at once when the app leaves the
+  screen (`hurryAnswers`). The demo holds its answers the same way.
 - The page of a question (`card`, `/card/<card>`): the question as the title of a page (title 1), who asks and its
   age, then what the full card shows in its order: the earlier card, the sources and the size of a pull request, the
-  context whole, the risk, the pictures, the drafts and the error. The options come last: each a row of one list
-  with its whole explanation, task and risk, or two equal capsules for exactly two short options with no more. The
-  bar says "Answer or reply". Its words follow the Decisions call (below): an option that words may choose answers;
+  context, the risk, the pictures, the drafts and the error. The context (`cardBody`) leaves out the line "<agent>
+  asks you in <team>." and draws its paragraphs as a bubble does (bold, code, links). A paragraph that is one Markdown
+  link is a row with a link symbol and an outside arrow, which opens the browser; one that is one Markdown image is a
+  photo. Rows or photos that follow each other make one list or one gallery. A line "- <label>: <explanation>" whose
+  label is an option's goes under that option. The options come last, stacked: each a full-width button of 44 points
+  or more, the recommended one filled, the others plain. The header says "<n> of <m>" in the order of Home, with Up
+  and Down (Mail's), each disabled at its end; a flick to the left shows the next question (UIKit's flick: nothing
+  follows the finger), and a flick to the right is iOS's Back. A flick never answers. The bar says "Answer or reply".
+  Its words follow the Decisions call (below): an option that words may choose answers;
   another option says "Read the card, then tap your choice there."; other words go as the reply to this question
-  (a team agent's card through `startChat` and `questionOf`, another card through `replyCard`). The question is the
+  (a team agent's card in another chat through `startChat` and `questionOf`; a card of a team-only Mac's own chat,
+  and any other card, through `replyCard`). The question is the
   one of the route at Send (`sendPlace`), never a shared state. Words with files go to the question's conversation as
-  a reply to the card, as in that conversation, and the question stays. After an answer, the page goes back to Home.
-  A reply that the Mac refused keeps the page, with its reason in red. A question that closes while its page is
+  a reply to the card, as in that conversation, and the question stays. After an answer, the next question comes in;
+  after the last one, Home. "✓ <answer>" with Undo shows over the bar, and Undo opens the question again.
+  A reply that the Mac refused keeps the page and the words in the field, with the Mac's own reason. A ground under
+  the bar keeps the pill, the notice and the field readable over the page. A question that closes while its page is
   open (another device, the agent) leaves one line, "This question closed.", and Back. A tap on a
   notification of a question (`card=` in its location) opens this page in place of the chat (`tapCard`). In progress is the conversations whose agent runs a turn now (`step > 0`),
   each a card of one line, as Health's highlights; Show All opens Recent.
 - The bar: a round plus (Photo library, Attach file), the field "Ask <agent>" ("Reply to <agent>" in the conversation)
-  and Send. Each is a piece of glass that floats over the screen, as in Messages: no band behind it, and the screen
+  and Send. The field grows one line at a time to about five lines, then scrolls; the plus and Send stay on its last
+  line. Each is a piece of glass that floats over the screen, as in Messages: no band behind it, and the screen
   shows under and around it to the foot of the screen. A colour says one thing only: blue is a tap, red a danger, green
   done. Over the field: the pins (the pages pinned in the Library, All pages, Recent) while the field is in use and
   empty; Thinking while the app decides; one line of what happened, with Undo after a change of the layout.
 - Words alone on Home, a page, the page of a question, All pages or Recent go first to the one Decisions call (below). Words in the
   conversation, and words with files, go to the agent at once. A team agent takes files only where its Mac says so
   (`direct_files`, at most 4 in one message, `home.teamFiles`); elsewhere the bar says so and keeps the words.
-- The conversation (`ask`): the words go to the agent's one-to-one chat by the path of a chat's Send (`queueMessage`,
+- The conversation (`ask`): its header names the agent. The words go to the agent's one-to-one chat by the path of a chat's Send (`queueMessage`,
   then `sendMessage`). Before the first question, `askMark` takes the time of the chat's newest message, and the
   conversation shows the texts that come after it: the person's words in a gray capsule, the agent's answer in
   plain text with no name: one agent writes there. A whole conversation names who writes only when more than one other
