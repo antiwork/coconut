@@ -1363,12 +1363,6 @@ component Coconut
     barAnswerRef = ref
     cardOpen = ""
     inboxPick(chatId, ref, option, revision)
-  // The pill of a card whose answer waits for its previews, or that has no option, opens the card instead.
-  action quickPick(chatId: string, ref: string, option: string, revision: number, label: string, ready: bool)
-    if ready and option != ""
-      barPick(chatId, ref, option, revision, label)
-    else
-      toggleCard(ref)
   task barAnswering when barAnswerRef != "" key=barAnswerRef
     after(10000, endBarAnswer)
   action endBarAnswer
@@ -2166,7 +2160,7 @@ component Coconut
                               if barAnswerRef != ""
                                 HomeAnswered(label=barAnswer, canUndo=(undoRef == barAnswerRef and undoIsAnswer), undo=undoBar)
                               for it in inboxItems key=it.ref
-                                HomeCard(item=it, topic=(match home.chats.filter(c => c.id == (it.asker != "" ? it.asker : it.chat)).at(0) { case some(c) => c.title, case none => "" }), age=(match home.chats.filter(c => c.id == it.chat).at(0) { case some(c) => compactAge(c.at, now, time.utcOffset), case none => "" }), open=(cardOpen == it.ref), toggle=toggleCard(it.ref), quick=quickPick(it.chat, it.ref, (match it.card.options.filter(o => o.recommended).concat(it.card.options).at(0) { case some(o) => o.id, case none => "" }), it.card.revision, (match it.card.options.filter(o => o.recommended).concat(it.card.options).at(0) { case some(o) => o.label, case none => "" }), (match it.card.options.filter(o => o.recommended).concat(it.card.options).at(0) { case some(o) => o.approve == false or it.card.previewsReady, case none => false })), quickLabel=(match it.card.options.filter(o => o.recommended).concat(it.card.options).at(0) { case some(o) => o.label, case none => "Open" }))
+                                HomeCard(item=it, topic=(match home.chats.filter(c => c.id == (it.asker != "" ? it.asker : it.chat)).at(0) { case some(c) => c.title, case none => "" }), age=(match home.chats.filter(c => c.id == it.chat).at(0) { case some(c) => compactAge(c.at, now, time.utcOffset), case none => "" }), open=(cardOpen == it.ref), toggle=toggleCard(it.ref))
                                   for o in it.card.options key=o.id
                                     HomeOption(option=o, disabled=(o.approve and not it.card.previewsReady), pick=barPick(it.chat, it.ref, o.id, it.card.revision, o.label))
                           else if not inbox.loaded

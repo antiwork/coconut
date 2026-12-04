@@ -943,7 +943,6 @@ fn ground(): string = "light-dark(#f2f2f7, #000000)"
 fn cardFill(): string = "light-dark(#ffffff, #1c1c1e)"
 fn quiet(): string = "light-dark(#6c6c70, #98989d)"
 fn hair(): string = "light-dark(rgba(60,60,67,0.29), rgba(84,84,88,0.6))"
-fn tintSoft(): string = "light-dark(rgba(0,122,255,0.12), rgba(10,132,255,0.24))"
 fn graySoft(): string = "light-dark(rgba(118,118,128,0.12), rgba(118,118,128,0.24))"
 fn chevron(): string = "light-dark(#c4c4c7, #5a5a5e)"
 // A light tint of the glass of the one bar, as little as keeps its words readable over a busy list: the list stays in
@@ -951,8 +950,8 @@ fn chevron(): string = "light-dark(#c4c4c7, #5a5a5e)"
 fn barGlass(): string = "light-dark(rgba(255,255,255,0.25), rgba(28,28,30,0.25))"
 
 // A card that needs the person, at rest: where it comes from (the name of the conversation that asks) in gray with the
-// age and a chevron, the question in semibold, and one tinted capsule for the quick answer. Open in place: the context
-// in gray and the options (the caller's rows).
+// age and a chevron, and the question in semibold. No answer shows at rest: a tap opens the card in place, with the
+// context in gray and every option (the caller's rows).
 component HomeCard
   props
     item: InboxItem
@@ -960,28 +959,21 @@ component HomeCard
     age: string
     open: bool
     toggle: action
-    quick: action
-    quickLabel: string
   slot
   view
     column border-radius=22 background-color=cardFill() overflow="hidden" testId=`home-card-${item.ref}`
-      button press=toggle appearance="none" display="flex" flex-direction="column" align-items="stretch" text-align="start" padding="14px 16px 0px" aria-expanded=open aria-label=item.card.title testId=`home-toggle-${item.ref}`
+      button press=toggle appearance="none" display="flex" flex-direction="column" align-items="stretch" text-align="start" padding="14px 16px" aria-expanded=open aria-label=item.card.title testId=`home-toggle-${item.ref}`
         row align-items="center" gap=6 min-height=20
           text topic font="-exact-subheadline" color=quiet() line-clamp=1 flex=1 min-width=0
           text age font="-exact-subheadline" color=quiet() flex-shrink=0
           image "symbol:forward-chevron" width=8 height=13 color=chevron() rotate=(open ? 90 : 0) transition="rotate -exact-spring(300, 30, 1)" aria-hidden=true
         text item.card.title font="-exact-body" font-weight=600 padding-top=8 line-clamp=3 class=Breaks
       if open
-        column padding-top=10 testId=`home-open-${item.ref}`
+        column testId=`home-open-${item.ref}`
           if item.card.context.length > 0
             text item.card.context.join("\n") font="-exact-subheadline" color=quiet() padding="0px 16px 10px" line-clamp=5 class=Breaks
           children
           view height=4
-      else
-        row padding="12px 16px 16px"
-          button press=quick appearance="none" display="flex" align-items="center" min-height=44 margin="-5px 0px" testId=`home-quick-${item.ref}`
-            row height=34 padding="0px 14px" border-radius=17 background-color=tintSoft() align-items="center"
-              text quickLabel font="-exact-subheadline" font-weight=600 color=tint() line-clamp=1
 
 // One option of an open card: its label in the tint, Recommended in gray caps at the right, its explanation in gray,
 // and a hairline from the text to the right edge. A tap answers at once; Undo takes it back.

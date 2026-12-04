@@ -719,11 +719,10 @@ What each part does:
 - Home ("Inbox"): a wash of colour at the top, the count ("2 need you"), Needs you, and In progress. Needs you is the
   cards of Inbox (`inboxItems`). A card shows, in gray, the name of the conversation that asks (the conversation of
   the agent that asked, `asker`, else the conversation that holds the card; nothing when the phone does not know it),
-  the age of its conversation, the question and one pill: the recommended option, else the first. The pill answers at once through the path of Inbox
-  (`inboxPick`, then `answerCard` after 10 seconds), and the line "✓ <answer>" shows for 10 seconds with Undo while the
-  answer waits (`undoAnswer`). The demo answers at once, as before, so it has no Undo. A tap on the card opens it in
-  place with every option. A card whose answer waits for its previews, or that has no option, opens instead. In
-  progress is the conversations whose agent runs a turn now (`step > 0`); Show All opens Recent.
+  the age of its conversation and the question, with no answer at rest. A tap on the card opens it in place with every
+  option. A tap on an option answers at once through the path of Inbox (`inboxPick`, then `answerCard` after 10
+  seconds), and the line "✓ <answer>" shows for 10 seconds with Undo while the answer waits (`undoAnswer`). The demo
+  answers at once, as before, so it has no Undo. In progress is the conversations whose agent runs a turn now (`step > 0`); Show All opens Recent.
 - The bar: a round plus (Photo library, Attach file), the field "Ask <agent>" ("Reply to <agent>" in the conversation)
   and Send. Each is a piece of glass that floats over the screen, as in Messages: no band behind it, and the screen
   shows under and around it to the foot of the screen. A colour says one thing only: blue is a tap, red a danger, green
@@ -755,7 +754,7 @@ What the app does with each answer:
 
 | Answer | The app |
 |---|---|
-| `answer` with an option | Answers the card that it sent, as its pill does (Undo for 10 seconds) |
+| `answer` with an option | Answers the card that it sent, as a tap on its option does (Undo for 10 seconds) |
 | `choose` `care` | Opens that card in place and says "This moves money or sends a message. Choose it on the card." The words do not go. |
 | `open` | Opens the page (`pin`, `page`) or the conversation (`chat`) |
 | `layout` | Changes the layout for the parts that the one bar has: `tab_bar` hide or show (the one bar on or off), `text_size` bigger or smaller (the field `text`: smaller, bigger or biggest), `reset_all` (the normal text). It writes the file with `PUT /v1/arrangement`, says "Changed your layout" with Undo for 10 seconds, and otherwise says that the one bar cannot change that part yet. |
