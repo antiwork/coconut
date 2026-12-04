@@ -17,8 +17,10 @@ none of its tables. `coconut settings team-phones on|off` of the Mac app writes 
   never go into the log: the other members and their Macs do not see that the chat exists.
 - Each route reads and writes only the chat of the member of the device. A route names the agent, never the member.
 
-Not in this version: conversations (`thread`), a question of the agent (coconut_ask names no phone member), the typing
-sign of the agent and reactions. Photos and files are in team_phone_files.py, notifications in team_phone_push.py.
+A question of an agent for the member is a card of the phone (team_phone_cards.py).
+
+Not in this version: conversations (`thread`), the typing sign of the agent and reactions. Photos and files are in
+team_phone_files.py, notifications in team_phone_push.py.
 """
 from __future__ import annotations
 
@@ -34,7 +36,7 @@ from uuid import UUID
 
 from .pairing import SCHEMA as PAIRING_SCHEMA, device_for_token, issue_pairing_code, migrate_device_peers, pair_device
 from .service_base import TEAM_MODE, ServiceError, digest, folder_mode, instant, now
-from .team_directs import BOT_SILENT
+from .team_directs import BOT_SILENT, card_kind
 from .team_phone_admin import relay_full
 from .team_messages import GONE_MESSAGE, MAX_PAGE, PAGE, PREVIEW, message_text, query_number
 from .team_pages import team_id, team_ids
@@ -211,7 +213,7 @@ class TeamPhones:
             if share is None:
                 return NOT_SAID
             self._phone_write(room, entry, self.team_store.room(room)['member'], direct, share, text,
-                              thread=options.get('thread'))
+                              thread=options.get('thread'), ask=options.get('ask'))
         return SAID
 
     # The routes of a phone
@@ -245,9 +247,12 @@ class TeamPhones:
         if (method, path) == ('GET', '/v1/state'):
             with self._phones_changes:
                 cursor = self._phones_cursor(room, member)
-            # A phone of a member has no agent, task or card of this Mac: only its chats with the agents of the team.
+            # A phone of a member has no agent or task of this Mac: only its chats with the agents of the team, and the
+            # questions of those agents for the member as cards (team_phone_cards.py).
+            with self.lock:
+                cards = self._phone_cards(room, member)
             return {'server_time': now(), 'cursor': cursor, 'model': None, 'bots': [], 'messages': [], 'tasks': [],
-                    'decisions': [], 'artifacts': []}
+                    'decisions': cards, 'artifacts': []}
         if (method, path) == ('GET', '/v1/updates'):
             return self._phone_updates(room, member, data)
         if (method, path) == ('POST', '/v1/decide'):
@@ -263,6 +268,8 @@ class TeamPhones:
             with self.lock:
                 row = self.team_store.room(room)
                 return {'rooms': [self._phone_room(row, member)] if row else []}
+        if method == 'POST' and len(parts) == 4 and parts[:2] == ['v1', 'decisions'] and parts[3] == 'answer':
+            return self._phone_answer(room, member, parts[2], data, repeat)
         if len(parts) < 7 or parts[:3] != ['v1', 'team', 'rooms'] or parts[4] != 'directs':
             self.refuse()
         if parts[3] != room:
@@ -359,10 +366,12 @@ class TeamPhones:
         quoted = {row['entry']: row for row in self._phone_rows(
             room, member, share, 'AND d.entry IN (SELECT value FROM json_each(?))', (json.dumps(answered),),
             len(answered))} if answered else {}
-        for view in views:
+        for view, own in zip(views, rows):
             row = quoted.get(view['reply_to'])
             view['reply'] = row and {'id': row['entry'], 'this_mac': row['writer'] == member,
                                      'text': row['text'][:PREVIEW]}
+            # A question of a card and its answer show as card rows (team_phone_cards.py).
+            view['card'] = card_kind(own)
         return views
 
     def _phone_messages(self, room: str, member: str, share: str, data: dict) -> dict:
@@ -374,11 +383,13 @@ class TeamPhones:
         return {'room': room, 'bot': team_id(room, share), 'messages': messages,
                 'before': rows[limit - 1]['first'] if len(rows) > limit else None}
 
-    def _phone_send(self, room: str, member: str, share: str, data: dict, repeat: str) -> dict:
+    def _phone_send(self, room: str, member: str, share: str, data: dict, repeat: str, answer: str | None = None,
+                    check=None) -> dict:
         """A message of the member to the agent, and its trigger. With an `Idempotency-Key`, the entry ID comes from
         the room, the member and the key, so a repeat finds the first write. A key of another message (other text,
         reply or agent) answers 409, as in team.team_request. `thread` and `about_document_id` are ignored: this Mac
-        has one conversation with each agent, and the phone has no Library."""
+        has one conversation with each agent, and the phone has no Library. A card answer (team_phone_cards.py) gives
+        the option in `answer`, and `check` runs in the transaction before the write."""
         # With files (team_phone_files.py), the text can be empty.
         files = data.get('files')
         text = '' if files and not str(data.get('text') or '').strip() else message_text(data.get('text'))
@@ -406,7 +417,9 @@ class TeamPhones:
                     raise ServiceError(409, BOT_SILENT)
                 if reply_to is not None and not self._phone_rows(room, member, share, 'AND d.entry=?', (reply_to,)):
                     raise ServiceError(409, 'The message that you answer is no longer in the chat.')
-                self._phone_write(room, entry, member, member, share, text, reply_to)
+                if check:
+                    check()
+                self._phone_write(room, entry, member, member, share, text, reply_to, answer=answer)
                 self._phone_files_bind(room, member, entry, files)
                 for bot in bots:
                     self.team_store._queue(room, bot, entry)
@@ -433,14 +446,17 @@ class TeamPhones:
                     'unread': self._phone_unread(room, member, share)}
 
     def _phone_write(self, room: str, entry: str, writer: str, member: str, share: str, text: str,
-                     reply_to: str | None = None, thread: str | None = None) -> None:
-        """One row of the chat of a phone member, after the newest one. The caller holds the transaction."""
+                     reply_to: str | None = None, thread: str | None = None, ask: dict | None = None,
+                     answer: str | None = None) -> None:
+        """One row of the chat of a phone member, after the newest one: a question of the agent has `ask`, and an
+        answer to it has the option in `answer` (team_phone_cards.py). The caller holds the transaction."""
         first = self.db.execute('''SELECT COALESCE(MAX(first), 0) + 1 FROM team_directs WHERE room=? AND member=?
             AND bot=?''', (room, member, share)).fetchone()[0]
         at = now()
         self.db.execute('''INSERT INTO team_directs (room, entry, first, writer, member, text, reply_to, created_at,
-            updated_at, edited, bot, thread) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)''',
-                        (room, entry, first, writer, member, text, reply_to, at, at, share, thread))
+            updated_at, edited, bot, thread, ask, answer) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?)''',
+                        (room, entry, first, writer, member, text, reply_to, at, at, share, thread,
+                         ask and json.dumps(ask), answer))
         self._phones_tell(member)
 
     def _phones_tell(self, member: str | None = None, room: str | None = None) -> None:
@@ -475,4 +491,8 @@ class TeamPhones:
             page = {'after': after, 'cursor': cursor, 'server_time': now(), 'collection_deltas': True}
             if cursor != after:
                 page['team_changed'] = True
+        if cursor != after:
+            # The cards of the member, as a whole list (team_phone_cards.py): the app takes it in place of its own.
+            with self.lock:
+                page.update(collection_deltas=False, decisions=self._phone_cards(room, member))
         return page

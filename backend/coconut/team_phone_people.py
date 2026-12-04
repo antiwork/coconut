@@ -15,8 +15,29 @@ SAME_NAME = ('{name} writes from a phone that this Mac paired. A member with a M
              'where it is. Do not assume that {name} here read what you wrote there.')
 
 
+# The refusal of a question for a name that a phone member and another member have (team_turns.question).
+TWO_NAMES = ('more than one member of this team has the name "{person}": the member IDs {ids}. Set person to one '
+             'of them.')
+NO_TASK = '{name} uses a phone of this Mac and has no agent of their own, so a choice cannot give a task.'
+
+
+def pick(members: list[dict], person: str) -> list[dict]:
+    """The members that `person` names: the member whose member ID it is, else each member with that name."""
+    person = person.strip()
+    return [member for member in members if member['member'] == person] or [
+        member for member in members if same_name(member['name'], person)]
+
+
 class TeamPhonePeople:
     """The part of TeamOnlyService that tells the agent about the identity of a phone member."""
+
+    def _team_phone_members(self, room: str) -> list[dict]:
+        """The phone members of the room in the shape of TeamStore.members, for a question (team_turns.question).
+        The caller holds the service lock."""
+        if not self.team_phones:
+            return []
+        return [{'member': member, 'name': name, 'bot_only': False, 'direct': True, 'phone': True}
+                for member, name in self.db.execute('SELECT member, name FROM team_phones WHERE room=?', (room,))]
 
     def _team_person_note(self, room: str, member: str, share: str) -> str:
         """The note of SAME_NAME for the first turn of a direct chat of a phone member, else ''. The first turn is a

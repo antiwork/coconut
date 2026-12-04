@@ -88,8 +88,9 @@ class TeamPhonePush:
             return {'registered': False, 'configured': self._push_configured()}
         return super().phone_request(method, path, data, place, repeat)
 
-    def _phone_write(self, room, entry, writer, member, share, text, reply_to=None, thread=None) -> None:
-        super()._phone_write(room, entry, writer, member, share, text, reply_to, thread)
+    def _phone_write(self, room, entry, writer, member, share, text, reply_to=None, thread=None, **card) -> None:
+        # `card` is the ask of a question or the answer of a card (team_phone_cards.py).
+        super()._phone_write(room, entry, writer, member, share, text, reply_to, thread, **card)
         if writer != member:
             self._push_later(SETTLE, room, member, share, entry, None, 0)
 

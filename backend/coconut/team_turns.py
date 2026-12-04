@@ -208,7 +208,7 @@ def question(service, room_id: str, direct: str | None, title, context, options:
     from .decision_inbox import card_key
     from .service_base import ServiceError
     from .team_asks import MAX_ASK, ask_fields, ask_text
-    from .team_store import same_name
+    from .team_phone_people import NO_TASK, TWO_NAMES, pick
     if not isinstance(title, str) or not title.strip() or not isinstance(context or '', str):
         raise ServiceError(400, 'Give the question a title.')
     keyed = {'key': card_key(key)} if key is not None else {}
@@ -224,13 +224,17 @@ def question(service, room_id: str, direct: str | None, title, context, options:
         room = service.team_store.room(room_id)
         members = [member for member in service.team_store.members(room_id)
                    if room and member['member'] != room['member'] and not member['bot_only']]
+        # A phone member of this Mac gets a question too (team_phone_cards.py).
+        members += service._team_phone_members(room_id)
     named = isinstance(person, str) and person.strip()
-    # Two people with the name: nobody can say which one, so nobody gets the card.
-    matches = [member for member in members if same_name(member['name'], person.strip())] if named else [
+    # Two people with the name: nobody can say which one, so nobody gets the card. A member ID names one member.
+    matches = pick(members, person) if named else [
         member for member in members if direct and member['member'] == direct]
     ask = ask_fields(dict(title=title.strip(), options=[option['label'] for option in options], **keyed))
     if ask is None:
         reason = BAD_CHOICES.format(limit=MAX_ASK)
+    elif len(matches) > 1 and any(member.get('phone') for member in matches):
+        reason = TWO_NAMES.format(person=person.strip(), ids=', '.join(member['member'] for member in matches))
     elif len(matches) != 1:
         reason = NOT_MEMBER.format(person=person, names=', '.join(m['name'] for m in members) or 'none') \
             if named else NO_PERSON
@@ -239,6 +243,8 @@ def question(service, room_id: str, direct: str | None, title, context, options:
         reason = OTHER_PERSON.format(name=next((m['name'] for m in members if m['member'] == direct), 'the person'))
     elif not matches[0]['direct']:
         reason = NO_DIRECT.format(name=matches[0]['name'])
+    elif matches[0].get('phone') and ask.get('tasks'):
+        reason = NO_TASK.format(name=matches[0]['name'])
     else:
         return text, ask, matches[0]['member'], matches[0]['name'], None
     return text, None, None, None, reason

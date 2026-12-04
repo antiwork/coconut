@@ -86,7 +86,9 @@ The program that runs the Work agent sends each file to the person of its `For:`
 `ask` with a title, the option "Unblocked" and the file name as `key`, and `person`. The person's Mac keeps one card for
 each key, so a send of a changed file changes that card. When the file is gone, the program sends `close` with the key,
 one line of reason and `person`, which resolves the card. The person answers the card in the direct chat with the Work
-agent, and the answer starts a turn there.
+agent, and the answer starts a turn there. A phone member of a team-only Mac gets the card on the phone (docs/team-log.md, "Phones of
+a Mac for a team only"). `person` is a name or a member ID. A name that a phone member and another member have is
+refused, with the member ID of each one.
 
 ## The team: blocker files as to-dos (`backend/coconut/github_todos.py`)
 

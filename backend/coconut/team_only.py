@@ -63,8 +63,9 @@ from .service_restart import ServiceRestart
 from .team import SCHEMA as TEAM_SCHEMA, Team, member_profile
 from .team_alerts import alert_request, split_target
 from .team_store import ACTIVE, MAX_TEXT, unicode_text
+from .team_phone_cards import TeamPhoneCards
 from .team_phone_files import TeamPhoneFiles
-from .team_phone_people import TeamPhonePeople
+from .team_phone_people import TeamPhonePeople, pick
 from .team_phone_push import TeamPhonePush
 from .team_phones import TeamPhones
 from .team_sync import TEAM_EVENT
@@ -126,7 +127,8 @@ def code_version(project: Path) -> str | None:
         return None
 
 
-class TeamOnlyService(TeamPhonePush, TeamPhoneFiles, TeamPhonePeople, TeamPhones, TeamTurns, Documents, Team):
+class TeamOnlyService(TeamPhonePush, TeamPhoneFiles, TeamPhoneCards, TeamPhonePeople, TeamPhones, TeamTurns, Documents,
+                      Team):
     """The service object of the team-only mode. server.Handler serves it with Handler._team_only."""
 
     team_only = True
@@ -516,7 +518,6 @@ class TeamOnlyService(TeamPhonePush, TeamPhoneFiles, TeamPhonePeople, TeamPhones
         elif data.get('close') is not None:
             # The close of the card of a key, for example of a blocker whose file the agent deleted.
             from .decision_inbox import card_key
-            from .team_store import same_name
             close = data['close'] if isinstance(data['close'], dict) else {}
             key, reason, person = card_key(close.get('key')), close.get('reason'), data.get('person')
             reason = reason.strip().rstrip('.') if isinstance(reason, str) else ''
@@ -524,8 +525,8 @@ class TeamOnlyService(TeamPhonePush, TeamPhoneFiles, TeamPhonePeople, TeamPhones
                 raise ServiceError(400, 'Give the close a person and one line of reason, at most 70 characters.')
             with self.lock:
                 share = dict(self.team_store.answering(room)).get(bot_id)
-                members = [member['member'] for member in self.team_store.members(room)
-                           if same_name(member['name'], person.strip())]
+                members = [member['member'] for member in pick(self.team_store.members(room)
+                                                               + self._team_phone_members(room), person)]
                 line = self.db.execute(KEY_LINE, (room, share, key, members[0])).fetchone() if len(members) == 1 \
                     else None
             if not line or 'closed' in json.loads(line[2]) or line[4]:
