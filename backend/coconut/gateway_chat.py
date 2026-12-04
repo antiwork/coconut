@@ -923,8 +923,9 @@ class GatewayChat:
                 artifact['work_id'] = arguments['work_id'].strip()
             return self.emit(task_id, 'artifact', artifact)
         if tool == 'team_message':
-            # Another Mac's agent in a shared team chat (TeamMessages.team_agent_message).
-            return self.team_agent_message(task_id, arguments)
+            # The tool of an older harness: agents of different Macs wrote to each other in the Team chat until
+            # 2026-12-04.
+            raise ServiceError(410, 'A team has no chat for agents of different Macs. Ask the person instead.')
         if tool == 'team_direct':
             # The person's own chat with an agent of another Mac, by the Coconut agent only (TeamDirects.team_seat).
             return self.team_seat(task_id, arguments)

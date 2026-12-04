@@ -58,7 +58,7 @@ def schemas() -> dict:
     """{tool: schema} of the Coconut tools of a turn."""
     cards = _backend('card_tools')
     found = (cards.reply_schema(), cards.refresh_schema(), cards.WAIT_SCHEMA, cards.CORRECTION_SCHEMA,
-             cards.BOT_DELETION_SCHEMA, cards.TRACK_PR, cards.MESSAGE_BOT, cards.TEAM_MESSAGE, cards.TEAM_DIRECT,
+             cards.BOT_DELETION_SCHEMA, cards.TRACK_PR, cards.MESSAGE_BOT, cards.TEAM_DIRECT,
              cards.READ_USAGE, cards.READ_AGENTS, _backend('work_recovery').BLOCK_PAUSE_SCHEMA,
              _backend('native_receipt_context').SCHEMA, _backend('technical_lane').CONTINUE_SCHEMA,
              _backend('tracked_work').TRACK_WORK_SCHEMA, _backend('documents').SAVE_SCHEMA,

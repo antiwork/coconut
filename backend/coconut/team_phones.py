@@ -230,17 +230,14 @@ class TeamPhones:
         moment = instant(row[0]) if row else None
         return int(moment.timestamp() * 1000) if moment else None
 
-    def _team_say(self, room, bot, trigger, part, text, reply_to=None, request=True, chat=None, direct=None,
-                  **options) -> str:
+    def _team_say(self, room, bot, trigger, part, text, request=True, direct=None, **options) -> str:
         """A message of a bot in the chat of a phone member goes into `team_directs` of this Mac only. Each other
-        message goes into the log (TeamTurns._team_say). The checks are those of the log: the bot still answers there,
+        direct message goes into the log (TeamTurns._team_say). The checks are those of the log: the bot still answers there,
         and the request still stands."""
         with self.lock:
             phone = direct is not None and self._phone_room_of(direct) == room
         if not phone:
-            return super()._team_say(room, bot, trigger, part, text, reply_to, request, chat, direct, **options)
-        if options.get('file') is not None:
-            raise ServiceError(409, 'Coconut sends files in team chats only.')
+            return super()._team_say(room, bot, trigger, part, text, request, direct, **options)
         entry = reply_entry(room, trigger, bot, part)
         request_direct = options.get('request_direct', ...)
         with self.transaction():
@@ -248,7 +245,7 @@ class TeamPhones:
                 return SAID
             if options.get('check') is not None:
                 options['check'](refresh=True)
-            share = self._team_share(room, bot, (options.get('request_trigger') or trigger) if request else None,
+            share = self._team_share(room, bot, trigger if request else None,
                                      direct if request_direct is ... else request_direct)
             if share is None:
                 return NOT_SAID

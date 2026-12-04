@@ -1079,9 +1079,6 @@ class TeamStore:
         # rooms with a new trigger, and TeamSync wakes the turns. The clock is the wall clock, as the `at` of the relay.
         self.answers = False
         self.triggered: set[str] = set()
-        # On a person's Mac: the rooms with a new message of another Mac's agent for an agent of this Mac
-        # (_queue_agent_mail). TeamSync hands each to the agent's own chat.
-        self.mailed: set[str] = set()
         # The fresh messages of the other members, by room (_note_fresh). TeamSync gives them to the push code of a
         # person's Mac and empties the list. A team-only Mac has no push, and the list goes nowhere.
         self.fresh: dict[str, list[str]] = {}
@@ -1624,14 +1621,9 @@ class TeamStore:
             self._show_piece(room['room'], entry, shown if fields['kind'] == 'file' else None)
             if fields['kind'] == 'file' and shown:
                 self.sweep_pieces()
-        # A trigger is the first write of a message of another member that this Mac sees. A later write is an edit.
-        if self.answers and existing is None and other and fields['kind'] == 'message' and fields['rev'] == 1 and shown:
-            self._queue_triggers(room, entry, shown)
-        # On a person's Mac, a message of another Mac's agent for an agent of this Mac goes to that agent's own chat.
-        if (not self.answers and existing is None and other and fields['kind'] == 'message' and fields['rev'] == 1
-                and shown and shown['bot'] is not None):
-            self._queue_agent_mail(room, entry, shown)
-        # The same holds for a direct message to a bot of this Mac. A message that waited for its key is history.
+        # A trigger is the first write of a direct message of another member to a bot of this Mac. A later write is an
+        # edit, and a message that waited for its key is history. A message of the Team chat or of a named chat starts
+        # no turn: a team has no such chat since 2026-12-04, and agents of different Macs no longer write there.
         if (self.answers and existing is None and other and fields['kind'] == 'direct' and fields['rev'] == 1
                 and opened.get('direct')):
             self._queue_direct_trigger(room, entry, opened['direct'])
@@ -2635,59 +2627,6 @@ class TeamStore:
 
     # The triggers of the bots of a team-only Mac
 
-    def _queue_triggers(self, room: dict, entry: dict, message: dict) -> None:
-        """Queue a turn for each bot of this Mac that the message names or answers (docs/team-log.md, "An agent answers").
-
-        The message is under TRIGGER_SECONDS old, and its member is in the member list. A message of another Mac's
-        agent counts too, so agents of different Macs can answer each other with no end. It names the
-        `bot` entry of a bot in `mentions`, or its `reply_to` is a message of that bot. A team-only Mac is no person, so
-        a mention of its own `member` entry names a bot too: the one that `_meant_bot` finds. The bot is shared with the
-        room, is not archived, and has its chat connected (`chat` of its record). The signature of the entry proves its
-        member, and no other field of a payload decides here. A bot with MAX_WAITING triggers that wait skips the
-        message, with a log line and no text of the message.
-        """
-        room_id = room['room']
-        # A team has no chat of people: only a message in an inbox chat, where its agents deliver, starts a turn. An
-        # older app can still write into the Team chat or a named chat, and no agent answers there.
-        if not self.inbox(room_id, message['chat']):
-            return
-        if self.clock() * 1000 - entry['at'] >= TRIGGER_SECONDS * 1000:
-            return
-        if self.member(room_id, entry['member']) is None:
-            return
-        answered = None
-        if message['reply_to']:
-            # A reply starts a turn only in the chat of the answered message.
-            row = self.db.execute('SELECT bot FROM team_messages WHERE room=? AND entry=? AND member=? AND chat IS ?',
-                                  (room_id, message['reply_to'], room['member'], message['chat'])).fetchone()
-            answered = row[0] if row else None
-        answering = self.answering(room_id)
-        own = self.member(room_id, room['member'])
-        meant = self._meant_bot(room_id, own['name'], answering) if own and own['entry'] in message['mentions'] else None
-        for bot, share in answering:
-            if share in message['mentions'] or share == answered or bot == meant:
-                self._queue(room_id, bot, entry['id'])
-
-    def _queue_agent_mail(self, room: dict, entry: dict, message: dict) -> None:
-        """On a person's Mac: keep a message of another Mac's agent that names an agent of this Mac in `mentions`, or
-        that answers a message of it, for that agent's own chat. The agent must be shared with the room. The rules of
-        age and of the member list are those of a trigger (_queue_triggers)."""
-        room_id = room['room']
-        if self.clock() * 1000 - entry['at'] >= TRIGGER_SECONDS * 1000:
-            return
-        if self.member(room_id, entry['member']) is None:
-            return
-        answered = None
-        if message['reply_to']:
-            row = self.db.execute('SELECT bot FROM team_messages WHERE room=? AND entry=? AND member=? AND chat IS ?',
-                                  (room_id, message['reply_to'], room['member'], message['chat'])).fetchone()
-            answered = row[0] if row else None
-        for bot, share in self.shares(room_id).items():
-            if share in message['mentions'] or share == answered:
-                if self.db.execute('INSERT OR IGNORE INTO team_agent_mail (room, bot, entry) VALUES (?, ?, ?)',
-                                   (room_id, bot, entry['id'])).rowcount:
-                    self.mailed.add(room_id)
-
     def _note_ask(self, room: dict, entry: dict, message: dict, direct: bool = False) -> bool:
         """Keep a question of a team agent for a card when it is for this Mac's person, is under ASK_SECONDS old and
         its member is in the list. True when it does (team_asks.py). A message of the team chat is for the person when
@@ -2702,19 +2641,11 @@ class TeamStore:
         self.asked.setdefault(room['room'], []).append(entry['id'])
         return True
 
-    def agent_mail(self) -> list[dict]:
-        return [dict(zip(('number', 'room', 'bot', 'entry'), row)) for row in self.db.execute(
-            'SELECT number, room, bot, entry FROM team_agent_mail ORDER BY number')]
-
-    def drop_agent_mail(self, number: int) -> None:
-        self.db.execute('DELETE FROM team_agent_mail WHERE number=?', (number,))
-
     def _queue_direct_trigger(self, room: dict, entry: dict, direct: dict) -> None:
         """Queue a turn for the bot of this Mac that a direct message names (docs/team-log.md, "The Mac for a team
         only", rule 3). The box opened for this Mac, so `to` names it. The message is under TRIGGER_SECONDS old, its
         member is in the member list, and its `bot` is the `bot` entry of a bot of this Mac that answers in the room.
-        A direct message names a bot by its `bot` entry only: the mention of the `member` entry of this Mac is a rule
-        of the team chat."""
+        A direct message names a bot by its `bot` entry only."""
         room_id = room['room']
         if direct['bot'] is None or self.clock() * 1000 - entry['at'] >= TRIGGER_SECONDS * 1000:
             return
@@ -2728,8 +2659,8 @@ class TeamStore:
                                     (f'{SEAT_MARK}{room_id}:{entry["id"]}',))
 
     def _queue(self, room_id: str, bot: str, entry: str) -> None:
-        """Add a trigger of a bot. The Team chat, the named chats and the direct chats share the bound of MAX_WAITING
-        triggers that wait for one bot in one room. Over it, the bot skips the message, with a log line and no text."""
+        """Add a trigger of a bot. The direct chats share the bound of MAX_WAITING triggers that wait for one bot in
+        one room. Over it, the bot skips the message, with a log line and no text."""
         if self.full(room_id, bot):
             log.warning('coconut.team_log room %s: the bot %s has %d messages that wait, so it skips the entry %s.',
                         room_id[:8], bot, MAX_WAITING, entry)
@@ -2749,15 +2680,6 @@ class TeamStore:
         return self.db.execute('''SELECT s.bot, s.entry FROM team_shares s JOIN bots b ON b.id=s.bot
             WHERE s.room=? AND json_extract(b.data, '$.chat')=1 AND COALESCE(json_extract(b.data, '$.archived'), 0)=0
             ORDER BY s.bot''', (room,)).fetchall()
-
-    def _meant_bot(self, room: str, name: str, answering: list[tuple[str, str]]) -> str | None:
-        """The bot that a mention of this Mac's `member` entry names: of the bots in `answering`, the one with the name
-        of the member (same_name), else the only one. None when the choice is not clear."""
-        names = dict(self.db.execute('SELECT entry, name FROM team_bots WHERE room=?', (room,)).fetchall())
-        same = [bot for bot, share in answering if same_name(names.get(share, ''), name)]
-        if len(same) == 1:
-            return same[0]
-        return answering[0][0] if len(answering) == 1 else None
 
     def next_trigger(self, room: str, bot: str, chat: str) -> dict | None:
         """The oldest trigger of the bot in the room and in the chat `chat` (TRIGGER_CHAT) whose turn did not begin."""
@@ -2789,15 +2711,6 @@ class TeamStore:
         """True for a direct message that Coconut wrote in its person's seat (SEAT_MARK)."""
         mark = f'{SEAT_MARK}{room}:{entry}'
         return self.db.execute('SELECT 1 FROM team_marks WHERE mark=?', (mark,)).fetchone() is not None
-
-    def context(self, room: str, bot: str, first: int, limit: int, chat: str | None = None) -> list[dict]:
-        """The shown messages of one chat before `first` and after the newest message of the bot (its `bot` entry ID)
-        in that chat, at most `limit`, oldest first."""
-        last = self.db.execute('SELECT MAX(first) FROM team_messages WHERE room=? AND chat IS ? AND bot=?',
-                               (room, chat, bot)).fetchone()[0]
-        rows = self._messages('m.chat IS ? AND m.first<? AND m.first>? ORDER BY m.first DESC LIMIT ?',
-                              (room, chat, first, last or 0, limit))
-        return rows[::-1]
 
     # The direct chats of the bots of a Mac for a team only. The member of such a chat is the person, and its `bot` is a
     # `bot` entry of this Mac, so SHOWN_DIRECT does not hold here: OWN_BOT_DIRECT does.

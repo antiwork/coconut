@@ -1,20 +1,19 @@
 """A fuse for the work that agents start for each other.
 
 An agent can start a turn of another agent: a message between the person's own agents (coconut_message_bot: a request,
-a result or a return), new input to another agent's finished work (coconut_continue_work), and a message of another
-Mac's agent in a team chat (`_agent_mail`, TeamMessages._team_deliver_mail). The first two each save one row in
+a result or a return), and new input to another agent's finished work (coconut_continue_work). Each saves one row in
 `deliveries`. The count reads those rows and not `source_bot_id` of tasks: a task of an agent's own board work, which an
 older build made, kept the `source_bot_id` of the request that it served, and a return or a continuation can start a
-turn on a task that exists.
+turn on a task that exists. Until 2026-12-04 a message of another Mac's agent in a team chat (`_agent_mail` of a task)
+started a turn too. A team has no such chat now, so the fuse no longer counts that source.
 Nothing bounds how long two agents keep that up, and each turn costs a model run. A turn limit would also stop a long
 goal that works through the night, so the fuse counts instead how many such turns started in the last 24 hours.
 
 When that count reaches five times the daily average of the seven days before (and at least 50), the fuse closes:
 new work between agents is not sent, and nothing waits. A held message could go stale, need a wake-up, or outlive a
 Stop, so the fuse keeps no queue and makes no task.
-- A request or new input between own agents is refused, and the sending agent gets the reason. Results of earlier
-  requests still return, so no agent waits forever.
-- A message of another Mac's agent is not handed to the agent's chat. It stays in the team chat for the person to read.
+A request or new input between own agents is refused, and the sending agent gets the reason. Results of earlier
+requests still return, so no agent waits forever.
 One card in the Coconut chat tells the person, at most once in 24 hours; a new card closes an older one. Continue opens
 the fuse for 24 hours; Stop keeps it closed for 24 hours. Without an answer it opens again when the count falls. A typed
 reply on the card goes to the Coconut chat as the person's message, and the card stays open: the Coconut agent answers
@@ -32,18 +31,15 @@ from datetime import datetime, timedelta, timezone
 from .service_base import instant
 
 FACTOR = 5
-# Team mail turns from before `_agent_mail` existed carry no marker, so the first week after an update can count fewer
-# turns than ran. The floor covers that week: unbounded team mail is new (9741fcc0), and a surprise costs one card.
+# A day with few such turns never closes the fuse: a surprise costs one card.
 FLOOR = 50
 WINDOW = timedelta(hours=24)
 # A delivery of coconut_message_bot has no `turn_id`. A delivery of coconut_continue_work has one, and counts only when it
 # gives input to the work of another agent (`_agent_started`). A result that steers a turn that runs starts no turn, but
 # it counts too: that is at most one for each request, and the average of the days before counts it the same way.
 AGENT_DELIVERY = "(json_type({t}data,'$.turn_id') IS NULL OR json_extract({t}data,'$._agent_started'))"
-AGENT_MAIL = "json_type(data,'$._agent_mail') IS NOT NULL"
 INDEXES = ("CREATE INDEX IF NOT EXISTS deliveries_agent_started ON deliveries (json_extract(data,'$.created_at')) WHERE "
            + AGENT_DELIVERY.format(t=''),
-           "CREATE INDEX IF NOT EXISTS tasks_agent_mail ON tasks (json_extract(data,'$.created_at')) WHERE " + AGENT_MAIL,
            "CREATE INDEX IF NOT EXISTS decisions_agent_fuse_card ON decisions (json_extract(data,'$.created_at')) "
            "WHERE json_extract(data,'$._agent_fuse_card')")
 # A delivery to a turn that was cancelled before it ran does not count: the task of a message, or the turn of a
@@ -53,9 +49,7 @@ COUNT = ("SELECT json_extract(d.data,'$.created_at') FROM deliveries d "
          "LEFT JOIN tasks t ON t.id = json_extract(d.data,'$.receipt.task_id') "
          "WHERE " + AGENT_DELIVERY.format(t='d.') + " AND json_extract(d.data,'$.created_at') >= ? "
          "AND NOT (IFNULL(json_extract(t.data,'$.status'),'') = 'cancelled' AND (json_type(d.data,'$.turn_id') IS NULL "
-         "OR IFNULL(json_extract(d.data,'$.turn_id') = json_extract(t.data,'$._native_turn_id'), 0))) "
-         "UNION ALL SELECT json_extract(data,'$.created_at') FROM tasks WHERE " + AGENT_MAIL +
-         " AND json_extract(data,'$.created_at') >= ? AND json_extract(data,'$.status') <> 'cancelled'")
+         "OR IFNULL(json_extract(d.data,'$.turn_id') = json_extract(t.data,'$._native_turn_id'), 0)))")
 CARD_TITLE = 'Agents started {ratio} times their usual work today'
 NEW_TITLE = 'Agents started much more work than usual today'
 CARD_TEXT = ('In the last 24 hours, agents started {count} turns for each other. A usual day has about {average}. '
@@ -93,7 +87,7 @@ class AgentFuse:
         start = _iso(now - WINDOW * 8)
         total, recent = self.db.execute('WITH turns(created) AS (' + COUNT + ') SELECT COUNT(*), '
                                         'CAST(TOTAL(created >= ?) AS INTEGER) FROM turns',
-                                        (start, start, _iso(now - WINDOW))).fetchone()
+                                        (start, _iso(now - WINDOW))).fetchone()
         return recent, (total - recent) / 7
 
     def _agent_fuse_chat(self) -> dict | None:

@@ -328,8 +328,7 @@ HINT = ('You are in Coconut, the iPhone app of the person who runs this Mac. Coc
         'product on Ship. Work you can do yourself gets no to-do: do it. '
         'Accounting uses the canonical Beancount ledger; reuse its calculations, preserve double entry, and keep '
         'financial data private. '
-        'If gh has no login, ask Gumclaw with coconut_team_message to do the GitHub part, and never ask the person to '
-        'connect GitHub. Never run gh auth login, gh auth logout, or gh auth setup-git: '
+        'If gh has no login, say so in your reply, and never ask the person to connect GitHub. Never run gh auth login, gh auth logout, or gh auth setup-git: '
         'other GitHub logins on this Mac must stay unchanged. Verify gh api user from your terminal before reporting '
         'that GitHub is connected.')
 
@@ -352,16 +351,6 @@ MESSAGE_BOT = {'name': 'coconut_message_bot', 'description': (
         'bot': {'type': 'string', 'description': 'The name or the ID of the other agent.'},
         'text': {'type': 'string', 'maxLength': 20000, 'description': 'The message.'}},
         'required': ['bot', 'text']}}
-TEAM_MESSAGE = {'name': 'coconut_team_message', 'description': (
-    'Write to an agent of another Mac in the Team chat of a team that your project is shared with, for example to ask '
-    'the Gumroad agent on another Mac for something. That agent answers there, and its answer comes back to your chat. '
-    'Use coconut_message_bot for an agent of this Mac. Never pass on a secret.'),
-    'parameters': {'type': 'object', 'properties': {
-        'agent': {'type': 'string', 'description': 'The name of the agent of the other Mac.'},
-        'team': {'type': 'string', 'description': 'The name of the team, when two teams have an agent of that name.'},
-        'text': {'type': 'string', 'maxLength': 4000, 'description': 'The message. The whole team reads it.'},
-        'reply_to': {'type': 'string', 'description': 'The message ID that you answer, as the message gave it.'}},
-        'required': ['agent', 'text']}}
 TEAM_DIRECT = {'name': 'coconut_team_direct', 'description': (
     "Only for the Coconut agent, and only when the person asks: write in the person's own chat with an agent of "
     'another Mac, for example Gumclaw, or read it. With text, it sends one message that starts "Coconut, for <the '

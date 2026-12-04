@@ -2,8 +2,8 @@
 
 A team has no chat of people since 2026-12-04, so no route of a person sends a file here. A phone member sends a file
 in a direct chat through team_phone_files.py, which keeps the bytes on this Mac. This module keeps the checks of an
-upload (checked_file), the bytes of a file (FileContent), and the pieces on the relay that a bot still writes and that
-each Mac takes off again.
+upload (checked_file), the bytes of a file (FileContent), and the pass that takes the own pieces of the files of
+older messages off the relay again. No Mac writes a new piece.
 
 A piece is a `file` entry, not kept, with at most CHUNK bytes. The writer derives its entry ID from the file and the
 index, so a repeat writes the same entry. The relay refuses each write of a member over 512 MiB of entries that are
@@ -19,19 +19,15 @@ piece that no message names after 24 hours.
 from __future__ import annotations
 
 import base64
-from contextlib import contextmanager
 import hashlib
 import hmac
 import json
 import logging
-from secrets import token_hex
 import time
 from typing import NamedTuple
 
 from . import team_keys
-from .team_relay import TeamRelayError
-from .team_store import (ACTIVE, CHUNK, MAX_FILE, MAX_FILE_NAME, MAX_FILES, MAX_SIDE, entry_id, file_name, media_type,
-                         whole_number)
+from .team_store import ACTIVE, CHUNK, MAX_FILE, MAX_FILE_NAME, MAX_SIDE, file_name, media_type, whole_number
 
 # The label of the entry ID of a piece (file_entry).
 FILE_LABEL = b'coconut room file'
@@ -70,11 +66,6 @@ def file_entry(token: str, room: str, file: str, index: int) -> str:
     return hmac.new(token.encode(), message, hashlib.sha256).hexdigest()[:32]
 
 
-def file_view(item: dict) -> dict:
-    """What the app gets for a draft: the item without its hash."""
-    return {name: item[name] for name in ('id', 'name', 'type', 'size', 'width', 'height')}
-
-
 def checked_file(data: dict, file_id: str) -> tuple[dict, bytes]:
     """The item of an upload `{name, content, type?, width?, height?}` with the ID `file_id`, and its bytes. A field
     that does not fit the rules of an item answers 400, and a size over MAX_FILE answers 413."""
@@ -100,98 +91,7 @@ def checked_file(data: dict, file_id: str) -> tuple[dict, bytes]:
 
 
 class TeamFiles:
-    """The files of a message of a bot, and the old pieces. Team mixes this class in."""
-
-    def _team_file_upload(self, room_id: str, data: dict, draft_id: str | None = None) -> dict:
-        """Validate and keep a draft after the caller checks who can send it."""
-        from .service_base import ServiceError
-        from .team_sync import INACTIVE
-        room = self._team_room(room_id)
-        draft, content = checked_file(data, draft_id or token_hex(16))
-        if room['state'] != ACTIVE:
-            raise ServiceError(409, INACTIVE[room['state']])
-        with self.transaction():
-            self.team_store.drop_old_drafts(DRAFT_SECONDS)
-            self.team_store.sweep_pieces()
-            existing = self.team_store.drafts(room_id, [draft['id']], DRAFT_SECONDS).get(draft['id'])
-            if existing:
-                if any(existing[field] != draft[field] for field in ('name', 'type', 'size', 'hash', 'width', 'height')):
-                    raise ServiceError(409, 'This delivery ID already belongs to another file.')
-            else:
-                self.team_store.add_draft(room_id, draft, content)
-        return {'room': room_id, 'file': file_view(draft)}
-
-    # Steps of a send of files by a bot (TeamTurns._team_say)
-
-    @staticmethod
-    def _team_draft_ids(value) -> list[str]:
-        """The `files` of a send: a list of 1 to MAX_FILES draft IDs, each one time. An empty list without them. The
-        app sends only the IDs of its own drafts, so a person never sees these texts."""
-        from .service_base import ServiceError
-        if value is None:
-            return []
-        if not isinstance(value, list) or not 0 < len(value) <= MAX_FILES:
-            raise ServiceError(400, f'Add 1 to {MAX_FILES} files to a message.')
-        if not all(map(entry_id, value)) or len(set(value)) != len(value):
-            raise ServiceError(400, GONE_DRAFT)
-        return value
-
-    def _team_send_drafts(self, room: dict, ids: list[str]) -> list[dict]:
-        """The drafts of a send, in the order of `ids`, with their bytes. A draft that this Mac does not have answers
-        400. A send over FILE_BUDGET answers 413: the files that this member wrote in the room in the last
-        SPACE_SECONDS, and the new ones. The pieces of the new files that a send without an answer wrote already do
-        not count two times. The caller holds the service lock."""
-        from .service_base import ServiceError
-        drafts = self.team_store.drafts(room['room'], ids, DRAFT_SECONDS)
-        if len(drafts) != len(ids):
-            raise ServiceError(400, GONE_DRAFT)
-        since = int((self.team_store.clock() - SPACE_SECONDS) * 1000)
-        used = self.team_store.sent_bytes(room['room'], room['member'], since, ids)
-        if used + sum(draft['size'] for draft in drafts.values()) > FILE_BUDGET:
-            raise ServiceError(413, SPACE_FULL)
-        return [drafts[draft] for draft in ids]
-
-    def _team_write_pieces(self, room: dict, drafts: list[dict], deadline: float | None = None,
-                           check=None) -> list[dict]:
-        """Write each piece of each draft as a `file` entry, in order, and return the items of the message. A piece
-        whose bytes this Mac has with the size of the draft, from a send without an answer, is not written again. The
-        `file` entry alone is not enough: the sweep or the delete of a message can have removed its bytes. Then the
-        Mac writes the piece again with the next `rev`, so each Mac gets the bytes again. The caller holds the lock of
-        the room."""
-        token = team_keys.read(self.root, room['room'])['token']
-        items = []
-        for draft in drafts:
-            for index in range(-(-draft['size'] // CHUNK)):
-                entry = file_entry(token, room['room'], draft['id'], index)
-                piece = draft['data'][index * CHUNK:(index + 1) * CHUNK]
-                with self.lock:
-                    existing = self.team_store.entry(room['room'], entry)
-                    stored = self.team_store.piece_size(room['room'], entry)
-                if existing is None or existing['kind'] != 'file' or stored != len(piece):
-                    options = dict(tries=1, deadline=deadline) if deadline is not None else dict(tries=2)
-                    if check is not None:
-                        options['check'] = check
-                    self._team_write(room, entry, False, {'kind': 'file', 'file': draft['id'], 'index': index,
-                                                          'data': base64.b64encode(piece).decode()}, **options)
-            items.append({name: draft[name] for name in ('id', 'name', 'type', 'size', 'hash', 'width', 'height')
-                          if draft[name] is not None})
-        return items
-
-    def _team_drop_drafts(self, room_id: str, drafts: list[dict]) -> None:
-        with self.transaction():
-            for draft in drafts:
-                self.team_store.drop_draft(room_id, draft['id'])
-
-    @contextmanager
-    def _team_file_space(self, files: bool):
-        """Give a person the text of a full space when the relay answers 507 to a send with files."""
-        from .service_base import ServiceError
-        try:
-            yield
-        except TeamRelayError as error:
-            if files and error.status == 507:
-                raise ServiceError(413, SPACE_FULL) from None
-            raise
+    """The old own pieces on the relay. Team mixes this class in."""
 
     # The pieces of this Mac that no message names
 

@@ -99,10 +99,9 @@ class TeamPhonePush:
         if writer != member:
             self._push_later(SETTLE, room, member, share, entry, None, 0)
 
-    def _team_say(self, room, bot, trigger, part, text, reply_to=None, request=True, chat=None, direct=None,
-                  **options) -> str:
+    def _team_say(self, room, bot, trigger, part, text, request=True, direct=None, **options) -> str:
         # A question for a member of the log notifies the phones linked to that member (team_phone_cards.py).
-        result = super()._team_say(room, bot, trigger, part, text, reply_to, request, chat, direct, **options)
+        result = super()._team_say(room, bot, trigger, part, text, request, direct, **options)
         ask = options.get('ask') or {}
         if result == SAID and direct and linked_card(ask) and self.team_phones:
             with self.lock:

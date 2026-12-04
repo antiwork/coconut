@@ -53,7 +53,6 @@ import os
 from pathlib import Path
 import re
 import threading
-import time
 
 from .documents import SCHEMA as DOCUMENTS_SCHEMA, Documents
 from .gateway_bridge import GatewayBridge
@@ -62,8 +61,7 @@ from .service_base import (MODE_MARK, TEAM_MODE, ServiceError, check_data_folder
                            release_data_folder, take_data_folder, uid)
 from .service_restart import ServiceRestart
 from .team import SCHEMA as TEAM_SCHEMA, Team, member_profile
-from .team_alerts import alert_request, split_target
-from .team_store import ACTIVE, MAX_TEXT, unicode_text
+from .team_store import ACTIVE, unicode_text
 from .team_phone_cards import TeamPhoneCards
 from .team_phone_files import TeamPhoneFiles
 from .team_phone_people import TeamPhonePeople, pick
@@ -84,6 +82,10 @@ UNKNOWN_HOME = ('This agent folder is not the home of an agent of this Mac. Decl
 CHAT_CONNECTED = ('The agent folder of the agent {name} has the team chat of Coconut. Run coconut team disconnect-chat '
                   '{name} first, then remove the agent.')
 NO_BOT = {'name': None, 'avatar': '', 'color': ''}
+# The answer to a send of an agent that names no person (gateway_message, gateway_file): an alert or a report for the
+# whole team. A team has no chat of people since 2026-12-04.
+NO_PERSON = ('A team has no chat for everyone, so Coconut sent nothing. Write a thing that needs a person as a blocker '
+             'file, or send it to the direct chat of that person. Write a report as a page.')
 COMMIT = re.compile(r'[0-9a-f]{40}|[0-9a-f]{64}')
 PROJECT = Path(__file__).resolve().parents[2]
 
@@ -392,92 +394,33 @@ class TeamOnlyService(TeamPhonePush, TeamPhoneFiles, TeamPhoneCards, TeamPhonePe
         return row[0]
 
     def gateway_file(self, data: dict) -> dict:
-        """Send an agent's file through the existing team file transport, with its home and chat checked."""
-        import mimetypes
-        from .team_turns import reply_entry
-        target, named_alert = split_target(data.get('chat_id'))
-        home, chat = data.get('home'), parse_chat(target)
+        """POST /v1/gateway/files: a file of an agent for the direct chat of a phone member (_phone_gateway_file), with
+        its home and chat checked. A team has no chat of people, so a file for another chat answers 409 with
+        NO_PERSON."""
+        home, chat = data.get('home'), parse_chat(data.get('chat_id'))
         if not isinstance(home, str) or chat is None:
             raise ServiceError(400, 'Name the home and the chat.')
-        try:
-            alert = alert_request(data['alert'] if data.get('alert') is not None else named_alert)
-        except ValueError as error:
-            raise ServiceError(400, str(error)) from None
-        room, bot_id, named, direct, _ = chat
+        bot_id, direct = chat[1], chat[3]
         with self.lock:
             bot = self._team_bot(bot_id) if unicode_text(bot_id) else None
         if bot is None or bot['home'] != os.path.realpath(home):
             raise ServiceError(404, 'This chat is not a team chat of an agent of this agent folder.')
-        if direct is not None:
-            return self._phone_gateway_file(data, target, chat, bot)
-        turn_id = data.get('turn_id')
-        trigger_request = None
-        check = None
-        if turn_id is not None:
-            with self.gateway_bridge.lock:
-                turn = self.gateway_bridge.turns.get(turn_id) if isinstance(turn_id, str) else None
-                if (turn is None or not turn.team or turn.state != 'active'
-                        or (turn.home, turn.chat_id, turn.task_id) !=
-                        (bot['home'], target, f'team:{room}:{bot_id}')):
-                    raise ServiceError(409, 'This file no longer belongs to an active turn of this chat.')
-                current = self._turns_replies.get(turn_id)
-            if current is None or current.turn['direct'] is not None:
-                raise ServiceError(409, 'This file has no active request in this chat.')
-            trigger_request = current.turn['entry']
-
-            def check(refresh=False):
-                if refresh:
-                    # The upload holds the room lock, so the sync thread cannot read a remote delete or leave.
-                    from .team_relay import TIMEOUT_SECONDS
-                    while True:
-                        if time.monotonic() + TIMEOUT_SECONDS > deadline:
-                            raise ServiceError(503, 'The file delivery needs more time. Try again.')
-                        if not self._team_read(room):
-                            break
-                with self.gateway_bridge.lock:
-                    active = turn.state == 'active' and self.gateway_bridge.turns.get(turn_id) is turn
-                if (not active or self._turns_replies.get(turn_id) is not current
-                        or not self._team_still_asked(room, bot_id, trigger_request)):
-                    raise ServiceError(409, 'The request for this file has stopped.')
-        budget = data.get('budget_seconds', 40)
-        if type(budget) not in (int, float) or not 0 < budget <= 40:
-            raise ServiceError(400, 'Give the file delivery a time budget of at most 40 seconds.')
-        deadline = time.monotonic() + budget
-        name = data.get('filename')
-        trigger = data.get('message_id')
-        if not isinstance(trigger, str) or not trigger:
-            trigger = 'file:' + uid()
-        text = data.get('caption') or name
-        if not isinstance(text, str) or len(text) > MAX_TEXT or not unicode_text(text):
-            raise ServiceError(400, f'Use valid text of at most {MAX_TEXT:,} characters for a file caption.')
-        file = dict(name=name, content=data.get('content_base64'),
-                    type=mimetypes.guess_type(name)[0] if isinstance(name, str) else None)
-        result = self._team_say(room, bot_id, trigger, 0, text, request=turn_id is not None, chat=named, alert=alert,
-                                file=file, deadline=deadline, request_trigger=trigger_request, check=check,
-                                reply_to=trigger_request)
-        if result != SAID:
-            raise ServiceError(503 if result == SAY_FAILED else 409, 'Coconut could not send the file to this team chat.')
-        if turn_id is not None:
-            with self.gateway_bridge.lock:
-                turn.file_sent = True
-        return {'id': reply_entry(room, trigger, bot_id, 'file'), 'message_id': reply_entry(room, trigger, bot_id, 0)}
+        if direct is None:
+            raise ServiceError(409, NO_PERSON)
+        return self._phone_gateway_file(data, str(data.get('chat_id')), chat, bot)
 
     def gateway_message(self, data: dict) -> dict:
         """POST /v1/gateway/messages: a send of the harness in a chat of the team outside a turn of Coconut, for example the
-        reply of its own turn after a background process. A send becomes a message of the bot without `reply_to`, and
-        its entry ID comes from the message ID of the harness, so a send that the adapter repeats adds none. A message of
-        the chat is complete, so an edit and a delete change nothing. In a direct chat, a send is a direct message of
-        the bot to the person of the chat, while that person is in the member list (TeamTurns._team_say). The answer is
-        `recorded: false` with a reason when the log does not have each part of the text. After a failure of the relay
-        or the helper it also has `retry: true`: a repeat with the same message ID can write the missing parts. The
-        sender of a cron run without a gateway repeats then, and gives the reason of a last failure to the harness.
+        reply of its own turn after a background process. A send is a direct message of the bot to the person of the
+        direct chat of the chat ID, while that person is in the member list (TeamTurns._team_say). Its entry ID comes
+        from the message ID of the harness, so a send that the adapter repeats adds none. A message is complete, so an
+        edit and a delete change nothing. The answer is `recorded: false` with a reason when the log does not have each
+        part of the text. After a failure of the relay or the helper it also has `retry: true`: a repeat with the same
+        message ID can write the missing parts. The sender of a cron run without a gateway repeats then, and gives the
+        reason of a last failure to the harness.
 
-        A send can be an alert (docs/team-log.md, "Alerts"): `alert` with a type and a level, or the same at the end
-        of the chat ID, which a cron job of the harness can name (team_alerts.split_target). `alert` counts when a send has
-        both. An alert that does not fit answers 400 and writes nothing. Each part of a long text carries the alert.
-        An alert with a `key` continues the notice of the newest alert of its key, and `resolved: true` says that its
-        condition is over (TeamStore.alert_thread). A direct chat takes no alert: the text goes as a plain direct
-        message.
+        A team has no chat of people since 2026-12-04. So a plain send to the Team chat or a named chat, also an alert or
+        a report that names no person, is `recorded: false` with NO_PERSON, and nothing goes to every member.
 
         A send can be a question for one member (docs/team-log.md, "A question for a person"): `ask` with a title and
         its options as texts, and `person`, the name of the member. In a direct chat, `person` can be absent: the
@@ -487,34 +430,21 @@ class TeamOnlyService(TeamPhonePush, TeamPhoneFiles, TeamPhoneCards, TeamPhonePe
         a `key`: the person's Mac keeps one card for each key of the agent, so a send of the key again changes that
         card. `close` with that key, one line of reason and `person` instead of `ask` resolves the card ("Handled:
         <reason>."). An agent that keeps blocker files sends each file so, with the file name as the key."""
-        target, named_alert = split_target(data.get('chat_id'))
-        home, chat, message_id = data.get('home'), parse_chat(target), data.get('message_id')
+        home, chat, message_id = data.get('home'), parse_chat(data.get('chat_id')), data.get('message_id')
         if not isinstance(home, str) or chat is None or not isinstance(message_id, str):
             raise ServiceError(400, 'Name the home, the chat and the message.')
-        try:
-            alert = alert_request(data['alert'] if data.get('alert') is not None else named_alert)
-        except ValueError as error:
-            raise ServiceError(400, str(error)) from None
-        room, bot_id, named, direct, thread = chat
+        room, bot_id, _, direct, thread = chat
         with self.lock:
             bot = self._team_bot(bot_id) if unicode_text(bot_id) else None
         if bot is None or bot['home'] != os.path.realpath(home):
             raise ServiceError(404, 'This chat is not a team chat of an agent of this agent folder.')
         text = data.get('text')
-        deadline = None
-        if data.get('budget_seconds') is not None:
-            budget = data['budget_seconds']
-            if type(budget) not in (int, float) or not 0 < budget <= 40:
-                raise ServiceError(400, 'Give the delivery a time budget of at most 40 seconds.')
-            if direct is not None:
-                return {'recorded': False, 'reason': 'Coconut sends files in team chats only.'}
-            deadline = time.monotonic() + budget
         # A question can have no context: its title and options are the text.
         if data.get('close') is not None and data.get('ask') is None:
             text = text if isinstance(text, str) else ''
         if data.get('kind') != 'send' or not isinstance(text, str) \
                 or not (text.strip() or data.get('ask') or data.get('close')):
-            return {'recorded': False, 'reason': 'A message of the team chat is complete. It takes no edit.'}
+            return {'recorded': False, 'reason': 'A message of an agent is complete. It takes no edit.'}
         with self.lock:
             first = self.db.execute('SELECT member FROM team_directs WHERE room=? AND entry=? AND ask IS NOT NULL',
                                     (room, reply_entry(room, message_id, bot_id, 0))).fetchone()
@@ -524,10 +454,9 @@ class TeamOnlyService(TeamPhonePush, TeamPhoneFiles, TeamPhoneCards, TeamPhonePe
                         'person': self.team_store.last_name(room, first[0]) or 'A member'}
             room_row = self.team_store.room(room)
             answers = room_row is not None and bot_id in dict(self.team_store.answering(room))
-            # A send into a named chat that the team removed goes nowhere, and so does a send to a person who left.
-            gone = named is not None and self.team_store.chat(room, named) is None
-            gone = gone or answers and direct is not None and (direct == room_row['member']
-                                                               or self._team_person(room, direct) is None)
+            # A send to a person who left goes nowhere.
+            gone = answers and direct is not None and (direct == room_row['member']
+                                                       or self._team_person(room, direct) is None)
         if not answers or room_row['state'] != ACTIVE or gone:
             return {'recorded': False, 'reason': 'The agent does not answer in this team chat.'}
         pieces, fields, card = parts(text), {}, None
@@ -543,7 +472,7 @@ class TeamOnlyService(TeamPhonePush, TeamPhoneFiles, TeamPhoneCards, TeamPhonePe
                 return {'recorded': False, 'card': False, 'reason': reason}
             # The question goes into the direct chat with the member, not into the chat of the chat ID, and into its
             # original conversation: only the person starts a conversation.
-            pieces, named, direct, alert, fields, thread = [question_text], None, member, None, {'ask': ask}, None
+            pieces, direct, fields, thread = [question_text], member, {'ask': ask}, None
             card = {'card': True, 'person': name}
         elif data.get('close') is not None:
             # The close of the card of a key, for example of a blocker whose file the agent deleted.
@@ -565,19 +494,16 @@ class TeamOnlyService(TeamPhonePush, TeamPhoneFiles, TeamPhoneCards, TeamPhonePe
                     if len(members) == 1 and not other else None
             if not line or 'closed' in json.loads(line[2]) or line[4]:
                 return {'recorded': False, 'card': False, 'reason': 'This person has no open card with this key.'}
-            pieces, named, direct, alert, thread = [f'Handled: {reason}.'], None, line[0], None, line[1]
+            pieces, direct, thread = [f'Handled: {reason}.'], line[0], line[1]
             fields = {'ask': {'key': key, 'closed': reason}}
+        elif direct is None:
+            return {'recorded': False, 'reason': NO_PERSON}
         shown, result = 0, SAID
         for number, piece in enumerate(pieces):
             # A send outside a turn answers no message, so no request must still stand: only the bot must answer.
             # A part that the log did not take stops the send, so the chat shows no later part before it.
-            try:
-                result = self._team_say(room, bot_id, message_id, number, piece, request=False, chat=named, direct=direct,
-                                        alert=alert, deadline=deadline, thread=thread, **fields)
-            except ServiceError as error:
-                if deadline is None or error.status != 503:
-                    raise
-                result = SAY_FAILED
+            result = self._team_say(room, bot_id, message_id, number, piece, request=False, direct=direct,
+                                    thread=thread, **fields)
             if result != SAID:
                 break
             shown += 1

@@ -110,9 +110,10 @@ BOT_WORKING_CONTEXT = ("SELECT 1 FROM contexts WHERE json_extract(data,'$.status
 # that carry the field and not the whole table.
 MARKS = ('_return_pending', '_work_status_only', '_respawn_guard')
 # Indexes that Coconut no longer reads: the reply of a worker's relay (_native_reply_pending), the receipts that a
-# worker's process or relay completed (native_receipts_pending_wait replaces it), and the routine tasks whose claim
-# Coconut held in the harness.
-RETIRED_INDEXES = ('tasks_native_reply_pending', 'native_receipts_pending_completion', 'tasks_native_job_open')
+# worker's process or relay completed (native_receipts_pending_wait replaces it), the routine tasks whose claim
+# Coconut held in the harness, and the tasks of the mail of agents between Macs (AgentFuse until 2026-12-04).
+RETIRED_INDEXES = ('tasks_native_reply_pending', 'native_receipts_pending_completion', 'tasks_native_job_open',
+                   'tasks_agent_mail')
 
 
 # The condition of the partial index messages_streaming: a reply that a turn still writes. The start ends each one.
@@ -2160,7 +2161,7 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
                 task.pop('_reaction_feedback', None)
                 self._put('tasks', task)
 
-    def _send(self, bot: dict, data: dict, *, thread_id: str | None = None, parent_task_id: str | None = None, conversation_bot_id: str | None = None, exchange_id: str | None = None, source_task: dict | None = None, record_message: bool = True, human_authored: bool = True, text_limit: int | None = 20000, work_item: dict | None = None, agent_mail: dict | None = None) -> dict:
+    def _send(self, bot: dict, data: dict, *, thread_id: str | None = None, parent_task_id: str | None = None, conversation_bot_id: str | None = None, exchange_id: str | None = None, source_task: dict | None = None, record_message: bool = True, human_authored: bool = True, text_limit: int | None = 20000, work_item: dict | None = None) -> dict:
         text = require_text(data, 'text', text_limit)
         mode = data.get('mode', 'queue')
         if mode not in ('auto', 'steer', 'queue'):
@@ -2255,9 +2256,6 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
         elif parent and not parent.get('_chat_session') and parent['status'] == 'failed' and parent['bot_id'] == task['bot_id']:
             self._ensure_execution_session(parent)
             task['_execution_session_id'] = parent['_execution_session_id']
-        if agent_mail:
-            # Another Mac's agent wrote it (TeamMessages._team_deliver_mail). The fuse counts it (AgentFuse).
-            task['_agent_mail'] = agent_mail
         if self._task_paused(task):
             task['status'] = 'paused'
         if blocked:
