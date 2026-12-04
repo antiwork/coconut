@@ -262,7 +262,9 @@ def _pick(reply: dict, name: str) -> tuple[str, float]:
         return 'none', 0.0
     probabilities = a.get('probabilities') if isinstance(a.get('probabilities'), list) else []
     hit = next((p for p in probabilities if isinstance(p, dict) and p.get('value') == a['choice']), None)
-    return a['choice'], _number(hit.get('probability')) if hit and 'probability' in hit else _number(a.get('confidence'))
+    score = _number(hit.get('probability')) if hit and 'probability' in hit else _number(a.get('confidence'))
+    # A score outside 0 to 1 is a fault of the model, as for needs_care (_probability): no confident choice.
+    return (a['choice'], score) if 0 <= score <= 1 else ('none', 0.0)
 
 
 def _yes(reply: dict, name: str) -> float:
