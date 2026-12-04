@@ -246,6 +246,8 @@ class TeamPhones:
         with self.transaction():
             if self.db.execute('SELECT 1 FROM team_directs WHERE room=? AND entry=?', (room, entry)).fetchone():
                 return SAID
+            if options.get('check') is not None:
+                options['check'](refresh=True)
             share = self._team_share(room, bot, (options.get('request_trigger') or trigger) if request else None,
                                      direct if request_direct is ... else request_direct)
             if share is None:
@@ -330,13 +332,13 @@ class TeamPhones:
         if (method, rest) == ('GET', ['messages']):
             return self._phone_messages(room, member, share, data)
         if (method, rest) == ('POST', ['messages']):
-            return self._phone_send(room, member, share, data, repeat)
+            return self._phone_reply(room, member, share, data, repeat)
         if (method, rest) == ('POST', ['read']):
             return self._phone_read(room, member, share, data)
         if (method, rest) == ('GET', ['threads']):
             return self._phone_threads(room, member, share)
         if method == 'PUT' and len(rest) == 2 and rest[0] == 'threads':
-            return self._phone_archive(room, member, share, rest[1], data)
+            return self._phone_archive(room, member, share, rest[1], data, repeat)
         raise ServiceError(404, NO_ROUTE)
 
     # Steps
@@ -484,10 +486,16 @@ class TeamPhones:
         with self.transaction():
             first = self.db.execute('''SELECT member, writer, bot, text, reply_to, thread FROM team_directs WHERE room=?
                 AND entry=?''', (room, entry)).fetchone()
-            # A repeat names the conversation of the first write, or `new` for a conversation that it started.
+            # A repeat names the conversation of the first write, or `new` for a conversation that it started. A
+            # reply to a question can have gone to the conversation of its card (_phone_card_thread) in place of the
+            # one that it named.
             if first is not None and (tuple(first[:5]) != (member, member, share, text, reply_to)
                                       or not self._phone_files_same(member, entry, files)
-                                      or asked not in (None, first[5] or MAIN) and not (asked == 'new' and first[5])):
+                                      or asked not in (None, first[5] or MAIN)
+                                      and not (asked == 'new' and first[5] == entry)
+                                      and not (reply_to and self.db.execute(
+                                          'SELECT 1 FROM team_directs WHERE room=? AND entry=? AND ask IS NOT NULL',
+                                          (room, reply_to)).fetchone())):
                 raise ServiceError(409, 'This idempotency key belongs to a different request.')
             if first is None:
                 room_row = self.team_store.room(room)
@@ -583,8 +591,9 @@ class TeamPhones:
 
     def _phone_card_thread(self, room: str, member: str, share: str, card: str) -> str | None:
         """The conversation of a reply to a question of a card (team_phone_cards.py), or None for another message. A
-        question in a conversation keeps it. Else the conversation of its key, or of the question without a key: the
-        question moves into it from the original conversation, so it is the first message and the title. The card of
+        keyed question goes to the conversation of its key. A question without a key keeps its conversation, or else
+        gets one of its own. The question moves into it from the conversation where the agent asked, so it is the
+        first message and the title. The card of
         a linked member is in the chat of that member, so each of its questions comes in once as a message of the agent
         (copy_entry). The member read it on the card, so the copy gives no notice and, when nothing before it waits, no
         unread count. The caller holds the transaction."""
@@ -593,9 +602,11 @@ class TeamPhones:
         ask = row and json.loads(row[2])
         if row is None or 'closed' in ask or row[0] not in (member, self._team_phone_of(room, member)):
             return None
-        if row[0] == member and row[1]:
-            return row[1]
-        thread = digest(f'{room}:{member}:{share}:card:{ask["key"]}')[:32] if 'key' in ask else card
+        # A keyed card has one conversation, wherever the agent asked.
+        thread = digest(f'{room}:{member}:{share}:card:{ask["key"]}')[:32] if 'key' in ask else \
+            row[0] == member and row[1] or card
+        if row[0] == member and row[1] == thread:
+            return thread
         self.db.execute('''INSERT OR IGNORE INTO team_direct_threads (room, member, bot, thread, title)
             VALUES (?, ?, ?, ?, ?)''', (room, member, share, thread, chat_title(ask['title'])))
         copy = copy_entry(room, member, card)
@@ -639,17 +650,30 @@ class TeamPhones:
         items.sort(key=lambda item: item['last_message']['first'], reverse=True)
         return {'room': room, 'bot': team_id(room, share), 'threads': items}
 
-    def _phone_archive(self, room: str, member: str, share: str, thread: str, data: dict) -> dict:
-        """PUT .../threads/<id> with `{archived}`: hide a conversation up to its newest message, or show it again."""
+    def _phone_archive(self, room: str, member: str, share: str, thread: str, data: dict, repeat: str = '') -> dict:
+        """PUT .../threads/<id> with `{archived}`: hide a conversation up to its newest message, or show it again. A
+        repeat with the same Idempotency-Key keeps the mark of the first request (Team.team_request), so a reply that
+        came in between stays in view."""
+        from .team import clock
         if type(data.get('archived')) is not bool:
             raise ServiceError(400, 'Supply true or false for archived.')
+        slot, request = (f'phone:{member}', repeat), (room, share, thread, data['archived'])
+        with self._team_replies_lock:
+            kept = self._team_replies.get(slot) if repeat else None
+        if kept is not None and kept['fingerprint'] != request:
+            raise ServiceError(409, 'This idempotency key belongs to a different request.')
         with self.transaction():
             thread = self._phone_thread(room, member, share, thread)
             rows = self._phone_rows(room, member, share, IN_THREAD, (thread,), 1)
+            mark = kept['mark'] if kept else rows[0]['first'] if data['archived'] and rows else None
             self.db.execute('''INSERT INTO team_direct_threads (room, member, bot, thread, archived) VALUES (?, ?, ?, ?, ?)
                 ON CONFLICT (room, member, bot, thread) DO UPDATE SET archived=excluded.archived''',
-                            (room, member, share, thread, rows[0]['first'] if data['archived'] and rows else None))
+                            (room, member, share, thread, mark))
             self._phones_tell(member)
+        if repeat:
+            with self._team_replies_lock:
+                self._team_replies[slot] = {'fingerprint': request, 'mark': mark, 'at': clock(), 'stored': True}
+                self._team_prune_replies()
         return {'room': room, 'bot': team_id(room, share), 'thread': thread or MAIN, 'archived': data['archived']}
 
     def _phone_write(self, room: str, entry: str, writer: str, member: str, share: str, text: str,

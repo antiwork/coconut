@@ -294,7 +294,7 @@ class TeamTurns:
         self._turns_gate = threading.Lock()
         # True while an update asks this service to drain (see _team_poll_drain).
         self._draining = False
-        # The typing writer of the turn of each (room, bot, chat) that runs or ended last. Its thread ends by itself.
+        # The typing writer of the turn of each (room, bot, chat) whose thread still ran at the last turn start.
         self._turns_typing: dict[tuple[str, str, str], BotTyping] = {}
         # The reply of each running turn by the ID of its gateway turn: for coconut_ask (gateway_tool), a file of the
         # turn (gateway_file), and the stop of a turn whose request is gone (_turns_check).
@@ -307,10 +307,14 @@ class TeamTurns:
     def _close_team_turns(self):
         """Stop the threads. The caller set `stopping` and closed the bridge, so a running turn ends at once."""
         self._turns_wake.set()
-        for thread in [self._turns_thread, *self._turns_running.values()]:
+        with self._turns_lock:
+            threads = [self._turns_thread, *self._turns_running.values()]
+        for thread in threads:
             if thread is not None:
                 thread.join(timeout=20)
-        for typing in list(self._turns_typing.values()):
+        with self._turns_lock:
+            writers = list(self._turns_typing.values())
+        for typing in writers:
             typing.stop()
             typing.thread.join(timeout=5)
 
@@ -365,8 +369,16 @@ class TeamTurns:
                 thread.start()
 
     def _turns_run(self, room: str, bot: str, chat: str):
-        """Run the triggers of one bot in one chat of a room (TRIGGER_CHAT), one after the other, in the order of the
-        queue. Other chats run at the same time."""
+        """Run the oldest trigger of one bot in one chat of a room (TRIGGER_CHAT). Other chats run at the same time.
+        After one turn the thread gives its place back, so _turns_start picks the chat with the oldest trigger."""
+        try:
+            self._turns_run_one(room, bot, chat)
+        finally:
+            with self._turns_lock:
+                self._turns_running.pop((room, bot, chat), None)
+            self._turns_wake.set()
+
+    def _turns_run_one(self, room: str, bot: str, chat: str):
         while not self.stopping.is_set() and not self._draining:
             turn = self._team_take(room, bot, chat)
             if turn is None:
@@ -392,6 +404,7 @@ class TeamTurns:
             if turn['direct']:
                 # A phone member reads the end of the typing sign (TeamPhones._phone_typing).
                 self._phones_tell(turn['direct'])
+            return
 
     def _team_take(self, room: str, bot: str, chat_key: str):
         """Begin the oldest trigger of the bot in the room and chat (TRIGGER_CHAT). None when no trigger waits, False
@@ -521,6 +534,9 @@ class TeamTurns:
                 return True
             try:
                 with self._turns_gate:
+                    if self.stopping.is_set():
+                        # A stop came after the take: the trigger keeps `started` for _turns_recover.
+                        return False
                     if not self._team_still_asked(room, bot, turn['entry'], turn['direct']):
                         return True
                     turn_id = self.gateway_bridge.submit_turn(
@@ -530,8 +546,13 @@ class TeamTurns:
                     reply.gateway_turn = turn_id
                     # Before an adapter can take the turn: a file or a tool of the turn finds its reply.
                     self._turns_replies[turn_id] = reply
-                typing = self._turns_typing[turn['run']] = BotTyping(
-                    self, room, bot, lambda: self._team_turn_shown(turn_id), turn['chat'], turn['direct']).start()
+                typing = BotTyping(self, room, bot, lambda: self._team_turn_shown(turn_id), turn['chat'],
+                                   turn['direct']).start()
+                with self._turns_lock:
+                    # Only a writer whose thread still runs needs the wait of _close_team_turns.
+                    self._turns_typing = {key: kept for key, kept in self._turns_typing.items()
+                                          if kept.thread.is_alive()}
+                    self._turns_typing[turn['run']] = typing
                 try:
                     self.gateway_bridge.follow(turn_id, reply.emit)
                 finally:
@@ -907,10 +928,17 @@ class Reply:
         if len(open_lines) > 1:
             raise ServiceError(409, 'More than one member has an open card with this key. Say it in your reply.')
         last = open_lines[0]
+
+        def same(refresh=False):
+            # Inside the write: a parallel turn can ask again with the key in the gap.
+            with self.service.lock:
+                line = db.execute(KEY_LINE, (room, share, key, last[0])).fetchone()
+            if not line or line[3] != last[3]:
+                raise ServiceError(409, 'The card of this key changed. Read the chat again, then close it.')
         with self.lock:
             result = self.service._team_say(self.turn['room'], self.turn['bot'], self.turn['entry'], self.count,
                                             f'Handled: {reason}.', direct=last[0],
-                                            ask={'key': key, 'closed': reason},
+                                            ask={'key': key, 'closed': reason}, check=same,
                                             request_direct=self.turn.get('direct'), thread=last[1])
             self.count += 1
         if result != SAID:

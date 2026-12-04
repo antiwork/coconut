@@ -238,14 +238,14 @@ class TeamPhoneFiles:
         file, entry = reply_entry(room, trigger, bot_id, 'file'), reply_entry(room, trigger, bot_id, 0)
         item, content = checked_file(upload, file)
         with self.transaction():
-            first = self.db.execute('SELECT member, text FROM team_directs WHERE room=? AND entry=?',
-                                    (room, entry)).fetchone()
+            first = self.db.execute("SELECT member, text, COALESCE(thread, '') FROM team_directs WHERE room=? AND "
+                                    'entry=?', (room, entry)).fetchone()
             if first is not None:
-                # A repeat of the same delivery: the same person, caption and file.
+                # A repeat of the same delivery: the same person, caption, conversation and file.
                 bound = self.db.execute('SELECT id, name, hash FROM team_phone_files WHERE member=? AND entry=?',
                                         (direct, entry)).fetchall()
-                if tuple(first) != (direct, text) or [tuple(row) for row in bound] != [(file, item['name'],
-                                                                                        item['hash'])]:
+                if tuple(first) != (direct, text, thread or '') or [tuple(row) for row in bound] != [
+                        (file, item['name'], item['hash'])]:
                     raise ServiceError(409, 'This delivery ID already belongs to another message.')
             else:
                 if turn is not None:

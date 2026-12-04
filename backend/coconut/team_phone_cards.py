@@ -98,37 +98,56 @@ class TeamPhoneCards:
         text = CHOSE.format(label=option['label']) if option else decision_correction(data).strip()
         if not text:
             raise ServiceError(400, 'Choose one of the options, or reply.')
-
-        def still_open():
-            # In the transaction of the write: the card is still open, and it is the card that the phone showed.
-            current = next((item for item in self._phone_cards(room, member) if item['id'] == card), None)
-            if current is None:
-                raise ServiceError(409, CLOSED)
-            if data.get('revision') != current['revision']:
-                raise ServiceError(409, CHANGED)
-
         share = team_ids(found['bot_id'].removeprefix('dm-'))[1]
-        with self.lock:
-            owner, thread, ask = self.db.execute(
-                'SELECT member, thread, ask FROM team_directs WHERE room=? AND entry=?', (room, card)).fetchone()
-            bots = [bot for bot, entry in self.team_store.answering(room) if entry == share]
-        check = still_open
-        if owner != member:
-            # A card of the member of the log of a linked phone: close it there first (the module docstring). The
-            # turn of the answer gets the key in its quote (team_turns.py).
-            from .team_turns import SAID
-
-            def open_there(refresh):
-                with self.lock:
-                    still_open()
-            key = json.loads(ask)['key']
-            if not bots or any(self.team_store.full(room, bot) for bot in bots):
-                raise ServiceError(503, 'The agent does not take messages now. Try again in a minute.')
-            if self._team_say(room, bots[0], card, 'phone', f'Handled: {ON_PHONE}.', request=False, direct=owner,
-                              ask={'key': key, 'closed': ON_PHONE}, thread=thread, check=open_there) != SAID:
-                raise ServiceError(503, 'Coconut could not answer the card. Try again in a minute.')
-            check = lambda: None
+        check = self._phone_card_check(room, member, card, data.get('revision'))
         self._phone_send(room, member, share, {'text': text, 'reply_to': card}, repeat,
                          answer=option and option['label'], check=check)
         return dict(found, **done, status='approved' if option else 'replied',
                     selected_option_id=option and option['id'], selected_option_label=option and option['label'])
+
+    def _phone_reply(self, room: str, member: str, share: str, data: dict, repeat: str) -> dict:
+        """POST .../messages. A quote of an open card of the member of the log of a linked phone ("Reply in chat" of
+        the app) answers that card as _phone_answer does: the card closes there first (_phone_card_check)."""
+        card, check = data.get('reply_to'), None
+        with self.lock:
+            # A repeat finds the first write in _phone_send.
+            linked = not (repeat and self.db.execute('SELECT 1 FROM team_directs WHERE room=? AND entry=?', (
+                room, digest(f'{room}:phone:{member}:{repeat}')[:32])).fetchone()) and any(
+                item['id'] == card and item['bot_id'] == f'dm-{team_id(room, share)}'
+                for item in self._phone_cards(room, member))
+            linked = linked and self.db.execute('SELECT member FROM team_directs WHERE room=? AND entry=?',
+                                                (room, card)).fetchone()[0] != member
+        if linked:
+            check = self._phone_card_check(room, member, card)
+        return self._phone_send(room, member, share, data, repeat, check=check)
+
+    def _phone_card_check(self, room: str, member: str, card: str, revision=1):
+        """The check of an answer to an open card, which _phone_send runs in the transaction of the write: the card is
+        still open, and it is the card that the phone showed. A card of the member of the log of a linked phone closes
+        there first (the module docstring), so its check is then empty. The turn of the answer gets the key in its
+        quote (team_turns.py)."""
+        def still_open():
+            current = next((item for item in self._phone_cards(room, member) if item['id'] == card), None)
+            if current is None:
+                raise ServiceError(409, CLOSED)
+            if revision != current['revision']:
+                raise ServiceError(409, CHANGED)
+
+        with self.lock:
+            owner, thread, ask, share = self.db.execute(
+                'SELECT member, thread, ask, bot FROM team_directs WHERE room=? AND entry=?', (room, card)).fetchone()
+            bots = [bot for bot, entry in self.team_store.answering(room) if entry == share]
+        if owner == member:
+            return still_open
+        from .team_turns import SAID
+
+        def open_there(refresh):
+            with self.lock:
+                still_open()
+        if not bots or any(self.team_store.full(room, bot) for bot in bots):
+            raise ServiceError(503, 'The agent does not take messages now. Try again in a minute.')
+        if self._team_say(room, bots[0], card, 'phone', f'Handled: {ON_PHONE}.', request=False, direct=owner,
+                          ask={'key': json.loads(ask)['key'], 'closed': ON_PHONE}, thread=thread,
+                          check=open_there) != SAID:
+            raise ServiceError(503, 'Coconut could not answer the card. Try again in a minute.')
+        return lambda: None
