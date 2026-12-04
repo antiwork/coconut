@@ -364,6 +364,7 @@ shape Page
 // The facts of the screen that the app reads: Reduce Motion keeps the coconut that waits still (CoconutLoader).
 shape Viewport
   prefersReducedMotion: bool
+  prefersColorScheme: string
   width: number
   height: number
   accessibilityTextSize: bool

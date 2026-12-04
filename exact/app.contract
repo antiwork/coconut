@@ -37,8 +37,9 @@ routes nav
 
 // One field of a line of the Decisions context: a tab or a line break inside a value becomes a space, so a label of
 // two lines makes no second field or row.
-// The picture of the first screen of a page, which the frame of the open page writes (`pictured`).
-fn picturePath(id: string): string = `app:/data/pictures/${id}.png`
+// The picture of the first screen of a page in a theme (`light` or `dark`), which the frame of the open page writes
+// (`pictured`). A tile draws only the picture of the theme that the screen shows.
+fn picturePath(shot: string): string = `app:/data/pictures/${shot}.png`
 fn field(s: string): string = s.replaceAll("\t", " ").replaceAll("\u{d}", " ").replaceAll("\n", " ")
 
 // One look for a main action of a screen, as iOS 26 draws a large button (the Continue of the Health welcome sheet:
@@ -202,8 +203,9 @@ component Coconut
   state titleUp: string[] = []
   // The files of the pages that showed, so a page under another page on the stack keeps its own file.
   state pagesKept: PageFile[] = []
-  // The pages that the person opened on this phone, newest first (the band of Recent), and of them the pages whose first
-  // screen the phone keeps as a picture (`picturePath`). Both stay across launches in the phone's own store.
+  // The pages that the person opened on this phone, newest first (the band of Recent), and the pictures of their first
+  // screens that the phone keeps, each as `<page>-<theme>` (`picturePath`). Both stay across launches in the phone's own
+  // store.
   state pagesOpened: string[] = [] persist
   state pagesPictured: string[] = [] persist
   // The page whose picture the frame takes now.
@@ -374,6 +376,7 @@ component Coconut
   // newest conversations by their last message, with none that has no message yet (the list of Home puts the main conversation first, whatever its age).
   derive pinPages = library.pages.filter(p => p.pinned)
   derive progChats = home.chats.filter(c => c.step > 0)
+  derive theme = viewport.prefersColorScheme == "dark" ? "dark" : "light"
   derive openedPages = sortBy(library.pages.filter(p => pagesOpened.includes(p.id)), p => pagesOpened.indexOf(p.id), "asc")
   derive recentChats = sortBy(home.chats.filter(c => not c.empty), c => c.at, "desc").slice(0, 20)
   // A face tells rows apart only when Recent holds the conversations of more than one agent.
@@ -694,11 +697,11 @@ component Coconut
     after(500, takePicture)
   action takePicture
     if pageId != "" and pageFile.id == pageId and not (pageYOf == pageId and pageY > 0)
-      picturing = pageId
-      captureScreenshot("page-frame", picturePath(pageId), clip=DOMRect(x=0, y=0, width=viewport.width, height=viewport.width * 1.2))
+      picturing = `${pageId}-${theme}`
+      captureScreenshot("page-frame", picturePath(picturing), clip=DOMRect(x=0, y=0, width=viewport.width, height=viewport.width * 1.2))
   action pictured(e: FrameCapture)
     if e.error == "" and picturing != ""
-      pagesPictured = [picturing].concat(pagesPictured.filter(p => p != picturing)).slice(0, 20)
+      pagesPictured = [picturing].concat(pagesPictured.filter(p => p != picturing)).slice(0, 40)
   action pageAsked(frame: string, data: string)
     send pageAsk = readPageAsk(data, frame)
   // A link that passed the checks of readPageAsk opens at once in the browser: a button acts, and its label says what.
@@ -1662,17 +1665,17 @@ component Coconut
               column gap=24 padding="0px 16px 88px"
                 if openedPages.length > 0
                   column testId="recent-pages"
-                    HomeSection(title="Pages", more="", open=openAllPages)
+                    text "Pages" role="heading" aria-level=2 font="-exact-title3" font-weight=500 padding-bottom=8 testId="recent-section-pages"
                     scroll overflow-x="auto" overflow-y="hidden" scrollbar-width="none" margin="0px -16px" padding="0px 16px"
                       row gap=12
                         for p in openedPages key=p.id
-                          PageTile(title=p.title, picture=(pagesPictured.includes(p.id) ? picturePath(p.id) : ""), open=openPage(p.id), test=`recent-page-${p.id}`)
+                          PageTile(title=p.title, picture=(pagesPictured.includes(`${p.id}-${theme}`) ? picturePath(`${p.id}-${theme}`) : ""), open=openPage(p.id), test=`recent-page-${p.id}`)
                         // The end of the band keeps the margin of the screen, as the pins do.
                         view width=4 height=1 flex-shrink=0 aria-hidden=true
                 if recentChats.length > 0
                   column
                     if openedPages.length > 0
-                      HomeSection(title="Conversations", more="", open=openRecent)
+                      text "Conversations" role="heading" aria-level=2 font="-exact-title3" font-weight=500 padding-bottom=8 testId="recent-section-conversations"
                     column border-radius=22 background-color=cardFill() overflow="hidden"
                       for c, i in recentChats key=c.id
                         ChatLine(letter=(manyAgents ? c.letter : ""), face=c.face, title=c.title, preview=(c.lead != "" ? `${c.lead} ${c.line}` : c.line), time=compactAge(c.at, now, time.utcOffset), unread=(c.unread > 0), first=(i == 0), open=openChat(c.id), test=`recent-${c.id}`)

@@ -37,8 +37,10 @@ Recent shows the pages that the person opened on this phone, newest first, as a 
 under "Pages", and then the conversations under "Conversations" (One bar). With no page opened, the band and both
 titles are absent. The phone keeps the order of opening (`pagesOpened`, a persisted state). Half a second after the file
 of an open page loads, the frame takes a picture of the first screen of the page (`captureScreenshot` to
-`app:/data/pictures/<id>.png`, `pagesPictured`), and the tile draws it small. A page with no picture shows its title in
-its tile. A picture keeps the theme and the text size it was taken in, until the page opens again at its top. Each row
+`app:/data/pictures/<id>-<theme>.png`, `pagesPictured`), and the tile draws it small. A tile draws only the picture
+of the theme that the screen shows; a page with no such picture shows its title in its tile. A picture keeps the text
+size it was taken in, until the page opens again at its top. The section titles start at the screen margin, as the
+title, the band and the list do. Each row
 of a conversation is as high as two lines of its preview. Conversations older than the 20 newest need a route of the
 service that does not exist yet. A row shows the face of its agent only when Recent holds the
 conversations of more than one agent (`manyAgents`). An unread row has a dot of 9 points in the tint, centred on the
