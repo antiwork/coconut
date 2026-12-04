@@ -9,8 +9,8 @@ The first message of the person gives the chat its title (`chat_title`). The app
 newest first. A chat can be archived or removed by itself. The settings belong to the agent: a chat takes only
 `archived`, `pinned`, `notifications` and `chat_title`.
 
-Coconut makes no quick to-do any more: the person removed to-do creation (github_todos.py). A chat that an older build
-made as one keeps `todo: true`, which nothing reads, and archives like any other chat.
+Coconut makes no quick to-do any more: the person removed to-do creation. A chat that an older build made as one keeps
+`todo: true`, which nothing reads, and archives like any other chat.
 
 A chat goes to Archived by itself after a time without activity, as the person asked (archive_idle_chats). The time
 is the setting auto_archive_hours: 14 hours until the person picks another time, or 0 for never, on You in the apps or
@@ -32,8 +32,10 @@ import sqlite3
 import threading
 import time
 
-from .home_screen import ATTACHMENT_ONLY
 from .unread import READ_AT
+
+# The text of a message of attachments only (AttachmentOnly in the app).
+ATTACHMENT_ONLY = '[attachment]'
 
 # What a chat takes from its agent when the person starts it, and again when the agent changes.
 SHARED = ('name', 'role')
@@ -124,10 +126,12 @@ def model_title(service, text: str) -> str | None:
 
 
 def chat_name(bot: dict) -> str:
-    """The name of a chat in a merge message, as the grid of the apps shows it: the title of a further chat, or the
-    name of a project."""
-    from .home_screen import chat_label
-    return chat_label(bot) if bot.get('chat_of') else bot.get('name') or 'Agent'
+    """The name of a chat in a merge message, as the grid of the apps shows it: the title of a further chat (its first
+    message, "Photo" for files alone, or "New agent"), or the name of a project."""
+    if not bot.get('chat_of'):
+        return bot.get('name') or 'Agent'
+    title = (bot.get('chat_title') or '').strip()
+    return 'Photo' if title == ATTACHMENT_ONLY else title or 'New agent'
 
 
 def merge_transcript(messages: list[dict], cards: list[dict]) -> str:

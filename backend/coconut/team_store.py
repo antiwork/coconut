@@ -212,9 +212,9 @@ PENDING_FIELDS = ('id', 'seq', 'first', 'member', 'at', 'kept', 'body', 'reason'
 PAGE_FIELDS = ('key', 'title', 'format', 'summary', 'size', 'rev', 'expires_at', 'created_at', 'updated_at', 'pinned')
 # What the Library of the phone gets for a team page and a team bot. TeamStore.library reads these rows.
 LIBRARY_PAGE = ('room', 'entry', 'bot', 'team', *PAGE_FIELDS)
-# The key of a team page that a page of the app reads and the Library does not list starts with one of these: Gumclaw's
-# copy of a support conversation (support_threads.PAGE_PREFIX), of the customer satisfaction (support_csat.PAGE_KEY)
-# and of the to-do lists (github_todos.PAGE_PREFIX).
+# The key of a team page that the Library does not list starts with one of these: an agent's copy of a support
+# conversation or of the customer satisfaction, and of the to-do lists. The screens of the app that read these pages
+# went on 2026-12-04, and the Library still leaves the pages out.
 APP_PAGES = ('support-', 'todos-')
 LIBRARY_BOT = ('room', 'entry', 'name', 'avatar', 'color', 'team', 'member', 'member_name')
 TEAM_BOT = ('entry', 'member', 'name', 'avatar', 'color', 'open', 'direct')
@@ -2148,7 +2148,7 @@ class TeamStore:
         member is in the member list. So a `delete` over the bot entry or over the `member` entry hides the page.
         The Library shows a room only while it is active on this Mac, and never the own entries of this Mac.
         """
-        # A bot shares some pages for a page of the app to read, not for the Library: Gumclaw's copy of each support
+        # A bot shares some pages for a screen of the app, not for the Library: an agent's copy of each support
         # conversation, of the customer satisfaction and of the to-do lists (APP_PAGES).
         hidden = ''.join(' AND substr(p.key, 1, ?) != ?' for _ in APP_PAGES)
         pages = self._pages('(p.expires_at IS NULL OR p.expires_at > ?)' + hidden,
