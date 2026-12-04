@@ -369,7 +369,7 @@ class TeamPhones:
                               'last_message': {'first': last['first'], 'this_mac': last['writer'] == member,
                                                'text': last['text'][:PREVIEW], 'created_at': last['created_at']},
                               'typing': None})
-        chats.sort(key=lambda chat: chat['last_message']['first'], reverse=True)
+        chats.sort(key=lambda chat: (chat['last_message']['created_at'], chat['bot']), reverse=True)
         return {'room': room['room'], 'name': room['name'], 'state': room['state'], 'member': member, 'members': [],
                 'bots': bots, 'directs': [], 'bot_directs': chats, 'chats': []}
 
