@@ -53,7 +53,7 @@ SETTINGS_SCHEMA = {
             'setting': {'type': 'string', 'enum': [
                 'default_model', 'fallback_models', 'default_access', 'agent_notifications', 'agent_name', 'harness',
                 'helpers_per_task', 'auto_archive_hours', 'notifications',
-                'mode', 'business_reports', 'streaming']},
+                'mode', 'streaming']},
             'agent': {'type': 'string', 'description': 'The name or ID of the project, for an agent_* setting.'},
             'model': {'type': 'string', 'description': 'A model ID from the catalog that "read" lists.'},
             'provider': {'type': 'string', 'description': 'The provider of that model, from the catalog.'},
@@ -70,9 +70,7 @@ SETTINGS_SCHEMA = {
                                      'mentions, nothing), mail (all, important, nothing), keywords (the '
                                      'whole list of words), or for '
                                      'fallback_models the whole list in order, each item with a model and a provider '
-                                     'from the catalog (an empty list for no fallback), or for business_reports '
-                                     '{"repository": <name>, "earlier": <name or null>} (null to read the '
-                                     'repository of the to-dos).'},
+                                     'from the catalog (an empty list for no fallback).'},
         },
         'required': ['action'],
     },
@@ -147,7 +145,7 @@ def read(service) -> dict:
         shown = view(service, bot, dict(bot))
         agents.append({'id': bot['id'], 'name': shown['name'], 'coconut': bool(shown.get('coconut')),
                        'archived': bool(bot.get('archived')), 'notifications': bot.get('notifications', True)})
-    from . import business_reports, runtimes
+    from . import runtimes
     from .runner import streaming
     return {'mode': 'local', 'modes': {'local': 'available', 'cloud': 'coming soon'},
             'default_model': {key: default.get(key) for key in ('model', 'provider', 'reasoning_effort')},
@@ -155,10 +153,6 @@ def read(service) -> dict:
             'access_modes': {mode: ACCESS_TEXT[mode] for mode in ACCESS}, 'access_applies': _access_applies(service),
             'agents': agents,
             'harness': runtimes.current(service), 'harnesses': runtimes.choices(service),
-            'business_reports': service._setting(business_reports.SETTING),
-            'business_reports_about': ('The repository of the business owner whose branch dashboards-data holds the '
-                                       'reports, and the repository of their earlier place (its docs/0825), or null. '
-                                       'Null for both: the default repository of the to-dos.'),
             'parallel_work': {**_limits(service), 'total': ('No limit: every conversation runs its turn at once, one '
                                                              'turn per conversation. The person stops any turn from '
                                                              'its chat.')},
@@ -289,13 +283,6 @@ def change(service, arguments: dict) -> dict:
         after = set_streaming(service, arguments.get('value'))
         return {'setting': setting, 'before': before, 'after': after, 'changed': after != before,
                 'note': 'It holds from the next turn.'}
-    if setting == 'business_reports':
-        from . import business_reports
-        if 'value' not in arguments:
-            raise ServiceError(400, 'Give the value of business_reports, or null to remove it.')
-        before = service._setting(business_reports.SETTING)
-        after = business_reports.choose(service, arguments.get('value'))
-        return {'setting': setting, 'before': before, 'after': after, 'changed': after != before}
     raise ServiceError(400, 'Choose a setting that "read" lists.')
 
 
@@ -318,9 +305,5 @@ def settings_tool(service, task_id: str, arguments: dict) -> dict:
             # The harness runs every agent of this Mac, and Claude Code and Codex run each command without approval. So
             # an agent of another Mac, or work that its message started, never chooses it.
             raise ServiceError(403, "Only the person or this Mac's own agents change the harness. Ask the person.")
-        if arguments.get('setting') == 'business_reports' and (task.get('_agent_mail') or task.get('_outside_origin')):
-            # The place of the reports decides which accounts a risk decision may name, so work from another Mac never
-            # moves it.
-            raise ServiceError(403, "Only the person or this Mac's own agents change business_reports. Ask the person.")
         return change(service, arguments)
     raise ServiceError(400, 'Choose the action read or change.')

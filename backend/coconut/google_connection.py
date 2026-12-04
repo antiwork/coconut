@@ -32,12 +32,8 @@ else:
 CLIENT_ID = '3509104299-du1m1pcfgm7meeivk712bmltf4bus8ae.apps.googleusercontent.com'
 SCOPES = ['openid', 'email', 'https://www.googleapis.com/auth/gmail.readonly',
           'https://www.googleapis.com/auth/calendar.readonly']
-# The support mailbox is a second connection, Coconut's own: the support page answers and closes conversations with
-# it (support_threads.py). The shell initializers export only the connection above (main), so the agents keep read-only
-# Gmail.
-SUPPORT_SCOPES = ['openid', 'email', 'https://www.googleapis.com/auth/gmail.modify']
 # Each connection: its folder under connections/, its scopes, and the services that it gives.
-MAILBOXES = {'': ('google', SCOPES, ('gmail', 'calendar')), 'support': ('google-support', SUPPORT_SCOPES, ('gmail',))}
+MAILBOXES = {'': ('google', SCOPES, ('gmail', 'calendar'))}
 TOKEN_URL = 'https://oauth2.googleapis.com/token'
 USERINFO_URL = 'https://openidconnect.googleapis.com/v1/userinfo'
 

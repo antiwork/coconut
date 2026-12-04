@@ -260,24 +260,6 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
         # The app reads GitHub with the gh login of the Mac, or with the old sign-in of Coconut (github_access.py).
         from .github_access import GitHubAccess
         self.github_access = GitHubAccess(self.github)
-        from .business import GitHubBusiness
-        self.business = GitHubBusiness(self.github_access)
-        # Where the owner's reports are, a setting of the owner (business_reports.SETTING).
-        self.business.reports_setting = lambda: self._setting('business_reports')
-        from .github_preview import GitHubPreviews
-        self.github_previews = GitHubPreviews(lambda: self.business)
-        from .github_items import GitHubItems
-        self.github_items = GitHubItems(lambda: self.business)
-        from .github_todos import GitHubTodos
-        # The blocker files of the agents of this Mac are cards here, not to-dos (Blockers.blocker_folders).
-        self.todos = GitHubTodos(self.business, self.root, self.blocker_folders)
-        from .risk_reviews import RiskReviews
-        self.risk_reviews = RiskReviews(self.business)
-        from .support_handoffs import SupportHandoffs
-        self.support_handoffs = SupportHandoffs(self.business)
-        # Asks GitHub and Gmail for changes while an app reads the updates, so its pages read them at once.
-        from .business_watch import BusinessWatch
-        self.business_watch = BusinessWatch(self)
         # Notifies of GitHub and Gmail as their apps do, on the iPhones and in the banners of the Mac.
         from .notification_sources import NotificationSources
         self.notification_sources = NotificationSources(self)
@@ -1076,39 +1058,6 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
         except (ValueError, TypeError, AttributeError):
             raise ServiceError(400, 'Supply a UUID in Idempotency-Key.')
         fingerprint = digest(encoded([device_id, method, path, data]))
-        if path == '/v1/todos':
-            from .github_todos import mutate_todos
-            return mutate_todos(self, method, data, key, fingerprint)
-        if path == '/v1/risk/reviews':
-            from .risk_reviews import mutate_risk
-            result = mutate_risk(self, method, data, key, fingerprint)
-            # The review of a decision is an issue of Grow, so the next list of the to-dos reads GitHub again.
-            self.todos.forget()
-            return result
-        if path == '/v1/support/handoffs':
-            from .support_handoffs import mutate_handoff
-            result = mutate_handoff(self, method, data, key, fingerprint)
-            # The conversation of a choice is an issue of Support, so the next list of the to-dos reads GitHub again.
-            self.todos.forget()
-            return result
-        if path.startswith('/v1/business/'):
-            from .business import mutate_business
-            result = mutate_business(self, method, path.split('/')[3:], data, key, fingerprint)
-            # Work of a function is a to-do too (business.WORK_AREAS), so the next list reads GitHub again.
-            self.todos.forget()
-            return result
-        if path == '/v1/github/item' or path.startswith('/v1/github/item/'):
-            from .github_items import mutate_github_item
-            result = mutate_github_item(self, method, path.split('/')[4:], data, key, fingerprint)
-            # A close or a reopen of an issue changes the to-dos, the state of a review of Grow, and the issue of a
-            # conversation of Support.
-            self.todos.forget()
-            self.risk_reviews.forget()
-            self.support_handoffs.forget()
-            return result
-        if path.startswith('/v1/support/conversations/'):
-            from .support_threads import mutate_support
-            return mutate_support(self, method, path.split('/')[4:], data, key, fingerprint)
         if method in ('DELETE', 'PATCH') and path.startswith('/v1/documents/') and path.count('/') == 3:
             # A delete or a pin is the same each time, so it needs no saved response.
             document_id = path.rsplit('/', 1)[1]
@@ -1513,11 +1462,7 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
                 self._delete_agent_chats(bot, callbacks, audit={'deleted_by': device})
                 return {'ok': True}
             if parts[3:] == ['chats'] and method == 'POST':
-                # A new chat: a fresh conversation with the same agent (agent_chats.py). Older builds made a quick to-do
-                # with `todo: true`, and Coconut creates no to-do (github_todos.NO_CREATION). `todo: false` is a chat.
-                if isinstance(data, dict) and data.get('todo') is True:
-                    from .github_todos import NO_CREATION
-                    raise ServiceError(410, NO_CREATION)
+                # A new chat: a fresh conversation with the same agent (agent_chats.py).
                 return self._bot_view(self._new_chat(bot), self._request_model_catalog)
             if parts[3:] == ['merge'] and method == 'POST':
                 return self.merge_chat(bot, data, callbacks)
@@ -2946,7 +2891,6 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
         self._start_budget_poller()
         self._start_team()
         self.push.start()
-        self.business_watch.start()
         self.notification_sources.start()
 
     def _register_pr_artifact(self, task_id: str | None, payload: dict, *, bot_id=None):

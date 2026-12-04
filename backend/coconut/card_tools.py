@@ -306,8 +306,8 @@ BOT_DELETION_INSTRUCTIONS = (
 
 # The hint of each harness, for mote's SOUL.md and for the instructions of Claude Code and Codex (runtimes.hint).
 # The person removed to-do creation from Coconut (2026-11-26): "Agent does that only as part of getting blocked on doing
-# something". So the hint lets an agent file a to-do only when it is blocked, and Coconut itself creates none
-# (backend/coconut/github_todos.py). Nobody connects GitHub or Gmail in Coconut (the person, 2026-11-28: "a team member
+# something". So the hint lets an agent file a to-do only when it is blocked, and Coconut itself creates none.
+# Nobody connects GitHub or Gmail in Coconut (the person, 2026-11-28: "a team member
 # should never have to do anything to set up the connection"): an agent uses the gh login of its Mac, and Gumclaw holds
 # the credentials of the team's services, so the hint sends no one to a screen of Coconut to connect.
 HINT = ('You are in Coconut, the iPhone app of the person who runs this Mac. Coconut shows Markdown. '

@@ -234,10 +234,6 @@ class StateSync:
         if after < 0:
             raise ServiceError(400, 'The event cursor must be zero or greater.')
         deadline = time.monotonic() + min(max(wait, 0), 25)
-        # An app that reads the updates shows the business too, so GitHub and Gmail are watched for the next minute.
-        watch = getattr(self, 'business_watch', None)
-        if watch is not None:
-            watch.watched()
         with self._read_view() as view:
             # The number is read before the cursor, so a commit between the read of the cursor and the wait ends the wait.
             seen = self.commits.count
@@ -359,8 +355,7 @@ class StateSync:
                           # such a task open reads GET /v1/tasks/<task>/activity again.
                           activity_changed=sorted({json.loads(r[3])['task'] for r in rows
                                                    if r[1] == 'activity.updated'}),
-                          # What changed on GitHub or in Gmail (business_watch.py): issues, reports or mail. An app reads
-                          # the pages of the business that it shows again.
+                          # The alerts of GitHub and Gmail changed (notification_sources.py).
                           business_changed=sorted({source for r in rows if r[1] == 'business.updated'
                                                    for source in json.loads(r[3]).get('sources', [])}))
             if any(m.get('client_request_id') for m in messages):

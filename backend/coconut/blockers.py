@@ -73,7 +73,7 @@ the file and sends it to you. Then finish the work and delete the file: a delete
 question in the same file, change the file: the card asks again."""
 UNBLOCKED = 'I did what this blocker asks. Go on.'
 WONT_DO = "Won't do. Drop this blocker and leave its work undone."
-# The answer of a person at the end of a blocker file, here and in the to-dos of the team (github_todos).
+# The answer of a person at the end of a blocker file.
 ANSWER = '\n\n## Answer of {who}, {day}\n\n{text}\n'
 TURN = ('My answer to your blocker {folder}/{name}: {text}\n\n(Coconut wrote this answer at the end of the file. '
         'Finish the work and delete the file, or change the file when something still stops you.)')
@@ -243,22 +243,6 @@ class Blockers:
             # The clone of the mote home is not there now: a read of it would close each card.
             return None
         return (home or profile) / FOLDER if profile.is_dir() else None
-
-    def blocker_folders(self, repository: str) -> set[str]:
-        """The blocker folders of the agents of this Mac whose mote home is in `repository`, as paths in it. Their files
-        are cards of this Mac, so the to-dos of the repository leave them out (github_todos)."""
-        from . import mote_repo
-        with self.lock:
-            bots = [bot for bot in self._all('bots') if not bot.get('_deleted')]
-        found = set()
-        for bot in bots:
-            try:
-                home = mote_repo.config(self.provider.catalog._profile_home(bot['id']))
-            except Exception:
-                continue
-            if home and home['repository'].lower() == repository.lower():
-                found.add(f"{home['folder']}/{FOLDER}".lower())
-        return found
 
     def blocker_turn_ended(self, task_id) -> None:
         """The end of a turn of any harness (gateway_bridge.GatewayBridge.follow): the next pass of the dispatch thread

@@ -5,7 +5,7 @@ this.").
 Each minute, the Mac reads each source whose level is not `nothing` (notification_settings.py):
 
     github  the unread threads of the GitHub inbox of the connected account (GET /notifications, 304 when unchanged)
-    mail    the history of the inbox of the Google connection of the person (support_threads._access, personal)
+    mail    the history of the inbox of the Google connection of the person (_mail_access)
 
 A GitHub thread with a new `updated_at` is new, and so is a message that came unread into the Gmail inbox. At
 `mentions`, GitHub notifies of mentions, review requests and assignments. At `important`, Gmail notifies of the mail
@@ -20,12 +20,15 @@ marks and the alerts are kept in the settings table, so a restart neither notifi
 from __future__ import annotations
 
 import html
+import json
 import logging
 import threading
 import time
 from datetime import datetime, timezone
 from email.utils import parseaddr
+from urllib.error import HTTPError, URLError
 from urllib.parse import quote, urlencode
+from urllib.request import Request, urlopen
 
 from .notification_settings import notifies
 from .service_base import ServiceError, encoded
@@ -38,7 +41,7 @@ FRESH_SECONDS = 3600
 # The alerts that the Mac keeps, and the GitHub threads of one read.
 ALERTS = 50
 # A Google token comes from a helper process, so the read keeps it for less than the two minutes before its end in
-# which GoogleProfile.access gets a new one (business_watch).
+# which GoogleProfile.access gets a new one.
 MAIL_TOKEN_SECONDS = 100
 # The pages of mail history of one read, and the new messages whose sender and subject it reads.
 MAIL_PAGES = 5
@@ -53,7 +56,57 @@ REASONS = {
     'approval_requested': 'Approval requested', 'subscribed': 'Watching', 'manual': 'Subscribed',
 }
 
+GMAIL = 'https://gmail.googleapis.com/gmail/v1/users/me/'
+# The most bytes of one answer of Gmail.
+MAX_BYTES = 8 * 1024 * 1024
+
 LOG = logging.getLogger(__name__)
+
+
+def _mail_access(root):
+    """The token and the account of the Google connection of the person."""
+    from .google_connection import GoogleAuthorizationError, GoogleConnections, GoogleError
+    profile = GoogleConnections(root).profile()
+    if not profile.status().get('connected'):
+        raise ServiceError(409, 'This Mac has no Google connection.')
+    try:
+        return profile.access()
+    except GoogleAuthorizationError:
+        raise ServiceError(409, 'The Google connection of this Mac needs a new sign-in.') from None
+    except GoogleError as error:
+        raise ServiceError(502, str(error)) from None
+
+
+def _fetch(url: str, token: str, account: str) -> dict:
+    """One read of Gmail. A 409 says that the connection needs a new sign-in; a 404, that Gmail has no such item."""
+    request = Request(url, headers={'Authorization': 'Bearer ' + token, 'Accept': 'application/json'})
+    try:
+        with urlopen(request, timeout=20) as response:
+            body = response.read(MAX_BYTES + 1)
+    except HTTPError as error:
+        if error.code == 404:
+            raise ServiceError(404, f'This item is not in the Gmail of {account}.') from None
+        if error.code in (401, 403):
+            raise ServiceError(409, 'Google refused this read. The Google connection of this Mac needs a new sign-in.') from None
+        raise ServiceError(502, 'Gmail is unavailable.') from None
+    except (URLError, TimeoutError, OSError):
+        raise ServiceError(502, 'Gmail did not answer.') from None
+    try:
+        data = json.loads(body) if body and len(body) <= MAX_BYTES else None
+    except ValueError:
+        data = None
+    if not isinstance(data, dict):
+        raise ServiceError(502, 'Gmail returned an unreadable answer.')
+    return data
+
+
+def _headers(item: dict) -> dict:
+    payload = item.get('payload') if isinstance(item.get('payload'), dict) else {}
+    headers = {}
+    for header in payload.get('headers') or []:
+        if isinstance(header, dict) and isinstance(header.get('name'), str):
+            headers.setdefault(header['name'].lower(), str(header.get('value') or ''))
+    return headers
 
 
 def _seconds(value) -> float | None:
@@ -95,7 +148,6 @@ def github_item(thread: dict) -> dict:
 
 def mail_item(message: dict) -> dict:
     """What a message shows and opens: the sender, the subject, the start of the text, and its thread."""
-    from .support_threads import _headers
     headers = _headers(message)
     name, address = parseaddr(headers.get('from', ''))
     try:
@@ -208,7 +260,7 @@ class NotificationSources:
     def _github(self, level, before):
         """The new threads of the GitHub inbox, the mark of the next read, and which alerts stay."""
         service = self.service
-        values = service.business._call('GET', 'notifications?' + urlencode({'per_page': ALERTS}))
+        values = service.github_access.get('notifications?' + urlencode({'per_page': ALERTS}))
         login = str(service.github_access.account().get('login') or '')
         threads = [value for value in values if isinstance(value, dict) and value.get('id')] if isinstance(values, list) else []
         unread = {str(thread['id']): str(thread.get('updated_at') or '') for thread in threads}
@@ -230,9 +282,8 @@ class NotificationSources:
 
     def _mail(self, level, before):
         """The new messages of the Gmail inbox, the mark of the next read, and which alerts stay."""
-        from .support_threads import _access
         if self.mail is None or self.mail[2] <= self.clock():
-            token, account, _ = _access(self.service.root, personal=True)
+            token, account = _mail_access(self.service.root)
             self.mail = (token, account, self.clock() + MAIL_TOKEN_SECONDS)
         try:
             return self._history(level, before, *self.mail[:2])
@@ -241,7 +292,6 @@ class NotificationSources:
             raise
 
     def _history(self, level, before, token, account):
-        from .support_threads import GMAIL, _fetch
         start = before.get('history') if before.get('account') == account else None
         baseline = lambda: ([], {'account': account, 'history': str(_fetch(GMAIL + 'profile', token, account).get('historyId') or '')},
                             _everything)

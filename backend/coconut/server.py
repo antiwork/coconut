@@ -374,49 +374,10 @@ class Handler(BaseHTTPRequestHandler):
                         raise ServiceError(400, 'after and wait must contain numbers.')
                     self._json(200, service.updates(after, wait, collection_deltas=self.headers.get('X-Coconut-Updates') in ('2', '3', '4'),
                         compact_history=self.headers.get('X-Coconut-Updates') == '4', recent_work=self.recent_work))
-                elif url.path == '/v1/todos':
-                    self._json(200, service.todos.list(fresh=parse_qs(url.query).get('fresh') == ['1']))
-                elif url.path == '/v1/risk/reviews':
-                    self._json(200, service.risk_reviews.list(fresh=parse_qs(url.query).get('fresh') == ['1']))
-                elif url.path == '/v1/support/csat':
-                    from .support_csat import read as read_csat
-                    self._json(200, read_csat(service.root))
-                elif url.path == '/v1/support/handoffs':
-                    self._json(200, service.support_handoffs.list(fresh=parse_qs(url.query).get('fresh') == ['1']))
-                elif url.path == '/v1/business':
-                    self._json(200, service.business.catalog(fresh=parse_qs(url.query).get('fresh') == ['1']))
-                elif url.path == '/v1/business/work':
-                    query = parse_qs(url.query)
-                    self._json(200, service.business.work(query.get('function', [None])[0], query.get('project', [None])[0], query.get('state', ['open'])[0]))
-                elif url.path.startswith('/v1/business/reports/'):
-                    from .business_reports import report
-                    self._json(200, report(service.business, url.path.rsplit('/', 1)[1]))
-                elif url.path == '/v1/business/ledger':
-                    from .business_reports import ledger
-                    self._json(200, ledger(service.business, parse_qs(url.query).get('path', [None])[0]))
-                elif url.path == '/v1/github/preview':
-                    self._json(200, service.github_previews.preview(parse_qs(url.query).get('url', [''])[0]))
-                elif url.path in ('/v1/github/item', '/v1/github/item/files'):
-                    query = parse_qs(url.query)
-                    read = service.github_items.files if url.path.endswith('/files') else service.github_items.item
-                    self._json(200, read(query.get('repository', [''])[0], query.get('number', [''])[0]))
                 elif url.path == '/v1/settings/github':
                     self._json(200, service.github_connection('status'))
                 elif url.path == '/v1/settings/google':
                     self._json(200, service.google_connection('status', {'mailbox': parse_qs(url.query).get('mailbox', [''])[0]}, device))
-                elif url.path.startswith('/v1/support/conversations/'):
-                    from .support_threads import conversation, full_message
-                    parts = url.path.split('/')[4:]
-                    query = parse_qs(url.query)
-                    # A mail of a notification is in the mailbox of the person (notification_sources).
-                    personal = query.get('mailbox') == ['personal']
-                    if len(parts) == 3 and parts[1] == 'messages':
-                        self._json(200, full_message(service.root, parts[0], parts[2], personal=personal))
-                    elif len(parts) == 1:
-                        self._json(200, conversation(service.root, parts[0], everything=query.get('all') == ['1'],
-                                                     personal=personal))
-                    else:
-                        raise ServiceError(404, 'This route was not found.')
                 elif url.path == '/v1/device/push':
                     self._json(200, service.push_status(device))
                 elif url.path == '/v1/push/config':
