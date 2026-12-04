@@ -719,10 +719,10 @@ What each part does:
 - Home, as Health's Summary: no title (the owner wants the room, 2026-12-04), so Needs you starts 8 points under the
   status bar. A wash of one hue fades into the gray ground by a third of the screen, and covers the status bar so no
   line of the list reads through the clock. With no card, a gray line "Nothing needs you" stands where Needs you would
-  be. Needs you is the cards of Inbox (`inboxItems`). A card has a header row in footnote: a symbol and the name of
-  the conversation that asks in the tint (the conversation of the agent that asked, `asker`, else the conversation
-  that holds the card; nothing when the phone does not know it), then the age of its conversation and a chevron in
-  gray. The question is under it in body medium, with no answer at rest. A tap on the card opens it in place with every
+  be. Needs you is the cards of Inbox (`inboxItems`). A card shows the question in body medium, up to three lines, with
+  the age of its conversation and a chevron in gray on its first line, and no answer at rest. The name of the agent
+  that asks shows above the question in footnote gray only when the cards come from more than one agent
+  (`manyAskers`). A card is as high as its words. A tap on the card opens it in place with every
   option. A tap on an option answers at once through the path of Inbox (`inboxPick`, then `answerCard` after 10
   seconds), and the line "✓ <answer>" shows for 10 seconds with Undo while the answer waits (`undoAnswer`). The demo
   answers at once, as before, so it has no Undo. In progress is the conversations whose agent runs a turn now (`step > 0`),
@@ -757,8 +757,8 @@ Three vertical lines hold on every screen of the one bar: the screen margin (16 
 a card, the pins, the plus of the bar), the card text edge (16 points inside a card or a row) and,
 on the right, the same two lines (the field of the bar on the margin; a section title, Show All, a time and a chevron
 on the card text edge, as Health). A card and a row are round at 22, a capsule is round at half its height. A card of
-Home is at least 100 points high and a card of one line 52. At least 16 points separate the header row of a card from
-its question, 4 separate two lines of one row, 12 separate two cards and 32 come before a section title, 8 after it.
+Home is as high as its words, with 16 points inside; only a row someone taps keeps 44 points at least. 4 points
+separate two lines of one card or row, 12 separate two cards and 32 come before a section title, 8 after it.
 
 ### The one Decisions call: what the app does
 

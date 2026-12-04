@@ -535,6 +535,8 @@ component Coconut
   // Inbox shows the cards of the agents that its settings name (all when they name none).
   // A card that the person swiped away leaves at once (`goneRefs`), before the Mac answers the swipe.
   derive inboxItems = (layout.inboxFrom.length == 0 ? inbox.items : inbox.items.filter(i => layout.inboxFrom.includes(i.agent))).filter(i => not goneRefs.includes(i.ref) and not i.card.waiting and not i.card.sending)
+  // The cards name the agent that asks only when they come from more than one agent.
+  derive manyAskers = inboxItems.filter(i => i.agent != (match inboxItems.at(0) { case some(f) => f.agent, case none => "" })).length > 0
   // The photos to load: the open chat's, else the previews of the top card of Inbox while Inbox shows.
   derive inboxMissing = match inboxItems.at(0) { case some(i) => i.card.previews.filter(p => p.state == "loading").length, case none => 0 }
   derive mediaChat = openId != "" ? openId : (nav.tab == "inbox" and inboxMissing > 0 ? (match inboxItems.at(0) { case some(i) => i.chat, case none => "" }) : "")
@@ -2169,7 +2171,7 @@ component Coconut
                               if barAnswerRef != ""
                                 HomeAnswered(label=barAnswer, canUndo=(undoRef == barAnswerRef and undoIsAnswer), undo=undoBar)
                               for it in inboxItems key=it.ref
-                                HomeCard(item=it, topic=(match home.chats.filter(c => c.id == (it.asker != "" ? it.asker : it.chat)).at(0) { case some(c) => c.title, case none => "" }), age=compactAge(it.at, now, time.utcOffset), open=(cardOpen == it.ref), toggle=toggleCard(it.ref))
+                                HomeCard(item=it, agent=(manyAskers ? it.agent : ""), age=compactAge(it.at, now, time.utcOffset), open=(cardOpen == it.ref), toggle=toggleCard(it.ref))
                                   for o in it.card.options key=o.id
                                     HomeOption(option=o, disabled=(o.approve and not it.card.previewsReady), pick=barPick(it.chat, it.ref, o.id, it.card.revision, o.label))
                           else if not inbox.loaded
