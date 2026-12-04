@@ -1,4 +1,5 @@
 """Run bots under the Mac account, so the person's normal logins apply, and use the account's shared Claude login."""
+import io
 import os
 from pathlib import Path
 import pwd
@@ -49,8 +50,9 @@ def env_key(text, start):
     return (match.group(0), start + match.end()) if match else (None, start)
 
 
-def _env_values(path):
-    """Read a .env file with the rules of python-dotenv's dotenv_values, which the worker uses.
+def _env_values(path, text=None):
+    """Read a .env file with the rules of python-dotenv's dotenv_values, which the worker uses. `text` is the text of
+    the file when a caller read it already, so the file does not open again.
 
     The service uses python-dotenv when it runs in the harness environment. Without it, this parser follows the same
     rules for the values that the service reads: an optional `export`, quoted keys and values that can span lines,
@@ -62,9 +64,9 @@ def _env_values(path):
     except ImportError:
         pass
     else:
-        return dotenv_values(path)
+        return dotenv_values(path) if text is None else dotenv_values(stream=io.StringIO(text))
     try:
-        text = Path(path).read_text(encoding='utf-8')
+        text = Path(path).read_text(encoding='utf-8') if text is None else text
     except (OSError, UnicodeDecodeError):
         return {}
     values = {}

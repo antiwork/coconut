@@ -157,7 +157,7 @@ def _settings(root, name: Path = SETTINGS) -> dict:
             if env_name is not None:
                 # After the checks of the file: the rules of a .env file of the harness (runtime_environment.py).
                 from .runtime_environment import _env_values
-                key = _env_values(key_file).get(env_name)
+                key = _env_values(key_file, key).get(env_name)
             else:
                 key = key.strip()
     except (ValueError, UnicodeDecodeError):
