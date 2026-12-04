@@ -23,6 +23,28 @@ test "Maker keeps Inbox, Chats, Pages and the search tab"
   expect tree has "tab-search"
   expect tree missing "tab-finance"
 
+// One agent: Inbox only, with the conversation of the team's agent; no other tab, no search tab, and Ask writes to
+// that agent.
+test "One agent shows Inbox with the team's agent and asks it"
+  tap "pair-demo"
+  clock data
+  tap "preset-agent"
+  clock data
+  clock settle
+  expect tree has "tab-inbox"
+  expect tree missing "tab-chats"
+  expect tree missing "tab-search"
+  expect tree has "inbox-list"
+  expect tree has "chat-dm-t-gumroad-gumclaw"
+  tap "tell"
+  clock settle
+  expect state askTo == "t-gumroad-gumclaw"
+  type "tell-input" "Which refunds are open?"
+  tap "tell-send"
+  clock data
+  clock settle
+  expect state tellChat == "dm-t-gumroad-gumclaw"
+
 // Manager is the tab bar of the Swift app: Grow first, with its figures, its to-dos and the breach of the risk reviews.
 test "Manager opens on Grow, with its figures, its to-dos and the breach of the risk reviews"
   tap "pair-demo"

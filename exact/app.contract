@@ -421,6 +421,11 @@ component Coconut
   // Gumclaw, the agent of the team that holds the business: Grow, Support and Ship write to it (#627). Its one-to-one
   // chat is `dm-<agent>`.
   derive gumclawId = match home.people.filter(p => p.name.toLowerCase() == "gumclaw").at(0) { case some(p) => p.id.slice(3), case none => "" }
+  // One agent (the preset `agent`): the person's one agent is the agent of the team, the first team agent of the Mac
+  // (its one-to-one chat is `dm-<agent>`), else the main agent. Ask writes to it and Inbox shows its conversation.
+  derive oneAgent = layout.agent == "team"
+  derive theAgent = match home.people.at(0) { case some(p) => p, case none => home.main }
+  derive theAgentTeam = home.people.length > 0
   derive libraryFailed = failed(library) or library.error != ""
   derive pageReady = pageFile.id == pageId and (not pending(pageFile) or pageFile.path != "")
   derive askedUrl = match pageAsk { case some(a) => a.url, case none => "" }
@@ -437,7 +442,7 @@ component Coconut
   // The label of the bar and its field: "Ask Coconut", or the name of the main agent that the person picked.
   // The words of the bar and its field: always "Ask Coconut". The name of the main agent read "Ask New chat" where the
   // Mac's main agent kept the name of a new conversation.
-  derive askLabel = askTo != "" ? `Ask ${askToName}` : "Ask Coconut"
+  derive askLabel = askTo != "" ? `Ask ${askToName}` : (oneAgent and theAgent.name != "" ? `Ask ${theAgent.name}` : "Ask Coconut")
   derive newAgent = match home.agents.concat(home.people).filter(a => a.id == newAgentId).at(0) { case some(a) => a, case none => home.main }
   // A new conversation with a team agent: its face is the face of an agent, and it does not know the person's notes.
   derive newIsTeam = newAgentId.startsWith("dm-t-")
@@ -486,7 +491,7 @@ component Coconut
   derive aboutPageTitle = match aboutPages.at(0) { case some(p) => p.title, case none => openPageTitle }
   derive aboutPageKey = match aboutPages.at(0) { case some(p) => p.key, case none => (openPageTitle != "" ? (pageFile.key != "" ? pageFile.key : shownPage) : "") }
   derive aboutPageOwner = match aboutPages.at(0) { case some(p) => p.owner, case none => "" }
-  derive aboutKind = tellAboutOff ? "" : (aboutPageTitle != "" ? "page" : (nav.tab == "inbox" and stack(nav).length == 1 and inboxItems.length > 0 ? "todo" : ""))
+  derive aboutKind = tellAboutOff ? "" : (aboutPageTitle != "" ? "page" : (nav.tab == "inbox" and stack(nav).length == 1 and inboxItems.length > 0 and not oneAgent ? "todo" : ""))
   derive aboutTitle = aboutKind == "page" ? aboutPageTitle : (aboutKind == "todo" ? (match inboxItems.at(0) { case some(i) => i.card.title, case none => "" }) : "")
   derive aboutAgent = aboutKind == "page" ? aboutPageOwner : (aboutKind == "todo" ? (match inboxItems.at(0) { case some(i) => i.agent, case none => "" }) : "")
   // While the Ask Coconut field is open the screen under it ends 8 points above its top, which is that far from the
@@ -1239,6 +1244,12 @@ component Coconut
         askToName = "Gumclaw"
         askToChat = `dm-${gumclawId}`
         askToPage = ""
+      // One agent: the box writes to the team's agent, in its one-to-one chat.
+      else if oneAgent and theAgentTeam and askTo == "" and aboutKind != "page"
+        askTo = theAgent.id.slice(3)
+        askToName = theAgent.name
+        askToChat = theAgent.id
+        askToPage = ""
       tellOpen = true
       showModal("tell-sheet")
   action tellClosed
@@ -1273,6 +1284,10 @@ component Coconut
       actUrl = ""
       actLine = `Sent to ${askToName}`
       actChat = askToChat
+      // One agent: the bar says it too, and a tap on that line opens the conversation.
+      if oneAgent
+        tellLine = `Sent to ${askToName}.`
+        tellChat = askToChat
       askTo = ""
     else if tellDraft.trim() != "" and home.main.id != ""
       send told = tellMain(home.main.id, tellDraft.trim(), aboutKind, aboutTitle, aboutPageKey, aboutAgent)
@@ -1902,10 +1917,13 @@ component Coconut
                   // You at the left, the action of the screen at the right (Inbox has none). While Ask Coconut is open the
                   // bar goes, as the bar of the search does, and the card rises under the status bar.
                   if not tellOpen
-                    header display="flex" align-items="center" padding="8px 16px"
+                    header display="flex" align-items="center" gap=8 padding="8px 16px"
                       button href="/you" aria-label="You" testId="you"
                         image "symbol:person-fill"
-                      text inboxTitle role="heading" aria-level=2 testId="inbox-title"
+                      if oneAgent
+                        text "Inbox" role="heading" aria-level=1 flex=1 testId="inbox-title"
+                      else
+                        text inboxTitle role="heading" aria-level=2 testId="inbox-title"
                       // The last swipe can be taken back for 10 seconds, also when it emptied the stack: Undo at the right
                       // of the bar, so the card keeps the whole height under the bar.
                       if undoRef != ""
@@ -1922,7 +1940,35 @@ component Coconut
                   // Before the first swipe one line explains the swipes; after it the card takes the whole height.
                   if not tellOpen and not swipedOnce and layout.inboxAs != "list" and inboxItems.length > 0
                     text "Swipe right to dismiss. Swipe left to keep it for later." font="-exact-footnote" color="-exact-secondary-label" text-align="center" padding="0px 16px 8px" testId="inbox-hint"
-                  if not inbox.loaded and inboxItems.length == 0
+                  // One agent: one plain list, the cards that wait, then the one conversation with the agent of the team.
+                  // A row of a card opens the conversation at the card.
+                  if oneAgent
+                    scroll id="inbox-scroll" flex=1 min-height=0 testId="inbox-list"
+                      column padding-bottom=24
+                        ChatSectionHeader(title="Needs you", first=true)
+                        if not inbox.loaded and inboxItems.length == 0
+                          text "Loading…" font="-exact-body" color="-exact-secondary-label" padding="10px 16px" testId="inbox-loading"
+                        else if inboxItems.length == 0
+                          text "Nothing needs you." font="-exact-body" color="-exact-secondary-label" padding="10px 16px" testId="inbox-empty"
+                        for it in inboxItems key=it.ref
+                          button press=openAt(it.chat, it.row) appearance="none" display="flex" flex-direction="row" align-items="center" gap=12 text-align="start" box-sizing="border-box" padding="10px 16px" min-height=68 width="100%" testId=`inbox-row-${it.ref}`
+                            Face(letter=it.letter, face=it.face, size=36)
+                            column flex=1 min-width=0 gap=2
+                              text it.card.title font="-exact-body" line-clamp=2
+                              text (it.later ? `${it.agent} · Kept for later` : it.agent) font="-exact-subheadline" color="-exact-secondary-label" line-clamp=1
+                            image "symbol:forward-chevron" width=12 height=12 color="-exact-tertiary-label" aria-hidden=true
+                        ChatSectionHeader(title="Conversation", first=false)
+                        match home.chats.filter(c => c.id == theAgent.id).at(0)
+                          case some(c)
+                            ChatRowView(chat=c, now=now, offset=time.utcOffset, choose=openChat(c.id))
+                          case none
+                            if theAgent.id != ""
+                              button press=openChat(theAgent.id) appearance="none" display="flex" flex-direction="row" align-items="center" gap=12 text-align="start" box-sizing="border-box" padding="10px 16px" min-height=76 width="100%" testId="inbox-agent-start"
+                                Face(letter=theAgent.letter, face=theAgent.face, size=45)
+                                column flex=1 min-width=0 gap=1
+                                  text theAgent.name font="-exact-body" line-clamp=1
+                                  text "No messages yet" font="-exact-subheadline" color="-exact-secondary-label" line-clamp=1
+                  else if not inbox.loaded and inboxItems.length == 0
                     column flex=1 align-items="center" justify-content="center" testId="inbox-loading"
                       CoconutLoader(coconut=12, still=still, label="Loading your to-dos")
                   else if failed(inbox) and inboxItems.length == 0
@@ -2453,6 +2499,15 @@ component Coconut
                     section
                       header
                         text "Your tabs"
+                      // A starting arrangement takes the place of the tabs at once.
+                      row
+                        text "Start from" flex=1
+                        select value=layout.preset change=choosePreset aria-label="Start from" field-sizing="content" testId="you-preset"
+                          if layout.preset == ""
+                            option "Your own" value=""
+                          option "Manager" value="manager"
+                          option "Maker" value="maker"
+                          option "One agent" value="agent"
                       for b in layout.tabs key=b.id
                         button press=openTabSheet(b.id, b.name) testId=`you-tab-${b.slot}`
                           image `symbol:sf/${b.symbol}` width=22 height=22 color="-exact-label" aria-hidden=true
@@ -2471,11 +2526,13 @@ component Coconut
                     section
                       header
                         text "Your agents"
-                      row
-                        text "Main agent" flex=1
-                        select value=home.main.id change=pickMain aria-label="Main agent" field-sizing="content" testId="you-main"
-                          for a in home.agents key=a.id
-                            option a.name value=a.id
+                      // One agent has no choice of an agent.
+                      if not oneAgent
+                        row
+                          text "Main agent" flex=1
+                          select value=home.main.id change=pickMain aria-label="Main agent" field-sizing="content" testId="you-main"
+                            for a in home.agents key=a.id
+                              option a.name value=a.id
                       button press=openYouPage(peoplePage) disabled=(peoplePage == "") testId="you-people"
                         text "People and agents" flex=1
                         if peoplePage != ""
@@ -2740,7 +2797,7 @@ component Coconut
       if mode != "pair" and not barHidden
         button id="tell" press=tapTell appearance="none" display="flex" flex-direction="row" align-items="center" gap=10 padding="0px 8px 0px 16px" aria-label=(tellLine != "" ? tellLine : askLabel) testId="tell"
           if tellLine != ""
-            Face(letter=home.main.letter, face=home.main.face, size=24)
+            Face(letter=(oneAgent ? theAgent.letter : home.main.letter), face=(oneAgent ? theAgent.face : home.main.face), size=24)
             if viewport.accessibilityTextSize
               text tellLine font-size=15 color="-exact-label" line-clamp=1 flex=1 min-width=0 text-align="start" testId="tell-line"
             else
@@ -2802,7 +2859,7 @@ component Coconut
               if (b.kind == "inbox" and inboxItems.length > 0) or (b.kind == "finance" and financeBadge > 0) or (b.kind == "support" and supportBadge > 0) or (b.kind == "product" and productBadge > 0) or (b.kind == "chats" and unreadBadge > 0)
                 row background-color="light-dark(#1c1c1e, #f2f2f7)" border-radius=12 testId=`badge-${b.slot}`
                   text `${b.kind == "finance" ? financeBadge : b.kind == "support" ? supportBadge : b.kind == "product" ? productBadge : b.kind == "chats" ? unreadBadge : inboxItems.length}` font-variant-numeric="tabular-nums" color="light-dark(#ffffff, #1c1c1e)"
-        if layout.search != "chats"
+        if layout.search == "tab"
           button role="tab" rel="search" aria-controls="panel-search" aria-selected=(nav.tab == "search") press=pick("search") testId="tab-search" flex=1
             image "symbol:search"
             text "Search"
@@ -2821,6 +2878,9 @@ component Coconut
               button press=choosePreset("maker") disabled=pending(arrangedNow) appearance="none" display="flex" flex-direction="column" align-items="flex-start" text-align="start" gap=4 padding="16px 18px" border-radius=16 background-color="-exact-secondary-background" testId="preset-maker"
                 text "Maker" font="-exact-body" font-weight=500
                 text "Inbox, Chats, Pages and Search" font="-exact-subheadline" color="-exact-secondary-label"
+              button press=choosePreset("agent") disabled=pending(arrangedNow) appearance="none" display="flex" flex-direction="column" align-items="flex-start" text-align="start" gap=4 padding="16px 18px" border-radius=16 background-color="-exact-secondary-background" testId="preset-agent"
+                text "One agent" font="-exact-body" font-weight=500
+                text "Inbox and your team's agent" font="-exact-subheadline" color="-exact-secondary-label"
               text (arrangeError != "" ? arrangeError : "Change them later in You, or ask Coconut.") font="-exact-footnote" color="-exact-secondary-label" padding="8px 14px 0px" testId="preset-note"
       // Pairing, as the welcome screen of Fitness (measured, exact-look/metrics.md): a heading in the Title 1 style on the
       // left about 145 points down, then three rows of a 34-point symbol and a medium title with its text, 22 points
