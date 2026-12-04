@@ -1432,14 +1432,19 @@ component Coconut
         tellDraft = barWords
     // Words that are no choice, from the page of a question, answer it as Reply in chat does: a card of a team agent
     // starts the answer to its question (app.ts, questionOf), another card takes the words as its reply. The question
-    // is the one of the route at Send (`sendPlace`), never the screen of now.
+    // is the one of the route at Send (`sendPlace`), never the screen of now, and the reply names the revision that
+    // the person saw then: a card that changed during the call takes no reply.
     else if sendPlace.startsWith("card:")
       match cardItems.filter(i => sendPlace == `card:${i.ref}`).at(0)
         case some(it)
-          if it.asker != ""
+          if it.card.revision != decideRev
+            barNote = "The card changed. Read it again, then choose."
+            if tellDraft == ""
+              tellDraft = barWords
+          else if it.asker != ""
             send started = startChat(it.asker, decidedWords, performanceNow(), it.ref)
           else
-            send repliedCard = replyCard(it.ref, decidedWords, it.card.revision)
+            send repliedCard = replyCard(it.ref, decidedWords, decideRev)
         case none
           barNote = "This question closed. Your words were not sent."
     else
