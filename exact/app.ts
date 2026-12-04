@@ -1345,13 +1345,20 @@ const fromSnapshot = (snap: Snapshot): State => {
   }
   const directs = liveTeams.flatMap((t) => t.directs);
   for (const kept of archivedThreads.values()) if (!directs.some((d) => d.id === kept.id && d.messages.length > 0)) directs.push(kept);
+  // The typing sign names the agent, not one conversation: it shows in the conversation of that agent with the newest
+  // message, and stays there between the agent's short first message and the long one that follows.
+  const newestOf = (d: LiveDirect): number => Math.max(-Infinity, ...d.messages.map((m) => parse(m.created_at)));
+  const typingIn = new Map<string, LiveDirect>();
+  for (const d of directs) {
+    const was = typingIn.get(d.other);
+    if (d.typing && (!was || newestOf(d) > newestOf(was))) typingIn.set(d.other, d);
+  }
   for (const d of directs) {
     const label = d.title || d.name;
     outgoing.set(d.id, (outgoing.get(d.id) ?? []).filter((o) => !o.went || !d.messages.some((m) => m.id === o.id)));
-    // A team agent of another Mac works while its typing sign shows. The sign names the agent, not one conversation, so
-    // the line shows in each conversation of it whose newest message is the person's, timed from that message.
+    // A team agent of another Mac works while its typing sign shows (`typing`: the seconds left of the sign).
     const newest = [...d.messages].sort((a, b) => b.first - a.first)[0];
-    const run = d.typing && newest?.this_mac ? { startedAt: rel(newest.created_at), phase: PHASES.working, detail: '' } : null;
+    const run = typingIn.get(d.other) === d ? { startedAt: newest ? rel(newest.created_at) : 0, phase: PHASES.working, detail: '' } : null;
     chats.set(d.id, named({
       id: d.id, kind: 'direct', project: '', projectName: d.name, title: label, label, letter: letterOf('', d.name),
       face: PERSON_TONE, run, unread: d.unread, readMark: '', queue: [], coconut: false,
@@ -1912,7 +1919,7 @@ const emptyChat: Chat = {
   heard: '', heardAt: 0, files: 0,
 };
 const rowDefaults: Message = {
-  id: '', kind: 'text', mine: false, author: '', at: 0, title: '', body: '', detail: '', failed: false, startsDay: false, stamped: false, follows: false, newLine: false, sender: '',
+  id: '', kind: 'text', mine: false, author: '', at: 0, title: '', body: '', detail: '', failed: false, startsDay: false, stamped: false, follows: false, tail: true, newLine: false, sender: '',
   quote: '', quoteAuthor: '', photos: [], card: [], receipt: '', held: false, reactions: [], chosen: [], react: false, paras: [], bubbles: [],
 };
 
@@ -3427,14 +3434,14 @@ const sources: Sources = {
       if (m.kind === 'photos' && previous?.kind === 'photos' && previous.from === m.from && last && dayOf(last.at) === day && time - (at + previous.at) < 15 * MINUTE) {
         lines[lines.length - 1] = { ...last, photos: [...last.photos, ...photos] };
       } else {
-        // As Messages: a time in the middle above a row of a new day or after 15 quiet minutes, and rows of one side
+        // As Messages: a time in the middle above a row of a new day or after a quiet hour, and rows of one side
         // close together until the other side speaks, a card or a notice comes, or a time shows.
-        const stamped = day !== lastDay || !previous || time - (at + previous.at) >= 15 * MINUTE;
+        const stamped = day !== lastDay || !previous || time - (at + previous.at) > HOUR;
         const plain = (k: string): boolean => k === 'text' || k === 'photos' || k === 'activity';
         const follows = !stamped && !!last && last.mine === m.mine && plain(last.kind) && plain(m.kind);
         lines.push({
           id: m.id, kind: m.kind, mine: m.mine, author: m.author, at: time, title: m.title, body: m.body, detail: m.detail,
-          failed: m.failed, startsDay: day !== lastDay, stamped, follows, newLine: read && !m.mine,
+          failed: m.failed, startsDay: day !== lastDay, stamped, follows, tail: true, newLine: read && !m.mine,
           sender: m.sender, quote: m.quote, quoteAuthor: m.quoteAuthor, photos, card,
           receipt: '', held: editable.has(m.id), reactions: reactionsOf(m), chosen: m.chosen ?? reactionsOf(m),
           // A saved text, whole (not still streaming): in a chat with a team agent one that the Mac has (`entry`), or one of
@@ -3452,12 +3459,23 @@ const sources: Sources = {
       lastDay = day;
       previous = m;
     }
+    // A row that the next row follows has no small corner: only the last bubble of a group has it.
+    for (let i = 0; i + 1 < lines.length; i++) if (lines[i + 1].follows) lines[i] = { ...lines[i], tail: false };
+    // Under the newest message of the person, as Messages: Sending… while it goes, Not Delivered when it failed, else
+    // Delivered (a chat with a team agent, or the demo); in an agent's chat the rule below says Read or Delivered.
+    const newestMine = lines.map((l) => l.mine && (l.kind === 'text' || l.kind === 'photos')).lastIndexOf(true);
+    if (newestMine >= 0) {
+      const sends = outgoing.get(chat.id) ?? [];
+      const send = sends.find((o) => o.rows.some((r) => r.id === lines[newestMine].id));
+      const state = send?.failed ? 'Not Delivered' : send && !send.went ? 'Sending…' : !agent || !useLive ? 'Delivered' : '';
+      lines[newestMine] = { ...lines[newestMine], receipt: state };
+    }
     // Under the last message of the person that a task held, as Messages: Read once an agent row came after it, else
     // Delivered. A Stop cancels the task that held it, and the Mac's notice of the Stop is an agent row, but no turn
     // took the message: it stays Delivered.
     const lastMine = lines.map((l) => l.mine && l.kind === 'text').lastIndexOf(true);
     const holder = lastMine >= 0 ? everHeld.get(lines[lastMine].id) : undefined;
-    if (holder !== undefined) {
+    if (holder !== undefined && lines[lastMine].receipt === '') {
       const stopped = !taken.has(lines[lastMine].id) && ['cancelled', 'failed'].includes((latest?.tasks ?? []).find((t) => t.id === holder)?.status ?? '');
       const answered = !stopped && lines.slice(lastMine + 1).some((l) => !l.mine);
       lines[lastMine] = { ...lines[lastMine], receipt: answered ? 'Read' : 'Delivered' };
@@ -3835,6 +3853,8 @@ const sources: Sources = {
     const s = ensure();
     const chat = s.chats.get(chatId);
     if (chat && chat.kind === 'agent' && !chat.run) chat.run = { startedAt: localAt(s, send.at), phase: PHASES.thinking, detail: '' };
+    // The demo's team agent types at once (demoReply).
+    if (chat && chat.kind === 'direct' && !useLive) chat.run = { startedAt: localAt(s, send.at), phase: PHASES.working, detail: '' };
     // A new message shows an archived conversation with a team agent again, as the Mac's list does.
     if (chat && hasThreads(chat)) chat.archived = false;
     return { ok: true };
@@ -4119,6 +4139,29 @@ const sources: Sources = {
     s.counter += 1;
     chat.messages = [...chat.messages, message(`${chatId}-a${s.counter}`, 'text', false, newest(chat) + SECOND,
       'This is the demo, so no agent reads your words. Pair this iPhone with your Mac, and your agent answers here.', { author: chat.projectName })];
+    return { ok: true };
+  },
+
+  // The demo's team agent answers as a Mac's does: a short message after 2 seconds while its sign stays (demoReply),
+  // then the long one 6 seconds later, which ends the sign (demoFollow).
+  demoReply: async ([chatId]) => {
+    const chat = ensure().chats.get(chatId);
+    if (useLive || !chat || chat.kind !== 'direct') return { ok: false };
+    await new Promise<void>((resolve) => setTimeout(resolve, 2000));
+    const s = ensure();
+    s.counter += 1;
+    chat.messages = [...chat.messages, message(`${chatId}-a${s.counter}`, 'text', false, newest(chat) + SECOND, 'On it. I am checking the refunds now.', { author: chat.projectName })];
+    return { ok: true };
+  },
+  demoFollow: async ([chatId]) => {
+    const chat = ensure().chats.get(chatId);
+    if (useLive || !chat || chat.kind !== 'direct') return { ok: false };
+    await new Promise<void>((resolve) => setTimeout(resolve, 6000));
+    const s = ensure();
+    s.counter += 1;
+    chat.messages = [...chat.messages, message(`${chatId}-a${s.counter}`, 'text', false, newest(chat) + SECOND,
+      'Done. Two refunds of Friday went to the same buyer:\n\n- **Studio A**: $42, reversed\n- **Studio B**: $38, reversed\n\nBoth sellers have an email from me. Nothing else is open.', { author: chat.projectName })];
+    chat.run = null;
     return { ok: true };
   },
 

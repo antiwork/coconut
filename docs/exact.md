@@ -146,11 +146,17 @@ keeps only the home screen families, so the Mac app has no widget and no App Gro
 
 Chat. The rows of `TranscriptMessageRow`, in the order and with the rules of `TranscriptPresentation`: a message with
 Markdown, a photo, a card, a file, a page of the Library, a background process of the harness that ended and an activity
-line, laid out as Messages (the owner, 2026-11-30: "more like imessage"): the bubble of the person
-is soft black on the right (near white in dark mode), the agent's gray on the left, rows of one side sit 2 points apart
-and 8 between sides, 16 points from the edges, round at 20, and a small grey time in the middle
-opens a group, with the day on the first row of each day (`DayPill`) and the time alone after 15 quiet minutes; no
-row has a time under it. The working line is a gray bubble on the agent's side: Thinking, Working or Writing and the
+line, laid out as Messages (the owner, 2026-11-30 and 2026-12-04: "more like imessage"): the bubble of the person
+is the system blue with white words on the right, the agent's the system gray on the left, at most 75% of the width,
+round at 18. Rows of one side sit 2 points apart and 10 between sides, 16 points from the edges, and only the last
+bubble of a group has the small corner on its side (`Message.tail`). A small gray time in the middle opens a group,
+with the day on the first row of each day (`DayPill`) and the time alone after a quiet hour; no row has a time under
+it. In a chat with a team agent, the agent's typing sign is a small gray bubble with three dots that pulse one after
+another (`TypingBubble`; still under Reduce Motion), the last row of the chat, and "working" shows under the name in
+the header. The sign stays between the agent's short first message and the long one that follows, and each message
+comes in above it. The sign comes from `typing` of the service's `bot_directs` (the seconds left of the sign) through
+the update `team_typing_changed`, and shows in the agent's conversation with the newest message. The demo's team agent
+answers in two messages, after 2 and 8 seconds, while its sign shows. In an agent chat of the Mac, the working line is a gray bubble on the agent's side: Thinking, Working or Writing and the
 time of its newest step to the second, with no model, count or command (the owner, 2026-11-30: "get rid of this
 jargon"; every tool step is Working). While the
 agent writes, a small coconut juggles before the phase (`BotStatusRow`), except under Reduce Motion. The header is
@@ -235,7 +241,8 @@ An unknown type or an address that fails a check does nothing. The owner's rule 
 once and its label says what it does; there is no confirmation alert, and an action that can be taken back has Undo.
 
 Delivered and Read (Chat.dc.html). A message sent while the agent works is a normal bubble at once, with no queue box.
-Under the last message of the person that a task held for its next turn (`queued_messages` of the task, also in its
+Under the newest message of the person: "Sending…" while it goes, then "Delivered" (a chat with a team agent, and the
+demo). A send that failed says "Not Delivered" in red, and a tap sends the words again; the field keeps them. Under the last message of the person that a task held for its next turn (`queued_messages` of the task, also in its
 `steering` state): "Read" once an agent row came after it, else "Delivered". A Stop cancels the task that held the
 message, and no turn takes it: it stays "Delivered", also after the Mac's notice of the Stop ("Cancelled. …"), which is
 an agent row. A long
@@ -270,8 +277,9 @@ address or a file of the Mac (`coconut-file://<artifact id>`), shows the photo, 
 address with a caption line above it) and an image that the person attached. In a team agent's chat, a picture file
 (`gateway_file`, by its type or its name) is a photo, and the words of its message (one line, at most 300 characters)
 are its caption, not a bubble of their own; a message that is one Markdown image with an https address is a photo
-too. Photos that one agent sent one after another on one day are one row. One photo is a tile of 280 by 180 points on its side of the chat; more are tiles of
-236 that scroll sideways, each with its caption under it and a hairline around it, so a white picture keeps its edge
+too. Photos that one agent sent one after another on one day are one row. A photo keeps its own ratio and is never
+cropped, so a chart shows whole: one photo is at most 280 points wide and 300 high on its side of the chat; more share
+one height of 180 points and scroll sideways to the edges of the screen, each with its caption under it and a hairline around it, so a white picture keeps its edge
 on the white page (the Swift tile has none). A tap opens the photos full screen on black, with Close, the
 caption, which one is in view and the next and the last one (`PhotoViewer`, without its zoom and swipe). The row of
 Home reads "Photo: caption". A file of the Mac comes through the tunnel (`GET /v1/artifacts/<id>/content`), one in
@@ -600,7 +608,8 @@ What each part does:
   link is a row with a link symbol and an outside arrow, which opens the browser; one that is one Markdown image is a
   photo. Rows or photos that follow each other make one list or one gallery. A line "- <label>: <explanation>" whose
   label is an option's goes under that option. The options come last, stacked: each a full-width button of 44 points
-  or more, the recommended one filled, the others plain. The header says "<n> of <m>" in the order of Home, with Up
+  or more, the recommended one filled, the others the system's gray filled button (a blue label on the tertiary fill)
+in both themes. The header says "<n> of <m>" in the order of Home, with Up
   and Down (Mail's), each disabled at its end; a flick to the left shows the next question (UIKit's flick: nothing
   follows the finger), and a flick to the right is iOS's Back. A flick never answers. The bar says "Answer or reply".
   Its words follow the Decisions call (below): an option that words may choose answers;
@@ -618,7 +627,8 @@ What each part does:
 - The bar: a round plus (Photo library, Attach file), the field "Ask <agent>" ("Reply to <agent>" in the conversation)
   and Send. The field grows one line at a time to about five lines, then scrolls; the plus and Send stay on its last
   line. Each is a piece of glass that floats over the screen, as in Messages: no band behind it, and the screen
-  shows under and around it to the foot of the screen. A colour says one thing only: blue is a tap, red a danger, green
+  shows under and around it to the foot of the screen. While the field is in use, a soft ground under it fades what
+  is behind it, as on the page of a question. A colour says one thing only: blue is a tap, red a danger, green
   done. Over the field: the pins (the pages pinned in the Library, All pages, Recent) while the field is in use and
   empty; Thinking while the app decides; one line of what happened, with Undo after a change of the layout.
 - Words alone on Home, a page, the page of a question, All pages or Recent go first to the one Decisions call (below). Words in the

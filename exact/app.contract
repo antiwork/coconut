@@ -12,7 +12,7 @@
 // token name as a colour. Floating controls are iOS 26's Liquid Glass (`backgroundMaterial="glass"`).
 // Colours, fonts, sizes and the safe area are the platform's unless a row says otherwise.
 use Ack, Arranged, AskMark, Decided, PageWords, Chat, DeliveryState, Draft, Edited, Home, Inbox, Layout, Live, Made, Media, ModelOptions, PageAsk, PageFile, PageList, PairCode, PairState, Photo, Saved, Sock, Time, Viewport, Notify, Page from "./shapes.contract"
-use AskBar, BarNote, ParaText, Working, FileChips, FileChip, fadeIn, riseIn, HomeCard, CardPage, HomeOption, HomeAnswered, HomeSection, HomeLine, HomeRow, ChatLine, PinCapsule, BarLayer, tint, tintFill, ground, cardFill, primary, quiet, compactAge, AboutLine, Breaks, Composer, HoldAction, PairRow, ArtifactCard, Bubble, HandoffRow, Switch, CardView, ChoiceButton, DayPill, DocumentCard, DraftBox, DraftButton, DraftEdit, Face, NewLine, NoticeCard, PhotoTile, ProcessRow, SenderLine, WorkingLine, ReplyLine, chevron, attention from "./parts.contract"
+use AskBar, BarNote, ParaText, Working, FileChips, FileChip, fadeIn, riseIn, HomeCard, CardPage, HomeOption, HomeAnswered, HomeSection, HomeLine, HomeRow, ChatLine, PinCapsule, BarLayer, tint, tintFill, ground, cardFill, primary, quiet, compactAge, AboutLine, Breaks, Composer, HoldAction, PairRow, ArtifactCard, Bubble, HandoffRow, Switch, CardView, ChoiceButton, DayPill, DocumentCard, DraftBox, DraftButton, DraftEdit, Face, NewLine, NoticeCard, PhotoTile, ProcessRow, SenderLine, WorkingLine, TypingBubble, ReplyLine, chevron, attention from "./parts.contract"
 use EmptyState from "exact:content"
 use CoconutLoader from "./loader.contract"
 use subscribePush, pushSubscription, pushPermissionState, PushSubscription, PushPermissionStatus from "@exact/push"
@@ -260,6 +260,8 @@ component Coconut
   mutation askMarked as shape AskMark queue then afterMark
   mutation decided as shape Decided queue then afterDecide
   mutation demoAnswered as shape Ack queue refreshes chat, home
+  mutation demoReplied as shape Ack queue refreshes chat, home then afterDemoReply
+  mutation demoFollowed as shape Ack queue refreshes chat, home
   resource notify = loadNotify(mode == "live", live.version, notifyRound, floor(since / 60000), time.timeZone, time.formatLocale) with time.epochAtZero when (settingsShown or notifyShown) and mode != "pair" as shape Notify else empty()
   mutation notifyChanged as shape Edited queue refreshes notify then afterNotify
   mutation pageChanged as shape Edited queue refreshes library then afterPageChange
@@ -1119,6 +1121,11 @@ component Coconut
       send sent = sendMessage(queuedId)
       if mode != "live" and queuedId == askChat
         send demoAnswered = demoAnswer(queuedId)
+      // The demo's team agent answers in two messages while its sign shows (demoReply, then demoFollow).
+      else if mode != "live" and queuedId == chat.id and chat.kind == "direct"
+        send demoReplied = demoReply(queuedId)
+  action afterDemoReply
+    send demoFollowed = demoFollow(sentChat)
   // Reply to one message (Messages' swipe to the right, or Reply in its menu): the composer quotes it and takes the
   // focus, and the next message answers it. Only a message that takes a reaction takes a reply: the Mac refuses the
   // others (service.py, _interaction_target).
@@ -1509,6 +1516,10 @@ component Coconut
             // goes under the field. Before a pairing, the pairing screen covers Home, and Home shows no bar.
             if mode != "pair"
               column class=BarLayer
+                // While the field is in use, a soft edge of the ground (as on the page of a question) fades the
+                // cards behind the grown field.
+                if barFocus or tellDraft != ""
+                  view position="absolute" top=0 left=0 right=0 bottom=0 background-image="linear-gradient(light-dark(rgba(242,242,247,0), rgba(15,15,17,0)), light-dark(#f2f2f7, #0f0f11) 24px)" aria-hidden=true
                 if barOpen
                   scroll overflow-x="auto" overflow-y="hidden" scrollbar-width="none" height=70 margin-bottom=-10 pointer-events="auto" testId="pins"
                     row gap=8 padding="8px 0px 18px 16px"
@@ -1538,7 +1549,7 @@ component Coconut
               column gap=12 padding="8px 16px 88px"
                 for m in askMessages key=m.id
                   column gap=6 testId=`ask-${m.id}`
-                    Bubble(m=m, hold=holdMessage(m.id), reply=replyTo(m.id), replies=false, still=still, plain=true, titled=true)
+                    Bubble(m=m, hold=holdMessage(m.id), reply=replyTo(m.id), replies=false, still=still, plain=true, titled=true, resend=barSend)
                 if thinking
                   Working(word="Thinking")
                 if askOthers > 0
@@ -1644,16 +1655,19 @@ component Coconut
           column navigationKey=`${e.id}` navigationScroll="transcript" position="absolute" inset=0 display="flex" flex-direction="column" background-color=ground() color=primary() testId="chat-screen"
             // The title of the chat: its own title, else the name of its agent (the bar is UIKit's, in glass).
             header display="flex" align-items="center" padding="8px 16px"
-              row align-items="center" gap=8 flex=1 min-width=0
+              // Under the name, one quiet line while the agent works, as Messages' "typing"; nothing when idle.
+              column align-items="center" flex=1 min-width=0
                 text chat.title role="heading" font-weight=500 aria-level=2 line-clamp=1 testId="chat-title"
+                if chat.turn.running
+                  text "working" font="-exact-caption1" color="-exact-secondary-label" testId="chat-working"
               if chat.canDelete or chat.canRename
                 button popovertarget="agent-menu" aria-label=(chat.canDelete ? "Agent actions" : "Chat actions") testId="agent-actions"
                   image "symbol:ellipsis"
             list id="transcript" appearance="none" -exact-scroll-edge-effect-style="top soft" virtualized=true scroll-start="end" scrollFollowEnd=true keyboardDismissMode="interactive" flex=1 min-height=0 overflow-x="hidden" touch-action="pan-y" pan=dragTimes panrelease=releaseTimes testId="transcript"
               for m in chat.messages key=m.id
-                // Rows of one side sit 2 points apart; a new side, a card or a time opens 8 points (Message.follows),
+                // Rows of one side sit 2 points apart; a new side, a card or a time opens 10 points (Message.follows),
                 // 16 points from the edges of the screen, as Messages (exact-look/metrics.md).
-                column padding=(m.follows ? "1px 16px" : "4px 16px")
+                column padding=(m.follows ? "1px 16px" : "5px 16px")
                   if m.stamped
                     DayPill(at=m.at, now=now, offset=time.utcOffset, day=m.startsDay)
                   if m.newLine
@@ -1664,7 +1678,7 @@ component Coconut
                     if m.kind == "text"
                       // The reactions sit on the top corner of the bubble that faces the middle, as a tapback of
                       // Messages: a small capsule with a line around it. A tap on one removes it.
-                      Bubble(m=m, hold=holdMessage(m.id), reply=replyTo(m.id), replies=true, still=still, plain=true, titled=oneVoice)
+                      Bubble(m=m, hold=holdMessage(m.id), reply=replyTo(m.id), replies=true, still=still, plain=false, titled=oneVoice, resend=sendChat)
                         if m.reactions.length > 0
                           row position="absolute" top=-14 left=(m.mine ? -10 : "auto") right=(m.mine ? "auto" : -10) gap=2 padding="2px 6px" border-radius=14 background-color="light-dark(#ffffff, #2c2c2e)" border-width=1 border-style="solid" border-color="-exact-separator" testId=`reactions-${m.id}`
                             for r in m.reactions key=r
@@ -1679,7 +1693,8 @@ component Coconut
                           for p in m.photos key=p.key
                             PhotoTile(photo=p, wide=true, still=still, open=openPhotos(m.photos, 0), retry=retryPhoto(p.key))
                         else
-                          scroll width="100%" overflow-x="auto" overflow-y="hidden" scrollbar-width="none" testId=`photos-${m.id}`
+                          // The row runs to the edges of the screen; its first and last photo keep the margin of the text.
+                          scroll align-self="stretch" margin="0px -16px" padding="0px 16px" overflow-x="auto" overflow-y="hidden" scrollbar-width="none" testId=`photos-${m.id}`
                             row gap=8
                               for p, i in m.photos key=p.key
                                 PhotoTile(photo=p, wide=false, still=still, open=openPhotos(m.photos, i), retry=retryPhoto(p.key))
@@ -1744,6 +1759,9 @@ component Coconut
                                 column gap=8
                                   for o, i in c.options key=o.id
                                     ChoiceButton(option=o, letter="ABCDEFGHIJ".slice(i, i + 1), disabled=(o.approve and not c.previewsReady), pick=pickOption(chat.id, c.ref, o.id, c.revision))
+                    // A team agent's chat shows its typing sign; an agent of the Mac its phase and time.
+                    else if chat.kind == "direct"
+                      TypingBubble(still=still)
                     else
                       WorkingLine(turn=chat.turn, now=now, still=still)
                     if m.kind != "status"

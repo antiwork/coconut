@@ -208,6 +208,8 @@ shape Message
   startsDay: bool
   stamped: bool
   follows: bool
+  // The last row of its side before the other side, a card or a time: its bubble has the small corner (Messages).
+  tail: bool
   newLine: bool
   sender: string
   quote: string
