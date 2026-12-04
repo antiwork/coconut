@@ -138,10 +138,11 @@ table:not(.fitted) { display: block; overflow-x: auto; }
    numbers do not fit in a row at 28 px, they get 20 px (compact) before the row gets fewer tiles. */
 .metrics { display: flex; flex-wrap: wrap; gap: var(--space); --columns: 2; }
 /* A tile is a data card of Health: the label row in footnote at the top, in gray, or in the tone of a callout where the
-   page marks a state (the class tip, important, warning or caution on the tile), and the number at the foot. */
+   page marks a state (the class tip, important, warning or caution on the tile), and the number at the foot. A tile is
+   as high as its label and number, and the tiles of a row share the height of the highest. */
 .metrics > :is(div, a) { flex: 1 1 calc((100% - (var(--columns) - 1) * var(--space)) / var(--columns)); min-width: 0;
                  display: flex; flex-direction: column; background: var(--surface); border-radius: var(--radius);
-                 padding: 16px; min-height: 100px; --tone: var(--text-2); }
+                 padding: 16px; --tone: var(--text-2); }
 .metrics > .tip { --tone: var(--c1); }
 .metrics > .important { --tone: var(--c4); }
 .metrics > .warning { --tone: var(--c5); }
