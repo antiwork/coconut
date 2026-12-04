@@ -73,21 +73,23 @@ FRAME = r'''(function () {
     else if (/^coconut:\/\//i.test(href) && !link.classList.contains("sent")) {
       // A link of the app. With data-input, the words of that field end the link. With several field IDs, the words
       // are the text of the link, then one line "name: value" for each field with a value. A check box or a radio
-      // button counts only when it is checked, and only a field of text is emptied after the send. A link longer than
-      // OUTER takes does not go, and the fields keep what the person wrote. An ask or an answer is sent once: the link
-      // shows that it went until the page reloads.
+      // button counts only when it is checked, and a missing field is left out. After the send, only a field that the
+      // person types into is emptied. Words longer than the app takes (4000 characters, appLink in exact/app.ts) or a
+      // link longer than OUTER takes do not go, and the fields keep what the person wrote. An ask or an answer is sent
+      // once: the link shows that it went until the page reloads.
       let url = href;
-      const fields = (link.dataset.input || "").split(/\s+/).map((id) => id && document.getElementById(id))
-        .filter(Boolean);
+      const ids = (link.dataset.input || "").split(/\s+/).filter(Boolean);
+      const fields = ids.map((id) => document.getElementById(id)).filter(Boolean);
       if (fields.length) {
         const box = (field) => /^(checkbox|radio)$/.test(field.type);
         const value = (field) => (box(field) && !field.checked ? "" : field.value.trim());
         const given = fields.filter(value);
         if (!given.length) return fields[0].focus();
-        url += encodeURIComponent(fields.length === 1 ? value(given[0]) : [link.textContent.trim(),
+        url += encodeURIComponent(ids.length === 1 ? value(given[0]) : [link.textContent.trim(),
           ...given.map((field) => (field.name || field.id) + ": " + value(field))].join("\n"));
-        if (url.length > 4096) return fields[0].focus();
-        for (const field of fields) if (!box(field) && !/^(select|hidden)/.test(field.type)) field.value = "";
+        const words = new URLSearchParams(url.split("?")[1] || "").get("text") || "";
+        if (words.trim().length > 4000 || url.length > 4096) return fields[0].focus();
+        for (const field of fields) if (/^(text|search|email|url|tel|number|textarea)$/.test(field.type)) field.value = "";
       } else if (/^coconut:\/\/(ask|todo)\b/i.test(href)) link.classList.add("sent");
       send({ coconutAsk: url });
     }
