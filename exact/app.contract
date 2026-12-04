@@ -230,6 +230,9 @@ component Coconut
   // The files of the next message, as the pickers gave them, and which of them came from the photo library.
   state attached: Picked[] = []
   state photos: string[] = []
+  // The files of the one bar's words on their way: taken at Send, so files picked after it belong to the next words.
+  state barFiles: Picked[] = []
+  state barPhotos: string[] = []
   // The draft card that the sheet of Edit draft changes (MessageDraftEditor), its revision when the sheet opened, the
   // fields of its message, which of From and Reply to the draft has, and why the last Save did not go.
   state editingChat = ""
@@ -1295,23 +1298,29 @@ component Coconut
       askTitle = title
       askKey = key
       if onAsk or attached.length > 0 or tellDraft.trim() == ""
-        toAgent(tellDraft.trim(), title, key)
+        let words = tellDraft.trim()
+        tellDraft = ""
+        toAgent(words, title, key, true)
       else
         decideRef = match decideItems.at(0) { case some(it) => it.ref, case none => "" }
         decideRev = match decideItems.at(0) { case some(it) => it.card.revision, case none => 0 }
         send decided = decideWords(tellDraft.trim(), mode == "live", decideScreen, decideCard, decideOptions, decideGo, arrangementJson != "" ? arrangementJson : layout.json)
         tellDraft = ""
   // The words go to the agent's one-to-one chat. A new conversation of the bar starts at the newest message of the
-  // chat; a question in it goes on.
-  action toAgent(words: string, title: string, key: string)
+  // chat; a question in it goes on. The words and the files go as they were at Send: what the person writes or picks
+  // after it is the next draft, which this never clears.
+  action toAgent(words: string, title: string, key: string, withFiles: bool)
     if barChat == ""
       barNote = "Pair this iPhone with your Mac to ask an agent."
-      tellDraft = words
-    else if barTeam and attached.length > home.teamFiles
+      tellDraft = tellDraft == "" ? words : tellDraft
+    else if withFiles and barTeam and attached.length > home.teamFiles
       barNote = home.teamFiles == 0 ? `${agentName} takes no files yet. Send the words alone.` : `${agentName} takes at most ${home.teamFiles} ${home.teamFiles == 1 ? "file" : "files"} in one message.`
-      tellDraft = words
+      tellDraft = tellDraft == "" ? words : tellDraft
     else
-      tellDraft = ""
+      barFiles = withFiles ? attached : []
+      barPhotos = withFiles ? photos : []
+      attached = withFiles ? [] : attached
+      photos = withFiles ? [] : photos
       send askMarked = askMark(barChat, time.epochAtZero, words, title, key)
   // What the app does with each decision (docs/exact.md, "POST /v1/decide").
   action afterDecide
@@ -1335,7 +1344,7 @@ component Coconut
           else
             barPick(it.chat, it.ref, decidedOption, decideRev, it.card.options.filter(o => o.id == decidedOption).map(o => o.label).join(""))
         case none
-          toAgent(decidedWords, askTitle, askKey)
+          toAgent(decidedWords, askTitle, askKey, false)
     else if decision == "care"
       cardOpen = decideRef
       barNote = "This moves money or sends a message. Choose it on the card."
@@ -1344,7 +1353,7 @@ component Coconut
     else if decision == "open"
       openPin(decidedTarget)
     else
-      toAgent(decidedWords, askTitle, askKey)
+      toAgent(decidedWords, askTitle, askKey, false)
   // Undo of a change of the layout by a sentence: the file before it.
   action undoLayout
     if layoutBefore != ""
@@ -1366,6 +1375,8 @@ component Coconut
   action afterMark
     if markChat == ""
       barNote = "The words did not go. Try again."
+      attached = barFiles.concat(attached)
+      photos = barPhotos.concat(photos)
     else
       if not (onAsk and askChat == markChat)
         askChat = markChat
@@ -1375,9 +1386,9 @@ component Coconut
         send read = markRead(markChat, opened + 1)
         opened = opened + 1
       haptic("impact-light")
-      send queued = queueMessage(markChat, markWords, attached, photos, performanceNow(), "")
-      attached = []
-      photos = []
+      send queued = queueMessage(markChat, markWords, barFiles, barPhotos, performanceNow(), "")
+    barFiles = []
+    barPhotos = []
   // A card answered by its pill: the path of Inbox (`inboxPick`), which holds the answer for 10 seconds, so Undo takes
   // it back. The demo answers at once, so it has no Undo. The line of the answer stays for 10 seconds.
   action barPick(chatId: string, ref: string, option: string, revision: number, label: string)
