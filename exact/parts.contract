@@ -101,14 +101,21 @@ component BubbleWords
     column gap=4
       if first and m.quote != ""
         Quote(author=m.quoteAuthor, words=m.quote)
-      column
-        for b in g.paras key=b.key
-          if b.kind == "item"
-            row margin-top=b.space padding-left=(b.level * 18)
-              text b.mark width=(b.mark.length > 1 ? 24 : 18) flex-shrink=0 aria-hidden=true
-              ParaText(b=b, grow=true)
-          else
-            ParaText(b=b, grow=false)
+      Paras(paras=g.paras)
+
+// Markdown in blocks (Para): a list item's bullet hangs 18 points before its words, each level 18 points in.
+component Paras
+  props
+    paras: Para[]
+  view
+    column
+      for b in paras key=b.key
+        if b.kind == "item"
+          row margin-top=b.space padding-left=(b.level * 18)
+            text b.mark width=(b.mark.length > 1 ? 24 : 18) flex-shrink=0 aria-hidden=true
+            ParaText(b=b, grow=true)
+        else
+          ParaText(b=b, grow=false)
 
 // The words of one paragraph: its runs, the strong ones at 500, or, for any other Markdown, Exact's reader.
 component ParaText
@@ -367,10 +374,12 @@ component AskBar
             image "symbol:add" font-size=19 font-weight=500 color="-exact-label"
         column class=InputBox flex=1 min-width=0 min-height=(keys ? 40 : 48) border-radius=(keys ? 20 : 24) testId="one-bar-box"
           children
-          row align-items="center" min-height=(keys ? 40 : 48)
-            input id="bar-field" value=value input=edit focus=began blur=ended submit=send placeholder=placeholder enterkeyhint="send" aria-label=placeholder autocorrect="off" spellcheck=false class=InputText testId="bar-field"
+          // The field grows one line for each line of its words, as the field of Messages, to about five lines; then the words
+          // scroll inside it. Send stays on the last line. Return starts a new line, as in Messages.
+          row align-items="flex-end" min-height=(keys ? 40 : 48)
+            textarea id="bar-field" value=value input=edit focus=began blur=ended rows=1 field-sizing="content" max-height=(keys ? 128 : 136) placeholder=placeholder aria-label=placeholder autocorrect="off" spellcheck=false class=InputText padding-top=(keys ? 9 : 13) padding-bottom=(keys ? 9 : 13) testId="bar-field"
             if canSend
-              button press=send retainFocus=true aria-label="Send" appearance="none" width=44 height=44 margin="-2px 0px" display="flex" align-items="center" justify-content="center" flex-shrink=0 testId="bar-send"
+              button press=send retainFocus=true aria-label="Send" appearance="none" width=44 height=44 margin=(keys ? "-2px 0px" : "2px 0px") display="flex" align-items="center" justify-content="center" flex-shrink=0 testId="bar-send"
                 column width=30 height=30 border-radius=15 background-color=tint() align-items="center" justify-content="center" aria-hidden=true
                   image "symbol:send" font-size=15 font-weight=500 color="light-dark(#ffffff, #ffffff)"
 
@@ -758,13 +767,19 @@ component HomeCard
         text item.card.error font="-exact-footnote" color=attention() class=Breaks testId=`home-error-${item.ref}`
 
 // A question as a page of its own: the question as the title of a page, who asks and its age, then what the full card
-// shows before a choice: the earlier card, the sources and the size of a pull request, the context whole and the risk.
-// The slot holds the rest in the order of the full card: the pictures, the drafts, the error and the options.
+// shows before a choice: the earlier card, the sources and the size of a pull request, its words (cardBody in app.ts:
+// Markdown paragraphs as a bubble draws them, a list of link rows, photos) and the risk. The slot holds the rest in the
+// order of the full card: the pictures, the drafts, the error and the options. `photo` opens a photo of the words,
+// `retry` loads one again, and `link` opens a link row's address.
 component CardPage
   props
     item: InboxItem
     agent: string
     age: string
+    still: bool
+    photo: action
+    retry: action
+    link: action
   slot
   view
     column gap=16 padding="8px 16px 0px" testId=`card-page-${item.ref}`
@@ -779,8 +794,23 @@ component CardPage
             text s font="-exact-footnote" color=quiet() class=Breaks
           if item.card.diff != ""
             text item.card.diff font="-exact-footnote" font-variant-numeric="tabular-nums" color=quiet()
-      if item.card.context.length > 0
-        text item.card.context.join("\n") font="-exact-body" class=Breaks
+      for b in item.card.body key=b.key
+        if b.kind == "links"
+          // Links that the agent wrote as paragraphs of their own: one list, a row each, which opens the address in the
+          // browser. The row shows the agent's words only.
+          column border-radius=22 background-color=cardFill() overflow="hidden" testId=`card-links-${b.key}`
+            for l, i in b.links key=l.key
+              button press=link(l.url) appearance="none" display="flex" flex-direction="row" align-items="center" gap=12 min-height=44 padding="11px 16px" box-sizing="border-box" text-align="start" border-top-width=(i == 0 ? 0 : 0.5) border-top-style="solid" border-top-color=hair() aria-label=`${l.title}, opens in the browser` testId=`card-link-${b.key}-${l.key}`
+                image "symbol:link" width=17 height=17 color=quiet() flex-shrink=0 aria-hidden=true
+                text l.title font="-exact-body" color=primary() line-clamp=2 flex=1 min-width=0 class=Breaks
+                image "symbol:sf/arrow.up.right" width=12 height=12 color=chevron() flex-shrink=0 aria-hidden=true
+        else if b.kind == "photos"
+          scroll overflow-x="auto" overflow-y="hidden" scrollbar-width="none" margin="0px -16px" padding="0px 16px"
+            row gap=8
+              for p, i in b.photos key=p.key
+                PhotoTile(photo=p, wide=(b.photos.length == 1), still=still, open=photo(b.photos, i), retry=retry(p.key))
+        else
+          Paras(paras=b.paras)
       if item.card.stale
         text "Assessment needs updating" font="-exact-subheadline" color=quiet()
       else if item.card.reason != ""
@@ -789,38 +819,25 @@ component CardPage
           text item.card.reason font="-exact-subheadline" color=quiet() class=Breaks
       children
 
-// One option of a question, a row of its list: its label in the tint, Recommended in gray at the right, its whole
-// explanation in gray, the whole task that a tap gives the person's own agent, its risk, and a hairline from the text
-// to the right edge over each row but the first. A tap answers at once; Undo takes it back.
+// One option of a question: a button of its own, the full width, one under the other (the options never share a row).
+// The recommended option is the one prominent button, filled in the tint; the others are the secondary style, the tint
+// on the card colour. Under the label: what the option does, the whole task that a tap gives the person's own agent,
+// and its risk, as before. At least 44 points high; a long label wraps inside. A tap answers at once; Undo takes it
+// back.
 component HomeOption
   props
     option: Choice
-    first: bool
     disabled: bool
     pick: action
   view
-    button press=pick disabled=disabled appearance="none" display="flex" flex-direction="column" align-items="stretch" gap=4 text-align="start" margin-left=16 padding="12px 16px 12px 0px" min-height=44 box-sizing="border-box" border-top-width=(first ? 0 : 0.5) border-top-style="solid" border-top-color=hair() testId=`home-option-${option.id}`
-      row align-items="baseline" gap=8
-        text option.label font="-exact-body" color=tint() flex=1 min-width=0 class=Breaks
-        if option.recommended
-          text "Recommended" font="-exact-footnote" color=quiet() flex-shrink=0
+    button press=pick disabled=disabled appearance="none" display="flex" flex-direction="column" align-items="stretch" gap=2 text-align="start" padding="11px 16px" min-height=44 box-sizing="border-box" border-radius=22 background-color=(option.recommended ? tintFill() : cardFill()) color=(option.recommended ? "light-dark(#ffffff, #ffffff)" : primary()) aria-label=(option.recommended ? `${option.label}, recommended` : option.label) testId=`home-option-${option.id}`
+      text option.label font="-exact-body" font-weight=500 color=(option.recommended ? "light-dark(#ffffff, #ffffff)" : tint()) class=Breaks
       if option.explanation != ""
-        text option.explanation font="-exact-subheadline" color=quiet() class=Breaks
+        text option.explanation font="-exact-subheadline" opacity=(option.recommended ? 0.85 : 0.6) class=Breaks
       if option.task != ""
-        text `Your agent does: ${option.task}` font="-exact-subheadline" class=Breaks testId=`home-task-${option.id}`
+        text `Your agent does: ${option.task}` font="-exact-subheadline" opacity=(option.recommended ? 0.85 : 0.6) class=Breaks testId=`home-task-${option.id}`
       if option.reason != ""
         text `${option.risk}: ${option.reason}` font="-exact-subheadline" class=Breaks testId=`home-option-risk-${option.id}`
-
-// One of exactly two short options of a question, as the buttons of Apple Invites: an equal capsule, the label in
-// the tint. A tap answers at once, as a row does. The basis is in rem, so at a larger text size the two stack.
-component HomeCapsule
-  props
-    option: Choice
-    disabled: bool
-    pick: action
-  view
-    button press=pick disabled=disabled appearance="none" flex="1 1 8rem" min-height=44 padding="8px 16px" box-sizing="border-box" border-radius=22 background-color=graySoft() display="flex" align-items="center" justify-content="center" testId=`home-option-${option.id}`
-      text option.label font="-exact-body" font-weight=500 color=tint() text-align="center" class=Breaks
 
 // A card that the person answered: the green check of done, the answer, and Undo in the tint while the answer waits.
 component HomeAnswered

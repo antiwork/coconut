@@ -166,6 +166,23 @@ shape Card
   revised: bool
   error: string
   revision: number
+  // The words of the question as its page shows them (cardBody in app.ts).
+  body: Block[]
+
+// A part of the words of a question: Markdown paragraphs (`text`), the paragraphs of one Markdown link each in a row
+// in sequence (`links`), or the paragraphs of one Markdown image each in a row of photos (`photos`).
+shape Block
+  key: string
+  kind: string
+  paras: Para[]
+  links: LinkRow[]
+  photos: Photo[]
+
+// A link that an agent wrote as a paragraph of its own: its words and its address.
+shape LinkRow
+  key: string
+  title: string
+  url: string
 
 // A row of a chat. `kind` is text, photos, activity, decision, artifact, document, process, notice, status, asked (the
 // question of a card of a team agent: `title` and its options in `body`) or chose (the option that was tapped); the

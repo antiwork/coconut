@@ -12,7 +12,7 @@
 // token name as a colour. Floating controls are iOS 26's Liquid Glass (`backgroundMaterial="glass"`).
 // Colours, fonts, sizes and the safe area are the platform's unless a row says otherwise.
 use Ack, Arranged, AskMark, Decided, PageWords, Chat, DeliveryState, Draft, Edited, Home, Inbox, Layout, Live, Made, Media, ModelOptions, PageAsk, PageFile, PageList, PairCode, PairState, Photo, Saved, Sock, Time, Viewport, Notify, Page from "./shapes.contract"
-use AskBar, BarNote, ParaText, Working, FileChips, FileChip, fadeIn, riseIn, HomeCard, CardPage, HomeOption, HomeCapsule, HomeAnswered, HomeSection, HomeLine, HomeRow, ChatLine, PinCapsule, BarLayer, tint, tintFill, ground, cardFill, primary, quiet, compactAge, AboutLine, Breaks, Composer, HoldAction, PairRow, ArtifactCard, Bubble, HandoffRow, Switch, CardView, ChoiceButton, DayPill, DocumentCard, DraftBox, DraftButton, DraftEdit, Face, NewLine, NoticeCard, PhotoTile, ProcessRow, SenderLine, WorkingLine, ReplyLine, chevron, attention from "./parts.contract"
+use AskBar, BarNote, ParaText, Working, FileChips, FileChip, fadeIn, riseIn, HomeCard, CardPage, HomeOption, HomeAnswered, HomeSection, HomeLine, HomeRow, ChatLine, PinCapsule, BarLayer, tint, tintFill, ground, cardFill, primary, quiet, compactAge, AboutLine, Breaks, Composer, HoldAction, PairRow, ArtifactCard, Bubble, HandoffRow, Switch, CardView, ChoiceButton, DayPill, DocumentCard, DraftBox, DraftButton, DraftEdit, Face, NewLine, NoticeCard, PhotoTile, ProcessRow, SenderLine, WorkingLine, ReplyLine, chevron, attention from "./parts.contract"
 use EmptyState from "exact:content"
 use CoconutLoader from "./loader.contract"
 use subscribePush, pushSubscription, pushPermissionState, PushSubscription, PushPermissionStatus from "@exact/push"
@@ -301,6 +301,7 @@ component Coconut
   mutation chosen as shape Made queue refreshes chat, home, inbox then afterChoose
   mutation answered as shape Ack queue refreshes chat, home, inbox
   mutation undone as shape Ack refreshes chat, home, inbox
+  mutation hurried as shape Ack
   mutation dismissed as shape Ack queue refreshes chat, home, inbox
   mutation repliedCard as shape Edited queue refreshes inbox, home, chat then afterReplied
   // Save of Edit draft: the sheet closes once the Mac keeps the new message, and says why when it does not.
@@ -402,6 +403,9 @@ component Coconut
   derive markWords = match askMarked { case some(a) => a.words, case none => "" }
   // The cards that wait for the person, from every agent.
   derive cardItems = inbox.items.filter(i => not i.card.waiting and not i.card.sending)
+  // The questions in the order of Home, and the place of the open one, as Mail moves between messages.
+  derive cardRefs = cardItems.map(i => i.ref)
+  derive cardAt = onCard ? cardRefs.indexOf(top(nav).params.id) : -1
   // The card that the one Decisions call names: the question of the page on top (`card`); none elsewhere. Home is a
   // list, so its words answer no card.
   derive decideItems = barCard ? cardItems.filter(i => i.ref == top(nav).params.id) : []
@@ -997,13 +1001,22 @@ component Coconut
     barFiles = []
     barPhotos = []
   // A card answered by its pill: `inboxPick`, which holds the answer for 10 seconds, so Undo takes
-  // it back. The demo answers at once, so it has no Undo. The line of the answer stays for 10 seconds.
+  // it back. The line of the answer stays for 10 seconds.
   action barPick(chatId: string, ref: string, option: string, revision: number, label: string)
     barAnswer = label
     barAnswerRef = ref
     inboxPick(chatId, ref, option, revision)
+    // The next question in the order of Home comes in; after the last one, Home.
     if onCard
-      toHome()
+      moveCard(1)
+  // The question before or after the open one; past the last one, Home.
+  action moveCard(step: number)
+    match cardRefs.at(cardAt + step)
+      case some(ref)
+        blur("bar-field")
+        nav = open(nav, path("card", ref))
+      case none
+        toHome()
   // After an answer the page of the question goes, and Home shows the answer.
   action toHome
     nav = open(nav, "/")
@@ -1016,15 +1029,25 @@ component Coconut
         barAnswerRef = decideRef
         toHome()
       else
-        barNote = "Your reply did not go. Try again."
+        // The Mac's own reason when it gives one, else a plain one.
+        let why = match repliedCard { case some(e) => e.error, case none => "" }
+        barNote = why != "" ? why : "Your reply did not go. Try again."
         if tellDraft == ""
           tellDraft = barWords
+  // An answer that waits for its Undo goes at once when the app leaves the screen.
+  task hurrying when page.visibilityState == "hidden"
+    after(1, hurry)
+  action hurry
+    send hurried = hurryAnswers()
   task barAnswering when barAnswerRef != "" key=barAnswerRef
     after(10000, endBarAnswer)
   action endBarAnswer
     barAnswerRef = ""
   action undoBar
     undoLast()
+    // On the questions, Undo brings the answered question back in view.
+    if onCard
+      nav = open(nav, path("card", barAnswerRef))
     barAnswerRef = ""
   action openCard(ref: string)
     blur("bar-field")
@@ -1242,6 +1265,9 @@ component Coconut
     nav = push(nav, "/photo")
   action showPhoto(at: number)
     viewAt = at
+  // A link row of the words of a question: the browser opens it (cardBody checks the address).
+  action openLink(url: string)
+    openURL(url)
   action retryPhoto(key: string)
     send photoRetried = retryPhoto(key)
   // Model and Effort of the + menu: the model or the effort of every chat.
@@ -1504,8 +1530,9 @@ component Coconut
           column navigationKey=`${e.id}` navigationScroll="answer" position="absolute" inset=0 display="flex" flex-direction="column" background-color=ground() color=primary() testId="ask-screen"
             ::view-transition-new
               animation=(still ? "fadeIn 150ms ease both" : "riseIn 200ms ease both")
+            // The title of the conversation: the name of its agent, as a chat names it.
             header display="flex" align-items="center" padding="8px 16px"
-              text "" role="heading" font-weight=500 aria-level=2 flex=1
+              text toName role="heading" font-weight=500 aria-level=2 line-clamp=1 flex=1 testId="ask-title"
             // As the transcript: it follows a new reply while the person is at the end.
             scroll id="answer" flex=1 min-height=0 scrollFollowEnd=true keyboardDismissMode="on-drag" testId="answer"
               column gap=12 padding="8px 16px 88px"
@@ -1528,16 +1555,24 @@ component Coconut
         // about this question: its words answer it or reply to it (afterDecide). A question that closed while its
         // page is open says so, with Back, and the page has no action left.
         if e.name == "card"
-          column navigationKey=`${e.id}` navigationScroll="card-scroll" position="absolute" inset=0 display="flex" flex-direction="column" background-color=ground() color=primary() testId="card-screen"
+          column navigationKey=`${e.id}` navigationScroll="card-scroll" position="absolute" inset=0 display="flex" flex-direction="column" background-color=ground() color=primary() swipe=moveCard(1) swipe-flick="left" testId="card-screen"
             ::view-transition-new
               animation=(still ? "fadeIn 150ms ease both" : "riseIn 200ms ease both")
+            // As Mail moves between messages: the place of the question in the order of Home, and Up and Down at the
+            // right, each disabled at its end. A flick to the left shows the next question; a flick to the right is
+            // iOS's own Back. UIKit's flick follows no finger, and it never answers.
             header display="flex" align-items="center" padding="8px 16px"
-              text "" role="heading" font-weight=500 aria-level=2 flex=1
+              text (cardAt >= 0 and cardRefs.length > 1 ? `${cardAt + 1} of ${cardRefs.length}` : "") role="heading" font-weight=500 aria-level=2 flex=1 testId="card-place"
+              if cardAt >= 0 and cardRefs.length > 1
+                button press=moveCard(-1) disabled=(cardAt == 0) aria-label="Previous question" testId="card-up"
+                  image "symbol:sf/chevron.up"
+                button press=moveCard(1) disabled=(cardAt == cardRefs.length - 1) aria-label="Next question" testId="card-down"
+                  image "symbol:sf/chevron.down"
             match cardItems.filter(i => i.ref == e.params.id).at(0)
               case some(it)
                 scroll id="card-scroll" flex=1 min-height=0 keyboardDismissMode="on-drag" testId="card-scroll"
-                  column padding-bottom=(barNote != "" ? 128 : 88)
-                    CardPage(item=it, agent=(manyAskers ? it.agent : ""), age=compactAge(it.at, now, time.utcOffset))
+                  column padding-bottom=(barNote != "" or barAnswerRef != "" ? 128 : 88)
+                    CardPage(item=it, agent=(manyAskers ? it.agent : ""), age=compactAge(it.at, now, time.utcOffset), still=still, photo=openPhotos, retry=retryPhoto, link=openLink)
                       // The pictures that an approval needs; one that failed offers Try again.
                       if it.card.previews.length > 0
                         scroll overflow-x="auto" overflow-y="hidden" scrollbar-width="none" margin="0px -16px" padding="0px 16px"
@@ -1549,19 +1584,20 @@ component Coconut
                         DraftBox(draft=d)
                       if it.card.error != ""
                         text it.card.error font="-exact-footnote" color=attention() class=Breaks testId=`card-error-${it.ref}`
-                      // Exactly two short options with no explanation, task, risk or draft are two equal capsules, as
-                      // Apple Invites; else each option is a row of one list, whole.
-                      if it.card.drafts.length == 0 and it.card.options.length == 2 and it.card.options.filter(o => o.label.length > 18 or o.explanation != "" or o.task != "" or o.reason != "").length == 0
-                        row flex-wrap="wrap" gap=8
-                          for o in it.card.options key=o.id
-                            HomeCapsule(option=o, disabled=(o.approve and not it.card.previewsReady), pick=barPick(it.chat, it.ref, o.id, it.card.revision, o.label))
-                      else
-                        column border-radius=22 background-color=cardFill() overflow="hidden" testId="card-options"
-                          for o, i in it.card.options key=o.id
-                            HomeOption(option=o, first=(i == 0), disabled=(o.approve and not it.card.previewsReady), pick=barPick(it.chat, it.ref, o.id, it.card.revision, o.label))
+                      // Each option is a button of its own, one under the other (HomeOption).
+                      column gap=8 testId="card-options"
+                        for o in it.card.options key=o.id
+                          HomeOption(option=o, disabled=(o.approve and not it.card.previewsReady), pick=barPick(it.chat, it.ref, o.id, it.card.revision, o.label))
                 // The ground covers the status bar and Back, so the title that scrolls up does not read through them.
                 view position="absolute" top=0 left=0 right=0 height="calc(var(--exact-safe-area-inset-top) + 16px)" z-index=1 pointer-events="none" background-image="linear-gradient(light-dark(#f2f2f7, #0f0f11) 80%, light-dark(rgba(242,242,247,0), rgba(15,15,17,0)))" aria-hidden=true
                 column class=BarLayer
+                  // The words of a question run under the bar: a soft edge of the ground from the top of the layer
+                  // keeps the About pill, the notice and the field readable over them.
+                  view position="absolute" top=0 left=0 right=0 bottom=0 background-image="linear-gradient(light-dark(rgba(242,242,247,0), rgba(15,15,17,0)), light-dark(#f2f2f7, #0f0f11) 24px)" aria-hidden=true
+                  // The answer of the question before, with Undo while it waits (the page moved on after it).
+                  if barAnswerRef != "" and barAnswerRef != e.params.id
+                    BarNote(canUndo=(undoRef == barAnswerRef and undoIsAnswer), undo=undoBar)
+                      text `✓ ${barAnswer}` font="-exact-subheadline" line-clamp=1 class=Breaks testId="card-answered"
                   if barAbout != ""
                     BarNote(canUndo=false, undo=dropBarAbout)
                       AboutLine(title=barAbout, drop=dropBarAbout, test="bar-about")
@@ -1872,10 +1908,22 @@ component Coconut
                   row
                     text (notify.error != "" ? notify.error : "Loading") color="-exact-secondary-label" testId="notify-loading"
               else if notify.teamOnly
-                // A Mac for a team only keeps no settings and no work hours (team_phone_push.py).
+                // A Mac for a team only keeps no settings and no work hours (team_phone_push.py): the rows say what
+                // it does, and change nothing.
                 section
+                  header
+                    text "What notifies"
                   row
-                    text "Each message of a team agent notifies this iPhone." testId="notify-team"
+                    text "Team agents" flex=1
+                    text "Every message" color="-exact-secondary-label" testId="notify-team"
+                section
+                  header
+                    text "When"
+                  row
+                    text "Work hours" flex=1
+                    text "Any time" color="-exact-secondary-label" testId="notify-team-when"
+                  footer
+                    text "Your team's Mac keeps no work hours, so each message notifies at once."
               else if not notify.known
                 section
                   row

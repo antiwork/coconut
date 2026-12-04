@@ -361,6 +361,8 @@ interface Answering {
 }
 const answers = new Map<string, Answering>();
 let choices = 0;
+// The answers that go without the rest of their wait, because the app left the screen.
+const hurried = new Set<string>();
 const failures = new Map<string, string>();
 const dismissed = new Set<string>();
 // How long an answer waits for its Undo before it goes (AppStore.answerUndoSeconds).
@@ -566,6 +568,10 @@ const build = (): State => {
     messages: [
       message(`${DEMO_TEAM_AGENT}-1`, 'text', true, -26 * MINUTE, 'Which sellers got the Friday refund twice?', { reads: true }),
       message(`${DEMO_TEAM_AGENT}-2`, 'text', false, -25 * MINUTE, 'Two: **Studio A** and **Studio B**. I reversed the second refund of each and wrote to both.', { author: 'Gumclaw' }),
+      // Two photos that the agent sent one after another, each with its caption: one row (directRows).
+      ...[['failed-payouts', 'Failed payouts by reason'], ['webhook-answers', 'Webhook answers by hour']].map(([name, caption], i) => message(`${DEMO_TEAM_AGENT}-p${i}`, 'photos', false, -24 * MINUTE + i * SECOND, '', {
+        author: 'Gumclaw', from: `assistant ${DEMO_TEAM_AGENT.slice(3)}`, photos: [{ key: `url:assets/demo/${name}.png`, file: '', url: `assets/demo/${name}.png`, caption, width: 1260, height: 810 }],
+      })),
       // A question of a card, which waits in Inbox (`demo-team-ask` of the Coconut conversation).
       message(`${DEMO_TEAM_AGENT}-3`, 'asked', false, -12 * MINUTE, '- Refund both\n- Wait for Monday', { title: 'Refund the two orders of Studio A?', author: 'Gumclaw', quiet: true, entry: 'demo-ask-refund' }),
     ],
@@ -893,6 +899,8 @@ const readTeams = async (mac: Tunnel): Promise<void> => {
   teamsRead = true;
 };
 
+// The routes of the conversations of a team agent (`<chat>/threads`) that answered 404 in this launch.
+const noThreads = new Set<string>();
 // The direct chats of a room: each team agent that answers direct messages, and each chat with one that has messages,
 // with the newest page of those messages. An older Mac can still list a chat of two people (`directs`): it shows nowhere.
 const directsOf = async (mac: Tunnel, r: LvRoom): Promise<LiveDirect[]> => {
@@ -913,10 +921,11 @@ const directsOf = async (mac: Tunnel, r: LvRoom): Promise<LiveDirect[]> => {
       const page = await mac.request('GET', `${base}/messages?limit=${TEAM_PAGE}${thread === '' ? '' : `&thread=${encodeURIComponent(thread)}`}`, headers('GET'));
       return page.status === 200 ? (((await jsonOf(page)) as { messages?: LvDirectMessage[] }).messages ?? []) : [];
     };
-    // A team agent on a Mac with conversations: each one that the list of the Mac has. An older Mac answers 404, and
-    // the chat stays one conversation.
-    const listed = await mac.request('GET', `${base}/threads`, headers('GET'));
-    if (listed.status !== 200) {
+    // A team agent on a Mac with conversations: each one that the list of the Mac has. An older Mac and a Mac for a
+    // team only answer 404, and the chat stays one conversation; this launch then asks that route no more.
+    const listed = noThreads.has(base) ? null : await mac.request('GET', `${base}/threads`, headers('GET'));
+    if (!listed || listed.status !== 200) {
+      if (listed?.status === 404) noThreads.add(base);
       d.messages = await read('');
       continue;
     }
@@ -951,8 +960,16 @@ const directRow = (d: LiveDirect, m: LvDirectMessage, at: number): Msg => {
   // A message that the Coconut agent wrote for the person (team_directs.team_seat) names it over the bubble.
   const seat = m.this_mac ? SEAT.exec(m.text) : null;
   if (seat) return message(id, 'text', true, at, m.text.slice(seat[0].length), { author: seat[1], entry: m.id, ...quote });
+  // An agent's message that is one Markdown image of a web address is a photo, as in an agent chat. A team-only Mac
+  // keeps no file of the Mac (`coconut-file://`): such a line stays text.
+  const photo = m.this_mac || m.reply ? null : photoIn(m.text);
+  if (photo && photo.address.startsWith('https:')) {
+    return message(id, 'photos', false, at, '', { author: d.name, entry: m.id, photos: [photoRef(photo.address, photo.caption)], from: `assistant ${d.other}` });
+  }
   return message(id, 'text', m.this_mac, at, m.text, { author: m.this_mac ? '' : d.name, entry: m.id, ...quote });
 };
+// The photos of a chat with a team agent: the files that the phone can make a tile of (FileRules.isImageName).
+const PHOTO_TYPE = /^image\/(png|jpe?g|gif|webp|hei[cf])$/i;
 // The route of each photo of a chat with a team agent, by its file key: the phone loads it from there (fetchPhoto).
 const directPaths = new Map<string, string>();
 // The route and the name of each other file of a chat with a team agent, by the id of its row (openFile).
@@ -962,15 +979,18 @@ const directRows = (d: LiveDirect, m: LvDirectMessage, at: number): Msg[] => {
   const files = m.files ?? [];
   if (files.length === 0) return [directRow(d, m, at)];
   const base = `/v1/team/rooms/${encodeURIComponent(d.room)}/directs/${encodeURIComponent(d.other)}/messages/${encodeURIComponent(m.id)}/files/`;
-  const pictures = files.filter((f) => (f.type ?? '').startsWith('image/') || IMAGE_NAME.test(f.name));
-  const photos = pictures.map((f): PhotoRef => {
+  const pictures = files.filter((f) => PHOTO_TYPE.test(f.type ?? '') || IMAGE_NAME.test(f.name));
+  // The words of an agent's photo are its caption (`caption` of POST /v1/gateway/files), under the photo and not a
+  // bubble of their own, so photos that the agent sends one after another stay one row. Long words stay a bubble.
+  const caption = !m.this_mac && pictures.length > 0 && !m.card && m.text.length <= 300 && !m.text.includes('\n') ? m.text : '';
+  const photos = pictures.map((f, i): PhotoRef => {
     const file = `d${m.id}${f.id}`;
     directPaths.set(file, base + encodeURIComponent(f.id));
-    return { key: `file:${file}`, file, url: '', caption: '', width: f.width ?? 0, height: f.height ?? 0 };
+    return { key: `file:${file}`, file, url: '', caption: i === 0 ? caption : '', width: f.width ?? 0, height: f.height ?? 0 };
   });
   const author = m.this_mac ? '' : d.name;
   return [
-    ...(m.text === '' ? [] : [directRow(d, m, at)]),
+    ...(m.text === '' || caption !== '' ? [] : [directRow(d, m, at)]),
     ...(photos.length === 0 ? [] : [message(`${d.id}-${m.id}-p`, 'photos', m.this_mac, at, '', { author, entry: m.id, photos, from: m.this_mac ? 'user' : `assistant ${d.other}` })]),
     ...files.filter((f) => !pictures.includes(f)).map((f) => {
       const id = `${d.id}-${m.id}-${f.id}`;
@@ -2101,9 +2121,43 @@ const typedOk = (c: CardData, o: Opt): boolean => !(
   (o.task ?? '') !== ''
   || (c.kind === 'native_approval' && o.answer !== 'reject')
   || (o.answer === 'approve' && (c.previews.length > 0 || c.draft !== null || (c.kind ?? 'question') !== 'question')));
+// The words of a question as its page shows them. The line that names who asks ("<agent> asks you in <team>.", which
+// askerOf reads) does not show. A line "- <option>: <what it does>" of an option without an explanation becomes that
+// option's explanation and leaves the words. A paragraph of one Markdown link is a row that opens it; one of a
+// Markdown image is a photo; such paragraphs in sequence are one list or one row of photos. Other words stay Markdown.
+const ASKED_LINE = /^.+? asks you in [^\n]+\.$/;
+const OPTION_LINE = /^[-*]\s+(?:\*\*)?(.+?)(?:\*\*)?:\s+(.+)$/;
+const LINK_LINE = /^\[((?:\\.|[^\]\\])+)\]\(<?([^\s<>]+?)>?\)$/;
+const cardBody = (c: CardData): { blocks: Card['body']; explained: Map<string, string> } => {
+  const open = new Map(c.options.filter((o) => o.explanation === '').map((o) => [o.label.trim().toLowerCase(), o.id]));
+  const explained = new Map<string, string>();
+  const blocks: Card['body'] = [];
+  c.context.forEach((paragraph, i) => {
+    if (i === 0 && ASKED_LINE.test(paragraph)) return;
+    const text = paragraph.split('\n').filter((line) => {
+      const m = OPTION_LINE.exec(line.trim());
+      const id = m ? open.get(m[1].trim().toLowerCase()) : undefined;
+      if (!m || id === undefined || explained.has(id)) return true;
+      explained.set(id, m[2].trim());
+      return false;
+    }).join('\n').trim();
+    if (text === '') return;
+    const link = LINK_LINE.exec(text);
+    const url = link && hostOf(link[2]) !== '' ? link[2] : '';
+    const photo = url ? null : photoIn(text);
+    const kind = url ? 'links' : photo ? 'photos' : 'text';
+    const last = blocks[blocks.length - 1];
+    const block = last && last.kind === kind && kind !== 'text' ? last : { key: `${blocks.length}`, kind, paras: kind === 'text' ? parasOf(text) : [], links: [], photos: [] };
+    if (block !== last) blocks.push(block);
+    if (url) block.links.push({ key: `${block.links.length}`, title: (link as RegExpExecArray)[1].replace(/\\(.)/g, '$1'), url });
+    if (photo) block.photos.push(photoOf(photoRef(photo.address, photo.caption)));
+  });
+  return { blocks, explained };
+};
 // A card as the chat shows it, with the answer that the phone holds for it.
 const cardView = (c: CardData): Card => {
   const holding = answers.get(c.ref);
+  const body = cardBody(c);
   const gone = dismissed.has(c.ref) || c.status === 'dismissed';
   const open = c.status === 'pending' && !c.refreshing && !gone;
   const receipt = receiptOf(c, gone, holding?.sending ? holding.label : '');
@@ -2111,7 +2165,8 @@ const cardView = (c: CardData): Card => {
   return {
     ref: c.ref, title: c.title, sources: c.sources, diff: c.diff, context: c.context, risk: c.risk, reason: c.reason, stale: c.stale, previews,
     previewsReady: previews.every((p) => p.state === 'ready'), drafts: c.draft ? [c.draft] : [],
-    options: c.options.map((o) => ({ id: o.id, label: o.label, explanation: o.explanation, recommended: o.recommended, risk: o.risk, reason: o.reason, approve: o.answer === 'approve',
+    body: body.blocks,
+    options: c.options.map((o) => ({ id: o.id, label: o.label, explanation: body.explained.get(o.id) ?? o.explanation, recommended: o.recommended, risk: o.risk, reason: o.reason, approve: o.answer === 'approve',
       task: o.task ?? '', typed: typedOk(c, o) })),
     pending: open, refreshing: c.refreshing && !gone, dismissible: open && !holding, chosen: holding?.option ?? '', chosenLabel: holding?.label ?? '',
     waiting: !!holding && !holding.sending, sending: !!holding?.sending, receipt: receipt.label, mark: receipt.mark, dim: receipt.dim, note: receipt.note,
@@ -2177,7 +2232,10 @@ const inboxItems = (s: State, zero: number): InboxItem[] => {
     rows.push({
       item: {
         ref: w.ref, chat: chat?.id ?? w.chat, row: where?.row ?? '', agent: chat?.projectName ?? 'Agent', letter: chat?.letter ?? 'A',
-        face: chat?.face ?? 0, card, later: w.later > 0, asker: questionOf(s, w.ref, data)?.chat ?? '', at: zero + w.at,
+        // A card of a Mac for a team only is the question itself (team_phone_cards.py): the Mac's answer route takes
+        // a typed reply, also for a question in the chat of a linked member, which a reply_to of this chat cannot name.
+        face: chat?.face ?? 0, card, later: w.later > 0, at: zero + w.at,
+        asker: s.chats.get(mac?.bot_id ?? '')?.kind === 'direct' ? '' : questionOf(s, w.ref, data)?.chat ?? '',
       },
       at: w.at, later: w.later,
     });
@@ -2190,7 +2248,9 @@ const filesOf = (chat: ChatState): string[] => {
   const files: string[] = [];
   for (let i = chat.messages.length - 1; i >= 0; i--) {
     const m = chat.messages[i];
-    for (const p of [...m.photos, ...(m.card?.previews ?? [])]) if (p.file !== '' && !files.includes(p.file)) files.push(p.file);
+    // With the photos in the words of a card (cardBody).
+    const written = (m.card?.context ?? []).map(photoIn).flatMap((p) => (p ? [photoRef(p.address, p.caption)] : []));
+    for (const p of [...m.photos, ...(m.card?.previews ?? []), ...written]) if (p.file !== '' && !files.includes(p.file)) files.push(p.file);
   }
   return files;
 };
@@ -2461,6 +2521,12 @@ const keptHere = (error: unknown): boolean => (error as { code?: unknown }).code
 const LINK = /^https?:\/\/([a-z0-9.-]+)(:\d{1,5})?(?:[/?#][^\s\u0000-\u001f\u007f]*)?$/i;
 const NAME = /(^|\.)[a-z][a-z0-9-]*\.?$/i;
 const IPV4 = /^((25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)$/;
+// The host and port of a link that passes these checks, else ''.
+const hostOf = (url: string): string => {
+  const found = url.length <= 2048 ? LINK.exec(url) : null;
+  const name = found ? found[1].toLowerCase() : '';
+  return found && (NAME.test(name) || IPV4.test(name)) ? name + (found[2] ?? '') : '';
+};
 const pageAskOf = (data: string, pageId = ''): PageAsk => {
   const none = { type: '', url: '', host: '', y: 0, line: '', chat: '', page: '' };
   try {
@@ -2472,10 +2538,8 @@ const pageAskOf = (data: string, pageId = ''): PageAsk => {
     // the page of the frame that said it, which can be a kept frame that no longer shows.
     if (ask.type === 'title' && typeof ask.hidden === 'boolean') return { ...none, type: 'title', y: ask.hidden ? 1 : 0, page: pageId };
     if (ask.type === 'ask') return typeof ask.url === 'string' ? appLink(ask.url, pageId) : none;
-    const found = ask.type === 'link' && typeof ask.url === 'string' && ask.url.length <= 2048 ? LINK.exec(ask.url) : null;
-    const name = found ? found[1].toLowerCase() : '';
-    if (!found || !(NAME.test(name) || IPV4.test(name))) return none;
-    return { ...none, type: 'link', url: ask.url as string, host: name + (found[2] ?? '') };
+    const host = ask.type === 'link' && typeof ask.url === 'string' ? hostOf(ask.url) : '';
+    return host === '' ? none : { ...none, type: 'link', url: ask.url as string, host };
   } catch {
     return none;
   }
@@ -3823,8 +3887,7 @@ const sources: Sources = {
   // a choice made again after an Undo goes once. The choice keeps the revision of the card as it showed (`seen`), as
   // the Decision of DecisionCard does, and the hashes of the draft and the previews of that revision: the Mac changes a
   // draft or previews only with a new revision, so a card of another revision has no hashes that the person saw, and
-  // the Mac refuses its older revision (409). The demo answers at once, as AppStore.answer does in the preview, and
-  // refuses a card that changed.
+  // the Mac refuses its older revision (409). The demo holds its answer for Undo too, and refuses a card that changed.
   chooseOption: ([chatId, ref, optionId, seen]) => {
     const s = ensure();
     // Inbox shows a card of the Mac whose row the phone does not hold: its decision gives the card.
@@ -3833,14 +3896,8 @@ const sources: Sources = {
     const option = found?.card.options.find((o) => o.id === optionId);
     if (!found || !found.chat || !option || found.chat.id !== chatId || answers.has(ref) || found.card.status !== 'pending') return { id: '' };
     failures.delete(ref);
-    if (!useLive) {
-      if (found.card.revision !== seen) {
-        failures.set(ref, 'This decision changed. Review it before answering.');
-        return { id: '' };
-      }
-      found.card.status = option.answer === 'reject' ? 'rejected' : found.card.draft ? 'approved' : 'executed';
-      found.card.selected = option.label;
-      s.waits = s.waits.filter((w) => w.ref !== ref);
+    if (!useLive && found.card.revision !== seen) {
+      failures.set(ref, 'This decision changed. Review it before answering.');
       return { id: '' };
     }
     choices += 1;
@@ -3851,9 +3908,15 @@ const sources: Sources = {
     // The hash of the task that the option showed: the Mac gives the agent only this text (team_asks.py).
     const taskHash = same ? option.taskHash ?? '' : '';
     // A card without options of its own takes an answer that names none.
-    const named = (decisions.get(ref)?.options.length ?? 0) > 0 ? option.id : null;
+    const named = !useLive || (decisions.get(ref)?.options.length ?? 0) > 0 ? option.id : null;
     answers.set(ref, { id, option: option.id, label: option.label, answer: option.answer, optionId: named, revision: seen, draftHash, previewsHash, taskHash, sending: false, undone: false });
     return { id };
+  },
+
+  // The app goes to the background: the answers that wait for their Undo go at once.
+  hurryAnswers: () => {
+    for (const holding of answers.values()) hurried.add(holding.id);
+    return { ok: true };
   },
 
   undoAnswer: ([ref]) => {
@@ -3872,14 +3935,21 @@ const sources: Sources = {
     const ref = choice.slice(choice.indexOf(' ') + 1);
     const holding = answers.get(ref);
     if (!holding || holding.id !== choice || holding.sending) return { ok: false };
-    for (let waited = 0; waited < UNDO_WAIT; waited += 250) {
+    for (let waited = 0; waited < UNDO_WAIT && !hurried.has(holding.id); waited += 250) {
       await new Promise<void>((resolve) => setTimeout(resolve, 250));
       if (holding.undone || answers.get(ref) !== holding) return { ok: false };
     }
     holding.sending = true;
+    hurried.delete(holding.id);
     if (!useLive) {
       answers.delete(ref);
-      return { ok: false };
+      const found = cardIn(ensure(), ref);
+      const option = found?.card.options.find((o) => o.id === holding.option);
+      if (!found || !option) return { ok: false };
+      found.card.status = option.answer === 'reject' ? 'rejected' : found.card.draft ? 'approved' : 'executed';
+      found.card.selected = option.label;
+      ensure().waits = ensure().waits.filter((w) => w.ref !== ref);
+      return { ok: true };
     }
     // The request is the one of the tap. A card that lost the option or closed during the wait gets the Mac's refusal.
     const body: Record<string, unknown> = { choice: holding.answer, revision: holding.revision, option_id: holding.optionId };
