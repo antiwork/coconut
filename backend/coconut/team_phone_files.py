@@ -79,11 +79,20 @@ class TeamPhoneFiles:
         path = self._phone_file_path(member, file, item['name'])
         for folder in (path.parents[2], path.parents[1], path.parent):
             folder.mkdir(mode=0o700, exist_ok=True)
-        part = path.with_name(path.name + '.part')
-        handle = os.open(part, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-        with os.fdopen(handle, 'wb') as stream:
-            stream.write(content)
-        os.replace(part, path)
+            # The agent can write in the folder of the member: a link there could send the bytes elsewhere.
+            if folder.is_symlink():
+                raise ServiceError(409, 'The files folder of this member is a symbolic link. Coconut keeps no file '
+                                        'there.')
+        # A new name that no link can hold: the open refuses an existing path and a link.
+        part = path.with_name(f'.{token_hex(16)}.part')
+        handle = os.open(part, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+        try:
+            with os.fdopen(handle, 'wb') as stream:
+                stream.write(content)
+            os.replace(part, path)
+        except BaseException:
+            part.unlink(missing_ok=True)
+            raise
         self.db.execute('''INSERT OR REPLACE INTO team_phone_files (member, id, room, name, type, size, hash, width,
             height, created, entry) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)''',
                         (member, file, room, *(item[name] for name in ('name', 'type', 'size', 'hash', 'width',
