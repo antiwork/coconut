@@ -271,8 +271,9 @@ coconut confine [--member <member ID>] [--store <folder>]... [--own <path>]... [
 - `--read-only` names a path that the run can read but not change, also inside the folder of the member. Give the files that run later outside the sandbox: the runner itself, the harness and its Python, and `~/Library/LaunchAgents`. The tool always keeps the whole install of Coconut, Coconut.app, and Coconut's Python with its site folders read-only. For a symbolic link, the tool keeps the link and the path that it names. So a confined run cannot install a package into that Python.
 - The tool refuses a path with a `..` part, because the sandbox and the run could resolve it to different folders.
 - The run cannot rename a folder above a denied path, cannot send Apple Events, and cannot open programs through Launch Services.
-- The tool closes each open file descriptor above 2 before the run, so a descriptor that the runner left open does not reach the run.
-- The tool protects the data folder of the install, `<install>/.runtime/host`. When that folder has no `coconut.sqlite3`, the tool refuses the run. A service that you start by hand with another `--data-dir` is not protected.
+- The tool closes each open file descriptor above 2 before the run, so a descriptor that the runner left open does not reach the run. It refuses the run when descriptor 0, 1 or 2 can read a file in the data folder or in a store.
+- The tool refuses a folder grant that holds a store, and two stores that differ only in case.
+- The tool protects the data folder of the install, `<install>/.runtime/host`. When that folder has no `coconut.sqlite3`, or when `coconut.sqlite3` or one of its SQLite files is a symbolic link, the tool refuses the run. A service that you start by hand with another `--data-dir` is not protected.
 - When the tool cannot start the sandbox, it exits with 1 and runs nothing. It works only on macOS.
 
 What it does not cover:
@@ -281,6 +282,7 @@ What it does not cover:
 - Files that all members share, such as the memory of the agent and its git history. A fact that a run writes there reaches every member.
 - The names and the arguments of other processes of the same user.
 - The administrator of the Mac, and anybody who can run commands as its user outside a run.
+- A symbolic link in the data folder other than the database files. The run can read the target of such a link at its own path. Coconut makes no such link.
 - The profile language of `sandbox-exec` is not a documented or stable interface of Apple. A macOS update can change it.
 
 #### What a confined run does not stop

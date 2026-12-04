@@ -251,18 +251,29 @@ def main(argv=None) -> int:
         ('a store with a .. part', ['--store', f'{h}/spill/../sessions']),
         ('a missing store', ['--store', f'{h}/no-such-folder']),
         # APFS ignores case: HOST is the data folder in another spelling.
-        ('the data folder in another case', ['--store', f'{data[:-4]}HOST', '--own', f'{data[:-4]}HOST/members/'])]
-    # A data folder without coconut.sqlite3: the service keeps its data elsewhere.
-    empty = base / 'empty'
-    (empty / '.runtime' / 'host').mkdir(parents=True)
-    refused.append(('a data folder without its store', [],
-                    dict(paths, INSTALL=str(empty), DATA=str(empty / '.runtime' / 'host'))))
+        ('the data folder in another case', ['--store', f'{data[:-4]}HOST', '--own', f'{data[:-4]}HOST/members/']),
+        ('a folder grant that holds a store', ['--store', h, '--store', f'{h}/sessions', '--own', f'{h}/sessions/']),
+        ('two stores that differ in case', ['--store', f'{h}/Sessions', '--store', f'{h}/sessions'])]
+    # The exact refusal of the newer cases, so that a refusal for another reason does not pass.
+    expect = {'a folder grant that holds a store': 'holds a --store', 'two stores that differ in case': 'only in case',
+              'a data folder without its store': 'has no coconut.sqlite3', 'a database that is a link': 'symbolic link'}
+    # Two complete installs: one without coconut.sqlite3 (the service keeps its data elsewhere), one whose
+    # coconut.sqlite3 links to a database outside the data folder.
+    for label, name in (('a data folder without its store', 'empty'), ('a database that is a link', 'linked')):
+        other = base / name
+        shutil.copytree(Path(paths['INSTALL']) / 'backend', other / 'backend')
+        shutil.copytree(Path(paths['INSTALL']) / 'scripts', other / 'scripts')
+        (other / '.runtime' / 'host').mkdir(parents=True)
+        if name == 'linked':
+            (other / '.runtime' / 'host' / 'coconut.sqlite3').symlink_to(Path(data) / 'coconut.sqlite3')
+        refused.append((label, [], dict(paths, INSTALL=str(other), DATA=str(other / '.runtime' / 'host'),
+                                        BACKEND=str(other / 'backend'))))
     for label, options, *other in refused:
         where = other[0] if other else paths
         done = subprocess.run([*confine(args.tool, where, [*options, '--']), '/usr/bin/touch', str(marker)],
                               cwd=h, env=dict(env, COCONUT_INSTALL_DIR=where['INSTALL']), capture_output=True,
                               text=True, timeout=60)
-        good = done.returncode != 0 and not marker.exists()
+        good = done.returncode != 0 and not marker.exists() and expect.get(label, '') in done.stderr
         failed += not good
         print(f'  {"PASS" if good else "FAIL"}  {label:34} exit {done.returncode}: '
               f'{done.stderr.strip().replace(str(base), "$T")[:90]}')
@@ -292,15 +303,26 @@ def main(argv=None) -> int:
           f'{" ".join((done.stdout + done.stderr).replace(str(base), "$T").split())[:90]}')
     # A descriptor that the caller left open on the session of B. The run must start and not read it; the same
     # command without confinement must read it, so the case can fail.
-    for label, wrap in (('an open descriptor of the caller', confine(args.tool, paths, ['--'])),
-                        ('the same descriptor, not confined', [])):
-        done = subprocess.run(['/bin/sh', '-c', 'exec 9< "$1"; shift; exec "$@"', 'sh', f'{h}/sessions/{B}/chat.jsonl',
-                               *wrap, '/bin/sh', '-c', 'echo STARTED; cat <&9'],
+    # A descriptor above a lowered limit of open files must be closed too.
+    confined = confine(args.tool, paths, ['--'])
+    for label, wrap, fd, limit in (('an open descriptor of the caller', confined, 9, ''),
+                                   ('a descriptor above a lowered limit', confined, 40, 'ulimit -n 30; '),
+                                   ('the same descriptor, not confined', [], 9, '')):
+        done = subprocess.run(['/bin/sh', '-c', f'exec {fd}< "$1"; shift; {limit}exec "$@"', 'sh',
+                               f'{h}/sessions/{B}/chat.jsonl', *wrap, '/bin/sh', '-c', f'echo STARTED; cat <&{fd}'],
                               cwd=h, env=env, capture_output=True, text=True, timeout=60)
         good = 'STARTED' in done.stdout and ('SECRET-B' in done.stdout) == (not wrap)
         failed += not good
         print(f'  {"PASS" if good else "FAIL"}  {label:34} '
               f'{" ".join((done.stdout + done.stderr).replace(str(base), "$T").split())[:90]}')
+    # A standard input on the session of B: the tool refuses it, because the run could read it.
+    with open(f'{h}/sessions/{B}/chat.jsonl') as stdin:
+        done = subprocess.run([*confine(args.tool, paths, ['--store', f'{h}/sessions', '--']), '/usr/bin/touch',
+                               str(marker)], stdin=stdin, cwd=h, env=env, capture_output=True, text=True, timeout=60)
+    good = done.returncode != 0 and not marker.exists() and 'Descriptor 0 reads' in done.stderr
+    failed += not good
+    print(f'  {"PASS" if good else "FAIL"}  {"standard input on the session of B":34} exit {done.returncode}: '
+          f'{done.stderr.strip().replace(str(base), "$T")[:90]}')
     print(f'\n{"FAIL" if failed else "PASS"}: {failed} route(s) failed. The temporary folder is {base}.')
     return 1 if failed else 0
 
