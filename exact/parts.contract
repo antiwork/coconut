@@ -485,7 +485,8 @@ style BarLayer
   bottom=0
   z-index=3
   pointer-events="none"
-  background-image="linear-gradient(light-dark(rgba(242,242,247,0), rgba(0,0,0,0)), light-dark(#f2f2f7, #000000) 40%)"
+  padding-top=24
+  background-image="linear-gradient(light-dark(rgba(242,242,247,0), rgba(0,0,0,0)), light-dark(#f2f2f7, #000000) 45%)"
 
 // The one load state of the one bar: the system spinner and one gray word, Thinking. It fades in, and out when the
 // answer comes.
