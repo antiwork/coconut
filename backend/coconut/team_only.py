@@ -429,7 +429,8 @@ class TeamOnlyService(TeamPhonePush, TeamPhoneFiles, TeamPhoneCards, TeamPhonePe
         and `person`, or `recorded: false`, `card: false` and `reason` when Coconut sends no question. `ask` can have
         a `key`: the person's Mac keeps one card for each key of the agent, so a send of the key again changes that
         card. `close` with that key, one line of reason and `person` instead of `ask` resolves the card ("Handled:
-        <reason>."). An agent that keeps blocker files sends each file so, with the file name as the key."""
+        <reason>."). An agent that keeps blocker files sends each file so, with the file name as the key, and with
+        `kind` and `priority` of the file in `ask` (team_asks.ask_labels)."""
         home, chat, message_id = data.get('home'), parse_chat(data.get('chat_id')), data.get('message_id')
         if not isinstance(home, str) or chat is None or not isinstance(message_id, str):
             raise ServiceError(400, 'Name the home, the chat and the message.')
@@ -467,7 +468,7 @@ class TeamOnlyService(TeamPhonePush, TeamPhoneFiles, TeamPhoneCards, TeamPhonePe
                 raise ServiceError(400, 'Give the question 1 to 8 options as texts.')
             question_text, ask, member, name, reason = question(
                 self, room, direct, ask.get('title'), text, [{'label': option} for option in options],
-                data.get('person'), ask.get('key'))
+                data.get('person'), ask.get('key'), ask)
             if reason:
                 return {'recorded': False, 'card': False, 'reason': reason}
             # The question goes into the direct chat with the member, not into the chat of the chat ID, and into its

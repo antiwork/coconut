@@ -25,7 +25,7 @@ import json
 import time
 
 from .service_base import ServiceError, digest, instant
-from .team_asks import ASK_SECONDS, CHOSE, ask_context, ask_fields, ask_options
+from .team_asks import ASK_SECONDS, CHOSE, ask_context, ask_fields, ask_labels, ask_options
 from .team_messages import message_text
 from .team_pages import team_id, team_ids
 
@@ -74,7 +74,7 @@ class TeamPhoneCards:
                 continue
             context = ask_context(text, ask)
             cards.append(dict(
-                id=entry, bot_id=f'dm-{team_id(room, share)}', task_id=None, title=ask['title'],
+                id=entry, bot_id=f'dm-{team_id(room, share)}', task_id=None, title=ask['title'], **ask_labels(ask),
                 explanation=f'{names[share]} asks you in {room_row["name"]}.' + (f'\n\n{context}' if context else ''),
                 action_type='question', resource='', options=ask_options(ask), recommended_option_id=None,
                 status='pending', revision=1, risk='', risk_level=None, created_at=created, updated_at=created,

@@ -26,6 +26,11 @@ GONE_CHAT_ASK = 'This question was in the Team chat, which a team no longer has:
 ANSWERED_DIRECT = 'You answered in your chat with the agent.'
 # The longest task of an option (ask_task), and the characters that hide or turn text: the card shows all of a task.
 MAX_TASK = 2000
+# The optional words of a question: `kind` (the app shows it above the title) and `priority`. An agent takes them from
+# the lines `Kind:` and `Priority:` of its blocker file. The service knows no list of words: each one is a lower-case
+# word of 1 to 30 characters, else it is dropped.
+LABELS = ('kind', 'priority')
+LABEL = re.compile('[a-z0-9-]{1,30}')
 HIDDEN = re.compile('[\u00ad\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]')
 # The turn of the person's own agent after a tap of an option with a task (answer_team_ask).
 TASK_TURN = ('{person} tapped an option on a team card in the Coconut app, and so approved the task below. The task text '
@@ -57,7 +62,8 @@ INDEX = ("CREATE INDEX IF NOT EXISTS decisions_team_ask ON decisions (json_extra
 
 def ask_fields(value) -> dict | None:
     """The `ask` of a message payload, or None: a title and 1 to MAX_OPTIONS different options, each a valid text of
-    1 to MAX_ASK characters, and `key` when the box has a valid one (1 to 100 characters on one line). With a key and
+    1 to MAX_ASK characters, `key` when the box has a valid one (1 to 100 characters on one line), and `kind` and
+    `priority` when they fit (ask_labels). With a key and
     `closed` (a valid text of 1 to MAX_ASK characters) instead, it is the close of the card of that key:
     {key, closed}. A reader ignores each other key. A reader before 2026-12-02 knows no `key` and no close: it makes a
     card of each question, and shows a close as a plain message."""
@@ -84,7 +90,12 @@ def ask_fields(value) -> dict | None:
         if False in tasks:
             return None
     return dict(title=title, options=list(options), **({'key': key} if key else {}),
-                **({'tasks': tasks} if tasks and any(tasks) else {}))
+                **({'tasks': tasks} if tasks and any(tasks) else {}), **ask_labels(value))
+
+
+def ask_labels(value: dict) -> dict:
+    """The `kind` and `priority` of an `ask` that fit LABEL. A reader before 2026-12-04 drops both."""
+    return {name: value[name] for name in LABELS if isinstance(value.get(name), str) and LABEL.fullmatch(value[name])}
 
 
 def ask_task(value) -> str | None | bool:
@@ -186,7 +197,7 @@ class TeamAsks:
             # A card names the agent (`bot`, its `bot` entry) and its Mac (`peer`). A question with a key names it, and
             # the time of its newest line (_team_ask_keyed).
             where = dict(bot=message['bot'], peer=message['member'], **(dict(key=key, at=row['at']) if key else {}))
-            self._lone_card(bot, ask['title'], text, options, {'type': 'team_ask'},
+            self._lone_card(bot, ask['title'], text, options, {'type': 'team_ask'}, **ask_labels(ask),
                             _team_ask=dict(room=room_id, entry=entry, chat=None, members=members, **where))
         for decision in (json.loads(data) for (data,) in self.db.execute(PENDING, (room_id,)).fetchall()):
             ask = decision['_team_ask']
@@ -223,7 +234,9 @@ class TeamAsks:
             return True
         context = ask_context(message['text'], ask)
         card['_team_ask']['entry'] = message['entry']
-        card.update(title=ask['title'], explanation=card['explanation'].split('\n\n')[0]
+        for name in LABELS:
+            card.pop(name, None)
+        card.update(**ask_labels(ask), title=ask['title'], explanation=card['explanation'].split('\n\n')[0]
                     + (f'\n\n{context}' if context else ''), revision=card['revision'] + 1,
                     options=ask_options(ask),
                     inbox_deferred_at=None, inbox_undo_until=None)

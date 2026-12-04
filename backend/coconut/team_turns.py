@@ -179,17 +179,19 @@ def reply_entry(room: str, trigger: str, bot: str, part) -> str:
     return hashlib.sha256(f'{room}:{trigger}:{bot}:{part}'.encode()).hexdigest()[:32]
 
 
-def question(service, room_id: str, direct: str | None, title, context, options: list[dict], person, key=None):
+def question(service, room_id: str, direct: str | None, title, context, options: list[dict], person, key=None,
+             labels=None):
     """The question of a bot for one member, from a turn (Reply.ask) or from a send outside a turn (gateway_message):
     its text, its `ask`, the member ID and the name of the member, and the reason why Coconut sends no question, or
     None. The question goes into the direct chat with the member that `person` names, or without `person` with the
     person of the direct chat `direct` (a member ID). A name that no person or two people have, no name outside a
     direct chat, a member that cannot get a direct message, and an `ask` that a reader would refuse
     (team_asks.ask_fields) give a reason. A `key` goes into `ask`: the person's Mac keeps one card for each key of
-    the bot, so an ask again changes that card (team_asks._team_ask_keyed)."""
+    the bot, so an ask again changes that card (team_asks._team_ask_keyed). `labels` can give `kind` and `priority`
+    (team_asks.ask_labels)."""
     from .decision_inbox import card_key
     from .service_base import ServiceError
-    from .team_asks import MAX_ASK, ask_fields, ask_text
+    from .team_asks import MAX_ASK, ask_fields, ask_labels, ask_text
     from .team_phone_people import NO_TASK, TWO_NAMES, pick
     if not isinstance(title, str) or not title.strip() or not isinstance(context or '', str):
         raise ServiceError(400, 'Give the question a title.')
@@ -212,7 +214,8 @@ def question(service, room_id: str, direct: str | None, title, context, options:
     # Two people with the name: nobody can say which one, so nobody gets the card. A member ID names one member.
     matches = pick(members, person) if named else [
         member for member in members if direct and member['member'] == direct]
-    ask = ask_fields(dict(title=title.strip(), options=[option['label'] for option in options], **keyed))
+    ask = ask_fields(dict(title=title.strip(), options=[option['label'] for option in options], **keyed,
+                          **ask_labels(labels or {})))
     if ask is None:
         reason = BAD_CHOICES.format(limit=MAX_ASK)
     elif len(matches) > 1 and any(member.get('phone') for member in matches):

@@ -826,7 +826,7 @@ The agent calls `coconut_ask` in a turn, with `person`: the name of the member. 
 ```
 
 - `text` is the title, the context and one line `- <option>` for each option, with `: <explanation>` when the option has one. So a Mac that does not know `ask` shows the question with its options in the direct chat, and the card shows the explanations in its text.
-- `ask` fits when it is an object, `title` is a text of 1 to 300 characters of valid Unicode, and `options` has 1 to 8 different texts of 1 to 300 characters. A reader ignores each other key, and `ask` in a box without `bot`. For `key` and `closed`, see A card with a key below.
+- `ask` fits when it is an object, `title` is a text of 1 to 300 characters of valid Unicode, and `options` has 1 to 8 different texts of 1 to 300 characters. A reader ignores each other key, and `ask` in a box without `bot`. For `key` and `closed`, see A card with a key below. For `kind` and `priority`, see A kind and a priority below.
 - `person` is compared with the names of the people of the team after Unicode normalization to NFC and without case. A Mac for a team only is no person. A name that no person or two people have, a question without `person` outside a direct chat, a member other than the person of the direct chat of the turn (a direct chat is private), a member without `direct` (see [Who can get a direct message](#who-can-get-a-direct-message)), and choices that a reader would refuse, for example two with the same text, write nothing. The result of the tool tells the agent that it sent nothing, and why: for a wrong name it lists the names of the people. So a card that the tool reports exists.
 - The question has no `reply_to`.
 - The result tells the agent to end its turn and write nothing more. The answer starts the next turn, in the direct chat with the member.
@@ -865,6 +865,12 @@ A choice with a task. An option of `coconut_ask` can have `task`: a text of 1 to
 8. The asking agent gets only "Chose: <option>". It is not proof that the task ran: the person sees the turn in the Coconut chat.
 
 An older Mac, before 2026-12-03, ignores `tasks` and shows each task in the text of its option. Its tap answers, and no agent runs.
+
+A kind and a priority. A send of the route can give `ask` two more optional fields, `kind` and `priority`: `"ask": {"title": ..., "options": [...], "key": "<file name>", "kind": "finance", "priority": "high"}`. An agent that keeps blocker files takes them from the lines `Kind:` and `Priority:` of the file. Each one is a lower-case word of 1 to 30 characters of `a-z`, `0-9` and `-`. A field that does not fit is dropped, and the question still goes. Coconut knows no list of words. The box keeps the fields that fit, and a close (`closed`) has none. The rules for a person's Mac and a phone:
+
+9. The card has `kind` and `priority` at its top level, beside `title`, when its question has them. The app shows `kind` above the title in "Needs you". A question with the key of an open card replaces both fields of the card: a field that the new question lacks goes away. A card of a question without the fields has neither field.
+
+An older Mac, before 2026-12-04, drops both fields: its card has neither one. A card made before 2026-12-04 has neither field and needs nothing.
 
 Only the two Macs of the direct chat can open the box. Each other member stores the `direct` entry and shows nothing (see [What the other members see](#what-the-other-members-see)).
 
