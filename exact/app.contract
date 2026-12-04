@@ -2455,7 +2455,8 @@ component Coconut
                     animation=(still ? "fadeIn 150ms ease both" : "riseIn 200ms ease both")
                   header display="flex" align-items="center" padding="8px 16px"
                     text "" role="heading" font-weight=500 aria-level=2 flex=1
-                  scroll id="answer" flex=1 min-height=0 keyboardDismissMode="on-drag" testId="answer"
+                  // As the transcript: it follows a new reply while the person is at the end.
+                  scroll id="answer" flex=1 min-height=0 scrollFollowEnd=true keyboardDismissMode="on-drag" testId="answer"
                     column gap=12 padding="8px 16px 88px"
                       for m in askMessages key=m.id
                         column gap=6 testId=`ask-${m.id}`
