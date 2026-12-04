@@ -44,12 +44,13 @@ public struct PythonLocator {
         candidates().first { fileManager.isExecutableFile(atPath: $0.path) && accepts($0) }
     }
 
-    /// True when the Python runs and is at least `minimumVersion`.
+    /// True when the Python runs and is at least `minimumVersion`. `-S` keeps the probe from running the code of the
+    /// site folders, which an agent run can write when it is not confined.
     public static func isSupported(_ python: URL) -> Bool {
         let process = Process()
         process.executableURL = python
         let (major, minor) = minimumVersion
-        process.arguments = ["-I", "-c", "import sys; sys.exit(0 if sys.version_info >= (\(major), \(minor)) else 1)"]
+        process.arguments = ["-I", "-S", "-c", "import sys; sys.exit(0 if sys.version_info >= (\(major), \(minor)) else 1)"]
         process.standardInput = FileHandle.nullDevice
         process.standardOutput = FileHandle.nullDevice
         process.standardError = FileHandle.nullDevice

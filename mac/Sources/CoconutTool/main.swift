@@ -119,13 +119,13 @@ let commands = [
                     Take away what connect-chat added. Then restart the agent runner of the agent yourself.
         """, example: "printf '%s\\n' '<the invite link>' | coconut team join", flags: nil),
     Command(name: "confine", text: """
-          confine [--member <member ID>] [--store <folder>]... [--own <path>]... [--read-only <path>]... [--bridge]
+          confine [--member <member ID>] [--store <folder>]... [--own <path>]... [--read-only <path>]...
                   -- <command> [<argument>]...
                     Run the command of one agent run in a macOS sandbox. The run cannot read Coconut's data folder or a
-                    --store folder, and cannot change a --read-only path. With --member, it reads and writes the private
-                    folder of that member. --own allows a path in a store again: a folder when it ends with /, else a
-                    prefix of file names, where {pid} is the process ID of the run. --bridge lets the run read the
-                    token of the bridge. Nothing runs when the sandbox does not start.
+                    --store folder, and cannot change a --read-only path, Coconut or its Python. With --member, it reads
+                    and writes the private folder of that member. --own allows a path in a store again: a folder when
+                    it ends with /, else a prefix of file names, where {pid} is the process ID of the run. The run has
+                    no bridge. Nothing runs when the sandbox does not start.
         """, example: "coconut confine --member <member ID> --store \"$MOTE_HOME/sessions\" -- mote --json", flags: nil),
     Command(name: "version", text: """
           version [--json]

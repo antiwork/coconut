@@ -261,21 +261,19 @@ An agent with the team chat on cannot be removed, and Coconut cannot be removed 
 One agent answers each member of a team, so one run must not read what another member owns. The program that starts a run (the agent runner) puts `coconut confine` before its command line:
 
 ```
-coconut confine [--member <member ID>] [--store <folder>]... [--own <path>]... [--read-only <path>]... [--bridge] -- <command> [<argument>]...
+coconut confine [--member <member ID>] [--store <folder>]... [--own <path>]... [--read-only <path>]... -- <command> [<argument>]...
 ```
 
-- The run cannot read or write Coconut's data folder: the store, the logs, the chats, the tunnel, the bridge, and the folders of the members.
+- The run cannot read or write Coconut's data folder: the store, the logs, the chats, the tunnel, the bridge, and the folders of the members. A confined run has no bridge, so it has no tools of Coconut.
 - With `--member`, the run reads and writes the private folder of that member, `<data>/members/<member ID>/`. The tool makes the folder (mode 0700). It refuses a member ID that is not a member of a team of this Mac.
-- `--store` names a folder of the harness that keeps the data of all members, for mote `sessions/` and `spill/` of the agent folder. The run cannot read or list it. It can only see that the folder is there.
-- `--own` allows a path in a store again. A path that ends with `/` is a folder. Another path is a prefix of file names, for example `sessions/<session>.` for the files of one session. `{pid}` in the path is the process ID of the run, which stays the same: the tool replaces itself with `sandbox-exec` and the command.
-- `--read-only` names a path that the run can read but not change. Give each file that runs later outside the sandbox: the runner itself, the harness and its Python, the site folder of the user's Python, and `~/Library/LaunchAgents`. Else a run can remove the guard of the next run. The tool always keeps its own source, its Python and Coconut.app read-only.
+- `--store` names a folder of the harness that keeps the data of all members, for mote `sessions/` and `spill/` of the agent folder. The run cannot read or list it. It can only see that the folder is there. A store must not overlap the data folder.
+- `--own` allows a path in a store again. A path that ends with `/` is a folder. Another path is a prefix of file names, for example `sessions/<session>.` for the files of one session. `{pid}` in a prefix is the process ID of the run, which stays the same: the tool replaces itself with `sandbox-exec` and the command. Before the run, the tool removes the files with that prefix, because they belong to an earlier process with the same ID. The tool refuses a grant that goes through a symbolic link inside the store.
+- `--read-only` names a path that the run can read but not change. Give each file that runs later outside the sandbox: the runner itself, the harness and its Python, and `~/Library/LaunchAgents`. Else a run can remove the guard of the next run. The tool always keeps the whole install of Coconut, Coconut.app, and Coconut's Python with its site folders read-only. For a symbolic link, the tool keeps the link and the path that it names. So a confined run cannot install a package into that Python.
 - The run cannot rename a folder above a denied path, cannot send Apple Events, and cannot open programs through Launch Services.
-- `--bridge` lets the run read `<data>/gateway/bridge.json`. Its token opens every route of the bridge, also the chats of other members. Give it only to a run that needs Coconut's tools.
 - When the tool cannot start the sandbox, it exits with 1 and runs nothing. It works only on macOS.
 
 What it does not cover:
 
-- The bridge and the tools of Coconut: a run with `--bridge` reaches the service with the full token.
 - The network, the connectors and the keys in the environment of the run.
 - Files that all members share, such as the memory of the agent and its git history. A fact that a run writes there reaches every member.
 - The names and the arguments of other processes of the same user.
