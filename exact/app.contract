@@ -2152,15 +2152,16 @@ component Coconut
                   // The wash of one hue stays behind the list and fades smoothly into the gray ground by a third of the
                   // screen, as Health's.
                   if oneBar
-                    header display="flex" align-items="center" padding="8px 16px"
-                      text "Inbox" role="heading" font-weight=500 aria-level=1 flex=1 testId="inbox-title"
                     view position="absolute" left=0 right=0 top=0 height=300 background-image="linear-gradient(light-dark(#d5ddf7, #161b30), light-dark(rgba(213,221,247,0.72), rgba(22,27,48,0.72)) 30%, light-dark(rgba(213,221,247,0.36), rgba(22,27,48,0.36)) 58%, light-dark(rgba(213,221,247,0.1), rgba(22,27,48,0.1)) 82%, light-dark(rgba(213,221,247,0), rgba(22,27,48,0)))" pointer-events="none" aria-hidden=true
+                    // UIKit draws no edge effect where no bar is, so the wash covers the status bar and fades out under it:
+                    // no line of the list reads through the clock.
+                    view position="absolute" top=0 left=0 right=0 height="calc(var(--exact-safe-area-inset-top) + 16px)" z-index=2 pointer-events="none" background-image="linear-gradient(light-dark(#d5ddf7, #161b30) 60%, light-dark(rgba(213,221,247,0), rgba(22,27,48,0)))" aria-hidden=true
                     scroll id="home-scroll" flex=1 min-height=0 keyboardDismissMode="on-drag" testId="home"
                       column position="relative" padding-bottom=(barOpen ? 140 : 88)
                         // No count under the title: "Needs you" heads the cards (the owner, 2026-12-03). The line says only
                         // that nothing needs the person while work is in progress.
                         if inboxItems.length == 0 and inbox.loaded and barAnswerRef == "" and progChats.length > 0
-                          text "Nothing needs you" font="-exact-subheadline" color=quiet() padding="0px 16px" min-height=20 position="relative" testId="inbox-need"
+                          text "Nothing needs you" font="-exact-subheadline" color=quiet() padding="8px 32px 0px" min-height=20 position="relative" testId="inbox-need"
                         column padding="8px 16px 0px" position="relative"
                           if barAnswerRef != "" or inboxItems.length > 0
                             HomeSection(title="Needs you", more="", open=openRecent)

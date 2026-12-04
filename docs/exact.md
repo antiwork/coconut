@@ -716,9 +716,10 @@ agents of `GET /v1/team/rooms`). A Mac with no team gives the person's main agen
 
 What each part does:
 
-- Home ("Inbox"), as Health's Summary: the large title of the bar, which goes into the bar on a scroll, a wash of one
-  hue that fades into the gray ground by a third of the screen, Needs you, and In progress, with no count under the
-  title. Needs you is the cards of Inbox (`inboxItems`). A card has a header row in footnote: a symbol and the name of
+- Home, as Health's Summary: no title (the owner wants the room, 2026-12-04), so Needs you starts 8 points under the
+  status bar. A wash of one hue fades into the gray ground by a third of the screen, and covers the status bar so no
+  line of the list reads through the clock. With no card, a gray line "Nothing needs you" stands where Needs you would
+  be. Needs you is the cards of Inbox (`inboxItems`). A card has a header row in footnote: a symbol and the name of
   the conversation that asks in the tint (the conversation of the agent that asked, `asker`, else the conversation
   that holds the card; nothing when the phone does not know it), then the age of its conversation and a chevron in
   gray. The question is under it in body medium, with no answer at rest. A tap on the card opens it in place with every
