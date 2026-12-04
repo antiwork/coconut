@@ -200,7 +200,11 @@ def hint(profile) -> str:
     (write_instructions)."""
     from .card_tools import HINT
     from .calendar_routines import skill_file
-    guide = skill_file(profile, 'coconut').parent / 'references' / 'memory.md'
+    from .profiles import SKILLS
+    own = skill_file(profile, 'coconut')
+    guide = own.parent / 'references' / 'memory.md' if own else None
+    if not (guide and guide.is_file()):  # A profile skill from before the guide, or no skill: the guide of Coconut.
+        guide = SKILLS / 'coconut' / 'references' / 'memory.md'
     return f'{HINT} {TOOLS_NOTE} {MEMORY_NOTE.format(guide=guide)}'
 
 

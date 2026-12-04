@@ -39,10 +39,10 @@ Search before you answer a question that the facts, people, plans, preferences o
 
 1. Search by words in `memory/` of your home: `grep -ril <word> <home>/memory`. Try a second word for the same thing. Use `mote recall <words>` only when your harness is mote: on another harness it searches the home of another agent.
 2. When the words find nothing, read the index: `head -n 1 memory/*.md` prints each name and its first line.
-3. Read the files that fit. Read a file of `sources/` only when you need the exact words.
+3. Read the files that fit. An answer comes from a file of `memory/`. A file of `sources/` alone is not a fact, because the person can have undone it: read one only for the exact words of a fact that `memory/` still has.
 4. Use what you found, and name the file in one short phrase: "from your note on Ana".
 5. Before you say that nothing is there, search two more places, and only read them: the folder `notes/` of your profile folder when it exists (notes from before this guide), and, in a direct chat that names a private folder of the member, that folder.
-6. When the search finds nothing, say that you have no note on it. Never fill the gap with a guess.
+6. When the search finds nothing, and your instructions do not hold the fact, say that you have no note on it. Never fill the gap with a guess.
 
 ## See a change and undo it
 
@@ -50,7 +50,7 @@ The history is the git history of your home. On mote, `mote git` starts it, and 
 
 1. First check that `git -C <home> log -1` works. When it does not, there is no history: say so. On mote, offer `mote git` to the person once, and run it only after a yes.
 2. When the person asks what changed, run `git -C <home> log --stat -10 -- memory sources` and say it in plain words.
-3. An undo changes only the files of `memory/` that the person means. Bring each one back with `git -C <home> checkout <commit>~1 -- memory/<file>`. To remove a file of `memory/` that the change made, delete that file. Never use `git revert` or `git reset`: a commit of a turn also holds files that are not memory.
+3. An undo changes only the fact that the person means. Read the old text with `git -C <home> show <commit>~1:memory/<file>`, and put back only that fact in the present file: later changes of other facts stay. When the file has no later change, `git -C <home> checkout <commit>~1 -- memory/<file>` brings it back. To remove a file of `memory/` that the change made, delete that file. Never use `git revert` or `git reset`: a commit of a turn also holds files that are not memory.
 4. Leave `sources/` as it is, unless the person asks to change a source.
 5. When a later change touched the same fact, do not choose. Show the person the two versions, and wait for the answer.
 6. When the undo brings back a fact that a file of `sources/` contradicts, add one line to the file of `memory/`: `Kept by the person on <date>, against <source>`. Without that line, the care pass applies the source again.
@@ -62,9 +62,9 @@ Change a file of `memory/` without a question. Change a note, a capture or a voi
 
 The care pass is a routine: the calendar file `calendar/memory-care.md`, in the folder `calendar` beside the folder of this guide. It joins files that are doubles, marks old files, and asks before a deletion. Offer it once when `memory/` has more than about ten files, and say that each night costs model tokens.
 
-1. Copy that file to the folder `calendar` where your routines are.
-2. A routine pays for the history of its chat each night. Ask the person for a chat that is only for the care pass, and add the line `chat: <ID of that chat>` to the copy.
+1. A routine pays for the history of its chat each night. First ask the person for a chat that is only for the care pass. A routine without the line `chat:` runs in the first chat of the agent.
+2. Then write the copy into the folder `calendar` where your routines are, in one write, with the line `chat: <ID of that chat>` in it. The routine is active from that write.
 
 ## One member in a team space
 
-In a team space, `memory/` is the memory of the team: each member can get an answer from it. Never put there what one member told you in a direct chat for that member only. When a note has a shared part and a private part, the private part and the note as it came go to the private folder of the member, and only the shared facts go to `memory/` and `sources/` of the team, in your own words. A team home can be a git repository of the team: each person with access to it reads those two folders. On a Mac for a team only, a direct chat names the private folder of the member: keep the notes about that member there, as plain files. That folder is outside your home, so it has no history and no undo. Tell the member this once.
+In a team space, `memory/` is the memory of the team: each member can get an answer from it. Never put there what one member told you in a direct chat for that member only. When a note has a shared part and a private part, the private part and the note as it came go to the private folder of the member, and only the shared facts go to `memory/` and `sources/` of the team, in your own words. A team home can be a git repository of the team: each person with access to it reads those two folders. Two limits: when a home becomes such a repository, the files that are already in the two folders go there too. An agent that works for several teams has one `memory/` for all of them. On a Mac for a team only, a direct chat names the private folder of the member: keep the notes about that member there, as plain files. That folder is outside your home, so it has no history and no undo. Tell the member this once.
