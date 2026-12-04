@@ -25,6 +25,7 @@ CHOSE = 'Chose: {label}'
 GONE = 'The question is no longer in the team chat.'
 ANSWERED = '{name} answered in the team chat.'
 GONE_DIRECT = 'The question is no longer in your chat with the agent.'
+GONE_CHAT_ASK = 'This question was in the Team chat, which a team no longer has: ask the agent in its direct chat.'
 ANSWERED_DIRECT = 'You answered in your chat with the agent.'
 # The longest task of an option (ask_task), and the characters that hide or turn text: the card shows all of a task.
 MAX_TASK = 2000
@@ -327,6 +328,10 @@ class TeamAsks:
                 sent_row = (sent_direct if direct else self.team_store.message(ask['room'], entry)) if sent else None
             if key and decision.get('_team_answer_key') == key:
                 return self._public(decision)
+            if not direct:
+                # A question of the Team chat (the form before 2026-12-01). The chat is gone, so nothing goes there: the
+                # card ends when its ASK_SECONDS pass.
+                raise ServiceError(410, GONE_CHAT_ASK)
             if decision['status'] != 'pending' and not sent:
                 raise ServiceError(409, closed_reason(decision, 'This decision is no longer pending.'))
             if data.get('revision') != decision['revision'] and not sent:
@@ -359,17 +364,13 @@ class TeamAsks:
                 if not sent and current['revision'] != decision['revision']:
                     raise ServiceError(409, 'This decision changed. Review it before answering.')
             try:
-                if direct:
-                    # The answer goes into the conversation of the question, so the agent answers in that session.
-                    with self.lock:
-                        question = self.team_store.direct(ask['room'], ask['entry'])
-                    thread = {'thread': question['thread']} if question and question['thread'] else {}
-                    posted = self.team_direct_send(ask['room'], team_id(ask['room'], ask['bot']),
-                                                   {'text': text, 'reply_to': ask['entry'], **thread}, repeat,
-                                                   answer=label, check=still_open)['message']['id']
-                else:
-                    posted = self.team_send(ask['room'], {'text': text, 'reply_to': ask['entry'], 'chat': ask['chat']},
-                                            repeat=repeat, answer=label, check=still_open)['message']['id']
+                # The answer goes into the conversation of the question, so the agent answers in that session.
+                with self.lock:
+                    question = self.team_store.direct(ask['room'], ask['entry'])
+                thread = {'thread': question['thread']} if question and question['thread'] else {}
+                posted = self.team_direct_send(ask['room'], team_id(ask['room'], ask['bot']),
+                                               {'text': text, 'reply_to': ask['entry'], **thread}, repeat,
+                                               answer=label, check=still_open)['message']['id']
             except ServiceError:
                 with self.transaction():
                     decision = self._get('decisions', decision_id)

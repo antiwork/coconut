@@ -1,19 +1,14 @@
-"""Files in the messages of the team chats (docs/team-log.md, "Files").
+"""The pieces of the files of a message on the relay (docs/team-log.md, "Files").
 
-A person adds a file to a message of the Team chat or of a named chat. The routes:
-
-- `POST /v1/team/rooms/<room>/files` with `{name, content, type?, width?, height?}`: keep the bytes as a draft on this
-  Mac. Nothing goes to the relay.
-- `DELETE /v1/team/rooms/<room>/files/<id>`: remove an own draft.
-- `POST /v1/team/rooms/<room>/messages` with `files`: the IDs of the drafts. TeamMessages.team_send writes each piece
-  of each file as a `file` entry, then the `message` entry with the items of the files (_team_write_pieces).
-- `GET /v1/team/rooms/<room>/messages/<message>/files/<id>`: the bytes of a complete file of a message that shows on
-  this Mac. The route names the message, because two members can name the same file ID, each with own pieces.
+A team has no chat of people since 2026-12-04, so no route of a person sends a file here. A phone member sends a file
+in a direct chat through team_phone_files.py, which keeps the bytes on this Mac. This module keeps the checks of an
+upload (checked_file), the bytes of a file (FileContent), and the pieces on the relay that a bot still writes and that
+each Mac takes off again.
 
 A piece is a `file` entry, not kept, with at most CHUNK bytes. The writer derives its entry ID from the file and the
 index, so a repeat writes the same entry. The relay refuses each write of a member over 512 MiB of entries that are
 not kept, also a plain message. So the Mac sends files only up to FILE_BUDGET in 90 days, and keeps the rest of the
-space for messages. A Mac for a team only has no person, so it answers 409. A direct chat takes no file in this version.
+space for messages.
 
 Only the writer of a piece can replace it, so each Mac takes its own pieces off the relay with a `delete` entry over
 each one. The relay then frees their space, each other Mac removes their bytes, and the count of the space no longer
@@ -47,13 +42,11 @@ FILE_BUDGET = 320 * 1024 * 1024
 SPACE_SECONDS = 90 * 86400
 # A draft that no message used goes this long after its upload.
 DRAFT_SECONDS = 86400
-TEAM_ONLY = 'This Mac runs Coconut for a team only, so nobody sends a file here.'
 FILE_SIZE = 'A file must have between 1 byte and 4 MB.'
 SPACE_FULL = ('Your space for files in this team is full. The space of a file is free again 90 days after you sent '
               'it.')
 GONE_DRAFT = 'This file is no longer on this Mac. Add it again.'
 GONE_FILE = 'This file is no longer in the chat.'
-NOT_COMPLETE = 'This file is not on this Mac yet. Try again later.'
 # The pass of the old own pieces (_team_clean_pieces) runs at most one time in CLEAN_SECONDS for each room, and writes at
 # most CLEAN_LIMIT `delete` entries in one run. The relay takes 300 writes a minute of one member.
 CLEAN_SECONDS = 3600
@@ -107,16 +100,7 @@ def checked_file(data: dict, file_id: str) -> tuple[dict, bytes]:
 
 
 class TeamFiles:
-    """The routes of the files. Team mixes this class in."""
-
-    def team_file_upload(self, room_id: str, data: dict) -> dict:
-        """Keep a file as a draft of this Mac's person, and answer `{room, file}`. The draft goes when a message uses
-        it, or DRAFT_SECONDS after its upload: each upload removes the old drafts of each room. It also removes the
-        old pieces that no message names (TeamStore.sweep_pieces)."""
-        from .service_base import ServiceError
-        if self._team_bot_only:
-            raise ServiceError(409, TEAM_ONLY)
-        return self._team_file_upload(room_id, data)
+    """The files of a message of a bot, and the old pieces. Team mixes this class in."""
 
     def _team_file_upload(self, room_id: str, data: dict, draft_id: str | None = None) -> dict:
         """Validate and keep a draft after the caller checks who can send it."""
@@ -137,35 +121,7 @@ class TeamFiles:
                 self.team_store.add_draft(room_id, draft, content)
         return {'room': room_id, 'file': file_view(draft)}
 
-    def team_file_drop(self, room_id: str, file: str) -> dict:
-        """Remove a draft of this Mac, and answer `{room, file, deleted: true}`. A draft that this Mac does not have
-        answers 404."""
-        from .service_base import ServiceError
-        self._team_room(room_id)
-        with self.transaction():
-            if not entry_id(file) or not self.team_store.drop_draft(room_id, file):
-                raise ServiceError(404, GONE_DRAFT)
-        return {'room': room_id, 'file': file, 'deleted': True}
-
-    def team_file_content(self, room_id: str, message: str, file: str) -> FileContent:
-        """The bytes of a complete file of one message that shows on this Mac. A message that does not show, or that
-        does not name the file, answers 404. A file whose pieces did not all come answers 409. Only the pieces of the
-        member of that message count, so the bytes are always the file of that message."""
-        from .service_base import ServiceError
-        self._team_room(room_id)
-        if not entry_id(message) or not entry_id(file):
-            raise ServiceError(404, GONE_FILE)
-        with self.lock:
-            found = self.team_store.message_file(room_id, message, file)
-            if found is None:
-                raise ServiceError(404, GONE_FILE)
-            message, item = found
-            content = self.team_store.file_bytes(room_id, message['member'], item)
-        if content is None:
-            raise ServiceError(409, NOT_COMPLETE)
-        return FileContent(content, item['name'], item['type'] or 'application/octet-stream')
-
-    # Steps of TeamMessages.team_send
+    # Steps of a send of files by a bot (TeamTurns._team_say)
 
     @staticmethod
     def _team_draft_ids(value) -> list[str]:

@@ -5,10 +5,6 @@ for each of its bots in each room, and replaces it (`rev` grows). So the relay h
 not one for each key press. TeamStore.accept reads the entries of the other members into memory (`TeamStore.typing`),
 and `GET /v1/team/rooms` gives the list in `typing`.
 
-- A person's Mac writes the entry of its person with `on` true through `POST /v1/team/rooms/<room>/typing`. The app
-  calls the route while the person changes the draft of the Team chat or of a named chat (`chat`). The Mac writes at
-  most one such entry in FLOOR_SECONDS for a room and chat. One entry for each subject in a room stays, so a person
-  types in one chat at a time.
 - A Mac for a team only writes the entry of a bot while a turn of the bot runs (BotTyping): `on` true when the turn
   starts in the gateway, again every AGAIN_SECONDS, and `on` false at the end of the turn.
 
@@ -24,19 +20,12 @@ import hashlib
 import hmac
 import json
 import logging
-import math
 import threading
-import time
 
 from . import team_keys
-from .team_pages import team_id
-from .team_store import ACTIVE
 
 log = logging.getLogger(__name__)
 
-# A person's Mac writes the `typing` entry of its person at most this often in a room. A call inside that time writes
-# nothing.
-FLOOR_SECONDS = 4
 # A Mac for a team only writes the `typing` entry of a bot again this often while the turn runs. A reader shows a bot
 # for TYPING_BOT_SECONDS (team_store.py) after each read, so the row does not go between two writes.
 AGAIN_SECONDS = 20
@@ -46,10 +35,6 @@ SHOWN_SECONDS = 0.2
 # (direct_typing_entry).
 TYPING_LABEL = b'coconut room typing'
 DIRECT_TYPING_LABEL = b'coconut room direct typing'
-# The answer of a Mac for a team only: no person types there.
-TEAM_ONLY = 'This Mac runs Coconut for a team only, so nobody types here.'
-# The clock of FLOOR_SECONDS.
-clock = time.monotonic
 
 
 def typing_entry(token: str, room: str, bot: str | None = None) -> str:
@@ -70,43 +55,7 @@ def direct_typing_entry(token: str, room: str, bot: str, member: str) -> str:
 
 
 class TeamTyping:
-    """The route of the person, the list of `GET /v1/team/rooms`, and the writes. Team mixes this class in."""
-
-    def _init_team_typing(self):
-        # The monotonic time of the last `typing` write of the person in each room and chat, for FLOOR_SECONDS.
-        self._team_typing_sent: dict[tuple[str, str | None], float] = {}
-        self._team_typing_lock = threading.Lock()
-
-    def team_typing(self, room_id: str, data: dict, device: str) -> dict:
-        """The person of this Mac types in a chat of the room (`chat`, or the Team chat without it): write the `typing`
-        entry of the person with `on` true, at most once in FLOOR_SECONDS for that chat. A call inside that time
-        answers at once and writes nothing. A failed write is an error, as a failed send of a message is, and the app
-        ignores it."""
-        from .service_base import ServiceError
-        from .team import PERSON_ONLY, team_errors
-        if self._team_bot_only:
-            raise ServiceError(409, TEAM_ONLY)
-        if not device:
-            raise ServiceError(403, PERSON_ONLY)
-        self._team_room(room_id)
-        with self.lock:
-            chat = self._team_chat_named(room_id, data.get('chat'))
-        now = clock()
-        with self._team_typing_lock:
-            last = self._team_typing_sent.get((room_id, chat))
-            if last is not None and now - last < FLOOR_SECONDS:
-                return {'room': room_id}
-            self._team_typing_sent[(room_id, chat)] = now
-        try:
-            with team_errors(), self._team_room_lock(room_id):
-                self._team_typing_write(self._team_writable(room_id), None, True, chat)
-        except BaseException:
-            # A write that failed does not hold back the next call.
-            with self._team_typing_lock:
-                if self._team_typing_sent.get((room_id, chat)) == now:
-                    del self._team_typing_sent[(room_id, chat)]
-            raise
-        return {'room': room_id}
+    """The writes of the typing of a bot. Team mixes this class in."""
 
     def _team_typing_write(self, room: dict, bot: str | None, on: bool, chat: str | None = None) -> None:
         """Write the `typing` entry of the person of this Mac, or of the bot with the `bot` entry `bot`, in `chat` (None
@@ -129,26 +78,6 @@ class TeamTyping:
         box = self.team_helper.seal_direct(room['room'], entry, secrets['agreement_key'], room['member'], member,
                                            agreement, plaintext)
         self._team_write(room, entry, False, {'kind': 'direct', 'box': box})
-
-    def _team_typing_view(self, room: dict, members: list[dict], chat: str | None = None) -> list[dict]:
-        """`typing` of one chat of a room view (None for the Team chat): each other subject that types there now, the
-        earliest start first. `members` are the
-        members of the view. A subject shows only while its member is in the list, and a bot only while its `bot` entry
-        of the same member is valid. `seconds` is the time that is left, so the app hides the subject without a request.
-        The caller holds the service lock."""
-        if room['state'] != ACTIVE:
-            return []
-        names = {member['member']: member['name'] for member in members if not member['this_mac']}
-        bots = {(bot['member'], bot['entry']): bot['name'] for bot in self.team_store.bots(room['room'])}
-        items = []
-        for member, bot, seconds in self.team_store.typing_now(room['room'], chat):
-            if member not in names or (bot is not None and (member, bot) not in bots):
-                continue
-            items.append({'member': member, 'name': names[member],
-                          'bot': team_id(room['room'], bot) if bot else None,
-                          'bot_name': bots[(member, bot)] if bot else None, 'seconds': math.ceil(seconds)})
-        return items
-
 
 class BotTyping:
     """The `typing` entry of one bot of a Mac for a team only while one turn runs (team_turns.py), on a thread of its

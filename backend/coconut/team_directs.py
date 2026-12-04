@@ -14,8 +14,8 @@ the member ID of the other person, or the team bot ID of a bot (`t-<room ID>-<en
 - `PATCH /v1/team/rooms/<room>/directs/<chat>/messages/<id>` with `{text}`: change a message of this Mac's person.
 - `DELETE /v1/team/rooms/<room>/directs/<chat>/messages/<id>`: remove a message of this Mac's person.
 - `POST /v1/team/rooms/<room>/directs/<chat>/read` with `{first}`: move the read position of the chat.
-- `PUT /v1/team/rooms/<room>/directs/<chat>/pin` with `{pinned}`: the person pins or unpins the chat, with the rules
-  of the pin of a named chat (TeamChats.team_chat_pin). Its item in `GET /v1/team/rooms` then has `pinned`.
+- `PUT /v1/team/rooms/<room>/directs/<chat>/pin` with `{pinned}`: the person pins or unpins the chat on this Mac. Its
+  item in `GET /v1/team/rooms` then has `pinned`.
 - `PUT /v1/team/rooms/<room>/directs/<chat>/messages/<id>/reaction` with `{emoji}`: the reaction of this Mac's person
   on a message of the chat (team_reactions.py).
 
@@ -24,8 +24,9 @@ of the read position take an optional `thread` (`main`, `new` for a send, or the
 `GET .../threads` and `PUT .../threads/<id>` with `{archived}` list and archive them. Without `thread`, each route
 answers as before.
 
-An answer names a chat of two people with `member`, and a chat with a bot with `bot` (the team bot ID). A Mac for a
-team only has no person, so it answers 409. The text of a direct message is private, so no log line of this module
+An answer names a chat of two people with `member`, and a chat with a bot with `bot` (the team bot ID). A team has
+no chat of two people since 2026-12-04: team.py answers 410 to a route with a member ID, and only the history of such a
+chat stays in the store. A Mac for a team only has no person, so it answers 409. The text of a direct message is private, so no log line of this module
 has it.
 """
 from __future__ import annotations
@@ -45,7 +46,7 @@ from .team_store import (ACTIVE, BOT_DIRECTS_EVENT, DIRECTS_EVENT, entry_id, pre
 NOT_HERE = 'This person is not in this team.'
 SELF = 'You cannot send a direct message to yourself.'
 LEFT = 'This person is no longer in the team.'
-BOT_ONLY = 'This Mac runs only agents for the team. Write to its agents in the team chat.'
+BOT_ONLY = 'This Mac runs only agents for the team. Write to each agent in its direct chat.'
 NOT_YET = 'This person cannot get direct messages yet. Ask them to update the Coconut app.'
 NOT_ON = 'Direct messages are not on for this Mac yet. Open the Team screen of the Coconut app, then try again.'
 # The answers of a person's Mac when a bot cannot get a direct message now (docs/team-log.md, "Who can write to an
@@ -129,9 +130,8 @@ class TeamDirects:
                          check=None, by: str | None = None) -> dict:
         """Write a direct message of this Mac's person in a chat, and return it as the chat shows it.
 
-        With an `Idempotency-Key`, the entry ID comes from the room, the device and the key, as for a message of the
-        Team chat (TeamMessages.team_send). So a repeat after a write without an answer finds that write and sends no
-        second message. In a chat with a bot, `about_document_id` names the page that the message is about.
+        With an `Idempotency-Key`, the entry ID comes from the room, the device and the key. So a repeat after a write
+        without an answer finds that write and sends no second message. In a chat with a bot, `about_document_id` names the page that the message is about.
         `answer` is the option of a question of the agent that the message answers, from its card (team_asks.py), and
         goes into the box. `check` runs under the room lock before a new write, and can refuse it. `by` is the mark of a
         message that the Coconut agent wrote for the person (team_seat), and goes into the box only.
@@ -293,9 +293,8 @@ class TeamDirects:
 
     def team_direct_pin(self, room_id: str, chat: str, data: dict) -> dict:
         """Pin or unpin a direct chat of this Mac's person: the chat with a member, or the chat with a bot. The choice
-        is the person's, so it stays on this Mac and never goes into the log. The route has the rules of the pin of a
-        named chat (TeamChats.team_chat_pin): only a person's Mac has it, and TEAM_EVENT tells the other devices of
-        the person. A chat that this Mac knows answers; another value answers 404."""
+        is the person's, so it stays on this Mac and never goes into the log. Only a person's Mac has it, and TEAM_EVENT
+        tells the other devices of the person. A chat that this Mac knows answers; another value answers 404."""
         from .service_base import ServiceError
         from .team_sync import TEAM_EVENT
         pinned = data.get('pinned')

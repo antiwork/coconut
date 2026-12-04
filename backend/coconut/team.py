@@ -25,28 +25,14 @@ for a person, because the app shows them.
 - `POST /v1/team/rooms/<room>/bots` with `{bot_id}`: share a bot with the room, only on a Mac that runs Coconut for a
   team only. A person's Mac answers 409, because its bots stay the person's.
 - `DELETE /v1/team/rooms/<room>/bots/<bot_id>`: stop sharing the bot with the room, with the same rule.
-- The routes of the Team chat under `/v1/team/rooms/<room>/messages` and `/v1/team/rooms/<room>/read`
-  (team_messages.py).
-- `PUT /v1/team/rooms/<room>/messages/<id>/reaction` with `{emoji}`: the person reacts to a message of a team chat,
-  or takes the reaction back (team_reactions.py). A direct chat has the same route under its path.
-- `POST /v1/team/rooms/<room>/files` with `{name, content, type?, width?, height?}` and `DELETE
-  /v1/team/rooms/<room>/files/<id>`: the person adds a file to a message and removes a draft (team_files.py). A
-  message takes the drafts in `files`. `GET /v1/team/rooms/<room>/messages/<message>/files/<id>` gives the bytes of a
-  file of that message.
-- `POST /v1/team/rooms/<room>/typing`: the person types in the Team chat (team_typing.py). Only a paired device calls
-  it, and the Mac writes at most one `typing` entry in 4 seconds for a room and chat.
-- `POST /v1/team/rooms/<room>/chats`, `PATCH` and `DELETE /v1/team/rooms/<room>/chats/<id>`: the admin makes, renames
-  and removes a named chat (team_chats.py). The routes of the Team chat take a named chat in `chat`.
 - `PUT /v1/team/rooms/<room>/notifications` with `{enabled}`: the person turns the notifications of the room on or off
   for the phones of this Mac. Only a person's Mac has phones, so a Mac for a team only answers 409.
-- `PUT /v1/team/rooms/<room>/chats/<id>/notifications` with `{enabled}`: the person mutes or unmutes one named chat
-  for the phones of this Mac (team_chats.py), with the rules of the route above.
-- `PUT /v1/team/rooms/<room>/pin` and `PUT /v1/team/rooms/<room>/chats/<id>/pin` with `{pinned}`: the person pins or
-  unpins the Team chat or a named chat on this Mac (team_chats.py), with the rules of the routes above.
-- The routes of the direct messages under `/v1/team/rooms/<room>/directs/<member>`, and of a direct chat with a bot
-  under `/v1/team/rooms/<room>/directs/<team bot ID>` (team_directs.py). `PUT .../directs/<chat>/pin` with `{pinned}`
-  pins or unpins the chat on this Mac, as the pin of a named chat does. A `GET /v1/team/rooms` with
-  `X-Coconut-Team: direct` from a paired device sets the mark of direct messages on this Mac.
+- The routes of a direct chat with a bot under `/v1/team/rooms/<room>/directs/<team bot ID>` (team_directs.py). A
+  `GET /v1/team/rooms` with `X-Coconut-Team: direct` from a paired device sets the mark of direct messages on this Mac.
+
+A team has no chat of people: people write to people in Messages (docs/exact.md). The routes of the Team chat, of
+the named chats, of their files, reactions, typing, read positions and pins, and of a direct chat of two people answer
+410 with GONE_CHAT. An older app shows that sentence.
 
 No answer has a key, a token or an invite secret. Only the invite link, which the person shares, carries a secret.
 
@@ -73,8 +59,7 @@ from . import team_keys
 from .push_relay import RELAY_URL
 from .team_helper import TeamFormatError, TeamHelper, TeamHelperError
 from .team_asks import TeamAsks
-from .team_chats import TeamChats
-from .team_directs import TeamDirects
+from .team_directs import TeamDirects, member_id
 from .team_epochs import TeamEpochs
 from .team_files import TeamFiles
 from .team_keys import ROOM_ID, TeamKeysError
@@ -113,6 +98,10 @@ REMOVAL_LABEL = b'coconut room remove'
 PERSON_ONLY = 'Only the person can do this in the team. Use the Coconut app.'
 # The clock of the saved answers.
 clock = time.monotonic
+# The answer of each route of a chat of people (_team_route).
+GONE_CHAT = 'A team has no chat of people: write to people in Messages, and to an agent in its direct chat.'
+# The parts of a route after `/v1/team/rooms/<room>` that served the Team chat and the named chats.
+GONE_PARTS = ('messages', 'threads', 'files', 'read', 'typing', 'chats', 'pin')
 
 log = logging.getLogger(__name__)
 
@@ -180,16 +169,11 @@ def tool_route(method: str, parts: list[str]) -> bool:
 
 
 def switch_route(method: str, parts: list[str]) -> bool:
-    """True for a PUT of a choice of the person: `rooms/<room>/<choice>` or `rooms/<room>/chats/<chat>/<choice>`, where
-    the choice is `notifications` or `pin`. `parts` are the parts of the route after `/v1/team`, as _team_route reads
-    them. A repeat of such a request keeps no saved answer (team_request)."""
-    return method == 'PUT' and (
-        (len(parts) == 3 and parts[0] == 'rooms' and parts[2] in CHOICES)
-        or (len(parts) == 5 and parts[0] == 'rooms' and parts[2] == 'chats' and parts[4] in CHOICES))
-
-
-# The last part of the route of each choice of the person (switch_route).
-CHOICES = ('notifications', 'pin')
+    """True for a PUT of a choice of the person: `rooms/<room>/notifications`, or the pin of a direct chat. `parts`
+    are the parts of the route after `/v1/team`, as _team_route reads them. A repeat of such a request keeps no saved
+    answer (team_request)."""
+    return method == 'PUT' and (len(parts) == 3 and parts[0] == 'rooms' and parts[2] == 'notifications'
+                                or len(parts) == 5 and parts[0] == 'rooms' and parts[4] == 'pin')
 
 
 def removal_entry(token: str, room: str, member: str) -> str:
@@ -232,7 +216,7 @@ def team_errors():
         raise ServiceError(status, room_error(error)) from None
 
 
-class Team(TeamSync, TeamSocket, TeamPages, TeamMessages, TeamChats, TeamDirects, TeamEpochs, TeamTyping,
+class Team(TeamSync, TeamSocket, TeamPages, TeamMessages, TeamDirects, TeamEpochs, TeamTyping,
            TeamReactions, TeamFiles, TeamUsage, TeamAsks):
     """The team rooms of this Mac: the routes of the tools, and the thread that copies each log."""
 
@@ -256,7 +240,6 @@ class Team(TeamSync, TeamSocket, TeamPages, TeamMessages, TeamChats, TeamDirects
         self._init_team_socket()
         self._init_team_pages()
         self._init_team_epochs()
-        self._init_team_typing()
         self._init_team_usage()
 
     def _start_team(self):
@@ -371,8 +354,9 @@ class Team(TeamSync, TeamSocket, TeamPages, TeamMessages, TeamChats, TeamDirects
             raise ServiceError(403, PERSON_ONLY)
         if parts == ['rooms'] and method == 'GET':
             return self.team_rooms(direct=bool(device) and direct and self._team_direct_asked())
-        if device:
-            self._team_no_people_chat(method, parts, data)
+        if len(parts) >= 3 and parts[0] == 'rooms' and (
+                parts[2] in GONE_PARTS or parts[2] == 'directs' and len(parts) >= 4 and member_id(parts[3])):
+            raise ServiceError(410, GONE_CHAT)
         if len(parts) >= 5 and parts[0] == 'rooms' and parts[2] == 'directs':
             return self._team_direct_route(method, parts, data, repeat)
         if parts == ['rooms'] and method == 'POST':
@@ -397,82 +381,9 @@ class Team(TeamSync, TeamSocket, TeamPages, TeamMessages, TeamChats, TeamDirects
             return self.team_share(parts[1], data)
         if len(parts) == 4 and parts[0] == 'rooms' and parts[2] == 'bots' and method == 'DELETE':
             return self.team_unshare(parts[1], parts[3])
-        if len(parts) == 3 and parts[0] == 'rooms' and parts[2] == 'messages' and method == 'GET':
-            return self.team_messages(parts[1], data)
-        if len(parts) == 3 and parts[0] == 'rooms' and parts[2] == 'threads' and method == 'GET':
-            return self.team_threads(parts[1], data)
-        if len(parts) == 3 and parts[0] == 'rooms' and parts[2] == 'messages' and method == 'POST':
-            return self.team_send(parts[1], data, repeat)
-        if len(parts) == 4 and parts[0] == 'rooms' and parts[2] == 'messages' and method == 'PATCH':
-            return self.team_edit(parts[1], parts[3], data)
-        if len(parts) == 4 and parts[0] == 'rooms' and parts[2] == 'messages' and method == 'DELETE':
-            return self.team_unsend(parts[1], parts[3])
-        if (len(parts) == 5 and parts[0] == 'rooms' and parts[2] == 'messages' and parts[4] == 'reaction'
-                and method == 'PUT'):
-            return self.team_react(parts[1], parts[3], data)
-        if len(parts) == 3 and parts[0] == 'rooms' and parts[2] == 'files' and method == 'POST':
-            return self.team_file_upload(parts[1], data)
-        if len(parts) == 4 and parts[0] == 'rooms' and parts[2] == 'files' and method == 'DELETE':
-            return self.team_file_drop(parts[1], parts[3])
-        if (len(parts) == 6 and parts[0] == 'rooms' and parts[2] == 'messages' and parts[4] == 'files'
-                and method == 'GET'):
-            return self.team_file_content(parts[1], parts[3], parts[5])
-        if len(parts) == 3 and parts[0] == 'rooms' and parts[2] == 'read' and method == 'POST':
-            return self.team_mark_read(parts[1], data)
-        if len(parts) == 3 and parts[0] == 'rooms' and parts[2] == 'typing' and method == 'POST':
-            return self.team_typing(parts[1], data, device)
-        if len(parts) == 3 and parts[0] == 'rooms' and parts[2] == 'chats' and method == 'POST':
-            return self.team_chat_create(parts[1], data, device, repeat)
-        if len(parts) == 4 and parts[0] == 'rooms' and parts[2] == 'chats' and method == 'PATCH':
-            return self.team_chat_rename(parts[1], parts[3], data, device)
-        if len(parts) == 4 and parts[0] == 'rooms' and parts[2] == 'chats' and method == 'DELETE':
-            return self.team_chat_delete(parts[1], parts[3], device)
         if len(parts) == 3 and parts[0] == 'rooms' and parts[2] == 'notifications' and method == 'PUT':
             return self.team_notifications(parts[1], data)
-        if (len(parts) == 5 and parts[0] == 'rooms' and parts[2] == 'chats' and parts[4] == 'notifications'
-                and method == 'PUT'):
-            return self.team_chat_notifications(parts[1], parts[3], data)
-        if len(parts) == 3 and parts[0] == 'rooms' and parts[2] == 'pin' and method == 'PUT':
-            return self.team_chat_pin(parts[1], None, data)
-        if len(parts) == 5 and parts[0] == 'rooms' and parts[2] == 'chats' and parts[4] == 'pin' and method == 'PUT':
-            return self.team_chat_pin(parts[1], parts[3], data)
         raise ServiceError(404, 'This route was not found.')
-
-    def _team_no_people_chat(self, method: str, parts: list[str], data: dict) -> None:
-        """Refuse a request of a person's app for a chat of people. People write to people in Messages, so a team
-        has no Team chat, no named chat of people and no direct chat of two people. What stays for a person: an inbox
-        chat, which agents deliver their alerts and reports to, and the direct chat with an agent (team_directs.py).
-        A message of an older Mac in a chat that is gone is kept in the log and shown nowhere."""
-        from .service_base import ServiceError
-        from .team_chats import GONE_CHAT
-        from .team_directs import member_id
-        from .team_store import entry_id
-        if len(parts) < 3 or parts[0] != 'rooms':
-            return
-        room, part = parts[1], parts[2]
-        if part == 'directs':
-            if len(parts) >= 4 and member_id(parts[3]):
-                raise ServiceError(404, GONE_CHAT)
-            return
-        if part == 'pin' or (part == 'chats' and (len(parts) < 5 or method != 'PUT')):
-            # The pin of the Team chat, and the making, the new name and the removal of a named chat.
-            raise ServiceError(404, GONE_CHAT)
-        if part == 'chats':
-            chat = parts[3]
-        elif part == 'messages' and len(parts) >= 4:
-            with self.lock:
-                message = self.team_store.message(room, parts[3]) if entry_id(parts[3]) else None
-            if message is None:
-                return
-            chat = message['chat']
-        elif part in ('messages', 'threads', 'read', 'typing'):
-            chat = data.get('chat') if isinstance(data, dict) else None
-        else:
-            return
-        with self.lock:
-            inbox = isinstance(chat, str) and entry_id(chat) and self.team_store.inbox(room, chat)
-        if not inbox:
-            raise ServiceError(404, GONE_CHAT)
 
     # Reads
 
@@ -510,16 +421,12 @@ class Team(TeamSync, TeamSocket, TeamPages, TeamMessages, TeamChats, TeamDirects
                 'member': room['member'], 'admin': room['admin'], 'is_admin': is_admin,
                 # Each member of an active room invites (team_invite). The app shows Invite only with this field.
                 'can_invite': room['state'] == ACTIVE, 'epoch': room['epoch'],
-                # The admin of an active room deletes a message of another member or of a bot (team_unsend). An app
-                # reads only this field, so an older service shows no action.
-                'can_delete_messages': removes,
+                # A team has no chat of people, so no message to delete. An older app reads the field.
+                'can_delete_messages': False,
                 'created_at': room['created_at'], 'members': members,
                 'bots': self._team_bots(room, members, sends if direct else None),
-                # A team has no Team chat and no named chat of people, so the view has no `unread`, `last_message`
-                # and `typing` of a Team chat. `chats` are the inbox chats only: the named chats that agents deliver
-                # their alerts and reports to (TeamStore.inbox). No person makes or changes a chat.
-                'chats': [chat for chat in self._team_chats_view(room, members) if chat.get('inbox')],
-                'can_make_chats': False, 'can_manage_chats': False,
+                # A team has no chat of people (GONE_CHAT). An older app reads these fields, and shows no chat.
+                'chats': [], 'can_make_chats': False, 'can_manage_chats': False,
                 'sync': {'seq': room['seq'], 'entries': entries, 'waiting': waiting,
                          'synced_at': status.get('synced_at'), 'error': status.get('error'), 'refused': refused,
                          'socket': self.team_socket_open(room['room'])}}
