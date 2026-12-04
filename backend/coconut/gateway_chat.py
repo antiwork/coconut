@@ -18,11 +18,10 @@ The service supervises one runner process for the person's agent folder. The har
 in that process. The service starts the process with its own start, stops it with its own stop, and writes its output
 to `<data>/gateway/gateway.log`. When the process stops, the service starts it again after RESTART_SECONDS. When a
 gateway that the service did not start already runs for that home, the service uses it and starts no second one.
-GET /v1/setup says which gateway runs chats, or why none does.
 
 The gateway's cron fires the routines of each bot that it serves, and each run is a Coconut turn (gateway_cron). A bot
 whose profile no gateway serves, for example a profile that the person parked in the harness, has its routines paused, with
-the reason (routine_coordinator._pause_unserved_routines). GET /v1/setup lists such profiles.
+the reason (routine_coordinator._pause_unserved_routines).
 """
 from __future__ import annotations
 
@@ -69,7 +68,7 @@ BUSY_TOO_LONG = ('Another turn ran in the chat of this task for more than {minut
                  'not start. Send the request again.')
 WAITING = 'Waiting for the agent runner.'
 NOT_CONNECTED = ('The agent runner did not connect for this agent in {minutes} minutes. Send the message again after '
-                 'the gateway runs. See GET /v1/setup and {log}.')
+                 'the gateway runs. See {log}.')
 PARKED = ('The agent folder of this agent is parked ({path}), so no agent runner serves its chats. Remove that file '
           'to chat with the agent. Its routines are paused too.')
 
@@ -338,10 +337,6 @@ class GatewayChat:
         """
         if self.gateway_enabled() and not task.get('_execution_session_id'):
             task['_chat_session'] = True
-
-    def setup_state(self) -> dict:
-        """GET /v1/setup: which homes the service runs chats in."""
-        return {'gateway': self.gateway_status()} if self.gateway_enabled() else {}
 
     def gateway_status(self) -> dict:
         homes = set(self.gateway_bridge.connected_homes())

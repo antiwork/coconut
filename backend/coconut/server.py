@@ -329,8 +329,6 @@ class Handler(BaseHTTPRequestHandler):
             if ((url.path == AGENT_ROUTE or url.path.startswith(AGENT_ROUTE + '/')) and not self.server.tunnel
                     and hasattr(service, 'agent_tool')
                     and service.gateway_bridge.authorized(self.headers.get('Authorization', ''))):
-                if getattr(service, 'setup_only', False):
-                    service.refuse()
                 self._json(200, service.agent_tool(method, url.path, {} if method == 'GET' else self._body(),
                                                   self.headers.get('X-Coconut-Turn', '')))
                 return
@@ -349,9 +347,6 @@ class Handler(BaseHTTPRequestHandler):
             started = time.perf_counter()
             device = service.authenticate(authorization[7:], peer)
             self.timings = {'auth': (time.perf_counter() - started) * 1000}
-            if getattr(service, 'setup_only', False) and not (method == 'GET' and url.path == '/v1/setup'):
-                # A service without this route answers only the setup status.
-                service.refuse()
             if team:
                 # The request log of the tunnel listener keeps the route without its IDs, and never a body, so an
                 # invite link in a join stays out of it.
@@ -365,22 +360,11 @@ class Handler(BaseHTTPRequestHandler):
                 if url.path == '/v1/state':
                     self._json(200, service.snapshot(timings=self.timings, content_only=self.headers.get('X-Coconut-State') in ('content', 'recent'),
                         compact_history=self.headers.get('X-Coconut-State') == 'recent', recent_work=self.recent_work))
-                elif url.path == '/v1/search':
-                    self._json(200, service.search_conversations(parse_qs(url.query).get('q', [''])[0]))
                 elif url.path == '/v1/state/settings':
                     self._json(200, service.native_snapshot())
                 elif url.path == '/v1/arrangement':
                     from .arrangement import read
                     self._json(200, read(service))
-                elif url.path.startswith('/v1/cards/'):
-                    self._json(200, service.card(url.path.removeprefix('/v1/cards/')))
-                elif url.path.startswith('/v1/history/'):
-                    query = parse_qs(url.query)
-                    try:
-                        before = int(query['before'][0]) if 'before' in query else None
-                    except ValueError:
-                        raise ServiceError(400, 'before must contain a number.')
-                    self._json(200, service.message_page(url.path.removeprefix('/v1/history/'), before))
                 elif url.path == '/v1/updates':
                     query = parse_qs(url.query)
                     try:
@@ -437,30 +421,16 @@ class Handler(BaseHTTPRequestHandler):
                                                      personal=personal))
                     else:
                         raise ServiceError(404, 'This route was not found.')
-                elif url.path == '/v1/notifications/alerts':
-                    self._json(200, {'alerts': service.notification_sources.current()})
                 elif url.path == '/v1/device/push':
                     self._json(200, service.push_status(device))
                 elif url.path == '/v1/push/config':
                     self._json(200, service.push.relay.configuration())
-                elif url.path == '/v1/events':
-                    query = parse_qs(url.query)
-                    try:
-                        after = int(query.get('after', ['0'])[0])
-                        wait = float(query.get('wait', ['0'])[0])
-                    except ValueError:
-                        raise ServiceError(400, 'after and wait must contain numbers.')
-                    self._json(200, service.events(after, wait))
-                elif url.path == '/v1/learning':
-                    self._json(200, service.learning())
                 elif url.path == '/v1/usage':
                     try:
                         days = int(parse_qs(url.query).get('days', ['30'])[0])
                     except ValueError:
                         raise ServiceError(400, 'days must contain a number.')
                     self._json(200, service.usage(days))
-                elif url.path == '/v1/setup':
-                    self._json(200, service.setup_state())
                 elif url.path == '/v1/documents':
                     self._json(200, service.documents())
                 elif url.path.startswith('/v1/documents/') and url.path.count('/') == 3:

@@ -23,7 +23,6 @@ COMMAND_SECONDS = 300
 # home. The Coconut project is the Coconut chat (coconut_chat.py). Personal ran on `home` in earlier releases.
 PROJECTS = (('coconut', 'Coconut', ('coconut',)), ('gumroad', 'Gumroad', ('gumroad',)),
             ('personal', 'Personal', ('personal', 'home', profile_registry.DEFAULT)))
-ONLY_PROJECTS = 'Coconut has three projects, Coconut, Gumroad and Personal. Start a new chat in one of them.'
 PROJECTS_STAY = 'Coconut, Gumroad and Personal stay: they are the projects of Coconut.'
 SHARED_SETTINGS = ('A project has no settings of its own in Coconut. Change the model and the access in the Coconut '
                    'chat.')

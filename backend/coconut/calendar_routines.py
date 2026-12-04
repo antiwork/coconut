@@ -43,14 +43,6 @@ RAN = '.ran'
 UNITS = {'m': 1, 'h': 60, 'd': 1440}
 EVERY = re.compile(r'every\s+(\d+)\s*([mhd])\w*')
 FILE_LIMIT = 1024 * 1024
-# The days of the phrases that the app suggests ("weekdays at 8am", normalize_when), as cron weekdays.
-DAYS = {'day': '*', 'daily': '*', 'weekday': '1-5', 'weekdays': '1-5', 'weekend': '0,6', 'weekends': '0,6',
-        **{name: str(number) for number, names in enumerate((('sunday', 'sun'), ('monday', 'mon'), ('tuesday', 'tue'),
-                                                             ('wednesday', 'wed'), ('thursday', 'thu'),
-                                                             ('friday', 'fri'), ('saturday', 'sat')))
-           for name in names}}
-FORMS = ('Use five cron fields (0 8 * * 1-5), `every 30m` (h, d), `weekdays at 8am` (also daily, weekends, monday, '
-         'mon and wed), or one date and time (2026-12-01 09:00).')
 
 _LOCK_FILE = None
 _CACHE: dict = {}
@@ -111,39 +103,6 @@ def one_time(when: str) -> bool:
     return bool(when) and not EVERY.fullmatch(when) and len(when.split()) != 5
 
 
-def normalize_when(text) -> str:
-    """The schedule of the app in calendar syntax. The editor suggests the harness's phrases: `[every] <days> [at] <time>`
-    (weekdays at 8am, monday and wed 9:30pm) and `30m` for every 30 minutes. Other text stays as it is."""
-    words = str(text or '').strip().lower().replace(',', ' ').split()
-    if words[:1] == ['every']:
-        words = words[1:]
-    if len(words) == 1 and re.fullmatch(r'\d+\s*[mhd]', words[0]):
-        return f'every {words[0]}'
-    days = [DAYS[word] for word in words if word in DAYS]
-    rest = [word for word in words if word not in DAYS and word not in ('and', 'at')]
-    clock = re.fullmatch(r'(\d{1,2})(?::(\d{2}))?\s*(am|pm)?', ''.join(rest)) if days and rest else None
-    if not clock:
-        return str(text or '').strip()
-    hour, minute = int(clock[1]) % (12 if clock[3] else 24) + (12 if clock[3] == 'pm' else 0), int(clock[2] or 0)
-    if hour > 23 or minute > 59:
-        raise CalendarError(FORMS)
-    return f'{minute} {hour} * * {"*" if "*" in days else ",".join(dict.fromkeys(days))}'
-
-
-def check_when(when) -> str:
-    """`when` for a write from the app: a schedule that has a next time."""
-    if not isinstance(when, str) or not when.strip() or len(when) > 160 or len(when.splitlines()) > 1:
-        raise CalendarError(FORMS)
-    when = when.strip()
-    try:
-        at = following(when, datetime.now())
-    except (ValueError, OverflowError):
-        raise CalendarError(FORMS) from None
-    if at is None:
-        raise CalendarError('This time has passed.')
-    return when
-
-
 # The files. Each path is checked from the profile folder down: no link, nothing outside the profile.
 
 def parse(text: str) -> tuple[dict, str]:
@@ -153,18 +112,6 @@ def parse(text: str) -> tuple[dict, str]:
         return {}, text.strip()
     pairs = (line.split(':', 1) for line in m.group(1).splitlines() if ':' in line and not line.startswith('#'))
     return {k.strip(): v.strip() for k, v in pairs}, m.group(2).strip()
-
-
-def _line(value) -> str:
-    """A value on one line: each line break that `parse` knows (str.splitlines) becomes a space, so no value adds a key.
-    Inner spaces stay."""
-    return ' '.join(str(value).splitlines()).strip()
-
-
-def render(keys: dict, prompt: str, comments=()) -> str:
-    lines = ['---', *(f'# {_line(comment)}' for comment in comments)]
-    lines += [f'{key}: {_line(value)}' for key, value in keys.items() if value not in (None, '')]
-    return '\n'.join(lines + ['---']) + '\n' + (prompt.strip() + '\n' if prompt and prompt.strip() else '')
 
 
 def _root(profile) -> Path:
@@ -325,48 +272,6 @@ def merge(routines: list, bots: list, home_of) -> list:
             chat = entry['keys'].get('chat')
             added.append(view(chat if chat in ids else ids[0], home, entry, zone))
     return list(routines) + added
-
-
-def slug(name: str, taken: set) -> str:
-    """A file name for `name` that no file of the folder has, also on a volume that ignores case (`taken` is lower
-    case)."""
-    base = re.sub(r'[^a-z0-9]+', '-', name.lower()).strip('-')[:60] or 'routine'
-    stem, number = base, 2
-    while stem in taken:
-        stem, number = f'{base}-{number}', number + 1
-    return stem
-
-
-def save(profile, stem: str, keys: dict, prompt: str, paused: bool, comments=()) -> Path:
-    """Write the file of a routine in its folder, and remove a copy in the other folder."""
-    from .runner import write_file
-    active, inactive = _folders(profile)
-    folder, other = (inactive, active) if paused else (active, inactive)
-    path = folder / f'{stem}.md'
-    _safe(path, profile)
-    write_file(path, render(keys, prompt, comments))
-    _safe(other / f'{stem}.md', profile)
-    (other / f'{stem}.md').unlink(missing_ok=True)
-    return path
-
-
-def create(profile, bot_id: str, name: str, prompt: str, when: str, enabled: bool, request: str = '') -> str:
-    stem = slug(name, {entry['stem'].lower() for entry in entries(profile)})
-    save(profile, stem, {'name': name, 'when': when, 'chat': bot_id, 'request': request}, prompt, not enabled)
-    return stem
-
-
-def update(profile, stem: str, changes: dict) -> None:
-    """Change the name, prompt, schedule or pause of a routine. A change of the file restarts its count from now, and so
-    does a resume, as for a new routine."""
-    entry = find(profile, stem)
-    if entry is None:
-        raise CalendarError('This routine was removed.')
-    keys = dict(entry['keys'], **{key: changes[field] for field, key in (('name', 'name'), ('cron', 'when'))
-                                  if field in changes})
-    prompt = changes.get('prompt', entry['prompt'])
-    paused = not changes['enabled'] if 'enabled' in changes else entry['paused']
-    save(profile, stem, keys, prompt, paused)
 
 
 def delete(profile, stem: str) -> None:

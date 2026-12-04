@@ -104,11 +104,6 @@ def _validated(cron: str, timezone_name: str) -> tuple[_Schedule, ZoneInfo]:
     return _parse(cron), _zone(timezone_name)
 
 
-def validate_schedule(cron: str, timezone_name: str) -> None:
-    """Check cron syntax, IANA zone availability, and calendar feasibility."""
-    _validated(cron, timezone_name)
-
-
 def next_run(cron: str, timezone_name: str, after: datetime) -> datetime:
     """Return the first occurrence after an aware instant, in UTC.
 

@@ -33,9 +33,6 @@ IDLE_AGE = 7 * 86400
 FAILED_RUN_OUTCOMES = ('blocked', 'crashed', 'gave_up', 'spawn_failed', 'stale', 'timed_out', 'worker_failed')
 # Inputs that a failed turn selected but may never have received. continue_native_work hands them to the retry.
 FAILED_TURN_INPUT = ('_background_completion', '_pr_review')
-# A routine is a calendar file of the agent's folder (calendar_routines.py). A routine of an earlier version that has
-# no file does not run.
-ROUTINE_NEEDS_FILE = 'This routine has no calendar file, so it does not run. Create it again.'
 # Records that only a routine occurrence has. A request that has any of them, even an empty one, follows the routine
 # rules alone. Only the routine code writes them, so an ordinary request never has one.
 ROUTINE_PROVENANCE = ('routine_id', 'routine_occurrence_id', '_native_job', '_native_job_finished', '_native_finish_unconfirmed',
@@ -661,44 +658,6 @@ class NativeRoutines:
                     self._put('routines', routine)
 
 
-    def mutate_native_routine(self, method, parts, data, key):
-        from .service import ServiceError
-        if parts[1] == 'bots':
-            bot = self._get('bots', parts[2])
-            if bot['archived'] or bot.get('_deleted'):
-                raise ServiceError(409, 'Restore this agent before creating a routine.')
-            # A new routine is a calendar file on every Mac (calendar_routines.py).
-            return self._calendar_create(bot, data, key)
-        else:
-            try:
-                routine = self._get('routines', parts[2])
-            except ServiceError as error:
-                if error.status != 404:
-                    raise
-                # The app can observe a native routine before the scheduler imports it.
-                bots = [b for b in self._all('bots') if not b.get('_deleted')]
-                routines = self.provider.native_settings('routines_read', bots)['routines']
-                routine = next((r for r in routines if r['id'] == parts[2]
-                                and r['bot_id'] in {b['id'] for b in bots} and not r.get('_deleted')), None)
-                if routine is None:
-                    raise error
-                self._put('routines', routine)
-            bot = self._get('bots', routine['bot_id'])
-            if bot.get('_deleted'):
-                raise ServiceError(404, 'This agent was deleted.')
-            if routine.get('_calendar'):
-                return self._calendar_write(method, parts, routine, bot, data)
-            if parts[3:] == ['run']:
-                raise ServiceError(409, ROUTINE_NEEDS_FILE)
-            operation = 'routine_delete' if method == 'DELETE' else 'routine_update'
-            result = self.provider.native_settings(operation, [bot], bot_id=bot['id'], native_id=routine['_native_id'], changes=data)
-        if method == 'DELETE':
-            self.db.execute('DELETE FROM routines WHERE id=?', (parts[2],))
-        else:
-            self._put('routines', result)
-        self._event('routine.updated', self._public(result), bot['id'])
-        return self._public(result)
-
     def tick_native_routines(self):
         """Read the routines and start each routine of a calendar file that is due (calendar_routines.py)."""
         if time.monotonic() < getattr(self, '_native_cron_next', 0):
@@ -842,81 +801,3 @@ class NativeRoutines:
             if answers:
                 found.append((routine['name'], answers[-1]))
         return found
-
-    def _calendar_saved(self, bot, home, stem):
-        """The routine of a file that the app wrote, saved in the table and sent to the apps."""
-        from . import calendar_routines as calendar
-        from .service import ServiceError
-        entry = calendar.find(home, stem)
-        if entry is None:
-            raise ServiceError(404, 'This routine was removed.')
-        routine = calendar.view(bot['id'], home, entry, calendar.local_zone())
-        row = self.db.execute('SELECT data FROM routines WHERE id=?', (routine['id'],)).fetchone()
-        routine['last_task_id'] = json.loads(row[0]).get('last_task_id') if row else None
-        self._put('routines', routine)
-        self._event('routine.updated', self._public(routine), bot['id'])
-        return self._public(routine)
-
-    def _calendar_fields(self, data, routine=None):
-        from . import calendar_routines as calendar
-        from .service import ServiceError
-        from .service_base import require_text
-        changes = {}
-        for field, limit in (('name', 160), ('prompt', 20000)):
-            if field in data and (routine is None or data[field] != routine.get(field)):
-                changes[field] = require_text(data, field, limit)
-        if 'cron' in data and (routine is None or data['cron'] != routine.get('cron')):
-            try:
-                changes['cron'] = calendar.check_when(calendar.normalize_when(data['cron']))
-            except calendar.CalendarError as error:
-                raise ServiceError(400, str(error)) from None
-        if 'enabled' in data:
-            if not isinstance(data['enabled'], bool):
-                raise ServiceError(400, 'enabled must be true or false.')
-            changes['enabled'] = data['enabled']
-        return changes
-
-    def _calendar_create(self, bot, data, key):
-        """POST /v1/bots/<id>/routines: a new calendar file in the profile of the bot. The file keeps the request key,
-        so a retry after a stop between the file and the store finds it."""
-        from . import calendar_routines as calendar
-        from .service import ServiceError
-        home = self.profiles.existing_home(bot)
-        first = next((entry for entry in calendar.entries(home) if entry['keys'].get('request') == key), None)
-        if first:
-            return self._calendar_saved(bot, home, first['stem'])
-        changes = self._calendar_fields(data)
-        for field in ('name', 'prompt', 'cron'):
-            if field not in changes:
-                raise ServiceError(400, f'{field} is required.')
-        stem = calendar.create(home, bot['id'], changes['name'], changes['prompt'], changes['cron'],
-                               changes.get('enabled', True), key)
-        return self._calendar_saved(bot, home, stem)
-
-    def _calendar_write(self, method, parts, routine, bot, data):
-        """PATCH, DELETE and run of a routine of a calendar file."""
-        from . import calendar_routines as calendar
-        from .service import ServiceError
-        home = self.profiles.existing_home(bot)
-        stem = routine['_calendar']
-        if parts[3:] == ['run'] and method == 'POST':
-            if bot['archived']:
-                raise ServiceError(409, 'Restore the agent before running this routine.')
-            busy = self._calendar_busy(routine)
-            return self._public(busy) if busy else self._start_calendar_routine(routine, bot)
-        if len(parts) != 3:
-            raise ServiceError(404, 'This routine route was not found.')
-        if method == 'DELETE':
-            calendar.delete(home, stem)
-            self.db.execute('DELETE FROM routines WHERE id=?', (routine['id'],))
-            self._event('routine.deleted', {'id': routine['id']}, bot['id'])
-            return {'ok': True}
-        try:
-            entry = calendar.find(home, stem)
-            if entry is None:
-                raise ServiceError(404, 'This routine was removed.')
-            current = dict(name=entry['keys'].get('name') or stem, prompt=entry['prompt'], cron=entry['keys'].get('when'))
-            calendar.update(home, stem, self._calendar_fields(data, current))
-        except calendar.CalendarError as error:
-            raise ServiceError(404, str(error)) from None
-        return self._calendar_saved(bot, home, stem)

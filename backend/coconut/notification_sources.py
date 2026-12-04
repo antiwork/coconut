@@ -13,8 +13,7 @@ that it marks important. What is older than an hour never notifies, and the firs
 the next ones are compared with.
 
 A new item goes to the iPhones (push.record_source), which follow the pause, the wait while the person works at a Mac
-and the work hours, and to the alerts that the Mac shows as banners: GET /v1/notifications/alerts, and a
-`business.updated` event with the source `alerts` when they change. What the person reads on GitHub or in Gmail leaves
+and the work hours, and to the alerts, with a `business.updated` event with the source `alerts` when they change. What the person reads on GitHub or in Gmail leaves
 the alerts, and so does an older item of a GitHub thread. An item that is no longer among them does not notify. The
 marks and the alerts are kept in the settings table, so a restart neither notifies again nor removes a banner.
 """
@@ -150,10 +149,6 @@ class NotificationSources:
             kept = self.service._setting(KEY, {})
             self.marks = kept if isinstance(kept, dict) else {}
         return self.marks
-
-    def current(self) -> list[dict]:
-        """GET /v1/notifications/alerts: the alerts, newest first, for the banners of the Mac."""
-        return [dict(alert) for alert in self._kept().get('alerts') or []]
 
     def relevant(self, data) -> bool:
         """Whether a queued item still notifies: it is among the alerts, so it is unread, and no newer item of its

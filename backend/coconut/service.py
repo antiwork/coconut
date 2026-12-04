@@ -20,7 +20,7 @@ from typing import Any
 from uuid import UUID, uuid5
 
 from .pr_tracking import REVIEW_CHECK_NAMES, GitHubPRTracker, PRTrackingError, parse_pr_url
-from .routines import validate_schedule, next_run
+from .routines import next_run
 from .native_conversation import reaction_only_turn
 from .profiles import AgentProfiles, ProfileError, profile_id
 from .state_sync import CONFIRMED_REQUESTS, READ_INDEXES, StateSync, index_exchange_audience
@@ -90,7 +90,7 @@ from .decision_freshness import HUMAN_MESSAGE, DecisionFreshness
 from .withdrawal_corrections import WithdrawalCorrections
 from .silent_responses import SilentResponses, is_silent_message, is_silent_response
 from .technical_lane import TechnicalLane
-from .bot_profiles import ONLY_PROJECTS, BotProfiles
+from .bot_profiles import BotProfiles
 from .agent_chats import ARCHIVE_PASS_SECONDS, AgentChats
 from .gateway_chat import GatewayChat
 from .message_queue import MessageQueue
@@ -1052,22 +1052,6 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
         with self.lock:
             return self.db.execute('SELECT COALESCE(MAX(seq),0) FROM events').fetchone()[0]
 
-    def events(self, after: int, wait: float = 0) -> dict:
-        if after < 0:
-            raise ServiceError(400, 'The event cursor must be zero or greater.')
-        deadline = time.monotonic() + min(max(wait, 0), 25)
-        with self._read_view() as view:
-            seen = self.commits.count
-            while view._cursor() <= after and not self.stopping.is_set():
-                remaining = deadline - time.monotonic()
-                if remaining <= 0:
-                    break
-                seen = self.commits.wait(seen, min(remaining, .1))
-            with view._read_transaction():
-                rows = view.db.execute('SELECT seq,type,bot_id,task_id,data,created_at FROM events WHERE seq>? ORDER BY seq LIMIT 500', (after,)).fetchall()
-                result = [dict(seq=r[0], type=r[1], bot_id=r[2], task_id=r[3], data=json.loads(r[4]), created_at=r[5]) for r in rows]
-                return dict(events=result, cursor=result[-1]['seq'] if result else max(after, view._cursor()), server_time=now())
-
     def _setting(self, key: str, default: Any = None) -> Any:
         with self.lock:
             cache = getattr(self, '_read_cache', None)
@@ -1092,10 +1076,6 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
         except (ValueError, TypeError, AttributeError):
             raise ServiceError(400, 'Supply a UUID in Idempotency-Key.')
         fingerprint = digest(encoded([device_id, method, path, data]))
-        if method == 'POST' and path == '/v1/brainstorm':
-            # Brainstorm, a talk by voice on Product, was removed unused. iPhone builds from before still show its
-            # button, and a 404 would tell the person to update the Mac, so the route says what happened.
-            raise ServiceError(410, 'Brainstorm was removed from Coconut.')
         if path == '/v1/todos':
             from .github_todos import mutate_todos
             return mutate_todos(self, method, data, key, fingerprint)
@@ -1185,7 +1165,7 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
             from .coconut_chat import refuse_removal
             refuse_removal(self, parts[2])
             self._refuse_project_removal(parts[2])
-        catalog = self._model_catalog() if path == '/v1/settings/model' or (isinstance(data, dict) and ('model_override' in data or path == '/v1/bots')) else None
+        catalog = self._model_catalog() if path == '/v1/settings/model' or (isinstance(data, dict) and 'model_override' in data) else None
         callbacks = []
         with self.transaction():
             previous = self.db.execute('SELECT fingerprint,response FROM requests WHERE key=?', (key,)).fetchone()
@@ -1193,11 +1173,6 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
                 if not hmac.compare_digest(previous[0], fingerprint):
                     raise ServiceError(409, 'This idempotency key belongs to a different request.')
                 response = json.loads(previous[1])
-                if method == 'POST' and path == '/v1/bots':
-                    bot = self._get('bots', response['id'])
-                    if bot.get('_deleted'):
-                        raise ServiceError(409, 'That agent was deleted. Send a new request to create another agent.')
-                    self._sync_profile(bot)
                 if method == 'DELETE' and len(parts) == 3 and parts[:2] == ['v1', 'bots']:
                     callbacks.append(lambda: self._finish_bot_deletion(parts[2]))
             else:
@@ -1205,10 +1180,7 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
                 self._request_key = key
                 self._request_model_catalog = catalog
                 try:
-                    if hasattr(self.provider, 'native_settings') and ((len(parts) == 4 and parts[1] == 'bots' and parts[3] == 'routines') or (len(parts) >= 3 and parts[1] == 'routines')):
-                        response = self.mutate_native_routine(method, parts, data, key)
-                    else:
-                        response = self._write(method, parts, data, device_id, callbacks)
+                    response = self._write(method, parts, data, device_id, callbacks)
                 finally:
                     self._request_device_id = None
                     self._request_key = None
@@ -1498,9 +1470,6 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
             result = dict(ok=True, requested_at=now(), starts_after_current_work=True)
             self._event('bots.restarted', result | {'requested_by': device})
             return result
-        if parts == ['v1', 'bots'] and method == 'POST':
-            # Nobody creates a project: Coconut has three (bot_profiles.PROJECTS). An older app still asks.
-            raise ServiceError(410, ONLY_PROJECTS)
         if parts == ['v1', 'read'] and method == 'POST':
             return self._read_all()
         if len(parts) >= 3 and parts[1] == 'bots':
@@ -1557,14 +1526,10 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
                 self._put('bots', bot)
                 self._event('bot.read', {'id': bot['id']}, bot['id'])
                 return {'ok': True}
-            if parts[3:] == ['routines'] and method == 'POST':
-                return self._create_routine(bot, data)
             if parts[3:] == ['messages'] and method == 'POST':
                 return self._send_message_interaction(bot, data)
         if len(parts) == 4 and parts[1] == 'messages' and parts[3] == 'reactions' and method == 'POST':
             return self._react_to_message(parts[2], data)
-        if len(parts) >= 3 and parts[1] == 'routines':
-            return self._write_routine(method, parts, data)
         if len(parts) == 4 and parts[1] == 'tasks' and parts[3] == 'replies' and method == 'POST':
             task = self._get('tasks', parts[2])
             return self._send_message_interaction(self._get('bots', task['conversation_bot_id']), data, task=task)
@@ -1628,64 +1593,6 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
     @staticmethod
     def _utc_string(value: datetime) -> str:
         return value.astimezone(timezone.utc).isoformat().replace('+00:00', 'Z')
-
-    def _routine_fields(self, data: dict, previous: dict | None = None) -> dict:
-        result = dict(previous or {})
-        for field in ('name', 'prompt', 'cron', 'timezone'):
-            if field in data:
-                result[field] = require_text(data, field, 20000 if field == 'prompt' else 160)
-        result.setdefault('enabled', True)
-        if 'enabled' in data:
-            if not isinstance(data['enabled'], bool):
-                raise ServiceError(400, 'enabled must be true or false.')
-            result['enabled'] = data['enabled']
-        for field in ('name', 'prompt', 'cron', 'timezone'):
-            if not result.get(field):
-                raise ServiceError(400, f'{field} is required.')
-        try:
-            validate_schedule(result['cron'], result['timezone'])
-            next_time = next_run(result['cron'], result['timezone'], datetime.now(timezone.utc))
-        except ValueError as error:
-            raise ServiceError(400, str(error)) from error
-        schedule_changed = previous is None or any(result.get(key) != previous.get(key) for key in ('cron', 'timezone', 'enabled'))
-        if schedule_changed:
-            result['next_run_at'] = self._utc_string(next_time) if result['enabled'] else None
-        result['updated_at'] = now()
-        return result
-
-    def _create_routine(self, bot: dict, data: dict) -> dict:
-        if bot['archived'] or bot.get('_deleted'):
-            raise ServiceError(409, 'Restore this agent before adding a routine.')
-        routine = self._routine_fields(data)
-        routine.update(id=uid(), bot_id=bot['id'], last_run_at=None, last_task_id=None, created_at=now())
-        self._put('routines', routine)
-        self._event('routine.created', routine, bot['id'])
-        return routine
-
-    def _write_routine(self, method: str, parts: list[str], data: dict) -> dict:
-        routine = self._get('routines', parts[2])
-        bot = self._get('bots', routine['bot_id'])
-        if routine.get('_deleted') or bot.get('_deleted'):
-            raise ServiceError(404, 'This routine was removed.')
-        if len(parts) == 3 and method == 'PATCH':
-            routine = self._routine_fields(data, routine)
-            self._put('routines', routine)
-            self._event('routine.updated', self._public(routine), bot['id'])
-            return self._public(routine)
-        if len(parts) == 3 and method == 'DELETE':
-            routine.update(enabled=False, next_run_at=None, _deleted=True, updated_at=now())
-            self._put('routines', routine)
-            self._event('routine.deleted', {'id': routine['id']}, bot['id'])
-            return {'ok': True}
-        if parts[3:] == ['run'] and method == 'POST':
-            if bot['archived']:
-                raise ServiceError(409, 'Restore the agent before running this routine.')
-            active = self._active_routine_task(routine['id'])
-            if active:
-                return self._public(active)
-            current = datetime.now(timezone.utc)
-            return self._queue_routine(routine, current, current, manual=True)
-        raise ServiceError(404, 'This routine route was not found.')
 
     def _routine_index(self) -> dict:
         """Group the tasks that can keep a routine busy by routine and by source task once, for a pass over many routines.
@@ -3017,31 +2924,6 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
     def push_status(self, device: str) -> dict:
         with self.lock:
             return self.push.status(device)
-
-    def learning(self) -> dict:
-        groups: dict[tuple, dict] = {}
-        # A read view reads every decision without the service lock.
-        with self._read_view() as view, view._read_transaction():
-            for decision in view._all('decisions'):
-                task = view._get('tasks', decision['task_id'])
-                key = (task['bot_id'], decision['action_type'])
-                for answer in decision.get('_answers', []):
-                    prediction = answer.get('prediction')
-                    predicted_option = answer.get('predicted_option_id')
-                    if decision.get('options'):
-                        if not predicted_option:
-                            continue
-                        agrees = answer.get('option_id') == predicted_option and not answer['correction']
-                    else:
-                        if prediction not in ('approve', 'reject'):
-                            continue
-                        agrees = answer['choice'] == prediction and not answer['correction']
-                    group = groups.setdefault(key, dict(bot_id=key[0], action_type=key[1], total=0, agreed=0))
-                    group['total'] += 1
-                    group['agreed'] += int(agrees)
-            for group in groups.values():
-                group['agreement'] = group['agreed'] / group['total']
-            return {'groups': list(groups.values())}
 
     def start(self):
         if self.dispatcher or getattr(self, '_workspace_recovery_hold', False):
