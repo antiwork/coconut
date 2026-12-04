@@ -17,7 +17,7 @@
 // controls are iOS 26's Liquid Glass (`backgroundMaterial="glass"`).
 // Colours, fonts, sizes and the safe area are the platform's unless a row says otherwise.
 use Ack, Arranged, AskMark, Decided, Business, PageWords, Chat, DeliveryState, Draft, Edited, Found, FoundPages, Home, Inbox, Layout, Live, Told, MacFound, Made, Media, ModelOptions, PageAsk, PageFile, PageList, PairCode, PairState, Photo, Saved, Sock, Time, Viewport, Notify, Page, TodoClosed from "./shapes.contract"
-use AskBar, ParaText, Working, FileChips, FileChip, fadeIn, riseIn, HomeCard, HomeOption, HomeCapsule, HomeAnswered, HomeSection, HomeLine, HomeRow, ChatLine, PinCapsule, BarLayer, tint, ground, cardFill, primary, quiet, compactAge, AboutLine, BarChart, BreachRow, ChatSectionHeader, CloserRow, TileView, TodoRowView, WaitRow, Breaks, ChoiceRow, Composer, HoldAction, Thumb, UndoRow, PairRow, ArtifactCard, Bubble, HandoffRow, Switch, CardView, ChatRowView, ChoiceButton, DayPill, DocumentCard, DraftBox, DraftButton, DraftEdit, Face, NewLine, NoticeCard, PhotoTile, ProcessRow, SearchCardRow, SearchHeader, SearchMessageRow, SearchPageRow, SenderLine, WorkingLine, ReplyLine from "./parts.contract"
+use AskBar, ParaText, Working, FileChips, FileChip, fadeIn, riseIn, HomeCard, HomeOption, HomeCapsule, HomeAnswered, HomeSection, HomeLine, HomeRow, ChatLine, PinCapsule, BarLayer, tint, tintFill, ground, cardFill, primary, quiet, compactAge, AboutLine, BarChart, BreachRow, ChatSectionHeader, CloserRow, TileView, TodoRowView, WaitRow, Breaks, ChoiceRow, Composer, HoldAction, Thumb, UndoRow, PairRow, ArtifactCard, Bubble, HandoffRow, Switch, CardView, ChatRowView, ChoiceButton, DayPill, DocumentCard, DraftBox, DraftButton, DraftEdit, Face, NewLine, NoticeCard, PhotoTile, ProcessRow, SearchCardRow, SearchHeader, SearchMessageRow, SearchPageRow, SenderLine, WorkingLine, ReplyLine from "./parts.contract"
 use EmptyState from "exact:content"
 use CoconutLoader from "./loader.contract"
 use subscribePush, pushSubscription, pushPermissionState, PushSubscription, PushPermissionStatus from "@exact/push"
@@ -3307,7 +3307,7 @@ component Coconut
       // holds the command, which copies at a tap; row 3 says what the pairing does now. A code that ends gets a new
       // one by itself. The words scroll on a small iPhone and at the largest text sizes; the buttons stay.
       if mode == "pair"
-        column position="absolute" inset=0 z-index=10 display="flex" flex-direction="column" background-color="-exact-background" testId="pair"
+        column position="absolute" inset=0 z-index=10 display="flex" flex-direction="column" background-color=ground() color=primary() testId="pair"
           scroll flex=1 min-height=0 testId="pair-scroll"
             column padding=(viewport.accessibilityTextSize ? "64px 38px 24px 38px" : "136px 38px 24px 38px") testId="pair-rows"
               text "Pair with your Mac" role="heading" aria-level=1 font="-exact-title1" font-weight=500
@@ -3317,7 +3317,7 @@ component Coconut
                 PairRow(symbol="symbol:copy", title="Send this command")
                   if pairText != ""
                     // The whole cell copies; "Copied" shows in place of the command for two seconds.
-                    button appearance="none" press=copyCode aria-label=`Copy the command ${pairText}` display="flex" flex-direction="row" align-items="center" gap=4 padding="0px 0px 0px 12px" min-height=44 margin-top=6 border-radius=10 background-color="-exact-secondary-background" text-align="start" testId="pair-code"
+                    button appearance="none" press=copyCode aria-label=`Copy the command ${pairText}` display="flex" flex-direction="row" align-items="center" gap=4 padding="0px 0px 0px 12px" min-height=44 margin-top=6 border-radius=10 background-color=cardFill() text-align="start" testId="pair-code"
                       if copiedCode
                         text "Copied" font="-exact-body" flex=1 min-width=0 testId="pair-copied"
                       else if viewport.accessibilityTextSize
@@ -3335,14 +3335,14 @@ component Coconut
           // code ended and no new one came. Then the plain Try the demo, its label 12 points under the button.
           column padding="8px 38px 0px" padding-bottom="calc(var(--exact-safe-area-inset-bottom) + 8px)" flex-shrink=0 testId="pair-actions"
             if code.error != ""
-              button press=newCode class=PrimaryButton width="100%" testId="pair-new"
-                text "Try again" font-weight=500 color="light-dark(#ffffff, #1c1c1e)"
+              button press=newCode class=PrimaryButton accent-color=tintFill() width="100%" testId="pair-new"
+                text "Try again" font-weight=500 color="light-dark(#ffffff, #ffffff)"
             else if pairFailed or pairText == ""
-              button press=newCode class=PrimaryButton width="100%" testId="pair-new"
-                text "New code" font-weight=500 color="light-dark(#ffffff, #1c1c1e)"
+              button press=newCode class=PrimaryButton accent-color=tintFill() width="100%" testId="pair-new"
+                text "New code" font-weight=500 color="light-dark(#ffffff, #ffffff)"
             else
-              button press=copyCode class=PrimaryButton width="100%" testId="pair-copy"
-                text "Copy the command" font-weight=500 color="light-dark(#ffffff, #1c1c1e)"
+              button press=copyCode class=PrimaryButton accent-color=tintFill() width="100%" testId="pair-copy"
+                text "Copy the command" font-weight=500 color="light-dark(#ffffff, #ffffff)"
             button press=useDemo buttonStyle="plain" width="100%" min-height=44 testId="pair-demo"
               text "Try the demo"
 
