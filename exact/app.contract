@@ -525,7 +525,8 @@ component Coconut
   derive askRows = chat.id != askChat ? [] : askAfter == "" ? chat.messages : askIdx >= 0 ? chat.messages.slice(askIdx + 1) : chat.messages.filter(m => m.at > askFrom)
   derive askMessages = askRows.filter(m => m.kind == "text")
   derive askOthers = askRows.filter(m => m.kind != "text" and m.kind != "status").length
-  derive askWaits = match askMessages.at(-1) { case some(m) => m.mine and now - m.at < 300000, case none => false }
+  // Any row of the agent after the person's words is an answer: words, a file, a photo or a card.
+  derive askWaits = match askRows.filter(m => m.kind != "status").at(-1) { case some(m) => m.mine and now - m.at < 300000, case none => false }
   // Thinking: while the words go, while the agent's turn runs, and until an answer follows the person's last words (at
   // most five minutes).
   derive thinking = chat.id == askChat and (chat.turn.running or sending or pending(askMarked) or pending(demoAnswered) or askWaits)
