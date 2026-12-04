@@ -83,7 +83,8 @@ class TeamPhoneFiles:
             if folder.is_symlink():
                 raise ServiceError(409, 'The files folder of this member is a symbolic link. Coconut keeps no file '
                                         'there.')
-        # A new name that no link can hold: the open refuses an existing path and a link.
+        # A new name that no link can hold: the open refuses an existing path and a link. The writes use paths, not
+        # directory descriptors, by decision: the agent runs as this account with no sandbox and can write anywhere.
         part = path.with_name(f'.{token_hex(16)}.part')
         handle = os.open(part, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
         try:
