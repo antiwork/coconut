@@ -1413,7 +1413,9 @@ const forget = (store: Store, storage: Storage): void => {
   teamsRead = false;
   directFiles.clear();
   directPaths.clear();
-  void storage.fs.readdir(FILES).then((names) => Promise.all(names.map((name) => storage.fs.rm(`${FILES}/${name}`)))).catch(() => undefined);
+  kept.clear();
+  unloadable.clear();
+  for (const folder of [FILES, PHOTOS]) void storage.fs.readdir(folder).then((names) => Promise.all(names.map((name) => storage.fs.rm(`${folder}/${name}`)))).catch(() => undefined);
   pairs += 1;
   try {
     store.forget(SAVED);
