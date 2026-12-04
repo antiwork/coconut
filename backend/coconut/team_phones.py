@@ -25,6 +25,7 @@ team_phone_files.py, notifications in team_phone_push.py.
 from __future__ import annotations
 
 import json
+import math
 import re
 import sqlite3
 import threading
@@ -36,6 +37,7 @@ from uuid import UUID
 
 from .pairing import SCHEMA as PAIRING_SCHEMA, device_for_token, issue_pairing_code, migrate_device_peers, pair_device
 from .service_base import TEAM_MODE, ServiceError, digest, folder_mode, instant, now
+from .team_asks import ASK_SECONDS
 from .team_directs import BOT_SILENT, card_kind
 from .team_phone_admin import relay_full
 from .team_messages import GONE_MESSAGE, MAX_PAGE, PAGE, PREVIEW, message_text, query_number
@@ -172,6 +174,7 @@ class TeamPhones:
         self._phones_number = self._phones_start = int(time.time() * 1000)
         self._phones_changed: dict[tuple[str, str], int] = {}
         self._phones_decides: dict[str, list[float]] = {}
+        self._phones_expiry: dict[str, float] = {}
 
     # What TeamTurns asks
 
@@ -496,16 +499,26 @@ class TeamPhones:
             after, wait = int(data.get('after', '0')), float(data.get('wait', '0'))
         except ValueError:
             raise ServiceError(400, 'after and wait must contain numbers.')
-        deadline = time.monotonic() + min(max(wait, 0), WAIT_SECONDS)
+        # A card ends after ASK_SECONDS, and no write marks it: the end of the nearest card is a change of the member.
+        # The poll stops at it, and the first poll after it, also of a phone that was away, moves the cursor.
+        if time.time() >= self._phones_expiry.pop(member, math.inf):
+            self._phones_tell(member=member)
+        with self.lock:
+            ends = min((instant(card['created_at']).timestamp() + ASK_SECONDS
+                        for card in self._phone_cards(room, member)), default=math.inf)
+        self._phones_expiry[member] = ends
+        deadline = time.monotonic() + min(max(wait, 0), WAIT_SECONDS, max(ends - time.time(), 0))
         with self._phones_changes:
             while self._phones_cursor(room, member) == after and time.monotonic() < deadline:
                 self._phones_changes.wait(deadline - time.monotonic())
+            if time.time() >= ends and self._phones_expiry.pop(member, None) is not None:
+                self._phones_tell(member=member)
             cursor = self._phones_cursor(room, member)
             page = {'after': after, 'cursor': cursor, 'server_time': now(), 'collection_deltas': True}
             if cursor != after:
                 page['team_changed'] = True
-        # The cards of the member, as a whole list (team_phone_cards.py): the app takes it in place of its own. Each
-        # page has it, also with no change: a card that expires (ASK_SECONDS) moves no cursor.
-        with self.lock:
-            page.update(collection_deltas=False, decisions=self._phone_cards(room, member))
+        if cursor != after:
+            # The cards of the member, as a whole list (team_phone_cards.py): the app takes it in place of its own.
+            with self.lock:
+                page.update(collection_deltas=False, decisions=self._phone_cards(room, member))
         return page
