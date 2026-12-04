@@ -63,12 +63,22 @@ def phones_on(data_dir) -> bool:
 
 def migrate(db) -> None:
     """The tables of the phones: the devices and their codes (pairing.py), each with the member of a phone, and
-    `team_phones`. Only a team-only service with the setting, and its operator command, call this."""
-    db.executescript(PAIRING_SCHEMA + SCHEMA)
-    migrate_device_peers(db)
-    for table in ('devices', 'pairing'):
-        if 'member' not in {row[1] for row in db.execute(f'PRAGMA table_info({table})')}:
-            db.execute(f'ALTER TABLE {table} ADD COLUMN member TEXT')
+    `team_phones`. Only a team-only service with the setting, and its operator command, call this. One write
+    transaction holds from the checks to the changes, so the service and the command never both add a column. The
+    caller holds no transaction."""
+    db.execute('BEGIN IMMEDIATE')
+    try:
+        for statement in (PAIRING_SCHEMA + SCHEMA).split(';'):
+            if statement.strip():
+                db.execute(statement)
+        migrate_device_peers(db)
+        for table in ('devices', 'pairing'):
+            if 'member' not in {row[1] for row in db.execute(f'PRAGMA table_info({table})')}:
+                db.execute(f'ALTER TABLE {table} ADD COLUMN member TEXT')
+        db.execute('COMMIT')
+    except BaseException:
+        db.execute('ROLLBACK')
+        raise
 
 
 def phone_pairing(data_dir, name: str, team: str | None = None, lifetime: int = 600) -> tuple[str, int]:
@@ -86,7 +96,7 @@ def phone_pairing(data_dir, name: str, team: str | None = None, lifetime: int = 
     with closing(sqlite3.connect(path, timeout=10, isolation_level=None)) as db:
         if folder_mode(db) != TEAM_MODE:
             raise ServiceError(409, 'This data folder is not the folder of a team-only service.')
-        # executescript commits an open transaction, so the tables come first.
+        # migrate holds a transaction of its own, so the tables come first.
         migrate(db)
         db.execute('BEGIN IMMEDIATE')
         try:
