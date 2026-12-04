@@ -878,7 +878,9 @@ class Reply:
         with self.service.lock:
             share = dict(self.service.team_store.answering(room)).get(self.turn['bot'])
             members = [] if not share else [self.turn['direct']] if self.turn.get('direct') else [
-                member for (member,) in db.execute(KEY_MEMBERS, (room, share, key))]
+                member for (member,) in db.execute(KEY_MEMBERS, (room, share, key))] + [
+                # A phone member of this Mac has cards of the key too (team_phone_cards.py).
+                member['member'] for member in self.service._team_phone_members(room)]
             lines = (db.execute(KEY_LINE, (room, share, key, member)).fetchone() for member in members)
             open_lines = [line for line in lines if line and 'closed' not in json.loads(line[2]) and not line[4]]
         if not open_lines:
