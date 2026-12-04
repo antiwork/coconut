@@ -55,6 +55,9 @@ routes nav
 
 fn mag(v: number): number = max(v, 0 - v)
 // Whether a tab of the routes is one of the four slots that show a page pinned as a tab.
+// One field of a line of the Decisions context: a tab or a line break inside a value becomes a space, so a label of
+// two lines makes no second field or row.
+fn field(s: string): string = s.replaceAll("\t", " ").replaceAll("\u{d}", " ").replaceAll("\n", " ")
 fn isPageSlot(name: string): bool = name == "page1" or name == "page2" or name == "page3" or name == "page4"
 
 // One look for a main action of a screen, as iOS 26 draws a large button (the Continue of the Health welcome sheet:
@@ -541,12 +544,12 @@ component Coconut
   derive thinking = chat.id == askChat and (chat.turn.running or sending or pending(askMarked) or pending(demoAnswered) or askWaits)
   // What the one Decisions call reads (docs/exact.md, "POST /v1/decide"): the screen, the card that the person sees
   // (the open card of Home, or its one card), and the person's places (the pinned pages, six more pages and eight
-  // conversations), as lines of fields apart by tabs. A screen with no card in sight (a page, Recent, All pages) sends
+  // conversations), as lines of fields apart by tabs, each value made one field by `field`. A screen with no card in sight (a page, Recent, All pages) sends
   // no card: the words cannot answer a card the person does not see.
   derive decideScreen = top(nav).name == "page" ? "a page" : "the Inbox"
-  derive decideCard = match decideItems.at(0) { case some(it) => `${it.ref}\t${it.agent}\t${it.card.title}`, case none => "" }
-  derive decideOptions = match decideItems.at(0) { case some(it) => it.card.options.map(o => `${o.id}\t${o.label}\t${o.explanation}\t${o.recommended ? "recommended" : ""}`).join("\n"), case none => "" }
-  derive decideGo = pinPages.map(p => `pin\t${p.id}\t${p.title}`).concat(library.pages.filter(p => not p.pinned).slice(0, 6).map(p => `page\t${p.id}\t${p.title}`)).concat(home.chats.slice(0, 8).map(c => `chat\t${c.id}\t${c.title}`)).join("\n")
+  derive decideCard = match decideItems.at(0) { case some(it) => `${field(it.ref)}\t${field(it.agent)}\t${field(it.card.title)}`, case none => "" }
+  derive decideOptions = match decideItems.at(0) { case some(it) => it.card.options.map(o => `${field(o.id)}\t${field(o.label)}\t${field(o.explanation)}\t${o.recommended ? "recommended" : ""}`).join("\n"), case none => "" }
+  derive decideGo = pinPages.map(p => `pin\t${field(p.id)}\t${field(p.title)}`).concat(library.pages.filter(p => not p.pinned).slice(0, 6).map(p => `page\t${field(p.id)}\t${field(p.title)}`)).concat(home.chats.slice(0, 8).map(c => `chat\t${field(c.id)}\t${field(c.title)}`)).join("\n")
   derive decision = match decided { case some(d) => d.action, case none => "" }
   derive decidedWords = match decided { case some(d) => d.sentence, case none => "" }
   derive decidedOption = match decided { case some(d) => d.option, case none => "" }
