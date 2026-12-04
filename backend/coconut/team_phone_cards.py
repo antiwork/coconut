@@ -41,8 +41,9 @@ OPEN = ("SELECT d.entry, d.bot, d.text, d.ask, d.created_at FROM team_directs d 
         "AND json_extract(n.ask,'$.key')=json_extract(d.ask,'$.key')) ORDER BY d.first")
 # The first answer of a repeat: the reply of the member to the card with the entry of the Idempotency-Key.
 FIRST = 'SELECT answer FROM team_directs WHERE room=? AND entry=? AND writer=? AND reply_to=?'
-# An answer of a linked phone to a card of its member of the log: the room, the phone member and the card.
-ANSWERED = 'SELECT 1 FROM team_directs WHERE room=? AND writer=? AND reply_to=?'
+# An answer of any phone linked to a member of the log to a card of that member: the room, the member and the card.
+ANSWERED = ('SELECT 1 FROM team_directs d JOIN team_phones p ON p.room=d.room AND p.member=d.writer '
+            'WHERE d.room=? AND p.of=? AND d.reply_to=?')
 CLOSED = 'This decision is no longer pending.'
 CHANGED = 'This decision changed. Review it before answering.'
 ON_PHONE = 'Answered on the phone'
@@ -81,7 +82,7 @@ class TeamPhoneCards:
             ask = ask_fields(json.loads(raw))
             moment = instant(created)
             if (ask is None or 'closed' in ask or share not in names or moment is None
-                    or linked and (not linked_card(ask) or self.db.execute(ANSWERED, (room, member, entry)).fetchone())
+                    or linked and (not linked_card(ask) or self.db.execute(ANSWERED, (room, of, entry)).fetchone())
                     or time.time() - moment.timestamp() >= ASK_SECONDS):
                 continue
             context = ask_context(text, ask)
