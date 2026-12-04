@@ -716,7 +716,7 @@ agents of `GET /v1/team/rooms`). A Mac with no team gives the person's main agen
 
 What each part does:
 
-- Home ("Inbox"): a wash of colour at the top, the count ("2 need you"), Needs you, and In progress. Needs you is the
+- Home ("Inbox"): a wash of colour at the top, Needs you, and In progress, with no count under the title. Needs you is the
   cards of Inbox (`inboxItems`). A card shows, in gray, the name of the conversation that asks (the conversation of
   the agent that asked, `asker`, else the conversation that holds the card; nothing when the phone does not know it),
   the age of its conversation and the question, with no answer at rest. A tap on the card opens it in place with every

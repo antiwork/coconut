@@ -2158,7 +2158,10 @@ component Coconut
                       column position="relative" padding-bottom=(barOpen ? 140 : 88)
                         row align-items="center" min-height=44 padding="8px 16px 0px" position="relative"
                           text "Inbox" role="heading" aria-level=1 font="-exact-large-title" font-weight=500 flex=1 min-width=0 testId="inbox-title"
-                        text (inboxItems.length == 0 ? (inbox.loaded and barAnswerRef == "" and progChats.length > 0 ? "Nothing needs you" : "") : inboxItems.length == 1 ? "1 needs you" : `${inboxItems.length} need you`) font="-exact-subheadline" color=quiet() padding="0px 16px" min-height=20 position="relative" testId="inbox-need"
+                        // No count under the title: "Needs you" heads the cards (the owner, 2026-12-03). The line says only
+                        // that nothing needs the person while work is in progress.
+                        if inboxItems.length == 0 and inbox.loaded and barAnswerRef == "" and progChats.length > 0
+                          text "Nothing needs you" font="-exact-subheadline" color=quiet() padding="0px 16px" min-height=20 position="relative" testId="inbox-need"
                         column padding="24px 16px 0px" position="relative"
                           if barAnswerRef != "" or inboxItems.length > 0
                             HomeSection(title="Needs you", more="", open=openRecent)
