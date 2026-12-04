@@ -137,17 +137,23 @@ table:not(.fitted) { display: block; overflow-x: auto; }
 /* Tiles in balanced rows: page.js sets --columns, and the tiles of a shorter last row share its width. When three
    numbers do not fit in a row at 28 px, they get 20 px (compact) before the row gets fewer tiles. */
 .metrics { display: flex; flex-wrap: wrap; gap: var(--space); --columns: 2; }
+/* A tile is a data card of Health: the label row in footnote at the top, in gray, or in the tone of a callout where the
+   page marks a state (the class tip, important, warning or caution on the tile), and the number at the foot. */
 .metrics > :is(div, a) { flex: 1 1 calc((100% - (var(--columns) - 1) * var(--space)) / var(--columns)); min-width: 0;
                  display: flex; flex-direction: column; background: var(--surface); border-radius: var(--radius);
-                 padding: 16px; }
+                 padding: 16px; min-height: 100px; --tone: var(--text-2); }
+.metrics > .tip { --tone: var(--c1); }
+.metrics > .important { --tone: var(--c4); }
+.metrics > .warning { --tone: var(--c5); }
+.metrics > .caution { --tone: var(--c3); }
 .metrics p { margin: 0; }
-.metrics .label { font-size: var(--size-2); font-weight: 400; color: var(--text-2); }
+.metrics .label { font-size: var(--size-1); font-weight: 500; color: var(--tone); }
 /* The numbers of a row of tiles share a baseline, also when a label takes two lines. */
 .metrics .value { margin-top: auto; padding-top: 4px;
                   font: 500 var(--size-5)/1.2 ui-rounded, -apple-system, system-ui, sans-serif;
                   white-space: nowrap; }
 .metrics.compact .value { font-size: var(--size-4); }
-.metrics .unit { font-family: -apple-system, system-ui, sans-serif; font-size: var(--size-2); font-weight: 400;
+.metrics .unit { font-family: -apple-system, system-ui, sans-serif; font-size: var(--size-1); font-weight: 400;
                  color: var(--text-2); }
 /* A link of the app (coconut://) names one action. In running text it is a link. A paragraph of such links is a
    group of rows in the link color, as "Turn Passcode Off" in Settings. In a table a button is a compact capsule,
