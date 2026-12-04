@@ -10,10 +10,14 @@ Coconut also writes index.html, the page for a browser (page_index.py). It is de
 not a version, and the stamp ignores it. A save, an adopted edit and `--move` write it, a read writes it again when it is
 missing or older than the kit, and `--back` and a delete remove it. A team-only Mac writes none.
 
-The agent folder is the agent folder folder of the agent (profiles.home) on a full Mac, and the declared home of the
-bot (`bot['home']`) on a Mac that runs Coconut for a team only (team_only.py). There are no old versions: nothing read
-them. A save writes the content file first, then page.json, each whole (runner.write_file). Coconut finds a page by
-its ID with a read of each `pages/*/page.json`, cached by the change time and the size of the file.
+The agent folder is the agent folder of the agent (profiles.home) on a full Mac. On a Mac that runs Coconut for a team
+only (team_only.py), the pages are the team's: the folder is `bot['folder']`, the folder of the owner of the agent,
+which a person sets (`PATCH /v1/team/bots/<bot>`, or `--folder` of the move) and Coconut never derives. Agents can
+share it, so page.json there holds `bot_id`, the author, and a save of a key of another agent gets 409. A bot without
+a folder cannot save, a folder changes only while the agent has no page, and a removed agent keeps its files: only the
+log entries of its pages go. There are no old versions: nothing read them. A save writes the content
+file first, then page.json, each whole (runner.write_file). Coconut finds a page by its ID with a read of each
+`pages/*/page.json`, cached by the change time and the size of the file.
 
 One switch for each Mac: the settings row `pages_in_files`. Without it, Coconut keeps pages in the rows `documents` and
 `document_versions` as before (documents.RowPages). With it, the files are the one copy of each page (FilePages), and
@@ -26,8 +30,9 @@ and the copy of a team show it.
 
 The person moves the pages once, with Coconut stopped: `python3 -m coconut.page_files --data-dir <dir>` lists what
 `--move` does and each problem, and changes nothing. `--move` writes the files of the current version of each page and
-then turns the switch on. `--back` writes the files back into the rows as the current version of each page, and turns
-the switch off. The files stay.
+then turns the switch on. On a team-only Mac, `--folder <agent>=<path>` (once for each agent) gives the folder of the
+team; `--move` sets it on the bot in the transaction that turns the switch on. `--back` writes the files back into the
+rows as the current version of each page, and turns the switch off. The files stay, and so does the folder of a bot.
 
 Known limits: a file write is not part of the SQLite transaction of a save, so a save that fails after its write keeps
 the new files without its event. Two page.json files with one ID show once. A key folder that is a link, or a name that
@@ -36,10 +41,11 @@ the read of the content can send the new content under the earlier version once;
 sends the next version. A page path is checked before it is opened: an agent that swaps a parent folder in between is
 not defended against, because the agent already reads and writes these files as the same user.
 
-After every Mac has moved, delete: RowPages and the choice in Documents._pages (documents.py), the switch, `--move` and
-`--back` (this module), the tables `documents` and `document_versions` with documents.SCHEMA, and the one-time step
-that reads only rows, TeamPages._team_migrate_page_shares. library_replies.remove_unasked_reports reads through
-Documents._pages, so it works with both stores.
+The old path: RowPages on a team-only Mac, and the pages under `bot['home']` there. After every Mac has moved, delete:
+RowPages and the choice in Documents._pages (documents.py), the switch, `--move` and `--back` (this module), the
+tables `documents` and `document_versions` with documents.SCHEMA, and the one-time step that reads only rows,
+TeamPages._team_migrate_page_shares. library_replies.remove_unasked_reports reads through Documents._pages, so it
+works with both stores.
 """
 from __future__ import annotations
 
@@ -61,8 +67,8 @@ META = 'page.json'
 CONTENT = {'markdown': 'page.md', 'html': 'page.html'}
 # The page for a browser, which Coconut writes and never reads (page_index.py).
 INDEX = 'index.html'
-# The fields that the place of a page gives, so page.json does not hold them.
-PLACE = ('bot_id', 'key', 'size')
+# The fields that the place of a page gives, so page.json does not hold them. Only a team folder holds `bot_id`.
+PLACE = ('key', 'size')
 
 _CACHE: dict = {}
 _CACHE_LOCK = threading.Lock()
@@ -254,15 +260,17 @@ def _place(home: Path, key: str) -> Path:
     return folder
 
 
-def write(home, document: dict, content: str | None = None, index=None) -> None:
+def write(home, document: dict, content: str | None = None, index=None, author: bool = False) -> None:
     """Write a page: its content first, when it is given, then page.json, then index.html with `index`. A key folder
-    with the same name in other letters, or a link on the way, raises PageError."""
+    with the same name in other letters, or a link on the way, raises PageError. `author` keeps `bot_id`."""
     from .documents import MAX_CONTENT
     from .runner import write_file
     folder = _place(Path(home), document['key'])
     path = folder / CONTENT[document['format']]
     earlier = _lstat(path)
     old = path.read_bytes() if content is not None and S_ISREG(earlier[0]) and earlier[1] <= MAX_CONTENT else None
+    if not author:
+        document = {name: value for name, value in document.items() if name != 'bot_id'}
     if content is not None:
         write_file(path, content)
     stamp = list(_lstat(path)[1:]) if content is not None else _fields(folder / META).get('stamp')
@@ -309,6 +317,7 @@ class FilePages:
 
     def __init__(self, service):
         self.service = service
+        self.team = getattr(service, 'team_only', False)
 
     def home(self, bot: dict) -> Path | None:
         """The agent folder of a bot, or None. A chat keeps its pages in the folder of its agent."""
@@ -316,8 +325,8 @@ class FilePages:
         try:
             if bot.get('chat_of'):
                 bot = self.service._get('bots', bot['chat_of'])
-            if getattr(self.service, 'team_only', False):
-                return Path(bot['home'])
+            if self.team:
+                return Path(bot['folder'])
             return self.service.profiles.home(bot)
         except (ServiceError, ValueError, KeyError):
             return None
@@ -330,11 +339,16 @@ class FilePages:
     def _index(self, agent: str):
         """The photo reader for index.html (page_index.page): the bytes of a photo of the agent or of one of its chats.
         None on a team-only Mac, which writes no index.html."""
-        return None if getattr(self.service, 'team_only', False) else self.service.page_photos(agent)
+        return None if self.team else self.service.page_photos(agent)
 
     def _agents(self) -> list[tuple[str, Path]]:
         """Each agent that the Library shows, with its folder. One folder has one agent: the first one."""
         return list(_owners({bot['id']: bot for bot in self.service._all('bots')}, self.home).values())
+
+    @staticmethod
+    def _own(page: dict, agent: str) -> dict:
+        """A page with its bot: the author of page.json in a team folder, else the agent of the folder."""
+        return dict(sorted({'bot_id': agent, **page}.items()))
 
     def _folder(self, bot_id: str) -> tuple[str, Path | None]:
         """The agent of a bot and its folder. A deleted bot still has its folder, so its pages can go."""
@@ -357,35 +371,38 @@ class FilePages:
         documents, ids, self.failed = [], set(), set()
         for bot_id, home in self._agents():
             pages, problems = scan(home, self._adopt(), self._index(bot_id))
-            if problems:
+            if problems:  # Each agent of a team folder keeps its entries.
+                self.failed |= {bot['id'] for bot in self.service._all('bots') if self.team and self.home(bot) == home}
                 self.failed.add(bot_id)
             for page in pages:
                 if page['id'] not in ids:
                     ids.add(page['id'])
-                    documents.append(dict(sorted(dict(page, bot_id=bot_id).items())))
+                    documents.append(self._own(page, bot_id))
         return documents
 
     def get(self, document_id) -> dict | None:
         for bot_id, home in self._agents():
             for page in scan(home, self._adopt(), self._index(bot_id))[0]:
                 if page['id'] == document_id:
-                    return dict(sorted(dict(page, bot_id=bot_id).items()))
+                    return self._own(page, bot_id)
         return None
 
     def of_bot(self, bot_id: str, reader: bool = False) -> list[dict]:
         """The pages of an agent. A chat has none: its pages are those of its agent. A `reader`, as the tool read of
         a further agent of the folder, gets the pages of the folder's agent, as of_key does."""
         agent, home = self._folder(bot_id)
-        if home is None or agent != bot_id and not reader:
+        if home is None or agent != bot_id and not reader and not self.team:
             return []
         pages, problems = scan(home, self._adopt(), self._index(agent))
         self.failed = {agent} if problems else set()
-        return [dict(sorted(dict(page, bot_id=agent).items())) for page in pages]
+        pages = [self._own(page, agent) for page in pages]
+        return [page for page in pages if page['bot_id'] == bot_id] if self.team else pages
 
     def of_key(self, bot_id: str, key: str) -> dict | None:
         agent, home = self._folder(bot_id)
         page = find(home, key, self._adopt(), self._index(agent)) if home is not None else None
-        return dict(sorted(dict(page, bot_id=agent).items())) if page else None
+        page = self._own(page, agent) if page else None
+        return None if self.team and page and page['bot_id'] != bot_id else page
 
     def content(self, document: dict) -> str | None:
         """The content of the current version of a page, or None when the page now has another version."""
@@ -399,9 +416,13 @@ class FilePages:
         from .service_base import ServiceError
         agent, home = self._folder(document['bot_id'])
         if home is None:
-            raise ServiceError(409, 'The agent has no folder for its pages. Restore its agent folder.')
+            raise ServiceError(409, 'Set the folder of the team.' if self.team else
+                               'The agent has no folder for its pages. Restore its agent folder.')
+        taken = self.team and find(home, document['key'], False)
+        if taken and self._own(taken, agent)['bot_id'] != document['bot_id']:
+            raise ServiceError(409, f'Another agent of the team has the page {document["key"]}. Choose another key.')
         try:
-            write(home, document, content, self._index(agent))
+            write(home, document, content, self._index(agent), self.team)
         except (OSError, PageError) as error:
             raise ServiceError(409, f'Coconut did not save the page. {error}') from None
 
@@ -434,7 +455,7 @@ def _homes(root: Path, db) -> tuple[dict, callable, bool]:
 
     def home(bot: dict) -> Path | None:
         try:
-            return Path(bot['home']) if team else profiles.home(bot)
+            return Path(bot['folder']) if team else profiles.home(bot)
         except (ValueError, KeyError):
             return None
     return bots, home, team
@@ -483,7 +504,7 @@ def _move(db, bots: dict, home, write_files: bool, team: bool = False) -> list[s
         if folder is None or not folder.is_dir():
             lines.append(f'  PROBLEM {name}: its agent {document["bot_id"]} is deleted or has no folder.')
             continue
-        if owners.get(_identity(folder), (None,))[0] != agent['id']:
+        if not team and owners.get(_identity(folder), (None,))[0] != agent['id']:
             lines.append(f'  PROBLEM {name}: another agent has the folder {folder}.')
             continue
         if agent['id'] != document['bot_id'] and document['id'] in shared:
@@ -510,7 +531,7 @@ def _move(db, bots: dict, home, write_files: bool, team: bool = False) -> list[s
         plans.append((folder, dict(document, bot_id=agent['id']), row[0] if row else ''))
     if write_files and not any('PROBLEM' in line for line in lines):
         for folder, document, content in plans:
-            write(folder, document, content, None if team else _photos(db, bots, document['bot_id']))
+            write(folder, document, content, None if team else _photos(db, bots, document['bot_id']), team)
     return lines
 
 
@@ -527,7 +548,7 @@ def _photos(db, bots: dict, agent: str):
     return photo
 
 
-def _back(db, bots: dict, home, write_rows: bool) -> list[str]:
+def _back(db, bots: dict, home, write_rows: bool, team: bool = False) -> list[str]:
     """`--back` and its dry run: the file of each page becomes the current version of its row. A row without a file
     goes: its page was deleted while the pages were files. Return the lines, with PROBLEM for each reason to change
     nothing."""
@@ -539,6 +560,8 @@ def _back(db, bots: dict, home, write_rows: bool) -> list[str]:
         found, problems = scan(folder, False)
         lines += [f'  PROBLEM {problem}' for problem in problems]
         for page in found:
+            if page.get('bot_id', bot_id) not in bots:  # The files of a removed agent of a team stay files.
+                continue
             content = read(folder, page['key'], page['format'], strict=True)
             if content is None:
                 lines.append(f'  PROBLEM {folder / PAGES / page["key"]}: Coconut cannot read its content file.')
@@ -547,11 +570,11 @@ def _back(db, bots: dict, home, write_rows: bool) -> list[str]:
                 lines.append(f'  PROBLEM {folder / PAGES / page["key"]}: another page has the ID {page["id"]}.')
                 continue
             ids.add(page['id'])
-            pages.append((dict(page, bot_id=bot_id, size=len(content.encode())), content))
+            pages.append((dict(FilePages._own(page, bot_id), size=len(content.encode())), content))
             lines.append(f'  back  {page["key"]} ({page["id"]}): version {page["version"]}')
     lines += [f'  PROBLEM {folder}: the folder of an agent is missing.' for _, folder in owners.values()
               if not Path(folder).is_dir()]
-    live = {bot_id for bot_id, _ in owners.values()}
+    live = {bot_id for bot_id, bot in bots.items() if team and home(bot)} | {bot_id for bot_id, _ in owners.values()}
     for (data,) in db.execute('SELECT data FROM documents').fetchall():
         document = json.loads(data)
         if document['id'] in ids:
@@ -583,7 +606,7 @@ def _back(db, bots: dict, home, write_rows: bool) -> list[str]:
     return lines
 
 
-def run(data_dir, action=None) -> str:
+def run(data_dir, action=None, folders=()) -> str:
     """Without `action`, list what `--move` does and change nothing. `move` and `back` take the lock of the service
     (service_base.take_data_folder) for the whole command, so they refuse while Coconut runs."""
     from .documents import SCHEMA
@@ -605,12 +628,15 @@ def run(data_dir, action=None) -> str:
                 db.executescript(SCHEMA + 'CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);')
             on = enabled(db)
             bots, home, team = _homes(root, db)
+            named = _named_folders(bots, folders, team)
+            if isinstance(named, str):
+                return named
             if action == 'back' or on and not action:
                 if not on:
                     return 'The pages of this Mac are rows already. Nothing changed.'
                 if action:
                     db.execute('BEGIN IMMEDIATE')
-                lines = _back(db, bots, home, action == 'back')
+                lines = _back(db, bots, home, action == 'back', team)
                 if action:
                     db.execute('ROLLBACK' if any('PROBLEM' in line for line in lines) else 'COMMIT')
                 done = ('The pages are rows again. Their files stay.' if action else
@@ -620,7 +646,10 @@ def run(data_dir, action=None) -> str:
             else:
                 lines = _move(db, bots, home, action == 'move', team)
                 if action == 'move' and not any('PROBLEM' in line for line in lines):
+                    db.execute('BEGIN IMMEDIATE')
+                    db.executemany('UPDATE bots SET data=? WHERE id=?', [(json.dumps(bots[bot]), bot) for bot in named])
                     db.execute('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)', (SETTING, 'true'))
+                    db.execute('COMMIT')
                 done = 'The pages are files now.' if action else 'Run again with --move to write these files.'
         finally:
             db.close()
@@ -634,6 +663,24 @@ def run(data_dir, action=None) -> str:
     return '\n'.join([f'The pages of this {"team-only " if team else ""}Mac: {count}', *lines, done])
 
 
+def _named_folders(bots: dict, folders, team: bool) -> list[str] | str:
+    """Set the folder of `--folder <agent>=<path>` on each named bot of `bots`. The IDs, or the reason to refuse."""
+    from .service_base import ServiceError
+    from .team_only import TEAM_FOLDER, checked_home
+    named = []
+    for text in folders:
+        name, _, path = text.partition('=')
+        found = [bot for bot in bots.values() if bot.get('name') == name]
+        if not team or len(found) != 1:
+            return f'--folder {text}: name one agent of a team-only Mac as <agent>=<path>.'
+        try:
+            found[0]['folder'] = checked_home(path, TEAM_FOLDER)
+        except ServiceError as error:
+            return f'--folder {text}: {error}'
+        named.append(found[0]['id'])
+    return named
+
+
 def main(arguments=None) -> int:
     parser = argparse.ArgumentParser(prog='python -m coconut.page_files',
                                      description='Move the Library pages of every agent from the Coconut store to files '
@@ -643,8 +690,9 @@ def main(arguments=None) -> int:
     group = parser.add_mutually_exclusive_group()
     group.add_argument('--move', action='store_const', const='move', dest='action')
     group.add_argument('--back', action='store_const', const='back', dest='action')
+    parser.add_argument('--folder', action='append', default=[], metavar='AGENT=PATH', help='a team-only Mac')
     args = parser.parse_args(arguments)
-    print(run(args.data_dir, args.action))
+    print(run(args.data_dir, args.action, args.folder))
     return 0
 
 

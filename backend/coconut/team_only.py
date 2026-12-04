@@ -57,6 +57,7 @@ import time
 
 from .documents import SCHEMA as DOCUMENTS_SCHEMA, Documents
 from .gateway_bridge import GatewayBridge
+from .page_files import FilePages
 from .service_base import (MODE_MARK, TEAM_MODE, ServiceError, check_data_folder, encoded, now, open_store,
                            release_data_folder, take_data_folder, uid)
 from .service_restart import ServiceRestart
@@ -75,6 +76,7 @@ MODE = TEAM_MODE
 REFUSAL = 'This Mac runs Coconut for a team only, so it does not serve this request.'
 MAX_HOME = 4096
 HOME = 'Give the agent folder of the agent as a full path that starts with /.'
+TEAM_FOLDER = 'Give the folder of the team as a full path that starts with /.'
 TEAM_PAGE = ('This Mac runs Coconut for a team only, so no person reads a page here. Save the page with audience '
              '"team".')
 UNKNOWN_HOME = ('This agent folder is not the home of an agent of this Mac. Declare the agent first: coconut team new-agent '
@@ -86,10 +88,10 @@ COMMIT = re.compile(r'[0-9a-f]{40}|[0-9a-f]{64}')
 PROJECT = Path(__file__).resolve().parents[2]
 
 
-def checked_home(value) -> str:
-    """The real path of an agent folder that a caller names. Only the text is checked: the service never opens it."""
+def checked_home(value, refusal: str = HOME) -> str:
+    """The real path of an agent folder, or of a team folder, that a caller names. Only the text is checked."""
     if not unicode_text(value) or not 0 < len(value) <= MAX_HOME or '\0' in value or not os.path.isabs(value):
-        raise ServiceError(400, HOME)
+        raise ServiceError(400, refusal)
     return os.path.realpath(value)
 
 
@@ -265,7 +267,8 @@ class TeamOnlyService(TeamPhonePush, TeamPhoneFiles, TeamPhoneCards, TeamPhonePe
     def _bot_view(self, bot: dict) -> dict:
         """A bot record with the rooms that it is shared with. The caller holds the service lock."""
         return {'id': bot['id'], 'name': bot['name'], 'avatar': bot['avatar'], 'color': bot['color'],
-                'home': bot['home'], 'chat': bot.get('chat') is True, 'plugin': bot.get('plugin') is True,
+                'home': bot['home'], 'folder': bot.get('folder'), 'chat': bot.get('chat') is True,
+                'plugin': bot.get('plugin') is True,
                 'teams': self.team_store.rooms_of(bot['id']),
                 'adapter': self.gateway_bridge.connected(bot['home']),
                 'lacking': self.gateway_bridge.lacking_of(bot['home'])}
@@ -298,6 +301,10 @@ class TeamOnlyService(TeamPhonePush, TeamPhoneFiles, TeamPhoneCards, TeamPhonePe
             for flag in ('chat', 'plugin'):
                 if flag in data:
                     bot[flag] = data[flag]
+            if 'folder' in data and checked_home(data['folder'], TEAM_FOLDER) != bot.get('folder'):
+                if self._pages.of_bot(bot_id):
+                    raise ServiceError(409, 'The pages of the agent stay in its folder. Delete them first.')
+                bot['folder'] = checked_home(data['folder'], TEAM_FOLDER)
             self._check_bot(bot['name'], bot['home'], bot['id'])
             self._put('bots', bot)
             answer = {'bot': self._bot_view(bot)}
@@ -316,7 +323,9 @@ class TeamOnlyService(TeamPhonePush, TeamPhoneFiles, TeamPhoneCards, TeamPhonePe
                 raise ServiceError(409, CHAT_CONNECTED.format(name=bot['name']))
             for room in self.team_store.rooms_of(bot_id):
                 self.team_store.unshare(room, bot_id)
-            self._remove_bot_documents(bot_id)
+            # The page files belong to the folder of the team, so they stay. The sync deletes their entries.
+            if not isinstance(self._pages, FilePages):
+                self._remove_bot_documents(bot_id)
             self.db.execute('DELETE FROM bots WHERE id=?', (bot_id,))
         self.team_wake()
         return {'bot': bot_id, 'removed': True}

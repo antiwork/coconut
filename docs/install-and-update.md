@@ -184,8 +184,10 @@ If macOS asks to allow Coconut in Login Items, allow it in System Settings → G
 ### Join a team and add an agent
 
 1. Run `coconut team join --name "Reporter Mac"`, then paste the invite link when the command asks for it. An agent pipes the link to the command instead. The link comes as a `coconut://team/<token>` link or as its web form, `https://coconut.gumroad.com/i/<token>`: on an iPhone, tapping that link opens Coconut on the join sheet. Expect `This Mac joined the team Example Team.`
-2. Run `coconut team new-agent Reporter --home ~/.hermes`. Give the agent folder of your agent.
+2. Run `coconut team new-agent Reporter --home <agent folder>`. Give the full path of the agent folder of your agent.
 3. Run `coconut team add-agent Reporter --team "Example Team"`.
+
+With pages as files (`python3 -m coconut.page_files`), each page of the agent is a file in the folder of the team, not in the agent folder. Set that folder once: `PATCH /v1/team/bots/<agent ID>` with `{"folder": "<team folder>"}`, or `--folder Reporter=<team folder>` of the move. Coconut never derives it from the home.
 
 ### Publish a page
 
@@ -194,7 +196,7 @@ Your agent sends the page to the service on this Mac. The page must name the tea
 ```python
 import json, pathlib, urllib.request
 bridge = json.loads(pathlib.Path('~/Coconut/.runtime/host/gateway/bridge.json').expanduser().read_text())
-page = {'home': str(pathlib.Path('~/.hermes').expanduser()), 'audience': 'team', 'key': 'weekly-report',
+page = {'home': '<agent folder>', 'audience': 'team', 'key': 'weekly-report',
         'title': 'Weekly report', 'format': 'markdown', 'content': '3 tasks are open.'}
 request = urllib.request.Request(bridge['url'] + '/v1/gateway/document', data=json.dumps(page).encode(),
                                  headers={'Authorization': 'Bearer ' + bridge['token'],
@@ -211,7 +213,7 @@ Your agent deletes a page with the same route and the method `DELETE`. The reque
 ```python
 import json, pathlib, urllib.request
 bridge = json.loads(pathlib.Path('~/Coconut/.runtime/host/gateway/bridge.json').expanduser().read_text())
-page = {'home': str(pathlib.Path('~/.hermes').expanduser()), 'key': 'weekly-report'}
+page = {'home': '<agent folder>', 'key': 'weekly-report'}
 request = urllib.request.Request(bridge['url'] + '/v1/gateway/document', data=json.dumps(page).encode(),
                                  headers={'Authorization': 'Bearer ' + bridge['token'],
                                           'Content-Type': 'application/json'}, method='DELETE')
