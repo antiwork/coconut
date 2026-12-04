@@ -17,7 +17,7 @@
 // controls are iOS 26's Liquid Glass (`backgroundMaterial="glass"`).
 // Colours, fonts, sizes and the safe area are the platform's unless a row says otherwise.
 use Ack, Arranged, AskMark, Decided, Business, PageWords, Chat, DeliveryState, Draft, Edited, Found, FoundPages, Home, Inbox, Layout, Live, Told, MacFound, Made, Media, ModelOptions, PageAsk, PageFile, PageList, PairCode, PairState, Photo, Saved, Sock, Time, Viewport, Notify, Page, TodoClosed from "./shapes.contract"
-use AskBar, ParaText, Working, FileChips, FileChip, fadeIn, riseIn, HomeCard, HomeOption, HomeCapsule, HomeAnswered, HomeSection, HomeLine, HomeRow, ChatLine, PinCapsule, BarLayer, tint, ground, cardFill, quiet, compactAge, AboutLine, BarChart, BreachRow, ChatSectionHeader, CloserRow, TileView, TodoRowView, WaitRow, Breaks, ChoiceRow, Composer, HoldAction, Thumb, UndoRow, PairRow, ArtifactCard, Bubble, HandoffRow, Switch, CardView, ChatRowView, ChoiceButton, DayPill, DocumentCard, DraftBox, DraftButton, DraftEdit, Face, NewLine, NoticeCard, PhotoTile, ProcessRow, SearchCardRow, SearchHeader, SearchMessageRow, SearchPageRow, SenderLine, WorkingLine, ReplyLine from "./parts.contract"
+use AskBar, ParaText, Working, FileChips, FileChip, fadeIn, riseIn, HomeCard, HomeOption, HomeCapsule, HomeAnswered, HomeSection, HomeLine, HomeRow, ChatLine, PinCapsule, BarLayer, tint, ground, cardFill, primary, quiet, compactAge, AboutLine, BarChart, BreachRow, ChatSectionHeader, CloserRow, TileView, TodoRowView, WaitRow, Breaks, ChoiceRow, Composer, HoldAction, Thumb, UndoRow, PairRow, ArtifactCard, Bubble, HandoffRow, Switch, CardView, ChatRowView, ChoiceButton, DayPill, DocumentCard, DraftBox, DraftButton, DraftEdit, Face, NewLine, NoticeCard, PhotoTile, ProcessRow, SearchCardRow, SearchHeader, SearchMessageRow, SearchPageRow, SenderLine, WorkingLine, ReplyLine from "./parts.contract"
 use EmptyState from "exact:content"
 use CoconutLoader from "./loader.contract"
 use subscribePush, pushSubscription, pushPermissionState, PushSubscription, PushPermissionStatus from "@exact/push"
@@ -2125,7 +2125,7 @@ component Coconut
               // it and so do the two layers behind it; inside, only fills part one surface from another. The title
               // says how many are left.
               if e.name == "inbox"
-                column navigationKey=`${e.id}` navigationScroll=(oneBar ? "home-scroll" : layout.inboxAs == "list" ? "inbox-scroll" : "") position="absolute" inset=0 display="flex" flex-direction="column" background-color=(oneBar ? ground() : "-exact-background") padding-bottom=tellInset testId="inbox"
+                column navigationKey=`${e.id}` navigationScroll=(oneBar ? "home-scroll" : layout.inboxAs == "list" ? "inbox-scroll" : "") position="absolute" inset=0 display="flex" flex-direction="column" background-color=(oneBar ? ground() : "-exact-background") color=(oneBar ? primary() : "-exact-label") padding-bottom=tellInset testId="inbox"
                   // You at the left, the action of the screen at the right (Inbox has none). While Ask Coconut is open the
                   // bar goes, as the bar of the search does, and the card rises under the status bar.
                   if not tellOpen and not oneBar
@@ -2154,10 +2154,10 @@ component Coconut
                   // The wash of one hue stays behind the list and fades smoothly into the gray ground by a third of the
                   // screen, as Health's.
                   if oneBar
-                    view position="absolute" left=0 right=0 top=0 height=300 background-image="linear-gradient(light-dark(#d5ddf7, #161b30), light-dark(rgba(213,221,247,0.72), rgba(22,27,48,0.72)) 30%, light-dark(rgba(213,221,247,0.36), rgba(22,27,48,0.36)) 58%, light-dark(rgba(213,221,247,0.1), rgba(22,27,48,0.1)) 82%, light-dark(rgba(213,221,247,0), rgba(22,27,48,0)))" pointer-events="none" aria-hidden=true
+                    view position="absolute" left=0 right=0 top=0 height=300 background-image="linear-gradient(light-dark(#d5ddf7, #12151f), light-dark(rgba(213,221,247,0.72), rgba(18,21,31,0.72)) 30%, light-dark(rgba(213,221,247,0.36), rgba(18,21,31,0.36)) 58%, light-dark(rgba(213,221,247,0.1), rgba(18,21,31,0.1)) 82%, light-dark(rgba(213,221,247,0), rgba(18,21,31,0)))" pointer-events="none" aria-hidden=true
                     // UIKit draws no edge effect where no bar is, so the wash covers the status bar and fades out under it:
                     // no line of the list reads through the clock.
-                    view position="absolute" top=0 left=0 right=0 height="calc(var(--exact-safe-area-inset-top) + 16px)" z-index=2 pointer-events="none" background-image="linear-gradient(light-dark(#d5ddf7, #161b30) 60%, light-dark(rgba(213,221,247,0), rgba(22,27,48,0)))" aria-hidden=true
+                    view position="absolute" top=0 left=0 right=0 height="calc(var(--exact-safe-area-inset-top) + 16px)" z-index=2 pointer-events="none" background-image="linear-gradient(light-dark(#d5ddf7, #12151f) 60%, light-dark(rgba(213,221,247,0), rgba(18,21,31,0)))" aria-hidden=true
                     scroll id="home-scroll" flex=1 min-height=0 keyboardDismissMode="on-drag" testId="home"
                       column position="relative" padding-bottom=(barOpen ? 140 : 88)
                         // No count under the title: "Needs you" heads the cards (the owner, 2026-12-03). The line says only
@@ -2308,7 +2308,7 @@ component Coconut
               // implied, as in Messages), and Thinking with one spinner while the agent works. Earlier questions of this
               // visit stay above. Back, or a swipe right, returns Home.
               if e.name == "ask"
-                column navigationKey=`${e.id}` navigationScroll="answer" position="absolute" inset=0 display="flex" flex-direction="column" background-color=ground() testId="ask-screen"
+                column navigationKey=`${e.id}` navigationScroll="answer" position="absolute" inset=0 display="flex" flex-direction="column" background-color=ground() color=primary() testId="ask-screen"
                   ::view-transition-new
                     animation=(still ? "fadeIn 150ms ease both" : "riseIn 200ms ease both")
                   header display="flex" align-items="center" padding="8px 16px"
@@ -2333,7 +2333,7 @@ component Coconut
               // marks an unread one. You (the Mac, notifications and the layout) is the last row, since the one bar has
               // no tab bar.
               if e.name == "recent"
-                column navigationKey=`${e.id}` navigationScroll="recent-scroll" position="absolute" inset=0 display="flex" flex-direction="column" background-color=ground() testId="recent"
+                column navigationKey=`${e.id}` navigationScroll="recent-scroll" position="absolute" inset=0 display="flex" flex-direction="column" background-color=ground() color=primary() testId="recent"
                   ::view-transition-new
                     animation=(still ? "fadeIn 150ms ease both" : "riseIn 200ms ease both")
                   header display="flex" align-items="center" padding="8px 16px"
@@ -2504,7 +2504,7 @@ component Coconut
               // Send replaces the newChat route with the chat in place (afterStart), and the host keeps a screen only while
               // its element stays, so a second element pushed a second screen with the message on it.
               if e.name == "chat" or e.name == "newChat"
-                column navigationKey=`${e.id}` navigationScroll=(e.name == "chat" ? "transcript" : "") position="absolute" inset=0 display="flex" flex-direction="column" background-color=(oneBar ? ground() : "-exact-background") testId=(e.name == "chat" ? "chat-screen" : "new-conversation")
+                column navigationKey=`${e.id}` navigationScroll=(e.name == "chat" ? "transcript" : "") position="absolute" inset=0 display="flex" flex-direction="column" background-color=(oneBar ? ground() : "-exact-background") color=(oneBar ? primary() : "-exact-label") testId=(e.name == "chat" ? "chat-screen" : "new-conversation")
                   if e.name == "newChat"
                     header display="flex" align-items="center" padding="8px 16px"
                       row align-items="center" gap=8 flex=1 min-width=0
@@ -2514,7 +2514,7 @@ component Coconut
                     // question of a team agent: a quiet card with a line around it.
                     if replyNewOpen
                       column flex=1 padding="12px 16px"
-                        column gap=4 max-width="87%" padding="10px 14px" border-radius=18 border-width=1 border-style="solid" border-color="-exact-separator" box-sizing="border-box" testId="new-question"
+                        column gap=4 max-width="87%" padding="10px 14px" border-radius=18 border-width=(oneBar ? 0 : 1) border-style="solid" border-color="-exact-separator" background-color=(oneBar ? cardFill() : "transparent") box-sizing="border-box" testId="new-question"
                           text replyTitle font="-exact-subheadline" font-weight=500 class=Breaks
                           if replyContext != ""
                             text replyContext font="-exact-footnote" color="-exact-secondary-label" class=Breaks
@@ -2578,7 +2578,7 @@ component Coconut
                                 if m.sender != ""
                                   SenderLine(sender=m.sender, mine=m.mine)
                                 if m.kind == "artifact"
-                                  ArtifactCard(m=m)
+                                  ArtifactCard(m=m, card=oneBar)
                                 else if m.kind == "document"
                                   DocumentCard(m=m, open=openPage(m.detail))
                                 else
@@ -2589,7 +2589,7 @@ component Coconut
                             // its card waits in Inbox; each option one gray line on the left edge of the question, with no
                             // list mark. The option that the person tapped is one small line under it.
                             else if m.kind == "asked"
-                              column gap=4 max-width="87%" padding="12px 16px" border-radius=18 border-width=1 border-style="solid" border-color="-exact-separator" box-sizing="border-box" testId=`asked-${m.id}`
+                              column gap=4 max-width="87%" padding="12px 16px" border-radius=18 border-width=(oneBar ? 0 : 1) border-style="solid" border-color="-exact-separator" background-color=(oneBar ? cardFill() : "transparent") box-sizing="border-box" testId=`asked-${m.id}`
                                 text m.title font="-exact-subheadline" font-weight=500 class=Breaks
                                 for o in m.body.split("\n").filter(l => l.trim() != "") key=o
                                   text (o.startsWith("- ") or o.startsWith("* ") ? o.slice(2) : o) font="-exact-footnote" color="-exact-secondary-label" class=Breaks
@@ -2637,7 +2637,7 @@ component Coconut
                     // As Ask Coconut and Messages: the transcript fades to the ground over the 16 points above the field, so no
                     // words read through the glass behind the placeholder. The fade lies over the end of the transcript, which
                     // keeps 16 points of space there, so the last message still scrolls fully above the field.
-                    column flex-shrink=0 margin-top=-16 padding=(viewport.keyboardHeight > 0 ? "24px 16px 16px" : "24px 16px 0px") margin-bottom=(viewport.keyboardHeight > 0 ? 0 : -6) background-image=(oneBar ? "linear-gradient(light-dark(rgba(242,242,247,0), rgba(0,0,0,0)), light-dark(#f2f2f7, #000000) 16px)" : "linear-gradient(light-dark(rgba(255,255,255,0), rgba(0,0,0,0)), light-dark(#ffffff, #000000) 16px)") testId="composer-bar"
+                    column flex-shrink=0 margin-top=-16 padding=(viewport.keyboardHeight > 0 ? "24px 16px 16px" : "24px 16px 0px") margin-bottom=(viewport.keyboardHeight > 0 ? 0 : -6) background-image=(oneBar ? "linear-gradient(light-dark(rgba(242,242,247,0), rgba(15,15,17,0)), light-dark(#f2f2f7, #0f0f11) 16px)" : "linear-gradient(light-dark(rgba(255,255,255,0), rgba(0,0,0,0)), light-dark(#ffffff, #000000) 16px)") testId="composer-bar"
                       // Why the Mac kept the old name of the chat, for 6 seconds. Else the one state of the chat that is not the
                       // working line: a card of this chat waits for the person. A tap brings the card into view.
                       if renameLine != ""
@@ -2674,7 +2674,7 @@ component Coconut
               // the screen takes the grouped ground of the Mac's page.css (#f2f2f7, black in the dark), so no seam and no white
               // flash shows around it.
               if e.name == "page" or (isPageSlot(e.name) and slotPageId != "")
-                column navigationKey=`${e.id}` position="absolute" inset=0 display="flex" flex-direction="column" background-color="light-dark(#f2f2f7, #000000)" padding-bottom=tellInset class=(oneBar ? FadeRoute : PlatformRoute) testId="page"
+                column navigationKey=`${e.id}` position="absolute" inset=0 display="flex" flex-direction="column" background-color=ground() color=(oneBar ? primary() : "-exact-label") padding-bottom=tellInset class=(oneBar ? FadeRoute : PlatformRoute) testId="page"
                   // A page pinned as a tab has the bar of every tab: You at the left. The bar has a title only when the
                   // large title of the page has scrolled out of sight, as in Health: one rule for every page.
                   // The "..." at the right opens the actions of the page (its menu above).
@@ -2951,7 +2951,7 @@ component Coconut
               // Pages (LibraryView): every page of the Library, the pinned ones first, then the newest. A row opens its page.
               // On the stack (`library`) it is the Library of an arrangement without a Pages tab, with the platform's Back.
               if e.name == "pages" or e.name == "library"
-                column navigationKey=`${e.id}` navigationScroll="pages-list" position="absolute" inset=0 display="flex" flex-direction="column" background-color=(oneBar ? ground() : "-exact-background") padding-bottom=tellInset testId="pages"
+                column navigationKey=`${e.id}` navigationScroll="pages-list" position="absolute" inset=0 display="flex" flex-direction="column" background-color=(oneBar ? ground() : "-exact-background") color=(oneBar ? primary() : "-exact-label") padding-bottom=tellInset testId="pages"
                   header display="flex" align-items="center" padding="8px 16px"
                     if e.name == "pages"
                       button href="/you" aria-label="You" testId="you"

@@ -283,13 +283,13 @@ component Bubble
           // swipe sits on the bubble, the node that takes the press: a press inside a swipe keeps the finger from it.
           // Only a message that takes a reply follows (`react`).
           if m.react
-            column swipe=reply swipe-follow="right" touch-action="pan-y" transition="translate -exact-spring(300, 30, 1)" position="relative" contextmenu=holdAt(g.key) press=touch id=`bubble-${m.id}-${g.key}` gap=4 padding=(plain and not m.mine ? "2px 0px" : "9px 14px") border-radius=(plain ? 20 : 18) box-sizing="border-box" background-color=(plain ? (m.mine ? "light-dark(#e5e5ea, #2c2c2e)" : "transparent") : m.mine ? ink() : "light-dark(#e9e9eb, #2c2c2e)") color=(plain or not m.mine ? "-exact-label" : onInk()) accent-color=(plain or not m.mine ? tint() : onInk()) testId=`message-${m.id}-${g.key}`
+            column swipe=reply swipe-follow="right" touch-action="pan-y" transition="translate -exact-spring(300, 30, 1)" position="relative" contextmenu=holdAt(g.key) press=touch id=`bubble-${m.id}-${g.key}` gap=4 padding=(plain and not m.mine ? "2px 0px" : "9px 14px") border-radius=(plain ? 20 : 18) box-sizing="border-box" background-color=(plain ? (m.mine ? "light-dark(#e5e5ea, #2c2c2e)" : "transparent") : m.mine ? ink() : "light-dark(#e9e9eb, #2c2c2e)") color=(plain or not m.mine ? primary() : onInk()) accent-color=(plain or not m.mine ? tint() : onInk()) testId=`message-${m.id}-${g.key}`
               :active
                 -exact-press-scale = (still ? 1 : 1.048)
               image "symbol:icon.reply" swipeIndicator=true position="absolute" left=-36 top="50%" width=22 height=22 margin-top=-11 color="-exact-secondary-label" opacity=0 scale=0.5 transition="opacity -exact-spring(300, 30, 1), scale -exact-spring(300, 30, 1)" aria-hidden=true testId=`reply-arrow-${m.id}-${g.key}`
               BubbleWords(m=m, g=g, first=(i == 0))
           else
-            column contextmenu=holdAt(g.key) press=touch id=`bubble-${m.id}-${g.key}` gap=4 padding=(plain and not m.mine ? "2px 0px" : "9px 14px") border-radius=(plain ? 20 : 18) box-sizing="border-box" background-color=(plain ? (m.mine ? "light-dark(#e5e5ea, #2c2c2e)" : "transparent") : m.mine ? ink() : "light-dark(#e9e9eb, #2c2c2e)") color=(plain or not m.mine ? "-exact-label" : onInk()) accent-color=(plain or not m.mine ? tint() : onInk()) testId=`message-${m.id}-${g.key}`
+            column contextmenu=holdAt(g.key) press=touch id=`bubble-${m.id}-${g.key}` gap=4 padding=(plain and not m.mine ? "2px 0px" : "9px 14px") border-radius=(plain ? 20 : 18) box-sizing="border-box" background-color=(plain ? (m.mine ? "light-dark(#e5e5ea, #2c2c2e)" : "transparent") : m.mine ? ink() : "light-dark(#e9e9eb, #2c2c2e)") color=(plain or not m.mine ? primary() : onInk()) accent-color=(plain or not m.mine ? tint() : onInk()) testId=`message-${m.id}-${g.key}`
               :active
                 -exact-press-scale = (still ? 1 : 1.048)
               BubbleWords(m=m, g=g, first=(i == 0))
@@ -401,7 +401,7 @@ style InputSend
   width=38
   height=28
   border-radius=14
-  background-color="light-dark(#007aff, #0a84ff)"
+  background-color="light-dark(#007aff, #0a6fe0)"
   display="flex"
   align-items="center"
   justify-content="center"
@@ -503,7 +503,7 @@ style BarLayer
   pointer-events="none"
   padding-top=24
   padding-bottom="var(--exact-safe-area-inset-bottom)"
-  background-image="linear-gradient(light-dark(rgba(242,242,247,0), rgba(0,0,0,0)), light-dark(#f2f2f7, #000000) 45%)"
+  background-image="linear-gradient(light-dark(rgba(242,242,247,0), rgba(15,15,17,0)), light-dark(#f2f2f7, #0f0f11) 45%)"
 
 // The one load state of the one bar: the system spinner and one gray word, Thinking. It fades in, and out when the
 // answer comes.
@@ -582,12 +582,13 @@ component HandoffRow
       image "symbol:forward-chevron" width=10 height=10 color="-exact-secondary-label" aria-hidden=true
 
 // A file an agent made: its symbol, then its name and the first lines of it on one left edge. The card of an asked
-// question (the transcript's `asked-` card): a hairline, no fill, the same in light and dark.
+// question (the transcript's `asked-` card): a hairline and no fill, or in the one bar the card level with no line.
 component ArtifactCard
   props
     m: Message
+    card: bool
   view
-    row gap=8 align-items="flex-start" max-width="87%" padding="12px 16px" border-radius=18 border-width=1 border-style="solid" border-color="-exact-separator" box-sizing="border-box" testId=`artifact-${m.id}`
+    row gap=8 align-items="flex-start" max-width="87%" padding="12px 16px" border-radius=18 border-width=(card ? 0 : 1) border-style="solid" border-color="-exact-separator" background-color=(card ? cardFill() : "transparent") box-sizing="border-box" testId=`artifact-${m.id}`
       image "symbol:document" flex-shrink=0 aria-hidden=true
       column gap=4 flex=1 min-width=0
         text m.title font="-exact-subheadline" font-weight=500 line-clamp=1
@@ -661,7 +662,7 @@ component CardView
   derive markLabel = card.sending ? "Sending choice" : card.mark == "symbol:close" ? "Dismissed" : card.mark == "symbol:alert" ? "Action failed" : "Choice recorded"
   view
     // In a chat the card is a bubble of the agent's reply (Grok Bot): the bubble's gray, round at 18.
-    column gap=16 padding=(inbox ? 0 : 16) border-radius=(inbox ? 24 : 18) background-color=(inbox ? "transparent" : "light-dark(#e9e9eb, #2c2c2e)") width="100%" box-sizing="border-box" testId=`card-${card.ref}`
+    column gap=16 padding=(inbox ? 0 : 16) border-radius=(inbox ? 24 : 18) background-color=(inbox ? "transparent" : "light-dark(#e9e9eb, #1c1c1e)") width="100%" box-sizing="border-box" testId=`card-${card.ref}`
       if card.earlier != ""
         row gap=6 align-items="center" testId=`earlier-${card.ref}`
           image "symbol:reply" width=14 height=14 color="-exact-secondary-label" aria-hidden=true
@@ -710,7 +711,7 @@ component CardView
       if card.refreshing
         text "Updating this card…" font="-exact-subheadline" color="-exact-secondary-label"
       else if card.sending or closed
-        row gap=12 align-items="center" padding=(inbox ? 12 : "12px 14px") min-height=44 box-sizing="border-box" border-radius=(inbox ? 12 : 14) border-width=(inbox ? 1 : 0) border-style="solid" border-color=line() background-color=(inbox ? page() : "light-dark(#ffffff, #3a3a3c)") testId=`receipt-${card.ref}`
+        row gap=12 align-items="center" padding=(inbox ? 12 : "12px 14px") min-height=44 box-sizing="border-box" border-radius=(inbox ? 12 : 14) border-width=(inbox ? 1 : 0) border-style="solid" border-color=line() background-color=(inbox ? page() : raised()) testId=`receipt-${card.ref}`
           text card.receipt font="-exact-subheadline" color=(card.dim ? "-exact-secondary-label" : "-exact-label") flex=1 min-width=0 class=Breaks
           if card.mark != ""
             image card.mark width=16 height=16 color=markTint aria-label=markLabel
@@ -731,7 +732,7 @@ component ChoiceButton
     disabled: bool
     pick: action
   view
-    button press=pick disabled=disabled appearance="none" display="flex" flex-direction="row" align-items="flex-start" gap=10 padding="12px 14px" min-height=44 width="100%" box-sizing="border-box" text-align="start" border-radius=14 background-color="light-dark(#ffffff, #3a3a3c)" opacity=(disabled ? 0.5 : 1) aria-label=`${option.label}${option.recommended ? ", Recommended" : ""}${option.task != "" ? ". Your agent does the task above" : ""}` testId=`option-${option.id}`
+    button press=pick disabled=disabled appearance="none" display="flex" flex-direction="row" align-items="flex-start" gap=10 padding="12px 14px" min-height=44 width="100%" box-sizing="border-box" text-align="start" border-radius=14 background-color=raised() opacity=(disabled ? 0.5 : 1) aria-label=`${option.label}${option.recommended ? ", Recommended" : ""}${option.task != "" ? ". Your agent does the task above" : ""}` testId=`option-${option.id}`
       if letter != ""
         column width=22 height=22 border-radius=11 flex-shrink=0 align-items="center" justify-content="center" background-color="light-dark(#e9e9eb, #48484a)" margin-top=1 aria-hidden=true
           text letter font="-exact-footnote" font-weight=500 color="-exact-secondary-label"
@@ -902,7 +903,7 @@ component BarChart
             text b.label font="-exact-subheadline" line-clamp=1 flex=1 min-width=0 color=(b.late ? attention() : "-exact-label")
             text `${b.count}` font="-exact-subheadline" font-weight=500 font-variant-numeric="tabular-nums"
           row height=6 border-radius=3 background-color="-exact-tertiary-fill"
-            column width=`${b.share}%` height=6 border-radius=3 background-color=(b.late ? attention() : "light-dark(#34c759, #30d158)") aria-hidden=true
+            column width=`${b.share}%` height=6 border-radius=3 background-color=(b.late ? attention() : done()) aria-hidden=true
 
 // A person who closed conversations, with a bar for how many next to the most.
 component CloserRow
@@ -914,7 +915,7 @@ component CloserRow
         text bar.label font="-exact-subheadline" line-clamp=1 flex=1 min-width=0
         text `${bar.count}` font="-exact-subheadline" font-weight=500 font-variant-numeric="tabular-nums"
       row height=6 border-radius=3 background-color="-exact-tertiary-fill"
-        column width=`${bar.share}%` height=6 border-radius=3 background-color="light-dark(#34c759, #30d158)" aria-hidden=true
+        column width=`${bar.share}%` height=6 border-radius=3 background-color=done() aria-hidden=true
 
 // A to-do of a list (TodoIssueRows): its title, and under it who has it and the day it came, as a tool for to-dos
 // shows one, with nothing of GitHub (no number, label or login). The circle is red for high priority. A hold runs `aim`
@@ -959,16 +960,24 @@ component WaitRow
 // written out here and only the views of the one bar use them, so the default app keeps its black and white
 // (app.forma). Ground #f2f2f7, white cards round at 22 with no line. A colour says one thing only: the system blue is
 // what a tap does, red is a danger, green is done. Every other mark, a topic's too, is in the label's gray or black.
-fn tint(): string = "light-dark(#007aff, #0a84ff)"
-fn ground(): string = "light-dark(#f2f2f7, #000000)"
+// Dark mode has three levels, and a nearer surface is never darker than the one behind it: the ground (near black, no
+// pure black), a card (cards, lists, tiles) and raised (the bar, pins, menus, capsules in a card, the person's bubble).
+// The words are white at 90% and the gray words white at 65%. A large colour fill is deeper than the iOS colour, with
+// the same hue; blue words keep the lighter iOS blue of increased contrast, so they read on every level.
+fn tint(): string = "light-dark(#007aff, #409cff)"
+fn tintFill(): string = "light-dark(#007aff, #0a6fe0)"
+fn done(): string = "light-dark(#34c759, #1f9a42)"
+fn ground(): string = "light-dark(#f2f2f7, #0f0f11)"
 fn cardFill(): string = "light-dark(#ffffff, #1c1c1e)"
-fn quiet(): string = "light-dark(#6c6c70, #98989d)"
-fn hair(): string = "light-dark(rgba(60,60,67,0.29), rgba(84,84,88,0.6))"
+fn raised(): string = "light-dark(#ffffff, #2c2c2e)"
+fn primary(): string = "light-dark(#000000, rgba(255,255,255,0.9))"
+fn quiet(): string = "light-dark(rgba(0,0,0,0.6), rgba(255,255,255,0.65))"
+fn hair(): string = "light-dark(rgba(60,60,67,0.29), rgba(255,255,255,0.12))"
 fn graySoft(): string = "light-dark(rgba(118,118,128,0.12), rgba(118,118,128,0.24))"
-fn chevron(): string = "light-dark(#c4c4c7, #5a5a5e)"
+fn chevron(): string = "light-dark(rgba(0,0,0,0.25), rgba(255,255,255,0.3))"
 // A light tint of the glass of the one bar, as little as keeps its words readable over a busy list: the list stays in
-// sight under it, blurred, as under the search field of Messages.
-fn barGlass(): string = "light-dark(rgba(255,255,255,0.25), rgba(28,28,30,0.25))"
+// sight under it, blurred, as under the search field of Messages. In dark mode it is the raised level.
+fn barGlass(): string = "light-dark(rgba(255,255,255,0.25), rgba(44,44,46,0.4))"
 
 // A card that needs the person: the question in body medium, with its age and a chevron in gray on its first line. A
 // card is as high as its words. The name of the agent that asks shows above the question only when the cards come from
@@ -1033,7 +1042,7 @@ component HomeAnswered
     undo: action
   view
     row align-items="center" gap=12 min-height=52 padding="0px 16px" border-radius=22 background-color=cardFill() testId="home-answered"
-      view width=22 height=22 border-radius=11 background-color="light-dark(#34c759, #30d158)" display="flex" align-items="center" justify-content="center" flex-shrink=0 aria-hidden=true
+      view width=22 height=22 border-radius=11 background-color=done() display="flex" align-items="center" justify-content="center" flex-shrink=0 aria-hidden=true
         image "symbol:checkmark" width=11 height=11 font-weight=500 color="light-dark(#ffffff, #ffffff)"
       text label font="-exact-body" font-weight=500 line-clamp=1 flex=1 min-width=0 testId="home-answer"
       if canUndo

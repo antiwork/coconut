@@ -763,6 +763,14 @@ on the card text edge, as Health). A card and a row are round at 22, a capsule i
 Home is as high as its words, with 16 points inside; only a row someone taps keeps 44 points at least. 4 points
 separate two lines of one card or row, 12 separate two cards and 32 come before a section title, 8 after it.
 
+Dark mode of the one bar and the page kit (2026-12-04, after Superhuman's "How to design delightful dark themes"):
+three levels, and a nearer surface is never darker than the one behind it. The ground is #0f0f11, not pure black; a
+card, a list and a tile are #1c1c1e; the bar, a pin, a menu, a capsule in a card and the person's bubble are raised
+(#2c2c2e, or glass over it). The words are white at 90% and the gray words white at 65%. A large colour fill is deeper
+than the iOS colour with the same hue (the Send fill #0a6fe0, the green of done #1f9a42); blue words take the iOS blue
+of increased contrast (#409cff), so they keep 5:1 or more on the raised level. The tokens are in `parts.contract`
+(`ground`, `cardFill`, `raised`, `primary`, `quiet`, `tint`, `tintFill`, `done`) and in `page.css`.
+
 ### The one Decisions call: what the app does
 
 The words go to `POST /v1/decide` of the paired Mac through the tunnel, as every other route (`decideWords` in
