@@ -17,7 +17,7 @@
 // controls are iOS 26's Liquid Glass (`backgroundMaterial="glass"`).
 // Colours, fonts, sizes and the safe area are the platform's unless a row says otherwise.
 use Ack, Arranged, AskMark, Decided, Business, PageWords, Chat, DeliveryState, Draft, Edited, Found, FoundPages, Home, Inbox, Layout, Live, Told, MacFound, Made, Media, ModelOptions, PageAsk, PageFile, PageList, PairCode, PairState, Photo, Saved, Sock, Time, Viewport, Notify, Page, TodoClosed from "./shapes.contract"
-use AskBar, ParaText, Working, FileChips, FileChip, fadeIn, riseIn, HomeCard, HomeOption, HomeCapsule, HomeAnswered, HomeSection, HomeLine, HomeRow, PinCapsule, BarLayer, tint, ground, cardFill, quiet, compactAge, AboutLine, BarChart, BreachRow, ChatSectionHeader, CloserRow, TileView, TodoRowView, WaitRow, Breaks, ChoiceRow, Composer, HoldAction, Thumb, UndoRow, PairRow, ArtifactCard, Bubble, HandoffRow, Switch, CardView, ChatRowView, ChoiceButton, DayPill, DocumentCard, DraftBox, DraftButton, DraftEdit, Face, NewLine, NoticeCard, PhotoTile, ProcessRow, SearchCardRow, SearchHeader, SearchMessageRow, SearchPageRow, SenderLine, WorkingLine, ReplyLine from "./parts.contract"
+use AskBar, ParaText, Working, FileChips, FileChip, fadeIn, riseIn, HomeCard, HomeOption, HomeCapsule, HomeAnswered, HomeSection, HomeLine, HomeRow, ChatLine, PinCapsule, BarLayer, tint, ground, cardFill, quiet, compactAge, AboutLine, BarChart, BreachRow, ChatSectionHeader, CloserRow, TileView, TodoRowView, WaitRow, Breaks, ChoiceRow, Composer, HoldAction, Thumb, UndoRow, PairRow, ArtifactCard, Bubble, HandoffRow, Switch, CardView, ChatRowView, ChoiceButton, DayPill, DocumentCard, DraftBox, DraftButton, DraftEdit, Face, NewLine, NoticeCard, PhotoTile, ProcessRow, SearchCardRow, SearchHeader, SearchMessageRow, SearchPageRow, SenderLine, WorkingLine, ReplyLine from "./parts.contract"
 use EmptyState from "exact:content"
 use CoconutLoader from "./loader.contract"
 use subscribePush, pushSubscription, pushPermissionState, PushSubscription, PushPermissionStatus from "@exact/push"
@@ -2343,9 +2343,9 @@ component Coconut
                       if recentChats.length > 0
                         column border-radius=22 background-color=cardFill() overflow="hidden"
                           for c, i in recentChats key=c.id
-                            HomeRow(symbol=(c.unread > 0 ? "symbol:sf/bubble.left.fill" : "symbol:reply"), color=(c.unread > 0 ? tint() : quiet()), title=c.title, detail=(c.lead != "" ? `${c.lead} ${c.line}` : c.line), time=compactAge(c.at, now, time.utcOffset), dot=(c.unread > 0), pinned=false, first=(i == 0), open=openChat(c.id), test=`recent-${c.id}`)
+                            ChatLine(letter=(manyAskers ? c.letter : ""), face=c.face, title=c.title, preview=(c.lead != "" ? `${c.lead} ${c.line}` : c.line), time=compactAge(c.at, now, time.utcOffset), unread=(c.unread > 0), first=(i == 0), open=openChat(c.id), test=`recent-${c.id}`)
                       column border-radius=22 background-color=cardFill() overflow="hidden"
-                        HomeRow(symbol="symbol:person-fill", color=quiet(), title="You", detail="Your Mac, notifications and layout", time="", dot=false, pinned=false, first=true, open=openYou, test="recent-you")
+                        HomeRow(symbol="symbol:person-fill", color=quiet(), title="You", detail="Your Mac, notifications and layout", time="", pinned=false, first=true, open=openYou, test="recent-you")
                   column class=BarLayer
                     AskBar(value=tellDraft, edit=editBar, began=barBegan, ended=barEnded, send=barSend, canSend=barCanSend, placeholder=`Ask ${agentName}`, keys=(viewport.keyboardHeight > 0), menu="bar-plus-menu", note=barNote, busy=pending(decided), canUndo=(layoutBefore != ""), undo=undoLayout)
                       FileChips(count=attached.length)
@@ -2981,7 +2981,7 @@ component Coconut
                           text (library.pages.length == 1 ? "1 page" : `${library.pages.length} pages`) font="-exact-subheadline" color=quiet() padding-bottom=16
                           column border-radius=22 background-color=cardFill() overflow="hidden"
                             for p, i in library.pages.filter(x => x.pinned).concat(library.pages.filter(x => not x.pinned)) key=p.id
-                              HomeRow(symbol="symbol:document", color=quiet(), title=p.title, detail=compactAge(p.at, now, time.utcOffset), time="", dot=false, pinned=p.pinned, first=(i == 0), open=openPage(p.id), test=`all-page-${p.id}`)
+                              HomeRow(symbol="symbol:document", color=quiet(), title=p.title, detail=compactAge(p.at, now, time.utcOffset), time="", pinned=p.pinned, first=(i == 0), open=openPage(p.id), test=`all-page-${p.id}`)
                       else
                         column padding="4px 0px 24px"
                           for p in library.pages key=p.id

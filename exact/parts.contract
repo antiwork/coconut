@@ -1069,8 +1069,7 @@ component HomeLine
       image "symbol:forward-chevron" width=7 height=11 color=chevron() flex-shrink=0 aria-hidden=true
 
 // A row of an inset grouped list, as Health's: a symbol in its own column, the title and a gray line under it, the
-// time, and a chevron. The hairline runs from the text to the right edge, none above the first row. An unread row has
-// its title in medium and the caller's symbol in the tint.
+// time, and a chevron. The hairline runs from the text to the right edge, none above the first row.
 component HomeRow
   props
     symbol: string
@@ -1078,18 +1077,17 @@ component HomeRow
     title: string
     detail: string
     time: string
-    dot: bool
     pinned: bool
     first: bool
     open: action
     test: string
   view
-    button press=open appearance="none" display="flex" flex-direction="row" align-items="center" text-align="start" width="100%" min-height=60 padding="0px 0px 0px 16px" box-sizing="border-box" testId=test
-      image symbol width=22 height=22 color=color flex-shrink=0 margin-right=12 aria-hidden=(not dot) aria-label=(dot ? "Unread" : "")
+    button press=open appearance="none" display="flex" flex-direction="row" align-items="center" text-align="start" width="100%" min-height=44 padding="0px 0px 0px 16px" box-sizing="border-box" testId=test
+      image symbol width=22 height=22 color=color flex-shrink=0 margin-right=12 aria-hidden=true
       row flex=1 min-width=0 align-self="stretch" align-items="center" gap=8 padding="12px 16px 12px 0px" border-top-width=(first ? 0 : 0.5) border-top-style="solid" border-top-color=hair()
         column flex=1 min-width=0 gap=4
           row align-items="baseline" gap=8
-            text title font="-exact-body" font-weight=(dot ? 500 : 400) line-clamp=1 flex=1 min-width=0
+            text title font="-exact-body" line-clamp=1 flex=1 min-width=0
             if time != ""
               text time font="-exact-subheadline" font-variant-numeric="tabular-nums" color=quiet() flex-shrink=0
           if detail != ""
@@ -1097,6 +1095,37 @@ component HomeRow
         if pinned
           image "symbol:pin" width=13 height=17 color="light-dark(#8e8e93, #8e8e93)" aria-label="Pinned"
         image "symbol:forward-chevron" width=8 height=13 color=chevron() flex-shrink=0 aria-hidden=true
+
+// A conversation in a list, as Messages: the name in medium with the time and a chevron in gray on its line, and up
+// to two lines of the newest words in gray under it. No symbol: an unread conversation has one small dot in the tint
+// in the margin of the card, so read and unread rows share one text edge. The face of the agent leads the row only
+// when the person has more than one agent (the caller's `letter`, else empty). The row is as high as its words.
+component ChatLine
+  props
+    letter: string
+    face: number
+    title: string
+    preview: string
+    time: string
+    unread: bool
+    first: bool
+    open: action
+    test: string
+  view
+    button press=open appearance="none" display="flex" flex-direction="row" align-items="center" text-align="start" width="100%" min-height=44 padding-left=16 box-sizing="border-box" testId=test
+      view width=16 margin-left=-16 display="flex" justify-content="center" flex-shrink=0
+        if unread
+          view width=10 height=10 border-radius=5 background-color=tint() aria-label="Unread"
+      if letter != ""
+        view margin-right=12 flex-shrink=0
+          Face(letter=letter, face=face, size=40)
+      column flex=1 min-width=0 align-self="stretch" gap=4 padding="12px 16px 12px 0px" border-top-width=(first ? 0 : 0.5) border-top-style="solid" border-top-color=hair()
+        row align-items="baseline" gap=8
+          text title font="-exact-body" font-weight=500 line-clamp=1 flex=1 min-width=0
+          text time font="-exact-subheadline" font-variant-numeric="tabular-nums" color=quiet() flex-shrink=0
+          image "symbol:forward-chevron" width=7 height=11 color=chevron() flex-shrink=0 aria-hidden=true
+        if preview != ""
+          text preview font="-exact-subheadline" color=quiet() line-clamp=2 class=Breaks
 
 // A pinned page, All pages or Recent above the bar: a capsule of the thin system material, its symbol and words in the
 // label colour, in reach of the thumb. Not glass: glass in a sideways scroller draws a pale band the size of the row

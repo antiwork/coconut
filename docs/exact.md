@@ -746,6 +746,9 @@ What each part does:
 - A page: the page to the foot of the screen, with the bar over it. Words there name the page to the agent, as Ask
   Coconut does (`aboutLine`). The page's own bottom room decides whether its last line can scroll clear of the bar.
 - All pages: the pages of the Library, the pinned ones first. Recent: the newest 20 conversations, then You.
+  A conversation row copies the Messages list: a blue dot in the left padding when it is unread, the name in body
+  medium with the time and a chevron, and up to two gray lines of the last message. The agent's face shows only when
+  the person has more than one agent (`ChatLine`). Search results and the Chats tab with one bar off keep their rows.
 - A swipe right goes back, as on every stack screen.
 
 ### Type and grid
