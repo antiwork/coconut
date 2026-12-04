@@ -3183,13 +3183,14 @@ const startThread = async (s: State, main: ChatState, words: string, at: number,
       const made = (await write('POST', `/v1/team/rooms/${encodeURIComponent(direct.room)}/directs/${encodeURIComponent(bot)}/messages`, { text: words, thread: 'new', ...(question ? { reply_to: question } : {}) })) as { thread?: string };
       if (!made.thread) return { id: '' };
       thread = made.thread;
-      await readTeams(tunnel as Tunnel);
-      if (latest) liveState = fromSnapshot(latest);
-      version += 1;
     } catch (error) {
       lastError = failed(error);
       return { id: '' };
     }
+    // The Mac has the message: a read that fails now is no failure of the send.
+    await readTeams(tunnel as Tunnel).catch(() => undefined);
+    if (latest) liveState = fromSnapshot(latest);
+    version += 1;
   }
   const id = threadChatId(bot, thread);
   const state = ensure();
@@ -4345,16 +4346,17 @@ const sources: Sources = {
         await write('POST', `${room}/directs/${encodeURIComponent(direct.other)}/messages`, {
           text: send.words, ...threadOf(direct), ...(send.reply !== '' ? { reply_to: send.reply } : {}), ...(ids.length > 0 ? { files: ids } : {}),
         });
-        await readTeams(tunnel as Tunnel);
-        if (latest) liveState = fromSnapshot(latest);
-        version += 1;
-        return { ok: true };
       } catch (error) {
         lastError = failed(error);
         if (send.send) outgoing.set(chatId, [send.send]);
         notSent(chatId, send.send, send.at, error);
         return { ok: false };
       }
+      // The Mac has the message: a read that fails now is no failure of the send, and the next read shows it.
+      await readTeams(tunnel as Tunnel).catch(() => undefined);
+      if (latest) liveState = fromSnapshot(latest);
+      version += 1;
+      return { ok: true };
     }
     if (useLive) {
       const mine = send.send;
