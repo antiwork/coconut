@@ -3038,14 +3038,19 @@ let lastArranged: string | null = null;
 let rawFile: Record<string, unknown> | null = null;
 let undoField: { field: 'oneBar' | 'text'; before: unknown; after: unknown } | null = null;
 const fieldOf = (a: RawArrangement, field: 'oneBar' | 'text'): unknown => (field === 'oneBar' ? a.oneBar === true : a.text ?? 'normal');
-// The Mac's file as it is now, read just before a change of one field.
-const readRaw = async (): Promise<void> => {
+// The Mac's file as it is now, read just before a change of one field. False when the Mac did not answer: then the
+// change does not go, so it never writes over a file that the phone did not read. A Mac that keeps no layout (team
+// only, or without the route) answers too: the phone changes its own file then.
+const readRaw = async (): Promise<boolean> => {
+  if (!connected()) return false;
   try {
     const reply = await (tunnel as Tunnel).request('GET', '/v1/arrangement', headers('GET'));
-    const file = reply.status === 200 ? ((await jsonOf(reply)) as { arrangement?: unknown }).arrangement : null;
-    if (filed(file)) rawFile = file as Record<string, unknown>;
+    if (reply.status !== 200) return reply.status === 404 || (reply.status === 503 && codeOf(reply) === 'team_only');
+    const file = ((await jsonOf(reply)) as { arrangement?: unknown }).arrangement;
+    rawFile = filed(file) ? (file as Record<string, unknown>) : null;
+    return true;
   } catch {
-    // The copy that the phone read last.
+    return false;
   }
 };
 // One field (the one bar or the text size) changed in the Mac's file as it is now, so an agent's other edits stay; a
@@ -3053,7 +3058,7 @@ const readRaw = async (): Promise<void> => {
 // between the read and the write is lost (docs/exact.md).
 const withField = async (live: boolean, local: string, change: (a: RawArrangement) => RawArrangement | string):
     Promise<{ file: Record<string, unknown>; now: RawArrangement; field: 'oneBar' | 'text'; before: unknown } | string> => {
-  if (live && connected()) await readRaw();
+  if (live && !(await readRaw())) return 'The layout did not change: your Mac did not answer. Try again.';
   const current = rawFile ? arrangementOf(rawFile) : parsedOf(local);
   const next = change(current);
   if (typeof next === 'string') return next;
