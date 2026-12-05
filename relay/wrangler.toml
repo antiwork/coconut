@@ -6,10 +6,11 @@ compatibility_flags = ["nodejs_compat"]
 workers_dev = true
 
 [vars]
-# The APNs topic of a route that the relay stored without one.
+# The bundle ID of the Exact app from TestFlight. A route that the relay stored without a topic takes it as its APNs topic.
 APP_BUNDLE_ID = "com.gumroad.coconut"
-# The apps that may register a route, each for its own APNs topic.
-APP_BUNDLE_IDS = "com.gumroad.coconut.exact"
+# The bundle IDs of the Exact app that may register a route, each for its own APNs topic: the TestFlight build and a
+# build with the ID of app.json.
+APP_BUNDLE_IDS = "com.gumroad.coconut,com.gumroad.coconut.exact"
 APPLE_TEAM_ID = "66LJACJ2U7"
 ALLOW_DEVELOPMENT_ATTESTATION = "true"
 # The Personal budget (src/budget.js). It stays off until the secret ANTHROPIC_API_KEY is set.
