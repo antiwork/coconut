@@ -3971,7 +3971,7 @@ const sources: Sources = {
       // A message to a team agent starts its turn on its Mac. Its files go up first, one upload each, when the Mac
       // takes them (`direct_files`), and the message names them.
       try {
-        if (send.files.length > TEAM_FILES) throw new Error(`A message to a team agent takes at most ${TEAM_FILES} files.`);
+        if (send.files.length > TEAM_FILES) throw new Error(`A message to this agent takes at most ${TEAM_FILES} files.`);
         const room = `/v1/team/rooms/${encodeURIComponent(direct.room)}`;
         const ids = await upload(storage, send.words, send.files, send.photos, async (fit, bytes, file) => {
           const type = fit.path !== file.path ? 'image/jpeg' : file.type;

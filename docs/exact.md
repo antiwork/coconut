@@ -86,7 +86,7 @@ another page pushed it.
 The row Notifications says the pause while it lasts, else the work hours of this iPhone, and opens the Notifications
 screen on the stack (`/settings/notifications`, PushNotificationSettingsView's words). A Mac for a team only keeps no
 notification settings and no work hours (its routes answer 503 `team_only`; `team_phone_push.py` ignores `schedule`),
-so the screen shows two grouped rows that change nothing, "Team agents: Every message" and "Work hours: Any time",
+so the screen shows two grouped rows that change nothing, "Agents: Every message" and "Work hours: Any time",
 with no error. What notifies and the pause are
 the person's, on the Mac: `notifications` of `GET /v1/state/settings`, changed with `PUT /v1/settings/notifications`,
 which answers all of them. GitHub shows when the Mac has the setting and `GET /v1/settings/github` does not say
@@ -346,7 +346,7 @@ instead.
 
 The screen copies the welcome screen of Fitness (measured, exact-look/metrics.md): the heading "Pair with your Mac" on
 the left in Title 1 medium, then three rows of a symbol in the label colour and a medium title: "Open Coconut on your Mac"
-with "Start a chat with Coconut. For a team's Mac, send the command to the person who runs it."; "Send this command" with the command in a cell (monospaced, one line at the
+with "Start a chat with Coconut. For a shared space, send the command to the person who runs its Mac."; "Send this command" with the command in a cell (monospaced, one line at the
 usual sizes; a tap on the cell copies it and shows "Copied" in its place for two seconds); "This iPhone connects" with
 the live state ("Waiting for your Mac…" with the spinner, "This code ended.", or what went wrong with its cause). At
 the bottom one primary button, "Copy the command" ("New code" once a code ended and no new one came, "Try again" when

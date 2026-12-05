@@ -1409,7 +1409,7 @@ component Coconut
               text "Delete…"
       // Delete asks first.
       dialog id="delete-page" role="alertdialog" aria-label="Delete this page?" testId="delete-page"
-        text (deletingShared ? "Coconut removes each version, also for your team. You cannot undo this." : "Coconut removes each version. You cannot undo this.")
+        text (deletingShared ? "Coconut removes each version, also for the other members. You cannot undo this." : "Coconut removes each version. You cannot undo this.")
         button press=deletePage destructive=true commandfor="delete-page" command="close" testId="delete-page-confirm"
           text "Delete"
         button commandfor="delete-page" command="close" testId="delete-page-cancel"
@@ -1997,7 +1997,7 @@ component Coconut
                   header
                     text "What notifies"
                   row
-                    text "Team agents" flex=1
+                    text "Agents" flex=1
                     text "Every message" color="-exact-secondary-label" testId="notify-team"
                 section
                   header
@@ -2006,7 +2006,7 @@ component Coconut
                     text "Work hours" flex=1
                     text "Any time" color="-exact-secondary-label" testId="notify-team-when"
                   footer
-                    text "Your team's Mac keeps no work hours, so each message notifies at once."
+                    text "This space keeps no work hours, so each message notifies at once."
               else if not notify.known
                 section
                   row
@@ -2185,7 +2185,7 @@ component Coconut
               text "Pair with your Mac" role="heading" aria-level=1 font="-exact-title1" font-weight=500
               column gap=22 margin-top=32
                 PairRow(symbol="symbol:sf/macbook", title="Open Coconut on your Mac")
-                  text "Start a chat with Coconut. For a team's Mac, send the command to the person who runs it." font="-exact-body" color="-exact-secondary-label"
+                  text "Start a chat with Coconut. For a shared space, send the command to the person who runs its Mac." font="-exact-body" color="-exact-secondary-label"
                 PairRow(symbol="symbol:copy", title="Send this command")
                   if pairText != ""
                     // The whole cell copies; "Copied" shows in place of the command for two seconds.
