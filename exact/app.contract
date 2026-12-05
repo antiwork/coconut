@@ -276,7 +276,14 @@ component Coconut
   resource attestState = attestationStatus() as shape AttestationStatus
   resource notifyState = pushPermissionState() as shape PushPermissionStatus
   mutation subscribed as shape PushSubscription
-  resource phonePush = registerPhonePush(pushToken, attestState, sock.status == "open" and sock.key == connectKey) when mode == "live" as shape Ack else empty()
+  // The route work is a queued send, not a resource: a resource lets its native calls go (App Attest, Apple's server)
+  // when a new answer replaces it, and a socket that opens and closes replaced it in the middle of `attest`.
+  mutation phonePushed as shape Ack queue
+  derive pushKey = match pushToken { case some(p) => match p.apple { case some(a) => a.deviceToken, case none => "" }, case none => "" }
+  task pushing when mode == "live" and pushKey != "" and sock.status == "open" and sock.key == connectKey key=pushKey
+    change(pushRegister)
+  action pushRegister
+    send phonePushed = registerPhonePush(pushToken, attestState)
   resource home = loadHome(mode == "live", live.version, mainPick) with time.epochAtZero when mode != "pair" as shape Home else empty()
   // The cards that wait for the person: Needs you on Home.
   resource inbox = loadInbox(mode == "live", live.version, inboxPhotos) with time.epochAtZero when mode != "pair" as shape Inbox else empty()

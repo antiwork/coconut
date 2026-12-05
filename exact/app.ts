@@ -2946,11 +2946,11 @@ const sources: Sources = {
   // development profile (a build installed by cable) gives development. The app id is the bundle id of the installed
   // binary (com.gumroad.coconut from TestFlight, else the id of app.json or of scripts/exact-own-id.sh): the relay
   // checks App Attest against it and uses it as the APNs topic.
-  registerPhonePush: async ([subscription, status, open], store) => {
+  registerPhonePush: async ([subscription, status], store) => {
     const apple = (subscription as PushSubscription | null)?.apple;
     const token = apple?.deviceToken ?? '';
     const saved = loadPairing(store);
-    if (!apple || !token || !open || !saved) return { ok: false };
+    if (!apple || !token || !saved) return { ok: false };
     const environment = (status as { apple?: { environment?: string } | null })?.apple?.environment === 'development' ? 'development' : 'production';
     await pushNow(subscription as PushSubscription, environment, saved.deviceId, apple.appId, store, false);
     return { ok: true };

@@ -149,6 +149,7 @@ export const relayRoute = async (deps: RelayDeps, deviceId: string, token: strin
 // each press of Try again. `pushFault` keeps the reason of the last failure, empty after a success.
 let failed = false;
 let reason = '';
+let aborted = 0;
 export const pushFault = (): string => reason;
 export const relayOrDirect = async (deps: RelayDeps, deviceId: string, token: string, environment: 'development' | 'production',
   config: PushConfig, force = false): Promise<RelayRoute | undefined> => {
@@ -157,12 +158,12 @@ export const relayOrDirect = async (deps: RelayDeps, deviceId: string, token: st
     const route = await relayRoute(deps, deviceId, token, environment, config);
     failed = false;
     reason = '';
+    aborted = 0;
     return route;
   } catch (error) {
     reason = (error as { fault?: boolean }).fault ? (error as Error).message : `The relay route failed (${detail(error)}).`;
-    // A call that the runtime let go (a newer run replaced this one while Apple's server answered) is no refusal. The
-    // newer run asks again, so this one does not latch.
-    failed = (error as { kind?: unknown }).kind !== 'Aborted';
+    // A call that the runtime let go (kind Aborted) is no refusal, but only three of them in a row stay unlatched.
+    failed = (error as { kind?: unknown }).kind !== 'Aborted' || ++aborted >= 3;
     return undefined;
   }
 };
