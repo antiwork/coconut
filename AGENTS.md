@@ -36,15 +36,16 @@ Use one word for one thing: in code, guides, docs and the app.
 - **member**: a person in a space.
 - **agent**. Not: bot.
 - **chat**. Not: conversation.
-- **to-do**: one thing that waits for a member. It shows under "Needs you". Not: card, question, decision, blocker.
+- **blocker**: one thing that waits for a member. It is one file in `blockers/`, and it shows under "Needs you". Not:
+  to-do, card, question, decision.
 - **page**. Not: document.
 
 Older names are still in the code, the routes and the stored data. Add no new use of an older name. Three older names
 are not what they look like:
 
 - A `bot` row is an agent, or a chat of an agent (a row with `chat_of`).
-- A `task` is one run of an agent. It is not a to-do.
-- A `blocker` is a file. Coconut reads it and makes a to-do from it.
+- A `task` is one run of an agent. It is not a blocker.
+- A `decision` row is the copy that Coconut makes from a blocker file. The app shows it as a card.
 
 A rename of a route or of stored data is a one-time change with a way back. The format that crosses between Macs keeps
 its names.
@@ -53,7 +54,7 @@ its names.
 
 Read these before you change how data is kept or shared. If a change breaks one, say so in the commit message.
 
-- People and teams own agents and pages. Everything else is a conversation or a to-do.
+- People and teams own agents and pages. Everything else is a chat or a blocker.
 - There are no projects. An owner is a person or a team, and each owner has one folder. Do not add a fixed list of
   owners, agents or chats to the code. (Target: `PROJECTS` in `bot_profiles.py` goes.)
 - No name of a company, a repository or a product of one company is in the code. Such a name is a setting of an owner.
@@ -63,7 +64,7 @@ Read these before you change how data is kept or shared. If a change breaks one,
 - An owner's agents and pages are plain files in one folder. Do not keep them in the database. (Target: pages are
   files only on a Mac where `pages_in_files` is on.)
 - A team agent is private to its member, unless that member makes it open. (Target.)
-- Only conversations, to-dos and shared pages cross between Macs. Do not change that format without a path for older
+- Only chats, blockers and shared pages cross between Macs. Do not change that format without a path for older
   Macs.
 - One harness runs every agent of a Mac (`coconut harness`). Add no code path for one harness.
 - A harness owns one run: the model calls, the context and its compaction, and the tools inside the run.
@@ -81,7 +82,7 @@ Read these before you change how data is kept or shared. If a change breaks one,
 
 Each part does one thing. Before you add code, find the part that the change belongs to.
 
-- The fixed parts are people, agents, conversations and to-dos. Coconut keeps them and their records, such as the usage.
+- The fixed parts are people, agents, chats and blockers. Coconut keeps them and their records, such as the usage.
 - A tool reads or changes a fixed part or one of its records. It gives facts and does the sums. It does not decide what a
   page shows or which words it uses.
 - A guide in `skills/` is plain text that tells an agent how to do one kind of work. What a page shows is in its guide.
