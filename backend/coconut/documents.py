@@ -532,10 +532,10 @@ def _notes(content: str) -> list[str]:
             if note in found][:MOST_NOTES]
 
 
-def page_notes(document_format: str, content: str) -> list[str]:
+def page_notes(page_format: str, content: str) -> list[str]:
     """What a Markdown page can do better, at most MOST_NOTES notes in the order of the rules. An HTML page gets no notes.
     The function never raises: a note never stops a save."""
-    if document_format != 'markdown' or not isinstance(content, str):
+    if page_format != 'markdown' or not isinstance(content, str):
         return []
     try:
         return _notes(content)
@@ -567,8 +567,8 @@ def end_time(value: str, current: datetime) -> str:
     return moment.astimezone(timezone.utc).isoformat(timespec='seconds').replace('+00:00', 'Z')
 
 
-def expired(document: dict, current: str) -> bool:
-    return bool(document.get('expires_at')) and document['expires_at'] <= current
+def expired(page: dict, current: str) -> bool:
+    return bool(page.get('expires_at')) and page['expires_at'] <= current
 
 
 def page_key(arguments: dict) -> str:
@@ -585,9 +585,9 @@ def page_to_save(arguments: dict, agent: bool = False) -> tuple[str, str, str, s
     and the tooling of the Mac save a page through this, so both follow the page rules."""
     from .service_base import ServiceError, require_text
     key = page_key(arguments)
-    document_format, content = arguments.get('format'), arguments.get('content')
+    page_format, content = arguments.get('format'), arguments.get('content')
     title = require_text(arguments, 'title', MAX_TITLE)
-    if document_format not in FORMATS:
+    if page_format not in FORMATS:
         raise ServiceError(400, 'format must be markdown or html.')
     if not isinstance(content, str) or not content.strip():
         raise ServiceError(400, 'content must not be empty.')
@@ -596,11 +596,11 @@ def page_to_save(arguments: dict, agent: bool = False) -> tuple[str, str, str, s
     summary = arguments.get('summary')
     if summary is not None and (not isinstance(summary, str) or len(summary) > MAX_SUMMARY):
         raise ServiceError(400, f'summary must contain at most {MAX_SUMMARY} characters.')
-    if document_format == 'html':
+    if page_format == 'html':
         problems = page_problems(content, kit=agent)
         if problems:
             raise ServiceError(400, 'Coconut did not save the page. ' + ' '.join(problems))
-    return key, title, document_format, content, summary
+    return key, title, page_format, content, summary
 
 
 def page_end(arguments: dict, current: datetime):
@@ -629,8 +629,8 @@ class RowPages:
     def all(self) -> list[dict]:
         return self.service._all('documents')
 
-    def get(self, document_id) -> dict | None:
-        row = self.db.execute('SELECT data FROM documents WHERE id=?', (document_id,)).fetchone()
+    def get(self, page_id) -> dict | None:
+        row = self.db.execute('SELECT data FROM documents WHERE id=?', (page_id,)).fetchone()
         return json.loads(row[0]) if row else None
 
     def of_bot(self, bot_id: str, reader: bool = False) -> list[dict]:
@@ -642,26 +642,26 @@ class RowPages:
                               "AND json_extract(data,'$.key')=?", (bot_id, key)).fetchone()
         return json.loads(row[0]) if row else None
 
-    def content(self, document: dict) -> str | None:
+    def content(self, page: dict) -> str | None:
         """The content of the version of a page, or None when that version is gone."""
         row = self.db.execute('SELECT content FROM document_versions WHERE document_id=? AND version=?',
-                              (document['id'], document['version'])).fetchone()
+                              (page['id'], page['version'])).fetchone()
         return row[0] if row else None
 
-    def put(self, document: dict) -> None:
-        self.service._put('documents', document)
+    def put(self, page: dict) -> None:
+        self.service._put('documents', page)
 
-    def save(self, document: dict, content: str) -> None:
+    def save(self, page: dict, content: str) -> None:
         """Write a new version of a page, and keep its newest KEPT_VERSIONS versions."""
-        self.service._put('documents', document)
+        self.service._put('documents', page)
         self.db.execute('INSERT INTO document_versions(document_id, version, content, created_at) '
-                        'VALUES (?, ?, ?, ?)', (document['id'], document['version'], content, document['updated_at']))
+                        'VALUES (?, ?, ?, ?)', (page['id'], page['version'], content, page['updated_at']))
         self.db.execute('DELETE FROM document_versions WHERE document_id=? AND version<=?',
-                        (document['id'], document['version'] - KEPT_VERSIONS))
+                        (page['id'], page['version'] - KEPT_VERSIONS))
 
-    def remove(self, document: dict) -> None:
-        self.db.execute('DELETE FROM document_versions WHERE document_id=?', (document['id'],))
-        self.db.execute('DELETE FROM documents WHERE id=?', (document['id'],))
+    def remove(self, page: dict) -> None:
+        self.db.execute('DELETE FROM document_versions WHERE document_id=?', (page['id'],))
+        self.db.execute('DELETE FROM documents WHERE id=?', (page['id'],))
 
 
 class Documents:
@@ -691,9 +691,9 @@ class Documents:
     def save_document(self, task_id: str, arguments: dict) -> dict:
         """coconut_save_document of a bot turn: create the page of the key, or replace its content."""
         from .service_base import ServiceError
-        key, title, document_format, content, summary = page_to_save(arguments, agent=True)
+        key, title, page_format, content, summary = page_to_save(arguments, agent=True)
         ends = page_end(arguments, datetime.now(timezone.utc))
-        notes = page_notes(document_format, content)
+        notes = page_notes(page_format, content)
         with self.transaction():
             task = self._running_task(task_id)
             # A chat of an agent keeps its pages in the Library of the agent.
@@ -701,11 +701,11 @@ class Documents:
             if bot['archived'] or bot.get('_deleted'):
                 raise ServiceError(409, 'The agent is archived or deleted.')
             audience = self._page_audience(arguments, self._pages.of_key(bot['id'], key),
-                                           (key, title, document_format, content, summary))
-            document = self._write_page(task, bot, key, title, document_format, content, summary, expires=ends,
+                                           (key, title, page_format, content, summary))
+            page = self._write_page(task, bot, key, title, page_format, content, summary, expires=ends,
                                             audience=audience)
-        return _with_notes({'status': 'saved', 'key': key, 'version': document['version'],
-                            'expires_at': document.get('expires_at')}, notes)
+        return _with_notes({'status': 'saved', 'key': key, 'version': page['version'],
+                            'expires_at': page.get('expires_at')}, notes)
 
     def publish_page(self, bot_id: str, arguments: dict) -> dict:
         """A page that the tooling of the Mac keeps for a bot, without a turn.
@@ -715,22 +715,22 @@ class Documents:
         until its content really changes.
         """
         from .service_base import ServiceError
-        key, title, document_format, content, summary = page_to_save(arguments, agent=True)
+        key, title, page_format, content, summary = page_to_save(arguments, agent=True)
         ends = page_end(arguments, datetime.now(timezone.utc))
-        notes = page_notes(document_format, content)
+        notes = page_notes(page_format, content)
         with self.transaction():
             bot = self._get('bots', bot_id)
             if bot['archived'] or bot.get('_deleted'):
                 raise ServiceError(409, 'The agent is archived or deleted.')
-            document = self._pages.of_key(bot_id, key)
-            audience = self._page_audience(arguments, document, (key, title, document_format, content, summary))
-            if (document is not None and not expired(document, self._now())
-                    and self._page_is_like(document, title, document_format, content, summary, ends, audience)):
-                return _with_notes({'status': 'unchanged', 'key': key, 'version': document['version'],
-                                    'expires_at': document.get('expires_at')}, notes)
-            document, _ = self._store_page(bot, key, title, document_format, content, summary, ends, audience)
-        return _with_notes({'status': 'saved', 'key': key, 'version': document['version'],
-                            'expires_at': document.get('expires_at')}, notes)
+            page = self._pages.of_key(bot_id, key)
+            audience = self._page_audience(arguments, page, (key, title, page_format, content, summary))
+            if (page is not None and not expired(page, self._now())
+                    and self._page_is_like(page, title, page_format, content, summary, ends, audience)):
+                return _with_notes({'status': 'unchanged', 'key': key, 'version': page['version'],
+                                    'expires_at': page.get('expires_at')}, notes)
+            page, _ = self._store_page(bot, key, title, page_format, content, summary, ends, audience)
+        return _with_notes({'status': 'saved', 'key': key, 'version': page['version'],
+                            'expires_at': page.get('expires_at')}, notes)
 
     def show_display(self, turn_id: str, display) -> dict | None:
         """The display of the session of a running turn, saved as the page of its agent (displays.py). A save that
@@ -770,23 +770,23 @@ class Documents:
                 raise ServiceError(400, 'audience must be private or team.')
             team = audience == 'team'
         if team:
-            key, title, document_format, content, summary = page
+            key, title, page_format, content, summary = page
             # The bot, the version and the end date of the entry are not known yet, so the check takes the longest.
             problem = payload_problem(page_entry(
-                dict(WIDEST, key=key, title=title, format=document_format, summary=summary), content, WIDEST_BOT))
+                dict(WIDEST, key=key, title=title, format=page_format, summary=summary), content, WIDEST_BOT))
             if problem:
                 raise ServiceError(413, f'Coconut did not save the page for the team. {problem}')
         return audience
 
-    def _page_is_like(self, document: dict, title: str, document_format: str, content: str, summary: str | None,
+    def _page_is_like(self, page: dict, title: str, page_format: str, content: str, summary: str | None,
                       ends, audience: str) -> bool:
         """Whether the page of a key is already what the tooling would write. An omitted end date keeps the end date
         of the page, so only an end date that differs from the stored one is a change."""
-        return ((ends is ... or ends == document.get('expires_at'))
-                and audience in (None, document.get('audience', 'private'))
-                and document['title'] == title and document['format'] == document_format
-                and (document.get('summary') or '') == (summary or '').strip()
-                and (self._pages.content(document) or '') == content)
+        return ((ends is ... or ends == page.get('expires_at'))
+                and audience in (None, page.get('audience', 'private'))
+                and page['title'] == title and page['format'] == page_format
+                and (page.get('summary') or '') == (summary or '').strip()
+                and (self._pages.content(page) or '') == content)
 
     def read_document(self, task_id: str, arguments: dict) -> dict:
         """coconut_read_document of a bot turn: one page of the bot with its content, or the list of them."""
@@ -806,22 +806,22 @@ class Documents:
         if not key:
             current = self._now()
             pages = self._pages.of_bot(bot_id, reader=True)
-            documents = sorted((document for document in pages if not expired(document, current)),
-                               key=lambda document: document['updated_at'], reverse=True)
-            return {'documents': [self._page_summary(document) for document in documents]}
-        document = self._pages.of_key(bot_id, key) if isinstance(key, str) else None
-        if document is None or expired(document, self._now()):
+            documents = sorted((page for page in pages if not expired(page, current)),
+                               key=lambda page: page['updated_at'], reverse=True)
+            return {'documents': [self._page_summary(page) for page in documents]}
+        page = self._pages.of_key(bot_id, key) if isinstance(key, str) else None
+        if page is None or expired(page, self._now()):
             raise ServiceError(404, 'This agent has no page with this key.')
-        return dict(self._page_summary(document), content=self._pages.content(document) or '')
+        return dict(self._page_summary(page), content=self._pages.content(page) or '')
 
-    def _page_summary(self, document: dict) -> dict:
+    def _page_summary(self, page: dict) -> dict:
         """What a bot reads about one of its pages. On a person's Mac the audience is "team" while the person
         shares the page with a team."""
         from .team_store import TeamStore
-        summary = _summary(document)
+        summary = _summary(page)
         if self.library_reader:
             # A read view has its own connection, so the store of that connection reads the shares.
-            summary['audience'] = 'team' if TeamStore(self.db).page_teams(document['id']) else 'private'
+            summary['audience'] = 'team' if TeamStore(self.db).page_teams(page['id']) else 'private'
         return summary
 
     def delete_bot_document(self, task_id: str, arguments: dict) -> dict:
@@ -851,19 +851,19 @@ class Documents:
             bot = self._get('bots', bot_id)
             if bot['archived'] or bot.get('_deleted'):
                 raise ServiceError(409, 'The agent is archived or deleted.')
-            document = self._pages.of_key(bot_id, key)
-            if document is None:
+            page = self._pages.of_key(bot_id, key)
+            if page is None:
                 return {'status': 'absent', 'key': key}
-            self._remove_page(document, None)
+            self._remove_page(page, None)
         return {'status': 'deleted', 'key': key}
 
     def _delete_key(self, bot_id: str, key, task_id: str | None) -> dict:
         """Delete the page of a key of the bot. The caller holds the transaction."""
         from .service_base import ServiceError
-        document = self._pages.of_key(bot_id, key) if isinstance(key, str) else None
-        if document is None:
+        page = self._pages.of_key(bot_id, key) if isinstance(key, str) else None
+        if page is None:
             raise ServiceError(404, 'This agent has no page with this key.')
-        self._remove_page(document, task_id)
+        self._remove_page(page, task_id)
         return {'status': 'deleted', 'key': key}
 
     def documents(self) -> dict:
@@ -882,36 +882,36 @@ class Documents:
             team_pages, team_bots = team_library(view.db, current)
             teams = TeamStore(view.db).shared_pages()
         # A local page has its teams, and `audience` for an app of today.
-        shown = [dict(document, **page_audience(teams.get(document['id'], []))) for document in rows
-                 if document['bot_id'] in bots and not expired(document, current)]
+        shown = [dict(page, **page_audience(teams.get(page['id'], []))) for page in rows
+                 if page['bot_id'] in bots and not expired(page, current)]
         shown += team_pages
-        shown.sort(key=lambda document: (document.get('pinned') is True, document['updated_at'], document['id']),
+        shown.sort(key=lambda page: (page.get('pinned') is True, page['updated_at'], page['id']),
                    reverse=True)
         return {'documents': shown, 'team_bots': team_bots}
 
-    def document(self, document_id: str) -> dict:
+    def document(self, page_id: str) -> dict:
         """GET /v1/documents/<id>: one page with the content of its current version. The ID can also be a key
         (_keyed_page)."""
         from .team_pages import team_ids, team_page
-        document_id = self._keyed_page(document_id)
+        page_id = self._keyed_page(page_id)
         with self._read_view() as view, view._read_transaction():
-            if team_ids(document_id):
-                return team_page(view.db, document_id, view._now(), content=True)
-            document = view._shown_page(document_id)
-            return dict(view._team_shared_page(document), content=view._pages.content(document) or '')
+            if team_ids(page_id):
+                return team_page(view.db, page_id, view._now(), content=True)
+            page = view._shown_page(page_id)
+            return dict(view._team_shared_page(page), content=view._pages.content(page) or '')
 
-    def document_page(self, document_id: str) -> str:
+    def document_page(self, page_id: str) -> str:
         """GET /v1/documents/<id>/page: the page as one HTML file that loads nothing (page_index.py), for an app that
         shows it in a web view. It reads the page as GET /v1/documents/<id> does, on a Mac with pages in files or in
         the database. A team page of another Mac has no photos here."""
         from .page_index import page
         from .service_base import ServiceError
         from .team_pages import team_ids
-        document_id = self._keyed_page(document_id)
-        document = self.document(document_id)
+        page_id = self._keyed_page(page_id)
+        document = self.document(page_id)
         with self._read_view() as view, view._read_transaction():
             photo = None
-            if not team_ids(document_id):
+            if not team_ids(page_id):
                 bot = view._get('bots', document['bot_id'])
                 photo = view.page_photos(bot.get('chat_of') or bot['id'])
             try:
@@ -932,10 +932,10 @@ class Documents:
                 return value
             current = view._now()
             bots = {bot['id'] for bot in view._all('bots') if not bot.get('_deleted')}
-            own = [document for document in view._pages.all() if document.get('key') == value
-                   and document['bot_id'] in bots and not expired(document, current)]
+            own = [page for page in view._pages.all() if page.get('key') == value
+                   and page['bot_id'] in bots and not expired(page, current)]
             if own:
-                return max(own, key=lambda document: document['updated_at'])['id']
+                return max(own, key=lambda page: page['updated_at'])['id']
             row = TeamStore(view.db).keyed_page(value, current)
             return team_id(row['room'], row['entry']) if row else value
 
@@ -946,23 +946,23 @@ class Documents:
             return self.artifact_content(artifact_id)[0] if (owner.get('chat_of') or owner['id']) == agent else None
         return photo
 
-    def delete_document(self, document_id: str) -> dict:
+    def delete_document(self, page_id: str) -> dict:
         """DELETE /v1/documents/<id> from the phone. A page that is already gone counts as deleted. Only the Mac
         that shares a team page can delete it."""
         from .service_base import ServiceError
         from .team_pages import team_ids
         with self.transaction():
-            ids = team_ids(document_id)
+            ids = team_ids(page_id)
             if ids:
                 if self.team_store.page(*ids):
                     raise ServiceError(403, 'This page belongs to another Mac of the team. Only that Mac can delete it.')
                 return {'ok': True}
-            document = self._pages.get(document_id)
-            if document:
-                self._remove_page(document, None)
+            page = self._pages.get(page_id)
+            if page:
+                self._remove_page(page, None)
         return {'ok': True}
 
-    def pin_document(self, document_id: str, data: dict) -> dict:
+    def pin_document(self, page_id: str, data: dict) -> dict:
         """PATCH /v1/documents/<id> from the phone: pin the page in the Library, or remove its pin.
 
         A pin is how this Mac shows the Library to its person. It is not content of the page: it changes no version
@@ -976,63 +976,63 @@ class Documents:
         if not isinstance(pinned, bool):
             raise ServiceError(400, 'pinned must be true or false.')
         with self.transaction():
-            ids = team_ids(document_id)
+            ids = team_ids(page_id)
             if ids:
                 # The pin of a team page is of this Mac only. The other Macs of the team do not see it. A page that
                 # the Library does not show raises here, and the transaction takes the pin back.
                 self.team_store.pin(*ids, pinned)
-                self._event('document.updated', {'id': document_id})
-                return team_page(self.db, document_id, self._now())
-            document = self._shown_page(document_id)
-            if (document.get('pinned') is True) != pinned:
-                document['pinned'] = pinned
-                self._pages.put(document)
-                self._event('document.updated', {'id': document_id}, document['bot_id'])
-            return self._team_shared_page(document)
+                self._event('document.updated', {'id': page_id})
+                return team_page(self.db, page_id, self._now())
+            page = self._shown_page(page_id)
+            if (page.get('pinned') is True) != pinned:
+                page['pinned'] = pinned
+                self._pages.put(page)
+                self._event('document.updated', {'id': page_id}, page['bot_id'])
+            return self._team_shared_page(page)
 
-    def _write_page(self, task: dict, bot: dict, key: str, title: str, document_format: str, content: str,
+    def _write_page(self, task: dict, bot: dict, key: str, title: str, page_format: str, content: str,
                         summary: str | None, *, expires, audience: str | None = None) -> dict:
         """Create the page of the key, or add a version to it, and show it in the chat. `expires` is the new end
         date, None to remove it, or ... to keep it. `audience` None keeps the audience of the page. The caller
         holds the transaction."""
         from .library_replies import show_card
-        document, created = self._store_page(bot, key, title, document_format, content, summary, expires, audience,
+        page, created = self._store_page(bot, key, title, page_format, content, summary, expires, audience,
                                              task_id=task['id'])
-        show_card(self, task, document, created)
-        return document
+        show_card(self, task, page, created)
+        return page
 
-    def _store_page(self, bot: dict, key: str, title: str, document_format: str, content: str, summary: str | None,
+    def _store_page(self, bot: dict, key: str, title: str, page_format: str, content: str, summary: str | None,
                     expires, audience: str | None = None, task_id: str | None = None) -> tuple[dict, bool]:
         """Create the page of the key, or add a version to it, with its version record and its event. task_id is the
         turn that asked for the page, or None for a page that the tooling of the Mac keeps. The caller holds the
         transaction and returns the page and whether the save created it."""
         from .service_base import uid
         current = self._now()
-        document = self._pages.of_key(bot['id'], key)
-        created = document is None
+        page = self._pages.of_key(bot['id'], key)
+        created = page is None
         if created:
-            document = dict(id=uid(), bot_id=bot['id'], key=key, version=0, created_at=current)
-        elif expired(document, current):
+            page = dict(id=uid(), bot_id=bot['id'], key=key, version=0, created_at=current)
+        elif expired(page, current):
             # A save brings back an ended page. Its old end date would hide it again at once.
-            document['expires_at'] = None
+            page['expires_at'] = None
         # The sync of the team log writes the page entries. A save does not call the relay, because it holds the
         # transaction (team_pages.py).
-        if 'team' in (audience, document.get('audience')) or (not created and self.team_store.rooms_of_page(
-                document['id'])):
+        if 'team' in (audience, page.get('audience')) or (not created and self.team_store.rooms_of_page(
+                page['id'])):
             self.team_wake()
         # Only a team page has the field, so the rows of a private page stay as they were.
         if audience == 'private':
-            document.pop('audience', None)
+            page.pop('audience', None)
         elif audience == 'team':
-            document['audience'] = audience
-        document.update(title=title, format=document_format, summary=(summary or '').strip() or None,
-                        version=document['version'] + 1, updated_at=current, task_id=task_id,
+            page['audience'] = audience
+        page.update(title=title, format=page_format, summary=(summary or '').strip() or None,
+                        version=page['version'] + 1, updated_at=current, task_id=task_id,
                         size=len(content.encode()))
         if expires is not ...:
-            document['expires_at'] = expires
-        self._pages.save(document, content)
-        self._event('document.created' if created else 'document.updated', document, bot['id'], task_id)
-        return document, created
+            page['expires_at'] = expires
+        self._pages.save(page, content)
+        self._event('document.created' if created else 'document.updated', page, bot['id'], task_id)
+        return page, created
 
     def _running_task(self, task_id: str) -> dict:
         """The task of a write. The person can cancel the turn while the tool call waits for the write lock, so the
@@ -1043,37 +1043,37 @@ class Documents:
             raise YieldForDecision('This task no longer accepts provider output.')
         return task
 
-    def _shown_page(self, document_id: str) -> dict:
+    def _shown_page(self, page_id: str) -> dict:
         """A page that the Library shows, or the reason for the phone. The caller holds the transaction."""
         from .service_base import ServiceError
-        document = self._pages.get(document_id)
-        if document is None:
+        page = self._pages.get(page_id)
+        if page is None:
             raise ServiceError(404, 'Page was not found.')
-        if self._get('bots', document['bot_id']).get('_deleted'):
+        if self._get('bots', page['bot_id']).get('_deleted'):
             raise ServiceError(404, 'Page was not found.')
-        if expired(document, self._now()):
+        if expired(page, self._now()):
             raise ServiceError(404, 'This page ended.')
-        return document
+        return page
 
-    def _remove_page(self, document: dict, task_id: str | None):
-        if document.get('audience') == 'team':
+    def _remove_page(self, page: dict, task_id: str | None):
+        if page.get('audience') == 'team':
             # The next pass of the team sync deletes the page entry.
             self.team_wake()
         # The shares of the page go with it, and so does the author entry of a bot without another shared page.
-        self._team_forget_page(document)
-        self._pages.remove(document)
-        self._event('document.deleted', {'id': document['id']}, document['bot_id'], task_id)
+        self._team_forget_page(page)
+        self._pages.remove(page)
+        self._event('document.deleted', {'id': page['id']}, page['bot_id'], task_id)
 
     def _remove_bot_pages(self, bot_id: str):
         """The pages of a deleted bot go with it. The files of a chat are the pages of its agent, so they stay. The
         caller holds the transaction."""
-        for document in self._pages.of_bot(bot_id):
-            self._remove_page(document, None)
+        for page in self._pages.of_bot(bot_id):
+            self._remove_page(page, None)
 
 
-def _summary(document: dict) -> dict:
+def _summary(page: dict) -> dict:
     """What a bot reads about one of its pages."""
-    return dict({name: document.get(name) for name in
+    return dict({name: page.get(name) for name in
                  ('key', 'title', 'format', 'summary', 'version', 'updated_at', 'expires_at')},
-                audience=document.get('audience', 'private'))
+                audience=page.get('audience', 'private'))
 
