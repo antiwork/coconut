@@ -934,6 +934,26 @@ component HomeRow
           image "symbol:pin" width=13 height=17 color="light-dark(#8e8e93, #8e8e93)" aria-label="Pinned"
         image "symbol:forward-chevron" width=8 height=13 color=chevron() flex-shrink=0 aria-hidden=true
 
+// A swipe to the left on a row of a chat shows one red Delete, a symbol with no words, at the right edge; the row keeps
+// its place at its left. A press on it runs `remove`, with no question, as Messages. A row that cannot be deleted
+// (`canDelete` false) swipes nowhere. The row is the caller's slot. The swipe is the long form of the framework's: the
+// painted button (`appearance="none"`) makes the row swipe by its own scroll, so it works in a column that is no list.
+component SwipeDelete
+  props
+    canDelete: bool
+    remove: action
+    test: string
+  slot
+  view
+    if canDelete
+      scroll swipeContent="row" swipeTrailing="delete" display="flex" overflow-x="scroll" overflow-y="hidden" scrollbar-width="none" scroll-snap-type="x mandatory" width="100%"
+        column id="row" appearance="none" width="100%" flex-shrink=0 scroll-snap-align="start"
+          children
+        button id="delete" press=remove appearance="none" aria-label="Delete" display="flex" align-items="center" justify-content="center" width=64 flex-shrink=0 scroll-snap-align="start" background-color="-exact-system-red" testId=`${test}-delete`
+          image "symbol:delete" width=22 height=22 color="light-dark(#ffffff, #ffffff)" aria-hidden=true
+    else
+      children
+
 // A conversation in a list, as Messages: the name in medium with the time and a chevron in gray on its line, and up
 // to two lines of the newest words in gray under it. No symbol: an unread conversation has one dot of 9 points in the
 // tint in a margin of 24 points, centred on the line of the name, as Messages and Mail mark an unread row; read and

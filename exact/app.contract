@@ -15,7 +15,7 @@
 // token name as a colour. Floating controls are iOS 26's Liquid Glass (`backgroundMaterial="glass"`).
 // Colours, fonts, sizes and the safe area are the platform's unless a row says otherwise.
 use Ack, Arranged, AskMark, Decided, PageWords, Chat, DeliveryState, Draft, Edited, Home, Inbox, Layout, Live, Made, Media, ModelOptions, PageAsk, PageFile, PageList, PairCode, PairState, Photo, Saved, Sock, Time, Viewport, Notify, Page from "./shapes.contract"
-use AskBar, BarNote, Paras, Working, FileChips, FileChip, fadeIn, riseIn, HomeCard, CardPage, HomeOption, HomeAnswered, HomeSection, HomeLine, HomeRow, ChatLine, PinCapsule, BarLayer, tint, tintFill, ground, cardFill, primary, quiet, compactAge, AboutLine, Breaks, Composer, HoldAction, PairRow, ArtifactCard, Bubble, HandoffRow, Switch, CardView, DayPill, DocumentCard, DraftBox, DraftEdit, NewLine, NoticeCard, PhotoTile, ProcessRow, SenderLine, WorkingLine, TypingDots, ReplyLine, chevron, attention, PageTile from "./parts.contract"
+use AskBar, BarNote, Paras, Working, FileChips, FileChip, fadeIn, riseIn, HomeCard, CardPage, HomeOption, HomeAnswered, HomeSection, HomeLine, HomeRow, ChatLine, PinCapsule, BarLayer, tint, tintFill, ground, cardFill, primary, quiet, compactAge, AboutLine, Breaks, Composer, HoldAction, PairRow, ArtifactCard, Bubble, HandoffRow, Switch, CardView, DayPill, DocumentCard, DraftBox, DraftEdit, NewLine, NoticeCard, PhotoTile, ProcessRow, SenderLine, SwipeDelete, WorkingLine, TypingDots, ReplyLine, chevron, attention, PageTile from "./parts.contract"
 use EmptyState from "exact:content"
 use CoconutLoader from "./loader.contract"
 use subscribePush, pushSubscription, pushPermissionState, PushSubscription, PushPermissionStatus from "@exact/push"
@@ -1848,7 +1848,8 @@ component Coconut
                             text "Chats" role="heading" aria-level=2 font="-exact-title3" font-weight=500 padding-bottom=8 testId="recent-section-conversations"
                           column border-radius=22 background-color=cardFill() overflow="hidden"
                             for c, i in recentChats key=c.id
-                              ChatLine(title=c.title, preview=(c.lead != "" ? `${c.lead} ${c.line}` : c.line), time=compactAge(c.at, now, time.utcOffset), unread=(c.unread > 0), first=(i == 0), open=openChat(c.id), test=`recent-${c.id}`)
+                              SwipeDelete(canDelete=c.canDelete, remove=deleteChat(c.id), test=`recent-${c.id}`)
+                                ChatLine(title=c.title, preview=(c.lead != "" ? `${c.lead} ${c.line}` : c.line), time=compactAge(c.at, now, time.utcOffset), unread=(c.unread > 0), first=(i == 0), open=openChat(c.id), test=`recent-${c.id}`)
                       else
                         text "No chats yet" font="-exact-body" color=quiet() text-align="center" padding-top=120 testId="recent-empty"
                   column class=BarLayer
@@ -2406,7 +2407,8 @@ component Coconut
                               text g role="heading" aria-level=3 font="-exact-title3" font-weight=500 padding="0px 16px 8px"
                               column border-radius=22 background-color=cardFill() overflow="hidden"
                                 for c, i in home.chats.filter(c => (c.step > 0 ? "Working" : c.unread > 0 ? "Unread" : "Chats") == g) key=c.id
-                                  ChatLine(title=c.title, preview=(c.lead != "" ? `${c.lead} ${c.line}` : c.line), time=(c.empty ? "" : compactAge(c.at, now, time.utcOffset)), unread=(c.unread > 0), first=(i == 0), open=openChat(c.id), test=`chat-${c.id}`)
+                                  SwipeDelete(canDelete=c.canDelete, remove=deleteChat(c.id), test=`chat-${c.id}`)
+                                    ChatLine(title=c.title, preview=(c.lead != "" ? `${c.lead} ${c.line}` : c.line), time=(c.empty ? "" : compactAge(c.at, now, time.utcOffset)), unread=(c.unread > 0), first=(i == 0), open=openChat(c.id), test=`chat-${c.id}`)
       // Ask Coconut on every tab: UIKit's tab bar accessory on iOS 26 (a glass capsule above the tab bar). It looks like a
       // field but is a button: the accessory cannot rise above the keyboard or grow, so the field is in a small sheet.
       // After a send it shows one line of what happened, which opens that chat.
