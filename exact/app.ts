@@ -461,9 +461,9 @@ const build = (): State => {
     const messages = fx.messages.filter((m) => m.bot_id === bot.id).sort(bySent).map((m): Msg => {
       const at = rel(m.created_at);
       // A card and a file are messages with no words: the task they belong to names them.
-      const decision = m.kind === 'decision' ? fx.decisions.find((d) => d.task_id === m.task_id) : undefined;
+      const blockerRow = m.kind === 'decision' ? fx.decisions.find((d) => d.task_id === m.task_id) : undefined;
       const artifact = m.kind === 'artifact' ? fx.artifacts.find((a) => a.task_id === m.task_id) : undefined;
-      if (decision) return message(m.id, 'blocker', false, at, '', { blocker: blockerOf(decision, all) });
+      if (blockerRow) return message(m.id, 'blocker', false, at, '', { blocker: blockerOf(blockerRow, all) });
       if (artifact) return message(m.id, 'artifact', false, at, artifact.preview, { title: artifact.title });
       return message(m.id, m.kind === 'activity' ? 'activity' : 'text', m.role === 'user', at, m.text, { reads: m.role === 'user' && m.kind === 'text' });
     });
@@ -1098,7 +1098,7 @@ const applying = (page: Page, snap: Snapshot): Snapshot | null => {
 };
 
 // The decisions and tasks of the Mac's state, for the writes: a card's options and revision, a chat's running task.
-const decisions = new Map<string, LvDecision>();
+const blockerRows = new Map<string, LvDecision>();
 const running = new Map<string, string>();
 // The messages of the Mac that the search leaves out (OmniSearch.localMessages): one that streams, and one of another
 // kind than text, which its row may still show as words.
@@ -1183,7 +1183,7 @@ const visible = (messages: LvMessage[], artifacts: Map<string, LvArtifact>): LvM
   return messages.filter((m) => {
     const text = m.text.trim();
     if (m.streaming && (text === '' || '[SILENT]'.startsWith(text))) return false;
-    if (m.kind === 'decision' && m.decision_id && decisions.get(m.decision_id)?.status === 'replied') return false;
+    if (m.kind === 'decision' && m.decision_id && blockerRows.get(m.decision_id)?.status === 'replied') return false;
     if (m.reaction_event) return false;
     if (['text', 'bot_exchange'].includes(m.kind) && (m.role === 'assistant' || !!m.sender_bot_id) && !m.decision_id && !m.artifact_id && text === '[SILENT]') return false;
     if (m.role === 'system' && !m.decision_id && !m.artifact_id && !(m.recipient_bot_ids ?? []).length && !m.streaming
@@ -1241,7 +1241,7 @@ const rowOfMessage = (m: LvMessage, at: number, artifacts: Map<string, LvArtifac
   // The message that this one answers: a card that the person answered in words, or a quoted message or page.
   let quote = '';
   let quoteAuthor = '';
-  const blocker = m.decision_id ? decisions.get(m.decision_id) : undefined;
+  const blocker = m.decision_id ? blockerRows.get(m.decision_id) : undefined;
   if (mine && m.decision_id && m.reply_to?.message_id === m.decision_id) {
     quote = m.reply_to.text;
     quoteAuthor = m.reply_to.author;
@@ -1261,7 +1261,7 @@ const rowOfMessage = (m: LvMessage, at: number, artifacts: Map<string, LvArtifac
   const photo = !mine && m.role === 'assistant' && m.kind === 'text' && !m.streaming && !m.decision_id && !m.artifact_id && !m.reply_to && !m.work_context
     ? photoIn(m.text) : null;
   if (photo) return message(m.id, 'photos', false, at, '', { ...base, photos: [photoRef(photo.address, photo.caption)] });
-  if (m.kind === 'decision' && blocker) return message(m.id, 'blocker', false, at, '', { ...base, blocker: blockerOf(blocker, decisions), quiet: true });
+  if (m.kind === 'decision' && blocker) return message(m.id, 'blocker', false, at, '', { ...base, blocker: blockerOf(blocker, blockerRows), quiet: true });
   if (artifact) return message(m.id, 'artifact', mine, at, artifact.preview, { ...base, title: artifact.title });
   if (m.kind === 'document') return message(m.id, 'document', false, at, '', { ...base, title: m.text.trim() || 'Library page', detail: m.document_id ?? '' });
   const notice = m.role === 'assistant' ? m.process_notice : null;
@@ -1305,15 +1305,15 @@ const fromSnapshot = (snap: Snapshot): State => {
   newChats.clear();
   agentKeys.clear();
   const artifacts = new Map(snap.artifacts.map((a) => [a.id, a]));
-  decisions.clear();
-  for (const d of snap.decisions) decisions.set(d.id, d);
+  blockerRows.clear();
+  for (const d of snap.decisions) blockerRows.set(d.id, d);
   unsearched.clear();
   for (const m of snap.messages) if (m.kind !== 'text' || m.streaming) unsearched.add(m.id);
   // An answer that went, a dismissal and a failure end once the Mac no longer has the card pending.
-  for (const [ref, holding] of answers) if (holding.sending && decisions.get(ref)?.status !== 'pending') answers.delete(ref);
-  for (const ref of dismissed) if (decisions.get(ref)?.status !== 'pending') dismissed.delete(ref);
-  for (const ref of failures.keys()) if (decisions.get(ref)?.status !== 'pending') failures.delete(ref);
-  for (const ref of replied) if (decisions.get(ref)?.status !== 'pending') replied.delete(ref);
+  for (const [ref, holding] of answers) if (holding.sending && blockerRows.get(ref)?.status !== 'pending') answers.delete(ref);
+  for (const ref of dismissed) if (blockerRows.get(ref)?.status !== 'pending') dismissed.delete(ref);
+  for (const ref of failures.keys()) if (blockerRows.get(ref)?.status !== 'pending') failures.delete(ref);
+  for (const ref of replied) if (blockerRows.get(ref)?.status !== 'pending') replied.delete(ref);
   const byBot = new Map<string, LvMessage[]>();
   for (const m of snap.messages) {
     const list = byBot.get(m.bot_id);
@@ -2340,8 +2340,8 @@ const askerOf = (s: State, blocker: BlockerData): { chat: string; entry: string 
 // direct chat and the entry of the question. On a Mac for a team only the card is the question itself
 // (team_phone_cards.py): its `bot_id` is the direct chat and its ID the entry, also when the question is older than the
 // messages that the phone holds. Else the card names a team agent, and its title finds the question (askerOf).
-const questionOf = (s: State, ref: string, blocker: BlockerData | null): { chat: string; entry: string } | null => {
-  const chat = decisions.get(ref)?.bot_id ?? blockerIn(s, ref)?.chat.id ?? '';
+const askedOf = (s: State, ref: string, blocker: BlockerData | null): { chat: string; entry: string } | null => {
+  const chat = blockerRows.get(ref)?.bot_id ?? blockerIn(s, ref)?.chat.id ?? '';
   if (s.chats.get(chat)?.kind === 'direct') return { chat, entry: ref };
   return blocker ? askerOf(s, blocker) : null;
 };
@@ -2359,8 +2359,8 @@ const inboxItems = (s: State, zero: number): InboxItem[] => {
   for (const w of s.waits) {
     if (dismissed.has(w.ref) || replied.has(w.ref)) continue;
     const where = blockerIn(s, w.ref);
-    const mac = decisions.get(w.ref);
-    const data = where?.blocker ?? (mac ? blockerOf(mac, decisions) : null);
+    const mac = blockerRows.get(w.ref);
+    const data = where?.blocker ?? (mac ? blockerOf(mac, blockerRows) : null);
     if (!data) continue;
     const blocker = blockerView(data);
     if (!blocker.pending && !blocker.waiting && !blocker.sending) continue;
@@ -2371,7 +2371,7 @@ const inboxItems = (s: State, zero: number): InboxItem[] => {
         // A card of a Mac for a team only is the question itself (team_phone_cards.py): the Mac's answer route takes
         // a typed reply, also for a question in the chat of a linked member, which a reply_to of this chat cannot name.
         blocker, later: w.later > 0, at: zero + w.at,
-        asker: s.chats.get(mac?.bot_id ?? '')?.kind === 'direct' ? '' : questionOf(s, w.ref, data)?.chat ?? '',
+        asker: s.chats.get(mac?.bot_id ?? '')?.kind === 'direct' ? '' : askedOf(s, w.ref, data)?.chat ?? '',
       },
       at: w.at, later: w.later,
     });
@@ -2755,11 +2755,11 @@ const appLink = (url: string, pageId: string): PageAsk => {
     if (!agent || words === '' || words.length > 4000) return none;
     return { ...none, type: 'ask', url, line: `Sent to ${agent.name}`, chat: agent.team ? directWith(s, agent) : agent.id };
   }
-  const blocker = blockerIn(s, target);
+  const where = blockerIn(s, target);
   const choice = (query.get('answer') ?? '').trim().toLowerCase();
-  const option = blocker?.blocker.status === 'pending' ? blocker.blocker.options.find((o) => o.id.toLowerCase() === choice || o.label.toLowerCase() === choice) : undefined;
-  if (!blocker || !option) return none;
-  return { ...none, type: 'todo', url, line: `Answered: ${option.label}`, chat: blocker.chat.id };
+  const option = where?.blocker.status === 'pending' ? where.blocker.options.find((o) => o.id.toLowerCase() === choice || o.label.toLowerCase() === choice) : undefined;
+  if (!where || !option) return none;
+  return { ...none, type: 'blocker', url, line: `Answered: ${option.label}`, chat: where.chat.id };
 };
 
 // A page that did not open, and why. `old` is a Mac whose service has no route for pages.
@@ -2785,9 +2785,9 @@ const tidyPages = async (storage: Storage, id: string, keep: string): Promise<vo
 // of the agent (`ref`) starts it as the answer to the question (`reply_to`), and the Mac closes the card.
 const startThread = async (s: State, main: ChatState, words: string, at: number, ref: string, store: Store, storage: Storage, native?: NativeModule | null): Promise<{ id: string }> => {
   const bot = main.bot ?? main.id.slice(3);
-  const held = ref === '' ? null : blockerIn(s, ref)?.blocker ?? (decisions.get(ref) ? blockerOf(decisions.get(ref) as LvDecision, decisions) : null);
-  const asked = ref === '' ? null : questionOf(s, ref, held);
-  const question = asked && asked.chat === main.id ? asked.entry : '';
+  const held = ref === '' ? null : blockerIn(s, ref)?.blocker ?? (blockerRows.get(ref) ? blockerOf(blockerRows.get(ref) as LvDecision, blockerRows) : null);
+  const asked = ref === '' ? null : askedOf(s, ref, held);
+  const askedEntry = asked && asked.chat === main.id ? asked.entry : '';
   s.counter += 1;
   let thread = `demo${s.counter}`;
   if (useLive) {
@@ -2796,14 +2796,14 @@ const startThread = async (s: State, main: ChatState, words: string, at: number,
     if (direct.thread === '') {
       // Reply in chat of a card answers its question in the one conversation, so the Mac closes the card there too.
       // The entry goes as `reply_to` also when the phone does not hold the question.
-      const asking = question ? main.messages.find((m) => m.entry === question)?.id ?? '' : '';
+      const asking = askedEntry ? main.messages.find((m) => m.entry === askedEntry)?.id ?? '' : '';
       if ((await sources.queueMessage([main.id, words, [], [], at, asking], store, storage, native)).id === '') return { id: '' };
       const queued = unsent.get(main.id);
-      if (queued && question) queued.reply = question;
+      if (queued && askedEntry) queued.reply = askedEntry;
       return (await sources.sendMessage([main.id], store, storage, native)).ok ? { id: main.id } : { id: '' };
     }
     try {
-      const made = (await write('POST', `/v1/team/rooms/${encodeURIComponent(direct.room)}/directs/${encodeURIComponent(bot)}/messages`, { text: words, thread: 'new', ...(question ? { reply_to: question } : {}) })) as { thread?: string };
+      const made = (await write('POST', `/v1/team/rooms/${encodeURIComponent(direct.room)}/directs/${encodeURIComponent(bot)}/messages`, { text: words, thread: 'new', ...(askedEntry ? { reply_to: askedEntry } : {}) })) as { thread?: string };
       if (!made.thread) return { id: '' };
       thread = made.thread;
     } catch (error) {
@@ -2820,14 +2820,14 @@ const startThread = async (s: State, main: ChatState, words: string, at: number,
   // Until the Mac lists it (and always in the demo), the conversation is its first message.
   if (!state.chats.has(id)) {
     const title = words.split('\n')[0].trim();
-    const quote = held && question ? { quote: held.title, quoteAuthor: main.agentName } : {};
+    const quote = held && askedEntry ? { quote: held.title, quoteAuthor: main.agentName } : {};
     state.chats.set(id, named({
       ...main, id, title, label: title, messages: [message(`${id}-1`, 'text', true, localAt(state, at), words, { reads: true, entry: thread, ...quote })], unread: 0, readMark: '',
       archived: false, bot, thread,
     }));
   }
   // The demo closes the card, as the Mac does once the answer is in the log.
-  if (!useLive && held && question) held.status = 'replied';
+  if (!useLive && held && askedEntry) held.status = 'replied';
   return { id };
 };
 
@@ -3414,16 +3414,16 @@ const sources: Sources = {
           && (await sources.sendMessage([agent.id], store, storage, native)).ok;
         return sent ? { ok: true, error: '' } : { ok: false, error: `Not sent to ${agent.name}. Open the chat to try again.` };
       }
-      if (ask.type === 'todo') {
+      if (ask.type === 'blocker') {
         const ref = decodeURIComponent(found[2] ?? '');
-        const blocker = blockerIn(s, ref);
+        const where = blockerIn(s, ref);
         const choice = (query.get('answer') ?? '').trim().toLowerCase();
-        const option = blocker?.blocker.options.find((o) => o.id.toLowerCase() === choice || o.label.toLowerCase() === choice);
+        const option = where?.blocker.options.find((o) => o.id.toLowerCase() === choice || o.label.toLowerCase() === choice);
         // A link shows no task: only a tap on the card that shows it gives it to the agent.
         if (option?.task) return { ok: false, error: 'Open the card to approve this task.' };
-        const pick = blocker && option ? await sources.chooseOption([blocker.chat.id, ref, option.id, blocker.blocker.revision], store, storage, native) : { id: '' };
+        const pick = where && option ? await sources.chooseOption([where.chat.id, ref, option.id, where.blocker.revision], store, storage, native) : { id: '' };
         if (pick.id === '') return { ok: useLive ? false : true, error: useLive ? 'This to-do no longer takes that answer.' : '' };
-        const sent = await sources.answerBlocker([blocker?.chat.id ?? '', pick.id], store, storage, native);
+        const sent = await sources.answerBlocker([where?.chat.id ?? '', pick.id], store, storage, native);
         return { ok: sent.ok, error: sent.ok ? '' : failures.get(ref) ?? 'The answer did not go. Open the to-do to try again.' };
       }
       return { ok: false, error: NOT_KNOWN };
@@ -3682,7 +3682,7 @@ const sources: Sources = {
     await tidyPhotos(storage, chat);
     // With the files of the chat's rows, the previews of its cards that wait, which Inbox shows also when the phone
     // does not hold their rows.
-    const previews = [...decisions.values()].filter((d) => d.bot_id === id && d.status === 'pending').flatMap((d) => (d.previews ?? []).map((p) => p.artifact_id));
+    const previews = [...blockerRows.values()].filter((d) => d.bot_id === id && d.status === 'pending').flatMap((d) => (d.previews ?? []).map((p) => p.artifact_id));
     const wanted = [...new Set([...filesOf(chat), ...previews])].filter((file) => !kept.has(file) && !unloadable.has(file));
     for (const file of wanted) {
       if (looked.has(file)) continue;
@@ -3893,7 +3893,7 @@ const sources: Sources = {
     const target = replyId ? chat.messages.find((m) => m.id === replyId) : undefined;
     const to = target && (chat.kind !== 'agent' || target.kind === 'text') ? target : undefined;
     const blocker = to ? undefined : target?.blocker;
-    const about = blocker ? `\n\n${aboutLine('todo', blocker.title, '', chat.agentName)}` : '';
+    const about = blocker ? `\n\n${aboutLine('blocker', blocker.title, '', chat.agentName)}` : '';
     const words = typed + about;
     const reply = !to ? '' : chat.kind === 'agent' ? to.id : to.entry ?? '';
     const quoted = !to ? {} : {
@@ -4082,8 +4082,8 @@ const sources: Sources = {
   chooseOption: ([chatId, ref, optionId, seen]) => {
     const s = ensure();
     // Inbox shows a card of the Mac whose row the phone does not hold: its decision gives the card.
-    const mac = useLive ? decisions.get(ref) : undefined;
-    const found = blockerIn(s, ref) ?? (mac ? { chat: s.chats.get(chatId), blocker: blockerOf(mac, decisions), row: '' } : null);
+    const mac = useLive ? blockerRows.get(ref) : undefined;
+    const found = blockerIn(s, ref) ?? (mac ? { chat: s.chats.get(chatId), blocker: blockerOf(mac, blockerRows), row: '' } : null);
     const option = found?.blocker.options.find((o) => o.id === optionId);
     if (!found || !found.chat || !option || found.chat.id !== chatId || answers.has(ref) || found.blocker.status !== 'pending') return { id: '' };
     failures.delete(ref);
@@ -4099,7 +4099,7 @@ const sources: Sources = {
     // The hash of the task that the option showed: the Mac gives the agent only this text (team_asks.py).
     const taskHash = same ? option.taskHash ?? '' : '';
     // A card without options of its own takes an answer that names none.
-    const named = !useLive || (decisions.get(ref)?.options.length ?? 0) > 0 ? option.id : null;
+    const named = !useLive || (blockerRows.get(ref)?.options.length ?? 0) > 0 ? option.id : null;
     answers.set(ref, { id, option: option.id, label: option.label, answer: option.answer, optionId: named, revision: seen, draftHash, previewsHash, taskHash, sending: false, undone: false });
     return { id };
   },
@@ -4167,8 +4167,8 @@ const sources: Sources = {
     if (!found || found.chat.id !== chatId || answers.has(ref)) return { ok: false };
     failures.delete(ref);
     if (useLive) {
-      const decision = decisions.get(ref);
-      if (!decision) return { ok: false };
+      const blockerRow = blockerRows.get(ref);
+      if (!blockerRow) return { ok: false };
       try {
         await write('POST', `/v1/decisions/${ref}/inbox`, { action: 'dismiss', revision: seen });
       } catch {
@@ -4403,12 +4403,12 @@ const sources: Sources = {
       found.blocker.revision += 1;
       return { ok: true, error: '' };
     }
-    const decision = decisions.get(ref);
-    if (!decision?.draft) return { ok: false, error: changed };
-    const next: RawDraft = { channel: decision.draft.channel, recipient: to, body };
-    if (decision.draft.sender != null) next.sender = from;
-    if (decision.draft.reply_to != null) next.reply_to = replyTo;
-    if (decision.draft.subject != null || subject !== '') next.subject = subject;
+    const blockerRow = blockerRows.get(ref);
+    if (!blockerRow?.draft) return { ok: false, error: changed };
+    const next: RawDraft = { channel: blockerRow.draft.channel, recipient: to, body };
+    if (blockerRow.draft.sender != null) next.sender = from;
+    if (blockerRow.draft.reply_to != null) next.reply_to = replyTo;
+    if (blockerRow.draft.subject != null || subject !== '') next.subject = subject;
     let saved: LvDecision;
     try {
       saved = (await write('POST', `/v1/decisions/${ref}/draft`, { revision: opened, draft: next })) as LvDecision;
@@ -4416,8 +4416,8 @@ const sources: Sources = {
       return { ok: false, error: failed(error) };
     }
     // The card shows the new message at once, and Send names its revision and hash, until the Mac's next state.
-    Object.assign(decision, saved);
-    const fresh = blockerOf(decision, decisions);
+    Object.assign(blockerRow, saved);
+    const fresh = blockerOf(blockerRow, blockerRows);
     found.blocker.draft = fresh.draft;
     found.blocker.revision = fresh.revision;
     found.blocker.draftHash = fresh.draftHash;

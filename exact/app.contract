@@ -737,7 +737,7 @@ component Coconut
         openPage(askedPage)
     else if askedType == "chat"
       openChat(askedChat)
-    else if askedType == "ask" or askedType == "todo"
+    else if askedType == "ask" or askedType == "blocker"
       if actUrl != ""
         send pageActed = actOnPage(actUrl, actPage)
       actUrl = askedUrl
