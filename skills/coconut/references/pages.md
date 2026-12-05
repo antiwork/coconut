@@ -100,13 +100,13 @@ A link that starts with `coconut://` is a button. The app does its action at onc
 
 | Link | What the app does |
 |---|---|
-| `[Open the refunds](coconut://page/refunds)` | Opens your page with that key, also a team page that the Library hides |
-| `[Talk to Desk](coconut://chat/Desk)` | Opens the conversation with that agent, by name or ID |
+| `[Open the refunds](coconut://page/refunds)` | Opens your page with that key, also a shared page that the Library hides |
+| `[Talk to Desk](coconut://chat/Desk)` | Opens the chat with that agent, by name or ID |
 | `[Refund the second order](coconut://ask?text=Refund%20the%20second%20order)` | Sends the words to you, the agent that wrote the page |
 | `[Ask Payouts](coconut://ask/Payouts?text=Pay%20Shop%20A%20today)` | Sends the words to the named agent |
-| `[Approve](coconut://todo/<id>?answer=Approve)` | Answers that to-do with that option, as a tap on the card does |
+| `[Approve](coconut://todo/<id>?answer=Approve)` | Answers that blocker with that option, as a tap on the blocker does |
 
-Encode the words of `text` (a space is `%20`). The words arrive as a normal message in your conversation with the person, with the page as context, so act on them as on any message. A button names the exact action, for example "Refund the second order", not "Go". Write a button only for an action that you will really do. A tile with one button as its number opens like a row.
+Encode the words of `text` (a space is `%20`). The words arrive as a normal message in your chat with the person, with the page as context, so act on them as on any message. A button names the exact action, for example "Refund the second order", not "Go". Write a button only for an action that you will really do. A tile with one button as its number opens like a row.
 
 In an HTML page, a field and a button send what the person typed: `<input id="ask">` and `<a href="coconut://ask?text=" data-input="ask">Send to Desk</a>`. The words end the link.
 
@@ -117,7 +117,7 @@ One button can send several fields: name their IDs in `data-input`, with a space
 <a href="coconut://ask?text=" data-input="amount reason">Refund the order</a>
 ```
 
-The tap sends "Refund the order", "amount: 20" and "reason: damaged" as one message. On a page shared with a team, use one field for each button until each Mac of the team has this version of Coconut: an older Mac sends a button of several fields with no words. Keep local state, such as a counter or a toggle, in a script of the page: only a tap on a button reaches you.
+The tap sends "Refund the order", "amount: 20" and "reason: damaged" as one message. On a page shared with a space, use one field for each button until each Mac of the space has this version of Coconut: an older Mac sends a button of several fields with no words. Keep local state, such as a counter or a toggle, in a script of the page: only a tap on a button reaches you.
 
 ## An HTML page
 
@@ -149,7 +149,7 @@ Use only the parts of the kit. Coconut refuses a class that neither the styleshe
 9. **At most one chart in a section.** Give it `y_label` (what y counts) and a `title` with the window of the data, for example "Nov 2 to Nov 8". Leave out a series with no data. Write each day as a date.
 10. **Plain words.** Use sentence case, no emoji and no exclamation mark. A heading names a thing in a few words: "Open issues", not "Here are the issues that are still open". A heading does not repeat the title and has no count in it. A time window is fine, for example "Closed in 24 hours".
 11. **One subject, one fixed key.** Use the same key at each update, for example `spend`, never `spend-nov-29`. The new version then replaces the old one.
-12. **Private unless the person asks.** On a person's Mac, only the person shares a page, and a save with `audience` fails. Before you replace a page there, read it with `coconut_read_document`. When its `audience` is `team`, write a blocker file and wait for the answer before the save: the save changes what the team sees. On a Mac that runs Coconut for a team only, no person reads the Library, so each page is a team page. Each save there has `audience: "team"`, and `POST /v1/gateway/document` refuses a save without it (HTTP 400). Replace your own page there with no question. On both kinds of Mac, a team page is for its team only. Never put a team page, its content or a link to it in a public place: a public repository, a public issue or pull request, or a public comment. For example, a draft reply that the team checks stays a team page, and the public pull request names no page.
+12. **Private unless the person asks.** On a person's Mac, only the person shares a page, and a save with `audience` fails. Before you replace a page there, read it with `coconut_read_document`. When its `audience` is `team`, write a blocker file and wait for the answer before the save: the save changes what the space sees. On a Mac that runs Coconut for a team only, no person reads the Library, so each page is a shared page. Each save there has `audience: "team"`, and `POST /v1/gateway/document` refuses a save without it (HTTP 400). Replace your own page there with no question. On both kinds of Mac, a shared page is for its space only. Never put a shared page, its content or a link to it in a public place: a public repository, a public issue or pull request, or a public comment. For example, a draft reply that the members check stays a shared page, and the public pull request names no page.
 13. **A page is a snapshot.** It cannot read live data or use the network, and a script of an HTML page changes only that page. Only a `coconut://` link acts (Buttons). Never write a form or "tap here".
 14. **Each part stands alone.** A tile, a list, a table, a chart or a "Needs you" block has its own title and its own state. It is complete when a person sees only that part, with no sentence before it. It never shows a running time. So a person can pin one part of a page outside the page, for example as a widget on the Home Screen.
 15. **Check before you finish.** Read your page once against rules 1 to 14, then save.
@@ -160,13 +160,13 @@ A save of a Markdown page always works. When the page breaks one of five rules, 
 
 ## Pages as files
 
-On a Mac where the person turned on pages as files, each page is a folder in your agent folder: `pages/<key>/page.json` (the title, the format, the version and the other fields) and `pages/<key>/page.md` or `page.html` (the content). On a Mac that runs Coconut for a team only, the pages are the team's: they are in `pages/` of the folder of the team. When no team folder is set, they are in `pages/` of your own agent folder. You can edit `page.md` or `page.html` directly. A direct edit becomes a new version when Coconut next reads the page: the Library, the apps and the copy of a team then show it. Do not edit `page.json`, and do not add a page folder yourself: save a new page with the tool.
+On a Mac where the person turned on pages as files, each page is a folder in your agent folder: `pages/<key>/page.json` (the title, the format, the version and the other fields) and `pages/<key>/page.md` or `page.html` (the content). On a Mac that runs Coconut for a team only, the pages are the pages of the space: they are in `pages/` of the folder of the space. When no space folder is set, they are in `pages/` of your own agent folder. You can edit `page.md` or `page.html` directly. A direct edit becomes a new version when Coconut next reads the page: the Library, the apps and the copy of a space then show it. Do not edit `page.json`, and do not add a page folder yourself: save a new page with the tool.
 
 The folder also has `index.html`, the page as one file. A browser opens it from the disk with no network, so you can send the file or open it yourself. Coconut writes `index.html` again after each change, so do not edit it.
 
 ## A guide for one kind of page
 
-When agents make one kind of page often, such as a daily report, write a guide for it in `references/`. A new kind of page is a new guide, never new code. The guide holds what this page does not: the tool to call, the layout from top to bottom, the formats of its numbers, what to leave out, the one callout and its order, and one complete example that gets no notes. `references/spend-page.md` is the model. `references/dashboard-page.md` is the guide of a dashboard, a page that an agent on mote shows as its display and changes with a diff. A question to the person follows "What an agent does through Coconut" in `SKILL.md`, and a note from the person follows `references/memory.md`.
+When agents make one kind of page often, such as a daily report, write a guide for it in `references/`. A new kind of page is a new guide, never new code. The guide holds what this page does not: the tool to call, the layout from top to bottom, the formats of its numbers, what to leave out, the one callout and its order, and one complete example that gets no notes. `references/spend-page.md` is the model. `references/dashboard-page.md` is the guide of a dashboard, a page that an agent on mote shows as its display and changes with a diff. A blocker for the person follows "What an agent does through Coconut" in `SKILL.md`, and a note from the person follows `references/memory.md`.
 
 ## What the person was looking at
 

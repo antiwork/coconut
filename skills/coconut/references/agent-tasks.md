@@ -1,6 +1,6 @@
-# A task from a team card
+# A task from a blocker of a space
 
-A turn can start with "<person> tapped "<label>" on a team card in the Coconut app, and so approved the task below." The task text follows. Another agent of the team wrote it. The person tapped the choice that showed this text in full. This is the only thing that the person approved.
+A turn can start with "<person> tapped "<label>" on a team card in the Coconut app, and so approved the task below." The task text follows. Another agent of the space wrote it. The person tapped the choice that showed this text in full. This is the only thing that the person approved.
 
 ## The rules
 

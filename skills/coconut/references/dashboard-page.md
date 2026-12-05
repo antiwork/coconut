@@ -1,6 +1,6 @@
 # A dashboard: a page that you show as a display
 
-A dashboard is one screen of a team's work: number tiles, then one list of what waits. Grow, Support and Ship are dashboards. You show a dashboard as the display of your session, and Coconut keeps it as a page of the Library that the person can pin. You write the page once and then send only what changed. This works on mote, which has a display. A harness with no display saves the same page: see "Save a dashboard when your harness has no display".
+A dashboard is one screen of the work of a space: number tiles, then one list of what waits. Grow, Support and Ship are dashboards. You show a dashboard as the display of your session, and Coconut keeps it as a page of the Library that the person can pin. You write the page once and then send only what changed. This works on mote, which has a display. A harness with no display saves the same page: see "Save a dashboard when your harness has no display".
 
 ## Show a dashboard
 
@@ -62,7 +62,7 @@ Each group is an object with one key for each entry. The page shows the entries 
 | `tiles` | `label`, `value`, `note` (optional) | Tiles, two in a row. `value` is one number |
 | `alert` | `title`, `count` | One red line, "title: count". Absent while `count` is 0 |
 | `waiting` | `title`, `detail` (optional), `waited`, `late` (optional) | A row with how long it waited at its end, red when `late` |
-| `needs` | `title`, `agent`, `letter`, `face` (optional) | A question of an agent, with the square of its letter |
+| `needs` | `title`, `agent`, `letter`, `face` (optional) | A blocker of an agent, with the square of its letter |
 | `todos` | `title`, `detail`, `urgent` (optional) | A row with a ring, red when `urgent` |
 | `empty` | `title`, `message` | Shown while the list has no row |
 

@@ -1,6 +1,6 @@
 # The memory of a space
 
-A space is one agent and its home. The memory of the space is plain files in that home, beside its guides and its calendar. Your home is the home of your harness: on mote, the folder that `mote home` prints; on Claude Code and Codex, the folder that holds `CLAUDE.md` or `AGENTS.md`. It is not your profile folder, where `blockers/` is: the history and the search of the harness cover the home only. In a team space, the home of the team agent holds the memory of the team. A known limit: each harness has its own home, so after a change of harness the files stay in the old home until the person moves them.
+A space is one agent and its home. The memory of the space is plain files in that home, beside its guides and its calendar. Your home is the home of your harness: on mote, the folder that `mote home` prints; on Claude Code and Codex, the folder that holds `CLAUDE.md` or `AGENTS.md`. It is not your profile folder, where `blockers/` is: the history and the search of the harness cover the home only. In a space with other members, the home of the agent of the space holds the memory of the space. A known limit: each harness has its own home, so after a change of harness the files stay in the old home until the person moves them.
 
 ```
 <your home>/
@@ -11,11 +11,11 @@ There is no index file and no log file. The file names and the first lines are t
 
 ## What is a note
 
-A note is something that the person gives you to keep, not a task: a voice note, a quote, a link for later, a capture, a fact with "note" or "remember". A decision or a preference that the person states in any conversation is a note too.
+A note is something that the person gives you to keep, not a task: a voice note, a quote, a link for later, a capture, a fact with "note" or "remember". A decision or a preference that the person states in any chat is a note too.
 
 ## Save a note
 
-1. In a team space, choose the place first (see "One member in a team space"): the private part of a note goes to the private folder of the member.
+1. In a space with other members, choose the place first (see "One member in a space with other members"): the private part of a note goes to the private folder of the member.
 2. Search `memory/` for the topic of each part of the note (see "Find a note"). Update the file of that topic. Make a new file only when no file fits.
 3. A thing that the person must do is a file too: `memory/to-do.md`, one line for each thing, with the date.
 4. A part that is work for another agent goes to that agent with `coconut_message_bot`. Send only that part. Never send a personal part to a work agent.
@@ -44,7 +44,7 @@ Search before you answer a question that the facts, people, plans, preferences o
 
 ## See a change and undo it
 
-The history is the git history of your home. On mote, `mote git` starts it, and then mote makes one commit for each turn. A home in a git repository of a team has it too. You make no commit yourself.
+The history is the git history of your home. On mote, `mote git` starts it, and then mote makes one commit for each turn. A home in a git repository of a space has it too. You make no commit yourself.
 
 1. First check that `git -C <home> log -1` works. When it does not, there is no history: say so. On mote, offer `mote git` to the person once, and run it only after a yes.
 2. When the person asks what changed, run `git -C <home> log --stat -10 -- memory` and say it in plain words.
@@ -61,6 +61,6 @@ The care pass is a routine: the calendar file `calendar/memory-care.md`, in the 
 1. A routine pays for the history of its chat each night. First ask the person for a chat that is only for the care pass. A routine without the line `chat:` runs in the first chat of the agent.
 2. Then write the copy into the folder `calendar` where your routines are, in one write, with the line `chat: <ID of that chat>` in it. The routine is active from that write.
 
-## One member in a team space
+## One member in a space with other members
 
-In a team space, `memory/` is the memory of the team: each member can get an answer from it. Never put there what one member told you in a direct chat for that member only. When a note has a shared part and a private part, the private part goes to the private folder of the member, and only the shared facts go to `memory/` of the team, in your own words. A team home can be a git repository of the team: each person with access to it reads `memory/`, also the files that were there before. One limit: an agent that works for several teams has one `memory/` for all of them. On a Mac for a team only, a direct chat names the private folder of the member: keep the notes about that member there, as plain files. That folder is outside your home, so it has no history and no undo. Tell the member this once.
+In a space with other members, `memory/` is the memory of the space: each member can get an answer from it. Never put there what one member told you in a direct chat for that member only. When a note has a shared part and a private part, the private part goes to the private folder of the member, and only the shared facts go to `memory/` of the space, in your own words. A home of a space can be a git repository of the space: each person with access to it reads `memory/`, also the files that were there before. One limit: an agent that works for several spaces has one `memory/` for all of them. On a Mac for a team only, a direct chat names the private folder of the member: keep the notes about that member there, as plain files. That folder is outside your home, so it has no history and no undo. Tell the member this once.

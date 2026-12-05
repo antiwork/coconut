@@ -21,11 +21,11 @@ A word that is not a command, an unknown flag, or a wrong number of arguments pr
 | `coconut agent restore <name or ID> [--json]` | Brings back a deleted agent. Restore in the app does the same. |
 | `coconut pair` | Prints a one-time iPhone setup link. |
 | `coconut pair <code>` | Pairs the iPhone that shows this code. See `references/pairing.md`. |
-| `coconut team` | Prints the teams of this Mac: the name, the ID, the state, the admin, the members, the agents, and the sync error. `--json` prints the answer of the service. |
-| `coconut team join [--name <text>]` | Joins a team with the invite link on standard input. Never put the link in the command. |
-| `coconut team add-agent <agent> [--team <name or ID>]` | On a Mac for a team only: adds an agent of this Mac to the team, by its name or its ID. On a person's Mac it prints how to share a page in the Library. |
-| `coconut team remove-agent <agent> [--team <name or ID>]` | On a Mac for a team only: removes an agent of this Mac from the team. On a person's Mac it prints how to share a page. |
-| `coconut team leave --confirm <name of the team> [--team <name or ID>]` | Leaves the team. The name after `--confirm` chooses the team; `--team <ID>` is necessary only when two teams have the same name. Without `--confirm`, it prints what a leave does and the exact command for each team, changes nothing, and exits with 0. |
+| `coconut team` | Prints the spaces of this Mac: the name, the ID, the state, the admin, the members, the agents, and the sync error. `--json` prints the answer of the service. |
+| `coconut team join [--name <text>]` | Joins a space with the invite link on standard input. Never put the link in the command. |
+| `coconut team add-agent <agent> [--team <name or ID>]` | On a Mac for a team only: adds an agent of this Mac to the space, by its name or its ID. On a person's Mac it prints how to share a page in the Library. |
+| `coconut team remove-agent <agent> [--team <name or ID>]` | On a Mac for a team only: removes an agent of this Mac from the space. On a person's Mac it prints how to share a page. |
+| `coconut team leave --confirm <name of the team> [--team <name or ID>]` | Leaves the space. The name after `--confirm` chooses the space; `--team <ID>` is necessary only when two spaces have the same name. Without `--confirm`, it prints what a leave does and the exact command for each space, changes nothing, and exits with 0. |
 | `coconut usage record --agent <name or ID> --from-mote-session <file>` | Records the usage of one run that Coconut did not start, for example a helper `mote` that a script of the agent starts. See below. |
 | `coconut version [--json]` | Prints the version of Coconut.app. With `--json`: `version` and `build`. |
 

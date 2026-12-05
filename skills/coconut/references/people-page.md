@@ -16,24 +16,24 @@ The answer of the tool:
 
 - `harness`: the harness of every agent of this Mac: `mote`, `claude-code` or `codex`.
 - `days`: 30, the period of `turns` and `models`.
-- `totals`: `agents`, `routines` and `pages` of the agents of this Mac that are not archived; `people` (the people of the teams); `team_agents` (the agents of other Macs that a team shares).
+- `totals`: `agents`, `routines` and `pages` of the agents of this Mac that are not archived; `people` (the people of the spaces); `team_agents` (the agents of other Macs that a space shares).
 - `agents`: the agents of this Mac, the busiest first. Each has `name`, `archived`, `folder` (null when Coconut cannot find it), `models` (the models of its turns, the most tokens first), `turns` (null when Coconut cannot read the usage of the agent now), `last_turn_days` (0 is today, null is no turn in 30 days), `routines` (`name`, `when`, `paused`) and `pages` (`key`, `title`, `audience`).
-- `teams`: each team of this Mac with `name`, `people` (`name`, `this_mac`, `team_only`) and `agents` (`name`, `member`, `this_mac`, `open`). A member with `team_only` true is a Mac that runs Coconut for the team only, with no person at it. `open` true means that the agent answers every member in the team chat.
+- `teams`: each space of this Mac with `name`, `people` (`name`, `this_mac`, `team_only`) and `agents` (`name`, `member`, `this_mac`, `open`). A member with `team_only` true is a Mac that runs Coconut for the team only, with no person at it. `open` true means that the agent answers every member in the chat of the space.
 
 ## Who owns an agent
 
-- An agent of this Mac belongs to the person of this Mac. Name that person by the member of a team with `this_mac` true. Without a team, write "You".
-- A team agent of a member with `team_only` false belongs to that person.
-- A team agent of a member with `team_only` true belongs to the team. Write "<team name> team".
-- Leave out a team agent with `this_mac` true: it is already an agent of this Mac.
+- An agent of this Mac belongs to the person of this Mac. Name that person by the member of a space with `this_mac` true. Without a space, write "You".
+- An agent of a space from a member with `team_only` false belongs to that person.
+- An agent of a space from a member with `team_only` true belongs to the space. Write "<team name> team".
+- Leave out an agent of a space with `this_mac` true: it is already an agent of this Mac.
 
 ## The layout, from top to bottom
 
-1. The lead. With a team agent: "You own 3 agents on this Mac, and the Antiwork team owns 2 more. Your agents run on Codex." Name each owner that has team agents. Without one: "You own 3 agents on this Mac. They run on Codex." Write the harness as mote, Claude Code or Codex.
-2. A metrics table: People (`totals.people`, or 1 without a team), Agents (`totals.agents` plus `totals.team_agents`), Routines, Pages. Leave out Routines or Pages when it is 0.
+1. The lead. With an agent of a space: "You own 3 agents on this Mac, and the Antiwork team owns 2 more. Your agents run on Codex." Name each owner that has agents of a space. Without one: "You own 3 agents on this Mac. They run on Codex." Write the harness as mote, Claude Code or Codex.
+2. A metrics table: People (`totals.people`, or 1 without a space), Agents (`totals.agents` plus `totals.team_agents`), Routines, Pages. Leave out Routines or Pages when it is 0.
 3. `## Who owns what`: a Mermaid `flowchart LR`. Each owner is a round node `p1([Name])` on the left. Each agent is a box `a1[Name]` on the right, with one arrow from its owner. No labels on the arrows, no colors, no subgraphs. Draw it only with 2 to 12 agents in all. With more, leave out the section: the tables below name each owner.
 4. `## Your agents`: a table with the columns Agent, For, Model, Last turn. The name is in bold. Model is the first of `models`. Last turn is `last_turn_days`. Leave a cell empty when it has no value.
-5. One section for each other owner, with the name of the owner as its heading, for example `## Antiwork team`: a table with the columns Agent, Mac, Team chat. Mac is the `member`. Team chat is "open" or "private". Under the last of these tables, name in one plain line each person of a team who shares no agent: "Sahil shares no agent with the team."
+5. One section for each other owner, with the name of the owner as its heading, for example `## Antiwork team`: a table with the columns Agent, Mac, Team chat. Mac is the `member`. Team chat is "open" or "private". Under the last of these tables, name in one plain line each person of a space who shares no agent: "Sahil shares no agent with the team."
 6. `## Routines`: a table with the columns Routine, Agent, When, State. State is "paused" or empty. Leave out State when no routine is paused. Leave out the section when no agent has a routine.
 7. `## Pages`: a table with the columns Page (the `title`), Agent, Shared. Shared is "team" for an `audience` of `team`, else empty. Leave out Shared when no page is shared. Leave out the section when no agent has a page.
 8. `## Folders`: a list with one item for each agent of this Mac: "Coconut: `~/.hermes/profiles/coconut`". Write the home folder as `~`. Leave out an agent with a `folder` of null.
@@ -49,7 +49,7 @@ The answer of the tool:
 - Leave out an archived agent. Under the table of your agents, write one plain line with the count: "1 archived agent is not shown."
 - At most 8 rows in a table. With more, show the first 7 and one row "Other" with the count of the rest in the first cell, for example "4 more".
 - Sentence case for the title, the headings and the headers. No emoji.
-- A folder path is a fact of this Mac. Never put the page in a team.
+- A folder path is a fact of this Mac. Never put the page in a space.
 
 How to write each value:
 
@@ -67,7 +67,7 @@ How to write each value:
 
 ## Example
 
-A Mac on Codex with three agents, in a team with Sahil and a Mac for the team only. This page follows each rule. A save of it gets no notes.
+A Mac on Codex with three agents, in a space with Sahil and a Mac for the team only. This page follows each rule. A save of it gets no notes.
 
 ````markdown
 You own 3 agents on this Mac, and the Antiwork team owns 2 more. Your agents run on Codex.

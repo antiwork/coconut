@@ -1,15 +1,15 @@
 # The Status page
 
-The Status page shows a team what is true now and stays true for a while: each alarm that is open and each watch or
+The Status page shows the members of a space what is true now and stays true for a while: each alarm that is open and each watch or
 queue that someone looks after. It is an ordinary page of the Library that one agent keeps. The person reads it on the
 page or as a tab. It is not a chat: nobody answers a line, and a line goes away when it ends.
 
 ## What goes where
 
-- A person must act (approve, choose, answer): write a blocker file for it (your instructions say how). The person reads it as a card in the Inbox.
+- A person must act (approve, choose, answer): write a blocker file for it (your instructions say how). The person reads it as a blocker under Needs you.
 - An alarm that is open, or a watch or queue state that repeats: one line on the Status page. Only a critical alarm
-  also makes a card, for the person who must act on it.
-- A finished piece of work, a summary, other news: say it once a day in the team conversation, in one message.
+  also makes a blocker, for the person who must act on it.
+- A finished piece of work, a summary, other news: say it once a day in the chat of the space, in one message.
 - Never post the same thing in two places. A line on the Status page is not also a message.
 
 ## The recipe
@@ -32,9 +32,9 @@ page or as a tab. It is not a chat: nobody answers a line, and a line goes away 
 3. `## Watched`: one line each, the newest change first: the name, its state now, and the time of the last check.
    Example: "Payout queue · 41 jobs waiting · 10:05".
 4. Nothing else: no history, no resolved alarms, no greetings. An alarm that ended leaves the page at the next save.
-   If the team wants to know that it ended, say it in the daily message.
+   If the members want to know that it ended, say it in the daily message.
 
 ## Words
 
-Write for a phone screen and for a reader who did not see the alarm start. Use the names that the team uses for its
+Write for a phone screen and for a reader who did not see the alarm start. Use the names that the members use for their
 systems. Give times in the person's time zone. Do not write secrets, tokens, customer emails or card numbers on the page.

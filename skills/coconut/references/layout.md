@@ -12,4 +12,4 @@ The app has one bar and no tabs. It reads one field of the file:
 
 An older file can hold `version`, `preset`, `opens`, `search`, `tabs` and `oneBar`, also with the tab kinds `finance`, `support` and `product` of the business screens that left Coconut. The app loads such a file, and those fields do nothing. Keep them unless the person asks to remove them.
 
-A screen for one team is a page that its agent writes, not a field of this file.
+A screen for one space is a page that its agent writes, not a field of this file.

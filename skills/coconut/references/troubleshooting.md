@@ -72,7 +72,7 @@ All Coconut data is in the install folder (default `~/Coconut`). Read the files 
 | `.runtime/host/logs/tunnel.log`, `tunnel-error.log` | The relay sidecar. |
 | `.runtime/host/tunnel/events.log`, `events.log.1` | The connection events of the relay sidecar, as JSON lines. |
 | `.runtime/host/tunnel/status.json` | The state of the relay sidecar, with the last disconnect and its cause. |
-| `.runtime/host/coconut.sqlite3` | The Coconut database: agents, conversations, and tasks. |
+| `.runtime/host/coconut.sqlite3` | The Coconut database: agents, chats, and tasks. |
 | `.runtime/host/bots/<agent ID>` | Coconut's own files of one agent: its workspace, its browser and its temporary files. Its `SOUL.md`, `config.yaml` and memory are in the folder of its project (`~/.hermes/profiles/<name>`). |
 | `skills/coconut` | This skill. |
 

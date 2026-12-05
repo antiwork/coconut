@@ -12,7 +12,7 @@ Before a pairing, Coconut on the iPhone shows one command, `pair <code>`, with a
 
 The command prints `Sending the setup to the iPhone.`, then `Waiting for the iPhone to pair.`, then `The iPhone is paired with this Mac.` The iPhone then pairs by itself.
 
-On a Mac for a team only, with the phones of the members on, the phone of a member pairs with `coconut pair <code> <member> [<team>]`. Add `--of <member ID>` when the member also has a Mac in the team: the phone then also shows and answers the cards of the agents for that person.
+On a Mac for a team only, with the phones of the members on, the phone of a member pairs with `coconut pair <code> <member> [<team>]`. Add `--of <member ID>` when the member also has a Mac in the space: the phone then also shows and answers the blockers of the agents for that person.
 
 If this Mac has no Coconut, install it and pair in one step:
 

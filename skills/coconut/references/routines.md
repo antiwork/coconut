@@ -34,4 +34,4 @@ To spend few tokens, tell the routine to run its check command first and stop wh
 
 Do not create a routine to poll for the result of a delegated task or of another agent, for example a one-time routine "result pickup in 10 minutes". Each such run is a model turn, and it often finds no result yet.
 
-Call `coconut_wait` with the task ID, and finish your turn. Coconut continues your turn when the task finishes or fails, with its result. For an answer of the person, the card does the same: its answer continues the work.
+Call `coconut_wait` with the task ID, and finish your turn. Coconut continues your turn when the task finishes or fails, with its result. For an answer of the person, the blocker does the same: its answer continues the work.
