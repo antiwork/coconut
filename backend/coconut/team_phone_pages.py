@@ -27,7 +27,7 @@ NOT_WRITTEN = 'A phone reads pages and does not change them.'
 
 
 class TeamPhonePages:
-    """The page routes of a phone member. TeamPhones.phone_request calls `_phone_documents`."""
+    """The page routes of a phone member. TeamPhones.phone_request calls `_phone_pages`."""
 
     def _phone_scope(self, room: str) -> tuple[dict, dict, dict]:
         """The room, the agents that it sees (bot ID -> the agent as the Library lists it, with `share`, the entry of its
@@ -86,7 +86,7 @@ class TeamPhonePages:
                     return view, content
         return None
 
-    def _phone_documents(self, room: str, method: str, parts: list[str]) -> dict | str | None:
+    def _phone_pages(self, room: str, method: str, parts: list[str]) -> dict | str | None:
         """The answer of a page route, or None for a route that is no page route. The HTML of a page is a text, and
         the other answers are objects."""
         if parts[:2] != ['v1', 'documents'] or not 2 <= len(parts) <= 4 or (len(parts) == 4 and parts[3] != 'page'):

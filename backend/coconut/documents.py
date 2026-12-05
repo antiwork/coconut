@@ -702,7 +702,7 @@ class Documents:
                 raise ServiceError(409, 'The agent is archived or deleted.')
             audience = self._page_audience(arguments, self._pages.of_key(bot['id'], key),
                                            (key, title, document_format, content, summary))
-            document = self._write_document(task, bot, key, title, document_format, content, summary, expires=ends,
+            document = self._write_page(task, bot, key, title, document_format, content, summary, expires=ends,
                                             audience=audience)
         return _with_notes({'status': 'saved', 'key': key, 'version': document['version'],
                             'expires_at': document.get('expires_at')}, notes)
@@ -854,7 +854,7 @@ class Documents:
             document = self._pages.of_key(bot_id, key)
             if document is None:
                 return {'status': 'absent', 'key': key}
-            self._remove_document(document, None)
+            self._remove_page(document, None)
         return {'status': 'deleted', 'key': key}
 
     def _delete_key(self, bot_id: str, key, task_id: str | None) -> dict:
@@ -863,7 +863,7 @@ class Documents:
         document = self._pages.of_key(bot_id, key) if isinstance(key, str) else None
         if document is None:
             raise ServiceError(404, 'This agent has no page with this key.')
-        self._remove_document(document, task_id)
+        self._remove_page(document, task_id)
         return {'status': 'deleted', 'key': key}
 
     def documents(self) -> dict:
@@ -891,14 +891,14 @@ class Documents:
 
     def document(self, document_id: str) -> dict:
         """GET /v1/documents/<id>: one page with the content of its current version. The ID can also be a key
-        (_keyed_document)."""
+        (_keyed_page)."""
         from .team_pages import team_ids, team_page
-        document_id = self._keyed_document(document_id)
+        document_id = self._keyed_page(document_id)
         with self._read_view() as view, view._read_transaction():
             if team_ids(document_id):
                 return team_page(view.db, document_id, view._now(), content=True)
-            document = view._shown_document(document_id)
-            return dict(view._team_shared_document(document), content=view._pages.content(document) or '')
+            document = view._shown_page(document_id)
+            return dict(view._team_shared_page(document), content=view._pages.content(document) or '')
 
     def document_page(self, document_id: str) -> str:
         """GET /v1/documents/<id>/page: the page as one HTML file that loads nothing (page_index.py), for an app that
@@ -907,7 +907,7 @@ class Documents:
         from .page_index import page
         from .service_base import ServiceError
         from .team_pages import team_ids
-        document_id = self._keyed_document(document_id)
+        document_id = self._keyed_page(document_id)
         document = self.document(document_id)
         with self._read_view() as view, view._read_transaction():
             photo = None
@@ -919,7 +919,7 @@ class Documents:
             except OSError:
                 raise ServiceError(503, 'Coconut on your Mac is missing the files that show a page. Update Coconut.')
 
-    def _keyed_document(self, value: str) -> str:
+    def _keyed_page(self, value: str) -> str:
         """The ID of a page for a route that names it. A value that is no ID of a page but a key (a link
         `coconut://page/<key>` of a page) names the newest page with that key that the Mac shows: a page of an agent,
         else a team page, also one that the Library hides (team_store.APP_PAGES). Else the value as it is."""
@@ -959,7 +959,7 @@ class Documents:
                 return {'ok': True}
             document = self._pages.get(document_id)
             if document:
-                self._remove_document(document, None)
+                self._remove_page(document, None)
         return {'ok': True}
 
     def pin_document(self, document_id: str, data: dict) -> dict:
@@ -983,14 +983,14 @@ class Documents:
                 self.team_store.pin(*ids, pinned)
                 self._event('document.updated', {'id': document_id})
                 return team_page(self.db, document_id, self._now())
-            document = self._shown_document(document_id)
+            document = self._shown_page(document_id)
             if (document.get('pinned') is True) != pinned:
                 document['pinned'] = pinned
                 self._pages.put(document)
                 self._event('document.updated', {'id': document_id}, document['bot_id'])
-            return self._team_shared_document(document)
+            return self._team_shared_page(document)
 
-    def _write_document(self, task: dict, bot: dict, key: str, title: str, document_format: str, content: str,
+    def _write_page(self, task: dict, bot: dict, key: str, title: str, document_format: str, content: str,
                         summary: str | None, *, expires, audience: str | None = None) -> dict:
         """Create the page of the key, or add a version to it, and show it in the chat. `expires` is the new end
         date, None to remove it, or ... to keep it. `audience` None keeps the audience of the page. The caller
@@ -1043,7 +1043,7 @@ class Documents:
             raise YieldForDecision('This task no longer accepts provider output.')
         return task
 
-    def _shown_document(self, document_id: str) -> dict:
+    def _shown_page(self, document_id: str) -> dict:
         """A page that the Library shows, or the reason for the phone. The caller holds the transaction."""
         from .service_base import ServiceError
         document = self._pages.get(document_id)
@@ -1055,7 +1055,7 @@ class Documents:
             raise ServiceError(404, 'This page ended.')
         return document
 
-    def _remove_document(self, document: dict, task_id: str | None):
+    def _remove_page(self, document: dict, task_id: str | None):
         if document.get('audience') == 'team':
             # The next pass of the team sync deletes the page entry.
             self.team_wake()
@@ -1064,11 +1064,11 @@ class Documents:
         self._pages.remove(document)
         self._event('document.deleted', {'id': document['id']}, document['bot_id'], task_id)
 
-    def _remove_bot_documents(self, bot_id: str):
+    def _remove_bot_pages(self, bot_id: str):
         """The pages of a deleted bot go with it. The files of a chat are the pages of its agent, so they stay. The
         caller holds the transaction."""
         for document in self._pages.of_bot(bot_id):
-            self._remove_document(document, None)
+            self._remove_page(document, None)
 
 
 def _summary(document: dict) -> dict:

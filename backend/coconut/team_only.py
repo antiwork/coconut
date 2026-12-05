@@ -356,7 +356,7 @@ class TeamOnlyService(TeamPhonePush, TeamPhoneFiles, TeamPhoneCards, TeamPhonePa
                 self.team_store.unshare(room, bot_id)
             # The page files of a team folder stay. The sync deletes their entries.
             if not (isinstance(self._pages, FilePages) and bot.get('folder')):
-                self._remove_bot_documents(bot_id)
+                self._remove_bot_pages(bot_id)
             self.db.execute('DELETE FROM bots WHERE id=?', (bot_id,))
         self.team_wake()
         return {'bot': bot_id, 'removed': True}

@@ -225,7 +225,7 @@ class TeamPages:
                 raise ServiceError(413, f'Coconut did not share the page. {problem}')
             self._team_page_events(room_id, document, *self.team_store.share_page(
                 room_id, document['id'], bot['id'], token_hex(16)))
-            answer = self._team_shared_document(document)
+            answer = self._team_shared_page(document)
         self.team_wake()
         return {'document': answer}
 
@@ -241,7 +241,7 @@ class TeamPages:
             document = self._team_document(document_id)
             self._team_page_events(room_id, document, *self.team_store.stop_page(
                 room_id, document['id'], document['bot_id'], lambda: self._team_page_ids(document['bot_id'])))
-            answer = self._team_shared_document(document)
+            answer = self._team_shared_page(document)
         self.team_wake()
         return {'document': answer}
 
@@ -265,7 +265,7 @@ class TeamPages:
         if bot:
             self._event(TEAM_EVENT, {'team': room_id})
 
-    def _team_shared_document(self, document: dict) -> dict:
+    def _team_shared_page(self, document: dict) -> dict:
         """A page as GET /v1/documents lists it, with its teams. The caller holds the service lock, or it is a read
         view with its own connection, so the store of the connection reads the shares."""
         return dict(document, **page_audience(TeamStore(self.db).page_teams(document['id'])))

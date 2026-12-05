@@ -331,7 +331,7 @@ class TeamPhones:
                 return {'rooms': [self._phone_room(row, member)] if row else []}
         if method == 'POST' and len(parts) == 4 and parts[:2] == ['v1', 'decisions'] and parts[3] == 'answer':
             return self._phone_answer(room, member, parts[2], data, repeat)
-        pages = self._phone_documents(room, method, parts)
+        pages = self._phone_pages(room, method, parts)
         if pages is not None:
             return pages
         if len(parts) < 7 or parts[:3] != ['v1', 'team', 'rooms'] or parts[4] != 'directs':

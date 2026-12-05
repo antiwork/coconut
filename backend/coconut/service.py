@@ -1287,7 +1287,7 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
             if self.team_store.shared(bot['id']):
                 # The team sync replaces the entries of the bot with `delete` entries (team_pages.py).
                 self.team_wake()
-            self._remove_bot_documents(bot['id'])
+            self._remove_bot_pages(bot['id'])
             # Remove from Coconut keeps the agent folder and its sessions.
             self._remove_profile_row(bot['id'])
             self._event('bot.deleted', {'id': bot['id']} | (audit or {}), bot['id'], (audit or {}).get('source_task_id'))
@@ -2055,7 +2055,7 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
             raise ServiceError(409, 'Restore this chat first.')
         return message
 
-    def _document_reference(self, bot, document_id):
+    def _page_reference(self, bot, document_id):
         """A message about a Library page of the bot (\"Ask the bot about this page\"). It quotes the page as a reply
         quotes a message, and the bot reads the page by its key."""
         from .documents import expired
@@ -2087,7 +2087,7 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
             target = self._interaction_target(target_id)
             interaction = (interaction or {}) | dict(reply_to=self._reply_reference(target))
         elif data.get('about_document_id') is not None:
-            interaction = (interaction or {}) | dict(reply_to=self._document_reference(bot, data['about_document_id']))
+            interaction = (interaction or {}) | dict(reply_to=self._page_reference(bot, data['about_document_id']))
         if work_item:
             interaction = (interaction or {}) | dict(work_context=dict(id=work_item['id'], title=work_item['title']))
             data = dict(data, mode='queue')

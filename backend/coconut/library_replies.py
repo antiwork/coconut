@@ -62,7 +62,7 @@ def remove_unasked_reports(service):
         asked = any(message['role'] == 'user' and message.get('_human_source_kind') == 'chat'
                     for message in service._task_messages(creator))
         if not asked:
-            service._remove_document(document, None)
+            service._remove_page(document, None)
             removed.add(document['id'])
     hidden = False
     for (data,) in service.db.execute("SELECT data FROM messages WHERE json_extract(data,'$.kind')='document'").fetchall():
