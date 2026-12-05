@@ -430,7 +430,7 @@ class TeamPhones:
         people = [{'member': other['member'], 'name': other['name'], 'bot_only': False, 'this_mac': False}
                   for other in (*log, *(p for p in self._team_phone_members(room['room'])
                                         if self._team_phone_of(room['room'], p['member']) not in here))
-                  if not other['bot_only'] and other['member'] not in reader]
+                  if not other['bot_only'] and other['direct'] and other['member'] not in reader]
         return {'room': room['room'], 'name': room['name'], 'state': room['state'], 'member': member, 'members': people,
                 'bots': bots, 'directs': [], 'bot_directs': chats, 'chats': []}
 

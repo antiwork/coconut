@@ -105,8 +105,8 @@ service writes the close as a line of the same form as a `close` of the agent, s
 
 A member reassigns a blocker in the app, which lists the other members of the space ("Reassign to") and sends the typed
 reply `Reassign this blocker to <name>.` as the answer. The agent then changes `For:` of the blocker file to that member.
-The next send of the file asks the new member and closes the card of the first member. The agent does not answer the
-first member. When the name fits more than one member, the agent does not change `For:` and asks the first member which one.
+The next send of the file asks the new member and closes the card of the first member. The agent answers the
+first member with one short line, `Reassigned to <name>.`, because a turn with no message tells the member to try again. When the name fits more than one member, the agent does not change `For:` and asks the first member which one.
 A phone member gets the list in `members` of its space (docs/team-log.md, "Phones of a Mac for a team
 only"). A member with a Mac gets it from `members` of `GET /v1/team/rooms`.
 

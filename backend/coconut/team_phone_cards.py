@@ -197,7 +197,7 @@ class TeamPhoneCards:
         through the same close as a close of the agent (team_asks._team_ask_keyed). Phone members with the same `of`, and
         a phone with its member of the log, are one person: that person closes nothing. Only a question older than this
         one closes (time, then entry ID), so two asks of one key at the same moment never close each other. An expired
-        question and a question that its member answered stay: the close checks the answer inside the write, after a
+        card of a phone (not of a Mac: that Mac checks the real card) and a question that its member answered stay: the close checks the answer inside the write, after a
         read of the relay for a member of the log, and an answer that comes later gets STALE_CLOSED in its turn. A failed
         close is logged: the question of the other member stays open, and the agent can close it."""
         from .team_sync import ROOM_ERRORS
@@ -222,7 +222,7 @@ class TeamPhoneCards:
                                               (room, last[3])).fetchone()[0]
             moment = at and instant(at)
             if (not last or 'closed' in json.loads(last[2]) or last[4] or moment is None
-                    or time.time() - moment.timestamp() >= ASK_SECONDS
+                    or other in phones and time.time() - moment.timestamp() >= ASK_SECONDS
                     or (instant(at), last[3]) >= (instant(new[0]), entry)):
                 continue
 
@@ -238,7 +238,7 @@ class TeamPhoneCards:
                 with self.lock:
                     line = self.db.execute(KEY_LINE, (room, share, key, other)).fetchone()
                     # A phone linked to the member can have answered under its own ID (ANSWERED).
-                    phone = self.db.execute(ANSWERED, (room, other, last[3])).fetchone()
+                    phone = self.team_phones and self.db.execute(ANSWERED, (room, other, last[3])).fetchone()
                 if not line or line[3] != last[3] or line[4] or phone:
                     raise ServiceError(409, 'The card of this key changed.')
             try:
