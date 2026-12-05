@@ -32,16 +32,22 @@ The Swift apps are gone (the owner, 2026-12-04). Build each feature and each cha
 Use one word for one thing: in code, guides, docs and the app.
 
 - **space**: it owns agents and pages, and it has members. A space with one member and a space with many members are the
-  same thing, with the same screens. Not: team, owner, project, host.
+  same thing, with the same screens. Not: team, room, owner, project.
 - **member**: a person in a space.
 - **agent**. Not: bot.
 - **chat**. Not: conversation.
-- **to-do**: one piece of work. A to-do that waits for a member shows under "Needs you". Not: card, question, blocker,
-  task.
+- **to-do**: one thing that waits for a member. It shows under "Needs you". Not: card, question, decision, blocker.
 - **page**. Not: document.
 
-Older names are still in the code, the routes and the stored data. Add no new use of an older name. A rename of a route
-or of stored data is a one-time change with a way back.
+Older names are still in the code, the routes and the stored data. Add no new use of an older name. Three older names
+are not what they look like:
+
+- A `bot` row is an agent, or a chat of an agent (a row with `chat_of`).
+- A `task` is one run of an agent. It is not a to-do.
+- A `blocker` is a file. Coconut reads it and makes a to-do from it.
+
+A rename of a route or of stored data is a one-time change with a way back. The format that crosses between Macs keeps
+its names.
 
 # Design rules
 
