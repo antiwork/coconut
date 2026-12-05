@@ -951,6 +951,8 @@ const readSpaces = async (mac: Tunnel): Promise<void> => {
   const listed: LiveSpace[] = [];
   for (const r of spaces) listed.push({ space: r.room, name: r.name, directs: await directsOf(mac, r) });
   liveSpaces = listed;
+  // A space that the Mac left is no longer the name of Home.
+  if (macSpace !== '' && !listed.some((l) => l.name === macSpace)) macSpace = '';
   spacesRead = true;
 };
 
@@ -2521,7 +2523,8 @@ const olderMac = (() => {
   // back before a new pairing.
   const learn = (code: string): boolean => {
     if (code !== 'team_only') return false;
-    if (!refused) {
+    // A refusal that comes after a `forget` belongs to the pairing that ended: it is a refusal, and teaches nothing.
+    if (!refused && pairing !== null) {
       refused = true;
       version += 1;
     }
