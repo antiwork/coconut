@@ -277,7 +277,7 @@ class TeamOnlyService(TeamPhonePush, TeamPhoneFiles, TeamPhoneCards, TeamPhonePa
                 'chat_bots': chat, 'rooms': rooms}
 
     # `coconut usage record` names an agent as `coconut agent` does on a full Mac: the bots of this Mac.
-    agents_command = 'coconut team'
+    agents_command = 'coconut team --json (field mac_bots)'
 
     def team_mac_bots(self) -> list[dict]:
         with self.lock:

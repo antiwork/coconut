@@ -489,8 +489,12 @@ class UsageRecord:
         """The ID and the name of the agent that a path names: by ID, else by name, as `coconut agent` shows it (case and
         canonical form of the text do not matter). Several agents can have one name, for example a deleted one and a
         new one: the tool does not guess, it asks for the ID. An archived agent counts."""
-        from .coconut_chat import view as named
+        from .coconut_chat import NAME
         from .service_base import ServiceError
+
+        def named(bot):
+            # The Coconut agent is always called Coconut (coconut_chat.view). Here no bot is a further chat.
+            return NAME if bot.get('coconut_chat') else bot['name']
 
         def same(text):
             return unicodedata.normalize('NFC', unicodedata.normalize('NFC', text).casefold())
@@ -500,9 +504,9 @@ class UsageRecord:
             except ServiceError:
                 bot = None
             if bot and not (bot.get('_deleted') or bot.get('chat_of')):
-                return bot['id'], named(self, bot, dict(bot))['name']
+                return bot['id'], named(bot)
             found = [(bot['id'], name) for bot in self._all('bots') if not bot.get('_deleted') and not bot.get('chat_of')
-                     for name in [named(self, bot, dict(bot))['name']] if same(name) == same(ref)]
+                     for name in [named(bot)] if same(name) == same(ref)]
         if len(found) > 1:
             raise ServiceError(409, f'More than one agent of this Mac has the name {ref}. Nothing changed. Run '
                                'coconut usage record --agent <ID> with one of these IDs: '
