@@ -6,6 +6,9 @@ const hash = value => createHash('sha256').update(value).digest('hex');
 const uuid = value => typeof value === 'string' && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(value);
 const reply = (value, status = 200) => Response.json(value, { status, headers: { 'Cache-Control': 'no-store' } });
 const matches = (value, digest) => typeof value === 'string' && !!digest && timingSafeEqual(Buffer.from(hash(value)), Buffer.from(digest));
+// Records that removed code wrote for routes that are gone: nothing reads them.
+const LEFTOVER = ['glance', 'glance-quota', 'activity-token', 'widget-token'];
+
 export class PushDevice {
   constructor(ctx, env, verify = verifyRegistration, send = sendAPNs) {
     this.ctx = ctx; this.env = env; this.verify = verify; this.send = send;
@@ -28,6 +31,7 @@ export class PushDevice {
       if (value?.expires <= now) await this.ctx.storage.delete(key);
     }
     for (const [key, receipt] of keys) if (receipt.expires <= now) await this.ctx.storage.delete(key);
+    await this.ctx.storage.delete(LEFTOVER);
     if (keys.size) await this.ctx.storage.setAlarm(now + 3600000);
   }
 
@@ -82,7 +86,7 @@ export class PushDevice {
       if (!registration || !matches(token, registration.manageHash)) return reply({ error: 'Unauthorized' }, 401);
       registration.enabled = false;
       await store.put('registration', registration);
-      await store.delete('registration-reply');
+      await store.delete(['registration-reply', ...LEFTOVER]);
       return reply({ revoked: true });
     }
     if (!registration || !matches(token, registration.sendHash)) return reply({ error: 'Unauthorized' }, 401);
