@@ -63,7 +63,7 @@ from .service_base import (MODE_MARK, TEAM_MODE, ServiceError, check_data_folder
                            release_data_folder, take_data_folder, uid)
 from .service_restart import ServiceRestart
 from .team import SCHEMA as TEAM_SCHEMA, Team, member_profile
-from .team_store import ACTIVE, DIRECTS_EVENT, unicode_text
+from .team_store import ACTIVE, BOT_DIRECTS_EVENT, unicode_text
 from .team_phone_cards import TeamPhoneCards
 from .team_phone_files import TeamPhoneFiles
 from .team_phone_pages import TeamPhonePages
@@ -221,15 +221,13 @@ class TeamOnlyService(TeamPhonePush, TeamPhoneFiles, TeamPhoneCards, TeamPhonePa
     def _event(self, event_type: str, data: dict, bot_id: str | None = None, task_id: str | None = None):
         """No event is kept. On a full Mac the events table feeds the phone (GET /v1/updates). A phone of a member reads
         only its chats, so it learns only that its team changed (team_phones.py), and a table that only grows would
-        fill the disk of a Mac that runs for months. TEAM_EVENT moves the cursor of each phone of the room. A change
-        of the directs of a member of the log (DIRECTS_EVENT) moves the cursor of each phone that is linked to that
-        member (`of`), because that phone shows the cards of the member. The caller holds the service lock."""
-        if event_type == TEAM_EVENT:
+        fill the disk of a Mac that runs for months. TEAM_EVENT and BOT_DIRECTS_EVENT (a change of a chat with an agent
+        in the log, for example a question of the agent for a member of the log, or its close) move the cursor of
+        each phone of the room. A phone linked to a member of the log (`of`) shows the cards of that member, and the
+        event does not name the member. So each phone of the room reads its state once more. A chat of two people is not
+        on a phone, so DIRECTS_EVENT moves no cursor. The caller holds the service lock."""
+        if event_type in (TEAM_EVENT, BOT_DIRECTS_EVENT):
             self._phones_tell(room=data.get('team'))
-        elif event_type == DIRECTS_EVENT and self.team_phones:
-            for (phone,) in self.db.execute('SELECT member FROM team_phones WHERE room=? AND of=?',
-                                            (data.get('team'), data.get('member'))).fetchall():
-                self._phones_tell(member=phone)
 
     # The process
 
