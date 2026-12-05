@@ -80,7 +80,7 @@ A Mac with no person at it can join a team from a message, as `coconut pair <cod
 - Each error prints the text of the service and exits with a status that is not 0. A service that does not answer, a service without the team routes, and a Coconut without its team helper each print one line that says what to do.
 - `COCONUT_INSTALL_DIR` points the tool at another install folder, for example the folder of a test service.
 
-The tool calls the team routes of the service with the token of `<data>/gateway/bridge.json`. See [the team log](team-log.md#mac). On a Mac for a team only, `python3 scripts/team.py create --name <name>` makes a team, and `python3 scripts/team.py invite <room>` prints an invite link. On a person's Mac, the service takes these two routes only from a paired phone (`team.tool_route`), because a bot can read the bridge token. The Swift apps had these screens. The Exact app does not offer them yet, so a person's Mac cannot make a team or an invite today. It can join a team with an invite from another member.
+The tool calls the team routes of the service with the token of `<data>/gateway/bridge.json`. See [the team log](team-log.md#mac). On a Mac for a team only, `python3 scripts/team.py create --name <name>` makes a team, and `python3 scripts/team.py invite <room>` prints an invite link. On a person's Mac, the service takes these two routes only from a paired phone (`team.tool_route`), because a bot can read the bridge token. The Exact app does not offer them yet, so a person's Mac cannot make a team or an invite today. It can join a team with an invite from another member.
 
 ## GitHub access
 

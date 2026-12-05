@@ -1,4 +1,4 @@
-// The blocks of a Library page (DocumentPage.swift). A Markdown page arrives as text in #coconut-markdown and becomes
+// The blocks of a Library page (the Exact app and page_index.py). A Markdown page arrives as text in #coconut-markdown and becomes
 // HTML here. Then both formats get the same blocks: the lead, callouts, metrics, tables, charts and Mermaid diagrams.
 // The look of each block is in page.css, with the rules of a page.
 (function () {
@@ -6,8 +6,8 @@
   const main = document.querySelector("main");
   if (!main) return;
   // The large title: the app shows it in its bar once it has scrolled out of sight, as iOS does. One message when the
-  // page opens and one at each change, never one for each frame of a scroll: the Swift app hears it by name, the
-  // frame of page_index.py passes it to the Exact app.
+  // page opens and one at each change, never one for each frame of a scroll: the Exact app hears it by name, the
+  // frame of page_index.py passes it on.
   const heading = document.querySelector("body > header > h1");
   const handler = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.coconutTitle;
   let titleHidden = null;

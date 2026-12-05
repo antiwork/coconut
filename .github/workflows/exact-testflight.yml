@@ -1,10 +1,9 @@
 name: Exact TestFlight
 
 # Builds Coconut's Exact iPhone app (exact/) under the id com.gumroad.coconut, signs it for the App Store and uploads
-# it to TestFlight as the app 6810507745. It replaces the Swift iPhone app (testflight.yml) for testers: TestFlight
-# updates the Swift app to this app, and each tester pairs again, because the Exact app keeps its pairing in its own
-# store. The Swift widgets and the share extension go away. Notifications come through the relay with the production
-# APNs environment.
+# it to TestFlight as the app 6810507745. It replaced the Swift iPhone app for testers: TestFlight updates the old app
+# to this app, and each tester pairs again, because the Exact app keeps its pairing in its own store. Notifications come through the relay with
+# the production APNs environment.
 #
 # app.json keeps com.gumroad.coconut.exact, the id of the Mac build and of a cable build. scripts/exact-own-id.sh
 # changes it to COCONUT_EXACT_BUNDLE_ID for the build and puts it back after. Exact derives the ids of the extensions

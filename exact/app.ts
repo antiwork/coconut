@@ -1,7 +1,7 @@
 // The data module of Coconut on Exact. Paired with a Mac, it answers the screens from the state of the Mac's Coconut,
 // read through the relay with the tunnel of the Mac (tunnel.ts, tunnel/, docs/relay-transport.md), and sends messages
 // with their files, answers, stops and reads back to it. Before a pairing it shows a pairing code; "Look around with
-// demo data" answers from preview.json, a copy of the preview fixture of the former Swift app, and the Gumroad team of
+// demo data" answers from preview.json, a copy of a preview fixture, and the Gumroad team of
 // its team preview (team-preview.json), in memory until the app launches again.
 //
 // The connection. The relay takes a socket without headers only with a socket ticket (`prepare` asks for it over
@@ -46,8 +46,7 @@ export const grants = [
   // before these grants cannot take an update that has them.
   'device.notifications purpose.notifications', 'device.push', 'device.attestation',
 ].join('\n');
-// How long a read of updates waits for each frame of its answer: the Mac holds it up to 25 seconds (the Swift app
-// gives a long poll 45).
+// How long a read of updates waits for each frame of its answer: the Mac holds it up to 25 seconds.
 const LONG_POLL = 45000;
 
 type Home = Result<'loadHome'>;
@@ -87,7 +86,7 @@ interface Selection { model: string; provider: string; reasoning_effort: string 
 // A model of a catalog (`model_catalog` of GET /v1/state/settings, and of the fixture), with the efforts it takes.
 interface CatalogModel { id: string; name: string; provider: string; reasoning_efforts: string[]; default_reasoning_effort: string | null }
 // The models and the default of every chat: one agent folder runs the chats of a project, so `/model` and `/effort`
-// change the default, as in the Swift app (ModelChoice).
+// change the default.
 interface Catalog { default: Selection; models: CatalogModel[] }
 interface Fixture {
   server_time: string;
@@ -483,7 +482,7 @@ const build = (): State => {
     }
   }
   demoExtras(chats, rel, waits);
-  // The demo's main agent, Coconut: the fixture of the Swift app has none.
+  // The demo's main agent, Coconut: the fixture has none.
   projects.unshift({ id: DEMO_MAIN, name: 'Coconut' });
   chats.set(DEMO_MAIN, {
     id: DEMO_MAIN, kind: 'agent', project: DEMO_MAIN, projectName: 'Coconut', title: 'Coconut', label: 'Coconut',
@@ -779,7 +778,7 @@ const rowOf = (s: State, chat: ChatState, zero: number): Row => {
     id: chat.id, kind: chat.kind, title: chat.label,
     agent: (chat.kind === 'agent' && chat.id !== chat.project) || isAgentThread(chat) ? chat.projectName : '',
     lead, line, status,
-    // A muted chat counts no unread, as in the Swift app (BotChatMute.unread): no badge, and it does not move up.
+    // A muted chat counts no unread: no badge, and it does not move up.
     active: chat.run !== null, unread: chat.muted === true ? 0 : chat.unread, at: Number.isFinite(at) ? zero + at : zero, empty: !Number.isFinite(at),
     step: status === 'working' && chat.run ? zero + (chat.run.turnAt ?? chat.run.startedAt) : 0,
     canDelete: (chat.kind === 'agent' && !chat.coconut) || hasThreads(chat),
@@ -833,7 +832,7 @@ interface LvDecision extends RawDecision {
 }
 interface LvArtifact { id: string; title: string; preview: string; kind?: string; status?: string; url?: string | null }
 interface Snapshot { server_time: string; cursor: number; model: string | null; bots: LvBot[]; messages: LvMessage[]; tasks: LvTask[]; decisions: LvDecision[]; artifacts: LvArtifact[] }
-// An answer of `GET /v1/updates` (X-Coconut-Updates 4, StateUpdates.swift): the changes after `after` up to `cursor`, or
+// An answer of `GET /v1/updates` (X-Coconut-Updates 4): the changes after `after` up to `cursor`, or
 // a whole state in `reset` when the Mac cannot list them.
 interface Page {
   after: number;
@@ -944,7 +943,7 @@ const settled = (s: State, c: ChatState): boolean => {
 let teamsRead = false;
 const readTeams = async (mac: Tunnel): Promise<void> => {
   teamsRead = false;
-  // `X-Coconut-Team: direct` asks for the direct chats (APIClient), as the Swift app does.
+  // `X-Coconut-Team: direct` asks for the direct chats.
   const reply = await mac.request('GET', '/v1/team/rooms', headers('GET', { 'X-Coconut-Team': 'direct' }));
   teamsRead = reply.status !== 200;
   if (teamsRead) return;
@@ -1123,7 +1122,7 @@ const modelName = (id: string): string => id.split('-').reduce((name, part) => {
 // read with the state. The demo's are the fixture's, which `/model` and `/effort` change in memory.
 let macCatalog: Catalog | null = null;
 const macModels = new Map<string, Selection>();
-// The time on the Mac of the last read of its settings: as in the Swift app, they are read again at most once a
+// The time on the Mac of the last read of its settings: they are read again at most once a
 // minute, and at once when an update says that they changed.
 let settingsAt = -Infinity;
 let demoCatalog: Catalog | null = null;
@@ -1290,8 +1289,7 @@ const rowOfMessage = (m: LvMessage, at: number, artifacts: Map<string, LvArtifac
 const fromSnapshot = (snap: Snapshot): State => {
   const server = parse(snap.server_time);
   const rel = (iso: string): number => parse(iso) - server;
-  // An archived chat shows too: Idle has it among the others, as ChatList.all of the Swift app has it since the person
-  // merged Idle and Archived. A message of the person brings it back on the Mac.
+  // An archived chat shows too: Idle has it among the others, since the person merged Idle and Archived. A message of the person brings it back on the Mac.
   // A name that the person gave shows until the Mac has it (`nameChat`).
   for (const [id, to] of renames) {
     const b = snap.bots.find((x) => x.id === id);
@@ -1651,7 +1649,7 @@ const CONNECT_LOOK = 250;
 
 // A write to the Mac on the open connection: a value as JSON, or the bytes of a JSON body made already. It returns the
 // answer's JSON, or throws the Mac's reason. A write that comes while there is no connection (a round ended, and the
-// next one connects) waits for the next one, as the Swift app sends a request again on a new socket (APIClient), and
+// next one connects) waits for the next one, and
 // says why the Mac cannot be reached only when none comes.
 const write = async (method: string, path: string, body: unknown): Promise<unknown> => {
   for (let waited = 0; !connected(); waited += CONNECT_LOOK) {
@@ -1900,7 +1898,7 @@ const readSettings = async (t: Tunnel, at: number): Promise<void> => {
 
 // MARK: The cache
 
-// The last state of the Mac on the phone (SQLite, as the Swift app keeps snapshot.json), so a launch shows the chats
+// The last state of the Mac on the phone (SQLite), so a launch shows the chats
 // before the Mac answers, or without it: one row, for the Mac of the pairing. It is only shown: the first read of a
 // launch still takes the whole state, so a state that the phone kept for days never grows with their updates.
 const CACHE_EVERY = 10_000;
@@ -2111,7 +2109,7 @@ const reactionsOf = (m: Msg): string[] => {
   return mine ?? m.reactions;
 };
 
-// The reactions of a message (MessageReactions): the person's own, as the Swift app offers them on a saved message of a
+// The reactions of a message (MessageReactions): the person's own, on a saved message of a
 // chat with an agent, Thumbs up and Thumbs down. A change shows at once and stays until the Mac's state has it.
 const REACTIONS = ['👍', '👎', '❤️', '😄', '🎉', '👀'];
 const reacted = new Map<string, string[]>();
@@ -2454,8 +2452,8 @@ interface LvDocument {
   id: string; key?: string; bot_id: string; title: string; summary?: string | null; version: number; updated_at: string; pinned?: boolean | null;
   team?: { room?: string; name?: string } | null; teams?: { room: string; name: string }[] | null;
 }
-// The pages of the demo (BotDocument.previews), which page_index.py wrote into assets/demo/pages from Library.swift.
-// Delete and a share change the demo's list for the launch, as the Swift app's demo does.
+// The pages of the demo (BotDocument.previews), which page_index.py wrote into assets/demo/pages.
+// Delete and a share change the demo's list for the launch.
 let demoPages: LvDocument[] = [
   // A page in the newest look (tiles, a chart, a table, a callout), as the one bar's Home pins it.
   { id: 'preview-week', key: 'revenue-week', bot_id: '00000000-0000-4000-8000-000000000003', title: 'Revenue this week', summary: '$95,000, up 6% on last week', version: 1, updated_at: '2026-11-30T12:00:00Z', pinned: true, teams: [] },
@@ -2839,7 +2837,7 @@ const archiveThread = async (s: State, chat: ChatState, on: boolean): Promise<{ 
   return { ok: true, error: '' };
 };
 
-// MARK: Notifications (PushNotificationSettingsView of the Swift app)
+// MARK: Notifications
 
 // The person's notification settings, the same on each device of the Mac (notification_settings.py), as the last read of
 // GET /v1/state/settings or the last answer of PUT /v1/settings/notifications gave them. Undefined: not read yet. Null:
@@ -2857,7 +2855,7 @@ let notifyRead = -1;
 // The last registration of this run (registerPhonePush): a change of the work hours sends it again with them, since
 // PUT /v1/device/push needs the token, and the route of the relay when the Mac keeps one (push.py registration).
 let lastPush: { subscription: PushSubscription; config: PushConfig; environment: 'development' | 'production'; route?: RelayRoute } | null = null;
-// The demo's settings, as the Swift app's demo has them, changed in memory.
+// The demo's settings, changed in memory.
 const demoNotify: NotifySettings = { paused_until: null, people: 'all', agents: 'all', github: 'mentions', mail: 'important' };
 const demoSchedule: Schedule = { enabled: true, start: '09:00', end: '18:00', timezone: '', weekdays: [1, 2, 3, 4, 5, 6, 7], outside: 'urgent' };
 const WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
@@ -2946,7 +2944,7 @@ const sources: Sources = {
   },
 
   // The APNs token of @exact/push to the Mac, with a route of the relay when the Mac has the relay and the relay takes
-  // this build (PushRegistration.sync of the Swift app), else with no route (relayOrDirect). It runs again when the
+  // this build (PushRegistration.sync), else with no route (relayOrDirect). It runs again when the
   // token changes and when the connection opens; a token the Mac has already got from this run of the app is not sent
   // again. The environment is App Attest's, which comes from the same provisioning profile as aps-environment: a
   // development profile (a build installed by cable) gives development. The app id is the bundle id of the installed
@@ -3269,7 +3267,7 @@ const sources: Sources = {
         version += 1;
       }
       // The phone keeps the state at most every 10 seconds of the Mac's clock while changes stream, and what is left once
-      // a read brings no change, as the Swift app writes snapshot.json.
+      // a read brings no change.
       if (next && paired && unsaved && (at - cachedAt >= CACHE_EVERY || (page !== null && page.cursor === page.after))) {
         unsaved = false;
         cachedAt = at;
@@ -3281,8 +3279,7 @@ const sources: Sources = {
     } catch (error) {
       // A socket that ended after its round read the Mac is no fault: iOS ends it while the app is in the background,
       // and the network or the relay can end it at any time. The next round connects at once (`retryingNow`), and the
-      // screens keep what they show with no banner, as the Swift app shows a lost connection as connecting
-      // (TunnelConnection.State). A pairing that the Mac revoked still says so.
+      // screens keep what they show with no banner. A pairing that the Mac revoked still says so.
       const c = conn;
       settle(failed(error), polled === key && c !== null && c.key === key && c.ended !== '' && c.ended !== RELAY_ERRORS.revoked);
       return status(key);
@@ -3518,7 +3515,7 @@ const sources: Sources = {
     }
   },
 
-  // The words of a page for the system share sheet, as the Swift app's ShareLink shares them (GET /v1/documents/<id>).
+  // The words of a page for the system share sheet (GET /v1/documents/<id>).
   // The demo shares the title and the summary.
   pageWords: async ([id]): Promise<{ id: string; title: string; text: string; error: string }> => {
     if (!useLive) {
@@ -4194,8 +4191,7 @@ const sources: Sources = {
     return count;
   },
 
-  // Reply… of an Inbox card (DecisionReplyComposer): the person answers in words, as `replyToDecision` of the Swift app
-  // does (the answer `reply` with the words as `correction`), and the card leaves Inbox. The demo puts the words in the
+  // Reply… of an Inbox card (DecisionReplyComposer): the person answers in words (the answer `reply` with the words as `correction`), and the card leaves Inbox. The demo puts the words in the
   // chat under a quote of the card.
   replyCard: async ([ref, words, seen]) => {
     const text = words.trim();
@@ -4434,7 +4430,7 @@ const sources: Sources = {
     return { ok: true, error: '' };
   },
 
-  // Model and Effort change the model and the effort of every chat, as ModelChoice of the Swift app does: on the
+  // Model and Effort change the model and the effort of every chat: on the
   // Mac with PUT /v1/settings/model, in the demo in the fixture's catalog. A new model takes its own default effort.
   setModel: async ([chatId, key]) => {
     const catalog = catalogNow();

@@ -193,7 +193,7 @@ class AgentChats:
         if agent['archived']:
             raise ServiceError(409, 'Restore this agent before starting a new chat.')
         # Any agent of this Mac takes new chats, not only a project: the Exact app lists every agent (`chats` in the
-        # bot view, Service._bot_view). The Swift apps offer New chat only in a project (Bot.takesNewChat).
+        # bot view, Service._bot_view).
         row = self.profiles.rows.get(agent['id'])
         if row is None or row['state'] != 'active':
             raise ServiceError(409, 'This agent has no agent folder to chat with.')

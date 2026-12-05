@@ -1,5 +1,5 @@
 // Notifications of the Exact app: the registration of its APNs token with the Mac (PUT /v1/device/push), in the body
-// that the former Swift app sent (PushRegistration), with a route of the relay (relayRoute) when
+// that the app sends, with a route of the relay (relayRoute) when
 // the Mac has the relay. The token comes from @exact/push (`subscribePush()`), App Attest from @exact/attestation;
 // app.ts passes them in (registerPhonePush), so this file imports neither.
 
@@ -19,7 +19,7 @@ export const registerPush = async (write: Write, subscription: PushSubscription,
   if (!/^[0-9a-fA-F]{32,512}$/.test(token) || token.length % 2) throw new Error('This iPhone has no notification token.');
   // A Mac without the relay refuses a route (push.py registration), so the route goes only to a Mac that has it.
   const route = relay && config.configured ? { relay } : {};
-  // The preferences of the Swift app's first launch: each card notifies, a finished turn and a reply do not. A phone that
+  // The preferences of the first launch: each card notifies, a finished turn and a reply do not. A phone that
   // sends none is an app from before them for the Mac (push.py allows), and gets a notification for each finished turn.
   return (await write('PUT', '/v1/device/push', { token: token.toLowerCase(), environment, enabled: true,
     preferences: { level: 'every', messages: false }, ...route, ...extra })) as
@@ -29,7 +29,7 @@ export const registerPush = async (write: Write, subscription: PushSubscription,
 // Notifications turned off: the Mac forgets the token.
 export const unregisterPush = (write: Write): Promise<unknown> => write('DELETE', '/v1/device/push', {});
 
-// MARK: The relay route (PushRelayClient.swift)
+// MARK: The relay route
 
 // What the phone keeps in its secret store (secret.keep coconut-push), for good: the routing key, which picks the
 // relay's Durable Object, the X25519 key the Mac seals to, and the route of the last registration with what it was for.
@@ -82,8 +82,8 @@ const post = async (deps: RelayDeps, path: string, body: unknown): Promise<Recor
   return value;
 };
 
-// The relay's route for this phone: challenge, App Attest over the payload, register. The payload is the Swift app's
-// with `app_id`, so the relay sends with this app's topic; `attest_key_id` names Exact's App Attest key, which is not
+// The relay's route for this phone: challenge, App Attest over the payload, register. The payload carries `app_id`,
+// so the relay sends with this app's topic; `attest_key_id` names Exact's App Attest key, which is not
 // the routing key. A route the relay gave for the same device, token, environment and Mac is used again.
 export const relayRoute = async (deps: RelayDeps, deviceId: string, token: string, environment: 'development' | 'production',
   config: PushConfig): Promise<RelayRoute | undefined> => {

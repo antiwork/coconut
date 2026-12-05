@@ -654,7 +654,7 @@ class PushDelivery:
                                'task_id': task['id'], 'decision_id': item['decision_id'], 'message_id': message_id, 'kind': item['kind']}}
         # The Exact app reads this one key (docs/reference.md of Exact, "navigate"): a tap opens the conversation at the
         # card of a decision, or at the reply. A sealed payload carries it too: the notification service of the Exact app
-        # puts the opened payload in place of the relay's, and the Swift app reads `coconut` only.
+        # puts the opened payload in place of the relay's.
         payload['navigate'] = chat_location(payload['coconut']['bot_id'], card=item['decision_id'],
                                             row=None if item['decision_id'] else message_id)
         return payload, item['decision_id'] or item['message_id'] or task['id']

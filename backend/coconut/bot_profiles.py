@@ -7,7 +7,7 @@ profile of their own they run on the agent folder, the `default` profile, which 
 profile, scans no profile folder, and deletes no profile.
 
 The `profiles` table (profile_registry) maps each bot to the agent folder that runs it. A bot of an earlier release that
-is no project keeps its row and its chats, and the Swift apps list it under no project. It takes new chats as a project
+is no project keeps its row and its chats. It takes new chats as a project
 does (agent_chats._new_chat), but only the Exact app offers them.
 """
 from __future__ import annotations

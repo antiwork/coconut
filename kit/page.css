@@ -1,4 +1,4 @@
-/* The design tokens and the article stylesheet of a page: the one copy for the apps (DocumentPage.swift) and for the
+/* The design tokens and the article stylesheet of a page: the one copy for the Exact app and for the
    index.html of a page folder (backend/coconut/page_index.py). A page looks like a screen of Health or of Settings:
    white groups on a gray ground (black and dark gray in dark mode). A page keeps the six chart colors of the kit.
    The rules of a page. An agent writes the structure, and this stylesheet sets the look.

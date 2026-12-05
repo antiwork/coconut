@@ -4,9 +4,9 @@ name: Exact Mac app
 # and stapled by Exact's own `release`. The artifact coconut-exact-mac holds Coconut.dmg and Coconut.zip, which go to
 # AppDrop with `npx appdrop Coconut.dmg` (a Mac recipient downloads the app directly).
 #
-# This is the window of the app only. It pairs with the Coconut of a Mac as the iPhone app does, and installs beside
-# the Swift app (its bundle id is com.gumroad.coconut.exact). The service, the login items and the menu bar stay in
-# the Swift app until phase 5 of docs/exact.md moves them.
+# This is the window of the app only. It pairs with the Coconut of a Mac as the iPhone app does. Its bundle id is
+# com.gumroad.coconut.exact. The service, the login items and the menu bar stay in Coconut.app (mac/) until phase 5
+# of docs/exact.md moves them.
 #
 # The Mac app has an update store (deploy.store.macos is "A" in exact/app.json), so it takes the signed updates that
 # push of exact-updates.yml publishes: the Contract, the assets and app.ts. Native code and a new grant need a new

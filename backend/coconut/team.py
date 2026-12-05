@@ -87,7 +87,7 @@ INVITE_USES = (1, 64)
 DEFAULT_INVITE_SECONDS = 86400
 # `POST /v1/team/sync` waits this long for the pass that it started.
 SYNC_WAIT_SECONDS = 60
-# The app repeats a write one time, at once, after a lost or slow answer (APIClient.swift). A repeat later than this
+# The app repeats a write one time, at once, after a lost or slow answer (the Exact app). A repeat later than this
 # runs again. The limit keeps the memory small when a device sends many keys.
 REPLY_SECONDS = 600
 REPLY_LIMIT = 256

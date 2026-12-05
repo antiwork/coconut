@@ -8,8 +8,8 @@
 // the composer. Paired with a Mac, app.ts answers it from
 // the Mac's Coconut through the relay, and a round is one connection: `prepare` gets a socket ticket, `sock` is the
 // socket, `deliver` lets the answers that wait for it go on, and `live` is the handshake and the sync.
-// Before a pairing the app shows a pairing code; "Try the demo" answers from preview.json, a copy of the preview
-// fixture of the former Swift app. The colours are black and white (app.forma) with the tokens of the one bar
+// Before a pairing the app shows a pairing code; "Try the demo" answers from preview.json, a copy of a preview
+// fixture. The colours are black and white (app.forma) with the tokens of the one bar
 // (parts.contract): the platform's roles (`-exact-background`, `-exact-label`, …) wherever a role exists, and the
 // values written out where none does, because the SDK snapshot that Exact Build compiles with (2026-11-14) refuses a
 // token name as a colour. Floating controls are iOS 26's Liquid Glass (`backgroundMaterial="glass"`).
@@ -582,8 +582,8 @@ component Coconut
   // next round, and the relay takes 60 connections a minute.
   task retryingSoon when mode == "live" and live.quick and not pending(live) and not delivery.staged and (sock.status == "closed" or live.error != "")
     after(3000, reconnect)
-  // A round whose session read the Mac and then lost its socket gives way at once, as the Swift app's next request
-  // connects again (TunnelConnection): iOS ends the socket while the app is in the background, so each return to the
+  // A round whose session read the Mac and then lost its socket gives way at once, as the next request
+  // connects again: iOS ends the socket while the app is in the background, so each return to the
   // app waited for `retryingSoon` under "The connection to your Mac ended." (#599). At most once in 10 seconds, so a
   // socket that keeps ending waits for `retryingSoon`.
   task retryingNow when mode == "live" and live.quick and sock.status == "closed" and not pending(live) and not delivery.staged
@@ -796,7 +796,7 @@ component Coconut
   // Pull to refresh and Try again of All pages: each reads the Library's list again.
   action reloadPages
     libraryOpens = libraryOpens + 1
-  // The actions of a page (the "..." of an open page), as the Swift app's menu: the share with each team, the system
+  // The actions of a page (the "..." of an open page), the share with each team, the system
   // share, and Delete.
   action sharePageWith(id: string, room: string, on: bool)
     send pageChanged = changePage("share", id, room, on)
@@ -1548,7 +1548,7 @@ component Coconut
             button press=askDelete(p.id, p.shared) destructive=true popovertarget=`page-menu-${p.id}` popovertargetaction="hide" testId=`page-delete-${p.id}`
               image "symbol:delete"
               text "Delete…"
-      // Delete asks first, in the words of the Swift app (DeletePageDialog).
+      // Delete asks first.
       dialog id="delete-page" role="alertdialog" aria-label="Delete this page?" testId="delete-page"
         text (deletingShared ? "Coconut removes each version, also for your team. You cannot undo this." : "Coconut removes each version. You cannot undo this.")
         button press=deletePage destructive=true commandfor="delete-page" command="close" testId="delete-page-confirm"

@@ -64,7 +64,7 @@ export const fromBase64Url = (input: string): Uint8Array | null => {
   }
 };
 
-// A pairing setup (PairingSetup.swift): the relay, the route of the Mac, its static key, and the one-time secret.
+// A pairing setup: the relay, the route of the Mac, its static key, and the one-time secret.
 export interface Setup {
   relay: string;
   route: string;
@@ -238,7 +238,7 @@ export const newKeys = async (pause: Pause = noPause): Promise<Keys> => {
   return { privateKey, publicKey: await publicKeyOf(privateKey, pause) };
 };
 
-// The initiator's handshake (NoiseHandshake.swift): message 1 is `-> e, es, s, ss`, message 2 `<- e, ee, se[, psk]`,
+// The initiator's handshake: message 1 is `-> e, es, s, ss`, message 2 `<- e, ee, se[, psk]`,
 // with an empty prologue and empty payloads. A pairing session adds the pre-shared key of its secret.
 export class Handshake {
   private state: SymmetricState;
@@ -416,7 +416,7 @@ interface Waiting {
   wake: (() => void) | null;
 }
 
-// HTTP requests as streams of one session, side by side, as the Swift app sends them: a long poll waits on the Mac
+// HTTP requests as streams of one session, side by side: a long poll waits on the Mac
 // while a message goes. Both keys number their messages, so one answer at a time seals (`sending`) and one at a time
 // reads (`reading`): the reader opens the next message of the socket and hands its frame to the request of its
 // stream, and the other requests wait for that, each with its own patience. Frames of a stream that no request waits
