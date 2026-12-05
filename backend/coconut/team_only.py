@@ -64,6 +64,7 @@ from .team import SCHEMA as TEAM_SCHEMA, Team, member_profile
 from .team_store import ACTIVE, unicode_text
 from .team_phone_cards import TeamPhoneCards
 from .team_phone_files import TeamPhoneFiles
+from .team_phone_pages import TeamPhonePages
 from .team_phone_people import TeamPhonePeople, pick
 from .team_phone_push import TeamPhonePush
 from .team_phones import TeamPhones
@@ -139,8 +140,8 @@ def code_version(project: Path) -> str | None:
         return None
 
 
-class TeamOnlyService(TeamPhonePush, TeamPhoneFiles, TeamPhoneCards, TeamPhonePeople, TeamPhones, TeamTurns, Documents,
-                      Team):
+class TeamOnlyService(TeamPhonePush, TeamPhoneFiles, TeamPhoneCards, TeamPhonePages, TeamPhonePeople, TeamPhones,
+                      TeamTurns, Documents, Team):
     """The service object of the team-only mode. server.Handler serves it with Handler._team_only."""
 
     team_only = True

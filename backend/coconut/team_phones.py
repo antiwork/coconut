@@ -17,7 +17,8 @@ none of its tables. `coconut settings team-phones on|off` of the Mac app writes 
   never go into the log: the other members and their Macs do not see that the chat exists.
 - Each route reads and writes only the chat of the member of the device. A route names the agent, never the member.
 
-A question of an agent for the member is a card of the phone (team_phone_cards.py).
+A question of an agent for the member is a card of the phone (team_phone_cards.py). The pages of the agents are in
+team_phone_pages.py.
 
 A chat has conversations, as a chat with an agent of another Mac (team_directs.py): the routes take `thread`, and
 `GET .../threads` and `PUT .../threads/<id>` list and archive them. The turn of a message in a conversation has the
@@ -327,6 +328,9 @@ class TeamPhones:
                 return {'rooms': [self._phone_room(row, member)] if row else []}
         if method == 'POST' and len(parts) == 4 and parts[:2] == ['v1', 'decisions'] and parts[3] == 'answer':
             return self._phone_answer(room, member, parts[2], data, repeat)
+        pages = self._phone_documents(room, method, parts)
+        if pages is not None:
+            return pages
         if len(parts) < 7 or parts[:3] != ['v1', 'team', 'rooms'] or parts[4] != 'directs':
             self.refuse()
         if parts[3] != room:
