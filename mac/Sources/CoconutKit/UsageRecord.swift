@@ -123,17 +123,17 @@ extension AgentTool {
     public func record(_ run: UsageRun) async -> TeamOutput {
         do {
             let body = try run.body()
-            let agents = try await list()
-            let agent = try find(run.agent, in: agents, verb: "coconut usage record --agent")
-            let data = try await call("POST", "/v1/agents/\(TeamTool(transport: transport).path(agent.id))/usage", body)
+            // The service finds the agent by name or ID: a team-only Mac has no list of the agents of a person.
+            let data = try await call("POST", "/v1/agents/\(TeamTool(transport: transport).path(run.agent))/usage", body)
             let answer = (try JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
             if run.json {
                 let text = try JSONSerialization.data(withJSONObject: answer, options: [.prettyPrinted, .sortedKeys])
                 return TeamOutput(lines: [String(decoding: text, as: UTF8.self)])
             }
             let name = TeamTool.shellWord(run.fields["run"] ?? "")
+            let agent = answer["name"] as? String ?? run.agent
             return TeamOutput(lines: [answer["recorded"] as? Bool == true
-                ? "Recorded the run \(name) of the agent \(agent.name)."
+                ? "Recorded the run \(name) of the agent \(agent)."
                 : "The run \(name) is recorded already. Nothing changed."])
         } catch let failure as TeamFailure {
             return TeamOutput(lines: failure.lines, status: failure.status)

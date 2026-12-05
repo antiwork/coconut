@@ -20,6 +20,7 @@ from pathlib import Path
 import sqlite3
 import threading
 import time
+from urllib.parse import unquote
 
 from .profiles import ProfileError, read_regular
 from .runtimes import OWN
@@ -482,9 +483,26 @@ class Usage:
             LOG.exception('The usage of a %s turn was not kept.', harness)
             return False
 
-    def record_outside_run(self, bot_id: str, data) -> dict:
-        """`POST /v1/agents/<id>/usage` (`coconut usage record`): the usage of one run that Coconut did not start, for
-        example a helper `mote` that a script of the agent starts. It is a bridge: when Coconut starts helpers through
+    def _usage_agent(self, ref: str) -> dict:
+        """The agent that a path names by ID or by name (case does not matter), as `coconut agent` lists them
+        (`_tool_agents`: a team-only Mac lists the agents of its teams). Several agents can have one name, for example
+        a deleted one and a new one: the tool does not guess, it asks for the ID."""
+        from .service_base import ServiceError
+        agents = self._tool_agents()
+        found = [agent for agent in agents if agent['id'] == ref] \
+            or [agent for agent in agents if agent['name'].casefold() == ref.casefold()]
+        if len(found) > 1:
+            raise ServiceError(409, f'More than one agent of this Mac has the name {ref}. Nothing changed. Run '
+                               'coconut usage record --agent <ID> with one of these IDs: '
+                               + ', '.join(agent['id'] for agent in found) + '.')
+        if not found:
+            raise ServiceError(404, f'No agent of this Mac has the name or ID {ref}. Run '
+                               + getattr(self, 'agents_command', 'coconut agent') + ' to see them.')
+        return found[0]
+
+    def record_outside_run(self, ref: str, data) -> dict:
+        """`POST /v1/agents/<name or ID>/usage` (`coconut usage record`): the usage of one run that Coconut did not
+        start, for example a helper `mote` that a script of the agent starts. It is a bridge: when Coconut starts helpers through
         its runner, the runner records them, and this route goes.
 
         The row goes through record_turn_usage, so the prices, the report and coconut_read_usage count it as any turn.
@@ -515,9 +533,8 @@ class Usage:
             raise ServiceError(400, 'total must be true or false, and true needs a session.')
         if not any(tokens.values()):
             raise ServiceError(400, 'This run has no tokens, so there is nothing to record.')
-        bot = self._get('bots', bot_id)
-        if bot.get('_deleted') or bot.get('chat_of'):
-            raise ServiceError(404, 'No agent of this Mac has this ID. Run coconut agent to see them.')
+        agent = self._usage_agent(unquote(ref))
+        bot_id = agent['id']
         turn_id = 'outside:' + run
         if self.record_turn_usage(turn_id, f'{bot_id}{WORK_CHAT}helper-{run}', harness,
                                   dict(tokens, model=model, provider=data.get('provider') or '',
@@ -525,10 +542,10 @@ class Usage:
                                   float(times[0]), float(times[1])):
             with self.lock:
                 self.__dict__.pop('_usage_cache', None)
-            return dict(recorded=True, run=run, agent=bot_id)
+            return dict(recorded=True, run=run, agent=bot_id, name=agent['name'])
         with self.lock:
-            row = self._read_one('SELECT bot_id, model, provider, started_at, ended_at, harness, session, totals, '
-                                 + ', '.join(TOKEN_FIELDS) + ' FROM turn_usage WHERE turn_id=?', (turn_id,))
+            row = self.db.execute('SELECT bot_id, model, provider, started_at, ended_at, harness, session, totals, '
+                                 + ', '.join(TOKEN_FIELDS) + ' FROM turn_usage WHERE turn_id=?', (turn_id,)).fetchone()
         if row is None:
             raise ServiceError(503, 'Coconut could not keep the usage of this run. Try again with the same run.')
         stored = json.loads(row[7]) if row[7] else dict(zip(TOKEN_FIELDS, row[8:]))
@@ -537,7 +554,7 @@ class Usage:
                 or any(int(stored.get(field) or 0) != tokens[field] for field in TOKEN_FIELDS)):
             raise ServiceError(409, f'The run {run} is recorded already, with other numbers or for another agent. '
                                'Give each run its own --run.')
-        return dict(recorded=False, run=run, agent=bot_id)
+        return dict(recorded=False, run=run, agent=bot_id, name=agent['name'])
 
     def usage(self, days=DEFAULT_DAYS, now=None) -> dict:
         """The report of the agents (usage_report), and `teams`: the people of each team of this Mac with their days,

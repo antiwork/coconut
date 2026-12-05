@@ -43,6 +43,8 @@ Routes, each with the token of the bridge file:
 to its harness agent sets it to true. While it is true, the `bot` entry of the bot has `open: true`, so the app offers
 the bot after `@`. A change of `chat` writes the entry again in each team of the bot at the next pass.
 - The routes of team.py, `POST /v1/gateway/document` and `DELETE /v1/gateway/document`.
+- `POST /v1/agents/<name or ID>/usage` for `coconut usage record` (usage.record_outside_run). `GET /v1/agents` stays
+  refused: the bots of this Mac are in `GET /v1/team/bots`.
 - `POST /v1/gateway/poll`, `/v1/gateway/events`, `/v1/gateway/messages` and `/v1/gateway/files` for the team adapter.
 """
 from __future__ import annotations
@@ -69,6 +71,7 @@ from .team_phone_people import TeamPhonePeople, pick
 from .team_phone_push import TeamPhonePush
 from .team_phones import TeamPhones
 from .team_sync import TEAM_EVENT
+from .usage import TURN_USAGE, Usage
 from .team_turns import KEY_LINE, SAID, SAY_FAILED, TeamTurns, parse_chat, parts, question, reply_entry
 
 MODE = TEAM_MODE
@@ -141,7 +144,7 @@ def code_version(project: Path) -> str | None:
 
 
 class TeamOnlyService(TeamPhonePush, TeamPhoneFiles, TeamPhoneCards, TeamPhonePages, TeamPhonePeople, TeamPhones,
-                      TeamTurns, Documents, Team):
+                      TeamTurns, Documents, Team, Usage):
     """The service object of the team-only mode. server.Handler serves it with Handler._team_only."""
 
     team_only = True
@@ -166,6 +169,8 @@ class TeamOnlyService(TeamPhonePush, TeamPhoneFiles, TeamPhoneCards, TeamPhonePa
             self.db.execute('CREATE TABLE IF NOT EXISTS bots (id TEXT PRIMARY KEY, data TEXT NOT NULL)')
             self.db.executescript(DOCUMENTS_SCHEMA)
             self.db.executescript(TEAM_SCHEMA)
+            # The rows of `coconut usage record` (usage.record_outside_run). No runner runs a turn here.
+            self.db.executescript(TURN_USAGE)
         except BaseException:
             self.db.close()
             release_data_folder(self.process_lock)
@@ -270,6 +275,13 @@ class TeamOnlyService(TeamPhonePush, TeamPhoneFiles, TeamPhoneCards, TeamPhonePa
             chat = sum(bot.get('chat') is True for bot in self._all('bots'))
         return {'mode': MODE, 'version': self.version, 'helper': answer['helper'], 'bots': len(answer['mac_bots']),
                 'chat_bots': chat, 'rooms': rooms}
+
+    # `coconut usage record` names an agent as `coconut agent` does on a full Mac: the bots of this Mac.
+    agents_command = 'coconut team'
+
+    def _tool_agents(self) -> list[dict]:
+        with self.lock:
+            return [{'id': bot['id'], 'name': bot['name'], 'state': 'active'} for bot in self._all('bots')]
 
     def team_mac_bots(self) -> list[dict]:
         with self.lock:

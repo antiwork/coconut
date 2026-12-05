@@ -249,15 +249,17 @@ class Handler(BaseHTTPRequestHandler):
 
     def _team_only(self, service, method, url):
         """The routes of a team-only service (team_only.py): the team routes and the page route (POST saves, DELETE
-        deletes), for a tool of this Mac, and the routes of the adapter of the team mode (TEAM_GATEWAY_ROUTES), each
-        with the token of the bridge file. Each other route says that this Mac runs Coconut for a team only. The tunnel
+        deletes), for a tool of this Mac, the usage route of `coconut usage record`, and the routes of the adapter of
+        the team mode (TEAM_GATEWAY_ROUTES), each with the token of the bridge file. Each other route says that this Mac runs Coconut for a team only. The tunnel
         listener, which only the setting `team-phones` opens, serves the phones of the members (_team_phone)."""
         if self.server.tunnel:
             self._team_phone(service, method, url)
             return
         page = method in ('POST', 'DELETE') and url.path == PAGE_ROUTE
         gateway = method == 'POST' and url.path in TEAM_GATEWAY_ROUTES
-        if not page and not gateway and not url.path.startswith(TEAM_ROUTES):
+        parts = url.path.strip('/').split('/')
+        usage = method == 'POST' and len(parts) == 4 and parts[:2] == ['v1', 'agents'] and parts[3] == 'usage'
+        if not page and not gateway and not usage and not url.path.startswith(TEAM_ROUTES):
             service.refuse()
         if not service.gateway_bridge.authorized(self.headers.get('Authorization', '')):
             raise ServiceError(401, 'Use the token in <data>/gateway/bridge.json.')
@@ -267,6 +269,8 @@ class Handler(BaseHTTPRequestHandler):
                        else service.gateway_document(data))
         elif gateway:
             self._gateway(service.gateway_bridge, url.path, method)
+        elif usage:
+            self._json(200, service.record_outside_run(parts[2], self._body()))
         else:
             self._team(service, method, url)
 
