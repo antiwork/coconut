@@ -72,11 +72,16 @@ The person reads each file as a card in the Inbox of Coconut and answers there. 
 the file and sends it to you. Then finish the work and delete the file: a deleted file closes the card. For a new \
 question in the same file, change the file: the card asks again."""
 UNBLOCKED = 'I did what this blocker asks. Go on.'
+# The one choice of a blocker without options. A team blocker reaches the person as a question with this option.
+UNBLOCKED_LABEL = 'Unblocked'
 WONT_DO = "Won't do. Drop this blocker and leave its work undone."
 # The answer of a person at the end of a blocker file.
 ANSWER = '\n\n## Answer of {who}, {day}\n\n{text}\n'
 TURN = ('My answer to your blocker {folder}/{name}: {text}\n\n(Coconut wrote this answer at the end of the file. '
         'Finish the work and delete the file, or change the file when something still stops you.)')
+# A typed reply to a blocker with options chooses none of them: only a choice approves its option.
+TURN_REPLY = TURN.replace('My answer to your blocker {folder}/{name}:',
+                          'My reply to your blocker {folder}/{name}. It chooses none of its options:')
 ANSWERED_OUTCOME = 'Sent to the agent.'
 
 # The section of choices at the end of a file (parse_options).
@@ -211,7 +216,7 @@ def card_fields(blocker: dict) -> dict:
     """What a card shows of a blocker, in the shape of the choices of any card (decision_inbox.decision_options). A
     choice with a task has `task` and `task_hash`, as on a team card: a tap sends the hash back."""
     from .decision_inbox import decision_options
-    options = blocker['options'] or [dict(id='unblocked', label='Unblocked', explanation=UNBLOCKED, task=None)]
+    options = blocker['options'] or [dict(id='unblocked', label=UNBLOCKED_LABEL, explanation=UNBLOCKED, task=None)]
     shaped = decision_options([{key: option[key] for key in ('id', 'label', 'explanation')} for option in options])
     for shape, option in zip(shaped, options):
         if option.get('task'):
@@ -501,9 +506,11 @@ class Blockers:
         from .service_base import ServiceError, now as stamp, require_text
         if data.get('revision') != decision['revision']:
             raise ServiceError(409, 'This blocker changed. Read it again before you answer.')
-        option = None
+        option, form = None, TURN
         if data.get('choice') == 'reply' and data.get('option_id') is None:
             text = require_text(data, 'correction', 20000)
+            if any(item['id'] != 'unblocked' for item in decision.get('options') or []):
+                form = TURN_REPLY
         else:
             option = next((item for item in decision.get('options') or [] if item['id'] == data.get('option_id')), None)
             if option is None:
@@ -516,7 +523,7 @@ class Blockers:
         folder, name = self._blocker_home(bot), decision['_blocker']['file']
         if folder is None or Path(name).name != name or folder.is_symlink():
             raise ServiceError(409, 'The agent removed this blocker. Nothing waits for you here.')
-        message = TURN.format(folder=folder, name=name, text=text)
+        message = form.format(folder=folder, name=name, text=text)
         if len(message) > 20000:
             # _send refuses a longer message, and the file must not keep an answer that the agent never gets.
             raise ServiceError(400, f'Shorten the reply by {len(message) - 20000} characters.')

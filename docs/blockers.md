@@ -56,10 +56,11 @@ folder of each agent, at most once each 15 seconds.
 - A file that changed changes its card.
 - A file that is gone resolves its card: the agent deletes the file when the thing is done.
 - An answer (a choice or a typed reply) is written at the end of the file as `## Answer of <who>, <date>` and sent to
-  the agent as the person's message in its chat. The card then leaves the Inbox: a choice makes it `approved` with the
-  label of the choice, and a reply makes it `replied`. The card keeps the mark of the file with the answer, so the answer
-  does not bring the card back. When the agent changes the file later (a new question in the same file), the card is
-  pending again with a new revision. An answer to a revision that the file no longer has is refused (409).
+  the agent as the person's message in its chat. A typed reply to a file with options says that it chooses none of
+  them. The card then leaves the Inbox: a choice makes it `approved` with the label of the choice, and a reply makes
+  it `replied`. The card keeps the mark of the file with the answer, so the answer does not bring the card back. When
+  the agent changes the file later (a new question in the same file), the card is pending again with a new revision.
+  An answer to a revision that the file no longer has is refused (409).
 
 The instructions of each harness have the rule with the path of the folder (`blockers.RULE` in SOUL.md of a mote home
 and in CLAUDE.md and AGENTS.md; its short form in the hint of the harness plugin). No harness has `ask`, `close_card`,
