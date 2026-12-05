@@ -216,7 +216,7 @@ def share() -> None:
         raise SystemExit("The setup link is missing from the pairing output. Run this command again.")
     print()
     print("Send the setup link to the person who pairs. It contains a one-time code.")
-    print("On the iPhone, paste the link into the Exact app. The link expires after ten minutes.")
+    print("On the iPhone, open Coconut and paste the link. The link expires after ten minutes.")
     print("Setup link: " + lines["Setup link"])
 
 

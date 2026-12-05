@@ -155,7 +155,7 @@ def read_link(text: str) -> dict:
 
 def render(payload: dict) -> None:
     print("Setup link: " + link(payload))
-    print("Paste the link into the Exact app on the iPhone. The link holds a one-time code.")
+    print("Open Coconut on the iPhone and paste the link. The link holds a one-time code.")
     print("This setup code expires after ten minutes. Generate another code if it expires.")
 
 
