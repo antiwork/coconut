@@ -80,7 +80,7 @@ shape ChatRow
 // demo), and `connected` says whether the app reads it now.
 shape Home
   agents: Project[]
-  // The agents that Ask Coconut offers above the tab bar: the projects of the Mac other than Coconut's own, the
+  // The agents that the tab bar offered in Ask Coconut, which no screen reads now: the projects of the Mac other than Coconut's own, the
   // person's own project last, and then the main agent. Empty on a Mac that names no project.
   asks: Project[]
   main: Project
@@ -336,8 +336,6 @@ shape Inbox
 shape Layout
   json: string
   textSize: string
-  // The layout of one bar (docs/exact.md, One bar): no tab bar. Off is the tabs Grow, Support, Ship and Chat.
-  oneBar: bool
 
 // The answer of a change of the layout: the file after it, and why it did not happen, or empty.
 shape Arranged
@@ -500,8 +498,6 @@ shape PageFile
   path: string
   error: string
   old: bool
-  // The Mac has no page with this id or key: a tab of that page says so.
-  gone: bool
 
 // What a page asks the app (docs/exact.md, Pages), checked by app.ts: a link to open, with its host. Empty for a
 // message that the app does not take.

@@ -807,7 +807,7 @@ const agentName = (b: LvBot): string => (b.coconut === true ? 'Coconut' : b.proj
 // The agents that take a new chat (POST /v1/bots/<id>/chats). A Mac without `chats` takes new chats only in a project.
 const newChats = new Set<string>();
 // The project that each agent of the Mac serves, by the key that the Mac gives it (`project_key`), but for Coconut's
-// own: Ask Coconut offers them.
+// own. No screen reads them now: the tab bar offered them (open question of the owner).
 const projectKeys = new Map<string, string>();
 interface LvReference { message_id: string; text: string; author: string; role: string; document_id?: string | null }
 interface LvNotice { ok: boolean; command?: string | null; label?: string | null; place?: string | null; duration?: string | null; exit_code?: number | null; output?: string | null }
@@ -2476,10 +2476,6 @@ let demoPages: LvDocument[] = [
   { id: 'preview-week', key: 'revenue-week', bot_id: '00000000-0000-4000-8000-000000000003', title: 'Revenue this week', summary: '$95,000, up 6% on last week', version: 1, updated_at: '2026-11-30T12:00:00Z', pinned: true, teams: [] },
   { id: 'preview-revenue', key: 'revenue', bot_id: '00000000-0000-4000-8000-000000000003', title: 'Revenue by category', summary: '$95,000 this month, up 6%', version: 14, updated_at: '2026-09-08T11:00:00Z', teams: [] },
   { id: 'preview-summary', key: 'weekly-summary', bot_id: '00000000-0000-4000-8000-000000000002', title: 'Weekly summary', summary: null, version: 3, updated_at: '2026-09-07T06:00:00Z', pinned: true, teams: [] },
-  // The pages of the tabs Grow, Support and Ship, by their keys.
-  { id: 'preview-grow', key: 'grow', bot_id: '00000000-0000-4000-8000-000000000003', title: 'Grow', summary: null, version: 1, updated_at: '2026-11-30T12:00:00Z', teams: [] },
-  { id: 'preview-support', key: 'support', bot_id: '00000000-0000-4000-8000-000000000002', title: 'Support', summary: null, version: 1, updated_at: '2026-11-30T12:00:00Z', teams: [] },
-  { id: 'preview-ship', key: 'ship', bot_id: '00000000-0000-4000-8000-000000000004', title: 'Ship', summary: null, version: 1, updated_at: '2026-11-30T12:00:00Z', teams: [] },
 ];
 // The HTML files of the pages that the phone opened, one for each version (`<id>-<version>-a3.html`: a3 is the page file
 // that says where its title is, so a copy from an earlier app is read again). Past PAGE_FILES the folder keeps only the page
@@ -2567,17 +2563,14 @@ const sharesOf = (d: LvDocument): FoundPage['shares'] => {
 
 // The person's layout (skills/coconut/references/layout.md): one file on the Mac, `layout.json` (`arrangement.json`
 // before) in the folder of the Coconut agent, read with GET /v1/arrangement and written whole with PUT; the routes keep
-// the old word. The app reads `text`, a step of the text size that a sentence set, and `oneBar`, the layout with no tab
-// bar, which counts only in a file of `version` 2: an older file (tabs, a preset, a `oneBar` from before 2026-12-04)
-// shows the tab bar and keeps its text size. The app keeps the other fields of the Mac's file as they are. The demo, a
-// Mac for a team only and a Mac without the route keep the layout on the phone.
-interface RawArrangement { version?: number; oneBar?: boolean; text?: string }
-const VERSION = 2;
+// the old word. The app reads only `text`, a step of the text size that a sentence set, and keeps the other fields of
+// the Mac's file as they are: an older file with tabs, a preset or `oneBar` loads, and those fields do nothing. The
+// demo, a Mac for a team only and a Mac without the route keep the layout on the phone.
+interface RawArrangement { text?: string }
 const filed = (value: unknown): boolean => typeof value === 'object' && value !== null && !Array.isArray(value);
 const arrangementOf = (value: unknown): RawArrangement => {
-  const v = filed(value) ? (value as { version?: unknown; oneBar?: unknown; text?: unknown }) : {};
-  const text = String(v.text);
-  return { ...(v.version === VERSION && v.oneBar === true ? { version: VERSION, oneBar: true } : {}), ...(TEXT_STEPS.includes(text) && text !== 'normal' ? { text } : {}) };
+  const text = filed(value) ? String((value as { text?: unknown }).text) : '';
+  return TEXT_STEPS.includes(text) && text !== 'normal' ? { text } : {};
 };
 const parsedOf = (json: string): RawArrangement => {
   try {
@@ -2586,8 +2579,8 @@ const parsedOf = (json: string): RawArrangement => {
     return {};
   }
 };
-// The layout as the view reads it: the text size, the one bar, and the file as JSON (the phone keeps it).
-const layoutOf = (a: RawArrangement): Layout => ({ textSize: TEXT_SIZES[a.text ?? 'normal'] ?? 'medium', oneBar: a.oneBar === true, json: JSON.stringify(a) });
+// The layout as the view reads it: the text size, and the file as JSON (the phone keeps it).
+const layoutOf = (a: RawArrangement): Layout => ({ textSize: TEXT_SIZES[a.text ?? 'normal'] ?? 'medium', json: JSON.stringify(a) });
 
 // MARK: The one Decisions call of the one bar
 
@@ -2770,7 +2763,7 @@ const appLink = (url: string, pageId: string): PageAsk => {
 };
 
 // A page that did not open, and why. `old` is a Mac whose service has no route for pages.
-const pageFailed = (id: string, title: string, error: string, old = false, gone = false): PageFile => ({ id, key: '', title, path: '', error, old, gone });
+const pageFailed = (id: string, title: string, error: string, old = false): PageFile => ({ id, key: '', title, path: '', error, old });
 // The open page reads the Mac again when a page changed, at most once in PAGE_EVERY, so a page that its agent saves
 // every few seconds does not reload at each save. The last read of a page wins: a change in the wait is not lost.
 const PAGE_EVERY = 4000;
@@ -3325,7 +3318,7 @@ const sources: Sources = {
     // starts a new conversation with it. A team has no chat of people.
     const people = Array.from(s.chats.values()).filter((c) => c.kind === 'direct' && !isAgentThread(c))
       .map((c): Project => ({ id: c.id, name: c.projectName }));
-    // The agents that Ask Coconut offers above the tab bar: each project of the Mac other than Coconut's own, by its
+    // The agents that the tab bar offered in Ask Coconut, which no screen reads now: each project of the Mac other than Coconut's own, by its
     // name, with the project of the person (`personal`) last, and then the main agent. The Mac names its projects;
     // the app knows only that key. A Mac that names no project offers nothing. The demo offers its agents.
     const personal = (p: Project): number => Number(projectKeys.get(p.id) === 'personal');
@@ -3335,7 +3328,7 @@ const sources: Sources = {
     return {
       agents,
       asks,
-      // Ask Coconut never falls back to another agent: without the Coconut agent and a pick, `main` is empty.
+      // Without the Coconut agent, `main` is empty.
       main: main ?? none,
       people,
       // The bar of the one bar writes to the first team agent: the files that one message to it takes.
@@ -3459,7 +3452,7 @@ const sources: Sources = {
         await makeFolder(storage, FILES);
         await storage.fs.atomicWriteFile(path, reply.body);
       }
-      return { id, key: '', title: file.name, path, error: '', old: false, gone: false };
+      return { id, key: '', title: file.name, path, error: '', old: false };
     } catch (error) {
       return pageFailed(id, file.name, (error as Error).message || 'The file did not open.');
     }
@@ -3471,7 +3464,7 @@ const sources: Sources = {
     useLive = live;
     if (!live) {
       const page = demoPages.find((d) => d.id === id);
-      return page ? { id, key: '', title: page.title, path: `assets/demo/pages/${id}.html`, error: '', old: false, gone: false } : pageFailed(id, '', 'This page is not in the demo.');
+      return page ? { id, key: '', title: page.title, path: `assets/demo/pages/${id}.html`, error: '', old: false } : pageFailed(id, '', 'This page is not in the demo.');
     }
     if (!connected()) return pageFailed(id, '', lastError || 'Your Mac is not connected.');
     if (pageGate.id === id) await pageGate.open;
@@ -3485,7 +3478,7 @@ const sources: Sources = {
         if (found.status === 200) keyedPages.set(id, page = (await jsonOf(found)) as LvDocument);
         else if (found.status !== 404) return pageFailed(id, '', failureOf(found));
       }
-      if (!page) return pageFailed(id, '', 'This page is no longer in the Library.', false, true);
+      if (!page) return pageFailed(id, '', 'This page is no longer in the Library.');
       title = page.title;
       const path = `${PAGES}/${id}-${page.version}-a3.html`;
       const kept = await storage.fs.stat(path).then(() => true, () => false);
@@ -3501,7 +3494,7 @@ const sources: Sources = {
         await storage.fs.atomicWriteFile(path, gzipped ? await gunzip(reply.body) : reply.body);
         await tidyPages(storage, id, path);
       }
-      return { id, key: page.key ?? '', title, path, error: '', old: false, gone: false };
+      return { id, key: page.key ?? '', title, path, error: '', old: false };
     } catch (error) {
       return pageFailed(id, title, (error as Error).message || 'The page did not open.');
     }
@@ -4368,29 +4361,6 @@ const sources: Sources = {
     } catch {
       return kept();
     }
-  },
-
-  // One bar on or off (the switch of Settings, and Show the tab bar of the bar's plus): one field changed in the Mac's
-  // file as it is now, which becomes version 2. The answer is the new file, which the phone keeps too.
-  setOneBar: async ([on, json, live]) => {
-    const base = lastArranged ?? json;
-    const unread = live ? await readRaw() : '';
-    if (unread !== '') return { json: base, error: `The layout did not change: ${unread}` };
-    const { version: _version, oneBar: _oneBar, ...rest } = rawFile ? arrangementOf(rawFile) : parsedOf(base);
-    const now: RawArrangement = on ? { version: VERSION, oneBar: true, ...rest } : rest;
-    const { oneBar: _old, ...others } = rawFile ?? {};
-    const file = { ...others, version: VERSION, ...(on ? { oneBar: true } : {}) };
-    if (live) {
-      try {
-        await write('PUT', '/v1/arrangement', { arrangement: file });
-      } catch (error) {
-        if (!keptHere(error)) return { json: base, error: `The layout did not change: ${failed(error)}` };
-      }
-    }
-    rawFile = file;
-    undoField = null;
-    lastArranged = JSON.stringify(now);
-    return { json: lastArranged, error: '' };
   },
 
   // Undo of a sentence that changed the layout: the text size goes back, only while the file holds what this phone
