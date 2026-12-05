@@ -890,7 +890,7 @@ component HomeSection
       text title role="heading" aria-level=2 font="-exact-title3" font-weight=500 flex=1 min-width=0 testId=`home-section-${title.toLowerCase()}`
       if more != ""
         button press=open appearance="none" min-height=44 margin="-8px 0px" display="flex" align-items="center" testId=`home-more-${title.toLowerCase()}`
-          text more font="-exact-body" color=tint()
+          text more font="-exact-body" color=quiet()
 
 // A card of one line, as Health's highlights: the title, a gray status in footnote and a chevron. It is as high as its
 // line with 16 points around it.
