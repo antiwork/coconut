@@ -86,8 +86,8 @@ shape Home
   main: Agent
   people: Agent[]
   // The most files that one message to the first team agent takes (0 when its Mac takes none).
-  teamFiles: number
-  team: string
+  spaceFiles: number
+  spaceName: string
   mac: string
   // A Mac for a team only (503 `team_only`): its space is its team.
   teamOnly: bool
@@ -450,16 +450,16 @@ shape FoundPage
   id: string
   key: string
   title: string
-  owner: string
+  author: string
   // The agent that wrote the page: an agent of this Mac or a team agent, by its ID; empty when the phone does not know it.
   writer: string
   at: number
   summary: string
   pinned: bool
   // A page that a bot of another Mac shares: only that Mac can delete it, and it has no share items.
-  team: bool
+  fromSpace: bool
   // The team of that page, by its ID; empty for a page of this Mac.
-  room: string
+  space: string
   // The person shares this page of this Mac with at least one team.
   shared: bool
   shares: PageShare[]
@@ -468,7 +468,7 @@ shape FoundPage
 
 // One share item of a page (PageShareItem): a team of this Mac, and whether it has the page now.
 shape PageShare
-  room: string
+  space: string
   name: string
   shared: bool
 

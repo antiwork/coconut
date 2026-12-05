@@ -114,7 +114,7 @@ component Coconut
   derive settingsShown = stack(nav).filter(e => e.name == "settings").length > 0
   state mainPick = "" persist
   // The space of the button at the top of Home: the team of a Mac for a team only, else the name of the paired Mac.
-  derive spaceName = mode == "demo" ? "Demo" : (home.teamOnly and home.team != "" ? home.team : (home.mac != "" ? home.mac : "Your Mac"))
+  derive spaceName = mode == "demo" ? "Demo" : (home.teamOnly and home.spaceName != "" ? home.spaceName : (home.mac != "" ? home.mac : "Your Mac"))
   // Notifications (PushNotificationSettingsView): a screen on the stack above Settings. Each opening of Settings or of it reads
   // the work hours of this iPhone again (`notifyRound`), and the footer says why the last choice did not go.
   derive notifyShown = stack(nav).filter(e => e.name == "notifications").length > 0
@@ -366,7 +366,7 @@ component Coconut
   // The agent of the bar is the agent of the person's team (the first team agent of the Mac), else the person's main
   // agent; `barChat` is its one-to-one chat.
   derive barAgent = match home.people.at(0) { case some(p) => p, case none => home.main }
-  derive barTeam = home.people.length > 0
+  derive barSpace = home.people.length > 0
   derive barChat = barAgent.id
   derive agentName = barAgent.name != "" ? barAgent.name : "your agent"
   // Who the field sends to: in Ask, the agent of its route, as Send (toAgent); else the agent of the bar.
@@ -668,8 +668,8 @@ component Coconut
     libraryOpens = libraryOpens + 1
   // The actions of a page (the "..." of an open page), the share with each team, the system
   // share, and Delete.
-  action sharePageWith(id: string, room: string, on: bool)
-    send pageChanged = changePage("share", id, room, on)
+  action sharePageWith(id: string, space: string, on: bool)
+    send pageChanged = changePage("share", id, space, on)
   action sharePage(id: string)
     send pageText = pageWords(id)
   action sharePageText
@@ -935,12 +935,12 @@ component Coconut
   // after it is the next draft, which this never clears. Words that did not go come back to the field only when they
   // left it just now (`withFiles`). `to` is the agent that the bar named at Send.
   action toAgent(words: string, title: string, key: string, withFiles: bool, to: string)
-    let most = onAsk ? chat.files : home.teamFiles
+    let most = onAsk ? chat.files : home.spaceFiles
     if to == ""
       barNote = "Pair this iPhone with your Mac to ask an agent."
       if withFiles
         tellDraft = words
-    else if withFiles and (onAsk or barTeam) and attached.length > most
+    else if withFiles and (onAsk or barSpace) and attached.length > most
       barNote = most == 0 ? `${toName} takes no files yet. Send the words alone.` : `${toName} takes at most ${most} ${most == 1 ? "file" : "files"} in one message.`
       tellDraft = words
     else
@@ -1396,14 +1396,14 @@ component Coconut
       for p in library.pages key=p.id
         column id=`page-menu-${p.id}` popover="auto" role="menu" aria-label=p.title
           // The teams first: sharing a page means a team has it. The system sheet sends a copy out of the app.
-          for t in p.shares key=t.room
-            button press=sharePageWith(p.id, t.room, not t.shared) popovertarget=`page-menu-${p.id}` popovertargetaction="hide" testId=`page-share-${t.room}`
+          for t in p.shares key=t.space
+            button press=sharePageWith(p.id, t.space, not t.shared) popovertarget=`page-menu-${p.id}` popovertargetaction="hide" testId=`page-share-${t.space}`
               image (t.shared ? "symbol:sf/person.2.slash" : "symbol:people")
               text (t.shared ? `Stop sharing with ${t.name}` : `Share with ${t.name}`)
           button press=sharePage(p.id) popovertarget=`page-menu-${p.id}` popovertargetaction="hide" testId=`page-send-${p.id}`
             image "symbol:share"
             text "Send a copy…"
-          if not p.team
+          if not p.fromSpace
             button press=askDelete(p.id, p.shared) destructive=true popovertarget=`page-menu-${p.id}` popovertargetaction="hide" testId=`page-delete-${p.id}`
               image "symbol:delete"
               text "Delete…"

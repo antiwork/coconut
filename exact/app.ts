@@ -26,7 +26,7 @@ import {
   type Box, type Keys, type Link, type Reply, type Setup, type Tunnel,
 } from './tunnel.ts';
 import preview from './preview.json';
-import team from './team-preview.json';
+import demoSpace from './team-preview.json';
 
 // The relay of Coconut. A pairing setup that names another relay is refused, because the grants name this one.
 const RELAY = 'https://coconut-push.gumroad.workers.dev';
@@ -212,7 +212,7 @@ interface State {
   agents: Agent[];
   waits: Wait[];
   // The name of the first team of the Mac, or empty: the title of the people in the list of agents.
-  teamName: string;
+  spaceName: string;
   counter: number;
   // The main agent: the bot that the Mac marks `coconut` (coconut_chat.py), or the demo's Coconut.
   mainId: string;
@@ -550,24 +550,24 @@ const build = (): State => {
 
   // A team has no chat of people (people write to people in Messages): the demo has its team agent only.
   // The team agent of the team's Mac for a team only, in its one-to-one conversation (`openDirect`).
-  chats.set(DEMO_TEAM_AGENT, {
-    id: DEMO_TEAM_AGENT, kind: 'direct', agentId: '', agentName: 'Gumclaw', title: 'Gumclaw', label: 'Gumclaw',
-    run: null, unread: 1, readMark: '', queue: [], coconut: false, bot: DEMO_TEAM_AGENT.slice(3), thread: 'main',
+  chats.set(DEMO_SPACE_AGENT, {
+    id: DEMO_SPACE_AGENT, kind: 'direct', agentId: '', agentName: 'Gumclaw', title: 'Gumclaw', label: 'Gumclaw',
+    run: null, unread: 1, readMark: '', queue: [], coconut: false, bot: DEMO_SPACE_AGENT.slice(3), thread: 'main',
     messages: [
-      message(`${DEMO_TEAM_AGENT}-1`, 'text', true, -26 * MINUTE, 'Which sellers got the Friday refund twice?', { reads: true }),
-      message(`${DEMO_TEAM_AGENT}-2`, 'text', false, -25 * MINUTE, 'Two: **Studio A** and **Studio B**. I reversed the second refund of each and wrote to both.', { author: 'Gumclaw' }),
+      message(`${DEMO_SPACE_AGENT}-1`, 'text', true, -26 * MINUTE, 'Which sellers got the Friday refund twice?', { reads: true }),
+      message(`${DEMO_SPACE_AGENT}-2`, 'text', false, -25 * MINUTE, 'Two: **Studio A** and **Studio B**. I reversed the second refund of each and wrote to both.', { author: 'Gumclaw' }),
       // Two photos that the agent sent one after another, each with its caption: one row (directRows).
-      ...[['failed-payouts', 'Failed payouts by reason'], ['webhook-answers', 'Webhook answers by hour']].map(([name, caption], i) => message(`${DEMO_TEAM_AGENT}-p${i}`, 'photos', false, -24 * MINUTE + i * SECOND, '', {
-        author: 'Gumclaw', from: `assistant ${DEMO_TEAM_AGENT.slice(3)}`, photos: [{ key: `url:assets/demo/${name}.png`, file: '', url: `assets/demo/${name}.png`, caption, width: 1260, height: 810 }],
+      ...[['failed-payouts', 'Failed payouts by reason'], ['webhook-answers', 'Webhook answers by hour']].map(([name, caption], i) => message(`${DEMO_SPACE_AGENT}-p${i}`, 'photos', false, -24 * MINUTE + i * SECOND, '', {
+        author: 'Gumclaw', from: `assistant ${DEMO_SPACE_AGENT.slice(3)}`, photos: [{ key: `url:assets/demo/${name}.png`, file: '', url: `assets/demo/${name}.png`, caption, width: 1260, height: 810 }],
       })),
       // A question of a card, which waits in Inbox (`demo-team-ask` of the Coconut conversation).
-      message(`${DEMO_TEAM_AGENT}-3`, 'asked', false, -12 * MINUTE, '- Refund both\n- Wait for Monday', { title: 'Refund the two orders of Studio A?', author: 'Gumclaw', quiet: true, entry: 'demo-ask-refund' }),
+      message(`${DEMO_SPACE_AGENT}-3`, 'asked', false, -12 * MINUTE, '- Refund both\n- Wait for Monday', { title: 'Refund the two orders of Studio A?', author: 'Gumclaw', quiet: true, entry: 'demo-ask-refund' }),
     ],
   });
   // A conversation that the person started with the team agent, with a card that the person answered by a tap.
-  const offsite = `${DEMO_TEAM_AGENT}-demooffsite`;
+  const offsite = `${DEMO_SPACE_AGENT}-demooffsite`;
   chats.set(offsite, {
-    ...(chats.get(DEMO_TEAM_AGENT) as ChatState), id: offsite, title: 'Plan the team offsite', label: 'Plan the team offsite', unread: 0, thread: 'demooffsite',
+    ...(chats.get(DEMO_SPACE_AGENT) as ChatState), id: offsite, title: 'Plan the team offsite', label: 'Plan the team offsite', unread: 0, thread: 'demooffsite',
     messages: [
       message(`${offsite}-1`, 'text', true, -3 * HOUR, 'Plan the team offsite\nTwo days in May, for 8 people.', { reads: true }),
       message(`${offsite}-2`, 'text', false, -3 * HOUR + MINUTE, 'Two hotels have rooms for 8 on 14 and 15 May. **Lakeside** is quieter, **City Center** is closer to the office.', { author: 'Gumclaw' }),
@@ -582,16 +582,16 @@ const build = (): State => {
     ['democard', 'Pause the payout emails?', true, 'Pause them until Monday.', 'Paused until Monday at 9.'],
     ['demopage', 'Weekly summary', false, 'Add the refunds to the weekly summary.', 'Added. The page shows them under Highlights.'],
   ] as const) {
-    const id = `${DEMO_TEAM_AGENT}-${thread}`;
+    const id = `${DEMO_SPACE_AGENT}-${thread}`;
     chats.set(id, {
-      ...(chats.get(DEMO_TEAM_AGENT) as ChatState), id, title, label: title, unread: 0, thread, blockerChat: blocker,
+      ...(chats.get(DEMO_SPACE_AGENT) as ChatState), id, title, label: title, unread: 0, thread, blockerChat: blocker,
       messages: [
         message(`${id}-1`, 'text', true, -5 * HOUR, asked, { reads: true }),
         message(`${id}-2`, 'text', false, -5 * HOUR + MINUTE, told, { author: 'Gumclaw' }),
       ],
     });
   }
-  return { zero: null, chats, agents, waits, teamName: team.name, counter: 0, mainId: DEMO_MAIN };
+  return { zero: null, chats, agents, waits, spaceName: demoSpace.name, counter: 0, mainId: DEMO_MAIN };
 };
 
 // What the demo shows besides the fixture, so its chats have the parts that the fixture lacks: a photo, a page of the
@@ -711,7 +711,7 @@ const ensure = (): State => {
   if (!demoState) demoState = build();
   return demoState;
 };
-const emptyState = (): State => ({ zero: null, chats: new Map(), agents: [], waits: [], teamName: '', counter: 0, mainId: '' });
+const emptyState = (): State => ({ zero: null, chats: new Map(), agents: [], waits: [], spaceName: '', counter: 0, mainId: '' });
 // The epoch to add to the times of a state.
 const zeroOf = (s: State, launch: number): number => s.zero ?? launch;
 // The time of a row made here, `at` milliseconds after the launch, in the times of a state.
@@ -874,7 +874,7 @@ interface LvTeamBot { id: string; name: string; this_mac?: boolean; direct?: boo
 interface LvDirectSummary { member: string; member_name: string; bot?: string; bot_name?: string; unread: number; typing?: number | null }
 // `direct_files`: the chats with its agents take photos and files (a phone member of a Mac for a team only).
 interface LvRoom { room: string; name: string; state: string; bots?: LvTeamBot[]; bot_directs?: LvDirectSummary[]; direct_files?: boolean }
-interface LiveTeam { room: string; name: string; directs: LiveDirect[] }
+interface LiveSpace { space: string; name: string; directs: LiveDirect[] }
 // A direct chat of this Mac's person with a team agent of a Mac for a team only (docs/team-log.md, "Direct chat with an
 // agent"). `other` is its team bot ID. Its route is /v1/team/rooms/<room>/directs/<other>.
 // `card` is `ask` for the question of a card and `answer` for the option that the person tapped (only with `thread`).
@@ -891,13 +891,13 @@ interface LvThread { id: string; title: string | null; unread: number; typing?: 
 // One conversation with a team agent. A Mac with conversations names each of them
 // (`thread`: `main` or the ID that the person started, `title` its first line); an older Mac has one ('').
 interface LiveDirect {
-  id: string; room: string; other: string; name: string; unread: number; messages: LvDirectMessage[]; thread: string; title: string;
+  id: string; space: string; other: string; name: string; unread: number; messages: LvDirectMessage[]; thread: string; title: string;
   typing: boolean; files?: boolean; blockerChat?: boolean;
 }
-let liveTeams: LiveTeam[] = [];
-const TEAM_PAGE = 50;
+let liveSpaces: LiveSpace[] = [];
+const SPACE_PAGE = 50;
 // The demo's team agent, by the id that `openDirect` opens for the team bot ID `t-gumroad-gumclaw`.
-const DEMO_TEAM_AGENT = 'dm-t-gumroad-gumclaw';
+const DEMO_SPACE_AGENT = 'dm-t-gumroad-gumclaw';
 // A conversation with a team agent: `dm-<team bot ID>` (`t-<room>-<entry>`), and a further one `dm-<team bot ID>-<thread>`.
 const threadChatId = (bot: string, thread: string): string => (thread === '' || thread === 'main' ? `dm-${bot}` : `dm-${bot}-${thread}`);
 // The conversations that the person deleted (archived on this Mac): the list of the Mac leaves them out, so the phone
@@ -940,18 +940,18 @@ const settled = (s: State, c: ChatState): boolean => {
 
 // False while no read of the teams ended. A read ends only after all its requests, so a read that failed, or that a new
 // round let go, leaves the teams as they were; the next round then reads them again, also with no team change.
-let teamsRead = false;
-const readTeams = async (mac: Tunnel): Promise<void> => {
-  teamsRead = false;
+let spacesRead = false;
+const readSpaces = async (mac: Tunnel): Promise<void> => {
+  spacesRead = false;
   // `X-Coconut-Team: direct` asks for the direct chats.
   const reply = await mac.request('GET', '/v1/team/rooms', headers('GET', { 'X-Coconut-Team': 'direct' }));
-  teamsRead = reply.status !== 200;
-  if (teamsRead) return;
-  const rooms = (((await jsonOf(reply)) as { rooms?: LvRoom[] }).rooms ?? []).filter((r) => r.state === 'active');
-  const teams: LiveTeam[] = [];
-  for (const r of rooms) teams.push({ room: r.room, name: r.name, directs: await directsOf(mac, r) });
-  liveTeams = teams;
-  teamsRead = true;
+  spacesRead = reply.status !== 200;
+  if (spacesRead) return;
+  const spaces = (((await jsonOf(reply)) as { rooms?: LvRoom[] }).rooms ?? []).filter((r) => r.state === 'active');
+  const listed: LiveSpace[] = [];
+  for (const r of spaces) listed.push({ space: r.room, name: r.name, directs: await directsOf(mac, r) });
+  liveSpaces = listed;
+  spacesRead = true;
 };
 
 // The direct chats of a room: each team agent that answers direct messages, and each chat with one that has messages,
@@ -961,7 +961,7 @@ const directsOf = async (mac: Tunnel, r: LvRoom): Promise<LiveDirect[]> => {
   const add = (other: string, name: string, unread: number, typing = false): void => {
     const known = found.get(other);
     if (known) Object.assign(known, { unread, typing });
-    else found.set(other, { id: threadChatId(other, ''), room: r.room, other, name, unread, messages: [], thread: '', title: '', typing, files: r.direct_files === true });
+    else found.set(other, { id: threadChatId(other, ''), space: r.room, other, name, unread, messages: [], thread: '', title: '', typing, files: r.direct_files === true });
   };
   for (const b of (r.bots ?? []).filter((b) => b.direct === true && !b.this_mac).sort((a, b) => a.name.localeCompare(b.name))) add(b.id, b.name, 0);
   for (const d of r.bot_directs ?? []) if (d.bot) add(d.bot, d.bot_name ?? d.member_name, d.unread ?? 0, (d.typing ?? 0) > 0);
@@ -971,7 +971,7 @@ const directsOf = async (mac: Tunnel, r: LvRoom): Promise<LiveDirect[]> => {
     if (!talked.has(d.other)) continue;
     const base = `/v1/team/rooms/${encodeURIComponent(r.room)}/directs/${encodeURIComponent(d.other)}`;
     const read = async (thread: string): Promise<LvDirectMessage[]> => {
-      const page = await mac.request('GET', `${base}/messages?limit=${TEAM_PAGE}${thread === '' ? '' : `&thread=${encodeURIComponent(thread)}`}`, headers('GET'));
+      const page = await mac.request('GET', `${base}/messages?limit=${SPACE_PAGE}${thread === '' ? '' : `&thread=${encodeURIComponent(thread)}`}`, headers('GET'));
       return page.status === 200 ? (((await jsonOf(page)) as { messages?: LvDirectMessage[] }).messages ?? []) : [];
     };
     // A team agent on a Mac with conversations: each one that the list of the Mac has. An older Mac and a Mac for a
@@ -996,7 +996,7 @@ const directsOf = async (mac: Tunnel, r: LvRoom): Promise<LiveDirect[]> => {
   }
   return [...found.values(), ...more];
 };
-const directOf = (chatId: string): LiveDirect | undefined => liveTeams.flatMap((t) => t.directs).find((d) => d.id === chatId) ?? archivedThreads.get(chatId);
+const directOf = (chatId: string): LiveDirect | undefined => liveSpaces.flatMap((t) => t.directs).find((d) => d.id === chatId) ?? archivedThreads.get(chatId);
 // The conversation that a write names: none on a Mac without conversations.
 const threadOf = (d: LiveDirect): { thread?: string } => (d.thread === '' ? {} : { thread: d.thread });
 // A message of a direct chat as a row. The question of a card is a quiet card row (`asked`: its first line is the
@@ -1033,7 +1033,7 @@ const directFiles = new Map<string, { path: string; name: string }>();
 const directRows = (d: LiveDirect, m: LvDirectMessage, at: number): Msg[] => {
   const files = m.files ?? [];
   if (files.length === 0) return [directRow(d, m, at)];
-  const base = `/v1/team/rooms/${encodeURIComponent(d.room)}/directs/${encodeURIComponent(d.other)}/messages/${encodeURIComponent(m.id)}/files/`;
+  const base = `/v1/team/rooms/${encodeURIComponent(d.space)}/directs/${encodeURIComponent(d.other)}/messages/${encodeURIComponent(m.id)}/files/`;
   const pictures = files.filter((f) => PHOTO_TYPE.test(f.type ?? '') || IMAGE_NAME.test(f.name));
   // The words of an agent's photo are its caption (`caption` of POST /v1/gateway/files), under the photo and not a
   // bubble of their own, so photos that the agent sends one after another stay one row. Long words stay a bubble.
@@ -1398,7 +1398,7 @@ const fromSnapshot = (snap: Snapshot): State => {
       };
     }
   }
-  const directs = liveTeams.flatMap((t) => t.directs);
+  const directs = liveSpaces.flatMap((t) => t.directs);
   for (const kept of archivedThreads.values()) if (!directs.some((d) => d.id === kept.id && d.messages.length > 0)) directs.push(kept);
   // The typing sign names the agent, not one conversation: it shows in the conversation of that agent with the newest
   // message, and stays there between the agent's short first message and the long one that follows.
@@ -1429,7 +1429,7 @@ const fromSnapshot = (snap: Snapshot): State => {
       waits.push({ ref: d.id, chat: d.bot_id, at: rel(d.created_at), later: d.inbox_deferred_at ? parse(d.inbox_deferred_at) : 0 });
     }
   }
-  return { zero: server, chats, agents, waits, teamName: liveTeams[0]?.name ?? '', counter: 0, mainId };
+  return { zero: server, chats, agents, waits, spaceName: liveSpaces[0]?.name ?? '', counter: 0, mainId };
 };
 
 // MARK: The pairing
@@ -1477,8 +1477,8 @@ const forget = (store: Store, storage: Storage): void => {
   unsent.clear();
   pageList = [];
   pageListOpens = -1;
-  liveTeams = [];
-  teamsRead = false;
+  liveSpaces = [];
+  spacesRead = false;
   directFiles.clear();
   directPaths.clear();
   kept.clear();
@@ -1731,11 +1731,11 @@ const CANNOT_SEND = 'This file cannot be sent.';
 // `_validate_attachments`: a message takes at most 20 files.
 const MOST_FILES = 20;
 // A message of a chat with a team agent takes at most 4 files (MAX_FILES in backend/coconut/team_store.py).
-const TEAM_FILES = 4;
+const SPACE_FILES = 4;
 // The most files that one message of a chat takes: a chat with a team agent takes them only when its Mac says so
 // (`direct_files`), at most TEAM_FILES.
 const fileLimit = (chatId: string, kind: string, live: boolean): number =>
-  kind !== 'direct' || !live ? MOST_FILES : directOf(chatId)?.files === true ? TEAM_FILES : 0;
+  kind !== 'direct' || !live ? MOST_FILES : directOf(chatId)?.files === true ? SPACE_FILES : 0;
 // What one answer may send on a socket in all its turns: 1 MiB (Exact, LLP 1016.000 D7, `socket answer exceeds 1 MiB`).
 // A message and its files go in one answer (`sendMessage`), so they share it: the files of a message can take about
 // 750 KB, as base64 in frames of the tunnel, and a photo becomes a JPEG that fits what is left. Sending files in parts
@@ -1749,7 +1749,7 @@ const SPARE_BYTES = 16 * 1024;
 const bodyBytes = (size: number): number => size + Math.ceil(size / MAX_PAYLOAD) * 22;
 // What the file of `size` bytes named `name` costs as an upload, and the largest file that `room` takes.
 const uploadBytes = (name: string, size: number): number => REQUEST_BYTES + bodyBytes(utf8(name).length * 2 + 128 + Math.ceil(size / 3) * 4);
-const roomFor = (name: string, room: number): number => Math.floor(((room - uploadBytes(name, 0)) * 3) / 4 * (MAX_PAYLOAD / (MAX_PAYLOAD + 22)));
+const bytesFor = (name: string, left: number): number => Math.floor(((left - uploadBytes(name, 0)) * 3) / 4 * (MAX_PAYLOAD / (MAX_PAYLOAD + 22)));
 const TOO_MUCH = 'The files of one message can take about 750 KB in this app.';
 
 // A file of the pickers, as `change` gives it (`Picked`): `width` and `height` are null when the picker did not read them.
@@ -1762,11 +1762,11 @@ const jpegName = (name: string): string => `${name.replace(/\.[^./]*$/, '') || '
 // `room` that the message leaves it: a file of the file picker as it is, from 1 byte to 4 MB. A photo of the library goes
 // as it is when it fits 2400 pixels and the room and is no HEIC or HEIF image, and a GIF always does, because a JPEG
 // loses its frames; any other photo becomes a JPEG of at most 2400 pixels that fits the room.
-const fitted = async (storage: Storage, file: PickedFile, photo: boolean, n: number, room: number): Promise<{ path: string; name: string; size: number }> => {
+const fitted = async (storage: Storage, file: PickedFile, photo: boolean, n: number, left: number): Promise<{ path: string; name: string; size: number }> => {
   const type = file.type.toLowerCase();
   const heif = /^image\/hei[cf]/.test(type) || /\.hei[cf]$/i.test(file.name);
   const longest = Math.max(file.width ?? 0, file.height ?? 0);
-  const fits = Math.min(LARGEST, roomFor(file.name, room));
+  const fits = Math.min(LARGEST, bytesFor(file.name, left));
   const keep = !photo || !type.startsWith('image/') || type === 'image/gif' || (!heif && longest <= LONGEST_SIDE && file.size <= fits);
   if (keep) {
     if (file.size < 1 || file.size > LARGEST) throw new Error(SIZE_TEXT);
@@ -1774,7 +1774,7 @@ const fitted = async (storage: Storage, file: PickedFile, photo: boolean, n: num
     return { path: file.path, name: file.name, size: file.size };
   }
   const name = jpegName(file.name);
-  const most = Math.min(LARGEST, roomFor(name, room));
+  const most = Math.min(LARGEST, bytesFor(name, left));
   if (most < 16 * 1024) throw new Error(TOO_MUCH);
   try {
     await storage.fs.mkdir(UPLOADS);
@@ -1834,12 +1834,12 @@ type Post = (fit: { path: string; name: string; size: number }, bytes: Uint8Arra
 const upload = async (storage: Storage, words: string, files: PickedFile[], photos: string[], post: Post): Promise<string[]> => {
   const fits: Array<{ path: string; name: string; size: number }> = [];
   try {
-    let room = ANSWER_BYTES - SPARE_BYTES - REQUEST_BYTES - bodyBytes(utf8(words).length * 2 + 512);
+    let left = ANSWER_BYTES - SPARE_BYTES - REQUEST_BYTES - bodyBytes(utf8(words).length * 2 + 512);
     for (const [n, file] of files.entries()) {
-      const fit = await fitted(storage, file, photos.includes(file.path), n, room);
+      const fit = await fitted(storage, file, photos.includes(file.path), n, left);
       fits.push(fit);
-      room -= uploadBytes(fit.name, fit.size);
-      if (room < 0) throw new Error(TOO_MUCH);
+      left -= uploadBytes(fit.name, fit.size);
+      if (left < 0) throw new Error(TOO_MUCH);
     }
     const ids: string[] = [];
     for (const [n, fit] of fits.entries()) {
@@ -2134,20 +2134,20 @@ const reacted = new Map<string, string[]>();
 // The one reaction of the person on a message of a chat with a team agent (docs/team-log.md, "Reactions"): a new
 // emoji replaces it, and the same emoji again takes it back (PUT <chat>/messages/<entry>/reaction, as
 // AppStore.reactToTeamMessage). A tap on the reaction of another person under the bubble changes nothing.
-const TEAM_REACTIONS = ['👍', '❤️', '😂', '😮', '😢', '🙏'];
+const SPACE_REACTIONS = ['👍', '❤️', '😂', '😮', '😢', '🙏'];
 const reactInDirect = async (chat: ChatState, m: Msg, emoji: string, on: boolean): Promise<{ ok: boolean; error: string }> => {
   const before = m.chosen?.[0] ?? '';
   const after = on ? emoji : before === emoji ? '' : before;
-  if (!TEAM_REACTIONS.includes(emoji) || after === before) return { ok: true, error: '' };
+  if (!SPACE_REACTIONS.includes(emoji) || after === before) return { ok: true, error: '' };
   if (!useLive) {
     const all = [...m.reactions.filter((e) => e !== before), after];
-    Object.assign(m, { reactions: TEAM_REACTIONS.filter((e) => all.includes(e)), chosen: after === '' ? [] : [after] });
+    Object.assign(m, { reactions: SPACE_REACTIONS.filter((e) => all.includes(e)), chosen: after === '' ? [] : [after] });
     return { ok: true, error: '' };
   }
   const direct = directOf(chat.id);
   const entry = encodeURIComponent(m.entry ?? '');
   if (!direct || entry === '') return { ok: false, error: '' };
-  const base = `/v1/team/rooms/${encodeURIComponent(direct.room)}/directs/${encodeURIComponent(direct.other)}`;
+  const base = `/v1/team/rooms/${encodeURIComponent(direct.space)}/directs/${encodeURIComponent(direct.other)}`;
   try {
     const answer = (await write('PUT', `${base}/messages/${entry}/reaction`, { emoji: after })) as { message?: { reactions?: LvReaction[] | null } };
     const views = answer.message?.reactions ?? [];
@@ -2496,7 +2496,7 @@ const pageOf = (id: string): LvDocument | undefined => (useLive ? pageList : dem
 let pageListOpens = -1;
 // The teams of this Mac (GET /v1/team/rooms), read with the list, for the share items of a page. A Mac without teams,
 // or without the route, has none.
-let teamRooms: { room: string; name: string; state: string }[] = [];
+let spaceRows: { room: string; name: string; state: string }[] = [];
 let pageListRead: Promise<string> = Promise.resolve('');
 
 // A Mac for a team only (503 `team_only` on the layout) keeps no layout for the phone. A newer one lists the pages of its
@@ -2520,8 +2520,8 @@ const readPageList = async (): Promise<LvDocument[]> => {
   const listed = (await jsonOf(reply)) as { documents?: LvDocument[]; team_bots?: typeof pageBots };
   pageList = listed.documents ?? [];
   pageBots = listed.team_bots ?? [];
-  const rooms = await (tunnel as Tunnel).request('GET', '/v1/team/rooms', headers('GET')).catch(() => null);
-  teamRooms = rooms && rooms.status === 200 ? ((await jsonOf(rooms)) as { rooms?: typeof teamRooms }).rooms ?? [] : [];
+  const spacesReply = await (tunnel as Tunnel).request('GET', '/v1/team/rooms', headers('GET')).catch(() => null);
+  spaceRows = spacesReply && spacesReply.status === 200 ? ((await jsonOf(spacesReply)) as { rooms?: typeof spaceRows }).rooms ?? [] : [];
   return pageList;
 };
 
@@ -2540,23 +2540,23 @@ const pageListFor = (opens: number): Promise<string> => {
 // The page of a search: the agent that wrote it (`writer`, a chat of the phone or a team agent of another Mac, and
 // `owner`, its name), else the team of a page of another Mac.
 const foundPage = (s: State, d: LvDocument, at: number): FoundPage => ({
-  id: d.id, key: d.key ?? '', title: d.title, summary: d.summary ?? '', at, owner: writerOf(s, d)?.name ?? d.team?.name ?? '', writer: writerOf(s, d)?.id ?? '',
-  pinned: d.pinned === true, team: d.team != null, room: d.team?.room ?? '', shared: !d.team && (d.teams ?? []).length > 0, shares: sharesOf(d),
+  id: d.id, key: d.key ?? '', title: d.title, summary: d.summary ?? '', at, author: writerOf(s, d)?.name ?? d.team?.name ?? '', writer: writerOf(s, d)?.id ?? '',
+  pinned: d.pinned === true, fromSpace: d.team != null, space: d.team?.room ?? '', shared: !d.team && (d.teams ?? []).length > 0, shares: sharesOf(d),
   sharedWith: d.team ? '' : (d.teams ?? []).map((t) => t.name).join(', '),
 });
 
 // The teams that a page can go to: the Mac's, or in the demo the Gumroad team of its team preview.
-const roomsNow = (): { room: string; name: string; state: string }[] => (useLive ? teamRooms : [{ room: team.room, name: team.name, state: 'active' }]);
+const spacesNow = (): { room: string; name: string; state: string }[] => (useLive ? spaceRows : [{ room: demoSpace.room, name: demoSpace.name, state: 'active' }]);
 
 // The share items of a page (PageShareItem.items): one for each active team of this Mac, Stop for a team that has the
 // page, in the order of the names. A team page of another Mac has none, and so has a page of an older Mac.
 const sharesOf = (d: LvDocument): FoundPage['shares'] => {
   if (d.team || !d.teams) return [];
   const has = new Set(d.teams.map((t) => t.room));
-  const items = roomsNow().filter((r) => r.state === 'active').map((r) => ({ room: r.room, name: r.name, shared: has.has(r.room) }));
-  const listed = new Set(items.map((i) => i.room));
-  items.push(...d.teams.filter((t) => !listed.has(t.room)).map((t) => ({ room: t.room, name: t.name, shared: true })));
-  return items.sort((a, b) => a.name.localeCompare(b.name) || a.room.localeCompare(b.room));
+  const items = spacesNow().filter((r) => r.state === 'active').map((r) => ({ space: r.room, name: r.name, shared: has.has(r.room) }));
+  const listed = new Set(items.map((i) => i.space));
+  items.push(...d.teams.filter((t) => !listed.has(t.room)).map((t) => ({ space: t.room, name: t.name, shared: true })));
+  return items.sort((a, b) => a.name.localeCompare(b.name) || a.space.localeCompare(b.space));
 };
 
 // MARK: The layout
@@ -2701,26 +2701,26 @@ const APP_LINK = /^coconut:\/\/(page|chat|ask|todo)(?:\/([^/?#]+))?\/?(?:\?([^#]
 const NOT_KNOWN = 'This page asked for something the app does not know.';
 // The agent of a name or an ID: an agent of this Mac (`id`, its conversation), or a team agent (`team`, its team bot
 // ID and room). None for a name that no agent has.
-const agentOf = (s: State, named: string): { id: string; name: string; team: string } | null => {
+const agentOf = (s: State, named: string): { id: string; name: string; space: string } | null => {
   const want = named.trim().toLowerCase();
   const own = s.agents.find((p) => p.id === named || p.name.toLowerCase() === want);
-  if (own) return { id: own.id, name: own.name, team: '' };
+  if (own) return { id: own.id, name: own.name, space: '' };
   const bot = pageBots.find((b) => b.id === named || b.name.toLowerCase() === want);
-  if (bot) return { id: bot.id, name: bot.name, team: bot.team?.room ?? '' };
+  if (bot) return { id: bot.id, name: bot.name, space: bot.team?.room ?? '' };
   // A team agent that takes direct messages has its one-to-one chat (`dm-t-<room>-<entry>`), also in the demo.
   const direct = [...s.chats.values()].find((c) => isAgentMain(c) && (c.id === `dm-${named}` || c.agentName.toLowerCase() === want));
-  return direct ? { id: direct.id.slice(3), name: direct.agentName, team: direct.id.split('-')[2] ?? '' } : null;
+  return direct ? { id: direct.id.slice(3), name: direct.agentName, space: direct.id.split('-')[2] ?? '' } : null;
 };
 // The one-to-one chat with a team agent, when it takes direct messages.
-const directWith = (s: State, agent: { id: string; team: string }): string => (agent.team && s.chats.has(`dm-${agent.id}`) ? `dm-${agent.id}` : '');
+const directWith = (s: State, agent: { id: string; space: string }): string => (agent.space && s.chats.has(`dm-${agent.id}`) ? `dm-${agent.id}` : '');
 // The agent that wrote a page: for a team page its team agent, else the agent of its conversation.
-const writerOf = (s: State, d: LvDocument): { id: string; name: string; team: string } | null => {
+const writerOf = (s: State, d: LvDocument): { id: string; name: string; space: string } | null => {
   if (d.team) {
     const bot = pageBots.find((b) => b.id === d.bot_id);
-    return bot ? { id: bot.id, name: bot.name, team: d.team.room ?? bot.team?.room ?? '' } : null;
+    return bot ? { id: bot.id, name: bot.name, space: d.team.room ?? bot.team?.room ?? '' } : null;
   }
   const chat = s.chats.get(d.bot_id);
-  return chat ? { id: chat.id, name: chat.agentName || chat.label, team: '' } : null;
+  return chat ? { id: chat.id, name: chat.agentName || chat.label, space: '' } : null;
 };
 const appLink = (url: string, pageId: string): PageAsk => {
   const none = { type: 'unknown', url: '', host: '', y: 0, line: NOT_KNOWN, chat: '', page: '' };
@@ -2745,7 +2745,7 @@ const appLink = (url: string, pageId: string): PageAsk => {
   if (kind === 'chat') {
     const agent = agentOf(s, target);
     // A team agent opens in its one-to-one chat. One that takes no direct messages opens nothing.
-    const chat = !agent ? '' : agent.team ? directWith(s, agent) : agent.id;
+    const chat = !agent ? '' : agent.space ? directWith(s, agent) : agent.id;
     return chat && s.chats.has(chat) ? { ...none, type: 'chat', url, line: '', chat } : none;
   }
   if (kind === 'ask') {
@@ -2753,7 +2753,7 @@ const appLink = (url: string, pageId: string): PageAsk => {
     const page = pageOf(pageId);
     const agent = target ? agentOf(s, target) : page ? writerOf(s, page) : null;
     if (!agent || words === '' || words.length > 4000) return none;
-    return { ...none, type: 'ask', url, line: `Sent to ${agent.name}`, chat: agent.team ? directWith(s, agent) : agent.id };
+    return { ...none, type: 'ask', url, line: `Sent to ${agent.name}`, chat: agent.space ? directWith(s, agent) : agent.id };
   }
   const where = blockerIn(s, target);
   const choice = (query.get('answer') ?? '').trim().toLowerCase();
@@ -2803,7 +2803,7 @@ const startThread = async (s: State, main: ChatState, words: string, at: number,
       return (await sources.sendMessage([main.id], store, storage, native)).ok ? { id: main.id } : { id: '' };
     }
     try {
-      const made = (await write('POST', `/v1/team/rooms/${encodeURIComponent(direct.room)}/directs/${encodeURIComponent(bot)}/messages`, { text: words, thread: 'new', ...(askedEntry ? { reply_to: askedEntry } : {}) })) as { thread?: string };
+      const made = (await write('POST', `/v1/team/rooms/${encodeURIComponent(direct.space)}/directs/${encodeURIComponent(bot)}/messages`, { text: words, thread: 'new', ...(askedEntry ? { reply_to: askedEntry } : {}) })) as { thread?: string };
       if (!made.thread) return { id: '' };
       thread = made.thread;
     } catch (error) {
@@ -2811,7 +2811,7 @@ const startThread = async (s: State, main: ChatState, words: string, at: number,
       return { id: '' };
     }
     // The Mac has the message: a read that fails now is no failure of the send.
-    await readTeams(tunnel as Tunnel).catch(() => undefined);
+    await readSpaces(tunnel as Tunnel).catch(() => undefined);
     if (latest) liveState = fromSnapshot(latest);
     version += 1;
   }
@@ -2838,13 +2838,13 @@ const archiveThread = async (s: State, chat: ChatState, on: boolean): Promise<{ 
     const direct = directOf(chat.id);
     if (!direct) return { ok: false, error: '' };
     try {
-      await write('PUT', `/v1/team/rooms/${encodeURIComponent(direct.room)}/directs/${encodeURIComponent(direct.other)}/threads/${encodeURIComponent(direct.thread)}`, { archived: on });
+      await write('PUT', `/v1/team/rooms/${encodeURIComponent(direct.space)}/directs/${encodeURIComponent(direct.other)}/threads/${encodeURIComponent(direct.thread)}`, { archived: on });
     } catch (error) {
       return { ok: false, error: failed(error) };
     }
     if (on) archivedThreads.set(chat.id, direct);
     else archivedThreads.delete(chat.id);
-    await readTeams(tunnel as Tunnel).catch(() => undefined);
+    await readSpaces(tunnel as Tunnel).catch(() => undefined);
     if (latest) liveState = fromSnapshot(latest);
   } else {
     chat.archived = on;
@@ -3268,15 +3268,15 @@ const sources: Sources = {
       latest = next;
       polled = key;
       if (next && page?.documents_changed) pagesChanged += 1;
-      const teamsChanged = !teamsRead || !page || !!page.reset || !!page.team_changed || (page.team_messages_changed ?? []).length > 0
+      const spacesChanged = !spacesRead || !page || !!page.reset || !!page.team_changed || (page.team_messages_changed ?? []).length > 0
         || (page.team_directs_changed ?? []).length > 0 || (page.team_bot_directs_changed ?? []).length > 0
         || (page.team_typing_changed ?? []).length > 0;
       // The models of the Mac come with the first state, again when they changed, and at most once a minute. The read
       // runs with the read of the teams: neither one needs the other.
       const at = next ? parse(next.server_time) : settingsAt;
       const settingsRead = next && (!macCatalog || page?.settings_changed || page?.reset || at - settingsAt >= MINUTE) ? readSettings(mac, at) : undefined;
-      if (next && teamsChanged) await readTeams(mac).catch(() => undefined);
-      if (next && (!page || page.reset || page.cursor !== page.after || teamsChanged)) {
+      if (next && spacesChanged) await readSpaces(mac).catch(() => undefined);
+      if (next && (!page || page.reset || page.cursor !== page.after || spacesChanged)) {
         liveState = fromSnapshot(next);
         cached = false;
         unsaved = true;
@@ -3332,8 +3332,8 @@ const sources: Sources = {
       main: main ?? none,
       people,
       // The bar of the one bar writes to the first team agent: the files that one message to it takes.
-      teamFiles: people.length > 0 ? fileLimit(people[0].id, 'direct', live) : 0,
-      team: s.teamName,
+      spaceFiles: people.length > 0 ? fileLimit(people[0].id, 'direct', live) : 0,
+      spaceName: s.spaceName,
       mac: live ? pairing?.macName ?? 'your Mac' : '',
       teamOnly: live && teamOnlyMac,
       connected: live && liveState !== undefined && lastError === '',
@@ -3382,9 +3382,9 @@ const sources: Sources = {
       if (ask.type === 'ask') {
         const page = pageOf(pageId);
         const target = decodeURIComponent(found[2] ?? '');
-        const agent = (target ? agentOf(s, target) : page ? writerOf(s, page) : null) as { id: string; name: string; team: string };
+        const agent = (target ? agentOf(s, target) : page ? writerOf(s, page) : null) as { id: string; name: string; space: string };
         const words = (query.get('text') ?? '').trim();
-        if (agent.team) {
+        if (agent.space) {
           const direct = directWith(s, agent);
           if (!useLive) {
             // The demo's team agent gets the words in its one-to-one chat, as a send there.
@@ -3396,9 +3396,9 @@ const sources: Sources = {
             return { ok: true, error: '' };
           }
           const about = page && page.bot_id === agent.id ? { about_document_id: page.id } : {};
-          await write('POST', `/v1/team/rooms/${encodeURIComponent(agent.team)}/directs/${encodeURIComponent(agent.id)}/messages`, { text: words, ...about });
+          await write('POST', `/v1/team/rooms/${encodeURIComponent(agent.space)}/directs/${encodeURIComponent(agent.id)}/messages`, { text: words, ...about });
           // The one-to-one chat shows the words at once.
-          await readTeams(tunnel as Tunnel).catch(() => undefined);
+          await readSpaces(tunnel as Tunnel).catch(() => undefined);
           if (latest) liveState = fromSnapshot(latest);
           version += 1;
           return { ok: true, error: '' };
@@ -3503,12 +3503,12 @@ const sources: Sources = {
   // The actions of a page (LibraryDocumentView's menu): Delete (DELETE /v1/documents/<id>, which also takes its kept
   // files off the phone), and the share with a team (PUT or DELETE
   // /v1/team/rooms/<room>/pages/<id>). Each answers why the Mac refused, in its words.
-  changePage: async ([op, id, room, on], _store, storage): Promise<{ ok: boolean; error: string }> => {
+  changePage: async ([op, id, space, on], _store, storage): Promise<{ ok: boolean; error: string }> => {
     if (!useLive) {
       if (op === 'delete') demoPages = demoPages.filter((d) => d.id !== id);
       else if (op === 'share') {
         demoPages = demoPages.map((d) => (d.id !== id ? d : {
-          ...d, teams: on ? [...(d.teams ?? []).filter((t) => t.room !== room), { room, name: team.name }] : (d.teams ?? []).filter((t) => t.room !== room),
+          ...d, teams: on ? [...(d.teams ?? []).filter((t) => t.room !== space), { room: space, name: demoSpace.name }] : (d.teams ?? []).filter((t) => t.room !== space),
         }));
       }
       return { ok: true, error: '' };
@@ -3521,7 +3521,7 @@ const sources: Sources = {
           const names = await storage.fs.readdir(PAGES).catch((): string[] => []);
           for (const name of names) if (name.startsWith(`${id}-`)) await storage.fs.rm(`${PAGES}/${name}`).catch(() => undefined);
         } catch { /* no folder of pages */ }
-      } else if (op === 'share') await write(on ? 'PUT' : 'DELETE', `/v1/team/rooms/${encodeURIComponent(room)}/pages/${encodeURIComponent(id)}`, {});
+      } else if (op === 'share') await write(on ? 'PUT' : 'DELETE', `/v1/team/rooms/${encodeURIComponent(space)}/pages/${encodeURIComponent(id)}`, {});
       else return { ok: false, error: '' };
       pageListOpens = -1;
       return { ok: true, error: '' };
@@ -3762,7 +3762,7 @@ const sources: Sources = {
     if (!chat || chat.archived || blockerTitleOf(chat) === '' || !settled(s, chat)) return { ok: false, error: '' };
     const direct = useLive ? directOf(id) : undefined;
     if (!direct) return archiveThread(s, chat, true);
-    const base = `/v1/team/rooms/${encodeURIComponent(direct.room)}/directs/${encodeURIComponent(direct.other)}`;
+    const base = `/v1/team/rooms/${encodeURIComponent(direct.space)}/directs/${encodeURIComponent(direct.other)}`;
     // The `first` of the newest message of the conversation, also a question or an answer of a card.
     const newestNow = async (): Promise<number> => (((await jsonOf(await (tunnel as Tunnel).request('GET', `${base}/messages?limit=1&thread=${encodeURIComponent(direct.thread)}`, headers('GET')))) as { messages?: LvDirectMessage[] }).messages ?? [])
       .reduce((most, m) => Math.max(most, m.first), 0);
@@ -3824,7 +3824,7 @@ const sources: Sources = {
       const direct = directOf(id);
       if (direct) {
         const newest = direct.messages.reduce((most, m) => Math.max(most, m.first), 0);
-        if (newest > 0) await write('POST', `/v1/team/rooms/${encodeURIComponent(direct.room)}/directs/${encodeURIComponent(direct.other)}/read`, { first: newest, ...threadOf(direct) });
+        if (newest > 0) await write('POST', `/v1/team/rooms/${encodeURIComponent(direct.space)}/directs/${encodeURIComponent(direct.other)}/read`, { first: newest, ...threadOf(direct) });
         direct.unread = 0;
         return { ok: true };
       }
@@ -3971,14 +3971,14 @@ const sources: Sources = {
       // A message to a team agent starts its turn on its Mac. Its files go up first, one upload each, when the Mac
       // takes them (`direct_files`), and the message names them.
       try {
-        if (send.files.length > TEAM_FILES) throw new Error(`A message to this agent takes at most ${TEAM_FILES} files.`);
-        const room = `/v1/team/rooms/${encodeURIComponent(direct.room)}`;
+        if (send.files.length > SPACE_FILES) throw new Error(`A message to this agent takes at most ${SPACE_FILES} files.`);
+        const spaceBase = `/v1/team/rooms/${encodeURIComponent(direct.space)}`;
         const ids = await upload(storage, send.words, send.files, send.photos, async (fit, bytes, file) => {
           const type = fit.path !== file.path ? 'image/jpeg' : file.type;
-          const made = (await write('POST', `${room}/files`, await attachmentBody({ name: fit.name, ...(type ? { type } : {}) }, 'content', bytes))) as { file?: { id?: string } };
+          const made = (await write('POST', `${spaceBase}/files`, await attachmentBody({ name: fit.name, ...(type ? { type } : {}) }, 'content', bytes))) as { file?: { id?: string } };
           return made.file?.id ?? '';
         });
-        const made = (await write('POST', `${room}/directs/${encodeURIComponent(direct.other)}/messages`, {
+        const made = (await write('POST', `${spaceBase}/directs/${encodeURIComponent(direct.other)}/messages`, {
           text: send.words, ...threadOf(direct), ...(send.reply !== '' ? { reply_to: send.reply } : {}), ...(ids.length > 0 ? { files: ids } : {}),
         })) as { message?: { id?: string } };
         // The accepted message keeps its rows (`went`, with the Mac's ID) until a read of the chat holds that ID.
@@ -3990,7 +3990,7 @@ const sources: Sources = {
         return { ok: false };
       }
       // The Mac has the message: a read that fails now is no failure of the send, and the next read shows it.
-      await readTeams(tunnel as Tunnel).catch(() => undefined);
+      await readSpaces(tunnel as Tunnel).catch(() => undefined);
       if (latest) liveState = fromSnapshot(latest);
       version += 1;
       return { ok: true };
