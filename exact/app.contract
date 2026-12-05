@@ -375,7 +375,7 @@ component Coconut
   // tabs. Before the layout is read, the phone's copy says it.
   // A Mac for a team only keeps no pages and takes no words: the screens show nothing of that, no refusal.
   derive teamOnlyNow = home.teamOnly or library.teamOnly or teamOnlyKept
-  derive oneBar = mode != "pair" and (teamOnlyNow or (layout.json != "" ? layout.oneBar : arrangementJson.includes("oneBar")))
+  derive oneBar = mode != "pair" and (teamOnlyNow or (layout.json != "" ? layout.oneBar : arrangementJson.includes("\"oneBar\":true")))
   // The page of the tab that shows, as a link `coconut://page/<key>` finds it: the page of the Library with that key,
   // the person's own before a team's; else the Mac looks for the key, which also finds a page that the Library does
   // not list. Empty on Chat, in the demo without such a page, and until the Library has loaded.
