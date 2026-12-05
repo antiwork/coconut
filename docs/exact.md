@@ -58,14 +58,25 @@ The layout. The person's options are one file of their own: `layout.json` in the
 or deletes), read with `GET /v1/arrangement` and written whole with `PUT /v1/arrangement` (the routes keep their old
 name and answer, byte for byte, as older apps and Macs call them). The app reads only `text`, the text size, and keeps the other fields of the Mac's file as they are. An
 older file with `tabs`, `opens`, `preset` or `oneBar` loads with no fault: those fields do nothing. The app reads the file each round of the connection and keeps a copy
-(`arrangementJson`, kept with `persist`). The demo, a Mac without the route (404) and a Mac for a team only keep the
-layout on the phone. The file is the place for the app's options (Sahil, 2026-12-02: "Basically app needs to be like
+(`arrangementJson`, kept with `persist`). The demo, a Mac without the route (404) and a space without the ability
+`layout` keep the layout on the phone. The file is the place for the app's options (Sahil, 2026-12-02: "Basically app needs to be like
 tiktok tons of flags and then things can be dynamically changed OTA easily and per user etc"): a new option is a field
 with a default there, not a release.
 
+What the space has (2026-12-05). The app holds no mode. The Mac says what its space has in `has` of the answer of
+`GET /v1/state`, five booleans, and the name that the space button shows in `space_name` (empty: the name of the paired
+Mac). A row shows when the space has its thing: `layout` (the layout file: `/v1/arrangement`), `main_agent` (the pop-up
+in Settings), `deleted_chats` (the list in Settings), `work_hours` (the settings and the work hours of Notifications;
+without it, the two fixed rows), and `all_pages` (the All pages pin and the read of `GET /v1/documents`). The full
+service says all true (`Service.has`). A phone of a member of a Mac without a person says only `all_pages` true
+(`TeamOnlyService.has`). The app takes the value from the first whole state, also from the cache. A Mac that sends no
+`has` is an older Mac: the one function `olderMac` of `app.ts` keeps what the app did before. A refusal 503 `team_only`
+on a route (the layout, the settings, the page list) says that the space lacks that ability, and a Mac that never
+refuses has every ability. `olderMac` goes when each Mac sends `has`. The service still answers 503 `team_only`.
+
 The space button (the owner, 2026-12-04: "antiwork > personal | settings"). A toolbar row at the top right of Home
 holds a glass capsule, as the plus button, with the name of the space and a small chevron (`spaceName`): "Demo" in the
-demo, the space name on a Mac for a team only (`team` of `GET /v1/team/rooms`), else the name of the paired Mac
+demo, the name that the space gives (`space_name` of `GET /v1/state`), else the name of the paired Mac
 (`macName` of the pairing), else "Your Mac". The right is the place of an account in Health; the left of iOS is for
 Back. A long name ends in an ellipsis at 12.5 rem. A tap opens a native menu under it, with no title and no icons: the
 present space with a checkmark, a divider, and Settings. There is no "Add a space" (the owner hid it, 2026-12-04): the
@@ -75,7 +86,8 @@ not a small change.
 Settings: the space menu opens it on the stack (`/settings`). It replaces the You page (2026-12-04). It shows only what
 works for this phone: the paired Mac and whether the app reads it now, Notifications (with no icon), and the build line on one line ("0.1.0 (1) · update 0": the update number names the
 content, so there is no content stamp). On a full
-Mac it also shows the main agent and Deleted chats, as they have no other place; a Mac for a team only shows neither.
+Mac it also shows the main agent and Deleted chats, as they have no other place; a space without the abilities
+`main_agent` and `deleted_chats` shows neither.
 The main agent is a pop-up of the person's agents; the choice stays on this phone (`mainPick`, kept with `persist`),
 and the bar talks to it when the Mac has no space. People and agents and Spend are not rows: they are pages, and All
 pages opens them. There is no text size row: a sentence in the bar changes the size.
@@ -84,8 +96,8 @@ scrolled under the bar, the bar names the page, as Health does (2026-12-02). The
 UIKit title with no animation. A page whose Mac never says (an older Mac) names itself in the bar only when a link of
 another page pushed it.
 The row Notifications says the pause while it lasts, else the work hours of this iPhone, and opens the Notifications
-screen on the stack (`/settings/notifications`, PushNotificationSettingsView's words). A Mac for a team only keeps no
-notification settings and no work hours (its routes answer 503 `team_only`; `team_phone_push.py` ignores `schedule`),
+screen on the stack (`/settings/notifications`, PushNotificationSettingsView's words). A space without the ability
+`work_hours` keeps no notification settings and no work hours (`team_phone_push.py` ignores `schedule`),
 so the screen shows two grouped rows that change nothing, "Agents: Every message" and "Work hours: Any time",
 with no error. What notifies and the pause are
 the person's, on the Mac: `notifications` of `GET /v1/state/settings`, changed with `PUT /v1/settings/notifications`,
@@ -721,7 +733,7 @@ What the app does with each answer:
 | `answer` with an option | Answers the blocker that it sent, as a tap on its option does (Undo for 10 seconds). The blocker is the blocker of the page on top (`card`); Home, a page, Recent and All pages send none. An option with a task, a draft blocker, or a blocker whose revision changed during the call is not answered: the page stays and the person chooses there. |
 | `choose` `care` | Keeps the page of the blocker and says "This moves money or sends a message. Choose it on the card." The words do not go. |
 | `open` | Opens the page (`pin`, `page`) or the chat (`chat`) |
-| `layout` | Changes the layout for the one part that the app changes: `text_size` bigger or smaller (the field `text`: smaller, bigger or biggest), and `reset_all` (the normal text). It writes the file with `PUT /v1/arrangement` and changes only its own field of the file as the Mac has it just before (a size step counts from that file), so the other fields of `layout.json` stay. When the Mac does not answer that read, or answers that it cannot read its file (`error`), nothing changes, and the bar says so. Undo changes that one field back, and only while it holds what the phone wrote. Limit: an agent's edit between that read and the write is lost; there is no conflict check. A Mac for a team only (503 `team_only`) keeps no layout: the phone keeps it. It says "Changed your layout" with Undo for 10 seconds, and otherwise says that the one bar cannot change that part yet. |
+| `layout` | Changes the layout for the one part that the app changes: `text_size` bigger or smaller (the field `text`: smaller, bigger or biggest), and `reset_all` (the normal text). It writes the file with `PUT /v1/arrangement` and changes only its own field of the file as the Mac has it just before (a size step counts from that file), so the other fields of `layout.json` stay. When the Mac does not answer that read, or answers that it cannot read its file (`error`), nothing changes, and the bar says so. Undo changes that one field back, and only while it holds what the phone wrote. Limit: an agent's edit between that read and the write is lost; there is no conflict check. A space without the ability `layout` keeps no layout on its Mac: the phone keeps it. It says "Changed your layout" with Undo for 10 seconds, and otherwise says that the one bar cannot change that part yet. |
 | `ask`, `edit`, `choose` `unsure` | The words go to the agent, as in the chat |
 | `choose` `error` (the model gave nothing) | The app's own match: the keyword matcher of `layout-map.ts` for a layout change, else the words go to the agent |
 | 401, 404, 503, any other failure, or no answer in 2.5 seconds | The words go to the agent |
