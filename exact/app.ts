@@ -943,6 +943,7 @@ const settled = (s: State, c: ChatState): boolean => {
 let spacesRead = false;
 const readSpaces = async (mac: Tunnel): Promise<void> => {
   spacesRead = false;
+  const from = pairing;
   // `X-Coconut-Team: direct` asks for the direct chats.
   const reply = await mac.request('GET', '/v1/team/rooms', headers('GET', { 'X-Coconut-Team': 'direct' }));
   spacesRead = reply.status !== 200;
@@ -952,7 +953,7 @@ const readSpaces = async (mac: Tunnel): Promise<void> => {
   for (const r of spaces) listed.push({ space: r.room, name: r.name, directs: await directsOf(mac, r) });
   liveSpaces = listed;
   // A space that the Mac left is no longer the name of Home.
-  if (macSpace !== '' && !listed.some((l) => l.name === macSpace)) {
+  if (from === pairing && macSpace !== '' && !listed.some((l) => l.name === macSpace)) {
     macSpace = '';
     // The snapshot that the phone saves holds the name too.
     if (latest) latest.space_name = '';
@@ -3412,6 +3413,7 @@ const sources: Sources = {
     }
     // A Mac that says `all_pages: false` is not asked. An older Mac is asked at each load, and a success clears its refusal.
     const none = macHas !== null && !macHas.all_pages;
+    // Known limit: a refusal of an older Mac that a timeout follows shows no error and no Retry (no such Mac is in use).
     const error = none ? '' : await pageListFor(opens);
     if (none || listRefused || !spaceHas().all_pages) return { pages: [], error: '', loaded: true, pairs, noAllPages: true };
     return { pages: error ? [] : pageList.map((d) => foundPage(s, d, parse(d.updated_at))), error, loaded: true, pairs, noAllPages: false };
