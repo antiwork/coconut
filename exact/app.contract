@@ -150,6 +150,8 @@ component Coconut
   derive notifyFailure = match notifyChanged { case some(a) => a.error, case none => "" }
   // The person's layout as the phone keeps it (JSON of layout.json): the app reads its text size and `oneBar`.
   state arrangementJson = "" persist
+  // Whether the last Mac that answered is for a team only: the first paint of a start follows the last run, not the default.
+  state teamOnlyKept = false persist
   // The bar: whether its field is in use; the agent's chat of its conversation and the time
   // of that chat's newest message before the first question (the conversation shows what comes after); the label and
   // the card of the last answer by a pill; the card open in place on Home; and the line over the field.
@@ -371,7 +373,7 @@ component Coconut
   derive fileId = match stack(nav).filter(e => e.name == "file").at(-1) { case some(e) => e.params.id, case none => "" }
   // The one bar: the field of the layout, never in the pairing. A Mac for a team only keeps no pages, so it has no
   // tabs. Before the layout is read, the phone's copy says it.
-  derive oneBar = mode != "pair" and (home.teamOnly or (layout.json != "" ? layout.oneBar : arrangementJson.includes("oneBar")))
+  derive oneBar = mode != "pair" and (home.teamOnly or teamOnlyKept or (layout.json != "" ? layout.oneBar : arrangementJson.includes("oneBar")))
   // The page of the tab that shows, as a link `coconut://page/<key>` finds it: the page of the Library with that key,
   // the person's own before a team's; else the Mac looks for the key, which also finds a page that the Library does
   // not list. Empty on Chat, in the demo without such a page, and until the Library has loaded.
@@ -1248,6 +1250,11 @@ component Coconut
     after(1, keepLayout)
   action keepLayout
     arrangementJson = layout.json
+  // The Mac's answer replaces the kept one: a team-only Mac sets it, a connected Mac that is not for a team clears it.
+  task followingTeamOnly when mode == "live" and home.teamOnly != teamOnlyKept and (home.teamOnly or home.connected) key=`${home.teamOnly}`
+    after(1, keepTeamOnly)
+  action keepTeamOnly
+    teamOnlyKept = home.teamOnly
   action editChat(v: string)
     chatDraft = v
   // A message shows at once (`queued`), and its files and words then go to the Mac (`sent`), which can take seconds for
