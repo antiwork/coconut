@@ -155,7 +155,7 @@ def allowed_path(name):
         or re.fullmatch(r'tunnel/[A-Za-z0-9_-]+\.swift', name)
         or re.fullmatch(r'kit/[A-Za-z0-9_.-]+\.(?:js|css|txt)', name)
         or re.fullmatch(r'docs/(?:[A-Za-z0-9_-]+/)*[A-Za-z0-9_.-]+\.md', name)
-        or re.fullmatch(r'skills/(?:[A-Za-z0-9_-]+/)+[A-Za-z0-9_.-]+\.md', name)
+        or re.fullmatch(r'skills/(?:[A-Za-z0-9_-]+/)+[A-Za-z0-9_.-]+\.(?:md|html)', name)
     )
 
 

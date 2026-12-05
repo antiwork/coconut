@@ -72,7 +72,8 @@ def source_files() -> dict[str, bytes]:
     candidates += [path for path in kit.iterdir() if path.suffix in (".js", ".css", ".txt")]
     candidates += list((ROOT / "docs").rglob("*.md"))
     # The skills that the agents read from the install folder.
-    candidates += list((ROOT / "skills").rglob("*.md"))
+    # The guides are .md files. A guide can name one .html template that the agent reads (a dashboard page). Nothing serves it.
+    candidates += [path for path in (ROOT / "skills").rglob("*") if path.suffix in (".md", ".html")]
     files = {}
     for path in sorted(candidates):
         relative = path.relative_to(ROOT)
