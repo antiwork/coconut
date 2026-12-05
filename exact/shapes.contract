@@ -446,6 +446,8 @@ shape Live
   quick: bool
   // Each update of the Mac that says a page changed.
   pages: number
+  // Each read that the Mac answered, with or without a change.
+  reads: number
 
 shape FoundPage
   id: string

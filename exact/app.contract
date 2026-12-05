@@ -636,8 +636,17 @@ component Coconut
   // A tap on a notification of a blocker opens the page of the blocker in place of its chat.
   task tapBlocker when tapAt != "" and searchParam(top(nav), "card") != "" key=tapAt
     after(1, openTapped)
+  // The page of a blocker that a notification opened waits for a read of the Mac that ends after the tap (`tapReads`): the
+  // Inbox of an app that slept in the background may not hold a new blocker yet, and "closed" needs a fresh one. A
+  // closed socket gives way to a new round at once, as `retryingNow` does for a round that read the Mac before.
+  state tapCard = ""
+  state tapReads = 0
   action openTapped
+    tapCard = searchParam(top(nav), "card")
+    tapReads = live.reads
     nav = replace(nav, path("card", searchParam(top(nav), "card")))
+    if sock.status == "closed" and not pending(live)
+      reconnectNow()
   task tapRead when tapAt != "" and tapLoaded == tapAt key=tapAt
     change(readTapped)
   action readTapped
@@ -1661,8 +1670,9 @@ component Coconut
                         FileChip(name=n.name, remove=detach(n.path))
               // Only a state that the Mac answered can say the blocker closed: the state that the phone kept, or
               // none yet (a cold start from its notification), shows the loader with Connecting (`home.banner`).
+              // The page that a notification opened says it only after a read that ends after the tap.
               case none
-                if inbox.loaded and home.banner == ""
+                if inbox.loaded and not pending(inbox) and home.banner == "" and (tapCard != e.params.id or live.reads > tapReads)
                   column align-items="center" gap=8 padding="120px 16px 0px" testId="blocker-closed"
                     text "This question closed." font="-exact-body" color=quiet()
                     button press=back appearance="none" min-height=44 display="flex" align-items="center" testId="blocker-back"

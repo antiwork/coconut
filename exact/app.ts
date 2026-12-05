@@ -1545,6 +1545,8 @@ let tunnelKey = '';
 let version = 0;
 // Each update of the Mac that says a page of the Library changed: the open page and a page tab read it again.
 let pagesChanged = 0;
+// Each read that the Mac answered, with or without a change: a page that waits for a fresh state counts them (`tapReads`).
+let reads = 0;
 let lastError = '';
 // Whether the last error only says that a socket ended after its round read the Mac: no fault that the screens show.
 let quiet = false;
@@ -1992,7 +1994,7 @@ const saveCache = async (storage: Storage, route: string, snap: Snapshot): Promi
 // The answer of `sync` for the round of `key`. A round whose session read the Mac and then ended gives way to the next
 // one soon (`quick`), so a connection that drops comes back within seconds; a round that never reached the Mac waits
 // the longer time of `retrying`.
-const status = (key = ''): Live => ({ version, pairs, error: lastError, quick: key !== '' && polled === key, pages: pagesChanged });
+const status = (key = ''): Live => ({ version, pairs, error: lastError, quick: key !== '' && polled === key, pages: pagesChanged, reads });
 
 const none: Agent = { id: '', name: '' };
 const idle: Turn = { running: false, startedAt: 0, stepAt: 0, phase: '', writing: false, detail: '', model: '' };
@@ -3339,6 +3341,7 @@ const sources: Sources = {
         await saveCache(storage, paired.route, next);
       }
       await settingsRead;
+      reads += 1;
       settle('');
       return status(key);
     } catch (error) {
