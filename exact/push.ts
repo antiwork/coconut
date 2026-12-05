@@ -67,8 +67,12 @@ const fresh = async (deps: RelayDeps): Promise<Kept> => {
 // A step of the relay route that failed, in words for the Notifications screen: which step, and the HTTP status with the
 // relay's own short text, or the error name. It never holds a token or a key.
 const detail = (error: unknown): string => {
-  const { status, message } = error as { status?: number; message?: string };
-  return status ? `HTTP ${status}, ${String(message ?? '').slice(0, 60)}` : (error as Error)?.name || 'Error';
+  const { status, message, code, kind, name } = error as { status?: number; message?: string; code?: unknown; kind?: unknown; name?: string };
+  // Nothing that looks like a token or a key (32 or more characters of hex or base64) goes into the line.
+  const text = String(message ?? '').replace(/[A-Za-z0-9+/_=-]{32,}/g, '…').slice(0, 80);
+  if (status) return `HTTP ${status}, ${text.slice(0, 60)}`;
+  const extra = [typeof kind === 'string' ? kind : '', typeof code === 'string' || typeof code === 'number' ? String(code) : ''].filter(Boolean);
+  return [name || 'Error', ...extra].join(' ') + (text ? `: ${text}` : '');
 };
 const fault = (what: string, error: unknown): Error => Object.assign(new Error(`${what} (${detail(error)}).`), { fault: true });
 const post = async (deps: RelayDeps, path: string, body: unknown): Promise<Record<string, unknown>> => {
