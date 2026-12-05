@@ -1484,6 +1484,7 @@ const forget = (store: Store, storage: Storage): void => {
   kept.clear();
   unloadable.clear();
   teamOnlyMac = false;
+  pageListRefused = false;
   for (const folder of [FILES, PHOTOS]) void storage.fs.readdir(folder).then((names) => Promise.all(names.map((name) => storage.fs.rm(`${folder}/${name}`)))).catch(() => undefined);
   pairs += 1;
   try {
@@ -2486,8 +2487,11 @@ let pageListOpens = -1;
 let teamRooms: { room: string; name: string; state: string }[] = [];
 let pageListRead: Promise<string> = Promise.resolve('');
 
-// A Mac for a team only (503 `team_only` on the layout or the Library) keeps no pages: the phone asks it for none.
+// A Mac for a team only (503 `team_only` on the layout) keeps no layout for the phone. A newer one lists the pages of its
+// team agents (GET /v1/documents) and an older one refuses with 503 `team_only`.
 let teamOnlyMac = false;
+// True while the last read of the list got 503 `team_only`: a team-only Mac that answers no page route.
+let pageListRefused = false;
 // The first refusal moves the version once, so the home reads at once; the flag never goes back before a new pairing.
 const markTeamOnly = (): void => {
   if (teamOnlyMac) return;
@@ -2495,8 +2499,11 @@ const markTeamOnly = (): void => {
   version += 1;
 };
 const readPageList = async (): Promise<LvDocument[]> => {
+  pageListRefused = false;
   const reply = await (tunnel as Tunnel).request('GET', '/v1/documents', headers('GET', { 'Accept-Encoding': 'gzip' }));
-  if (reply.status === 503 && codeOf(reply) === 'team_only') markTeamOnly();
+  // A team-only Mac of an older version refuses the list: it has no pages for the phone, which is no error to show.
+  pageListRefused = reply.status === 503 && codeOf(reply) === 'team_only';
+  if (pageListRefused) markTeamOnly();
   if (reply.status !== 200) throw new Error(failureOf(reply));
   const listed = (await jsonOf(reply)) as { documents?: LvDocument[]; team_bots?: typeof pageBots };
   pageList = listed.documents ?? [];
@@ -3341,13 +3348,12 @@ const sources: Sources = {
     useLive = live;
     const s = ensure();
     if (!live) return { pages: demoPages.map((d) => foundPage(s, d, parse(d.updated_at) + zero - parse(fx.server_time))), error: '', loaded: true, pairs, teamOnly: false };
-    if (teamOnlyMac) return { pages: [], error: '', loaded: true, pairs, teamOnly: true };
     for (let waited = 0; opens !== pageListOpens && !connected(); waited += CONNECT_LOOK) {
       if (waited >= CONNECT_WAIT) return { pages: [], error: lastError || 'Your Mac is not connected.', loaded: true, pairs, teamOnly: false };
       await new Promise<void>((resolve) => setTimeout(resolve, CONNECT_LOOK));
     }
     const error = await pageListFor(opens);
-    if (teamOnlyMac) return { pages: [], error: '', loaded: true, pairs, teamOnly: true };
+    if (pageListRefused) return { pages: [], error: '', loaded: true, pairs, teamOnly: true };
     return { pages: error ? [] : pageList.map((d) => foundPage(s, d, parse(d.updated_at))), error, loaded: true, pairs, teamOnly: false };
   },
 
