@@ -40,8 +40,10 @@ async function post(env, environment, deviceToken, headers, payload) {
 }
 
 export async function sendAPNs(env, registration, envelope, collapse, notificationID, expires) {
+  // badge 0: the Exact app sets and clears no badge number yet, so the relay clears the one that the former Swift app left.
+  // The true count comes back with a build that sets it.
   const payload = { aps: { alert: { title: 'Coconut', body: 'Open Coconut to read this update.' },
-    'mutable-content': 1, sound: 'default', 'thread-id': collapse }, coconut_encrypted: envelope };
+    'mutable-content': 1, sound: 'default', 'thread-id': collapse, badge: 0 }, coconut_encrypted: envelope };
   return post(env, registration.environment, registration.token, {
     'apns-topic': registration.topic ?? env.APP_BUNDLE_ID, 'apns-push-type': 'alert', 'apns-priority': '10', 'apns-id': notificationID,
     'apns-collapse-id': collapse, 'apns-expiration': String(expires) }, payload);
