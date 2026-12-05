@@ -12,7 +12,7 @@
 // token name as a colour. Floating controls are iOS 26's Liquid Glass (`backgroundMaterial="glass"`).
 // Colours, fonts, sizes and the safe area are the platform's unless a row says otherwise.
 use Ack, Arranged, AskMark, Decided, PageWords, Chat, DeliveryState, Draft, Edited, Home, Inbox, Layout, Live, Made, Media, ModelOptions, PageAsk, PageFile, PageList, PairCode, PairState, Photo, Saved, Sock, Time, Viewport, Notify, Page from "./shapes.contract"
-use AskBar, BarNote, Paras, Working, FileChips, FileChip, fadeIn, riseIn, HomeBlocker, BlockerPage, HomeOption, HomeAnswered, HomeSection, HomeLine, HomeRow, ChatLine, PinCapsule, BarLayer, tint, tintFill, ground, cardFill, primary, quiet, compactAge, AboutLine, Breaks, Composer, HoldAction, PairRow, ArtifactCard, Bubble, HandoffRow, Switch, BlockerView, DayPill, PageCard, DraftBox, DraftEdit, NewLine, NoticeCard, PhotoTile, ProcessRow, SenderLine, SwipeDelete, WorkingLine, TypingDots, ReplyLine, chevron, attention, PageTile, ink, hair, raised from "./parts.contract"
+use AskBar, BarNote, Paras, Working, FileChips, FileChip, fadeIn, riseIn, HomeBlocker, BlockerPage, HomeOption, HomeAnswered, HomeSection, HomeLine, HomeRow, ChatLine, PinCapsule, BarLayer, tint, tintFill, ground, cardFill, primary, quiet, compactAge, AboutLine, Breaks, Composer, HoldAction, PairRow, ArtifactCard, Bubble, HandoffRow, Switch, BlockerView, DayPill, PageCard, DraftBox, DraftEdit, NewLine, NoticeCard, PhotoTile, ProcessRow, SenderLine, SwipeDelete, WorkingLine, TypingDots, ReplyLine, chevron, attention, PageTile, ink, hair, raised, onInk from "./parts.contract"
 use EmptyState from "exact:content"
 use CoconutLoader from "./loader.contract"
 use subscribePush, pushSubscription, pushPermissionState, PushSubscription, PushPermissionStatus from "@exact/push"
@@ -2260,13 +2260,13 @@ component Coconut
           column padding="8px 38px 0px" padding-bottom="calc(var(--exact-safe-area-inset-bottom) + 8px)" flex-shrink=0 testId="pair-actions"
             if code.error != ""
               button press=newCode class=PrimaryButton accent-color=tintFill() width="100%" testId="pair-new"
-                text "Try again" font-weight=500 color="light-dark(#ffffff, #ffffff)"
+                text "Try again" font-weight=500 color=onInk()
             else if pairFailed or pairText == ""
               button press=newCode class=PrimaryButton accent-color=tintFill() width="100%" testId="pair-new"
-                text "New code" font-weight=500 color="light-dark(#ffffff, #ffffff)"
+                text "New code" font-weight=500 color=onInk()
             else
               button press=copyCode class=PrimaryButton accent-color=tintFill() width="100%" testId="pair-copy"
-                text "Copy the command" font-weight=500 color="light-dark(#ffffff, #ffffff)"
+                text "Copy the command" font-weight=500 color=onInk()
             button press=useDemo buttonStyle="plain" width="100%" min-height=44 testId="pair-demo"
               text "Try the demo"
 

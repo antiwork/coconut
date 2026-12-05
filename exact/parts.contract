@@ -174,13 +174,13 @@ component Bubble
           // swipe sits on the bubble, the node that takes the press: a press inside a swipe keeps the finger from it.
           // Only a message that takes a reply follows (`react`).
           if m.react and replies
-            column swipe=reply swipe-follow="right" touch-action="pan-y" transition="translate -exact-spring(300, 30, 1)" position="relative" contextmenu=holdAt(g.key) press=touch id=`bubble-${m.id}-${g.key}` gap=4 padding=(m.mine ? "7px 12px" : "0px") border-radius=(plain ? 20 : 18) border-bottom-right-radius=(not plain and m.tail and i == m.bubbles.length - 1 ? 4 : (plain ? 20 : 18)) box-sizing="border-box" background-color=(not m.mine ? "transparent" : plain ? "light-dark(#e5e5ea, #2c2c2e)" : tintFill()) color=(m.mine and not plain ? "light-dark(#ffffff, #ffffff)" : primary()) accent-color=(m.mine and not plain ? "light-dark(#ffffff, #ffffff)" : tint()) testId=`message-${m.id}-${g.key}`
+            column swipe=reply swipe-follow="right" touch-action="pan-y" transition="translate -exact-spring(300, 30, 1)" position="relative" contextmenu=holdAt(g.key) press=touch id=`bubble-${m.id}-${g.key}` gap=4 padding=(m.mine ? "7px 12px" : "0px") border-radius=(plain ? 20 : 18) border-bottom-right-radius=(not plain and m.tail and i == m.bubbles.length - 1 ? 4 : (plain ? 20 : 18)) box-sizing="border-box" background-color=(not m.mine ? "transparent" : plain ? "light-dark(#e5e5ea, #2c2c2e)" : tintFill()) color=(m.mine and not plain ? onInk() : primary()) accent-color=(m.mine and not plain ? onInk() : tint()) testId=`message-${m.id}-${g.key}`
               :active
                 -exact-press-scale = (still ? 1 : 1.048)
               image "symbol:icon.reply" swipeIndicator=true position="absolute" left=-36 top="50%" width=22 height=22 margin-top=-11 color="-exact-secondary-label" opacity=0 scale=0.5 transition="opacity -exact-spring(300, 30, 1), scale -exact-spring(300, 30, 1)" aria-hidden=true testId=`reply-arrow-${m.id}-${g.key}`
               BubbleWords(m=m, g=g, first=(i == 0))
           else
-            column contextmenu=holdAt(g.key) press=touch id=`bubble-${m.id}-${g.key}` gap=4 padding=(m.mine ? "7px 12px" : "0px") border-radius=(plain ? 20 : 18) border-bottom-right-radius=(not plain and m.tail and i == m.bubbles.length - 1 ? 4 : (plain ? 20 : 18)) box-sizing="border-box" background-color=(not m.mine ? "transparent" : plain ? "light-dark(#e5e5ea, #2c2c2e)" : tintFill()) color=(m.mine and not plain ? "light-dark(#ffffff, #ffffff)" : primary()) accent-color=(m.mine and not plain ? "light-dark(#ffffff, #ffffff)" : tint()) testId=`message-${m.id}-${g.key}`
+            column contextmenu=holdAt(g.key) press=touch id=`bubble-${m.id}-${g.key}` gap=4 padding=(m.mine ? "7px 12px" : "0px") border-radius=(plain ? 20 : 18) border-bottom-right-radius=(not plain and m.tail and i == m.bubbles.length - 1 ? 4 : (plain ? 20 : 18)) box-sizing="border-box" background-color=(not m.mine ? "transparent" : plain ? "light-dark(#e5e5ea, #2c2c2e)" : tintFill()) color=(m.mine and not plain ? onInk() : primary()) accent-color=(m.mine and not plain ? onInk() : tint()) testId=`message-${m.id}-${g.key}`
               :active
                 -exact-press-scale = (still ? 1 : 1.048)
               BubbleWords(m=m, g=g, first=(i == 0))
@@ -300,7 +300,7 @@ style InputSend
   width=38
   height=28
   border-radius=14
-  background-color="light-dark(#007aff, #0a6fe0)"
+  background-color="light-dark(#1c1c1e, #f2f2f7)"
   display="flex"
   align-items="center"
   justify-content="center"
@@ -337,10 +337,10 @@ component Composer
         row align-items="center" margin-bottom=6 flex-shrink=0 min-width=38
           if canSend
             button press=send disabled=busy retainFocus=true aria-label="Send" class=InputSend testId=sendTest
-              image "symbol:send" font-size=17 font-weight=500 color="light-dark(#ffffff, #ffffff)"
+              image "symbol:send" font-size=17 font-weight=500 color=onInk()
           else if running
             button press=stop retainFocus=true aria-label="Stop" class=InputSend testId="composer-stop"
-              image "symbol:stop-fill" font-size=13 color="light-dark(#ffffff, #ffffff)"
+              image "symbol:stop-fill" font-size=13 color=onInk()
 
 // The one bar: the one control at the foot of every screen, above the keys as the chat's
 // composer is. It floats over the screen in a BarLayer, as the bar of the chats of Messages in iOS 26: no band
@@ -394,7 +394,7 @@ component AskBar
             if canSend
               button press=send retainFocus=true aria-label="Send" appearance="none" width=44 height=44 margin=(keys ? "-2px 0px" : "2px 0px") display="flex" align-items="center" justify-content="center" flex-shrink=0 testId="bar-send"
                 column width=30 height=30 border-radius=15 background-color=tint() align-items="center" justify-content="center" aria-hidden=true
-                  image "symbol:send" font-size=15 font-weight=500 color="light-dark(#ffffff, #ffffff)"
+                  image "symbol:send" font-size=15 font-weight=500 color=onInk()
 
 // The one line over the field of the one bar: what changed or why words did not go (the caller's slot), with Undo.
 component BarNote
@@ -733,8 +733,8 @@ component WorkingLine
 // pure black), a card (cards, lists, tiles) and raised (the bar, pins, menus, capsules in a card, the person's bubble).
 // The words are white at 90% and the gray words white at 65%. A large colour fill is deeper than the iOS colour, with
 // the same hue; blue words keep the lighter iOS blue of increased contrast, so they read on every level.
-fn tint(): string = "light-dark(#007aff, #409cff)"
-fn tintFill(): string = "light-dark(#007aff, #0a6fe0)"
+fn tint(): string = ink()
+fn tintFill(): string = ink()
 fn done(): string = "light-dark(#34c759, #1f9a42)"
 fn ground(): string = "light-dark(#f2f2f7, #0f0f11)"
 fn cardFill(): string = "light-dark(#ffffff, #1c1c1e)"
@@ -843,7 +843,7 @@ component RefRow
 
 // One option of a blocker: a button of its own, the full width, one under the other (the options never share a row).
 // The first option (the recommended one, which Decision.cardOptions puts first) is the one prominent button, filled in
-// the tint, its words in white at full strength; the others are iOS's gray button, the tint on the tertiary system fill,
+// the ink, its words in the colour on ink (white; dark in dark mode); the others are iOS's gray button with the normal text colour,
 // so they read as buttons and not as cards in both themes. Under the label: what the option does, the whole task that a tap gives the person's own agent,
 // and its risk, as before. At least 44 points high; a long label wraps inside. A tap answers at once; Undo takes it
 // back.
@@ -854,8 +854,8 @@ component HomeOption
     disabled: bool
     pick: action
   view
-    button press=pick disabled=disabled appearance="none" display="flex" flex-direction="column" align-items="stretch" gap=2 text-align="start" padding="11px 16px" min-height=44 box-sizing="border-box" border-radius=22 background-color=(first ? tintFill() : graySoft()) color=(first ? "light-dark(#ffffff, #ffffff)" : primary()) aria-label=(option.recommended ? `${option.label}, recommended` : option.label) testId=`home-option-${option.id}`
-      text option.label font="-exact-body" font-weight=500 color=(first ? "light-dark(#ffffff, #ffffff)" : tint()) class=Breaks
+    button press=pick disabled=disabled appearance="none" display="flex" flex-direction="column" align-items="stretch" gap=2 text-align="start" padding="11px 16px" min-height=44 box-sizing="border-box" border-radius=22 background-color=(first ? tintFill() : graySoft()) color=(first ? onInk() : primary()) aria-label=(option.recommended ? `${option.label}, recommended` : option.label) testId=`home-option-${option.id}`
+      text option.label font="-exact-body" font-weight=500 color=(first ? onInk() : primary()) class=Breaks
       if option.explanation != ""
         text option.explanation font="-exact-subheadline" opacity=(first ? 1 : 0.6) class=Breaks
       if option.task != ""
