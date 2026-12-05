@@ -161,9 +161,11 @@ export const relayOrDirect = async (deps: RelayDeps, deviceId: string, token: st
     aborted = 0;
     return route;
   } catch (error) {
-    reason = (error as { fault?: boolean }).fault ? (error as Error).message : `The relay route failed (${detail(error)}).`;
-    // A call that the runtime let go (kind Aborted) is no refusal, but only three of them in a row stay unlatched.
-    failed = (error as { kind?: unknown }).kind !== 'Aborted' || ++aborted >= 3;
+    // A call that the runtime let go (kind Aborted) is no refusal: it keeps no reason over the relay's own refusal (a
+    // line with an HTTP status), which stays latched, and only three of them in a row stay unlatched otherwise.
+    const let_go = (error as { kind?: unknown }).kind === 'Aborted';
+    if (!(let_go && reason.includes('HTTP '))) reason = (error as { fault?: boolean }).fault ? (error as Error).message : `The relay route failed (${detail(error)}).`;
+    failed = !let_go || reason.includes('HTTP ') || ++aborted >= 3;
     return undefined;
   }
 };
