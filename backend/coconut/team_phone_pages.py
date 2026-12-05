@@ -22,7 +22,7 @@ from .service_base import ServiceError, instant, now
 from .team_pages import team_id
 from .team_store import ACTIVE, APP_PAGES
 
-NOT_FOUND = 'Document was not found.'
+NOT_FOUND = 'Page was not found.'
 NOT_WRITTEN = 'A phone reads pages and does not change them.'
 
 
@@ -31,7 +31,7 @@ class TeamPhonePages:
 
     def _phone_scope(self, room: str) -> tuple[dict, dict, dict]:
         """The room, the agents that it sees (bot ID -> the agent as the Library lists it, with `share`, the entry of its
-        `bot` entry), and the entry of each page (document ID -> entry ID). The caller holds the service lock, and keeps
+        `bot` entry), and the entry of each page (page ID -> entry ID). The caller holds the service lock, and keeps
         it while it reads the pages, so a share and a page are of one moment."""
         row = self.team_store.room(room)
         if row is None or row['state'] != ACTIVE:

@@ -1040,7 +1040,7 @@ class GatewayChat:
         a bot that is not a Coconut chat turn, for example a chat of another messaging app.
 
         The plugin names the agent folder of the profile that runs the chat, as for POST /v1/gateway/document,
-        which keeps the page of a save. The home names the bot, so a bot reads and deletes only its own documents. The
+        which keeps the page of a save. The home names the bot, so a bot reads and deletes only its own pages. The
         other Coconut tools act for the task of a turn, so they refuse here."""
         from .service import ServiceError
         tool = data.get('tool')

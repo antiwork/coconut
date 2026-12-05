@@ -11,9 +11,9 @@ A Mac has two ways to share, one for each kind of Mac:
   (`POST /v1/team/rooms/<room>/bots`), and each page of the bot with the audience "team" goes to each room of the bot.
 
 The Mac keeps one kept `bot` entry for each bot in the log of the room, and one kept `page` entry for each shared
-document. A save or a share changes only the store and calls team_wake, because it holds a transaction and no call to
+page. A save or a share changes only the store and calls team_wake, because it holds a transaction and no call to
 the relay or the helper holds the lock of the service. The sync pass then makes the log equal to what this Mac wants
-to share (TeamPages._team_publish). It derives both sides each time, from the bots, the documents, the shares and the
+to share (TeamPages._team_publish). It derives both sides each time, from the bots, the pages, the shares and the
 own entries of the store, so it keeps no second copy of that state.
 
 The Library of the phone also shows the team pages of the other Macs (team_library and team_page). TeamStore keeps
@@ -38,9 +38,9 @@ WIDEST = {'version': MAX_NUMBER, 'expires_at': '0000-00-00T00:00:00Z'}
 WIDEST_BOT = '0' * 32
 WIDEST_AT = '0000-00-00T00:00:00.000000Z'
 # The ID that the phone gets for a team page or a team bot: "t-", the room ID, "-", the entry ID. It is unique for
-# each entry of each room and safe in a URL path. The ID of a local document is a UUID, which never starts with "t".
+# each entry of each room and safe in a URL path. The ID of a local page is a UUID, which never starts with "t".
 TEAM_ID = re.compile(r't-([a-f0-9]{64})-([a-f0-9]{32})')
-# The longest bot ID or document ID that a share takes, so a long value does not reach SQLite. Each is a UUID.
+# The longest bot ID or page ID that a share takes, so a long value does not reach SQLite. Each is a UUID.
 MAX_BOT_ID = 200
 # The answer of the routes of a bot share on a person's Mac. An app of today still shows "Add one of your bots", and
 # `coconut team add-agent` prints the same text.
@@ -84,7 +84,7 @@ def bot_entry(bot: dict, open: bool = False) -> dict:
 
 
 def page_entry(document: dict, content: str, bot: str) -> dict:
-    """The fields of the `page` entry of a document. `bot` is the entry ID of the `bot` entry of its bot."""
+    """The fields of the `page` entry of a page. `bot` is the entry ID of the `bot` entry of its bot."""
     return {'kind': 'page', 'bot': bot, 'key': document['key'], 'title': document['title'],
             'format': document['format'], 'summary': document.get('summary'), 'content': content,
             'version': document['version'], 'expires_at': document.get('expires_at')}
@@ -103,13 +103,13 @@ def payload_problem(fields: dict) -> str | None:
 
 
 def page_audience(teams: list[dict]) -> dict:
-    """The fields of a document of this Mac about its teams: `teams` (each active room of the page, as `room` and
+    """The fields of a page of this Mac about its teams: `teams` (each active room of the page, as `room` and
     `name`), and `audience` for an app of today, which reads only that field."""
     return {'audience': 'team' if teams else 'private', 'teams': teams}
 
 
 def team_document(row: dict) -> dict:
-    """A team page as the Library of the phone gets it: the fields of a local document, an ID for its room and
+    """A team page as the Library of the phone gets it: the fields of a local page, an ID for its room and
     entry, and its team. `version` is the `rev` of the entry, and the times come from the relay."""
     return {'id': team_id(row['room'], row['entry']), 'bot_id': team_id(row['room'], row['bot']), 'key': row['key'],
             'title': row['title'], 'format': row['format'], 'summary': row['summary'], 'version': row['rev'],
@@ -132,15 +132,15 @@ def team_library(db, current: str) -> tuple[list[dict], list[dict]]:
 
 def team_page(db, document_id: str, current: str, *, content: bool = False) -> dict:
     """One team page that the Library shows, or the reason for the phone. A page past its end answers as an ended
-    local document does. `current` is the time of the store."""
+    local page does. `current` is the time of the store."""
     from .documents import expired
     from .service_base import ServiceError
     store = TeamStore(db)
     row = store.page(*team_ids(document_id))
     if row is None:
-        raise ServiceError(404, 'Document was not found.')
+        raise ServiceError(404, 'Page was not found.')
     if expired(row, current):
-        raise ServiceError(404, 'This document ended.')
+        raise ServiceError(404, 'This page ended.')
     page = team_document(row)
     if content:
         page['content'] = store.content(row['room'], row['entry'])
@@ -152,7 +152,7 @@ class TeamPages:
 
     def _init_team_pages(self):
         # For each room: the writes that the relay refused, by entry ID, each with the form that it refused. The Mac
-        # does not send that form again. A new form, for example a new version of the document, tries again.
+        # does not send that form again. A new form, for example a new version of the page, tries again.
         self._team_refusals: dict[str, dict[str, dict]] = {}
 
     def team_share(self, room_id: str, data: dict) -> dict:
@@ -215,7 +215,7 @@ class TeamPages:
             document = self._team_document(document_id)
             bot = self._team_bot(document['bot_id'])
             if bot is None or bot.get('_deleted') or expired(document, self._now()):
-                raise ServiceError(404, 'Document was not found.')
+                raise ServiceError(404, 'Page was not found.')
             if bot.get('archived'):
                 raise ServiceError(409, 'The agent of this page is archived. Restore the agent, then share the page.')
             problem = payload_problem(page_entry(dict(WIDEST, key=document['key'], title=document['title'],
@@ -246,14 +246,14 @@ class TeamPages:
         return {'document': answer}
 
     def _team_document(self, document_id) -> dict:
-        """A document of this Mac for a share or a stop. A team page of another Mac is not one. The caller holds the
+        """A page of this Mac for a share or a stop. A team page of another Mac is not one. The caller holds the
         transaction."""
         from .service_base import ServiceError
         document = None
         if unicode_text(document_id) and 0 < len(document_id) <= MAX_BOT_ID:
             document = self._pages.get(document_id)
         if document is None:
-            raise ServiceError(404, 'Document was not found.')
+            raise ServiceError(404, 'Page was not found.')
         return document
 
     def _team_page_events(self, room_id: str, document: dict, page: bool, bot: bool) -> None:
@@ -266,12 +266,12 @@ class TeamPages:
             self._event(TEAM_EVENT, {'team': room_id})
 
     def _team_shared_document(self, document: dict) -> dict:
-        """A document as GET /v1/documents lists it, with its teams. The caller holds the service lock, or it is a read
+        """A page as GET /v1/documents lists it, with its teams. The caller holds the service lock, or it is a read
         view with its own connection, so the store of the connection reads the shares."""
         return dict(document, **page_audience(TeamStore(self.db).page_teams(document['id'])))
 
     def _team_forget_page(self, document: dict) -> None:
-        """Remove the shares of a document that goes. The author entry of its bot goes with its last shared page. The
+        """Remove the shares of a page that goes. The author entry of its bot goes with its last shared page. The
         caller holds the transaction."""
         rooms = self.team_store.rooms_of_page(document['id'])
         for room in rooms:
@@ -285,7 +285,7 @@ class TeamPages:
 
         Before, a bot that the person added to a team sent each page with the audience "team" to that team. Each such
         page stays shared with each of these teams, with the same entry IDs, so the log needs no new write. Then the
-        audience leaves the document, because only a share makes a page a team page now. A bot without a shared page
+        audience leaves the page, because only a share makes a page a team page now. A bot without a shared page
         loses its share row, and the next pass replaces its `bot` entry with a `delete` entry. After its first run the
         step finds nothing to do. Pages as files came after this step (page_files.py), so they skip it. The caller
         holds the transaction.
@@ -409,10 +409,10 @@ class TeamPages:
 
     def _team_steps(self, room: dict) -> tuple[list[tuple], dict[str, str], list[str]]:
         """The writes that make the log equal to what this Mac shares, each as (entry ID, form, label, source). Also
-        the new entry IDs of documents, and the documents whose entry ID has no more use.
+        the new entry IDs of pages, and the pages whose entry ID has no more use.
 
         The form is what tells whether the entry of the log is current: the profile of a bot, or the bot and the
-        version of a page. A save of a document always gives a new version. The caller holds the service lock.
+        version of a page. A save of a page always gives a new version. The caller holds the service lock.
         """
         from .documents import expired
         room_id = room['room']
@@ -435,7 +435,7 @@ class TeamPages:
         entries = self.team_store.page_entries(room_id)
         added = {document['id']: token_hex(16) for document in documents if document['id'] not in entries}
         written = self.team_store.written(room_id, room['member'])
-        # A document that is gone, and whose entry the log no longer has, needs its entry ID no more.
+        # A page that is gone, and whose entry the log no longer has, needs its entry ID no more.
         present = {document['id'] for document in pages}
         gone = [document_id for document_id, entry in entries.items() if entry not in written
                 and document_id not in present]
@@ -456,7 +456,7 @@ class TeamPages:
 
     def _team_fields(self, form: tuple, source: dict) -> dict | None:
         """The fields of one write. A page reads the content of its version now, and gets None when that version
-        is gone: the document changed after the steps, and the next pass writes the new version."""
+        is gone: the page changed after the steps, and the next pass writes the new version."""
         if form[0] != 'page':
             return source
         with self.lock:

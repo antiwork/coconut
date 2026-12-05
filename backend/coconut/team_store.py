@@ -13,9 +13,9 @@ Each table has the room ID in its key, because a Mac can be in more than one roo
 - `team_shares`: the bots of this Mac that author a page in the room, each with the entry ID of its `bot` entry. On a
   person's Mac a row comes with the first shared page of the bot and goes with the last one. On a Mac that runs
   Coconut for a team only, a tool adds and removes the row.
-- `team_page_shares`: the documents that the person of this Mac shares with the room. A Mac that runs Coconut for a
+- `team_page_shares`: the pages that the person of this Mac shares with the room. A Mac that runs Coconut for a
   team only has no rows here: the audience of a page names the team.
-- `team_page_entries`: the entry ID of each document of this Mac that the room has or had as a `page` entry.
+- `team_page_entries`: the entry ID of each page of this Mac that the room has or had as a `page` entry.
 - `team_bots` and `team_pages`: views of `team_entries` for the Library: the valid `bot` entries and the `page`
   entries of the other members. The Library list reads them and parses no payload. A page row also keeps the pin of
   this Mac and the time of the first write that this Mac saw.
@@ -456,7 +456,7 @@ def page_end(value) -> bool:
 
 
 def relay_time(at: int) -> str | None:
-    """The `at` of the relay (milliseconds since 1970) as the UTC text of a local document, or None when the time
+    """The `at` of the relay (milliseconds since 1970) as the UTC text of a local page, or None when the time
     is past the year 9999. The relay sends a whole number up to 2^53 - 1, and Python has no date that late."""
     try:
         moment = datetime.fromtimestamp(at / 1000, timezone.utc)
@@ -1196,7 +1196,7 @@ class TeamStore:
         if other and 'bot' in kinds:
             self.changed.add(room['room'])
         # The rows of the own entries keep the form that the publish step compares (see `written`). The Library
-        # leaves them out: the Mac that wrote a page has the document already.
+        # leaves them out: the Mac that wrote a page has the page already.
         if kinds & {'bot', 'page'}:
             if fields['kind'] == 'bot':
                 self._show_bot(room['room'], entry, fields if not other else shown)
@@ -1833,11 +1833,11 @@ class TeamStore:
         return self.db.execute('DELETE FROM team_shares WHERE room=? AND bot=?', (room, bot)).rowcount > 0
 
     def page_shares(self, room: str) -> set[str]:
-        """The documents that the person of this Mac shares with the room."""
+        """The pages that the person of this Mac shares with the room."""
         return {row[0] for row in self.db.execute('SELECT document FROM team_page_shares WHERE room=?', (room,))}
 
     def shared_pages(self, document: str | None = None) -> dict[str, list[dict]]:
-        """The teams of each shared document, or of one document: its active rooms, each as `room` and `name`, in the
+        """The teams of each shared page, or of one page: its active rooms, each as `room` and `name`, in the
         order of the names.
 
         This is the one rule of "the page is shared now": the teams and the audience that the app shows, the audience
@@ -1852,24 +1852,24 @@ class TeamStore:
         return teams
 
     def page_teams(self, document: str) -> list[dict]:
-        """The teams of one document now (shared_pages)."""
+        """The teams of one page now (shared_pages)."""
         return self.shared_pages(document).get(document, [])
 
     def rooms_of_page(self, document: str) -> list[str]:
-        """Each room that the person of this Mac shares the document with, in any state: for the steps that remove
-        the shares of a document or wake the sync. Whether the page is shared now is shared_pages."""
+        """Each room that the person of this Mac shares the page with, in any state: for the steps that remove
+        the shares of a page or wake the sync. Whether the page is shared now is shared_pages."""
         return [row[0] for row in self.db.execute('SELECT room FROM team_page_shares WHERE document=? ORDER BY room',
                                                   (document,))]
 
     def share_page(self, room: str, document: str, bot: str, entry: str) -> tuple[bool, bool]:
-        """Share a document of `bot` with the room. The bot gets a share row with the entry ID `entry` when it has none
+        """Share a page of `bot` with the room. The bot gets a share row with the entry ID `entry` when it has none
         there. Return whether the page is new in the room, and whether the bot is new there."""
         page = self.db.execute('INSERT OR IGNORE INTO team_page_shares (room, document) VALUES (?, ?)',
                                (room, document)).rowcount > 0
         return page, self.share(room, bot, entry)
 
     def stop_page(self, room: str, document: str, bot: str, pages) -> tuple[bool, bool]:
-        """Stop sharing a document of `bot` with the room. `pages()` gives the IDs of the pages of the bot, only when
+        """Stop sharing a page of `bot` with the room. `pages()` gives the IDs of the pages of the bot, only when
         the room had the page. The share row of the bot goes with its last shared page there. Return whether the room
         had the page, and whether the bot left the room."""
         page = self.db.execute('DELETE FROM team_page_shares WHERE room=? AND document=?', (room, document)).rowcount > 0
@@ -1883,7 +1883,7 @@ class TeamStore:
         return self.unshare(room, bot)
 
     def page_entries(self, room: str) -> dict[str, str]:
-        """The entry ID of each document of this Mac that the room has or had as a `page` entry."""
+        """The entry ID of each page of this Mac that the room has or had as a `page` entry."""
         return dict(self.db.execute('SELECT document, entry FROM team_page_entries WHERE room=?', (room,)).fetchall())
 
     def add_page_entry(self, room: str, document: str, entry: str) -> None:

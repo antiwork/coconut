@@ -1,4 +1,4 @@
-"""Library replies: each new document shows as a card in the chat.
+"""Library replies: each new page shows as a card in the chat.
 
 Coconut does not save a chat reply as a page by itself: a page exists only when an agent saves one because the person
 asked. remove_unasked_reports removes the pages that an earlier build kept from replies that nobody asked for.
@@ -11,7 +11,7 @@ import re
 
 
 def report_key(title: str) -> str:
-    """The key of a kept report. Only the same title shares a document. The hash keeps apart titles with the same
+    """The key of a kept report. Only the same title shares a page. The hash keeps apart titles with the same
     start, and titles in letters that the slug leaves out. A bot never makes this key, so it also marks a page that
     Coconut kept."""
     slug = re.sub(r'[^a-z0-9]+', '-', title.casefold()).strip('-')[:48].strip('-') or 'report'
@@ -20,8 +20,8 @@ def report_key(title: str) -> str:
 
 
 def show_card(service, task: dict, document: dict, created: bool):
-    """A card in the chat for a new document, and for an update that a person's message asked for. A routine
-    that keeps a document current updates it quietly. One turn shows one card for each document. The caller holds
+    """A card in the chat for a new page, and for an update that a person's message asked for. A routine
+    that keeps a page current updates it quietly. One turn shows one card for each page. The caller holds
     the transaction."""
     if not created and task.get('_native_job'):
         return

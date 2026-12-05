@@ -158,7 +158,7 @@ def _stale_index(folder: Path, content_time: int) -> bool:
 
 
 def _page(folder: Path, adopt: bool = True, index=None) -> tuple[dict | None, str | None]:
-    """The page of one key folder as a document without its bot, or the problem that keeps Coconut from reading it.
+    """The page of one key folder as a page without its bot, or the problem that keeps Coconut from reading it.
     (None, None) for a folder without page.json. `adopt` writes the new version of a direct edit into page.json; the
     command (run) only reads. With `adopt` and `index`, an edit or a missing or older index.html writes index.html."""
     from .documents import KEY, MAX_CONTENT
@@ -192,7 +192,7 @@ def _page(folder: Path, adopt: bool = True, index=None) -> tuple[dict | None, st
 
 
 def scan(home, adopt: bool = True, index=None) -> tuple[list[dict], list[str]]:
-    """The pages of an agent folder, each as a document without its bot, and the problems of the pages that Coconut
+    """The pages of an agent folder, each as a page without its bot, and the problems of the pages that Coconut
     cannot read. A folder with a link on its way is not read."""
     home = Path(home)
     base = home / PAGES

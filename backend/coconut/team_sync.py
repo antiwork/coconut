@@ -533,7 +533,7 @@ class TeamSync:
     def _team_tell(self, room_id: str) -> None:
         """Add one event when the entries of this transaction changed what the phone shows of the room.
 
-        The phone learns of a local document from its `document.*` event in GET /v1/updates, so a change of the team
+        The phone learns of a local page from its `document.*` event in GET /v1/updates, so a change of the team
         pages or bots of the Library uses the same type. A change of the members or of the bots of the team adds
         TEAM_EVENT for the Team screen, and a change of the typing sign of a bot adds TYPING_EVENT. Each type is in the
         `known` set of GET /v1/updates, so an event does not make a phone of today read the whole state again. The fresh

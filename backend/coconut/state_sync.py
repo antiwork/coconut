@@ -266,7 +266,7 @@ class StateSync:
             routine.reconciliation_required routines.unavailable google.updated github.updated device.paired maintenance.withdrawal_corrected
             document.created document.updated document.deleted team.updated team_messages.updated
             team_directs.updated team_bot_directs.updated team_typing.updated activity.updated business.updated""".split())
-        # The state holds no document, because the phone reads the Library with GET /v1/documents. A document event
+        # The state holds no page, because the phone reads the Library with GET /v1/documents. A page event
         # sends only its task. The save of a turn also adds the message of its card, which has its own event.
         if (after > cursor or len(rows) > 1000 or len(rows) != cursor - after
                 or any(row[0] != after + index + 1 for index, row in enumerate(rows))
@@ -333,7 +333,7 @@ class StateSync:
                     messages.append(self._public(value))
             result.update(tasks=tasks, messages=sorted(messages, key=lambda m: (m['created_at'], m['id'])), removed_messages=removed,
                           settings_changed=any(r[1].startswith(('settings.', 'model_catalog.', 'routine.', 'routines.')) for r in rows),
-                          # The Library reads GET /v1/documents again: a local document or a team page changed.
+                          # The Library reads GET /v1/documents again: a local page or a team page changed.
                           documents_changed=any(r[1].startswith('document.') for r in rows),
                           # The Team screen reads GET /v1/team/rooms again: a room, a member or a team bot changed.
                           team_changed=any(r[1] == 'team.updated' for r in rows),
@@ -361,7 +361,7 @@ class StateSync:
             if any(m.get('client_request_id') for m in messages):
                 receipts = self.db.execute(CONFIRMED_REQUESTS).fetchone()
                 result['confirmed_request_ids'] = json.loads(receipts[0])
-        # A document event, a team event or a change on GitHub or in Gmail changes no Work row and no card.
+        # A page event, a team event or a change on GitHub or in Gmail changes no Work row and no card.
         structural = not rows or new_interval or any(r[1] not in (
             'message.created', 'message.updated', 'bot.read', 'bot.updated', 'document.created', 'document.updated',
             'document.deleted', 'team.updated', 'team_messages.updated', 'team_directs.updated',

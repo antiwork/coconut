@@ -467,8 +467,8 @@ class TeamTurns:
 
     def _team_page_context(self, room: str, bot: str, page: str | None, name: str) -> str | None:
         """The page that a direct message is about, as quoted context: the title, the key and the current text of the
-        document of this Mac that the `page` entry stands for (team_page_entries), at most MAX_TEXT code points. A page
-        that this Mac no longer has, a private page, a page past its end, or a document of another bot gives
+        page of this Mac that the `page` entry stands for (team_page_entries), at most MAX_TEXT code points. A page
+        that this Mac no longer has, a private page, a page past its end, or a page of another bot gives
         PAGE_GONE. None without a page. The caller holds the transaction."""
         from .documents import expired
         if page is None:
