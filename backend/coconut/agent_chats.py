@@ -1,7 +1,7 @@
-"""An agent can have more than one chat. Each chat is a fresh conversation on the same agent folder.
+"""An agent can have more than one chat. Each chat starts fresh on the same agent folder.
 
 A chat is a bot of its own with `chat_of`, the ID of its agent: a project, or any other agent of this Mac. It has a new
-ID and a new session, so the harness starts a new conversation, and it has a row in the `profiles` table with the name and
+ID and a new session, so the harness starts a new chat, and it has a row in the `profiles` table with the name and
 the folder of the agent's profile (profile_registry). Coconut creates no profile for it and copies no file. The Library
 is that of the agent too (`_agent_id`).
 
@@ -376,7 +376,7 @@ class AgentChats:
 
     def _bring_back(self, bot: dict) -> None:
         """A message of the person brings an archived chat back, as in Telegram, where Coconut refused the message
-        before ("Restore this conversation"). The caller holds the transaction."""
+        before ("Restore this chat"). The caller holds the transaction."""
         if bot.get('archived') and not bot.get('_deleted'):
             bot['archived'] = False
             self._note_restore(bot)

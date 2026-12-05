@@ -279,7 +279,7 @@ class WorkProgress:
                  or (target.get('_conversation_epoch') is not None
                      and target.get('_conversation_epoch') != task.get('_conversation_epoch')))
         if reset:
-            return 'The task you waited for is no longer in the current conversation.'
+            return 'The task you waited for is no longer in the current chat.'
         if decision:
             return None if self._decision_wait_pending(decision) else self._decision_wait_result(decision)
         if target['status'] in ('failed', 'cancelled'):

@@ -233,7 +233,7 @@ UNSUPPORTED = ('Coconut no longer runs this kind of turn: it needed Coconut\'s w
 
 
 def gateway_context_turn(task: dict) -> bool:
-    """Whether the gateway answers a follow-up on a card of this task: a task of the bot's conversation or a task that
+    """Whether the gateway answers a follow-up on a card of this task: a task of the bot's chat or a task that
     a Kanban claim starts (run_gateway_context)."""
     return plain_chat_turn(task) or gateway_claim_turn(task)
 
@@ -252,7 +252,7 @@ def gateway_resume(task: dict, decision: dict, cron_session: str = '') -> bool:
 
 
 # The chat of a task with its own work session, or of a status question, is not the bot's chat. The harness gives each chat
-# its own session, so such a turn runs beside the bot's conversation, and later turns of the same work continue it.
+# its own session, so such a turn runs beside the bot's chat, and later turns of the same work continue it.
 WORK_CHAT = ':work:'
 STATUS_CHAT = ':status:'
 STATUS_TEXT = ('Answer a work status question from saved evidence. Report verified progress, the current step or '
@@ -325,8 +325,8 @@ class GatewayChat:
         from .mote_provider import on_mote
         return on_mote(self)
 
-    def join_conversation(self, task: dict) -> None:
-        """Make the continuation of a proposal that the person accepted a turn of the bot's conversation. The caller
+    def join_chat(self, task: dict) -> None:
+        """Make the continuation of a proposal that the person accepted a turn of the bot's chat. The caller
         holds the transaction and saves the task.
 
         The person's chat gets only the turns that the person starts: messages, card answers and their follow-ups. Bot
@@ -438,10 +438,10 @@ class GatewayChat:
         """The cards that wait for the person now and that this turn may see, live from the store, for the end of a
         gateway turn. The caller holds the lock.
 
-        A turn sees the cards of its conversation, as in decision_chat_input (_decision_visible_to_task): a delegate
+        A turn sees the cards of its chat, as in decision_chat_input (_decision_visible_to_task): a delegate
         sees only the cards that its messages name.
 
-        A card that the conversation mentioned earlier may be answered or outdated by now, for example when a work
+        A card that the chat mentioned earlier may be answered or outdated by now, for example when a work
         session answered it. Only this list is current. It is compact (titles only) and it is context of this turn only
         (gateway_turn_own), so the session keeps no old list.
         """
@@ -483,7 +483,7 @@ class GatewayChat:
     def _run_work_turn(self, task: dict, bot: dict, text: str, emit, own: str | None = None,
                        silent: bool = False, **route) -> bool:
         """Run a turn in the chat of its work (gateway_claim_turn): a turn of a work session in its own chat, or a
-        turn of the bot's conversation that owns a native outcome in the bot's chat. In an older build, the Kanban claim
+        turn of the bot's chat that owns a native outcome in the bot's chat. In an older build, the Kanban claim
         held a placeholder process for the turn, and the turn stopped when the harness ended it (_watch_claim). With
         `silent`, the turn may end in silence. An answer of the person to a card always needs a reply
         (run_gateway_resume). `route` goes to _run_in_gateway: the input of a mail turn on another harness (`mail`), or
@@ -516,7 +516,7 @@ class GatewayChat:
     def run_gateway_status(self, task: dict, bot: dict, emit) -> bool:
         """Answer a status question about a Work item from its saved context, without tools, as the worker does.
 
-        The turn runs in a chat of its own, so the answer does not enter the bot's conversation. The plugin blocks
+        The turn runs in a chat of its own, so the answer does not enter the bot's chat. The plugin blocks
         every tool call of the turn (hooks.guard_tool, mode `status`)."""
         from .native_conversation import session_root
         identity = 'status:' + task['id']
@@ -609,7 +609,7 @@ class GatewayChat:
         chat = root = None
         if gateway_work_turn(task):
             chat, root = self.work_chat(bot, task)
-        # A check reads the conversation that made the card. A card of a turn on another harness, such as mote, in the
+        # A check reads the chat that made the card. A card of a turn on another harness, such as mote, in the
         # bot's chat has its check in the session of that chat on that harness, while that harness is the setting.
         # A follow-up of a person on a card of a work session goes to the harness that made the card (card_route).
         from .runtimes import capable, card_runtime
@@ -635,9 +635,9 @@ class GatewayChat:
                         handoff=None) -> bool:
         """Give a turn to the adapter of the bot's profile. Wait for one, at most GATEWAY_WAIT_SECONDS.
 
-        The turn joins the bot's conversation, or the session `session`, for example of a cron run
-        (hooks.join_conversation finds a session by its ID when no conversation has that root). `mail` is the input of
-        a mail turn on another harness (harness_mail). `handoff` makes the record of the conversation so far
+        The turn joins the bot's chat, or the session `session`, for example of a cron run
+        (hooks.join_conversation finds a session by its ID when no chat has that root). `mail` is the input of
+        a mail turn on another harness (harness_mail). `handoff` makes the record of the chat so far
         (native_conversation.handoff_record), which a harness without the Coconut plugin reads in the first session of
         the chat (Runner._process)."""
         from .native_conversation import session_root
@@ -712,7 +712,7 @@ class GatewayChat:
                 if self.gateway_bridge.connected(home):
                     self._gateway_wait_summary(task['id'], None)
                     try:
-                        # The conversation of a bot's chat resumes from this root (hooks.join_conversation).
+                        # The session of a bot's chat resumes from this root (hooks.join_conversation).
                         self.gateway_bridge.run_turn(
                             task['id'], home, chat or bot['id'], text, emit,
                             chat_name=named(self, bot, dict(bot)).get('name') or 'Coconut',
@@ -822,7 +822,7 @@ class GatewayChat:
     def gateway_tool(self, data: dict) -> dict:
         """POST /v1/gateway/tools: a tool of the `coconut` toolset, for the task of a running gateway turn.
 
-        A request with `home` and without `turn_id` comes from a conversation that is not a Coconut chat turn
+        A request with `home` and without `turn_id` comes from a chat that is not a Coconut chat turn
         (gateway_page_tool)."""
         from .mote_tool import BLOCKED, NO_CARD
         from .service import ServiceError, YieldForDecision
@@ -1036,10 +1036,10 @@ class GatewayChat:
         return profile['bot_id']
 
     def gateway_page_tool(self, data: dict) -> dict:
-        """POST /v1/gateway/tools without a turn: coconut_read_document or coconut_delete_document in a conversation of
+        """POST /v1/gateway/tools without a turn: coconut_read_document or coconut_delete_document in a chat of
         a bot that is not a Coconut chat turn, for example a chat of another messaging app.
 
-        The plugin names the agent folder of the profile that runs the conversation, as for POST /v1/gateway/document,
+        The plugin names the agent folder of the profile that runs the chat, as for POST /v1/gateway/document,
         which keeps the page of a save. The home names the bot, so a bot reads and deletes only its own documents. The
         other Coconut tools act for the task of a turn, so they refuse here."""
         from .service import ServiceError
@@ -1227,7 +1227,7 @@ class GatewayChat:
         return task
 
     def _scheduled_task_ids(self) -> set:
-        """The tasks that wait for their scheduled time: their messages are not part of a conversation yet."""
+        """The tasks that wait for their scheduled time: their messages are not part of a chat yet."""
         with self.lock:
             return {row[0] for row in self.db.execute(
                 "SELECT id FROM tasks WHERE json_extract(data,'$.status')='scheduled'")}

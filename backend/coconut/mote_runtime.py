@@ -12,7 +12,7 @@ with the shell command `coconut` (mote_tool.py). This module holds what is mote'
 protocol.
 
 A card that a mote turn makes carries `_runtime: 'mote'` (runtimes.home_runtime), and its check runs in the mote session
-of the chat, which holds the conversation that the card came from (gateway_chat.run_gateway_context). The service takes
+of the chat, which holds the earlier turns that the card came from (gateway_chat.run_gateway_context). The service takes
 only coconut_refresh_decision from the check, and the chat gets no message of it (service._start_context). The
 instruction revision of such a card hashes the SOUL.md that Coconut built (runtimes.card_runtime), so a change of
 BODY.md does not change it.

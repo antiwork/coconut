@@ -68,7 +68,7 @@ DEFAULT = 'mote'
 # What a harness can do, as data. The service reads a capability (capable), never the name of a harness:
 # - steer: a running turn takes a new message of the person at a safe point (hooks.steer_live_message). Without it, the
 #   message waits for the end of the turn and starts the next one (message_queue.py).
-# - resume: a turn continues the session of its conversation.
+# - resume: a turn continues the session of its chat.
 # - usage: the harness reports the tokens of each turn itself (usage.py).
 # - stop: Coconut can stop a running turn.
 # - approvals: the harness holds a flagged command until the person answers its card, so the access mode applies.

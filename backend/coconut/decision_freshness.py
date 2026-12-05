@@ -37,7 +37,7 @@ REFRESH_INSTRUCTIONS = (
     'Do not create another card for this check. Return no chat message when nothing needs to change.'
 )
 
-# Each turn that continues a card gets the cards of its task, and the suggestions of its bot and conversation, that closed
+# Each turn that continues a card gets the cards of its task, and the suggestions of its bot and chat, that closed
 # for their source in the last CLOSED_CARDS_HOURS: at most CLOSED_CARDS_KEEP, each text cut to CLOSED_CARD_TEXT characters
 # (_closed_cards).
 CLOSED_CARDS_KEEP = 5
@@ -138,7 +138,7 @@ class DecisionFreshness:
         The person chose nothing. Each party that waits for the card learns it, as for a withdrawal: the tool call that
         asked the card gets `response`, and a task that waits only for this card continues with _resume_decision. A task
         that waits for another card too keeps waiting. A suggestion, an ended task and a cancelled task get no turn. A
-        later turn of the bot in this conversation gets this card as data (_closed_cards). A check of the card stops.
+        later turn of the bot in this chat gets this card as data (_closed_cards). A check of the card stops.
         `fields` holds the outcome that the person reads. No card of a waiting gateway question comes here: such a card
         is not native and has no GitHub link or merge PR.
         """
@@ -177,7 +177,7 @@ class DecisionFreshness:
         """The cards that Coconut closed because their GitHub source ended, newest first, at most CLOSED_CARDS_KEEP,
         without the card that the turn continues. A card that closed as "Already merged." counts too. The list has:
         - the cards of this task, and
-        - the suggestions of the same bot in the same conversation. The conversation is `conversation_bot_id` of the
+        - the suggestions of the same bot in the same chat. The chat is `conversation_bot_id` of the
           task of a card: the same key decides which cards a turn can see (decision_inbox._decision_visible_to_task).
         A card that closed more than CLOSED_CARDS_HOURS before the turn is left out. Each turn derives the list again,
         so a restart or an archived bot loses nothing. The list starts no turn: it is data in the record of the card
@@ -323,7 +323,7 @@ class DecisionFreshness:
         """Return the human messages that can direct this card, with their provenance.
 
         A message counts when it answers this card, or when a person sent it in the card's own outcome without binding it
-        to another card or quoting another conversation. Only `reply_to`, the message that the person chose to quote, scopes
+        to another card or quoting another chat. Only `reply_to`, the message that the person chose to quote, scopes
         a message. `_visible_reply_context` is the bot's latest visible reply in any thread, frozen automatically at send
         time, so it never removes the person's direction from its own outcome. The bot audience, the time, and the text alone
         never make a message relevant. A reply on another outcome's card cannot answer this one.

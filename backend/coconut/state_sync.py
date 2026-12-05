@@ -34,7 +34,7 @@ def finished(item):
     return all(card.get('work_state') in ('completed', 'cancelled') for card in item)
 
 
-# An exchange row can appear in the conversation of its sender and of each recipient, besides its own bot.
+# An exchange row can appear in the chat of its sender and of each recipient, besides its own bot.
 EXCHANGE = "(json_extract({data},'$.kind')='bot_exchange' OR json_array_length({data},'$.exchange_recipient_bot_ids')>0)"
 
 
@@ -50,7 +50,7 @@ def exchange_inserts(source, data, position):
 
 NEW_EXCHANGE = ''.join(statement + ';\n' for statement in exchange_inserts('(SELECT 1)', 'NEW.data', 'NEW.rowid'))
 # Service.__init__ creates these. message_exchange_audience lists, for each bot, the positions (rowids) of the exchange
-# rows that its conversation shows, in rowid order. So a page of one bot reads only its newest exchange rows, without a
+# rows that its chat shows, in rowid order. So a page of one bot reads only its newest exchange rows, without a
 # sort. Triggers keep the list with the messages. A full VACUUM can renumber rowids, so maintenance builds it again.
 # messages_client_request_bot holds only the messages with a confirmed request, each with its request and its bot.
 # CONFIRMED_REQUESTS reads both from the index and opens no message. The index before it held only the request, so
@@ -156,7 +156,7 @@ class StateSync:
         bot = self._get('bots', bot_id)
         if bot.get('_deleted'):
             raise ServiceError(404, 'This agent was removed.')
-        # Decision rows stay in their stored conversation. Exchange rows can appear for both bots.
+        # Decision rows stay in their stored chat. Exchange rows can appear for both bots.
         # Row IDs give pagination a stable boundary when timestamps are equal.
         # The bot's own rows come from the messages_chat index, and its exchange rows from message_exchange_audience.
         # Both are in rowid order for one bot, so each part stops at the newest limit + 1 rows without a sort.

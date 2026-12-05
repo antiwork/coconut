@@ -794,7 +794,7 @@ class Documents:
             return view._read_pages(view._agent_id(view._get('tasks', task_id)['bot_id']), arguments)
 
     def read_page(self, bot_id: str, arguments: dict) -> dict:
-        """coconut_read_document outside a Coconut chat turn, for the bot of the profile that runs the conversation."""
+        """coconut_read_document outside a Coconut chat turn, for the bot of the profile that runs the chat."""
         with self._read_view() as view, view._read_transaction():
             view._get('bots', bot_id)
             return view._read_pages(bot_id, arguments)

@@ -11,9 +11,9 @@ def execution_key(task):
 
 
 def chat_turn(task):
-    """Whether the chat dispatcher starts this task as a turn of the bot's conversation (`_chat_session`).
+    """Whether the chat dispatcher starts this task as a turn of the bot's chat (`_chat_session`).
 
-    A conversation turn that owns a native outcome, which an older build made on its board, is not one: the service
+    A chat turn that owns a native outcome, which an older build made on its board, is not one: the service
     starts it as a turn of its outcome (service._run_task).
     """
     return bool(task.get('_chat_session')) and not task.get('_native_outcome_id')
@@ -31,7 +31,7 @@ def person_turn(task):
     """Whether a chat turn answers the person: a message, a reaction or a card answer of the person.
 
     A turn of a bot exchange (`source_task_id`, `_bot_messages`), the return of delegated work (`_is_return`) and the
-    result of a background process (`_background_completion`) are turns of the bot's conversation too, but no person
+    result of a background process (`_background_completion`) are turns of the bot's chat too, but no person
     waits on them. An answer of the person to a card (`_resume_decision`) is a person's turn, also when a bot
     exchange asked the card: it keeps the task and its reply route. A person's turn goes first in dispatch
     (service._dispatch_order).

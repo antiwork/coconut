@@ -484,10 +484,10 @@ class PushDelivery:
                     and service.notification_sources.relevant(json.loads(item['data'] or '{}')))
         task = service._get('tasks', item['task_id'])
         bot = service._get('bots', item['bot_id'])
-        conversation = service._get('bots', task.get('conversation_bot_id', bot['id']))
+        chat = service._get('bots', task.get('conversation_bot_id', bot['id']))
         # A muted chat still notifies its cards (record).
-        muted = not bot.get('notifications', True) or not conversation.get('notifications', True)
-        if (bot.get('_deleted') or bot.get('archived') or conversation.get('_deleted') or conversation.get('archived')
+        muted = not bot.get('notifications', True) or not chat.get('notifications', True)
+        if (bot.get('_deleted') or bot.get('archived') or chat.get('_deleted') or chat.get('archived')
                 or (muted and not item['decision_id'])
                 or not self.allows(item['device_id'], item['kind'], item['urgent'])):
             return False
@@ -637,7 +637,7 @@ class PushDelivery:
             return payload, item['message_id']
         task = service._get('tasks', item['task_id'])
         bot = service._get('bots', item['bot_id'])
-        conversation = service._get('bots', task.get('conversation_bot_id', bot['id']))
+        chat = service._get('bots', task.get('conversation_bot_id', bot['id']))
         decision = service._get('decisions', item['decision_id']) if item['decision_id'] else None
         # A tap opens the chat at the message that the notification shows. A finished task shows its newest reply, so it
         # names that reply: before, the tap opened the chat at its end, which can be far below the reply.
@@ -649,9 +649,9 @@ class PushDelivery:
         # The real text, also when the Mac sends to Apple itself with its own key: no relay reads it there.
         payload = {'aps': {'alert': notification_alert(service, item, bot, task, decision), 'sound': 'default',
                            'thread-id': task.get('thread_id', task['id'])},
-                   'coconut': {'version': 1, 'device_id': device_id, 'bot_id': task['bot_id'] if task.get('source_bot_id') else conversation['id'],
+                   'coconut': {'version': 1, 'device_id': device_id, 'bot_id': task['bot_id'] if task.get('source_bot_id') else chat['id'],
                                'task_id': task['id'], 'decision_id': item['decision_id'], 'message_id': message_id, 'kind': item['kind']}}
-        # The Exact app reads this one key (docs/reference.md of Exact, "navigate"): a tap opens the conversation at the
+        # The Exact app reads this one key (docs/reference.md of Exact, "navigate"): a tap opens the chat at the
         # card of a decision, or at the reply. A sealed payload carries it too: the notification service of the Exact app
         # puts the opened payload in place of the relay's.
         payload['navigate'] = chat_location(payload['coconut']['bot_id'], card=item['decision_id'],

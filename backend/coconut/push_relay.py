@@ -208,7 +208,7 @@ def notification_alert(service, job, bot, task, decision):
     if decision:
         return {'title': title, 'subtitle': 'Needs your decision', 'body': body_text(decision_text(decision))}
     if job['kind'] == 'failed':
-        # Tool errors can contain credentials. Keep those inside the conversation.
+        # Tool errors can contain credentials. Keep those inside the chat.
         return {'title': title, 'subtitle': 'Could not finish', 'body': notification_text(task['title'])}
     if job.get('message_id'):
         message = service._get('messages', job['message_id'])

@@ -144,7 +144,7 @@ CLOSED_CARDS_NOTE = 'Coconut closed these cards, because their source on GitHub 
 def decision_context(request, decision):
     context = dict(decision)
     if request['task'].get('_closed_cards'):
-        # Other cards of this task, and suggestions of this bot in this conversation, that Coconut closed because their
+        # Other cards of this task, and suggestions of this bot in this chat, that Coconut closed because their
         # GitHub source ended (decision_freshness._closed_cards).
         # Their titles are data of this record, never lines of the turn text.
         context['closed_cards'] = request['task']['_closed_cards']
@@ -304,7 +304,7 @@ def records_text(records):
     return RECORDS_HEADER + '\n\n'.join(record['text'] for record in records) if records else ''
 
 
-# The handoff of a conversation to a harness that cannot continue its session (handoff_record): its budget in tokens,
+# The handoff of a chat to a harness that cannot continue its session (handoff_record): its budget in tokens,
 # at about 4 characters a token, and its first line.
 HANDOFF_TOKENS = 16_000
 HANDOFF = ('Coconut moved this agent to a new harness, which cannot continue the session of this conversation. The '
@@ -312,9 +312,9 @@ HANDOFF = ('Coconut moved this agent to a new harness, which cannot continue the
 
 
 def handoff_record(history, task, scheduled=(), tokens=HANDOFF_TOKENS):
-    """The record of the conversation so far, for the first session of a chat on a harness without the Coconut plugin
+    """The record of the chat so far, for the first session of a chat on a harness without the Coconut plugin
     (Runner._process), or None when the chat has nothing before this turn. It keeps the first request of the
-    conversation and the newest messages and outcomes that fit the budget, and drops the oldest first. The input of
+    chat and the newest messages and outcomes that fit the budget, and drops the oldest first. The input of
     this turn is its own text, and a message of a task in `scheduled` has not reached the agent yet."""
     current = set(task.get('_turn_message_ids') or [])
     rows = [m for m in history if m.get('id') not in current and m.get('task_id') not in scheduled
@@ -541,7 +541,7 @@ def resume_prompt(request):
 
 
 def pending_decisions_context(task):
-    """The pending cards of the conversation and the human messages that can answer them. Empty without cards.
+    """The pending cards of the chat and the human messages that can answer them. Empty without cards.
 
     Without a human message that can answer a card (decision_inbox.decision_chat_input), the turn cannot answer one.
     The text then names each card in a short form. The bot's own keyed card names its key, so that the bot asks again
@@ -577,7 +577,7 @@ def chat_message_content(request, message):
             + json.dumps(reference) + '\n\nCurrent message:\n' + content)
 
 
-# The harness stores these in its own state_meta table. The tip key names the newest session of a conversation.
+# The harness stores these in its own state_meta table. The tip key names the newest session of a chat.
 TIP_KEY = 'coconut.session-tip.'
 # Coconut ends the native session of an idle outcome with this reason, so the harness can prune it later.
 IDLE_END_REASON = 'coconut_idle'

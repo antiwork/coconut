@@ -380,7 +380,7 @@ class DecisionInbox:
         owner = self._get('tasks', decision['task_id'])['conversation_bot_id']
         if owner != task['conversation_bot_id']:
             return False
-        # The conversation owner sees delegated cards. Delegates see only shared messages.
+        # The chat owner sees delegated cards. Delegates see only shared messages.
         return task['bot_id'] == owner or decision['id'] in self._history_decision_ids(task['bot_id'])
 
     def _history_decision_ids(self, bot_id):
@@ -407,7 +407,7 @@ class DecisionInbox:
         with self.transaction():
             source_task = self._get('tasks', task_id)
             if source_task['status'] != 'working' or self.stopping.is_set():
-                raise ServiceError(409, 'This conversation is no longer working.')
+                raise ServiceError(409, 'This chat is no longer working.')
             source_id = payload.get('source_message_id')
             if source_id not in source_task.get('_turn_message_ids', []):
                 raise ServiceError(409, 'Use a human message from the current turn.')
@@ -416,7 +416,7 @@ class DecisionInbox:
             task = self._get('tasks', decision['task_id'])
             if (not self._decision_visible_to_task(decision, source_task)
                     or type(payload.get('decision_revision')) is not int or payload['decision_revision'] != decision['revision']):
-                raise ServiceError(409, closed_reason(decision, 'Use a current decision from this conversation.'))
+                raise ServiceError(409, closed_reason(decision, 'Use a current decision from this chat.'))
             context = dict(id=uid(), task_id=task['id'], bot_id=task['bot_id'], decision_id=decision['id'],
                            question=source['text'], status='working', _reply_device=source['_human_device_id'],
                            _decision_revision=decision['revision'], _source_message_id=source_id)

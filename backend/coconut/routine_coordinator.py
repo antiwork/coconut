@@ -1,4 +1,4 @@
-"""Dispatch native schedules while Coconut owns their durable conversation tasks."""
+"""Dispatch native schedules while Coconut owns their durable chat tasks."""
 from datetime import datetime, timezone
 import logging
 import os

@@ -462,7 +462,7 @@ class WorkStatus:
         return linked, explicit_waits
 
     def _work_node_current(self, task):
-        """Whether a work chain may pass through this task: its bot, session and conversation are current."""
+        """Whether a work chain may pass through this task: its bot, session and chat are current."""
         bot = self._get('bots', task['bot_id'])
         # _advance_input reserves a new turn ID before the queued turn starts.
         unstarted = task['status'] == 'queued' and '_conversation_epoch' not in task

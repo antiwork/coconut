@@ -362,7 +362,7 @@ class Blockers:
         """On a service without the harness, write each open task that only the harness runs as a blocker file, and end the
         task. Such a task (gateway_chat._run_in_gateway raises NO_RUNNER for its turn) has no runner on mote: the work
         of gateway_bridge.UNSERVED_WORK, such as a native outcome of the board of an older build, and a turn of the bot's
-        conversation that owns one. The file asks the person to start the work again in the chat or to drop it. The
+        chat that owns one. The file asks the person to start the work again in the chat or to drop it. The
         tasks of the chats and of the work sessions that run on mote (gateway_bridge.harness_work_turn), such as a
         question about a Work item or a PR review, stay, unless the turn answers a card that only the harness continues
         (gateway_chat.card_route). The task ends as cancelled, so the next read does not see it. The bots whose folder

@@ -182,7 +182,7 @@ class MoteProvider(FixtureProvider):
 
     name = NAME
     supports_native_outcomes = False
-    # A message of the person is a turn of the conversation of the agent (Service._chat_sessions).
+    # A message of the person is a turn of the chat of the agent (Service._chat_sessions).
     chat_sessions = True
     # A running turn on mote takes the person's new message itself (Runner.steer).
     steers_live = True

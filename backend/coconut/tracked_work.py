@@ -138,14 +138,14 @@ class TrackedWork:
         if item.get('_activity_task_id'):
             owners.add(self._get('tasks', item['_activity_task_id'])['bot_id'])
         if bot['id'] not in owners:
-            raise ServiceError(400, 'Open this work item in its agent conversation.')
+            raise ServiceError(400, 'Open this work item in its agent chat.')
         if data.get('mode') == 'steer' or data.get('scheduled_at') or data.get('recipient_bot_ids'):
-            raise ServiceError(400, 'Send work questions now in the selected conversation.')
+            raise ServiceError(400, 'Send work questions now in the selected chat.')
         if not isinstance(data.get('work_status_only', False), bool):
             raise ServiceError(400, 'Use a valid update request.')
         outcome = self._work_outcome_artifact(item)
         if outcome.get('_native_outcome_id') and outcome['bot_id'] != bot['id']:
-            raise ServiceError(400, 'Open this work item in its owning agent conversation.')
+            raise ServiceError(400, 'Open this work item in its owning agent chat.')
         return outcome
 
     def work_context_input(self, item_id):

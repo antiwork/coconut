@@ -165,7 +165,7 @@ class NativeExecution:
                 decision['draft_hash'] = digest(encoded(draft))
             decision.update(self.decision_origin(task))
             if runtime:
-                # The runtime of the turn that made the card, which holds its conversation. A check of the card runs
+                # The runtime of the turn that made the card, which holds its chat. A check of the card runs
                 # there (gateway_chat.run_gateway_context).
                 decision['_runtime'] = runtime
             if not approval:
@@ -270,8 +270,8 @@ class NativeExecution:
                 stored = self._get('tasks', continuation['id'])
                 stored['_resume_decision'] = decision['id']
                 if task.get('_chat_session'):
-                    # With the gateway, a proposal of the bot's conversation continues there.
-                    self.join_conversation(stored)
+                    # With the gateway, a proposal of the bot's chat continues there.
+                    self.join_chat(stored)
                 if choice == 'reply':
                     stored['_direct_reply_message_id'] = reply_message_id
                 stored['title'] = decision['title'][:120]

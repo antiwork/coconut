@@ -1,4 +1,4 @@
-"""The outcome of work, kept apart from conversation turns: a task with no card, or a card of an older build's board."""
+"""The outcome of work, kept apart from chat turns: a task with no card, or a card of an older build's board."""
 import json
 from uuid import UUID, uuid5
 
@@ -87,7 +87,7 @@ class NativeOutcomes:
         return execution == execution_key(requester)
 
     def _live_turn(self, task):
-        """The task's current turn in the current conversation of a live bot."""
+        """The task's current turn in the current chat of a live bot."""
         bot = self._get('bots', task['bot_id'])
         return not (task['status'] != 'working' or not task.get('_native_turn_id')
                     or bot.get('archived') or bot.get('_deleted')
@@ -95,7 +95,7 @@ class NativeOutcomes:
                     or task.get('_conversation_epoch') != self._setting('conversation_epoch'))
 
     def _calling_native_turn(self, caller, snapshots):
-        """The caller's current turn in the current conversation, running on its own native claim, or a turn with no
+        """The caller's current turn in the current chat, running on its own native claim, or a turn with no
         card (a mail turn of the plain queue) that runs in its live worker."""
         from .work_capacity import chat_turn, mail_turn
         if not self._live_turn(caller):
@@ -891,7 +891,7 @@ class NativeOutcomes:
             worker = self.running.get(source_id)
             if plain and not (self._live_turn(source) and worker and worker.is_alive()
                               and owner.get('_conversation_epoch') == source.get('_conversation_epoch')):
-                # Only a live turn of the current conversation continues a task with no card.
+                # Only a live turn of the current chat continues a task with no card.
                 raise ServiceError(409, 'This task cannot continue work now.')
             if plain and self._outside_room(source) and self._outside_room(source) != self._outside_room(owner):
                 # Mail of another Mac's agent keeps its trust limits: it continues only work that mail of its team started.
@@ -913,7 +913,7 @@ class NativeOutcomes:
                     or self._get('exchanges', owner['exchange_id']).get('cancelled')
                     or (self._task_work_is_paused(owner) and not parked)):
                 # Only an explicit declined- or held-merge lane reads past a pause, and its own gate below checks it.
-                raise ServiceError(409, 'This work is paused, cancelled, or belongs to an earlier conversation.')
+                raise ServiceError(409, 'This work is paused, cancelled, or belongs to an earlier chat.')
             scheduled = native.get('status') == 'scheduled'
             review = native.get('status') == 'review'
             # The board of an older build kept a scheduled card for a queued owner while Coconut held its dispatch.

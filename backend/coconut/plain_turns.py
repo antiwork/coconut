@@ -9,9 +9,9 @@ from .native_outcomes import NativeOutcomes
 
 class PlainTurns(NativeOutcomes):
     def _start_contexts(self):
-        """Start queued card follow-ups, checks and mail (work_capacity.mail_turn) as plain turns. A conversation runs
+        """Start queued card follow-ups, checks and mail (work_capacity.mail_turn) as plain turns. A chat runs
         one turn at a time. Checks of cards (_decision_refresh) run one at a time too: no person sees or stops them, and
-        they end with the cards. Return the conversations that hold a turn."""
+        they end with the cards. Return the chats that hold a turn."""
         from .work_capacity import execution_key, mail_turn
         self.context_threads = {k: v for k, v in self.context_threads.items() if v.is_alive()}
         live = {identity: self._get('contexts', identity) for identity in self.context_threads}

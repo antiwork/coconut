@@ -153,8 +153,8 @@ def read(service) -> dict:
             'access_modes': {mode: ACCESS_TEXT[mode] for mode in ACCESS}, 'access_applies': _access_applies(service),
             'agents': agents,
             'harness': runtimes.current(service), 'harnesses': runtimes.choices(service),
-            'parallel_work': {**_limits(service), 'total': ('No limit: every conversation runs its turn at once, one '
-                                                             'turn per conversation. The person stops any turn from '
+            'parallel_work': {**_limits(service), 'total': ('No limit: every chat runs its turn at once, one '
+                                                             'turn per chat. The person stops any turn from '
                                                              'its chat.')},
             'auto_archive_hours': service.auto_archive_hours(),
             'streaming': streaming(service),
@@ -292,8 +292,8 @@ def settings_tool(service, task_id: str, arguments: dict) -> dict:
     with service.lock:
         task = service._get('tasks', task_id)
     # The privilege belongs to the Coconut AGENT, not to the chat the turn shows in. Another agent hands a change to
-    # the Coconut chat with coconut_message_bot, and that turn runs as Coconut in a work session whose conversation is
-    # the requester's (`_store_bot_message` keeps conversation_bot_id at the origin). Reading only the conversation
+    # the Coconut chat with coconut_message_bot, and that turn runs as Coconut in a work session whose chat is
+    # the requester's (`_store_bot_message` keeps conversation_bot_id at the origin). Reading only the chat
     # refused every delegated change with 403, after the requester had promised the person to report back.
     chat = task.get('conversation_bot_id') or task['bot_id']
     if not (is_coconut(service, task['bot_id']) or is_coconut(service, chat)):

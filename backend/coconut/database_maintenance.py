@@ -54,7 +54,7 @@ CREATE TABLE IF NOT EXISTS events (seq INTEGER PRIMARY KEY, type TEXT NOT NULL, 
 CREATE TABLE IF NOT EXISTS native_receipts (id TEXT PRIMARY KEY, data TEXT NOT NULL);
 """
 # The receipts of an idle outcome stay this long. The completed
-# receipts of its tasks go after the same time. A resumed outcome then continues from its visible conversation.
+# receipts of its tasks go after the same time. A resumed outcome then continues from its visible chat.
 RECEIPT_RETENTION_DAYS = 7
 FINISHED = ('completed', 'failed', 'cancelled')
 # Lookups read these receipts by content at any age: NativeOutcomes adopts a native task by the idempotency key

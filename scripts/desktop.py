@@ -42,7 +42,7 @@ def uninstall(confirmed: bool = False) -> None:
     if team_only:
         print("This removes the teams of this Mac, their keys, the agents of this Mac and their pages stored in the local runtime.")
     else:
-        print("This removes Coconut's conversations, files, and model keys stored in the local runtime. The folders of your agents stay.")
+        print("This removes Coconut's chats, files, and model keys stored in the local runtime. The folders of your agents stay.")
     if not confirmed and input("Type DELETE to continue: ").strip() != "DELETE":
         print("The local runtime remains installed.")
         return

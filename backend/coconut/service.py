@@ -729,7 +729,7 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
                 raise ServiceError(409, 'This exchange was cancelled.')
             source = self._human_source(task, source_id, task, 'delete agents')
             if target_id in self._own_agents(task):
-                raise ServiceError(409, 'Use another conversation to delete this agent. An agent cannot delete itself.')
+                raise ServiceError(409, 'Use another chat to delete this agent. An agent cannot delete itself.')
             bot = self._get('bots', target_id)
             if bot['name'] != name:
                 raise ServiceError(409, 'The target agent changed its name. Refresh before requesting deletion.')
@@ -1048,7 +1048,7 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
         return json.loads(row[0]) if row else default
 
     def _chat_sessions(self) -> bool:
-        """Whether a message of the person is a turn of the conversation of the agent, which a harness runs through the
+        """Whether a message of the person is a turn of the chat of the agent, which a harness runs through the
         bridge (gateway_chat.run_gateway_chat): on the harness and on mote (mote_provider.py)."""
         return bool(getattr(self.provider, 'supports_native_outcomes', False)
                     or getattr(self.provider, 'chat_sessions', False))
@@ -1463,7 +1463,7 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
                 self._delete_agent_chats(bot, callbacks, audit={'deleted_by': device})
                 return {'ok': True}
             if parts[3:] == ['chats'] and method == 'POST':
-                # A new chat: a fresh conversation with the same agent (agent_chats.py).
+                # A new chat: a fresh chat with the same agent (agent_chats.py).
                 return self._bot_view(self._new_chat(bot), self._request_model_catalog)
             if parts[3:] == ['merge'] and method == 'POST':
                 return self.merge_chat(bot, data, callbacks)
@@ -1634,8 +1634,8 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
         owners = (previous, self._assignment(previous), tasks.get(execution_key(previous), previous))
         native = any(owner.get(key) for owner in owners
                      for key in ('_chat_session', '_native_outcome_id', '_native_job', 'routine_id'))
-        # A failed turn of the bot's gateway conversation has no work session to continue. After the same checks as
-        # for a worker task, the message joins that conversation as a new turn (join_conversation), which has the
+        # A failed turn of the bot's gateway chat has no work session to continue. After the same checks as
+        # for a worker task, the message joins that chat as a new turn (join_chat), which has the
         # earlier turns in its history.
         gateway_task = (self.gateway_enabled() and previous.get('_chat_session') and not previous.get('_execution_session_id')
                         and not any(owner.get(key) for owner in owners for key in ('_native_outcome_id', '_native_job', 'routine_id')))
@@ -1647,7 +1647,7 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
                 or previous['thread_id'] != source['thread_id']
                 or previous['conversation_bot_id'] != source['conversation_bot_id']
                 or previous.get('_conversation_epoch') != self._setting('conversation_epoch')):
-            raise ServiceError(409, 'Choose a failed task owned by this agent in the same conversation. Use the native workflow for an outcome or routine.')
+            raise ServiceError(409, 'Choose a failed task owned by this agent in the same chat. Use the native workflow for an outcome or routine.')
         if (self._task_paused(previous) or self._continuation_blocked(previous)
                 or self._get('exchanges', previous['exchange_id']).get('cancelled')
                 or self._automatic_work_is_paused(dict(previous, _work_resume=True))):
@@ -1655,7 +1655,7 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
         if any(d['status'] == 'pending' and d.get('inbox_kind') != 'proposal'
                and self._get('tasks', d['task_id'])['thread_id'] == previous['thread_id']
                for d in self._all('decisions')):
-            raise ServiceError(409, 'Resolve the pending decision in this conversation before continuing.')
+            raise ServiceError(409, 'Resolve the pending decision in this chat before continuing.')
         if previous.get('_waiting_on'):
             identity = previous['_waiting_on'][0]
             raise ServiceError(409, f'Wait for the result of delegated task {identity} before continuing its owner.')
@@ -1674,7 +1674,7 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
         return previous
 
     def _continued_context(self, previous):
-        """The context of a failed turn of the bot's conversation that a bot asks to continue.
+        """The context of a failed turn of the bot's chat that a bot asks to continue.
 
         Such a turn ran in the person's chat, in the session of that chat. Its retry is bot traffic and runs in a
         work session of the bot, which has none of that history. So the retry gets the request of the person, the last
@@ -1715,7 +1715,7 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
             raise ServiceError(400, 'Choose another agent for this message.')
         origin = self._get('bots', source['conversation_bot_id'])
         if origin['archived'] or origin.get('_deleted'):
-            raise ServiceError(409, 'The originating conversation is unavailable.')
+            raise ServiceError(409, 'The originating chat is unavailable.')
         assignment = self._assignment(source)
         dependency_id = assignment.get('_return_dependency_id', assignment['id'])
         progress_only = not returning and target_id == assignment.get('source_bot_id') and (
@@ -1852,7 +1852,7 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
                 if previous['bot_id'] == task['bot_id'] and previous['status'] == 'failed':
                     task['_continued_from'] = self._continued_context(previous)
             # The message or the return is bot traffic. It runs in a work session of the target bot (the dispatchers
-            # give it one), never as a turn of the person's chat (gateway_chat.join_conversation).
+            # give it one), never as a turn of the person's chat (gateway_chat.join_chat).
         if native_return:
             pass
         elif not continuation_owner and target_id == assignment.get('source_bot_id') and owner_id:
@@ -2043,16 +2043,16 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
 
     def _interaction_target(self, message_id, bot_id=None):
         if not isinstance(message_id, str):
-            raise ServiceError(400, 'Choose a message from this conversation.')
+            raise ServiceError(400, 'Choose a message from this chat.')
         message = self._get('messages', message_id)
         if (message.get('_hidden') or message.get('_deleted') or message.get('streaming')
                 or message['kind'] != 'text' or message['role'] not in ('user', 'assistant')
                 or message.get('reaction_event') or message.get('exchange_recipient_bot_ids')
                 or (bot_id is not None and message['bot_id'] != bot_id)):
-            raise ServiceError(409, 'Choose a finished message from this conversation.')
+            raise ServiceError(409, 'Choose a finished message from this chat.')
         bot = self._get('bots', message['bot_id'])
         if bot.get('_deleted') or bot['archived']:
-            raise ServiceError(409, 'Restore this conversation first.')
+            raise ServiceError(409, 'Restore this chat first.')
         return message
 
     def _document_reference(self, bot, document_id):
@@ -2171,7 +2171,7 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
         conversation_bot_id = conversation_bot_id or bot['id']
         origin = self._get('bots', conversation_bot_id)
         if origin['archived'] or origin.get('_deleted'):
-            raise ServiceError(409, 'Restore this conversation before sending work.')
+            raise ServiceError(409, 'Restore this chat before sending work.')
         if human_authored and record_message and not source_task:
             self._title_chat(origin, text)
         recipients = self._recipient_ids(data.get('recipient_bot_ids', []))
@@ -2203,7 +2203,7 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
             task = self._get('tasks', data['task_id'])
             owner = task['bot_id'] if task.get('source_bot_id') else task['conversation_bot_id']
             if owner != conversation_bot_id or task.get('_work_status_only') or task['status'] not in ('working', 'needs_you'):
-                raise ServiceError(409, 'Choose an active task from this conversation.')
+                raise ServiceError(409, 'Choose an active task from this chat.')
             if task['status'] == 'needs_you':
                 decisions = [decision for decision in self._all('decisions') if decision['task_id'] == task['id'] and decision['status'] == 'pending']
                 if len(decisions) != 1:
@@ -2323,11 +2323,11 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
             task['_direct_reply_message_id'] = direct['id']
 
     def _live_deliveries(self, task) -> list[dict]:
-        """The live messages of a working task, in conversation order, as a delivery to its running turn."""
+        """The live messages of a working task, in chat order, as a delivery to its running turn."""
         from .native_conversation import chat_message_content
         messages = []
         # encoded() sorts mapping keys; database insertion order is the
-        # conversation order, including messages with equal timestamps.
+        # chat order, including messages with equal timestamps.
         for message in self._task_messages(task['id']):
             identity = message['id']
             if identity not in task.get('_live_messages', {}):
@@ -2534,7 +2534,7 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
             raise ServiceError(409, 'Restore this agent before replying.')
         origin = self._get('bots', task['conversation_bot_id'])
         if origin['archived'] or origin.get('_deleted'):
-            raise ServiceError(409, 'Restore this conversation before replying.')
+            raise ServiceError(409, 'Restore this chat before replying.')
         recipients = self._recipient_ids(data.get('recipient_bot_ids', []))
         if recipients:
             if data.get('decision_id'):
@@ -4111,7 +4111,7 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
         return json.loads(row[0]) if row else None
 
     def _migrate_bot_exchanges(self):
-        """Reclassify stored messages without changing native conversation history.
+        """Reclassify stored messages without changing native chat history.
 
         SQLite selects the messages and deliveries that can change, so the start parses neither table nor the tasks.
         The selections are wider than the checks below, which decide each change as before.

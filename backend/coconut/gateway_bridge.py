@@ -63,10 +63,10 @@ MAX_TEXT = 200_000
 # (turn_activity.py), and `tool` also sets the phase of the turn.
 KINDS = ('typing', 'send', 'edit', 'delete', 'done', 'delta', 'tool', 'tool_result', 'subagent')
 
-# The chat of a turn (gateway_chat.run_gateway_chat). A turn of the bot's conversation runs in the bot's chat
+# The chat of a turn (gateway_chat.run_gateway_chat). A turn of the bot's chat runs in the bot's chat
 # (plain_chat_turn). A task with its own work session runs in the chat of that session (gateway_work_turn). A turn of the
-# bot's conversation that owns a native outcome, which an older build made on its board, runs in the bot's chat
-# (conversation_outcome_turn). A status question has its own chat (gateway_chat.run_gateway_status). Attachments,
+# bot's chat that owns a native outcome, which an older build made on its board, runs in the bot's chat
+# (chat_outcome_turn). A status question has its own chat (gateway_chat.run_gateway_status). Attachments,
 # reactions, pending cards, the saved task list of an assignment, its dependencies, a recovery context, a direct reply,
 # the bot exchange, GitHub source activity, a PR review, the receipts of earlier turns and the bot changes of a chat go
 # to the gateway as text of the turn (gateway_chat.gateway_turn_text, work_notes), and so do the worktrees of a work
@@ -99,7 +99,7 @@ WORK_MESSAGE_FIELDS = ('work_context',)
 def gateway_work_turn(task: dict) -> bool:
     """Whether a task with its own work session runs in the gateway, in a separate chat (gateway_chat.work_chat).
 
-    Such a task is not a turn of the bot's conversation (`_chat_session`), for example a scheduled message, a question
+    Such a task is not a turn of the bot's chat (`_chat_session`), for example a scheduled message, a question
     about a Work item or the audit of a work source. A native outcome of an older build runs here too, and so does its
     technical lane, with the holds of the lane (gateway_chat.LANE_EVENTS).
     """
@@ -107,8 +107,8 @@ def gateway_work_turn(task: dict) -> bool:
             and not any(task.get(key) for key in OTHER_PATHS))
 
 
-def conversation_outcome_turn(task: dict) -> bool:
-    """Whether a turn of the bot's conversation (`_chat_session`) that owns a native outcome runs in the gateway.
+def chat_outcome_turn(task: dict) -> bool:
+    """Whether a turn of the bot's chat (`_chat_session`) that owns a native outcome runs in the gateway.
 
     An older build made such outcomes on its board. Such a turn has no work session, so it runs in the bot's chat, and
     it has no worktree (gateway_chat.gateway_workspace).
@@ -119,9 +119,9 @@ def conversation_outcome_turn(task: dict) -> bool:
 
 def gateway_claim_turn(task: dict) -> bool:
     """Whether the gateway runs a task in the chat of its work: a task of a work session (gateway_work_turn) or a
-    turn of the bot's conversation that owns a native outcome (conversation_outcome_turn). In an older build, the
+    turn of the bot's chat that owns a native outcome (chat_outcome_turn). In an older build, the
     Kanban claim of a card started both."""
-    return gateway_work_turn(task) or conversation_outcome_turn(task)
+    return gateway_work_turn(task) or chat_outcome_turn(task)
 
 
 def harness_work_turn(task: dict) -> bool:
@@ -138,11 +138,11 @@ def harness_work_turn(task: dict) -> bool:
 
 
 def plain_chat_turn(task: dict) -> bool:
-    """Whether a turn runs in the bot's chat: a turn of the bot's conversation (`_chat_session`) without the inputs of a
+    """Whether a turn runs in the bot's chat: a turn of the bot's chat (`_chat_session`) without the inputs of a
     work session.
 
     A message of another bot, the return of a delegated task and the continuation of an accepted proposal are turns of
-    the bot's conversation too (gateway_chat.join_conversation).
+    the bot's chat too (gateway_chat.join_chat).
     """
     return bool(task.get('_chat_session')) and not any(task.get(key) for key in OTHER_PATHS + WORK_SESSION_INPUTS)
 
@@ -180,7 +180,7 @@ class _Turn:
         self.task_id, self.home, self.chat_id = task_id, home, chat_id
         self.request = {'id': self.id, 'chat_id': chat_id, 'chat_name': chat_name, 'text': text}
         if session_root:
-            # The adapter joins the gateway session of the chat with this native conversation (hooks.py).
+            # The adapter joins the gateway session of the chat with this native chat (hooks.py).
             self.request['session_root'] = session_root
         self.state = 'pending'  # pending, active, done, cancelled, stopping
         self.created = self.seen = time.monotonic()

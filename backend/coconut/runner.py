@@ -9,8 +9,8 @@ typing, tool, send and done.
 
 The runner keeps these rules the same for each harness:
 - A chat has one running turn. Another turn of that chat ends as busy, and the service runs it when the chat is free.
-- The home keeps the session of each conversation in SESSIONS: of each chat and session root, with the records that the
-  session holds and the revision of the instructions that it saw. So the conversation of each root resumes, a record
+- The home keeps the session of each chat in SESSIONS: of each chat and session root, with the records that the
+  session holds and the revision of the instructions that it saw. So the chat of each root resumes, a record
   goes to a session once, and the note about changed instructions goes once for each revision.
 - The process finds the command `coconut` (mote_tool.py) on its PATH. COCONUT_TURN and COCONUT_BRIDGE let the command
   act for the turn. A card or a recorded wait writes the file COCONUT_PAUSE, and the runner then stops the turn.
@@ -49,7 +49,7 @@ from .gateway_bridge import POLL_SECONDS
 
 LOG = logging.getLogger(__name__)
 
-# The session of each conversation of the agent, by chat and session root (Runner._process): its session root, the
+# The session of each chat of the agent, by chat and session root (Runner._process): its session root, the
 # records (native_conversation.turn_records) that it holds and the revision of the instructions that it saw.
 SESSIONS = 'coconut-sessions.json'
 STOP_SECONDS = 15
@@ -474,7 +474,7 @@ class Runner:
 
     def _process(self, home: Path, turn: dict, turn_id: str, chat: str) -> tuple[str, str | None]:
         # Each session root of a chat has its session (native_conversation.session_root). Restart agents gives the chat a
-        # new root, and the follow-up on an older card keeps the old one, so both conversations resume. A turn without a
+        # new root, and the follow-up on an older card keeps the old one, so both chats resume. A turn without a
         # root keeps its session under the chat.
         root = turn.get('session_root') if isinstance(turn.get('session_root'), str) else None
         key = f'{chat} {root}' if root else chat
@@ -524,7 +524,7 @@ class Runner:
         handoff = next((record for record in turn.get('records') or [] if isinstance(record, dict)
                         and record.get('kind') == 'handoff' and isinstance(record.get('text'), str)), None)
         if handoff and not session and not any(name == chat or name.startswith(chat + ' ') for name in sessions):
-            # The first session of this chat on this harness: the conversation so far, in a budget
+            # The first session of this chat on this harness: the chat so far, in a budget
             # (native_conversation.handoff_record). A chat with an earlier session here resumes that one.
             text = handoff['text'] + '\n\n' + text
         # The first line is ready before the process starts, so a bad turn starts no process.
@@ -835,7 +835,7 @@ class Runner:
         return value if isinstance(value, dict) else {}
 
     def _save_session(self, home: Path, key: str, entry: dict, legacy: str | None = None) -> None:
-        """Save the entry of a conversation under its key. The entry of an earlier Coconut under `legacy` goes."""
+        """Save the entry of a chat under its key. The entry of an earlier Coconut under `legacy` goes."""
         with self.lock:
             sessions = self._sessions(home)
             if legacy is not None:

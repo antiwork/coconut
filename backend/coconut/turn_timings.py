@@ -183,7 +183,7 @@ def _log_hold(operation, started, acquired, held, cpu_ms, hold):
 
 
 class TurnTrace:
-    """Correlate execution stages without recording conversation content."""
+    """Correlate execution stages without recording chat content."""
     def __init__(self, task, operation):
         self.task_id = task['id']
         self.turn_id = task.get('_native_turn_id')
