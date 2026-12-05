@@ -420,7 +420,16 @@ class TeamPhones:
                                                'text': last['text'][:PREVIEW], 'created_at': last['created_at']},
                               'typing': self._phone_typing(room['room'], member, share)})
         chats.sort(key=lambda chat: (chat['last_message']['created_at'], chat['bot']), reverse=True)
-        return {'room': room['room'], 'name': room['name'], 'state': room['state'], 'member': member, 'members': [],
+        # The other people of the space, by name, for the app's "Reassign to" list (docs/blockers.md): the members of the
+        # log with a Mac and the other phone members, not the reader and not the member of the log that the reader is
+        # linked to. A phone linked to a member of the log is that person: it shows once, as that member.
+        reader = (member, self._team_phone_of(room['room'], member))
+        people = [{'member': other['member'], 'name': other['name'], 'bot_only': False, 'this_mac': False}
+                  for other in (*self.team_store.members(room['room']),
+                                *(p for p in self._team_phone_members(room['room'])
+                                  if not self._team_phone_of(room['room'], p['member'])))
+                  if not other['bot_only'] and other['member'] not in reader]
+        return {'room': room['room'], 'name': room['name'], 'state': room['state'], 'member': member, 'members': people,
                 'bots': bots, 'directs': [], 'bot_directs': chats, 'chats': []}
 
     def _phone_typing(self, room: str, member: str, share: str, thread: str | None = None) -> int | None:
