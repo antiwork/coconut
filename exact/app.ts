@@ -2490,9 +2490,15 @@ let pageListRead: Promise<string> = Promise.resolve('');
 
 // A Mac for a team only (503 `team_only` on the layout or the Library) keeps no pages: the phone asks it for none.
 let teamOnlyMac = false;
+// The first refusal moves the version once, so the home reads at once; the flag never goes back before a new pairing.
+const markTeamOnly = (): void => {
+  if (teamOnlyMac) return;
+  teamOnlyMac = true;
+  version += 1;
+};
 const readPageList = async (): Promise<LvDocument[]> => {
   const reply = await (tunnel as Tunnel).request('GET', '/v1/documents', headers('GET', { 'Accept-Encoding': 'gzip' }));
-  teamOnlyMac = teamOnlyMac || (reply.status === 503 && codeOf(reply) === 'team_only');
+  if (reply.status === 503 && codeOf(reply) === 'team_only') markTeamOnly();
   if (reply.status !== 200) throw new Error(failureOf(reply));
   const listed = (await jsonOf(reply)) as { documents?: LvDocument[]; team_bots?: typeof pageBots };
   pageList = listed.documents ?? [];
@@ -2909,7 +2915,7 @@ const readOr = async <T>(path: string, fallback: T): Promise<T> => {
   try {
     return (await write('GET', path, new Uint8Array())) as T;
   } catch (error) {
-    teamOnlyMac = teamOnlyMac || (error as { code?: string }).code === 'team_only';
+    if ((error as { code?: string }).code === 'team_only') markTeamOnly();
     return fallback;
   }
 };
@@ -4329,7 +4335,7 @@ const sources: Sources = {
     }
     try {
       const reply = await (tunnel as Tunnel).request('GET', '/v1/arrangement', headers('GET'));
-      if (reply.status === 503 && codeOf(reply) === 'team_only') teamOnlyMac = true;
+      if (reply.status === 503 && codeOf(reply) === 'team_only') markTeamOnly();
       if (reply.status !== 200) return kept();
       const body = (await jsonOf(reply)) as { arrangement?: unknown; error?: unknown };
       if (typeof body.error === 'string') return kept();
