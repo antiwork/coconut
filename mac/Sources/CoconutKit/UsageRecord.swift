@@ -130,8 +130,8 @@ extension AgentTool {
             do {
                 data = try await call("POST", path(run.agent), body)
             } catch let failure as TeamFailure where failure.lines == ["Agent was not found."] {
-                // The answer of an older service for an ID that it does not know. A refused list keeps this failure.
-                guard let agents = try? await list() else { throw failure }
+                // The answer of an older service for an ID that it does not know. A new service never gives this text.
+                let agents = try await list()
                 let agent = try find(run.agent, in: agents, verb: "coconut usage record --agent")
                 guard agent.id != run.agent else { throw failure }
                 data = try await call("POST", path(agent.id), body)
