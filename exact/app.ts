@@ -3257,6 +3257,10 @@ const sources: Sources = {
       const teamsChanged = !teamsRead || !page || !!page.reset || !!page.team_changed || (page.team_messages_changed ?? []).length > 0
         || (page.team_directs_changed ?? []).length > 0 || (page.team_bot_directs_changed ?? []).length > 0
         || (page.team_typing_changed ?? []).length > 0;
+      // The models of the Mac come with the first state, again when they changed, and at most once a minute. The read
+      // runs with the read of the teams: neither one needs the other.
+      const at = next ? parse(next.server_time) : settingsAt;
+      const settingsRead = next && (!macCatalog || page?.settings_changed || page?.reset || at - settingsAt >= MINUTE) ? readSettings(mac, at) : undefined;
       if (next && teamsChanged) await readTeams(mac).catch(() => undefined);
       if (next && (!page || page.reset || page.cursor !== page.after || teamsChanged)) {
         liveState = fromSnapshot(next);
@@ -3266,14 +3270,12 @@ const sources: Sources = {
       }
       // The phone keeps the state at most every 10 seconds of the Mac's clock while changes stream, and what is left once
       // a read brings no change, as the Swift app writes snapshot.json.
-      const at = next ? parse(next.server_time) : settingsAt;
       if (next && paired && unsaved && (at - cachedAt >= CACHE_EVERY || (page !== null && page.cursor === page.after))) {
         unsaved = false;
         cachedAt = at;
         await saveCache(storage, paired.route, next);
       }
-      // The models of the Mac come with the first state, again when they changed, and at most once a minute.
-      if (next && (!macCatalog || page?.settings_changed || page?.reset || at - settingsAt >= MINUTE)) await readSettings(mac, at);
+      await settingsRead;
       settle('');
       return status(key);
     } catch (error) {
