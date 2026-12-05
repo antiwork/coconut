@@ -8,7 +8,7 @@ Coconut can run on a Linux host without the harness. Nothing uses this by defaul
 - **`--provider agent-sdk`** (`backend/coconut/agent_sdk_provider.py`). Claude's Agent SDK runs each turn, with Claude on
   Amazon Bedrock. Each chat keeps one SDK session (`<data>/agent-sdk/sessions.json`). The SDK keeps its transcripts and
   settings in `<data>/agent-sdk/claude`, never in a person's `~/.claude`. The agent has read-only tools: Read, Glob,
-  Grep and WebFetch. It makes no card and cannot write a blocker file ([blocker files](blockers.md)), so it says in its
+  Grep and WebFetch. It makes no blocker and cannot write a blocker file ([blocker files](blockers.md)), so it says in its
   reply what waits for the person.
 - **`cloud/sidecar.py`**. The end of the relay tunnel on Linux, a Python port of `scripts/tunnel-sidecar.swift`. It keeps
   the same files in `<data>/tunnel`, speaks the same relay protocol ([relay transport](relay-transport.md)) and runs the
@@ -58,7 +58,7 @@ Coconut can run on a Linux host without the harness. Nothing uses this by defaul
 - Litestream copies only the database. The SDK's sessions, the identity of the tunnel and the keys of the paired phones
   are files beside it, so a new host loses the context of each chat and the phone must pair again. The SDK's
   `session_store` and a secret store would close this.
-- Push notifications and team rooms use Swift tools of the Mac (`push-encrypt` in `push_relay.py`, the team helper in
+- Push notifications and shared spaces use Swift tools of the Mac (`push-encrypt` in `push_relay.py`, the team helper in
   `team_helper.py`), which a Linux host lacks.
 - The agent has no tool that writes files or runs commands, no tool approvals, and no Coconut tool (pages, Work), so
   nothing it needs from the person reaches the Inbox. Routines do not run. A question about a card (`answer_context`)

@@ -18,12 +18,12 @@ A future execution provider can move work to another host without changing agent
 | Access of every chat | Native `approvals.mode` of the default profile |
 | Schedules | Calendar files in `<profile>/calendar/`; the harness `cron/jobs.json` until the one-time `--move` |
 | What an agent cannot finish | One blocker file in the home of the agent (`docs/blockers.md`); Coconut has no board |
-| Limits of parallel work | One turn per conversation and one card check at a time; on the older harness, `delegation.max_concurrent_children` of the default profile for the helpers of a task; a mote service has no such limit |
+| Limits of parallel work | One turn per chat and one blocker check at a time; on the older harness, `delegation.max_concurrent_children` of the default profile for the helpers of a task; a mote service has no such limit |
 | Name, pinning, notification preference | Coconut presentation data |
 | Pairing, transcript replay, Inbox, routing | Coconut SQLite database |
 | Tool and dispatch receipts | Coconut coordination data |
-| Team rooms, their members and the copy of each team log | Coconut SQLite database (`team_*` tables), copied from the relay. See [team log](team-log.md#mac). |
-| Keys and member tokens of the team rooms | One private file for each room in `<data>/team` |
+| Spaces, their members and the copy of each team log | Coconut SQLite database (`team_*` tables), copied from the relay. See [team log](team-log.md#mac). |
+| Keys and member tokens of the spaces | One private file for each space in `<data>/team` |
 | Business functions | Reserved names: `accounting`, `marketing`, `support` (Accounting keeps its ledger in its repository) |
 | Projects | GitHub repositories with the `coconut-project` topic; Gumroad uses `antiwork/gumroad-private` |
 | To-dos and business work | Issues of `antiwork/gumroad-private` only, in three lists by label: `finance`, `support`, `product` |
@@ -32,14 +32,14 @@ A future execution provider can move work to another host without changing agent
 
 Coconut retains small projections for phone display. Native files own behavior.
 
-Inbox threads group decisions. They do not restrict an agent's recall of its own conversation.
+Inbox threads group decisions. They do not restrict an agent's recall of its own chat.
 The gateway resumes native history and compression continuations. The phone never displays those internal boundaries.
 Model and access defaults resolve from the active native default profile.
 Each agent stores its MCP servers, approval settings and fallback models in its own native configuration, as in the harness. An agent without its own model uses the default model.
-No agent has a limit of parallel work, and there is no total limit: every conversation starts its turn at once
-(`Service._dispatch_pending_locked`). A conversation runs one turn at a time (`work_capacity.execution_key`). Card
-follow-ups, mail from other agents and the checks of cards start as plain turns (`plain_turns._start_contexts`), and
-one card check runs at a time: the person does not see a check and cannot stop it. The person stops any running turn
+No agent has a limit of parallel work, and there is no total limit: every chat starts its turn at once
+(`Service._dispatch_pending_locked`). A chat runs one turn at a time (`work_capacity.execution_key`). Blocker
+follow-ups, mail from other agents and the checks of blockers start as plain turns (`plain_turns._start_contexts`), and
+one blocker check runs at a time: the person does not see a check and cannot stop it. The person stops any running turn
 from its chat (`POST /v1/tasks/<id>/cancel`). The state and its updates have no `agent_limit` and no `queues`.
 On the older harness, helpers per task (`PUT /v1/settings/parallel-work`) is `delegation.max_concurrent_children`; Automatic is the harness default. A mote service has no such setting and refuses it (`NO_SETTING`).
 The fallback chain of the default profile is `fallback_providers`, then the legacy `fallback_model`. Only the model and the provider of each entry leave the Mac. The Coconut chat changes the chain (`coconut_settings` `fallback_models`), from the same list as the default model. `PUT /v1/settings/fallback` replaces the whole chain: an entry that the chain has keeps its other keys, and a new entry gets only its provider and model.
@@ -47,13 +47,13 @@ The fallback chain of the default profile is `fallback_providers`, then the lega
 ## Business
 
 Coconut has no business screens. The reports, the risk reviews, the support screens, the to-do lists and the GitHub
-item pages left the code on 2026-12-04. A screen for one team is a page that its agent writes (AGENTS.md).
+item pages left the code on 2026-12-04. A screen for one space is a page that its agent writes (AGENTS.md).
 
 ## Native integration
 
 Local edits update the interface before their network requests finish. `OptimisticUpdates` keeps confirmed values
 under pending edits, reapplies the latest choice over background snapshots, and restores the newest confirmed value
-after a failed save. Writes of native settings and writes within one team run in order. A failed save uses the shared
+after a failed save. Writes of native settings and writes within one space run in order. A failed save uses the shared
 error banner. Pairing changes discard pending projections and private reading caches.
 
 Pins, archives, settings, routine edits, Library actions and business issue states use this path. Messages and decision
@@ -70,9 +70,9 @@ Coconut installs no files into the harness source checkout.
 Coconut ships its `coconut` skill in `skills/` of the install folder. The harness loads it through `skills.external_dirs`: setup adds that folder to the person's agents profiles, which are also the agents, and a profile that Coconut creates gets it at creation. The person's other harness surfaces, such as the Telegram gateway, then know how to update, pair, and repair Coconut. See [the coconut skill](install-and-update.md#the-coconut-skill).
 On the harness, the gateway runs each turn with the agent's profile: its tools, context, memory and skills.
 The `coconut` plugin adds Coconut's tools and hooks through the harness's plugin API.
-The recorded card choice keeps its exact action scope.
-A card check records the revision of native identity and memory files of the agent. The service checks that revision
-before it records a current assessment. Changes during a turn leave its cards stale until another check.
+The recorded blocker choice keeps its exact action scope.
+A blocker check records the revision of native identity and memory files of the agent. The service checks that revision
+before it records a current assessment. Changes during a turn leave its blockers stale until another check.
 Coconut adapts native approvals through the gateway callback. Each profile's own approval settings apply.
 
 Native `off`, `smart`, and `manual` modes retain their harness meaning.
@@ -83,16 +83,16 @@ Switching modes affects subsequent actions. It cannot undo an action already exe
 
 The service persists each question or approval before releasing its turn and publishing an event.
 Other agents continue. Context requests produce linked answers while preserving the decision.
-Pending card checks include the current profile revision.
-A change to identity or memory schedules a new assessment of the same card.
-This check does not answer the card.
-Each card that the Inbox shows accepts an answer. No check locks a card.
-The source pass closes a card when GitHub says that a linked issue closed, or a linked PR merged or closed, after the card was made (`decision_sources.source_change`).
-A merge card whose own PR merged closes as "Already merged.".
-The person chose nothing. A task that waits only for that card continues and reads the source again.
-A task that waits for another card too keeps waiting, and its next turn names the closed card.
-A closed suggestion starts no turn. A later turn of its agent in the same conversation lists it as data.
-A card of an older store that was revised at an unknown time does not close by this rule.
+Pending blocker checks include the current profile revision.
+A change to identity or memory schedules a new assessment of the same blocker.
+This check does not answer the blocker.
+Each blocker that the Inbox shows accepts an answer. No check locks a blocker.
+The source pass closes a blocker when GitHub says that a linked issue closed, or a linked PR merged or closed, after the blocker was made (`decision_sources.source_change`).
+A merge blocker whose own PR merged closes as "Already merged.".
+The person chose nothing. A task that waits only for that blocker continues and reads the source again.
+A task that waits for another blocker too keeps waiting, and its next turn names the closed blocker.
+A closed suggestion starts no turn. A later turn of its agent in the same chat lists it as data.
+A blocker of an older store that was revised at an unknown time does not close by this rule.
 After an answer, the service starts a continuation with the recorded choice and the index of the completed tool
 receipts (`coconut_read_receipts`). A turn does not repeat a completed effect.
 
@@ -122,8 +122,8 @@ A project is a name and its chats (`backend/coconut/bot_profiles.py`, `PROJECTS`
 - Coconut keeps its own files of an agent in `<data-dir>/bots/<uuid>`: workspace, browser and temporary files.
 - New chat: the Exact app lists every agent. `POST /v1/bots/<id>/chats` makes a bot with `chat_of` (the agent's ID), a new session, and a `profiles` row with the folder of the agent's profile. Its first message is its title (`chat_title`). A chat can be archived or removed by itself.
 - A better title: with the file `<data>/connections/title.json`, a small model names a new chat after its first message (`AgentChats._model_title`). The file has the fields of `decide.json` (`url`, `model`, `key` or `key_file`, mode 0600). As in `decide.json`, `url` is the full address that gets the POST: here a chat completions endpoint, for example `{"url": "https://<gateway>/v1/chat/completions", "model": "<model id>", "key_file": "title.key"}`. With `key_name`, `key_file` is an env file: the key is the value of its line `<key_name>=<value>`, read with the rules of a `.env` file of an agent (`runtime_environment.py`: `export`, quotes, a comment after the value), for example `{"key_file": "~/.mote/.env", "key_name": "AI_GATEWAY_API_KEY"}`. The env file must be mode 0600 too. A missing file, a missing name or an empty value means no call. `decide.json` takes `key_name` the same way. The model must accept `max_tokens`. The first-line title shows at once. A background thread then sends the first 2,000 characters of the message as data, waits 10 seconds at most and never retries. The service writes the answer (its first line, without quotes, at most 72 characters) only while the chat keeps its first-line title, so a rename wins, and sends `bot.updated`. Each answer with tokens writes one row of `turn_usage` under the agent `title`, which Spend counts as one agent. A Mac for a team only has no usage record, so it keeps no row of a call. The call starts only after the message commits. Without the file there is no call; a fault leaves one log line and the first-line title.
-- Merge: `POST /v1/bots/<id>/merge` with `chat_id` merges that chat into the chat or the project `<id>` (`AgentChats.merge_chat`, the pinch of the grid on the iPhone). Both belong to one project and neither is archived; a project never goes into a chat, and a chat with a routine does not merge (409). The service stops the active tasks of the chat that goes in, puts its waiting cards into its transcript, and archives it (`_merged_into`); its last line says where it went, "Merged into “title”" with `merged_into` (id and title). The other chat gets the message "Merged “title”" of the person, with `merged_chat` (id and title), which starts a turn. Its private `_merged_chat` keeps the newest 12000 characters of the transcript, each message cut at 3000 (`MERGE_TRANSCRIPT`, `MERGE_MESSAGE`); `_with_merges` adds them to the history of the turn, where `MERGED_CHAT` (native_conversation.py) tells the agent to take over the work. A chat without a title takes the title of the chat that comes in.
-- A chat goes to Archived by itself after a time without activity (`AgentChats.archive_idle_chats`, every 10 minutes from the dispatcher): the setting `auto_archive_hours`, 14 until the person picks another time on You or in the Coconut chat, 0 for never (`PUT /v1/settings/auto-archive`; both states carry it). Activity is a visible message, a change of its newest task, a read of a new reply (`_read_at`), its start, and a restore from Archived (`_restored_at`). A chat stays while it is pinned, has an unread reply, or still waits for something: a queued, running, waiting or paused task, a card, a wait or a result on its way back, Work that runs, or a scheduled or paused routine. An archived chat runs nothing and sends no notification, so the pass leaves those alone. A message of the person brings an archived chat back, where the service refused it before. The Chats list of the iPhone and the Mac sidebar list Archived last, under Personal, newest first. Neither shows a number of chats on any section, Archived included (the person, 2026-11-26: "Don't need counts of chats stressful"); the Agents list of the Exact app still shows an archived chat among the others, by its newest activity.
+- Merge: `POST /v1/bots/<id>/merge` with `chat_id` merges that chat into the chat or the project `<id>` (`AgentChats.merge_chat`, the pinch of the grid on the iPhone). Both belong to one project and neither is archived; a project never goes into a chat, and a chat with a routine does not merge (409). The service stops the active tasks of the chat that goes in, puts its waiting blockers into its transcript, and archives it (`_merged_into`); its last line says where it went, "Merged into “title”" with `merged_into` (id and title). The other chat gets the message "Merged “title”" of the person, with `merged_chat` (id and title), which starts a turn. Its private `_merged_chat` keeps the newest 12000 characters of the transcript, each message cut at 3000 (`MERGE_TRANSCRIPT`, `MERGE_MESSAGE`); `_with_merges` adds them to the history of the turn, where `MERGED_CHAT` (native_conversation.py) tells the agent to take over the work. A chat without a title takes the title of the chat that comes in.
+- A chat goes to Archived by itself after a time without activity (`AgentChats.archive_idle_chats`, every 10 minutes from the dispatcher): the setting `auto_archive_hours`, 14 until the person picks another time on You or in the Coconut chat, 0 for never (`PUT /v1/settings/auto-archive`; both states carry it). Activity is a visible message, a change of its newest task, a read of a new reply (`_read_at`), its start, and a restore from Archived (`_restored_at`). A chat stays while it is pinned, has an unread reply, or still waits for something: a queued, running, waiting or paused task, a blocker, a wait or a result on its way back, Work that runs, or a scheduled or paused routine. An archived chat runs nothing and sends no notification, so the pass leaves those alone. A message of the person brings an archived chat back, where the service refused it before. The Chats list of the iPhone and the Mac sidebar list Archived last, under Personal, newest first. Neither shows a number of chats on any section, Archived included (the person, 2026-11-26: "Don't need counts of chats stressful"); the Agents list of the Exact app still shows an archived chat among the others, by its newest activity.
 - Deleting an agent means "Remove from Coconut": its sessions stay.
 `HOME` remains the Mac account home so macOS Keychain works.
 `USER` identifies the Mac account so Claude Code selects its saved Keychain login.
@@ -148,7 +148,7 @@ Coconut does not provide an operating system sandbox or universal desktop lock.
 
 An agent sends a message to another agent with `coconut_message_bot`. The service delivers it with a stable ID and a
 durable delivery receipt.
-A delivery confirms queuing, not completion. Exchanges propagate cancellation. No count limits an exchange; the fuse of agent-started work (`agent_fuse.py`) refuses new requests between agents, and new input to another agent's work (`coconut_continue_work`), when agents start far more than their usual work in 24 hours. Results of requests still return, and one card asks the person to continue or stop. A typed reply on that card goes to the Coconut chat as the person's message; only a tap on the card chooses.
+A delivery confirms queuing, not completion. Exchanges propagate cancellation. No count limits an exchange; the fuse of agent-started work (`agent_fuse.py`) refuses new requests between agents, and new input to another agent's work (`coconut_continue_work`), when agents start far more than their usual work in 24 hours. Results of requests still return, and one blocker asks the person to continue or stop. A typed reply on that blocker goes to the Coconut chat as the person's message; only a tap on the blocker chooses.
 An assignment waits while its dependencies run. Each reply resumes the original scope in the same harness conversation.
 The final result returns to the original requester. Intermediate turns do not send completion notifications.
 Native profile data is not copied into peer messages automatically.
@@ -167,12 +167,12 @@ Coconut has no board. An agent does the work, and what it cannot finish is a blo
 
 - The scheduler and the runtime of Coconut's board are gone (`kanban_scheduler`, `kanban_runtime`), and so are the board
   tools of a turn (`gateway_chat.gateway_kanban_tool`), the placeholder process of a claim (`HOLDER`), the handoff of a
-  workspace to the card that follows (`workspace_handoff`), the check of a blocked card (`_native_block_check`), the
+  workspace to the blocker that follows (`workspace_handoff`), the check of a blocked card (`_native_block_check`), the
   order of audits on the board (`audit_priority`, the `label_priority` of a work source) and the handling of the respawn
   guards of the harness. A call of a board tool gets the rule of the blocker files (`mote_tool.BLOCKED`,
   `hooks.BOARD_MESSAGE`).
 - No agent has a limit: each turn starts at once. A message of the person waits for an agent's turn in the same
-  conversation, which the person can stop (`preempt_for_person` is gone). [Ownership](#ownership) has the rules
+  chat, which the person can stop (`preempt_for_person` is gone). [Ownership](#ownership) has the rules
   that stay.
 - A task of an older build keeps its board fields (`_native_outcome_id`, `_kanban_claim`). Continuing such a task or
   recovering its workspace gives 409. The other readers of these fields stay until a later change deletes them.
@@ -208,7 +208,7 @@ files of the agent in its profile folder and everything between turns.
   `coconut_message_bot` (`gateway_bridge.harness_work_turn`). The turn runs in the chat of its work session
   (`<agent>:work:<session>`), as on the harness. It starts at once as a plain turn (`plain_turns._start_contexts`), and
   The harness runs nothing for it. The text of the turn names the sending agent and has the whole
-  message, not the title that Coconut cuts at 72 characters, and its record does not repeat it. A card of such a turn
+  message, not the title that Coconut cuts at 72 characters, and its record does not repeat it. A blocker of such a turn
   is answered and followed up on the harness that made it while that harness is the setting
   (`gateway_chat.card_route`). The return of the result and the fuse do not change.
 - Agents of different Macs no longer write to each other (2026-12-04). A task of such a message from before stays on the
@@ -219,17 +219,17 @@ files of the agent in its profile folder and everything between turns.
   end (`Runner.close`). So the recovery after the next start never queues a turn whose old command still runs, except
   a command that left the process tree of the harness.
 - The harness calls the Coconut tools with the shell command `coconut` (`mote_tool.py`), which posts to
-  `/v1/gateway/tools` for the turn, with the schemas of the plugin's toolset. A card or a recorded wait ends the turn.
+  `/v1/gateway/tools` for the turn, with the schemas of the plugin's toolset. A blocker or a recorded wait ends the turn.
   `coconut todos` saves the steps of an assignment for the Work view, where the harness reports its `todo_list`.
-- A card that such a turn makes carries the name of the harness (`_runtime`). Its check runs on the same harness, in
-  the session that made the card, while that harness is the setting (`runtimes.card_runtime`). After a change of the
+- A blocker that such a turn makes carries the name of the harness (`_runtime`). Its check runs on the same harness, in
+  the session that made the blocker, while that harness is the setting (`runtimes.card_runtime`). After a change of the
   setting, its check runs on the harness, which cannot resume that session, and its instruction revision changes once. The
   service takes only `refresh_decision` from the check, and the chat gets no message of it.
 - Routines run on Coconut's clock, on every harness, the harness too (`calendar_routines.py`). Each routine is a file
   `<profile>/calendar/<name>.md` in mote's calendar format; a paused one is in `calendar/paused/`, and the last start of
   each is its mark in `calendar/.ran/`. A due routine is a chat turn of its chat on the harness of the setting
   (`_chat_session`, `routine_id`, `_routine_text`): live, stoppable, silent when there is nothing to say, after a
-  message of the person, and its cards are checked and answered in the session of the chat. Each scheduled time starts
+  message of the person, and its blockers are checked and answered in the session of the chat. Each scheduled time starts
   once, also across a restart, and a one-time routine's file is removed when its turn starts. Coconut's clock never runs
   a program, and ignores any other key of a file (mote's `run` too). A job with a script moves as a routine whose
   prompt first tells the agent to run the script and to stop when it prints nothing. The app's phrases (`weekdays at
@@ -251,7 +251,7 @@ files of the agent in its profile folder and everything between turns.
   it as an estimate. mote and Codex give tokens and no cost. Codex, and Claude
   Code from 2.1.277, report the totals of a resumed session, not of the turn: the row keeps those totals, and the
   turn counts the change since the last row of that session. The first turn of a session that began before Coconut
-  kept its usage counts nothing. A Codex turn that a stop or a card ends gets no row, because Codex reports usage only
+  kept its usage counts nothing. A Codex turn that a stop or a blocker ends gets no row, because Codex reports usage only
   when a turn completes. Its tokens count on the next completed turn of that session, and when the first turn of a
   session stopped, its tokens count as zero. A Claude Code turn that used several models counts under the model that
   cost most. A Codex session that changes its model keeps the name of its first model. `GET /v1/usage` and `GET /v1/bots/<id>/usage` add these rows to the sessions of the harness, in
@@ -268,7 +268,7 @@ files of the agent in its profile folder and everything between turns.
 - `coconut_read_usage` (`usage.usage_summary`) gives an agent a short summary of that report for a Spend page: the
   last N days against the N days before, by agent, model and day (`skills/coconut/references/spend-page.md`).
 - `coconut_read_agents` (`bot_profiles.agents_summary`) gives an agent the map of this Mac for a People and agents
-  page: each agent with its folder, its models and turns of 30 days, its routines and its pages, and each team with
+  page: each agent with its folder, its models and turns of 30 days, its routines and its pages, and each space with
   its people and shared agents (`skills/coconut/references/people-page.md`).
 
 #### Claude Code and Codex
@@ -285,9 +285,9 @@ files of the agent in its profile folder and everything between turns.
   print mode does not follow an import out of the project folder, and Codex has no imports, so the file holds the text. Both read a
   changed file again when a session continues. The skill `coconut-tools` and a copy of Coconut's skills
   (`runtimes.place_skills`) are in `.claude/skills` or `.agents/skills` of the home, where each harness lists the name
-  and description of a skill and reads the rest when the agent needs it. The instruction revision of a card hashes that file, which changes only at the start of a turn.
+  and description of a skill and reads the rest when the agent needs it. The instruction revision of a blocker hashes that file, which changes only at the start of a turn.
 - Each session root of a chat has its own session, so after Restart agents the new chat and the check of an older
-  card both resume.
+  blocker both resume.
 - Claude Code runs as `claude -p` with stream-json input and output, `--setting-sources project,local`,
   `--strict-mcp-config`, `--permission-mode bypassPermissions` and `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1`. So the
   person's `~/.claude/CLAUDE.md`, skills, plugins, hooks, MCP servers and the memory of Claude Code stay out of the
@@ -314,8 +314,8 @@ files of the agent in its profile folder and everything between turns.
   that Coconut did not make, such as a skill that mote learned, becomes `<name>.before-coconut` once.
 - mote builds the system prompt of a chat once for each new session. So a change of the instructions reaches a chat at
   its next new session (Restart agents).
-- The instruction revision of a card that a mote turn made is a hash of the built `SOUL.md`, as for `CLAUDE.md` and
-  `AGENTS.md`. A change of the profile's `SOUL.md` or `USER.md` makes the card stale. A change of `BODY.md` does not.
+- The instruction revision of a blocker that a mote turn made is a hash of the built `SOUL.md`, as for `CLAUDE.md` and
+  `AGENTS.md`. A change of the profile's `SOUL.md` or `USER.md` makes the blocker stale. A change of `BODY.md` does not.
 - An earlier Coconut copied `SOUL.md` into the mote home once, and the agent edited that copy. The first build renames
   such a `SOUL.md`, which has no marker line, to `SOUL.before-one-copy.md`, which the person can delete.
 - mote's model is in `<profile>/mote/config.json`, so each agent can have its own. Its key is in the service's
@@ -357,11 +357,11 @@ A Library page has two stores, and one settings row chooses the store for the wh
 `pages_in_files`, Coconut keeps each page in the rows `documents` and `document_versions` (documents.RowPages). With the
 row, each page is a folder `pages/<key>/` in the folder of its agent: `page.json` holds the fields, and `page.md` or
 `page.html` holds the current content (page_files.FilePages). The agent folder is the agent folder folder on a full
-Mac, and the declared home of the bot on a team-only Mac. Documents._pages is the one place that chooses the store, and
-each caller (the Library routes, the bot tools, the team sync, the direct messages about a page) goes through it. An
+Mac, and the declared home of the agent on a team-only Mac. Documents._pages is the one place that chooses the store, and
+each caller (the Library routes, the agent tools, the team sync, the direct messages about a page) goes through it. An
 agent can edit its content file directly: the edit becomes a new version when Coconut next reads the page.
 
-The page IDs, the routes of the apps and the page entries of a team do not change, so a Mac with files and a Mac with
+The page IDs, the routes of the apps and the page entries of a space do not change, so a Mac with files and a Mac with
 rows share pages as before. The person moves the pages once, with Coconut stopped:
 `python3 -m coconut.page_files --data-dir <dir>` lists the plan and each problem, `--move` writes the files and turns
 the row on, and `--back` writes the files back into the rows and turns it off. After every Mac has moved, these go: the
@@ -371,8 +371,8 @@ the one-time step TeamPages._team_migrate_page_shares (page_files.py lists them)
 ## Team-only mode
 
 A Mac can run a production agent with no person at it and no Coconut. To let that agent publish pages to a
-team, such a Mac runs the service with `--team-only` or `COCONUT_MODE=team` (`backend/coconut/team_only.py`). The
-service then keeps only the team rooms and the pages of the agents that the Mac declares. It imports nothing of the harness and
+space, such a Mac runs the service with `--team-only` or `COCONUT_MODE=team` (`backend/coconut/team_only.py`). The
+service then keeps only the spaces and the pages of the agents that the Mac declares. It imports nothing of the harness and
 nothing of the full service, changes no harness file, starts no gateway and pairs no phone. A full service and a
 team-only service never start on the data folder of the other. See [team-only mode](team-log.md#team-only-mode).
 
@@ -385,8 +385,8 @@ The host continues while the phone is disconnected or suspended.
 ### Reads and retention
 
 - The phone's reads (state, updates, events, history, cards, search, settings, learning) use their own read-only SQLite connection. A WAL reader sees the last commit. It does not wait for the service lock or for a write transaction.
-- The state read pages each conversation through the `messages_chat` index and the `message_exchange_audience` list. The list holds, for each agent, the positions of the exchange rows that its conversation shows. Triggers keep it with the messages. A page reads only the newest rows of one agent. The state read also reads the tasks, the confirmed requests and the Work outcomes through indexes, so its time does not grow with the history.
-- With `X-Coconut-Work: recent`, the state read and the reset of an update leave out finished Work, except the cards that the loaded messages show. A history page brings the cards of its own messages. The app has no Work list of its own, so Coconut keeps no route that stops, resumes, dismisses or archives Work.
+- The state read pages each chat through the `messages_chat` index and the `message_exchange_audience` list. The list holds, for each agent, the positions of the exchange rows that its chat shows. Triggers keep it with the messages. A page reads only the newest rows of one agent. The state read also reads the tasks, the confirmed requests and the Work outcomes through indexes, so its time does not grow with the history.
+- With `X-Coconut-Work: recent`, the state read and the reset of an update leave out finished Work, except the blockers that the loaded messages show. A history page brings the blockers of its own messages. The app has no Work list of its own, so Coconut keeps no route that stops, resumes, dismisses or archives Work.
 - The service logs `coconut.request_timing` for each request from the phone: the route without IDs, the status, the time in ms, the wait of a long poll, and the stages of a state read.
 - The hourly database maintenance deletes events older than 2 days, but keeps the newest 10,000. It deletes the completed receipts of outcomes that stayed idle for 7 days. It keeps the rows that a lookup still reads.
 - A task that ended and did not change for 30 days is retired. Its kept events and its completed receipts go too, also when other tasks of its agent still run.
@@ -397,7 +397,7 @@ The host owns scheduling and pending decisions. Cloud workers can implement the 
 The mini encrypts notification previews and sends them through Coconut's shared Cloudflare Worker.
 What notifies follows one set of notification settings of the person, for each phone and for the banners of the Mac (`notification_settings.py`, `PUT /v1/settings/notifications`): a pause, a level for people, agents, GitHub and Gmail, and keywords. `notification_sources.py` reads the GitHub inbox and Gmail each minute and notifies each new item that the settings allow, as a push. See [Notification settings](team-log.md#notification-settings).
 The iPhone decrypts previews locally. The relay owns the app's Apple credentials and requires verified app registration.
-Agent execution and conversation storage stay on the user's Mac. Secure cloud artifacts remain a future service.
+Agent execution and chat storage stay on the user's Mac. Secure cloud artifacts remain a future service.
 A host without the harness can run each turn with Claude's Agent SDK instead (`--provider agent-sdk`). Nothing starts it by
 default. See [Coconut in the cloud](cloud.md).
 

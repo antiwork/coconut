@@ -10,14 +10,14 @@ A person has two agents:
 - **Personal** runs on the Mac of the person. Its harness is mote when mote is installed and has a key
   (`runtimes.current`). Its blockers are in `blockers/` of its profile folder (`blockers.folder_of`), or in the mote
   home when that is a folder of a git repository.
-- **Work** is the agent of the team. Each member writes to it in its direct chat. Its blockers are in its own home, on
+- **Work** is the agent of the space. Each member writes to it in its direct chat. Its blockers are in its own home, on
   the Mac that runs it.
 
 ## The file
 
 The first line is `# ` and one plain sentence that says what waits. Then: what the agent tried to do, what stops it with
 the real output, the one thing that unblocks it, and what the agent does the moment it is unblocked. A blocker of the
-Work agent has a second line `For: <name>`, the one team member who can unblock it.
+Work agent has a second line `For: <name>`, the one member who can unblock it.
 
 When the person must choose between ways, the file ends with a section `## Options` (`blockers.parse_options`):
 
@@ -37,7 +37,7 @@ I fixed the loop in #812. CI is green, and the review found nothing.
 - Each item is one choice: `- <label>` or `- <label>: <explanation>`. The section runs to the next heading or to the end.
 - A label that ends with `(recommended)` is the recommended choice. The card lists it first, without the mark.
 - An indented line `Your agent does: <task>` under an item is the task of that choice. The card shows it under the text,
-  as on a team card. The agent gets the task with the answer only when the app sent the hash of the task that it showed.
+  as on a card of a space. The agent gets the task with the answer only when the app sent the hash of the task that it showed.
 - The id of a choice is its place in the file: `option-1`, `option-2`. It is stable while the file does not change.
 - The card text is the file without the section. With no section, or with a section that does not fit (no item, more
   than 4 items, a line that is not an item, a label or explanation that is too long), the card has the one choice
@@ -71,7 +71,7 @@ Each read first moves the open cards of the time before blockers into files (`Bl
 resolved with "Moved to the blocker file ...", what waited for it ends, and the file gets its card in the same pass.
 The choices of a card with 1 to 4 choices become the section `## Options`, so the card of the file has the same buttons.
 A file that an earlier run wrote with the text "The choices of the card:" stays as it is.
-The card of the spend fuse and a question of a team agent stay cards.
+The card of the spend fuse and a question of an agent of a space stay cards.
 
 On a service without the harness (`--provider mote`), each read also moves the open tasks that only the harness runs
 (`Blockers._move_board_tasks`, `gateway_bridge.UNSERVED_WORK`): a native outcome of the board of an older build, a message
@@ -81,7 +81,7 @@ choices: "Do it now", which sends the work to the agent in its chat, and "Drop i
 "Moved to the blocker file ...". The tasks of the chats and of the work sessions, such as a question about a Work item
 or a PR review, run on mote and stay tasks.
 
-## Work: the files of the team agent
+## Work: the files of the agent of the space
 
 The program that runs the Work agent sends each file to the person of its `For:` line with `POST /v1/gateway/messages`:
 `ask` with a title, the option "Unblocked" and the file name as `key`, and `person`. The person's Mac keeps one card for
@@ -92,7 +92,7 @@ a Mac for a team only"). `person` is a name or a member ID. A name of one member
 phone member has the same name. A phone that the operator linked to that member (`coconut pair ... --of`) shows the card
 too, and its answer closes the card on the member's Mac.
 
-## The team: blocker files as to-dos
+## The space: blocker files as to-dos
 
-Coconut no longer lists the blocker files of the team as to-dos: the to-do lists left the code on 2026-12-04. The
-team's agent can show them on a page that it writes.
+Coconut no longer lists the blocker files of the space as to-dos: the to-do lists left the code on 2026-12-04. The
+agent of the space can show them on a page that it writes.
