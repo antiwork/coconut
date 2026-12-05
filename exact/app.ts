@@ -1485,6 +1485,7 @@ const forget = (store: Store, storage: Storage): void => {
   unloadable.clear();
   macHas = null;
   macSpace = '';
+  listRefused = false;
   olderMac.forget();
   for (const folder of [FILES, PHOTOS]) void storage.fs.readdir(folder).then((names) => Promise.all(names.map((name) => storage.fs.rm(`${folder}/${name}`)))).catch(() => undefined);
   pairs += 1;
@@ -2540,9 +2541,11 @@ const olderMac = (() => {
   };
 })();
 const spaceHas = (): Has => macHas ?? olderMac.has();
+// True while the last read of the page list got 503 `team_only`, whatever `has` says.
+let listRefused = false;
 const readPageList = async (): Promise<LvDocument[]> => {
   const reply = await (tunnel as Tunnel).request('GET', '/v1/documents', headers('GET', { 'Accept-Encoding': 'gzip' }));
-  olderMac.listed(reply.status === 503 ? codeOf(reply) : '');
+  listRefused = olderMac.listed(reply.status === 503 ? codeOf(reply) : '');
   if (reply.status !== 200) throw new Error(failureOf(reply));
   const listed = (await jsonOf(reply)) as { documents?: LvDocument[]; team_bots?: typeof pageAgents };
   pageList = listed.documents ?? [];
@@ -3285,6 +3288,7 @@ const sources: Sources = {
       };
       const read = { 'Accept-Encoding': 'gzip', 'X-Coconut-State': 'recent', 'X-Coconut-Work': 'recent', 'X-Coconut-Updates': '4' };
       const base = latest;
+      const started = pairing;
       let next: Snapshot | null;
       let page: Page | null = null;
       if (!base) {
@@ -3295,6 +3299,8 @@ const sources: Sources = {
         // A page that does not follow the state drops it, and the next read takes the whole state again.
         next = latest === base ? applying(page, base) : null;
       }
+      // A `forget` during the read made the answer one of another pairing: it is dropped.
+      if (pairing !== started) return status(key);
       latest = next;
       if (!base && next) takeHas(next);
       polled = key;
@@ -3305,7 +3311,7 @@ const sources: Sources = {
       // The models of the Mac come with the first state, again when they changed, and at most once a minute. The read
       // runs with the read of the spaces: neither one needs the other.
       const at = next ? parse(next.server_time) : settingsAt;
-      const settingsRead = next && (!macCatalog || page?.settings_changed || page?.reset || at - settingsAt >= MINUTE) ? readSettings(mac, at) : undefined;
+      const settingsRead = next && (macHas === null || macHas.main_agent || macHas.work_hours) && (!macCatalog || page?.settings_changed || page?.reset || at - settingsAt >= MINUTE) ? readSettings(mac, at) : undefined;
       if (next && spacesChanged) await readSpaces(mac).catch(() => undefined);
       if (next && (!page || page.reset || page.cursor !== page.after || spacesChanged)) {
         liveState = fromSnapshot(next);
@@ -3396,7 +3402,7 @@ const sources: Sources = {
     // A Mac that says `all_pages: false` is not asked. An older Mac is asked at each load, and a success clears its refusal.
     const none = macHas !== null && !macHas.all_pages;
     const error = none ? '' : await pageListFor(opens);
-    if (none || !spaceHas().all_pages) return { pages: [], error: '', loaded: true, pairs, noAllPages: true };
+    if (none || listRefused || !spaceHas().all_pages) return { pages: [], error: '', loaded: true, pairs, noAllPages: true };
     return { pages: error ? [] : pageList.map((d) => foundPage(s, d, parse(d.updated_at))), error, loaded: true, pairs, noAllPages: false };
   },
 
