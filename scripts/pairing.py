@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Open a private, one-time setup QR for the iPhone.
+"""Print a private, one-time setup link for the iPhone.
 
 The setup is for the relay transport of the tunnel sidecar (scripts/tunnel.py): a version 2 setup in a version 3 link.
 """
@@ -112,7 +112,7 @@ def tunnel_payload(data: Path, member: list[str] | None = None) -> dict:
 
 
 def link(payload: dict) -> str:
-    """A setup link opens Coconut on the iPhone. The QR code holds the same link.
+    """A setup link opens Coconut on the iPhone.
 
     A version 2 setup goes in a version 3 link: coconut://pair/<token>. The token is the packed setup in lowercase
     base32. The harness masks text that looks like a secret before its agent sends the link,
@@ -153,47 +153,23 @@ def read_link(text: str) -> dict:
                             name=data[103 + size:].decode()))
 
 
-def render(payload: dict, *, show: bool = True, share: bool = False) -> Path:
-    # The code opens Coconut from a tapped link or from the Camera app.
-    setup_link = link(payload)
-    directory = ROOT / ".runtime/pairing"
-    for path in (ROOT / ".runtime", directory):
-        if path.is_symlink():
-            raise SystemExit("The pairing folder must not be a symbolic link.")
-        path.mkdir(mode=0o700, exist_ok=True)
-        path.chmod(0o700)
-    output = directory / "iphone-setup.png"
-    if output.is_symlink():
-        raise SystemExit("The setup image must not be a symbolic link.")
-    command = ["swift", str(ROOT / "scripts/pairing-qr.swift"), str(output)]
-    subprocess.run(command, input=setup_link.encode(), check=True, stdout=subprocess.DEVNULL)
-    output.chmod(0o600)
-    if show:
-        subprocess.run(["open", str(output)], check=True)
-    if share:
-        # A harness agent sends these to the person. The link and the image contain a one-time code.
-        print("Setup link: " + setup_link)
-        print("QR image: " + str(output))
-        print("On the iPhone, tap the link, or scan the QR image in Coconut.")
-    else:
-        print("Open Coconut on the iPhone, then tap Scan.")
+def render(payload: dict) -> None:
+    print("Setup link: " + link(payload))
+    print("Paste the link into the Exact app on the iPhone. The link holds a one-time code.")
     print("This setup code expires after ten minutes. Generate another code if it expires.")
-    return output
 
 
 def main() -> None:
     os.umask(0o077)
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--stdin", action="store_true", help="Read setup JSON privately from standard input.")
-    parser.add_argument("--no-open", action="store_true", help="Create the QR without opening Preview.")
-    parser.add_argument("--share", action="store_true",
-                        help="Print the setup link and the QR image path, so a harness agent can send them.")
+    parser.add_argument("--share", action="store_true", help="Accepted for older callers. The command always prints the link.")
     args = parser.parse_args()
     try:
         payload = json.load(sys.stdin) if args.stdin else local_payload()
-        render(payload, show=not args.no_open and not args.share, share=args.share)
-    except (ValueError, KeyError, OSError, subprocess.CalledProcessError):
-        raise SystemExit("Coconut could not create the setup QR. Check the host and Xcode Command Line Tools.") from None
+        render(payload)
+    except (ValueError, KeyError, OSError):
+        raise SystemExit("Coconut could not create the setup link. Check the host.") from None
 
 
 if __name__ == "__main__":

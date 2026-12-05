@@ -153,7 +153,7 @@ A developer with a checkout of this repository runs `python3 ~/Coconut/scripts/s
 7. It moves a service of the earlier LaunchAgents to the app with `host.py migrate-to-app`. The running agent turns finish first. The data stays in place.
 8. It opens the app. The app registers its login items (the app itself, the service and the relay), and Coconut and its app start again after a restart. The command waits for the local health check.
 9. It registers the relay route with the sidecar of the app, and restarts the relay login item.
-10. It runs `python3 scripts/pairing.py --share`. It prints the setup link and the path of a QR image that holds the same link last.
+10. It runs `python3 scripts/pairing.py --share`. It prints the setup link.
 
 Each failed check prints what to do. You can run the command again at any time. It skips the steps that are complete, and it prints a new setup link.
 

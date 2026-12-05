@@ -210,15 +210,14 @@ def start_tunnel(app: Path) -> None:
 
 def share() -> None:
     output = run(script("pairing.py", "--share"), "Creating the setup link").stdout
-    lines = dict(line.split(": ", 1) for line in output.splitlines() if line.startswith(("Setup link: ", "QR image: ")))
-    if set(lines) != {"Setup link", "QR image"}:
+    lines = dict(line.split(": ", 1) for line in output.splitlines() if line.startswith("Setup link: "))
+    if set(lines) != {"Setup link"}:
         sys.stderr.write(output)
         raise SystemExit("The setup link is missing from the pairing output. Run this command again.")
     print()
-    print("Send the setup link and the QR image to the person who pairs. They contain a one-time code.")
-    print("On the iPhone, tap the link, or scan the QR image in Coconut. The link expires after ten minutes.")
+    print("Send the setup link to the person who pairs. It contains a one-time code.")
+    print("On the iPhone, paste the link into the Exact app. The link expires after ten minutes.")
     print("Setup link: " + lines["Setup link"])
-    print("QR image: " + lines["QR image"])
 
 
 def main() -> None:
