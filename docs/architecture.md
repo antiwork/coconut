@@ -18,7 +18,7 @@ A future execution provider can move work to another host without changing agent
 | Access of every chat | Native `approvals.mode` of the default profile |
 | Schedules | Calendar files in `<profile>/calendar/`; the harness `cron/jobs.json` until the one-time `--move` |
 | What an agent cannot finish | One blocker file in the home of the agent (`docs/blockers.md`); Coconut has no board |
-| Limits of parallel work | One turn per conversation and one card check at a time; `delegation.max_concurrent_children` of the default profile for the helpers of a task |
+| Limits of parallel work | One turn per conversation and one card check at a time; on the older harness, `delegation.max_concurrent_children` of the default profile for the helpers of a task; a mote service has no such limit |
 | Name, pinning, notification preference | Coconut presentation data |
 | Pairing, transcript replay, Inbox, routing | Coconut SQLite database |
 | Tool and dispatch receipts | Coconut coordination data |
@@ -41,7 +41,7 @@ No agent has a limit of parallel work, and there is no total limit: every conver
 follow-ups, mail from other agents and the checks of cards start as plain turns (`plain_turns._start_contexts`), and
 one card check runs at a time: the person does not see a check and cannot stop it. The person stops any running turn
 from its chat (`POST /v1/tasks/<id>/cancel`). The state and its updates have no `agent_limit` and no `queues`.
-Helpers per task (`PUT /v1/settings/parallel-work`) is `delegation.max_concurrent_children`; Automatic is the harness default.
+On the older harness, helpers per task (`PUT /v1/settings/parallel-work`) is `delegation.max_concurrent_children`; Automatic is the harness default. A mote service has no such setting and refuses it (`NO_SETTING`).
 The fallback chain of the default profile is `fallback_providers`, then the legacy `fallback_model`. Only the model and the provider of each entry leave the Mac. The Coconut chat changes the chain (`coconut_settings` `fallback_models`), from the same list as the default model. `PUT /v1/settings/fallback` replaces the whole chain: an entry that the chain has keeps its other keys, and a new entry gets only its provider and model.
 
 ## Business

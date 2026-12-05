@@ -31,7 +31,7 @@ This guide names the Coconut tools by their long names, such as `coconut_save_do
 | A Status page: the alarms that are open and the states you watch, one line each (`coconut_save_document`) | `references/status-page.md` |
 | The person's layout: the size of the text (`layout.json`) | `references/layout.md` |
 | The memory of the space: a note from the person (a voice note, a quote, a link, "note ...", "remember ..."), where it goes, how to find it in a later chat, an undo, the care pass | `references/memory.md` |
-| The limits of parallel work, the task data of Coconut | `references/work-queues.md` |
+| The limits of parallel work, helpers (a part of your work for a cheaper model), the task data of Coconut | `references/work-queues.md` |
 | The private folder of a team member, the record of decisions and actions (`record/`) | `references/record.md` |
 | A change to the Coconut app or service code | `references/app-changes.md` |
 
