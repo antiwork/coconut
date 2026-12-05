@@ -65,7 +65,6 @@ Read these before you change how data is kept or shared. If a change breaks one,
   never breaks: it says why, and offers to remove the tab.
 - The agent and the pages of a space are plain files in one folder. Do not keep them in the database. (Target: pages are
   files only on a Mac where `pages_in_files` is on.)
-- An agent of a space is private to its member, unless that member makes it open. (Target.)
 - Only chats, blockers and shared pages cross between Macs. Do not change that format without a path for older
   Macs.
 - One harness runs every agent of a Mac (`coconut harness`). Add no code path for one harness.
