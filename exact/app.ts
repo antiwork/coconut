@@ -870,8 +870,11 @@ interface LvTeamBot { id: string; name: string; this_mac?: boolean; direct?: boo
 // 12 of the section on the Mac without a person), or null.
 interface LvDirectSummary { member: string; member_name: string; bot?: string; bot_name?: string; unread: number; typing?: number | null }
 // `direct_files`: the chats with its agents take photos and files (a phone member of a space).
-interface LvRoom { room: string; name: string; state: string; bots?: LvTeamBot[]; bot_directs?: LvDirectSummary[]; direct_files?: boolean }
-interface LiveSpace { space: string; name: string; directs: LiveDirect[] }
+// `members`: the other members of the space, by name (the service leaves out the reader); `bot_only` marks an agent.
+interface LvMember { member?: string; name: string; this_mac?: boolean; bot_only?: boolean }
+interface LvRoom { room: string; name: string; state: string; members?: LvMember[]; bots?: LvTeamBot[]; bot_directs?: LvDirectSummary[]; direct_files?: boolean }
+// `people`: the other members of the space, for Reassign (a space whose Mac names no members has none).
+interface LiveSpace { space: string; name: string; people: string[]; directs: LiveDirect[] }
 // A direct chat of this Mac's person with a space agent that runs on another Mac (docs/team-log.md, "Direct chat with an
 // agent"). `other` is its space bot ID. Its route is /v1/team/rooms/<room>/directs/<other>.
 // `card` is `ask` for the ask of a blocker and `answer` for the option that the person tapped (only with `thread`).
@@ -947,7 +950,10 @@ const readSpaces = async (mac: Tunnel): Promise<void> => {
   if (spacesRead) return;
   const spaces = (((await jsonOf(reply)) as { rooms?: LvRoom[] }).rooms ?? []).filter((r) => r.state === 'active');
   const listed: LiveSpace[] = [];
-  for (const r of spaces) listed.push({ space: r.room, name: r.name, directs: await directsOf(mac, r) });
+  for (const r of spaces) {
+    const people = [...new Set((r.members ?? []).filter((m) => !m.bot_only && !m.this_mac).map((m) => m.name))];
+    listed.push({ space: r.room, name: r.name, people, directs: await directsOf(mac, r) });
+  }
   liveSpaces = listed;
   // A space that the Mac left is no longer the name of Home.
   if (from === pairing && macSpace !== '' && !listed.some((l) => l.name === macSpace)) {
@@ -2358,6 +2364,13 @@ const askedOf = (s: State, ref: string, blocker: BlockerData | null): { chat: st
 // The blockers that the person answered in words, which leave Inbox before the Mac's next state shows them answered.
 const replied = new Set<string>();
 
+// The other members of the space of a blocker (the space of its asker chat), for Reassign: none in a space whose Mac
+// names no members, and none for a blocker that no space agent asks.
+const peersOf = (asker: string): string[] => {
+  if (!useLive) return asker.startsWith(`dm-t-${demoSpace.room}-`) ? demoSpace.people : [];
+  return liveSpaces.find((t) => t.space === directOf(asker)?.space)?.people ?? [];
+};
+
 // The blockers that wait, as Inbox shows them: the oldest first, then those kept for later. A blocker whose message the
 // phone does not hold comes from the Mac's decision. A blocker that its agent refreshes, or that the person dismissed or
 // answered in words, does not show; a choice that waits for its Undo or goes to the Mac keeps its blocker.
@@ -2372,13 +2385,14 @@ const inboxItems = (s: State, zero: number): InboxItem[] => {
     const blocker = blockerView(data);
     if (!blocker.pending && !blocker.waiting && !blocker.sending) continue;
     const chat = where?.chat ?? s.chats.get(w.chat);
+    const asker = s.chats.get(mac?.bot_id ?? '')?.kind === 'direct' ? '' : askedOf(s, w.ref, data)?.chat ?? '';
     rows.push({
       item: {
         ref: w.ref, chat: chat?.id ?? w.chat, row: where?.row ?? '', agent: chat?.agentName ?? 'Agent',
         // A blocker of a Mac without a person is the ask itself (team_phone_cards.py): the Mac's answer route takes
         // a typed reply, also for an ask in the chat of a linked member, which a reply_to of this chat cannot name.
         blocker, later: w.later > 0, at: zero + w.at,
-        asker: s.chats.get(mac?.bot_id ?? '')?.kind === 'direct' ? '' : askedOf(s, w.ref, data)?.chat ?? '',
+        asker, peers: asker !== '' ? peersOf(asker) : [],
       },
       at: w.at, later: w.later,
     });

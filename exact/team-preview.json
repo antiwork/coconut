@@ -1,4 +1,8 @@
 {
   "room": "gumroad",
-  "name": "Gumroad"
+  "name": "Gumroad",
+  "people": [
+    "Sahil",
+    "Ershad"
+  ]
 }

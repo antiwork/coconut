@@ -322,6 +322,8 @@ shape InboxItem
   blocker: Blocker
   later: bool
   asker: string
+  // The other members of the space of the asker, for Reassign (peersOf); none when no space agent asks.
+  peers: string[]
   at: number
 
 // The blockers that wait for the person, in the order of Inbox. `loaded` is false until the first state of the Mac.

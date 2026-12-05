@@ -12,7 +12,7 @@
 // token name as a colour. Floating controls are iOS 26's Liquid Glass (`backgroundMaterial="glass"`).
 // Colours, fonts, sizes and the safe area are the platform's unless a row says otherwise.
 use Ack, Arranged, AskMark, Decided, PageWords, Chat, DeliveryState, Draft, Edited, Home, Inbox, Layout, Live, Made, Media, ModelOptions, PageAsk, PageFile, PageList, PairCode, PairState, Photo, Saved, Sock, Time, Viewport, Notify, Page from "./shapes.contract"
-use AskBar, BarNote, Paras, Working, FileChips, FileChip, fadeIn, riseIn, HomeBlocker, BlockerPage, HomeOption, HomeAnswered, HomeSection, HomeLine, HomeRow, ChatLine, PinCapsule, BarLayer, tint, tintFill, ground, cardFill, primary, quiet, compactAge, AboutLine, Breaks, Composer, HoldAction, PairRow, ArtifactCard, Bubble, HandoffRow, Switch, BlockerView, DayPill, PageCard, DraftBox, DraftEdit, NewLine, NoticeCard, PhotoTile, ProcessRow, SenderLine, SwipeDelete, WorkingLine, TypingDots, ReplyLine, chevron, attention, PageTile from "./parts.contract"
+use AskBar, BarNote, Paras, Working, FileChips, FileChip, fadeIn, riseIn, HomeBlocker, BlockerPage, HomeOption, HomeAnswered, HomeSection, HomeLine, HomeRow, ChatLine, PinCapsule, BarLayer, tint, tintFill, ground, cardFill, primary, quiet, compactAge, AboutLine, Breaks, Composer, HoldAction, PairRow, ArtifactCard, Bubble, HandoffRow, Switch, BlockerView, DayPill, PageCard, DraftBox, DraftEdit, NewLine, NoticeCard, PhotoTile, ProcessRow, SenderLine, SwipeDelete, WorkingLine, TypingDots, ReplyLine, chevron, attention, PageTile, ink, hair, raised from "./parts.contract"
 use EmptyState from "exact:content"
 use CoconutLoader from "./loader.contract"
 use subscribePush, pushSubscription, pushPermissionState, PushSubscription, PushPermissionStatus from "@exact/push"
@@ -143,6 +143,8 @@ component Coconut
   // words came from (its title and key name it to the agent); the layout before a change by a sentence, for its Undo;
   // and the text size that the root has now.
   state decideRef = ""
+  // Reassign: the member that the person tapped in the drawer, kept until the drawer reports that it closed.
+  state reassignWho = ""
   state decideRev = 0
   state askTitle = ""
   state askKey = ""
@@ -430,6 +432,9 @@ component Coconut
   derive blockerItems = inbox.items.filter(i => not i.blocker.waiting and not i.blocker.sending)
   // The blockers in the order of Home, and the place of the open one, as Mail moves between messages.
   derive blockerRefs = blockerItems.map(i => i.ref)
+  // Reassign: the other members of the space of the open blocker, and its ref.
+  derive reassignPeers = blockerItems.filter(i => onBlocker and i.ref == top(nav).params.id).map(i => i.peers).flat()
+  derive reassignRef = blockerItems.filter(i => onBlocker and i.ref == top(nav).params.id).map(i => i.ref).join("")
   derive blockerAt = onBlocker ? blockerRefs.indexOf(top(nav).params.id) : -1
   // The blocker that the one Decisions call names: the blocker of the page on top (`card`); none elsewhere. Home is a
   // list, so its words answer no blocker.
@@ -859,6 +864,24 @@ component Coconut
       barAnswer = barWords
       barAnswerRef = decideRef
       toHome()
+  // Reassign a blocker to another member of its space: one typed reply to its asker, as a reply from the page of the
+  // blocker. The drawer closes first and the reply goes when it reports `close`; a drag down or a tap outside sends nothing.
+  action reassignPick(name: string)
+    reassignWho = name
+  action reassignClosed
+    if reassignWho != ""
+      reassignSend()
+  action reassignSend
+    match blockerItems.filter(i => i.ref == reassignRef and i.asker != "").at(0)
+      case some(it)
+        if not pending(started) and not pending(decided) and not pending(repliedBlocker)
+          barWords = `Reassign this blocker to ${reassignWho}.`
+          decideRef = it.ref
+          sendPlace = `card:${it.ref}`
+          send started = startChat(it.asker, barWords, performanceNow(), it.ref)
+      case none
+        barNote = "This blocker closed."
+    reassignWho = ""
   // A choice on the page of a blocker: Undo takes it back for 10 seconds.
   action inboxPick(chatId: string, ref: string, option: string, revision: number)
     inboxChoice = ref
@@ -1487,6 +1510,21 @@ component Coconut
         for o in options.efforts key=o.value
           button role="menuitemradio" aria-checked=o.chosen press=chooseEffort(o.value) popovertarget="plus-menu" popovertargetaction="hide" testId=`effort-${o.value}`
             text o.title
+      // "Reassign" opens this drawer: its title and what a tap does, then the other members in one grouped list. A tap on a
+      // member closes it, and the reply goes when it reports that it closed (reassignClosed). A drag down or a tap outside
+      // closes it and sends nothing.
+      dialog id="reassign-sheet" width="100%" box-sizing="border-box" closedby="any" close=reassignClosed navigationGrabber="visible" testId="reassign-sheet"
+        column gap=16 padding="16px"
+          column gap=4
+            text "Reassign to" role="heading" aria-level=2 font="-exact-title3" font-weight=600
+            text "They get this blocker. It leaves your Inbox." font="-exact-footnote" color=quiet()
+          column border-radius=22 background-color=raised() overflow="hidden"
+            for n, i in reassignPeers key=n
+              button press=reassignPick(n) commandfor="reassign-sheet" command="close" appearance="none" display="flex" flex-direction="row" align-items="center" text-align="start" width="100%" min-height=52 padding="0px 0px 0px 16px" box-sizing="border-box" testId=`reassign-${n}`
+                view width=32 height=32 border-radius=16 display="flex" align-items="center" justify-content="center" background-color="light-dark(rgba(28,28,30,0.12), rgba(242,242,247,0.2))" flex-shrink=0 margin-right=12 aria-hidden=true
+                  text n.slice(0, 1).toUpperCase() font="-exact-subheadline" font-weight=600 color=ink()
+                row flex=1 min-width=0 align-self="stretch" align-items="center" padding="0px 16px 0px 0px" border-top-width=(i == 0 ? 0 : 0.5) border-top-style="solid" border-top-color=hair()
+                  text n font="-exact-body" color=primary()
       // Edit of a message that a task holds: its words in a sheet, with Cancel and Save.
       dialog id="held-edit" navigationDetent="medium" width="100%" box-sizing="border-box" testId="held-edit"
         header
@@ -1651,6 +1689,10 @@ component Coconut
                       column gap=8 testId="blocker-options"
                         for o, i in it.blocker.options key=o.id
                           HomeOption(option=o, first=(i == 0), disabled=(o.approve and not it.blocker.previewsReady), pick=barPick(it.chat, it.ref, o.id, it.blocker.revision, o.label))
+                      // Another member of the space can take the blocker: one plain text button under the last option.
+                      if it.peers.length > 0
+                        button commandfor="reassign-sheet" command="show-modal" appearance="none" display="flex" align-items="center" justify-content="center" min-height=44 padding="0px 16px" align-self="center" testId="blocker-reassign"
+                          text "Reassign" font="-exact-body" font-weight=500 color=primary()
                 // The ground covers the status bar and Back, so the title that scrolls up does not read through them.
                 view position="absolute" top=0 left=0 right=0 height="calc(var(--exact-safe-area-inset-top) + 16px)" z-index=1 pointer-events="none" background-image="linear-gradient(light-dark(#f2f2f7, #0f0f11) 80%, light-dark(rgba(242,242,247,0), rgba(15,15,17,0)))" aria-hidden=true
                 column class=BarLayer
