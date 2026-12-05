@@ -278,12 +278,16 @@ component Coconut
   mutation subscribed as shape PushSubscription
   // The route work is a queued send, not a resource: a resource lets its native calls go (App Attest, Apple's server)
   // when a new answer replaces it, and a socket that opens and closes replaced it in the middle of `attest`.
-  mutation phonePushed as shape Ack queue
+  mutation phonePushed as shape Ack queue then afterPush
   derive pushKey = match pushToken { case some(p) => match p.apple { case some(a) => a.deviceToken, case none => "" }, case none => "" }
   task pushing when mode == "live" and pushKey != "" and sock.status == "open" and sock.key == connectKey key=pushKey
     change(pushRegister)
   action pushRegister
-    send phonePushed = registerPhonePush(pushToken, attestState)
+    send phonePushed = registerPhonePush(pushToken, attestState, false)
+  // Opening the Settings or the Notifications screen, and Try again, ask the relay once more through the same queued send
+  // (`force`); when it ends, the screen reads the reason again.
+  action afterPush
+    notifyRound = notifyRound + 1
   resource home = loadHome(mode == "live", live.version, mainPick) with time.epochAtZero when mode != "pair" as shape Home else empty()
   // The cards that wait for the person: Needs you on Home.
   resource inbox = loadInbox(mode == "live", live.version, inboxPhotos) with time.epochAtZero when mode != "pair" as shape Inbox else empty()
@@ -930,6 +934,7 @@ component Coconut
   // Settings: the Mac of this phone and its notifications, a screen on the stack. The space menu of Home opens it.
   action openSettings
     notifyRound = notifyRound + 1
+    send phonePushed = registerPhonePush(pushToken, attestState, true)
     if top(nav).name != "settings"
       nav = push(nav, "/settings")
   // The present space in the space menu: a tap keeps it, on Home. (iOS shows a row of a menu only with a press.)
@@ -938,11 +943,12 @@ component Coconut
   action openNotifications
     notifyRound = notifyRound + 1
     notifyError = ""
+    send phonePushed = registerPhonePush(pushToken, attestState, true)
     if top(nav).name != "notifications"
       nav = push(nav, "/settings/notifications")
-  // Try again (no route to this phone): the next read of the screen asks the relay once more.
+  // Try again (no route to this phone): asks the relay once more.
   action retryNotify
-    notifyRound = notifyRound + 1
+    send phonePushed = registerPhonePush(pushToken, attestState, true)
   // A choice of the Notifications screen goes at once: what notifies, the pause, and the work hours of this iPhone.
   action chooseNotify(key: string, value: string)
     notifyError = ""

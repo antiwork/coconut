@@ -2946,13 +2946,15 @@ const sources: Sources = {
   // development profile (a build installed by cable) gives development. The app id is the bundle id of the installed
   // binary (com.gumroad.coconut from TestFlight, else the id of app.json or of scripts/exact-own-id.sh): the relay
   // checks App Attest against it and uses it as the APNs topic.
-  registerPhonePush: async ([subscription, status], store) => {
+  registerPhonePush: async ([subscription, status, force], store) => {
     const apple = (subscription as PushSubscription | null)?.apple;
     const token = apple?.deviceToken ?? '';
     const saved = loadPairing(store);
     if (!apple || !token || !saved) return { ok: false };
     const environment = (status as { apple?: { environment?: string } | null })?.apple?.environment === 'development' ? 'development' : 'production';
-    await pushNow(subscription as PushSubscription, environment, saved.deviceId, apple.appId, store, false);
+    // `force` (the Notifications screen opens, Try again) asks again only for a phone that has no route after a failure.
+    if (force && (!lastPush || lastPush.route || !pushFault())) return { ok: false };
+    await pushNow(subscription as PushSubscription, environment, saved.deviceId, apple.appId, store, force as boolean);
     return { ok: true };
   },
 
@@ -2967,12 +2969,6 @@ const sources: Sources = {
     if (live) {
       if (round !== notifyRead) {
         notifyRead = round;
-        // Each opening of the screen and each press of Try again asks the relay once more, for a phone that has no route.
-        const apple = lastPush?.subscription.apple;
-        if (lastPush && apple && !lastPush.route && pushFault()) {
-          await pushNow(lastPush.subscription, lastPush.environment, loadPairing(store)?.deviceId ?? '', apple.appId, store, true)
-            .catch(() => undefined);
-        }
         if (macNotify === undefined) {
           const read = await readOr<{ notifications?: NotifySettings | null } | null>('/v1/state/settings', null);
           if (read) macNotify = read.notifications ?? null;
