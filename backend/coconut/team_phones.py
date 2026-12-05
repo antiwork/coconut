@@ -307,7 +307,8 @@ class TeamPhones:
                 row = self.team_store.room(room)
             # `has` and `space_name` tell the app what this space has and the name that it shows (TeamOnlyService.has).
             return {'server_time': now(), 'cursor': cursor, 'model': None, 'bots': [], 'messages': [], 'tasks': [],
-                    'decisions': cards, 'artifacts': [], 'has': self.has, 'space_name': row['name'] if row else ''}
+                    'decisions': cards, 'artifacts': [], 'has': self.has,
+                    'space_name': row['name'] if row and row['state'] == ACTIVE else ''}
         if (method, path) == ('GET', '/v1/updates'):
             return self._phone_updates(room, member, data)
         if (method, path) == ('POST', '/v1/decide'):

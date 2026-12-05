@@ -243,7 +243,7 @@ A line that needs an action says what to run, for example `Teams: none. To join 
 
 ### What the phone of a member shows
 
-The state answer of the service (`GET /v1/state`) has `has`: what a person can do in the space of this Mac. It has five booleans: `layout`, `main_agent`, `deleted_chats`, `work_hours` and `all_pages`. The app shows a row only when the space has its thing. A full Mac sets all five to true (`Service.has`). A Mac without a person sets only `all_pages` to true (`TeamOnlyService.has`), because its phone listener serves the list of pages and nothing else of the five. The answer to a phone of a member also has `space_name`, the name of the space. Each other route of that listener still answers 503 with `code` `team_only`, so an older app and the tools keep working.
+The state answer of the service (`GET /v1/state`) has `has`: what a person can do in the space of this Mac. It has five booleans: `layout`, `main_agent`, `deleted_chats`, `work_hours` and `all_pages`. The app shows a row only when the space has its thing. A full Mac sets all five to true (`Service.has`). A Mac without a person sets only `all_pages` to true (`TeamOnlyService.has`), because its phone listener serves the list of pages and nothing else of the five. The answer to a phone of a member also has `space_name`, the name of the space. Each route that this listener does not serve (for example the layout and the settings) still answers 503 with `code` `team_only`, so an older app and the tools keep working.
 
 ### Let the agent answer in its direct chats
 
