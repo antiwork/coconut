@@ -400,7 +400,7 @@ class TeamAsks:
                     started = self._get('tasks', self._send(self._get('bots', decision['bot_id']), {'text': turn},
                                                             human_authored=False, text_limit=None)['id'])
                     # A card answer is a turn of the person's chat, as the continuation of a proposal is.
-                    self.join_conversation(started)
+                    self.join_chat(started)
                     self._put('tasks', started)
                     decision['agent_task_id'] = started['id']
                     log.info('team card %s: the tap of option %s started task %s of the Coconut chat', decision_id,
