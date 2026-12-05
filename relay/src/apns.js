@@ -1,11 +1,6 @@
 import { sign } from 'node:crypto';
 
 const tokens = new Map();
-// A Live Activity that hears nothing for this long says from when it is (stale-date). The Mac sends its glance again
-// every few minutes while an agent works or a card waits (backend/coconut/home_screen.py), so only a quiet Mac lets it go
-// stale.
-export const LIVE_STALE_SECONDS = 600;
-
 // One request to APNs. The provider token of each environment is kept for 45 minutes, as APNs asks.
 async function post(env, environment, deviceToken, headers, payload) {
   const production = environment === 'production';
@@ -44,27 +39,7 @@ export async function sendAPNs(env, registration, envelope, collapse, notificati
   const payload = { aps: { alert: { title: 'Coconut', body: 'Open Coconut to read this update.' },
     'mutable-content': 1, sound: 'default', 'thread-id': collapse, badge: 0 }, coconut_encrypted: envelope };
   return post(env, registration.environment, registration.token, {
+    // A route that the relay stored before it kept the topic has none: it takes APP_BUNDLE_ID.
     'apns-topic': registration.topic ?? env.APP_BUNDLE_ID, 'apns-push-type': 'alert', 'apns-priority': '10', 'apns-id': notificationID,
     'apns-collapse-id': collapse, 'apns-expiration': String(expires) }, payload);
-}
-
-// An update or the end of the Live Activity of the work of the agents (ActivityKit). Its content state is the sealed
-// glance, which the widget extension of the app opens, so APNs and this relay see no text. A new card is urgent
-// (priority 10). Every other change goes at priority 5, which iOS does not count against the budget of the activity.
-export async function sendLiveActivity(env, registration, activityToken, envelope, event, urgent, expires) {
-  const now = Math.floor(Date.now() / 1000);
-  const aps = { timestamp: now, event, 'content-state': { sealed: envelope } };
-  if (event === 'end') aps['dismissal-date'] = now;
-  else aps['stale-date'] = now + LIVE_STALE_SECONDS;
-  return post(env, registration.environment, activityToken, {
-    'apns-topic': `${registration.topic ?? env.APP_BUNDLE_ID}.push-type.liveactivity`, 'apns-push-type': 'liveactivity',
-    'apns-priority': urgent ? '10' : '5', 'apns-expiration': String(expires) }, { aps });
-}
-
-// A reload of the widgets (WidgetKit push, iOS 26). It carries nothing: the widgets then read the sealed glance from
-// this relay (GET /v1/routes/<route>/glance).
-export async function sendWidgets(env, registration, widgetToken, expires) {
-  return post(env, registration.environment, widgetToken, {
-    'apns-topic': `${registration.topic ?? env.APP_BUNDLE_ID}.push-type.widgets`, 'apns-push-type': 'widgets',
-    'apns-expiration': String(expires) }, { aps: { 'content-changed': true } });
 }
