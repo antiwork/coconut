@@ -82,7 +82,7 @@ class TeamPhonePush:
 
     def phone_request(self, method: str, path: str, data: dict, place: tuple[str, str], repeat: str = '') -> dict:
         if (method, path) == ('GET', '/v1/push/config'):
-            return self._push_relay.configuration()
+            return {**self._push_relay.configuration(), **self._push_path(place.device)}
         if (method, path) == ('PUT', '/v1/device/push'):
             return self._push_register(place.device, data)
         if (method, path) == ('DELETE', '/v1/device/push'):
@@ -136,7 +136,27 @@ class TeamPhonePush:
                 (?,?,?,?,?) ON CONFLICT(device_id) DO UPDATE SET token=excluded.token,environment=excluded.environment,
                 enabled=excluded.enabled,updated=excluded.updated''', (device, token, environment, int(enabled),
                                                                         time.time()))
+        if not self._push_reaches(route is not None, environment):
+            logging.getLogger(__name__).warning('Coconut has no path to the phone %s (%s). Its notifications stop here.',
+                                                device[:8], environment)
         return {'registered': True, 'configured': self._push_configured()}
+
+    def _push_path(self, device: str) -> dict:
+        """What this Mac can use to reach one phone: `route` (a relay route) and `direct` (its own APNs key for the
+        environment of the phone). Both false means that no notification reaches the phone. An older app ignores both.
+        A phone with no token has none of them."""
+        with self.lock:
+            row = self.db.execute('SELECT p.environment, r.device_id FROM push_devices p LEFT JOIN push_routes r '
+                                  'ON r.device_id=p.device_id WHERE p.device_id=?', (device,)).fetchone()
+        if not row:
+            return {}
+        has_route, reaches = row[1] is not None, self._push_reaches(row[1] is not None, row[0])
+        return {'route': has_route and reaches, 'direct': not has_route and reaches}
+
+    def _push_reaches(self, has_route: bool, environment: str) -> bool:
+        """The one rule of the sender: a phone with a stored route goes through the relay, and a phone without one goes
+        straight to Apple. Both _push_send and _push_path use it."""
+        return self._push_relay.configured if has_route else self._push_apns.configured_for(environment)
 
     def _push_configured(self) -> bool:
         return self._push_relay.configured or self._push_apns.configured
@@ -203,9 +223,10 @@ class TeamPhonePush:
                                                      card=entry if card_kind(rows[0]) == 'ask' else None)
                            + '&device=' + quote(device_id, safe='')}
                 sent = {'payload': payload, 'expires': time.time() + LIFETIME}
+            if not self._push_reaches(route is not None, environment):
+                # No path to this phone, and a retry cannot make one. The app reads that from /v1/push/config.
+                continue
             if route and 'envelope' not in sent:
-                if not self._push_relay.configured:
-                    continue
                 sent['payload']['aps']['badge'] = badge
                 try:
                     sent = {'envelope': self._push_relay.seal(route['public_key'], sent['payload'], notification,
