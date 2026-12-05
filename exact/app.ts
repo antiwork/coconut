@@ -952,8 +952,6 @@ const readTeams = async (mac: Tunnel): Promise<void> => {
   teamsRead = true;
 };
 
-// The routes of the conversations of a team agent (`<chat>/threads`) that answered 404 in this launch.
-const noThreads = new Set<string>();
 // The direct chats of a room: each team agent that answers direct messages, and each chat with one that has messages,
 // with the newest page of those messages. An older Mac can still list a chat of two people (`directs`): it shows nowhere.
 const directsOf = async (mac: Tunnel, r: LvRoom): Promise<LiveDirect[]> => {
@@ -975,10 +973,9 @@ const directsOf = async (mac: Tunnel, r: LvRoom): Promise<LiveDirect[]> => {
       return page.status === 200 ? (((await jsonOf(page)) as { messages?: LvDirectMessage[] }).messages ?? []) : [];
     };
     // A team agent on a Mac with conversations: each one that the list of the Mac has. An older Mac and a Mac for a
-    // team only answer 404, and the chat stays one conversation; this launch then asks that route no more.
-    const listed = noThreads.has(base) ? null : await mac.request('GET', `${base}/threads`, headers('GET'));
-    if (!listed || listed.status !== 200) {
-      if (listed?.status === 404) noThreads.add(base);
+    // team only answer 404, and the chat stays one conversation for this read; the next read asks again.
+    const listed = await mac.request('GET', `${base}/threads`, headers('GET'));
+    if (listed.status !== 200) {
       d.messages = await read('');
       continue;
     }
