@@ -14,8 +14,8 @@ shape Notify
   ready: bool
   error: string
   known: bool
-  // A Mac for a team only: no settings and no work hours, only iOS's permission.
-  teamOnly: bool
+  // The space has work hours (`work_hours`): its Mac keeps notification settings and work hours. Without it, only iOS's permission.
+  workHours: bool
   // True when this phone has a token, no route, a failed relay route (`noRouteReason`, the step that failed) and a Mac
   // that does not say it sends direct. `noRouteSure` is true when the Mac said that it has no route and no direct path;
   // false for an older Mac, which says nothing and may still deliver.
@@ -89,8 +89,9 @@ shape Home
   spaceFiles: number
   spaceName: string
   mac: string
-  // A Mac for a team only (503 `team_only`): its space is its team.
-  teamOnly: bool
+  // What the space has (`has`): the choice of the main agent, and the list of the chats that the person deleted.
+  mainAgent: bool
+  deletedChats: bool
   connected: bool
   chats: ChatRow[]
   // The chats and agents that the person deleted (archived on the Mac), the newest first: Settings restores them.
@@ -486,8 +487,8 @@ shape PageList
   error: string
   loaded: bool
   pairs: number
-  // The Mac runs Coconut for a team only and keeps no pages: no All pages pin, and no read of the Library.
-  teamOnly: bool
+  // The space has the list of pages (`all_pages`). Without it: no All pages pin, and no read of the Library.
+  allPages: bool
 
 // A page of the Library as one HTML file for the web view (GET /v1/documents/<id>/page): `path` is an app file, or a
 // page of the demo under assets/. `error` says why it did not open, and `old` is a Mac whose Coconut has no such route.

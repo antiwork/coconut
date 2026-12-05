@@ -549,7 +549,7 @@ const build = (): State => {
   }
 
   // A space has no chat of people (people write to people in Messages): the demo has its space agent only.
-  // The space agent of the space's Mac for a team only, in its one-to-one chat (`openDirect`).
+  // The space agent of the demo space, in its one-to-one chat (`openDirect`).
   chats.set(DEMO_SPACE_AGENT, {
     id: DEMO_SPACE_AGENT, kind: 'direct', agentId: '', agentName: 'Gumclaw', title: 'Gumclaw', label: 'Gumclaw',
     run: null, unread: 1, readMark: '', queue: [], coconut: false, directAgent: DEMO_SPACE_AGENT.slice(3), thread: 'main',
@@ -831,7 +831,7 @@ interface LvDecision extends RawDecision {
   inbox_swipe_id?: string | null;
 }
 interface LvArtifact { id: string; title: string; preview: string; kind?: string; status?: string; url?: string | null }
-interface Snapshot { server_time: string; cursor: number; model: string | null; bots: LvBot[]; messages: LvMessage[]; tasks: LvTask[]; decisions: LvDecision[]; artifacts: LvArtifact[] }
+interface Snapshot { server_time: string; cursor: number; model: string | null; bots: LvBot[]; messages: LvMessage[]; tasks: LvTask[]; decisions: LvDecision[]; artifacts: LvArtifact[]; has?: Has; space_name?: string }
 // An answer of `GET /v1/updates` (X-Coconut-Updates 4): the changes after `after` up to `cursor`, or
 // a whole state in `reset` when the Mac cannot list them.
 interface Page {
@@ -870,12 +870,12 @@ const reactionView = (r?: LvReaction[] | null): { reactions: string[]; chosen: s
 interface LvTeamBot { id: string; name: string; this_mac?: boolean; direct?: boolean }
 // A chat with a space agent of the list of the spaces (`bot_directs`): one with a message that shows. `typing` of a chat with
 // an agent is the seconds left of the agent's typing sign, which its Mac writes while a turn runs (docs/team-log.md, rule
-// 12 of "The Mac for a team only"), or null.
+// 12 of the section on the Mac without a person), or null.
 interface LvDirectSummary { member: string; member_name: string; bot?: string; bot_name?: string; unread: number; typing?: number | null }
-// `direct_files`: the chats with its agents take photos and files (a phone member of a Mac for a team only).
+// `direct_files`: the chats with its agents take photos and files (a phone member of a space).
 interface LvRoom { room: string; name: string; state: string; bots?: LvTeamBot[]; bot_directs?: LvDirectSummary[]; direct_files?: boolean }
 interface LiveSpace { space: string; name: string; directs: LiveDirect[] }
-// A direct chat of this Mac's person with a space agent of a Mac for a team only (docs/team-log.md, "Direct chat with an
+// A direct chat of this Mac's person with a space agent that runs on another Mac (docs/team-log.md, "Direct chat with an
 // agent"). `other` is its space bot ID. Its route is /v1/team/rooms/<room>/directs/<other>.
 // `card` is `ask` for the ask of a blocker and `answer` for the option that the person tapped (only with `thread`).
 interface LvDirectMessage {
@@ -974,8 +974,8 @@ const directsOf = async (mac: Tunnel, r: LvRoom): Promise<LiveDirect[]> => {
       const page = await mac.request('GET', `${base}/messages?limit=${SPACE_PAGE}${thread === '' ? '' : `&thread=${encodeURIComponent(thread)}`}`, headers('GET'));
       return page.status === 200 ? (((await jsonOf(page)) as { messages?: LvDirectMessage[] }).messages ?? []) : [];
     };
-    // A space agent on a Mac with chats: each one that the list of the Mac has. An older Mac and a Mac for a
-    // team only answer 404, and the chat stays one chat for this read; the next read asks again.
+    // A space agent on a Mac with chats: each one that the list of the Mac has. An older Mac and a Mac without
+    // chats of agents answer 404, and the chat stays one chat for this read; the next read asks again.
     const listed = await mac.request('GET', `${base}/threads`, headers('GET'));
     if (listed.status !== 200) {
       d.messages = await read('');
@@ -1015,7 +1015,7 @@ const directRow = (d: LiveDirect, m: LvDirectMessage, at: number): Msg => {
   // A message that the Coconut agent wrote for the person (team_directs.team_seat) names it over the bubble.
   const seat = m.this_mac ? SEAT.exec(m.text) : null;
   if (seat) return message(id, 'text', true, at, m.text.slice(seat[0].length), { author: seat[1], entry: m.id, ...quote });
-  // An agent's message that is one Markdown image of a web address is a photo, as in an agent chat. A team-only Mac
+  // An agent's message that is one Markdown image of a web address is a photo, as in an agent chat. A Mac without a person
   // keeps no file of the Mac (`coconut-file://`): such a line stays text.
   const photo = m.this_mac || m.reply ? null : photoIn(m.text);
   if (photo && photo.address.startsWith('https:')) {
@@ -1422,7 +1422,7 @@ const fromSnapshot = (snap: Snapshot): State => {
       archived: archivedThreads.has(d.id), directAgent: d.other, thread: d.thread, blockerChat: d.blockerChat,
     }));
   }
-  // A blocker waits in the chat that it names. A phone of a team-only Mac has no agent of that Mac: the blocker of a space
+  // A blocker waits in the chat that it names. A phone of a space without agents on the Mac has none of that Mac: the blocker of a space
   // agent names the direct chat with it (team_phone_cards.py), so the blockers come after the direct chats.
   for (const d of snap.decisions) {
     if (d.status === 'pending' && !dismissed.has(d.id) && chats.has(d.bot_id)) {
@@ -1483,8 +1483,9 @@ const forget = (store: Store, storage: Storage): void => {
   directPaths.clear();
   kept.clear();
   unloadable.clear();
-  teamOnlyMac = false;
-  pageListRefused = false;
+  macHas = null;
+  macSpace = '';
+  olderMac.forget();
   for (const folder of [FILES, PHOTOS]) void storage.fs.readdir(folder).then((names) => Promise.all(names.map((name) => storage.fs.rm(`${folder}/${name}`)))).catch(() => undefined);
   pairs += 1;
   try {
@@ -1632,7 +1633,7 @@ const failureOf = (reply: Reply): string => {
   }
   return `Your Mac could not do this (error ${reply.status}).`;
 };
-// The code of a refusal that the phone acts on, such as `team_only` from a Mac that runs Coconut for a team only.
+// The code of a refusal that the phone acts on.
 const codeOf = (reply: Reply): string => {
   try {
     const code = (JSON.parse(text(reply.body)) as { code?: unknown }).code;
@@ -2337,7 +2338,7 @@ const askerOf = (s: State, blocker: BlockerData): { chat: string; entry: string 
   return found && s.chats.has(found.chat) ? { chat: found.chat, entry: found.entry } : null;
 };
 // The ask that a reply to a blocker answers, for every reply path of a blocker (Inbox, Home, the new chat): its
-// direct chat and the entry of the ask. On a Mac for a team only the blocker is the ask itself
+// direct chat and the entry of the ask. On a Mac without a person the blocker is the ask itself
 // (team_phone_cards.py): its `bot_id` is the direct chat and its ID the entry, also when the ask is older than the
 // messages that the phone holds. Else the blocker names a space agent, and its title finds the ask (askerOf).
 const askedOf = (s: State, ref: string, blocker: BlockerData | null): { chat: string; entry: string } | null => {
@@ -2368,7 +2369,7 @@ const inboxItems = (s: State, zero: number): InboxItem[] => {
     rows.push({
       item: {
         ref: w.ref, chat: chat?.id ?? w.chat, row: where?.row ?? '', agent: chat?.agentName ?? 'Agent',
-        // A blocker of a Mac for a team only is the ask itself (team_phone_cards.py): the Mac's answer route takes
+        // A blocker of a Mac without a person is the ask itself (team_phone_cards.py): the Mac's answer route takes
         // a typed reply, also for an ask in the chat of a linked member, which a reply_to of this chat cannot name.
         blocker, later: w.later > 0, at: zero + w.at,
         asker: s.chats.get(mac?.bot_id ?? '')?.kind === 'direct' ? '' : askedOf(s, w.ref, data)?.chat ?? '',
@@ -2499,23 +2500,49 @@ let pageListOpens = -1;
 let spaceRows: { room: string; name: string; state: string }[] = [];
 let pageListRead: Promise<string> = Promise.resolve('');
 
-// A Mac for a team only (503 `team_only` on the layout) keeps no layout for the phone. A newer one lists the pages of its
-// space agents (GET /v1/documents) and an older one refuses with 503 `team_only`.
-let teamOnlyMac = false;
-// True while the last read of the list got 503 `team_only`: a team-only Mac that answers no page route.
-let pageListRefused = false;
-// The first refusal moves the version once, so the home reads at once; the flag never goes back before a new pairing.
-const markTeamOnly = (): void => {
-  if (teamOnlyMac) return;
-  teamOnlyMac = true;
-  version += 1;
+// What the space has: `has` of GET /v1/state, and `space_name`, the name that the space button shows (empty: the name of
+// the paired Mac). A row of Settings, Notifications and Home shows when the space has its thing. The service sets each
+// value (Service.has, TeamOnlyService.has). Null: the Mac sent none.
+interface Has { layout: boolean; main_agent: boolean; deleted_chats: boolean; work_hours: boolean; all_pages: boolean }
+let macHas: Has | null = null;
+let macSpace = '';
+const takeHas = (snap: Snapshot): void => {
+  macHas = snap.has ?? null;
+  macSpace = snap.space_name ?? '';
 };
+// 2026-12-05: a Mac that sends no `has` is an older Mac. The phone learns what it has from a refusal: 503 `team_only` on
+// a route says that the Mac keeps no layout, main agent, deleted chats or work hours, and on the page list that it has no
+// pages. Without a refusal the phone takes every ability. This function goes when each Mac sends `has`.
+const olderMac = (() => {
+  let refused = false;
+  let noPages = false;
+  // True for the code of that refusal. The first one moves the version once, so the home reads at once; it never goes
+  // back before a new pairing.
+  const learn = (code: string): boolean => {
+    if (code !== 'team_only') return false;
+    if (!refused) {
+      refused = true;
+      version += 1;
+    }
+    return true;
+  };
+  return {
+    learn,
+    // The answer of the page list: a refusal is no error to show.
+    listed: (code: string): boolean => (noPages = learn(code)),
+    has: (): Has => ({ layout: !refused, main_agent: !refused, deleted_chats: !refused, work_hours: !refused, all_pages: !noPages }),
+    // The name of the space of the older Mac that refused, which `rooms` gives.
+    name: (rooms: string): string => (refused ? rooms : ''),
+    forget: (): void => {
+      refused = false;
+      noPages = false;
+    },
+  };
+})();
+const spaceHas = (): Has => macHas ?? olderMac.has();
 const readPageList = async (): Promise<LvDocument[]> => {
-  pageListRefused = false;
   const reply = await (tunnel as Tunnel).request('GET', '/v1/documents', headers('GET', { 'Accept-Encoding': 'gzip' }));
-  // A team-only Mac of an older version refuses the list: it has no pages for the phone, which is no error to show.
-  pageListRefused = reply.status === 503 && codeOf(reply) === 'team_only';
-  if (pageListRefused) markTeamOnly();
+  olderMac.listed(reply.status === 503 ? codeOf(reply) : '');
   if (reply.status !== 200) throw new Error(failureOf(reply));
   const listed = (await jsonOf(reply)) as { documents?: LvDocument[]; team_bots?: typeof pageAgents };
   pageList = listed.documents ?? [];
@@ -2565,7 +2592,7 @@ const sharesOf = (d: LvDocument): FoundPage['shares'] => {
 // before) in the folder of the Coconut agent, read with GET /v1/arrangement and written whole with PUT; the routes keep
 // the old word. The app reads only `text`, a step of the text size that a sentence set, and keeps the other fields of
 // the Mac's file as they are: an older file with tabs, a preset or `oneBar` loads, and those fields do nothing. The
-// demo, a Mac for a team only and a Mac without the route keep the layout on the phone.
+// demo, a space without `layout` and a Mac without the route keep the layout on the phone.
 interface RawArrangement { text?: string }
 const filed = (value: unknown): boolean => typeof value === 'object' && value !== null && !Array.isArray(value);
 const arrangementOf = (value: unknown): RawArrangement => {
@@ -2636,9 +2663,10 @@ const fieldOf = (a: RawArrangement): string => a.text ?? 'normal';
 const readRaw = async (): Promise<string> => {
   const silent = 'your Mac did not answer. Try again.';
   if (!connected()) return silent;
+  if (!spaceHas().layout) return '';
   try {
     const reply = await (tunnel as Tunnel).request('GET', '/v1/arrangement', headers('GET'));
-    if (reply.status !== 200) return reply.status === 404 || (reply.status === 503 && codeOf(reply) === 'team_only') ? '' : silent;
+    if (reply.status !== 200) return reply.status === 404 || olderMac.learn(codeOf(reply)) ? '' : silent;
     const body = (await jsonOf(reply)) as { arrangement?: unknown; error?: unknown };
     if (typeof body.error === 'string') return `your Mac could not read its layout file (${body.error})`;
     rawFile = filed(body.arrangement) ? (body.arrangement as Record<string, unknown>) : null;
@@ -2659,9 +2687,9 @@ const withField = async (live: boolean, local: string, change: (a: RawArrangemen
   if (typeof now === 'string') return now;
   return { file: { ...(rawFile ?? {}), text: fieldOf(now) }, now, before: fieldOf(current) };
 };
-// A Mac that keeps no layout for the phone: one that runs Coconut for a team only (503 `team_only`), or one without the
-// route (404). The phone keeps the layout then.
-const keptHere = (error: unknown): boolean => (error as { code?: unknown }).code === 'team_only' || failed(error) === 'This route was not found.';
+// A Mac that keeps no layout for the phone: a space without `layout` (an older Mac says it with a refusal), or a Mac
+// without the route (404). The phone keeps the layout then.
+const keptHere = (error: unknown): boolean => olderMac.learn(String((error as { code?: unknown }).code ?? '')) || failed(error) === 'This route was not found.';
 
 // What a page asks the app: one JSON object with a `type`. A link is an http(s) address of at most 2,048 characters,
 // with a host and no user name, spaces or control characters. The host is a name whose last label starts with a letter,
@@ -2929,7 +2957,7 @@ const readOr = async <T>(path: string, fallback: T): Promise<T> => {
   try {
     return (await write('GET', path, new Uint8Array())) as T;
   } catch (error) {
-    if ((error as { code?: string }).code === 'team_only') markTeamOnly();
+    olderMac.learn((error as { code?: string }).code ?? '');
     return fallback;
   }
 };
@@ -2987,7 +3015,7 @@ const sources: Sources = {
     let schedule: Schedule = { ...demoSchedule, timezone: demoSchedule.timezone || zone };
     let github = true, mail = false, registered = true, error = '', cut = false, why = '', sure = false;
     if (live) {
-      if (round !== notifyRead) {
+      if (round !== notifyRead && spaceHas().work_hours) {
         notifyRead = round;
         if (macNotify === undefined) {
           const read = await readOr<{ notifications?: NotifySettings | null } | null>('/v1/state/settings', null);
@@ -2998,15 +3026,15 @@ const sources: Sources = {
         githubConnected = (await readOr<{ connected?: boolean } | null>('/v1/settings/github', null))?.connected;
         googleConnected = (await readOr<{ connected?: boolean } | null>('/v1/settings/google', null))?.connected;
       }
-      // A Mac for a team only keeps no settings and no work hours: each message of a space agent notifies
+      // A space without `work_hours` keeps no settings and no work hours: each message of a space agent notifies
       // (team_phone_push.py). Only iOS's permission is the person's there.
       // No path that the app knows of: the phone has no route, the relay route failed (the reason), and the Mac does not
       // say that it sends direct. A Mac that says `route` and `direct` false is sure (noRouteSure); an older Mac says nothing.
       why = pushFault();
       cut = lastPush !== null && !lastPush.route && why !== '' && lastPush.config.route !== true && lastPush.config.direct !== true;
       sure = cut && lastPush?.config.direct === false;
-      if (teamOnlyMac) {
-        return { noRoute: cut, noRouteSure: sure, noRouteReason: cut ? why : '', ready: true, error: '', known: false, teamOnly: true, pauseEnd: 0, pauseText: '', people: 'all', agents: 'all', github: '', mail: '',
+      if (!spaceHas().work_hours) {
+        return { noRoute: cut, noRouteSure: sure, noRouteReason: cut ? why : '', ready: true, error: '', known: false, workHours: false, pauseEnd: 0, pauseText: '', people: 'all', agents: 'all', github: '', mail: '',
           registered: lastPush !== null, outside: 'same', start: '09:00', end: '18:00', hours: '', times: [], days: [], detail: '' };
       }
       settings = macNotify;
@@ -3020,7 +3048,7 @@ const sources: Sources = {
     const outside = schedule.enabled ? schedule.outside : 'same';
     const hours = hoursText(schedule, zone);
     return {
-      noRoute: cut, noRouteSure: sure, noRouteReason: cut ? why : '', ready: settings !== undefined, error, known: settings != null, teamOnly: false, pauseEnd, pauseText: pauseEnd ? pauseTextOf(pauseEnd, now, zone, locale) : '',
+      noRoute: cut, noRouteSure: sure, noRouteReason: cut ? why : '', ready: settings !== undefined, error, known: settings != null, workHours: true, pauseEnd, pauseText: pauseEnd ? pauseTextOf(pauseEnd, now, zone, locale) : '',
       people: settings?.people ?? 'all', agents: settings?.agents ?? 'all',
       github: github ? settings?.github ?? 'mentions' : '', mail: mail ? settings?.mail ?? 'important' : '',
       registered, outside, start: schedule.start, end: schedule.end, hours, times: timesOf(schedule),
@@ -3201,6 +3229,7 @@ const sources: Sources = {
         const snap = await readCache(storage, paired.route);
         cacheTries = 3;
         if (snap && !liveState && !latest) {
+          takeHas(snap);
           liveState = fromSnapshot(snap);
           cached = true;
           version += 1;
@@ -3266,6 +3295,7 @@ const sources: Sources = {
         next = latest === base ? applying(page, base) : null;
       }
       latest = next;
+      if (!base && next) takeHas(next);
       polled = key;
       if (next && page?.documents_changed) pagesChanged += 1;
       const spacesChanged = !spacesRead || !page || !!page.reset || !!page.team_changed || (page.team_messages_changed ?? []).length > 0
@@ -3333,9 +3363,10 @@ const sources: Sources = {
       spaceAgents,
       // The bar of the one bar writes to the first space agent: the files that one message to it takes.
       spaceFiles: spaceAgents.length > 0 ? fileLimit(spaceAgents[0].id, 'direct', live) : 0,
-      spaceName: s.spaceName,
+      spaceName: live ? macHas ? macSpace : olderMac.name(s.spaceName) : s.spaceName,
       mac: live ? pairing?.macName ?? 'your Mac' : '',
-      teamOnly: live && teamOnlyMac,
+      mainAgent: !live || spaceHas().main_agent,
+      deletedChats: !live || spaceHas().deleted_chats,
       connected: live && liveState !== undefined && lastError === '',
       // The Coconut chat is always the first row; then the newest (the owner, 2026-11-30: Chats).
       // A direct chat shows once it holds talk: a blocker ask or its tap answer makes no row.
@@ -3356,14 +3387,14 @@ const sources: Sources = {
   loadPages: async ([live, opens, pairs, zero]): Promise<PageList> => {
     useLive = live;
     const s = ensure();
-    if (!live) return { pages: demoPages.map((d) => foundPage(s, d, parse(d.updated_at) + zero - parse(fx.server_time))), error: '', loaded: true, pairs, teamOnly: false };
+    if (!live) return { pages: demoPages.map((d) => foundPage(s, d, parse(d.updated_at) + zero - parse(fx.server_time))), error: '', loaded: true, pairs, allPages: true };
     for (let waited = 0; opens !== pageListOpens && !connected(); waited += CONNECT_LOOK) {
-      if (waited >= CONNECT_WAIT) return { pages: [], error: lastError || 'Your Mac is not connected.', loaded: true, pairs, teamOnly: false };
+      if (waited >= CONNECT_WAIT) return { pages: [], error: lastError || 'Your Mac is not connected.', loaded: true, pairs, allPages: true };
       await new Promise<void>((resolve) => setTimeout(resolve, CONNECT_LOOK));
     }
-    const error = await pageListFor(opens);
-    if (pageListRefused) return { pages: [], error: '', loaded: true, pairs, teamOnly: true };
-    return { pages: error ? [] : pageList.map((d) => foundPage(s, d, parse(d.updated_at))), error, loaded: true, pairs, teamOnly: false };
+    const error = spaceHas().all_pages ? await pageListFor(opens) : '';
+    if (!spaceHas().all_pages) return { pages: [], error: '', loaded: true, pairs, allPages: false };
+    return { pages: error ? [] : pageList.map((d) => foundPage(s, d, parse(d.updated_at))), error, loaded: true, pairs, allPages: true };
   },
 
   // A message of the open page's web view (`message=` of its iframe): what it asks, or nothing.
@@ -4273,7 +4304,7 @@ const sources: Sources = {
     if (action !== 'layout') return agent;
     const changed = await withField(live, lastArranged ?? json, (a) => layoutChange(a, str(d.element), str(d.operation)));
     if (typeof changed === 'string') return { ...agent, action, reason: changed };
-    if (live) {
+    if (live && spaceHas().layout) {
       try {
         await write('PUT', '/v1/arrangement', { arrangement: changed.file });
       } catch (error) {
@@ -4338,7 +4369,7 @@ const sources: Sources = {
   },
 
   // The layout: the Mac's file once the connection is ready, else the copy that the phone keeps (`local`). The demo, a
-  // Mac without the route (404), a Mac for a team only (503 `team_only`) and a file that the Mac cannot read keep the
+  // Mac without the route (404), a space without `layout` and a file that the Mac cannot read keep the
   // phone's copy.
   loadArrangement: async ([live, _round, local]): Promise<Layout> => {
     useLive = live;
@@ -4348,9 +4379,10 @@ const sources: Sources = {
       if (waited >= CONNECT_WAIT) return kept();
       await new Promise<void>((resolve) => setTimeout(resolve, CONNECT_LOOK));
     }
+    if (!spaceHas().layout) return kept();
     try {
       const reply = await (tunnel as Tunnel).request('GET', '/v1/arrangement', headers('GET'));
-      if (reply.status === 503 && codeOf(reply) === 'team_only') markTeamOnly();
+      olderMac.learn(reply.status === 503 ? codeOf(reply) : '');
       if (reply.status !== 200) return kept();
       const body = (await jsonOf(reply)) as { arrangement?: unknown; error?: unknown };
       if (typeof body.error === 'string') return kept();
@@ -4372,7 +4404,7 @@ const sources: Sources = {
     const undo = undoField;
     const one = await withField(live, base, (a) => (undo && fieldOf(a) === undo.after ? arrangementOf({ ...a, text: undo.before }) : 'Your layout changed since, so nothing was undone.'));
     if (typeof one === 'string') return { json: base, error: one };
-    if (live) {
+    if (live && spaceHas().layout) {
       try {
         await write('PUT', '/v1/arrangement', { arrangement: one.file });
       } catch (error) {

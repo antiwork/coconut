@@ -113,8 +113,8 @@ component Coconut
   // that the Mac marks).
   derive settingsShown = stack(nav).filter(e => e.name == "settings").length > 0
   state mainPick = "" persist
-  // The name in the space button at the top of Home: the name of the space of a Mac for a team only, else the name of the paired Mac.
-  derive spaceName = mode == "demo" ? "Demo" : (home.teamOnly and home.spaceName != "" ? home.spaceName : (home.mac != "" ? home.mac : "Your Mac"))
+  // The name in the space button at the top of Home: the name that the space gives (`space_name`), else the name of the paired Mac.
+  derive spaceName = mode == "demo" ? "Demo" : (home.spaceName != "" ? home.spaceName : (home.mac != "" ? home.mac : "Your Mac"))
   // Notifications (PushNotificationSettingsView): a screen on the stack above Settings. Each opening of Settings or of it reads
   // the work hours of this iPhone again (`notifyRound`), and the footer says why the last choice did not go.
   derive notifyShown = stack(nav).filter(e => e.name == "notifications").length > 0
@@ -1568,7 +1568,7 @@ component Coconut
                     row gap=8 padding="8px 0px 18px 16px"
                       for p in pinPages key=p.id
                         PinCapsule(symbol="symbol:document", label=p.title, open=openPin(p.id), test=`pin-${p.id}`)
-                      if not library.teamOnly
+                      if library.allPages
                         PinCapsule(symbol="symbol:sf/square.grid.2x2", label="All pages", open=openAllPages, test="pin-all-pages")
                       PinCapsule(symbol="symbol:sf/clock", label="Recent", open=openRecent, test="pin-recent")
                       view width=8 height=1 flex-shrink=0 aria-hidden=true
@@ -1925,7 +1925,7 @@ component Coconut
                     if notifyDetail != ""
                       text notifyDetail font="-exact-footnote" color="-exact-secondary-label" line-clamp=1 testId="settings-notifications-detail"
                   image "symbol:forward-chevron" width=12 height=12 color="-exact-tertiary-label" aria-hidden=true
-              if not home.teamOnly and home.agents.length > 1
+              if home.mainAgent and home.agents.length > 1
                 section
                   row
                     text "Main agent" flex=1
@@ -1933,7 +1933,7 @@ component Coconut
                       for a in home.agents key=a.id
                         option a.name value=a.id
               // The chats and agents that the person deleted: Restore brings one back, with its routines.
-              if not home.teamOnly and home.deleted.length > 0
+              if home.deletedChats and home.deleted.length > 0
                 section
                   header
                     text "Deleted chats"
@@ -1990,8 +1990,8 @@ component Coconut
                 section
                   row
                     text (notify.error != "" ? notify.error : "Loading") color="-exact-secondary-label" testId="notify-loading"
-              else if notify.teamOnly
-                // A Mac for a team only keeps no settings and no work hours (team_phone_push.py): the rows say what
+              else if not notify.workHours
+                // A space without work hours keeps no settings and no work hours (team_phone_push.py): the rows say what
                 // it does, and change nothing.
                 section
                   header
@@ -2041,7 +2041,7 @@ component Coconut
                         option "All new mail" value="all"
                         option "Important mail only" value="important"
                         option "Nothing" value="nothing"
-              if not notify.teamOnly
+              if notify.workHours
                 section
                   header
                     text "When"
