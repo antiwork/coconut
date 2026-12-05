@@ -373,12 +373,14 @@ component Coconut
   derive fileId = match stack(nav).filter(e => e.name == "file").at(-1) { case some(e) => e.params.id, case none => "" }
   // The one bar: the field of the layout, never in the pairing. A Mac for a team only keeps no pages, so it has no
   // tabs. Before the layout is read, the phone's copy says it.
-  derive oneBar = mode != "pair" and (home.teamOnly or teamOnlyKept or (layout.json != "" ? layout.oneBar : arrangementJson.includes("oneBar")))
+  // A Mac for a team only keeps no pages and takes no words: the screens show nothing of that, no refusal.
+  derive teamOnlyNow = home.teamOnly or library.teamOnly or teamOnlyKept
+  derive oneBar = mode != "pair" and (teamOnlyNow or (layout.json != "" ? layout.oneBar : arrangementJson.includes("oneBar")))
   // The page of the tab that shows, as a link `coconut://page/<key>` finds it: the page of the Library with that key,
   // the person's own before a team's; else the Mac looks for the key, which also finds a page that the Library does
   // not list. Empty on Chat, in the demo without such a page, and until the Library has loaded.
   derive tabPages = library.pages.filter(p => p.key != "" and p.key == tabKey(nav.tab))
-  derive tabPageId = match tabPages.filter(p => not p.team).concat(tabPages.filter(p => p.team)).at(0) { case some(p) => p.id, case none => (mode == "live" and library.loaded and not libraryFailed ? tabKey(nav.tab) : "") }
+  derive tabPageId = match tabPages.filter(p => not p.team).concat(tabPages.filter(p => p.team)).at(0) { case some(p) => p.id, case none => (mode == "live" and library.loaded and not libraryFailed and not teamOnlyNow ? tabKey(nav.tab) : "") }
   derive tabPageKept = match pagesKept.filter(f => f.id == tabPageId).at(0) { case some(f) => f.path, case none => "" }
   derive pageId = match stack(nav).filter(e => e.name == "page").at(-1) { case some(e) => e.params.id, case none => tabPageId }
   // The tab bar hides under a chat, the photos, a file and the editor of a draft, which have their own bars.
@@ -2350,6 +2352,8 @@ component Coconut
                     text home.banner font="-exact-footnote" color="-exact-secondary-label" padding="0px 16px 6px" testId=`${e.name}-banner`
                   if nav.tab != e.name
                     view flex=1 aria-hidden=true
+                  else if tabPageId == "" and teamOnlyNow
+                    view flex=1 testId="tab-page-team-only"
                   else if tabPageId == "" and libraryFailed and not pending(library)
                     column flex=1 align-items="center" justify-content="center" gap=12 padding=24 testId="tab-page-error"
                       text (library.error != "" ? library.error : "The pages did not load.") font="-exact-body" color="-exact-secondary-label" text-align="center"
@@ -2413,7 +2417,7 @@ component Coconut
             if tellChat != ""
               image "symbol:forward-chevron" width=12 height=12 color="-exact-tertiary-label" aria-hidden=true
           // A Mac with no agent that takes the words (an older Coconut): nobody to ask.
-          else if askAgent.id == "" and mode == "live"
+          else if askAgent.id == "" and mode == "live" and home.connected and not teamOnlyNow
             text "Update Coconut on your Mac to ask here." font="-exact-subheadline" color="light-dark(#737373, #cbcbcd)" line-clamp=2 flex=1 text-align="start" testId="tell-old-mac"
           else
             text `Ask ${askName}` font="-exact-body" color="light-dark(#737373, #cbcbcd)" line-clamp=1 flex=1 text-align="start"
