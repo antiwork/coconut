@@ -441,8 +441,8 @@ the chat. Reading the files needs the grants `fs.read app:/tmp/picked`, `fs.read
 app:/tmp/upload` and `fs.write app:/tmp/upload`, so attachments need a new binary: build 5 keeps its last update.
 
 Cache. The phone keeps the last state of the Mac in SQLite (`app:/data/coconut.db`, one row of the table `snapshot`:
-the route of the Mac and its state as JSON), as the Swift app keeps `snapshot.json`. The first `sync` of a launch with
-a pairing reads it before the socket opens (three times in all while the storage does not answer), so Home and the
+the route of the Mac and its state as JSON), as the Swift app keeps `snapshot.json`. `loadSaved` of a launch with
+a pairing reads it before the first screen, and `sync` again before the socket opens (three times in all while the storage does not answer), so Home and the
 chats show at once, also without the Mac, with "Connecting to <Mac>…" or the reason that the relay or the Mac does not
 answer until it does (a ticket of the relay that fails says why with the next answer of `sync`). Sends then fail with
 that reason. The first read of the launch still takes the whole state, which replaces the kept one, so a kept state

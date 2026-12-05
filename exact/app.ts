@@ -1992,6 +1992,27 @@ const saveCache = async (storage: Storage, route: string, snap: Snapshot): Promi
   }
 };
 
+// A launch shows the last state that the phone kept until the Mac answers, also without the Mac. The first screen waits
+// for it (`loadSaved`); `sync` tries again, three reads in all.
+const openKept = async (store: Store, storage: Storage): Promise<void> => {
+  const paired = loadPairing(store);
+  if (liveState || latest || cacheTries >= 3 || !paired) return;
+  cacheTries += 1;
+  try {
+    const snap = await readCache(storage, paired.route);
+    cacheTries = 3;
+    // A `forget` during the read made the snapshot one of another pairing: it shows nothing.
+    if (snap && pairing === paired && !liveState && !latest) {
+      takeHas(snap);
+      liveState = fromSnapshot(snap);
+      cached = true;
+      version += 1;
+    }
+  } catch {
+    // The app's storage did not answer: the next read tries again, three times in all.
+  }
+};
+
 // The answer of `sync` for the round of `key`. A round whose session read the Mac and then ended gives way to the next
 // one soon (`quick`), so a connection that drops comes back within seconds; a round that never reached the Mac waits
 // the longer time of `retrying`.
@@ -3009,7 +3030,9 @@ const pushNow = async (subscription: PushSubscription, environment: 'development
 };
 
 const sources: Sources = {
-  loadSaved: (_args, store) => {
+  // The kept state is read here, before the first screen, so a launch shows the last Home while the Mac connects.
+  loadSaved: async (_args, store, storage) => {
+    await openKept(store, storage);
     const saved = loadPairing(store);
     return { paired: saved !== null, macName: saved?.macName ?? '', deviceId: saved?.deviceId ?? '' };
   },
@@ -3248,24 +3271,8 @@ const sources: Sources = {
 
   // The handshake of a round, then its work: a pairing pairs and keeps the keys; a session with the Mac reads its state.
   sync: async ([key, open], store, storage) => {
-    // A launch shows the last state that the phone kept until the Mac answers, also without the Mac.
+    await openKept(store, storage);
     const paired = loadPairing(store);
-    if (!liveState && !latest && cacheTries < 3 && paired) {
-      cacheTries += 1;
-      try {
-        const snap = await readCache(storage, paired.route);
-        cacheTries = 3;
-        // A `forget` during the read made the snapshot one of another pairing: it shows nothing.
-        if (snap && pairing === paired && !liveState && !latest) {
-          takeHas(snap);
-          liveState = fromSnapshot(snap);
-          cached = true;
-          version += 1;
-        }
-      } catch {
-        // The app's storage did not answer: the next read tries again, three times in all.
-      }
-    }
     if (!open || !conn || conn.key !== key || !plan) return status(key);
     try {
       if (!tunnel || tunnelKey !== key || tunnel.session.broken) {
