@@ -84,7 +84,7 @@ shape Home
   // person's own project last, and then the main agent. Empty on a Mac that names no project.
   asks: Agent[]
   main: Agent
-  people: Agent[]
+  spaceAgents: Agent[]
   // The most files that one message to the first team agent takes (0 when its Mac takes none).
   spaceFiles: number
   spaceName: string

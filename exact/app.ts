@@ -196,7 +196,7 @@ interface ChatState {
   coconut: boolean;
   // A conversation with a team agent: the team bot ID of the agent, and the conversation (docs/team-log.md,
   // "Conversations with an agent"): `main`, the ID of one that the person started, or '' on a Mac without them.
-  bot?: string;
+  directAgent?: string;
   thread?: string;
   // The Mac's mark of a card conversation: true for one, false for a conversation about a page, absent from an older
   // Mac (cardTitleOf then reads the old rule).
@@ -552,7 +552,7 @@ const build = (): State => {
   // The team agent of the team's Mac for a team only, in its one-to-one conversation (`openDirect`).
   chats.set(DEMO_SPACE_AGENT, {
     id: DEMO_SPACE_AGENT, kind: 'direct', agentId: '', agentName: 'Gumclaw', title: 'Gumclaw', label: 'Gumclaw',
-    run: null, unread: 1, readMark: '', queue: [], coconut: false, bot: DEMO_SPACE_AGENT.slice(3), thread: 'main',
+    run: null, unread: 1, readMark: '', queue: [], coconut: false, directAgent: DEMO_SPACE_AGENT.slice(3), thread: 'main',
     messages: [
       message(`${DEMO_SPACE_AGENT}-1`, 'text', true, -26 * MINUTE, 'Which sellers got the Friday refund twice?', { reads: true }),
       message(`${DEMO_SPACE_AGENT}-2`, 'text', false, -25 * MINUTE, 'Two: **Studio A** and **Studio B**. I reversed the second refund of each and wrote to both.', { author: 'Gumclaw' }),
@@ -899,13 +899,13 @@ const SPACE_PAGE = 50;
 // The demo's team agent, by the id that `openDirect` opens for the team bot ID `t-gumroad-gumclaw`.
 const DEMO_SPACE_AGENT = 'dm-t-gumroad-gumclaw';
 // A conversation with a team agent: `dm-<team bot ID>` (`t-<room>-<entry>`), and a further one `dm-<team bot ID>-<thread>`.
-const threadChatId = (bot: string, thread: string): string => (thread === '' || thread === 'main' ? `dm-${bot}` : `dm-${bot}-${thread}`);
+const threadChatId = (agent: string, thread: string): string => (thread === '' || thread === 'main' ? `dm-${agent}` : `dm-${agent}-${thread}`);
 // The conversations that the person deleted (archived on this Mac): the list of the Mac leaves them out, so the phone
 // keeps each one for Restore until the list has it again.
 const archivedThreads = new Map<string, LiveDirect>();
 // The original conversation with a team agent, which stands for the agent (the pencil's menu, a link of a page).
 // A conversation with a team agent on a Mac with conversations: Delete archives it on that Mac.
-const hasThreads = (c: ChatState): boolean => c.kind === 'direct' && c.bot !== undefined && (c.thread ?? '') !== '';
+const hasThreads = (c: ChatState): boolean => c.kind === 'direct' && c.directAgent !== undefined && (c.thread ?? '') !== '';
 const isAgentMain = (c: ChatState): boolean => c.kind === 'direct' && c.id.startsWith('dm-t-') && !isAgentThread(c);
 // A further conversation with a team agent, which the person started.
 const isAgentThread = (c: ChatState): boolean => c.kind === 'direct' && c.thread !== undefined && c.thread !== '' && c.thread !== 'main';
@@ -1329,9 +1329,9 @@ const fromSnapshot = (snap: Snapshot): State => {
     const to = (m.recipient_bot_ids ?? []).filter((id) => id !== m.bot_id);
     if (m.sender_bot_id !== m.bot_id || to.length === 0) return null;
     const task = m.task_id ? taskById.get(m.task_id) : undefined;
-    const conversation = task ? chatOf(task) : to[0];
-    const target = botById.get(conversation);
-    return { id: conversation, title: said(target?.chat_title) || said(task?.title) || target?.name || 'A chat' };
+    const chatKey = task ? chatOf(task) : to[0];
+    const target = botById.get(chatKey);
+    return { id: chatKey, title: said(target?.chat_title) || said(task?.title) || target?.name || 'A chat' };
   };
   const chats = new Map<string, ChatState>();
   const agents: Agent[] = [];
@@ -1419,7 +1419,7 @@ const fromSnapshot = (snap: Snapshot): State => {
       run, unread: d.unread, readMark: '', queue: [], coconut: false,
       messages: [...[...d.messages].sort((a, b) => a.first - b.first).flatMap((m) => directRows(d, m, rel(m.created_at))),
         ...(outgoing.get(d.id) ?? []).flatMap((o) => o.rows.map((row) => ({ ...row, at: row.at - server })))],
-      archived: archivedThreads.has(d.id), bot: d.other, thread: d.thread, blockerChat: d.blockerChat,
+      archived: archivedThreads.has(d.id), directAgent: d.other, thread: d.thread, blockerChat: d.blockerChat,
     }));
   }
   // A card waits in the chat that it names. A phone of a team-only Mac has no agent of that Mac: the card of a team
@@ -2331,7 +2331,7 @@ const askerOf = (s: State, blocker: BlockerData): { chat: string; entry: string 
   for (const c of s.chats.values()) {
     if (c.kind !== 'direct' || !c.id.startsWith('dm-t-') || c.agentName !== name) continue;
     for (const m of c.messages) {
-      if (m.kind === 'asked' && m.title === blocker.title.trim() && m.entry && (!found || m.at > found.at)) found = { chat: `dm-${c.bot ?? ''}`, entry: m.entry, at: m.at };
+      if (m.kind === 'asked' && m.title === blocker.title.trim() && m.entry && (!found || m.at > found.at)) found = { chat: `dm-${c.directAgent ?? ''}`, entry: m.entry, at: m.at };
     }
   }
   return found && s.chats.has(found.chat) ? { chat: found.chat, entry: found.entry } : null;
@@ -2489,7 +2489,7 @@ const PAGE_FILES = 20;
 // why it failed, or nothing.
 let pageList: LvDocument[] = [];
 // The team agents of the list (`team_bots`): the agent of each team page, by its team bot ID.
-let pageBots: { id: string; name: string; team?: { room: string; name: string } | null }[] = [];
+let pageAgents: { id: string; name: string; team?: { room: string; name: string } | null }[] = [];
 // The pages that a link opened by their keys, which the Library does not list (a team page of support-* or todos-*).
 const keyedPages = new Map<string, LvDocument>();
 const pageOf = (id: string): LvDocument | undefined => (useLive ? pageList : demoPages).find((d) => d.id === id) ?? keyedPages.get(id);
@@ -2517,9 +2517,9 @@ const readPageList = async (): Promise<LvDocument[]> => {
   pageListRefused = reply.status === 503 && codeOf(reply) === 'team_only';
   if (pageListRefused) markTeamOnly();
   if (reply.status !== 200) throw new Error(failureOf(reply));
-  const listed = (await jsonOf(reply)) as { documents?: LvDocument[]; team_bots?: typeof pageBots };
+  const listed = (await jsonOf(reply)) as { documents?: LvDocument[]; team_bots?: typeof pageAgents };
   pageList = listed.documents ?? [];
-  pageBots = listed.team_bots ?? [];
+  pageAgents = listed.team_bots ?? [];
   const spacesReply = await (tunnel as Tunnel).request('GET', '/v1/team/rooms', headers('GET')).catch(() => null);
   spaceRows = spacesReply && spacesReply.status === 200 ? ((await jsonOf(spacesReply)) as { rooms?: typeof spaceRows }).rooms ?? [] : [];
   return pageList;
@@ -2705,8 +2705,8 @@ const agentOf = (s: State, named: string): { id: string; name: string; space: st
   const want = named.trim().toLowerCase();
   const own = s.agents.find((p) => p.id === named || p.name.toLowerCase() === want);
   if (own) return { id: own.id, name: own.name, space: '' };
-  const bot = pageBots.find((b) => b.id === named || b.name.toLowerCase() === want);
-  if (bot) return { id: bot.id, name: bot.name, space: bot.team?.room ?? '' };
+  const pageAgent = pageAgents.find((b) => b.id === named || b.name.toLowerCase() === want);
+  if (pageAgent) return { id: pageAgent.id, name: pageAgent.name, space: pageAgent.team?.room ?? '' };
   // A team agent that takes direct messages has its one-to-one chat (`dm-t-<room>-<entry>`), also in the demo.
   const direct = [...s.chats.values()].find((c) => isAgentMain(c) && (c.id === `dm-${named}` || c.agentName.toLowerCase() === want));
   return direct ? { id: direct.id.slice(3), name: direct.agentName, space: direct.id.split('-')[2] ?? '' } : null;
@@ -2716,8 +2716,8 @@ const directWith = (s: State, agent: { id: string; space: string }): string => (
 // The agent that wrote a page: for a team page its team agent, else the agent of its conversation.
 const writerOf = (s: State, d: LvDocument): { id: string; name: string; space: string } | null => {
   if (d.team) {
-    const bot = pageBots.find((b) => b.id === d.bot_id);
-    return bot ? { id: bot.id, name: bot.name, space: d.team.room ?? bot.team?.room ?? '' } : null;
+    const pageAgent = pageAgents.find((b) => b.id === d.bot_id);
+    return pageAgent ? { id: pageAgent.id, name: pageAgent.name, space: d.team.room ?? pageAgent.team?.room ?? '' } : null;
   }
   const chat = s.chats.get(d.bot_id);
   return chat ? { id: chat.id, name: chat.agentName || chat.label, space: '' } : null;
@@ -2784,7 +2784,7 @@ const tidyPages = async (storage: Storage, id: string, keep: string): Promise<vo
 // with the agent, with no error shown, as a Mac that takes no new chat of an agent of its own. Reply in chat of a card
 // of the agent (`ref`) starts it as the answer to the question (`reply_to`), and the Mac closes the card.
 const startThread = async (s: State, main: ChatState, words: string, at: number, ref: string, store: Store, storage: Storage, native?: NativeModule | null): Promise<{ id: string }> => {
-  const bot = main.bot ?? main.id.slice(3);
+  const directAgent = main.directAgent ?? main.id.slice(3);
   const held = ref === '' ? null : blockerIn(s, ref)?.blocker ?? (blockerRows.get(ref) ? blockerOf(blockerRows.get(ref) as LvDecision, blockerRows) : null);
   const asked = ref === '' ? null : askedOf(s, ref, held);
   const askedEntry = asked && asked.chat === main.id ? asked.entry : '';
@@ -2803,7 +2803,7 @@ const startThread = async (s: State, main: ChatState, words: string, at: number,
       return (await sources.sendMessage([main.id], store, storage, native)).ok ? { id: main.id } : { id: '' };
     }
     try {
-      const made = (await write('POST', `/v1/team/rooms/${encodeURIComponent(direct.space)}/directs/${encodeURIComponent(bot)}/messages`, { text: words, thread: 'new', ...(askedEntry ? { reply_to: askedEntry } : {}) })) as { thread?: string };
+      const made = (await write('POST', `/v1/team/rooms/${encodeURIComponent(direct.space)}/directs/${encodeURIComponent(directAgent)}/messages`, { text: words, thread: 'new', ...(askedEntry ? { reply_to: askedEntry } : {}) })) as { thread?: string };
       if (!made.thread) return { id: '' };
       thread = made.thread;
     } catch (error) {
@@ -2815,7 +2815,7 @@ const startThread = async (s: State, main: ChatState, words: string, at: number,
     if (latest) liveState = fromSnapshot(latest);
     version += 1;
   }
-  const id = threadChatId(bot, thread);
+  const id = threadChatId(directAgent, thread);
   const state = ensure();
   // Until the Mac lists it (and always in the demo), the conversation is its first message.
   if (!state.chats.has(id)) {
@@ -2823,7 +2823,7 @@ const startThread = async (s: State, main: ChatState, words: string, at: number,
     const quote = held && askedEntry ? { quote: held.title, quoteAuthor: main.agentName } : {};
     state.chats.set(id, named({
       ...main, id, title, label: title, messages: [message(`${id}-1`, 'text', true, localAt(state, at), words, { reads: true, entry: thread, ...quote })], unread: 0, readMark: '',
-      archived: false, bot, thread,
+      archived: false, directAgent, thread,
     }));
   }
   // The demo closes the card, as the Mac does once the answer is in the log.
@@ -3316,7 +3316,7 @@ const sources: Sources = {
     const agents = ordered(s).sort((a, b) => coconut(b) - coconut(a) || Number(b.id === mainId) - Number(a.id === mainId));
     // The team agents, each by its original conversation (also before its first message): in the pencil's menu a tap
     // starts a new conversation with it. A team has no chat of people.
-    const people = Array.from(s.chats.values()).filter((c) => c.kind === 'direct' && !isAgentThread(c))
+    const spaceAgents = Array.from(s.chats.values()).filter((c) => c.kind === 'direct' && !isAgentThread(c))
       .map((c): Agent => ({ id: c.id, name: c.agentName }));
     // The agents that the tab bar offered in Ask Coconut, which no screen reads now: each project of the Mac other than Coconut's own, by its
     // name, with the project of the person (`personal`) last, and then the main agent. The Mac names its projects;
@@ -3330,9 +3330,9 @@ const sources: Sources = {
       asks,
       // Without the Coconut agent, `main` is empty.
       main: main ?? none,
-      people,
+      spaceAgents,
       // The bar of the one bar writes to the first team agent: the files that one message to it takes.
-      spaceFiles: people.length > 0 ? fileLimit(people[0].id, 'direct', live) : 0,
+      spaceFiles: spaceAgents.length > 0 ? fileLimit(spaceAgents[0].id, 'direct', live) : 0,
       spaceName: s.spaceName,
       mac: live ? pairing?.macName ?? 'your Mac' : '',
       teamOnly: live && teamOnlyMac,

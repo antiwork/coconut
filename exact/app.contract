@@ -365,8 +365,8 @@ component Coconut
   derive canSaveDraft = editTo.trim() != "" and editBody.trim() != "" and not pending(draftSaved)
   // The agent of the bar is the agent of the person's team (the first team agent of the Mac), else the person's main
   // agent; `barChat` is its one-to-one chat.
-  derive barAgent = match home.people.at(0) { case some(p) => p, case none => home.main }
-  derive barSpace = home.people.length > 0
+  derive barAgent = match home.spaceAgents.at(0) { case some(p) => p, case none => home.main }
+  derive barSpace = home.spaceAgents.length > 0
   derive barChat = barAgent.id
   derive agentName = barAgent.name != "" ? barAgent.name : "your agent"
   // Who the field sends to: in Ask, the agent of its route, as Send (toAgent); else the agent of the bar.
