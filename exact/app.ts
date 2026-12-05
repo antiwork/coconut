@@ -51,7 +51,7 @@ const LONG_POLL = 45000;
 
 type Home = Result<'loadHome'>;
 type Chat = Result<'loadChat'>;
-type Project = Home['agents'][number];
+type Agent = Home['agents'][number];
 type Row = Home['chats'][number];
 type Message = Chat['messages'][number];
 type Card = Message['card'][number];
@@ -175,8 +175,8 @@ interface Held { id: string; task: string; text: string; files: string[]; state:
 interface ChatState {
   id: string;
   kind: 'agent' | 'direct';
-  project: string;
-  projectName: string;
+  agentId: string;
+  agentName: string;
   title: string;
   // The title of the chat itself (Bot.chatLabel), which its header shows; the list names the project before it.
   label: string;
@@ -209,7 +209,7 @@ interface State {
   // The epoch of time 0: null for the fixture, whose 0 is the launch; the server_time of a state of the Mac.
   zero: number | null;
   chats: Map<string, ChatState>;
-  projects: Project[];
+  agents: Agent[];
   waits: Wait[];
   // The name of the first team of the Mac, or empty: the title of the people in the list of agents.
   teamName: string;
@@ -452,7 +452,7 @@ const build = (): State => {
   const server = parse(fx.server_time);
   const rel = (iso: string): number => parse(iso) - server;
   const chats = new Map<string, ChatState>();
-  const projects: Project[] = [];
+  const agents: Agent[] = [];
   const waits: Wait[] = [];
   const bySent = (a: FxMessage, b: FxMessage): number => (a.created_at < b.created_at ? -1 : a.created_at > b.created_at ? 1 : 0);
   const all = new Map<string, RawDecision>(fx.decisions.map((d) => [d.id, d]));
@@ -468,12 +468,12 @@ const build = (): State => {
       return message(m.id, m.kind === 'activity' ? 'activity' : 'text', m.role === 'user', at, m.text, { reads: m.role === 'user' && m.kind === 'text' });
     });
     const agent = bot.chat_of ?? bot.id;
-    if (!bot.chat_of) projects.push({ id: bot.id, name: bot.name });
+    if (!bot.chat_of) agents.push({ id: bot.id, name: bot.name });
     const label = bot.chat_of ? said(bot.chat_title) || UNTITLED : bot.name;
     // The New line goes under the newest message that the person read: the fixture counts the unread ones.
     const read = bot.unread_count > 0 ? messages[messages.length - 1 - bot.unread_count] : undefined;
     chats.set(bot.id, {
-      id: bot.id, kind: 'agent', project: bot.chat_of ?? bot.id, projectName: bot.name, title: bot.chat_of ? `${bot.name} · ${label}` : bot.name,
+      id: bot.id, kind: 'agent', agentId: bot.chat_of ?? bot.id, agentName: bot.name, title: bot.chat_of ? `${bot.name} · ${label}` : bot.name,
       label, messages, run: null, unread: bot.unread_count, readMark: read?.id ?? '',
       queue: [], coconut: false, renamable: true,
     });
@@ -483,9 +483,9 @@ const build = (): State => {
   }
   demoExtras(chats, rel, waits);
   // The demo's main agent, Coconut: the fixture has none.
-  projects.unshift({ id: DEMO_MAIN, name: 'Coconut' });
+  agents.unshift({ id: DEMO_MAIN, name: 'Coconut' });
   chats.set(DEMO_MAIN, {
-    id: DEMO_MAIN, kind: 'agent', project: DEMO_MAIN, projectName: 'Coconut', title: 'Coconut', label: 'Coconut',
+    id: DEMO_MAIN, kind: 'agent', agentId: DEMO_MAIN, agentName: 'Coconut', title: 'Coconut', label: 'Coconut',
     run: null, unread: 0, readMark: '', queue: [], coconut: true,
     messages: [
       message('demo-main-1', 'text', true, -20 * HOUR, 'Water the plants tonight', { reads: true }),
@@ -551,7 +551,7 @@ const build = (): State => {
   // A team has no chat of people (people write to people in Messages): the demo has its team agent only.
   // The team agent of the team's Mac for a team only, in its one-to-one conversation (`openDirect`).
   chats.set(DEMO_TEAM_AGENT, {
-    id: DEMO_TEAM_AGENT, kind: 'direct', project: '', projectName: 'Gumclaw', title: 'Gumclaw', label: 'Gumclaw',
+    id: DEMO_TEAM_AGENT, kind: 'direct', agentId: '', agentName: 'Gumclaw', title: 'Gumclaw', label: 'Gumclaw',
     run: null, unread: 1, readMark: '', queue: [], coconut: false, bot: DEMO_TEAM_AGENT.slice(3), thread: 'main',
     messages: [
       message(`${DEMO_TEAM_AGENT}-1`, 'text', true, -26 * MINUTE, 'Which sellers got the Friday refund twice?', { reads: true }),
@@ -591,7 +591,7 @@ const build = (): State => {
       ],
     });
   }
-  return { zero: null, chats, projects, waits, teamName: team.name, counter: 0, mainId: DEMO_MAIN };
+  return { zero: null, chats, agents, waits, teamName: team.name, counter: 0, mainId: DEMO_MAIN };
 };
 
 // What the demo shows besides the fixture, so its chats have the parts that the fixture lacks: a photo, a page of the
@@ -711,7 +711,7 @@ const ensure = (): State => {
   if (!demoState) demoState = build();
   return demoState;
 };
-const emptyState = (): State => ({ zero: null, chats: new Map(), projects: [], waits: [], teamName: '', counter: 0, mainId: '' });
+const emptyState = (): State => ({ zero: null, chats: new Map(), agents: [], waits: [], teamName: '', counter: 0, mainId: '' });
 // The epoch to add to the times of a state.
 const zeroOf = (s: State, launch: number): number => s.zero ?? launch;
 // The time of a row made here, `at` milliseconds after the launch, in the times of a state.
@@ -776,7 +776,7 @@ const rowOf = (s: State, chat: ChatState, zero: number): Row => {
     // One row is one conversation: an agent's main conversation is titled by the agent, a further one by its topic with
     // the agent's name under it (`agent`). So is a team agent's.
     id: chat.id, kind: chat.kind, title: chat.label,
-    agent: (chat.kind === 'agent' && chat.id !== chat.project) || isAgentThread(chat) ? chat.projectName : '',
+    agent: (chat.kind === 'agent' && chat.id !== chat.agentId) || isAgentThread(chat) ? chat.agentName : '',
     lead, line, status,
     // A muted chat counts no unread: no badge, and it does not move up.
     active: chat.run !== null, unread: chat.muted === true ? 0 : chat.unread, at: Number.isFinite(at) ? zero + at : zero, empty: !Number.isFinite(at),
@@ -787,9 +787,9 @@ const rowOf = (s: State, chat: ChatState, zero: number): Row => {
 
 // The projects with the newest chat first: the picker lists them so, and the first is where a message goes by default.
 // An archived chat does not count, as in AgentChats.activity.
-const ordered = (s: State): Project[] => {
-  const latest = (p: Project): number => Array.from(s.chats.values()).filter((c) => c.project === p.id && !c.archived).reduce((t, c) => Math.max(t, newest(c)), -Infinity);
-  return [...s.projects].sort((a, b) => latest(b) - latest(a) || (a.name < b.name ? -1 : 1));
+const ordered = (s: State): Agent[] => {
+  const latest = (p: Agent): number => Array.from(s.chats.values()).filter((c) => c.agentId === p.id && !c.archived).reduce((t, c) => Math.max(t, newest(c)), -Infinity);
+  return [...s.agents].sort((a, b) => latest(b) - latest(a) || (a.name < b.name ? -1 : 1));
 };
 
 // MARK: The Mac's state
@@ -803,12 +803,12 @@ interface LvBot {
 }
 // An agent is every live bot of this Mac that is no chat (no `chat_of`, not archived), each agent folder's own and the
 // The harness home's. The flagged bot is named Coconut, and the home's project Personal (the Mac may name it "New chat").
-const agentName = (b: LvBot): string => (b.coconut === true ? 'Coconut' : b.project_key === 'personal' ? 'Personal' : b.name);
+const agentNameOf = (b: LvBot): string => (b.coconut === true ? 'Coconut' : b.project_key === 'personal' ? 'Personal' : b.name);
 // The agents that take a new chat (POST /v1/bots/<id>/chats). A Mac without `chats` takes new chats only in a project.
 const newChats = new Set<string>();
 // The project that each agent of the Mac serves, by the key that the Mac gives it (`project_key`), but for Coconut's
 // own. No screen reads them now: the tab bar offered them (open question of the owner).
-const projectKeys = new Map<string, string>();
+const agentKeys = new Map<string, string>();
 interface LvReference { message_id: string; text: string; author: string; role: string; document_id?: string | null }
 interface LvNotice { ok: boolean; command?: string | null; label?: string | null; place?: string | null; duration?: string | null; exit_code?: number | null; output?: string | null }
 interface LvMessage {
@@ -917,7 +917,7 @@ const isAgentThread = (c: ChatState): boolean => c.kind === 'direct' && c.thread
 const cardTitleOf = (c: ChatState): string => {
   if (c.card !== undefined) return c.card ? c.title : '';
   const first = isAgentThread(c) ? c.messages.find((m) => m.entry === c.thread) : undefined;
-  return first && first.mine && first.quote !== '' && first.quoteAuthor === c.projectName ? first.quote : '';
+  return first && first.mine && first.quote !== '' && first.quoteAuthor === c.agentName ? first.quote : '';
 };
 const named = (c: ChatState): ChatState => {
   const card = cardTitleOf(c);
@@ -1206,11 +1206,11 @@ const renames = new Map<string, string>();
 const namedFrom = new Map<string, string>();
 // A new name of a chat in this phone's state: an agent's goes to each of its chats, its row and its place in the menus.
 const relabel = (s: State, chat: ChatState, to: string): void => {
-  if (chat.id === chat.project) {
-    for (const c of s.chats.values()) if (c.project === chat.id && c.id !== chat.id) Object.assign(c, { projectName: to, title: `${to} · ${c.label}` });
-    for (const p of s.projects) if (p.id === chat.id) p.name = to;
-    Object.assign(chat, { projectName: to, title: to, label: to });
-  } else Object.assign(chat, { label: to, title: `${chat.projectName} · ${to}` });
+  if (chat.id === chat.agentId) {
+    for (const c of s.chats.values()) if (c.agentId === chat.id && c.id !== chat.id) Object.assign(c, { agentName: to, title: `${to} · ${c.label}` });
+    for (const p of s.agents) if (p.id === chat.id) p.name = to;
+    Object.assign(chat, { agentName: to, title: to, label: to });
+  } else Object.assign(chat, { label: to, title: `${chat.agentName} · ${to}` });
   version += 1;
 };
 
@@ -1301,9 +1301,9 @@ const fromSnapshot = (snap: Snapshot): State => {
   });
   // A chat belongs to the agent that `chat_of` names; a chat of an older Mac without it, to the project of its profile.
   const agentById = new Map(bots.filter((b) => !b.chat_of).map((b) => [b.id, b]));
-  const projectOf = new Map(bots.filter((b) => b.project === true && !b.archived).map((b) => [b.profile, b]));
+  const agentOfProfile = new Map(bots.filter((b) => b.project === true && !b.archived).map((b) => [b.profile, b]));
   newChats.clear();
-  projectKeys.clear();
+  agentKeys.clear();
   const artifacts = new Map(snap.artifacts.map((a) => [a.id, a]));
   decisions.clear();
   for (const d of snap.decisions) decisions.set(d.id, d);
@@ -1334,7 +1334,7 @@ const fromSnapshot = (snap: Snapshot): State => {
     return { id: conversation, title: said(target?.chat_title) || said(task?.title) || target?.name || 'A chat' };
   };
   const chats = new Map<string, ChatState>();
-  const projects: Project[] = [];
+  const agents: Agent[] = [];
   const waits: Wait[] = [];
   const names = new Map(bots.map((b) => [b.id, b.name]));
   if (dropped.size > 0) {
@@ -1352,11 +1352,11 @@ const fromSnapshot = (snap: Snapshot): State => {
     if (!holding.has(id) && status !== '' && status !== 'cancelled' && status !== 'failed') taken.add(id);
   }
   for (const bot of bots) {
-    const project = !bot.chat_of ? bot : agentById.get(bot.chat_of) ?? projectOf.get(bot.profile) ?? bot;
-    const agent = agentName(project);
-    if (!bot.chat_of && !bot.archived) projects.push({ id: bot.id, name: agent });
+    const root = !bot.chat_of ? bot : agentById.get(bot.chat_of) ?? agentOfProfile.get(bot.profile) ?? bot;
+    const agent = agentNameOf(root);
+    if (!bot.chat_of && !bot.archived) agents.push({ id: bot.id, name: agent });
     if (!bot.chat_of && !bot.archived && (bot.chats === true || (bot.chats === undefined && bot.project === true))) newChats.add(bot.id);
-    if (!bot.chat_of && !bot.archived && bot.coconut !== true && typeof bot.project_key === 'string' && bot.project_key !== '') projectKeys.set(bot.id, bot.project_key);
+    if (!bot.chat_of && !bot.archived && bot.coconut !== true && typeof bot.project_key === 'string' && bot.project_key !== '') agentKeys.set(bot.id, bot.project_key);
     // The messages that wait for the next turn stay in the chat as bubbles (Delivered), and the ones that the person
     // deleted go at once.
     const queue = heldOf(queues, bot.id);
@@ -1377,9 +1377,9 @@ const fromSnapshot = (snap: Snapshot): State => {
     const unread = Math.max(0, bot.unread_count - after.filter((m) => m.quiet && !m.mine).length);
     if (messages.every((m) => m.quiet) && queue.length === 0 && unread === 0 && bot.status === 'idle' && !bot.pinned && !!bot.chat_of) continue;
     // A further chat of an agent has a title of its own, which the list names after the agent (Bot.listName).
-    const label = bot.chat_of ? said(bot.chat_title) || UNTITLED : agentName(bot);
+    const label = bot.chat_of ? said(bot.chat_title) || UNTITLED : agentNameOf(bot);
     chats.set(bot.id, {
-      id: bot.id, kind: 'agent', project: project.id, projectName: agent, title: bot.chat_of ? `${agent} · ${label}` : label, label,
+      id: bot.id, kind: 'agent', agentId: root.id, agentName: agent, title: bot.chat_of ? `${agent} · ${label}` : label, label,
       messages, run: null, unread, readMark: bot.last_read_message_id ?? '',
       archived: bot.archived, muted: bot.notifications === false, queue, coconut: bot.coconut === true,
       renamable: bot.coconut !== true && (!!bot.chat_of || bot.project_key !== 'personal'),
@@ -1415,7 +1415,7 @@ const fromSnapshot = (snap: Snapshot): State => {
     const newest = [...d.messages].sort((a, b) => b.first - a.first)[0];
     const run = typingIn.get(d.other) === d ? { startedAt: newest ? rel(newest.created_at) : 0, phase: PHASES.working, detail: '' } : null;
     chats.set(d.id, named({
-      id: d.id, kind: 'direct', project: '', projectName: d.name, title: label, label,
+      id: d.id, kind: 'direct', agentId: '', agentName: d.name, title: label, label,
       run, unread: d.unread, readMark: '', queue: [], coconut: false,
       messages: [...[...d.messages].sort((a, b) => a.first - b.first).flatMap((m) => directRows(d, m, rel(m.created_at))),
         ...(outgoing.get(d.id) ?? []).flatMap((o) => o.rows.map((row) => ({ ...row, at: row.at - server })))],
@@ -1429,7 +1429,7 @@ const fromSnapshot = (snap: Snapshot): State => {
       waits.push({ ref: d.id, chat: d.bot_id, at: rel(d.created_at), later: d.inbox_deferred_at ? parse(d.inbox_deferred_at) : 0 });
     }
   }
-  return { zero: server, chats, projects, waits, teamName: liveTeams[0]?.name ?? '', counter: 0, mainId };
+  return { zero: server, chats, agents, waits, teamName: liveTeams[0]?.name ?? '', counter: 0, mainId };
 };
 
 // MARK: The pairing
@@ -1984,10 +1984,10 @@ const saveCache = async (storage: Storage, route: string, snap: Snapshot): Promi
 // the longer time of `retrying`.
 const status = (key = ''): Live => ({ version, pairs, error: lastError, quick: key !== '' && polled === key, pages: pagesChanged });
 
-const none: Project = { id: '', name: '' };
+const none: Agent = { id: '', name: '' };
 const idle: Turn = { running: false, startedAt: 0, stepAt: 0, phase: '', writing: false, detail: '', model: '' };
 const emptyChat: Chat = {
-  id: '', kind: 'agent', title: '', project: '', messages: [], turn: idle, toolbar: false, live: false, missing: 0, muted: false, canDelete: false, canRename: false, waiting: '',
+  id: '', kind: 'agent', title: '', agent: '', messages: [], turn: idle, toolbar: false, live: false, missing: 0, muted: false, canDelete: false, canRename: false, waiting: '',
   heard: '', heardAt: 0, files: 0,
 };
 const rowDefaults: Message = {
@@ -2329,7 +2329,7 @@ const askerOf = (s: State, card: CardData): { chat: string; entry: string } | nu
   if (!name) return null;
   let found: { chat: string; entry: string; at: number } | null = null;
   for (const c of s.chats.values()) {
-    if (c.kind !== 'direct' || !c.id.startsWith('dm-t-') || c.projectName !== name) continue;
+    if (c.kind !== 'direct' || !c.id.startsWith('dm-t-') || c.agentName !== name) continue;
     for (const m of c.messages) {
       if (m.kind === 'asked' && m.title === card.title.trim() && m.entry && (!found || m.at > found.at)) found = { chat: `dm-${c.bot ?? ''}`, entry: m.entry, at: m.at };
     }
@@ -2367,7 +2367,7 @@ const inboxItems = (s: State, zero: number): InboxItem[] => {
     const chat = where?.chat ?? s.chats.get(w.chat);
     rows.push({
       item: {
-        ref: w.ref, chat: chat?.id ?? w.chat, row: where?.row ?? '', agent: chat?.projectName ?? 'Agent',
+        ref: w.ref, chat: chat?.id ?? w.chat, row: where?.row ?? '', agent: chat?.agentName ?? 'Agent',
         // A card of a Mac for a team only is the question itself (team_phone_cards.py): the Mac's answer route takes
         // a typed reply, also for a question in the chat of a linked member, which a reply_to of this chat cannot name.
         card, later: w.later > 0, at: zero + w.at,
@@ -2703,13 +2703,13 @@ const NOT_KNOWN = 'This page asked for something the app does not know.';
 // ID and room). None for a name that no agent has.
 const agentOf = (s: State, named: string): { id: string; name: string; team: string } | null => {
   const want = named.trim().toLowerCase();
-  const own = s.projects.find((p) => p.id === named || p.name.toLowerCase() === want);
+  const own = s.agents.find((p) => p.id === named || p.name.toLowerCase() === want);
   if (own) return { id: own.id, name: own.name, team: '' };
   const bot = pageBots.find((b) => b.id === named || b.name.toLowerCase() === want);
   if (bot) return { id: bot.id, name: bot.name, team: bot.team?.room ?? '' };
   // A team agent that takes direct messages has its one-to-one chat (`dm-t-<room>-<entry>`), also in the demo.
-  const direct = [...s.chats.values()].find((c) => isAgentMain(c) && (c.id === `dm-${named}` || c.projectName.toLowerCase() === want));
-  return direct ? { id: direct.id.slice(3), name: direct.projectName, team: direct.id.split('-')[2] ?? '' } : null;
+  const direct = [...s.chats.values()].find((c) => isAgentMain(c) && (c.id === `dm-${named}` || c.agentName.toLowerCase() === want));
+  return direct ? { id: direct.id.slice(3), name: direct.agentName, team: direct.id.split('-')[2] ?? '' } : null;
 };
 // The one-to-one chat with a team agent, when it takes direct messages.
 const directWith = (s: State, agent: { id: string; team: string }): string => (agent.team && s.chats.has(`dm-${agent.id}`) ? `dm-${agent.id}` : '');
@@ -2720,7 +2720,7 @@ const writerOf = (s: State, d: LvDocument): { id: string; name: string; team: st
     return bot ? { id: bot.id, name: bot.name, team: d.team.room ?? bot.team?.room ?? '' } : null;
   }
   const chat = s.chats.get(d.bot_id);
-  return chat ? { id: chat.id, name: chat.projectName || chat.label, team: '' } : null;
+  return chat ? { id: chat.id, name: chat.agentName || chat.label, team: '' } : null;
 };
 const appLink = (url: string, pageId: string): PageAsk => {
   const none = { type: 'unknown', url: '', host: '', y: 0, line: NOT_KNOWN, chat: '', page: '' };
@@ -2820,7 +2820,7 @@ const startThread = async (s: State, main: ChatState, words: string, at: number,
   // Until the Mac lists it (and always in the demo), the conversation is its first message.
   if (!state.chats.has(id)) {
     const title = words.split('\n')[0].trim();
-    const quote = held && question ? { quote: held.title, quoteAuthor: main.projectName } : {};
+    const quote = held && question ? { quote: held.title, quoteAuthor: main.agentName } : {};
     state.chats.set(id, named({
       ...main, id, title, label: title, messages: [message(`${id}-1`, 'text', true, localAt(state, at), words, { reads: true, entry: thread, ...quote })], unread: 0, readMark: '',
       archived: false, bot, thread,
@@ -3311,19 +3311,19 @@ const sources: Sources = {
     const banner = !live ? '' : lastError !== '' && !quiet ? lastError : liveState && !cached ? '' : `Connecting to ${pairing?.macName ?? 'your Mac'}…`;
     // The agents of the person, the main agent first: the pencil of Chats starts a conversation with one of them.
     // The person can choose another main agent on this phone (You); else it is the one that the Mac marks.
-    const mainId = s.projects.some((p) => p.id === chosenMain) ? chosenMain : s.mainId;
-    const coconut = (p: Project): number => Number(s.chats.get(p.id)?.coconut === true);
+    const mainId = s.agents.some((p) => p.id === chosenMain) ? chosenMain : s.mainId;
+    const coconut = (p: Agent): number => Number(s.chats.get(p.id)?.coconut === true);
     const agents = ordered(s).sort((a, b) => coconut(b) - coconut(a) || Number(b.id === mainId) - Number(a.id === mainId));
     // The team agents, each by its original conversation (also before its first message): in the pencil's menu a tap
     // starts a new conversation with it. A team has no chat of people.
     const people = Array.from(s.chats.values()).filter((c) => c.kind === 'direct' && !isAgentThread(c))
-      .map((c): Project => ({ id: c.id, name: c.projectName }));
+      .map((c): Agent => ({ id: c.id, name: c.agentName }));
     // The agents that the tab bar offered in Ask Coconut, which no screen reads now: each project of the Mac other than Coconut's own, by its
     // name, with the project of the person (`personal`) last, and then the main agent. The Mac names its projects;
     // the app knows only that key. A Mac that names no project offers nothing. The demo offers its agents.
-    const personal = (p: Project): number => Number(projectKeys.get(p.id) === 'personal');
+    const personal = (p: Agent): number => Number(agentKeys.get(p.id) === 'personal');
     const main = agents.find((p) => p.id === mainId);
-    const others = s.projects.filter((p) => p.id !== mainId && (!live || projectKeys.has(p.id))).sort((a, b) => personal(a) - personal(b) || (a.name < b.name ? -1 : 1));
+    const others = s.agents.filter((p) => p.id !== mainId && (!live || agentKeys.has(p.id))).sort((a, b) => personal(a) - personal(b) || (a.name < b.name ? -1 : 1));
     const asks = others.length === 0 ? [] : main ? [...others, main] : others;
     return {
       agents,
@@ -3659,9 +3659,9 @@ const sources: Sources = {
       }
       : idle;
     return {
-      id: chat.id, kind: chat.kind, title: chat.label, project: chat.projectName,
+      id: chat.id, kind: chat.kind, title: chat.label, agent: chat.agentName,
       messages: lines, turn, toolbar: agent, live, missing, muted: chat.muted === true,
-      canDelete: chat.kind === 'agent' && chat.id === chat.project && !chat.coconut,
+      canDelete: chat.kind === 'agent' && chat.id === chat.agentId && !chat.coconut,
       canRename: chat.kind === 'agent' && chat.renamable === true,
       // The newest card of this chat that waits for the person, which "Waiting for you" brings into view.
       waiting: [...lines].reverse().find((l) => l.kind === 'decision' && l.card.some((c) => c.pending && !c.waiting && !c.sending))?.id ?? '',
@@ -3744,9 +3744,9 @@ const sources: Sources = {
     }
     chat.archived = on;
     // An agent that goes leaves the pencil's menu until the next state of the Mac; one that comes back returns to it.
-    if (chat.id === chat.project) {
-      s.projects = s.projects.filter((p) => p.id !== id);
-      if (!on) s.projects.push({ id, name: chat.label });
+    if (chat.id === chat.agentId) {
+      s.agents = s.agents.filter((p) => p.id !== id);
+      if (!on) s.agents.push({ id, name: chat.label });
     }
     version += 1;
     return { ok: true, error: '' };
@@ -3802,7 +3802,7 @@ const sources: Sources = {
     namedFrom.delete(id);
     if (!chat || before === undefined || !useLive) return { ok: true, error: '' };
     try {
-      await write('PATCH', `/v1/bots/${id}`, chat.id === chat.project ? { name: chat.label } : { chat_title: chat.label });
+      await write('PATCH', `/v1/bots/${id}`, chat.id === chat.agentId ? { name: chat.label } : { chat_title: chat.label });
       return { ok: true, error: '' };
     } catch (error) {
       renames.delete(id);
@@ -3836,19 +3836,19 @@ const sources: Sources = {
   },
 
   // A message of Home starts a chat with the project, titled by its words, and its agent starts a turn.
-  startChat: async ([projectId, words, at, card], store, storage, native) => {
+  startChat: async ([agentId, words, at, card], store, storage, native) => {
     const s = ensure();
-    const agentMain = s.chats.get(projectId);
+    const agentMain = s.chats.get(agentId);
     if (agentMain && isAgentMain(agentMain)) return startThread(s, agentMain, words, at, card, store, storage, native);
-    const project = s.projects.find((p) => p.id === projectId) ?? s.projects[0];
-    if (!project) return { id: '' };
+    const agent = s.agents.find((p) => p.id === agentId) ?? s.agents[0];
+    if (!agent) return { id: '' };
     s.counter += 1;
     let id = `chat-${s.counter}`;
     if (useLive) {
       let made: { id?: string } = {};
       try {
-        // A Mac that takes no new chat of this agent (an older service, for an agent that is no project) answers 4xx.
-        made = newChats.has(project.id) ? (await write('POST', `/v1/bots/${project.id}/chats`, { todo: false })) as { id?: string } : {};
+        // A Mac that takes no new chat of this agent (an older service, for an agent that is no agent) answers 4xx.
+        made = newChats.has(agent.id) ? (await write('POST', `/v1/bots/${agent.id}/chats`, { todo: false })) as { id?: string } : {};
       } catch (error) {
         const status = (error as { status?: number }).status ?? 0;
         if (status < 400 || status >= 500) {
@@ -3858,8 +3858,8 @@ const sources: Sources = {
       }
       if (!made.id) {
         // Then the words go to the agent's own conversation, with no error shown.
-        if ((await sources.queueMessage([project.id, words, [], [], at, ''], store, storage, native)).id === '') return { id: '' };
-        return (await sources.sendMessage([project.id], store, storage, native)).ok ? { id: project.id } : { id: '' };
+        if ((await sources.queueMessage([agent.id, words, [], [], at, ''], store, storage, native)).id === '') return { id: '' };
+        return (await sources.sendMessage([agent.id], store, storage, native)).ok ? { id: agent.id } : { id: '' };
       }
       try {
         id = made.id;
@@ -3872,7 +3872,7 @@ const sources: Sources = {
     const firstAt = localAt(s, at);
     const title = words.length > 48 ? `${words.slice(0, 47).trimEnd()}…` : words;
     s.chats.set(id, {
-      id, kind: 'agent', project: project.id, projectName: project.name, title: `${project.name} · ${title}`, label: title,
+      id, kind: 'agent', agentId: agent.id, agentName: agent.name, title: `${agent.name} · ${title}`, label: title,
       messages: [message(`${id}-1`, 'text', true, firstAt, words)],
       run: { startedAt: firstAt, phase: PHASES.thinking, detail: '' }, unread: 0, readMark: '', queue: [], coconut: false, renamable: true,
     });
@@ -3893,7 +3893,7 @@ const sources: Sources = {
     const target = replyId ? chat.messages.find((m) => m.id === replyId) : undefined;
     const to = target && (chat.kind !== 'agent' || target.kind === 'text') ? target : undefined;
     const card = to ? undefined : target?.card;
-    const about = card ? `\n\n${aboutLine('todo', card.title, '', chat.projectName)}` : '';
+    const about = card ? `\n\n${aboutLine('todo', card.title, '', chat.agentName)}` : '';
     const words = typed + about;
     const reply = !to ? '' : chat.kind === 'agent' ? to.id : to.entry ?? '';
     const quoted = !to ? {} : {
@@ -4221,7 +4221,7 @@ const sources: Sources = {
       s.counter += 1;
       const at = newest(found.chat);
       found.chat.messages = [...found.chat.messages, message(`${found.chat.id}-r${s.counter}`, 'text', true, Number.isFinite(at) ? at + SECOND : 0, text, {
-        quote: found.card.title, quoteAuthor: found.chat.projectName, reads: true,
+        quote: found.card.title, quoteAuthor: found.chat.agentName, reads: true,
       })];
       return { ok: true, error: '' };
     }
@@ -4310,7 +4310,7 @@ const sources: Sources = {
     const s = ensure();
     s.counter += 1;
     chat.messages = [...chat.messages, message(`${chatId}-a${s.counter}`, 'text', false, newest(chat) + SECOND,
-      'This is the demo, so no agent reads your words. Pair this iPhone with your Mac, and your agent answers here.', { author: chat.projectName })];
+      'This is the demo, so no agent reads your words. Pair this iPhone with your Mac, and your agent answers here.', { author: chat.agentName })];
     return { ok: true };
   },
 
@@ -4322,7 +4322,7 @@ const sources: Sources = {
     await new Promise<void>((resolve) => setTimeout(resolve, 2000));
     const s = ensure();
     s.counter += 1;
-    chat.messages = [...chat.messages, message(`${chatId}-a${s.counter}`, 'text', false, newest(chat) + SECOND, 'On it. I am checking the refunds now.', { author: chat.projectName })];
+    chat.messages = [...chat.messages, message(`${chatId}-a${s.counter}`, 'text', false, newest(chat) + SECOND, 'On it. I am checking the refunds now.', { author: chat.agentName })];
     return { ok: true };
   },
   demoFollow: async ([chatId]) => {
@@ -4332,7 +4332,7 @@ const sources: Sources = {
     const s = ensure();
     s.counter += 1;
     chat.messages = [...chat.messages, message(`${chatId}-a${s.counter}`, 'text', false, newest(chat) + SECOND,
-      'Done. Two refunds of Friday went to the same buyer:\n\n- **Studio A**: $42, reversed\n- **Studio B**: $38, reversed\n\n| Seller | Refund | State |\n| --- | --- | --- |\n| Studio A | $42 | Reversed |\n| Studio B | $38 | Reversed |\n\nThe check `refunds` found them:\n\n```\nrefunds --day friday --same-buyer --sellers all --since 2026-11-27\n```\n\nBoth sellers have an email from me. Nothing else is open.', { author: chat.projectName })];
+      'Done. Two refunds of Friday went to the same buyer:\n\n- **Studio A**: $42, reversed\n- **Studio B**: $38, reversed\n\n| Seller | Refund | State |\n| --- | --- | --- |\n| Studio A | $42 | Reversed |\n| Studio B | $38 | Reversed |\n\nThe check `refunds` found them:\n\n```\nrefunds --day friday --same-buyer --sellers all --since 2026-11-27\n```\n\nBoth sellers have an email from me. Nothing else is open.', { author: chat.agentName })];
     chat.run = null;
     return { ok: true };
   },

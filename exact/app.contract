@@ -370,7 +370,7 @@ component Coconut
   derive barChat = barAgent.id
   derive agentName = barAgent.name != "" ? barAgent.name : "your agent"
   // Who the field sends to: in Ask, the agent of its route, as Send (toAgent); else the agent of the bar.
-  derive toName = onAsk and chat.id == top(nav).params.id and chat.project != "" ? chat.project : agentName
+  derive toName = onAsk and chat.id == top(nav).params.id and chat.agent != "" ? chat.agent : agentName
   // The field in use with no words: the pins show above it.
   derive barOpen = barFocus and tellDraft.trim() == ""
   derive barCanSend = tellDraft.trim() != "" or attached.length > 0
@@ -1850,7 +1850,7 @@ component Coconut
                 button appearance="none" popovertarget="plus-menu" retainFocus=true aria-label="More options" width=44 height=44 margin="-2px" display="flex" align-items="center" justify-content="center" flex-shrink=0 testId="composer-plus"
                   column width=40 height=40 border-radius=20 backgroundMaterial="glass" align-items="center" justify-content="center" aria-hidden=true
                     image "symbol:add" font-size=19 font-weight=400 color="-exact-label"
-                Composer(field=`chat-input-${e.id}`, value=chatDraft, edit=editChat, placeholder=`Message ${chat.project}`, about=replying, canSend=canSend, send=sendChat, busy=sending, running=(chat.turn.running and chat.kind != "direct"), stop=stopChat, focus=false, boxTest="composer-box", inputTest="chat-input", sendTest="composer-send")
+                Composer(field=`chat-input-${e.id}`, value=chatDraft, edit=editChat, placeholder=`Message ${chat.agent}`, about=replying, canSend=canSend, send=sendChat, busy=sending, running=(chat.turn.running and chat.kind != "direct"), stop=stopChat, focus=false, boxTest="composer-box", inputTest="chat-input", sendTest="composer-send")
                   if replying
                     ReplyLine(who=replyWho, words=replyQuote, drop=dropMsgReply)
                   if attached.length > 0

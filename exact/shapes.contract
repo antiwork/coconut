@@ -46,7 +46,7 @@ shape DeliveryState
   buildNumber: string
 
 // An agent of the person, which the Mac calls a project.
-shape Project
+shape Agent
   id: string
   name: string
 
@@ -79,12 +79,12 @@ shape ChatRow
 // the person's team (`id` is the conversation with each), `team` its name. `mac` names the paired Mac (empty in the
 // demo), and `connected` says whether the app reads it now.
 shape Home
-  agents: Project[]
+  agents: Agent[]
   // The agents that the tab bar offered in Ask Coconut, which no screen reads now: the projects of the Mac other than Coconut's own, the
   // person's own project last, and then the main agent. Empty on a Mac that names no project.
-  asks: Project[]
-  main: Project
-  people: Project[]
+  asks: Agent[]
+  main: Agent
+  people: Agent[]
   // The most files that one message to the first team agent takes (0 when its Mac takes none).
   teamFiles: number
   team: string
@@ -292,7 +292,7 @@ shape Chat
   id: string
   kind: string
   title: string
-  project: string
+  agent: string
   messages: Message[]
   turn: Turn
   toolbar: bool
