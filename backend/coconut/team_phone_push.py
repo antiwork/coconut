@@ -100,8 +100,12 @@ class TeamPhonePush:
 
     def _team_say(self, room, bot, trigger, part, text, request=True, direct=None, **options) -> str:
         # A question for a member of the log notifies the phones linked to that member (team_phone_cards.py).
-        result = super()._team_say(room, bot, trigger, part, text, request, direct, **options)
         ask = options.get('ask') or {}
+        fresh = self._card_is_new(room, reply_entry(room, trigger, bot, part), ask)
+        result = super()._team_say(room, bot, trigger, part, text, request, direct, **options)
+        if result == SAID and fresh and direct:
+            # A key is open for one member at a time: the cards of the other members close (team_phone_cards.py).
+            self._card_reassign(room, bot, trigger, direct, ask)
         if result == SAID and direct and linked_card(ask) and self.team_phones:
             with self.lock:
                 share = dict(self.team_store.answering(room)).get(bot)
