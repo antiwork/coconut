@@ -1,6 +1,6 @@
 # The memory of a space
 
-A space is one agent and its home. The memory of the space is plain files in that home, beside its guides and its calendar. Your home is the home of your harness: on mote, the folder that `mote home` prints; on Claude Code and Codex, the folder that holds `CLAUDE.md` or `AGENTS.md`. It is not your profile folder, where `blockers/` is: the history and the search of the harness cover the home only. In a space with other members, the home of the agent of the space holds the memory of the space. A known limit: each harness has its own home, so after a change of harness the files stay in the old home until the person moves them.
+A space has members, one agent and one folder. The home of the agent is that folder. The memory of the space is plain files in that home, beside its guides and its calendar. Your home is the home of your harness: on mote, the folder that `mote home` prints; on Claude Code and Codex, the folder that holds `CLAUDE.md` or `AGENTS.md`. It is not your profile folder, where `blockers/` is: the history and the search of the harness cover the home only. In a space with other members, the home of the agent of the space holds the memory of the space. A known limit: each harness has its own home, so after a change of harness the files stay in the old home until the person moves them.
 
 ```
 <your home>/

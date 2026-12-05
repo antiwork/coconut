@@ -31,10 +31,11 @@ The Swift apps are gone (the owner, 2026-12-04). Build each feature and each cha
 
 Use one word for one thing: in code, guides, docs and the app.
 
-- **space**: it owns agents and pages, and it has members. A space with one member and a space with many members are the
-  same thing, with the same screens. Not: team, room, owner, project.
+- **space**: it has members, one agent and one folder. The home of the agent is that folder, and the pages of the space
+  are in it. A space with one member and a space with many members are the same thing, with the same screens. Not: team,
+  room, owner, project.
 - **member**: a person in a space.
-- **agent**. Not: bot.
+- **agent**: the one agent of a space. Not: bot.
 - **chat**. Not: conversation.
 - **blocker**: one thing that waits for a member. It is one file in `blockers/`, and it shows under "Needs you". Not:
   to-do, card, question, decision.
@@ -45,6 +46,7 @@ are not what they look like:
 
 - A `bot` row is an agent, or a chat of an agent (a row with `chat_of`).
 - A `task` is one run of an agent. It is not a blocker.
+- The code lets a Mac keep more than one agent. That is older code, not the model.
 - A `decision` row is the copy that Coconut makes from a blocker file. The app shows it as a card.
 
 A rename of a route or of stored data is a one-time change with a way back. The format that crosses between Macs keeps
@@ -54,14 +56,14 @@ its names.
 
 Read these before you change how data is kept or shared. If a change breaks one, say so in the commit message.
 
-- Spaces own agents and pages. Everything else is a chat or a blocker.
+- A space owns its agent and its pages. Everything else is a chat or a blocker.
 - There are no projects. Each space has one folder. Do not add a fixed list of
   spaces, agents or chats to the code. (Target: `PROJECTS` in `bot_profiles.py` goes.)
 - No name of a company, a repository or a product of one company is in the code. Such a name is a setting of a space.
 - A screen for one company or one space is a page that its agent writes, pinned as a tab. It is never app code.
 - A person's tabs and settings are one file, `layout.json` (today `arrangement.json`). A tab that names a missing page
   never breaks: it says why, and offers to remove the tab.
-- The agents and pages of a space are plain files in one folder. Do not keep them in the database. (Target: pages are
+- The agent and the pages of a space are plain files in one folder. Do not keep them in the database. (Target: pages are
   files only on a Mac where `pages_in_files` is on.)
 - An agent of a space is private to its member, unless that member makes it open. (Target.)
 - Only chats, blockers and shared pages cross between Macs. Do not change that format without a path for older
