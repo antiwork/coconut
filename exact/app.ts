@@ -952,7 +952,11 @@ const readSpaces = async (mac: Tunnel): Promise<void> => {
   for (const r of spaces) listed.push({ space: r.room, name: r.name, directs: await directsOf(mac, r) });
   liveSpaces = listed;
   // A space that the Mac left is no longer the name of Home.
-  if (macSpace !== '' && !listed.some((l) => l.name === macSpace)) macSpace = '';
+  if (macSpace !== '' && !listed.some((l) => l.name === macSpace)) {
+    macSpace = '';
+    // The snapshot that the phone saves holds the name too.
+    if (latest) latest.space_name = '';
+  }
   spacesRead = true;
 };
 
@@ -1662,9 +1666,10 @@ const write = async (method: string, path: string, body: unknown, key?: string):
     await new Promise<void>((resolve) => setTimeout(resolve, CONNECT_LOOK));
   }
   const t = tunnel as Tunnel;
+  const from = pairing;
   const bytes = body instanceof Uint8Array ? body : utf8(JSON.stringify(body ?? {}));
   const reply = await t.request(method, path, headers(method, key ? { 'Idempotency-Key': key } : {}), bytes);
-  if (reply.status < 200 || reply.status >= 300) throw Object.assign(new Error(failureOf(reply)), { status: reply.status, code: codeOf(reply) });
+  if (reply.status < 200 || reply.status >= 300) throw Object.assign(new Error(failureOf(reply)), { status: reply.status, code: codeOf(reply), from });
   return reply.body.length > 0 ? JSON.parse(text(reply.body)) : {};
 };
 
@@ -2521,10 +2526,10 @@ const olderMac = (() => {
   let noPages = false;
   // True for the code of that refusal. The first one moves the version once, so the home reads at once; it never goes
   // back before a new pairing.
-  const learn = (code: string): boolean => {
+  // `from` is the pairing when the request started: a refusal of another pairing is a refusal, and teaches nothing.
+  const learn = (code: string, from: unknown): boolean => {
     if (code !== 'team_only') return false;
-    // A refusal that comes after a `forget` belongs to the pairing that ended: it is a refusal, and teaches nothing.
-    if (!refused && pairing !== null) {
+    if (!refused && from === pairing && pairing != null) {
       refused = true;
       version += 1;
     }
@@ -2533,7 +2538,7 @@ const olderMac = (() => {
   return {
     learn,
     // The answer of the page list: a refusal is no error to show.
-    listed: (code: string): boolean => (noPages = learn(code)),
+    listed: (code: string, from: unknown): boolean => (noPages = learn(code, from) && from === pairing),
     has: (): Has => ({ layout: !refused, main_agent: !refused, deleted_chats: !refused, work_hours: !refused, all_pages: !noPages }),
     // The name of the space of the older Mac that refused, which `rooms` gives.
     name: (rooms: string): string => (refused ? rooms : ''),
@@ -2547,8 +2552,10 @@ const spaceHas = (): Has => macHas ?? olderMac.has();
 // True while the last read of the page list got 503 `team_only`, whatever `has` says.
 let listRefused = false;
 const readPageList = async (): Promise<LvDocument[]> => {
+  listRefused = false;
+  const from = pairing;
   const reply = await (tunnel as Tunnel).request('GET', '/v1/documents', headers('GET', { 'Accept-Encoding': 'gzip' }));
-  listRefused = olderMac.listed(reply.status === 503 ? codeOf(reply) : '');
+  listRefused = olderMac.listed(reply.status === 503 ? codeOf(reply) : '', from);
   if (reply.status !== 200) throw new Error(failureOf(reply));
   const listed = (await jsonOf(reply)) as { documents?: LvDocument[]; team_bots?: typeof pageAgents };
   pageList = listed.documents ?? [];
@@ -2670,9 +2677,10 @@ const readRaw = async (): Promise<string> => {
   const silent = 'your Mac did not answer. Try again.';
   if (!connected()) return silent;
   if (!spaceHas().layout) return '';
+  const from = pairing;
   try {
     const reply = await (tunnel as Tunnel).request('GET', '/v1/arrangement', headers('GET'));
-    if (reply.status !== 200) return reply.status === 404 || olderMac.learn(codeOf(reply)) ? '' : silent;
+    if (reply.status !== 200) return reply.status === 404 || olderMac.learn(codeOf(reply), from) ? '' : silent;
     const body = (await jsonOf(reply)) as { arrangement?: unknown; error?: unknown };
     if (typeof body.error === 'string') return `your Mac could not read its layout file (${body.error})`;
     rawFile = filed(body.arrangement) ? (body.arrangement as Record<string, unknown>) : null;
@@ -2695,7 +2703,7 @@ const withField = async (live: boolean, local: string, change: (a: RawArrangemen
 };
 // A Mac that keeps no layout for the phone: a space without `layout` (an older Mac says it with a refusal), or a Mac
 // without the route (404). The phone keeps the layout then.
-const keptHere = (error: unknown): boolean => olderMac.learn(String((error as { code?: unknown }).code ?? '')) || failed(error) === 'This route was not found.';
+const keptHere = (error: unknown): boolean => olderMac.learn(String((error as { code?: unknown }).code ?? ''), (error as { from?: unknown }).from) || failed(error) === 'This route was not found.';
 
 // What a page asks the app: one JSON object with a `type`. A link is an http(s) address of at most 2,048 characters,
 // with a host and no user name, spaces or control characters. The host is a name whose last label starts with a letter,
@@ -2963,7 +2971,7 @@ const readOr = async <T>(path: string, fallback: T): Promise<T> => {
   try {
     return (await write('GET', path, new Uint8Array())) as T;
   } catch (error) {
-    olderMac.learn((error as { code?: string }).code ?? '');
+    olderMac.learn((error as { code?: string }).code ?? '', (error as { from?: unknown }).from);
     return fallback;
   }
 };
@@ -4392,9 +4400,10 @@ const sources: Sources = {
       await new Promise<void>((resolve) => setTimeout(resolve, CONNECT_LOOK));
     }
     if (!spaceHas().layout) return kept();
+    const from = pairing;
     try {
       const reply = await (tunnel as Tunnel).request('GET', '/v1/arrangement', headers('GET'));
-      olderMac.learn(reply.status === 503 ? codeOf(reply) : '');
+      olderMac.learn(reply.status === 503 ? codeOf(reply) : '', from);
       if (reply.status !== 200) return kept();
       const body = (await jsonOf(reply)) as { arrangement?: unknown; error?: unknown };
       if (typeof body.error === 'string') return kept();
