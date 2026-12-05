@@ -11,15 +11,15 @@ The routes have the paths and the answers that the app uses on a full Mac (Docum
 - Each page is shown as a page of another Mac of the team (`team`), so the app offers no edit, pin or share for it.
   Its `id` is the team page ID of its `page` entry (`t-<room>-<entry>`, team_page_entries), and its `bot_id` the team
   bot ID that the room lists for the agent (TeamPhones._phone_room), as the Library of a full Mac shows a page of
-  another Mac. `team_bots` lists those agents. A page that the sync did not write yet has no entry and is not shown.
-- A read takes one record of the page and checks the room, the agent, the audience and the end on that record.
+  another Mac. `team_bots` lists the agents of the room. A page that the sync did not write yet has no entry and is not shown.
+- A read holds the service lock for the share state, the page and its content, and reads the page again after the
+  content, because an agent can edit its folder without the lock. A change answers 404.
 - The list hides the keys of APP_PAGES (the Library of a full Mac hides them), and a read by key shows them.
 """
 from __future__ import annotations
 
-from .documents import KEY
 from .service_base import ServiceError, instant, now
-from .team_pages import team_id, team_ids
+from .team_pages import team_id
 from .team_store import APP_PAGES
 
 NOT_FOUND = 'Document was not found.'
@@ -31,23 +31,18 @@ class TeamPhonePages:
 
     def _phone_scope(self, room: str) -> tuple[dict, dict, dict]:
         """The room, the agents that it sees (bot ID -> the agent as the Library lists it, with `share`, the entry of its
-        `bot` entry), and the entry of each page (document ID -> entry ID)."""
-        with self.lock:
-            row = self.team_store.room(room)
-            names = self._phone_names(row) if row else {}
-            if row is None:
-                return {}, {}, {}
-            owner = self.db.execute('SELECT name FROM team_names WHERE room=? AND entry=?',
-                                    (room, row['member'])).fetchone()
-            by_bot, records = {}, {found['id']: found for found in self._all('bots')}
-            for bot, share in self.team_store.shares(room).items():
-                record = records.get(bot)
-                if share in names and record:
-                    by_bot[bot] = {'share': share, 'id': team_id(room, share), 'name': names[share],
-                                   'avatar': record['avatar'], 'color': record['color'],
-                                   'team': {'room': room, 'name': row['name']},
-                                   'member': {'id': row['member'], 'name': owner[0] if owner else ''}}
-            return row, by_bot, self.team_store.page_entries(room)
+        `bot` entry), and the entry of each page (document ID -> entry ID). The caller holds the service lock, and keeps
+        it while it reads the pages, so a share and a page are of one moment."""
+        row = self.team_store.room(room)
+        if row is None:
+            return {}, {}, {}
+        names, records = self._phone_names(row), {found['id']: found for found in self._all('bots')}
+        owner = self.team_store.last_name(room, row['member']) or ''
+        by_bot = {bot: {'share': share, 'id': team_id(room, share), 'name': names[share],
+                        'avatar': records[bot]['avatar'], 'color': records[bot]['color'],
+                        'team': {'room': room, 'name': row['name']}, 'member': {'id': row['member'], 'name': owner}}
+                  for bot, share in self.team_store.shares(room).items() if share in names and bot in records}
+        return row, by_bot, self.team_store.page_entries(room)
 
     def _phone_shown(self, room: str, scope: tuple[dict, dict, dict], page: dict) -> dict | None:
         """One page record as the phone shows it, or None when the room does not show it. A record that cannot be
@@ -56,7 +51,8 @@ class TeamPhonePages:
         try:
             ended = page.get('expires_at')
             if (page['bot_id'] not in by_bot or page.get('audience') != 'team' or page['id'] not in entries
-                    or ended and instant(ended) <= instant(now()) or not isinstance(page['updated_at'], str)):
+                    or ended and instant(ended) <= instant(now())
+                    or not isinstance(page['updated_at'], str) or not isinstance(page['key'], str)):
                 return None
             return {name: value for name, value in page.items() if name not in ('audience', 'task_id')} | {
                 'id': team_id(room, entries[page['id']]), 'bot_id': by_bot[page['bot_id']]['id'],
@@ -65,37 +61,28 @@ class TeamPhonePages:
             return None
 
     def _phone_library(self, room: str) -> dict:
-        """GET /v1/documents: the pages that the room shows to its phone members, newest first, and their agents."""
-        scope = self._phone_scope(room)
-        # `_pages` takes the service lock where it needs it. A read here writes no file of a page that a person edited.
-        shown = [view for page in self._pages.all() if (view := self._phone_shown(room, scope, page))
-                 and not view['key'].startswith(APP_PAGES)]
+        """GET /v1/documents: the pages that the room shows to its phone members, newest first, and the agents of the
+        room (also the author of a page that the list hides, TeamStore.library)."""
+        with self.lock:
+            scope = self._phone_scope(room)
+            shown = [view for page in self._pages.all() if (view := self._phone_shown(room, scope, page))
+                     and not view['key'].startswith(APP_PAGES)]
         shown.sort(key=lambda page: (page['updated_at'], page['id']), reverse=True)
-        used = {page['bot_id'] for page in shown}
-        bots = [{name: value for name, value in bot.items() if name != 'share'} for bot in scope[1].values()
-                if bot['id'] in used]
-        return {'documents': shown, 'team_bots': bots}
+        return {'documents': shown, 'team_bots': [{name: value for name, value in bot.items() if name != 'share'}
+                                                   for bot in scope[1].values()]}
 
     def _phone_find(self, room: str, value: str) -> tuple[dict, str] | None:
-        """The page that an ID or a key names, as the phone shows it, with its content, or None. The ID is the team
-        page ID. A key names the newest page with it. The page is read once, and a content of another version is
-        none."""
-        scope = self._phone_scope(room)
-        ids = team_ids(value)
-        if ids is not None:
-            documents = [document for document, entry in scope[2].items() if ids[0] == room and entry == ids[1]]
-        elif KEY.fullmatch(value):
-            documents = [page['id'] for page in sorted((page for page in self._pages.all() if page.get('key') == value),
-                                                       key=lambda page: str(page.get('updated_at')), reverse=True)]
-        else:
-            documents = []
-        for document in documents:
-            with self.lock:
-                record = self._pages.get(document)
-                view = record and self._phone_shown(room, scope, record)
-                content = self._pages.content(record) if view else None
-            if content is not None:
-                return view, content
+        """The page that a team page ID or a key names (the newest with the key), as the phone shows it, with its
+        content, or None. The share, the page and its content are read under one lock. A direct edit of the folder
+        does not take the lock, so the page is read again after the content: a change gives None."""
+        with self.lock:
+            scope = self._phone_scope(room)
+            found = [(view, page) for page in self._pages.all() if (view := self._phone_shown(room, scope, page))
+                     and value in (view['id'], view['key'])]
+            for view, page in sorted(found, key=lambda pair: pair[0]['updated_at'], reverse=True):
+                content = self._pages.content(page)
+                if content is not None and self._pages.get(page['id']) == page:
+                    return view, content
         return None
 
     def _phone_documents(self, room: str, method: str, parts: list[str]) -> dict | str | None:
