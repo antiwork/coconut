@@ -20,7 +20,7 @@ mote state display "$(jq -n --rawfile html skills/coconut/references/dashboard.h
 
 ## Save a dashboard when your harness has no display
 
-The page draws its data from the script `display-state`. A saved page needs only `dashboard.html` and the data. This command writes the arguments of the save to `dashboard-save.json`. The data has the groups of the display, and `key` and `title` as well:
+The page draws its data from the script `display-state`. A saved page needs only `dashboard.html` and the data. The command needs `jq`. Its path of `dashboard.html` starts at the folder that holds `skills/`; use the path of the file beside this guide on your Mac. It writes the arguments of the save to `dashboard-save.json`. The data has the groups of the display, and `key` and `title` as well:
 
 ```
 jq -n --rawfile html skills/coconut/references/dashboard.html '{
@@ -33,7 +33,12 @@ jq -n --rawfile html skills/coconut/references/dashboard.html '{
   content: ($html + "\n<script type=\"application/json\" id=\"display-state\">" + ($data | tojson | gsub("</"; "<\\/")) + "</script>\n")}' > dashboard-save.json
 ```
 
-Save the page as `pages.md` says, with these arguments. Use `coconut_save_document`. On a Mac for a team only, use `POST /v1/gateway/document` and add `home` and `audience: "team"`.
+Save the page as `pages.md` says, with these arguments. Use `coconut_save_document`. On a Mac for a team only, use `POST /v1/gateway/document` with the body below. `home` is the absolute path of your agent folder, the one that the operator declared with `coconut team new-agent --home`. `audience` is always `"team"`.
+
+```
+{"home": "/path/of/your/agent/folder", "key": "grow", "title": "Grow", "format": "html",
+ "content": "<the content from dashboard-save.json>", "audience": "team"}
+```
 
 Each save replaces the page, so send all the data at each change. A save with equal content writes nothing. The page takes the current `dashboard.html` at each save. A new template reaches a dashboard at its next save.
 
@@ -56,10 +61,12 @@ Each group is an object with one key for each entry. The page shows the entries 
 |---|---|---|
 | `tiles` | `label`, `value`, `note` (optional) | Tiles, two in a row. `value` is one number |
 | `alert` | `title`, `count` | One red line, "title: count". Absent while `count` is 0 |
-| `waiting` | `title`, `detail`, `waited`, `late` (optional) | A row with how long it waited at its end, red when `late` |
-| `needs` | `title`, `agent`, `letter`, `face` (0 to 3) | A question of an agent, with the square of its letter |
+| `waiting` | `title`, `detail` (optional), `waited`, `late` (optional) | A row with how long it waited at its end, red when `late` |
+| `needs` | `title`, `agent`, `letter`, `face` (optional) | A question of an agent, with the square of its letter |
 | `todos` | `title`, `detail`, `urgent` (optional) | A row with a ring, red when `urgent` |
 | `empty` | `title`, `message` | Shown while the list has no row |
+
+`face` is the color of the square: 0 gray (the default), 1 and 2 two accent colors, 3 the text color. It has no other effect.
 
 The list shows `alert`, then `waiting`, `needs` and `todos`.
 
@@ -70,3 +77,4 @@ The list shows `alert`, then `waiting`, `needs` and `todos`.
 3. Leave out a group that the dashboard does not have. Do not send an empty one.
 4. Change the dashboard when its data changes, and say nothing in the chat about a change that the dashboard shows.
 5. Write "No. 377", not a number sign: Coconut refuses a page whose text looks like a color value, and then the page keeps its last version.
+6. A tile with no value yet shows an empty line, so never send one. Send the last value that exists, and write its day in `note`: "Yesterday: 82". Never invent a value. When no value exists, leave out the tile.
