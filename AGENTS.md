@@ -54,16 +54,16 @@ its names.
 
 Read these before you change how data is kept or shared. If a change breaks one, say so in the commit message.
 
-- People and teams own agents and pages. Everything else is a chat or a blocker.
-- There are no projects. An owner is a person or a team, and each owner has one folder. Do not add a fixed list of
-  owners, agents or chats to the code. (Target: `PROJECTS` in `bot_profiles.py` goes.)
-- No name of a company, a repository or a product of one company is in the code. Such a name is a setting of an owner.
-- A screen for one company or one team is a page that its agent writes, pinned as a tab. It is never app code.
+- Spaces own agents and pages. Everything else is a chat or a blocker.
+- There are no projects. Each space has one folder. Do not add a fixed list of
+  spaces, agents or chats to the code. (Target: `PROJECTS` in `bot_profiles.py` goes.)
+- No name of a company, a repository or a product of one company is in the code. Such a name is a setting of a space.
+- A screen for one company or one space is a page that its agent writes, pinned as a tab. It is never app code.
 - A person's tabs and settings are one file, `layout.json` (today `arrangement.json`). A tab that names a missing page
   never breaks: it says why, and offers to remove the tab.
-- An owner's agents and pages are plain files in one folder. Do not keep them in the database. (Target: pages are
+- The agents and pages of a space are plain files in one folder. Do not keep them in the database. (Target: pages are
   files only on a Mac where `pages_in_files` is on.)
-- A team agent is private to its member, unless that member makes it open. (Target.)
+- An agent of a space is private to its member, unless that member makes it open. (Target.)
 - Only chats, blockers and shared pages cross between Macs. Do not change that format without a path for older
   Macs.
 - One harness runs every agent of a Mac (`coconut harness`). Add no code path for one harness.
