@@ -1568,7 +1568,7 @@ component Coconut
                     row gap=8 padding="8px 0px 18px 16px"
                       for p in pinPages key=p.id
                         PinCapsule(symbol="symbol:document", label=p.title, open=openPin(p.id), test=`pin-${p.id}`)
-                      if library.allPages
+                      if not library.noAllPages
                         PinCapsule(symbol="symbol:sf/square.grid.2x2", label="All pages", open=openAllPages, test="pin-all-pages")
                       PinCapsule(symbol="symbol:sf/clock", label="Recent", open=openRecent, test="pin-recent")
                       view width=8 height=1 flex-shrink=0 aria-hidden=true
@@ -1990,7 +1990,7 @@ component Coconut
                 section
                   row
                     text (notify.error != "" ? notify.error : "Loading") color="-exact-secondary-label" testId="notify-loading"
-              else if not notify.workHours
+              else if notify.noWorkHours
                 // A space without work hours keeps no settings and no work hours (team_phone_push.py): the rows say what
                 // it does, and change nothing.
                 section
@@ -2041,7 +2041,7 @@ component Coconut
                         option "All new mail" value="all"
                         option "Important mail only" value="important"
                         option "Nothing" value="nothing"
-              if notify.workHours
+              if not notify.noWorkHours
                 section
                   header
                     text "When"

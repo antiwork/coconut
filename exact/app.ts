@@ -3034,7 +3034,7 @@ const sources: Sources = {
       cut = lastPush !== null && !lastPush.route && why !== '' && lastPush.config.route !== true && lastPush.config.direct !== true;
       sure = cut && lastPush?.config.direct === false;
       if (!spaceHas().work_hours) {
-        return { noRoute: cut, noRouteSure: sure, noRouteReason: cut ? why : '', ready: true, error: '', known: false, workHours: false, pauseEnd: 0, pauseText: '', people: 'all', agents: 'all', github: '', mail: '',
+        return { noRoute: cut, noRouteSure: sure, noRouteReason: cut ? why : '', ready: true, error: '', known: false, noWorkHours: true, pauseEnd: 0, pauseText: '', people: 'all', agents: 'all', github: '', mail: '',
           registered: lastPush !== null, outside: 'same', start: '09:00', end: '18:00', hours: '', times: [], days: [], detail: '' };
       }
       settings = macNotify;
@@ -3048,7 +3048,7 @@ const sources: Sources = {
     const outside = schedule.enabled ? schedule.outside : 'same';
     const hours = hoursText(schedule, zone);
     return {
-      noRoute: cut, noRouteSure: sure, noRouteReason: cut ? why : '', ready: settings !== undefined, error, known: settings != null, workHours: true, pauseEnd, pauseText: pauseEnd ? pauseTextOf(pauseEnd, now, zone, locale) : '',
+      noRoute: cut, noRouteSure: sure, noRouteReason: cut ? why : '', ready: settings !== undefined, error, known: settings != null, noWorkHours: false, pauseEnd, pauseText: pauseEnd ? pauseTextOf(pauseEnd, now, zone, locale) : '',
       people: settings?.people ?? 'all', agents: settings?.agents ?? 'all',
       github: github ? settings?.github ?? 'mentions' : '', mail: mail ? settings?.mail ?? 'important' : '',
       registered, outside, start: schedule.start, end: schedule.end, hours, times: timesOf(schedule),
@@ -3228,7 +3228,8 @@ const sources: Sources = {
       try {
         const snap = await readCache(storage, paired.route);
         cacheTries = 3;
-        if (snap && !liveState && !latest) {
+        // A `forget` during the read made the snapshot one of another pairing: it shows nothing.
+        if (snap && pairing === paired && !liveState && !latest) {
           takeHas(snap);
           liveState = fromSnapshot(snap);
           cached = true;
@@ -3387,14 +3388,16 @@ const sources: Sources = {
   loadPages: async ([live, opens, pairs, zero]): Promise<PageList> => {
     useLive = live;
     const s = ensure();
-    if (!live) return { pages: demoPages.map((d) => foundPage(s, d, parse(d.updated_at) + zero - parse(fx.server_time))), error: '', loaded: true, pairs, allPages: true };
+    if (!live) return { pages: demoPages.map((d) => foundPage(s, d, parse(d.updated_at) + zero - parse(fx.server_time))), error: '', loaded: true, pairs, noAllPages: false };
     for (let waited = 0; opens !== pageListOpens && !connected(); waited += CONNECT_LOOK) {
-      if (waited >= CONNECT_WAIT) return { pages: [], error: lastError || 'Your Mac is not connected.', loaded: true, pairs, allPages: true };
+      if (waited >= CONNECT_WAIT) return { pages: [], error: lastError || 'Your Mac is not connected.', loaded: true, pairs, noAllPages: false };
       await new Promise<void>((resolve) => setTimeout(resolve, CONNECT_LOOK));
     }
-    const error = spaceHas().all_pages ? await pageListFor(opens) : '';
-    if (!spaceHas().all_pages) return { pages: [], error: '', loaded: true, pairs, allPages: false };
-    return { pages: error ? [] : pageList.map((d) => foundPage(s, d, parse(d.updated_at))), error, loaded: true, pairs, allPages: true };
+    // A Mac that says `all_pages: false` is not asked. An older Mac is asked at each load, and a success clears its refusal.
+    const none = macHas !== null && !macHas.all_pages;
+    const error = none ? '' : await pageListFor(opens);
+    if (none || !spaceHas().all_pages) return { pages: [], error: '', loaded: true, pairs, noAllPages: true };
+    return { pages: error ? [] : pageList.map((d) => foundPage(s, d, parse(d.updated_at))), error, loaded: true, pairs, noAllPages: false };
   },
 
   // A message of the open page's web view (`message=` of its iframe): what it asks, or nothing.
