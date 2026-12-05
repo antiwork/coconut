@@ -12,7 +12,7 @@
 // token name as a colour. Floating controls are iOS 26's Liquid Glass (`backgroundMaterial="glass"`).
 // Colours, fonts, sizes and the safe area are the platform's unless a row says otherwise.
 use Ack, Arranged, AskMark, Decided, PageWords, Chat, DeliveryState, Draft, Edited, Home, Inbox, Layout, Live, Made, Media, ModelOptions, PageAsk, PageFile, PageList, PairCode, PairState, Photo, Saved, Sock, Time, Viewport, Notify, Page from "./shapes.contract"
-use AskBar, BarNote, Paras, Working, FileChips, FileChip, fadeIn, riseIn, HomeCard, CardPage, HomeOption, HomeAnswered, HomeSection, HomeLine, HomeRow, ChatLine, PinCapsule, BarLayer, tint, tintFill, ground, cardFill, primary, quiet, compactAge, AboutLine, Breaks, Composer, HoldAction, PairRow, ArtifactCard, Bubble, HandoffRow, Switch, CardView, DayPill, DocumentCard, DraftBox, DraftEdit, NewLine, NoticeCard, PhotoTile, ProcessRow, SenderLine, SwipeDelete, WorkingLine, TypingDots, ReplyLine, chevron, attention, PageTile from "./parts.contract"
+use AskBar, BarNote, Paras, Working, FileChips, FileChip, fadeIn, riseIn, HomeBlocker, BlockerPage, HomeOption, HomeAnswered, HomeSection, HomeLine, HomeRow, ChatLine, PinCapsule, BarLayer, tint, tintFill, ground, cardFill, primary, quiet, compactAge, AboutLine, Breaks, Composer, HoldAction, PairRow, ArtifactCard, Bubble, HandoffRow, Switch, BlockerView, DayPill, DocumentCard, DraftBox, DraftEdit, NewLine, NoticeCard, PhotoTile, ProcessRow, SenderLine, SwipeDelete, WorkingLine, TypingDots, ReplyLine, chevron, attention, PageTile from "./parts.contract"
 use EmptyState from "exact:content"
 use CoconutLoader from "./loader.contract"
 use subscribePush, pushSubscription, pushPermissionState, PushSubscription, PushPermissionStatus from "@exact/push"
@@ -270,7 +270,7 @@ component Coconut
   resource inbox = loadInbox(mode == "live", live.version, inboxPhotos) with time.epochAtZero when mode != "pair" as shape Inbox else empty()
   // The count of the widget is the number of cards on Home, once they have loaded: a cold launch keeps the last. An
   // unpaired phone (also after the demo) shows none.
-  resource needsYouShared = shareNeedsYou(mode == "pair" ? 0 : cardItems.length) when (mode == "pair" and not pending(saved)) or inbox.loaded as shape number else empty()
+  resource needsYouShared = shareNeedsYou(mode == "pair" ? 0 : blockerItems.length) when (mode == "pair" and not pending(saved)) or inbox.loaded as shape number else empty()
   // Every page of the Library: the pins and All pages read it. It waits for the Mac's connection, and its rows show
   // only for the pairing that read them (`pairs`).
   resource library = loadPages(mode == "live", libraryOpens, pairsRead) with time.epochAtZero when mode != "pair" as shape PageList else empty()
@@ -326,7 +326,7 @@ component Coconut
   mutation undone as shape Ack refreshes chat, home, inbox
   mutation hurried as shape Ack
   mutation dismissed as shape Ack queue refreshes chat, home, inbox
-  mutation repliedCard as shape Edited queue refreshes inbox, home, chat then afterReplied
+  mutation repliedBlocker as shape Edited queue refreshes inbox, home, chat then afterReplied
   // Save of Edit draft: the sheet closes once the Mac keeps the new message, and says why when it does not.
   mutation draftSaved as shape Edited refreshes chat, home, inbox then afterDraftSave
   // The menu asks again once the Mac took a model or an effort, so its mark moves.
@@ -375,11 +375,11 @@ component Coconut
   derive barOpen = barFocus and tellDraft.trim() == ""
   derive barCanSend = tellDraft.trim() != "" or attached.length > 0
   derive onAsk = top(nav).name == "ask"
-  derive onCard = top(nav).name == "card"
+  derive onBlocker = top(nav).name == "card"
   // What the words of the one bar are about while its field has focus: the question of its page, or the page shown.
   // Its x (`aboutOffAt`) makes the words of that visit of the screen generic, as from Home; a new visit brings it back.
-  derive barCard = onCard and aboutOffAt != top(nav).id
-  derive barAbout = not barFocus or aboutOffAt == top(nav).id ? "" : (onCard ? (match cardItems.filter(i => i.ref == top(nav).params.id).at(0) { case some(i) => i.card.title, case none => "" }) : aboutPageTitle)
+  derive barBlocker = onBlocker and aboutOffAt != top(nav).id
+  derive barAbout = not barFocus or aboutOffAt == top(nav).id ? "" : (onBlocker ? (match blockerItems.filter(i => i.ref == top(nav).params.id).at(0) { case some(i) => i.blocker.title, case none => "" }) : aboutPageTitle)
   // The field in sight: a chat's, an Ask's, a page's, else the bar. A photo or a file over it keeps it.
   derive attachPlace = match stack(nav).filter(e => e.name != "photo" and e.name != "file").at(-1) { case some(e) => e.name == "chat" or e.name == "ask" or e.name == "card" ? `${e.name}:${e.params.id}` : (shownPage != "" ? `page:${shownPage}` : "bar"), case none => "bar" }
   derive filesHere = attachedAt == attachPlace
@@ -409,8 +409,8 @@ component Coconut
   // conversations), as lines of fields apart by tabs, each value made one field by `field`. A screen with no card in sight (a page, Recent, All pages) sends
   // no card: the words cannot answer a card the person does not see.
   derive decideScreen = top(nav).name == "page" ? "a page" : "the Inbox"
-  derive decideCard = match decideItems.at(0) { case some(it) => `${field(it.ref)}\t${field(it.agent)}\t${field(it.card.title)}`, case none => "" }
-  derive decideOptions = match decideItems.at(0) { case some(it) => it.card.options.map(o => `${field(o.id)}\t${field(o.label)}\t${field(o.explanation)}\t${o.recommended ? "recommended" : ""}`).join("\n"), case none => "" }
+  derive decideBlocker = match decideItems.at(0) { case some(it) => `${field(it.ref)}\t${field(it.agent)}\t${field(it.blocker.title)}`, case none => "" }
+  derive decideOptions = match decideItems.at(0) { case some(it) => it.blocker.options.map(o => `${field(o.id)}\t${field(o.label)}\t${field(o.explanation)}\t${o.recommended ? "recommended" : ""}`).join("\n"), case none => "" }
   derive decideGo = pinPages.map(p => `pin\t${field(p.id)}\t${field(p.title)}`).concat(library.pages.filter(p => not p.pinned).slice(0, 6).map(p => `page\t${field(p.id)}\t${field(p.title)}`)).concat(home.chats.slice(0, 8).map(c => `chat\t${field(c.id)}\t${field(c.title)}`)).join("\n")
   derive decision = match decided { case some(d) => d.action, case none => "" }
   derive decidedWords = match decided { case some(d) => d.sentence, case none => "" }
@@ -427,18 +427,18 @@ component Coconut
   derive markChat = match askMarked { case some(a) => a.chat, case none => "" }
   derive markWords = match askMarked { case some(a) => a.words, case none => "" }
   // The cards that wait for the person, from every agent.
-  derive cardItems = inbox.items.filter(i => not i.card.waiting and not i.card.sending)
+  derive blockerItems = inbox.items.filter(i => not i.blocker.waiting and not i.blocker.sending)
   // The questions in the order of Home, and the place of the open one, as Mail moves between messages.
-  derive cardRefs = cardItems.map(i => i.ref)
-  derive cardAt = onCard ? cardRefs.indexOf(top(nav).params.id) : -1
+  derive blockerRefs = blockerItems.map(i => i.ref)
+  derive blockerAt = onBlocker ? blockerRefs.indexOf(top(nav).params.id) : -1
   // The card that the one Decisions call names: the question of the page on top (`card`); none elsewhere. Home is a
   // list, so its words answer no card.
-  derive decideItems = barCard ? cardItems.filter(i => i.ref == top(nav).params.id) : []
+  derive decideItems = barBlocker ? blockerItems.filter(i => i.ref == top(nav).params.id) : []
   // The cards name the agent that asks only when they come from more than one agent.
-  derive manyAskers = cardItems.filter(i => i.agent != (match cardItems.at(0) { case some(f) => f.agent, case none => "" })).length > 0
+  derive manyAskers = blockerItems.filter(i => i.agent != (match blockerItems.at(0) { case some(f) => f.agent, case none => "" })).length > 0
   // The photos to load: the open chat's, else the previews of the question on top, else those of the first card.
-  derive mediaItem = cardItems.filter(i => onCard and i.ref == top(nav).params.id).concat(cardItems).at(0)
-  derive inboxMissing = match mediaItem { case some(i) => i.card.previews.filter(p => p.state == "loading").length, case none => 0 }
+  derive mediaItem = blockerItems.filter(i => onBlocker and i.ref == top(nav).params.id).concat(blockerItems).at(0)
+  derive inboxMissing = match mediaItem { case some(i) => i.blocker.previews.filter(p => p.state == "loading").length, case none => 0 }
   derive mediaChat = openId != "" ? openId : (inboxMissing > 0 ? (match mediaItem { case some(i) => i.chat, case none => "" }) : "")
   // The times of Messages: the rows follow the finger with a resistance that settles near 56 points for a long drag,
   // and the times fade in by the square of how far they came (Expo chat-demo ui-metrics.md, "Timestamp reveal travel").
@@ -604,7 +604,7 @@ component Coconut
     change(leaveChat)
   action leaveChat
     if shownChat != ""
-      send closed = closeCardChat(shownChat)
+      send closed = closeBlockerChat(shownChat)
     shownChat = openId
   // A notification opens its chat at its row (ConversationRoute with a messageId, decisionChatRoute).
   action openAt(id: string, row: string)
@@ -632,9 +632,9 @@ component Coconut
     after(1, focusTapped)
   action focusTapped
     tapLoaded = tapAt
-    focusRow = searchParam(top(nav), "row") != "" ? searchParam(top(nav), "row") : (match chat.messages.filter(m => m.kind == "decision" and m.card.filter(c => c.ref == searchParam(top(nav), "card")).length > 0).at(0) { case some(m) => m.id, case none => "" })
+    focusRow = searchParam(top(nav), "row") != "" ? searchParam(top(nav), "row") : (match chat.messages.filter(m => m.kind == "blocker" and m.blocker.filter(c => c.ref == searchParam(top(nav), "card")).length > 0).at(0) { case some(m) => m.id, case none => "" })
   // A tap on a notification of a question opens the page of the question in place of its chat.
-  task tapCard when tapAt != "" and searchParam(top(nav), "card") != "" key=tapAt
+  task tapBlocker when tapAt != "" and searchParam(top(nav), "card") != "" key=tapAt
     after(1, openTapped)
   action openTapped
     nav = replace(nav, path("card", searchParam(top(nav), "card")))
@@ -846,7 +846,7 @@ component Coconut
       barNote = "Your reply did not go. Try again."
       if tellDraft == ""
         tellDraft = barWords
-    else if onCard and sendPlace == `card:${top(nav).params.id}`
+    else if onBlocker and sendPlace == `card:${top(nav).params.id}`
       barAnswer = barWords
       barAnswerRef = decideRef
       toHome()
@@ -898,17 +898,17 @@ component Coconut
   // of the top card, a place to open, or work for the agent. A reply in the conversation, and words with files, go to
   // the agent at once.
   action barAsk(title: string, key: string)
-    if barCanSend and not sending and not pending(askMarked) and not pending(decided) and not pending(started) and not pending(repliedCard)
+    if barCanSend and not sending and not pending(askMarked) and not pending(decided) and not pending(started) and not pending(repliedBlocker)
       barNote = ""
       layoutBefore = ""
       askTitle = title
       askKey = key
       barTo = onAsk ? top(nav).params.id : barChat
-      sendPlace = onCard and not barCard ? "bar" : attachPlace
+      sendPlace = onBlocker and not barBlocker ? "bar" : attachPlace
       barWords = tellDraft.trim()
       // Words with files on the page of a question go to its conversation and name the card (app.ts, queueMessage).
       // The line says whether they went when the queue answers (afterQueued).
-      if barCard and attached.length > 0
+      if barBlocker and attached.length > 0
         match decideItems.at(0)
           case some(it)
             send queued = queueMessage(it.chat, tellDraft.trim(), filesHere ? attached : [], filesHere ? photos : [], performanceNow(), it.row)
@@ -927,8 +927,8 @@ component Coconut
         toAgent(words, title, key, true, onAsk ? top(nav).params.id : barChat)
       else
         decideRef = match decideItems.at(0) { case some(it) => it.ref, case none => "" }
-        decideRev = match decideItems.at(0) { case some(it) => it.card.revision, case none => 0 }
-        send decided = decideWords(tellDraft.trim(), mode == "live", decideScreen, decideCard, decideOptions, decideGo, arrangementJson != "" ? arrangementJson : layout.json)
+        decideRev = match decideItems.at(0) { case some(it) => it.blocker.revision, case none => 0 }
+        send decided = decideWords(tellDraft.trim(), mode == "live", decideScreen, decideBlocker, decideOptions, decideGo, arrangementJson != "" ? arrangementJson : layout.json)
         tellDraft = ""
   // The words go to the agent's one-to-one chat. A new conversation of the bar starts at the newest message of the
   // chat; a question in it goes on. The words and the files go as they were at Send: what the person writes or picks
@@ -958,16 +958,16 @@ component Coconut
     else if decision == "layout"
       barNote = decidedReason
     else if decision == "answer"
-      match cardItems.filter(i => i.ref == decideRef).at(0)
+      match blockerItems.filter(i => i.ref == decideRef).at(0)
         // Words choose only an option that the Mac takes from words (`typed`), on a card that did not change while the
         // call ran. Else the page of the question stays, and a tap there chooses.
         case some(it)
-          if it.card.revision != decideRev
+          if it.blocker.revision != decideRev
             barNote = "The card changed. Read it again, then choose."
-          else if it.card.options.filter(o => o.id == decidedOption and not o.typed).length > 0
+          else if it.blocker.options.filter(o => o.id == decidedOption and not o.typed).length > 0
             barNote = "Read the card, then tap your choice there."
           else
-            barPick(it.chat, it.ref, decidedOption, decideRev, it.card.options.filter(o => o.id == decidedOption).map(o => o.label).join(""))
+            barPick(it.chat, it.ref, decidedOption, decideRev, it.blocker.options.filter(o => o.id == decidedOption).map(o => o.label).join(""))
         // The card closed while the call ran (another device answered it): the answer goes nowhere.
         case none
           barNote = "This card closed. Your answer was not sent."
@@ -987,16 +987,16 @@ component Coconut
     // is the one of the route at Send (`sendPlace`), never the screen of now, and the reply names the revision that
     // the person saw then: a card that changed during the call takes no reply.
     else if sendPlace.startsWith("card:")
-      match cardItems.filter(i => sendPlace == `card:${i.ref}`).at(0)
+      match blockerItems.filter(i => sendPlace == `card:${i.ref}`).at(0)
         case some(it)
-          if it.card.revision != decideRev
+          if it.blocker.revision != decideRev
             barNote = "The card changed. Read it again, then choose."
             if tellDraft == ""
               tellDraft = barWords
           else if it.asker != ""
             send started = startChat(it.asker, decidedWords, performanceNow(), it.ref)
           else
-            send repliedCard = replyCard(it.ref, decidedWords, decideRev)
+            send repliedBlocker = replyBlocker(it.ref, decidedWords, decideRev)
         case none
           barNote = "This question closed. Your words were not sent."
     else
@@ -1054,11 +1054,11 @@ component Coconut
     barAnswerRef = ref
     inboxPick(chatId, ref, option, revision)
     // The next question in the order of Home comes in; after the last one, Home.
-    if onCard
-      moveCard(1)
+    if onBlocker
+      moveBlocker(1)
   // The question before or after the open one; past the last one, Home.
-  action moveCard(step: number)
-    match cardRefs.at(cardAt + step)
+  action moveBlocker(step: number)
+    match blockerRefs.at(blockerAt + step)
       case some(ref)
         blur("bar-field")
         nav = open(nav, path("card", ref))
@@ -1070,14 +1070,14 @@ component Coconut
   // A typed reply from the page of a question that the Mac took: Home shows it as an answer, with no Undo. One that
   // did not go keeps the page, which shows why, and the words come back to an empty field.
   action afterReplied
-    if onCard and sendPlace == `card:${top(nav).params.id}`
-      if (match repliedCard { case some(e) => e.ok, case none => false })
+    if onBlocker and sendPlace == `card:${top(nav).params.id}`
+      if (match repliedBlocker { case some(e) => e.ok, case none => false })
         barAnswer = barWords
         barAnswerRef = decideRef
         toHome()
       else
         // The Mac's own reason when it gives one, else a plain one.
-        let why = match repliedCard { case some(e) => e.error, case none => "" }
+        let why = match repliedBlocker { case some(e) => e.error, case none => "" }
         barNote = why != "" ? why : "Your reply did not go. Try again."
         if tellDraft == ""
           tellDraft = barWords
@@ -1093,10 +1093,10 @@ component Coconut
   action undoBar
     undoLast()
     // On the questions, Undo brings the answered question back in view.
-    if onCard
+    if onBlocker
       nav = open(nav, path("card", barAnswerRef))
     barAnswerRef = ""
-  action openCard(ref: string)
+  action openBlocker(ref: string)
     blur("bar-field")
     nav = push(nav, path("card", ref))
   action openRecent
@@ -1142,7 +1142,7 @@ component Coconut
   // Words of the bar that did not go say so in the bar; the whole conversation shows why under the message.
   // The words and files come back only to an empty field of the same chat or Ask, while the person is there.
   action afterSent
-    if (onAsk or onCard) and (match sent { case some(a) => not a.ok, case none => false })
+    if (onAsk or onBlocker) and (match sent { case some(a) => not a.ok, case none => false })
       barNote = "Not sent. Open the chat to see why."
       if tellDraft == "" and attached.length == 0 and attachPlace == sendPlace
         tellDraft = sentWords
@@ -1157,7 +1157,7 @@ component Coconut
   // On the page of a question the bar stays, so its line says whether the words and files went. A queue that takes
   // nothing (a team chat without files, or a message to it still going) gives them back to an empty field.
   action afterQueued
-    if onCard and sendPlace == attachPlace
+    if onBlocker and sendPlace == attachPlace
       barNote = queuedId != "" ? "Sent with your files." : "Not sent: this chat takes no files, or a message to it still goes."
       if queuedId == "" and tellDraft == "" and attached.length == 0
         tellDraft = sentWords
@@ -1265,15 +1265,15 @@ component Coconut
     send chosen = chooseOption(chatId, ref, option, revision)
   action afterChoose
     if chosenId != ""
-      send answered = answerCard(chat.id, chosenId)
+      send answered = answerBlocker(chat.id, chosenId)
       if inboxChoice != ""
         undoRef = inboxChoice
         undoIsAnswer = true
     inboxChoice = ""
   action takeBack(ref: string)
     send undone = undoAnswer(ref)
-  action closeCard(ref: string, revision: number)
-    send dismissed = dismissCard(chat.id, ref, revision)
+  action closeBlocker(ref: string, revision: number)
+    send dismissed = dismissBlocker(chat.id, ref, revision)
   // Edit of a draft card (MessageDraftEditor): its message in a sheet, where Save keeps the change on the Mac. The card
   // keeps Send and Discard, and the message goes only with Send.
   action openDraftOf(chatId: string, ref: string, d: Draft, revision: number)
@@ -1303,7 +1303,7 @@ component Coconut
   action saveDraft
     if canSaveDraft
       editError = ""
-      send draftSaved = saveCardDraft(editingChat, editingRef, editRevision, editFrom, editTo, editReplyTo, editSubject, editBody)
+      send draftSaved = saveBlockerDraft(editingChat, editingRef, editRevision, editFrom, editTo, editReplyTo, editSubject, editBody)
   action afterDraftSave
     // A swipe down can close Edit draft while its Save goes: its Cancel is a link, so no `navigationBack` control holds it.
     if draftSavedOk and top(nav).name == "draft"
@@ -1530,16 +1530,16 @@ component Coconut
                   view height=44 aria-hidden=true
                 // No count under the title: "Needs you" heads the cards (the owner, 2026-12-03). The line says only
                 // that nothing needs the person while work is in progress.
-                if cardItems.length == 0 and inbox.loaded and barAnswerRef == "" and progChats.length > 0
+                if blockerItems.length == 0 and inbox.loaded and barAnswerRef == "" and progChats.length > 0
                   text "Nothing needs you" font="-exact-subheadline" color=quiet() padding="8px 32px 0px" min-height=20 position="relative" testId="inbox-need"
                 column padding="8px 16px 0px" position="relative"
-                  if barAnswerRef != "" or cardItems.length > 0
+                  if barAnswerRef != "" or blockerItems.length > 0
                     HomeSection(title="Needs you", more="", open=openRecent)
-                    column gap=12 testId="home-cards"
+                    column gap=12 testId="home-blockers"
                       if barAnswerRef != ""
                         HomeAnswered(label=barAnswer, canUndo=(undoRef == barAnswerRef and undoIsAnswer), undo=undoBar)
-                      for it in cardItems key=it.ref
-                        HomeCard(item=it, agent=(it.card.list != "" ? it.card.list : manyAskers ? it.agent : ""), age=compactAge(it.at, now, time.utcOffset), open=openCard(it.ref))
+                      for it in blockerItems key=it.ref
+                        HomeBlocker(item=it, agent=(it.blocker.list != "" ? it.blocker.list : manyAskers ? it.agent : ""), age=compactAge(it.at, now, time.utcOffset), open=openBlocker(it.ref))
                   else if not inbox.loaded
                     column align-items="center" padding="120px 16px 0px" testId="home-loading"
                       CoconutLoader(coconut=12, still=still, label="Loading")
@@ -1549,7 +1549,7 @@ component Coconut
                     column gap=12 testId="home-progress"
                       for c in progChats key=c.id
                         HomeLine(title=c.title, status=`Working · ${max(floor((now - c.step) / 60000), 1)} min`, open=openChat(c.id), test=`progress-${c.id}`)
-                  if inbox.loaded and barAnswerRef == "" and cardItems.length == 0 and progChats.length == 0
+                  if inbox.loaded and barAnswerRef == "" and blockerItems.length == 0 and progChats.length == 0
                     column align-items="center" gap=4 padding="152px 16px 0px" testId="home-empty"
                       text "Nothing needs you" font="-exact-title3" font-weight=500 text-align="center"
                       text `${agentName} asks here when it needs you.` font="-exact-subheadline" color=quiet() text-align="center"
@@ -1609,39 +1609,39 @@ component Coconut
         // about this question: its words answer it or reply to it (afterDecide). A question that closed while its
         // page is open says so, with Back, and the page has no action left.
         if e.name == "card"
-          column navigationKey=`${e.id}` navigationScroll="card-scroll" position="absolute" inset=0 display="flex" flex-direction="column" background-color=ground() color=primary() swipe=moveCard(1) swipe-flick="left" testId="card-screen"
+          column navigationKey=`${e.id}` navigationScroll="blocker-scroll" position="absolute" inset=0 display="flex" flex-direction="column" background-color=ground() color=primary() swipe=moveBlocker(1) swipe-flick="left" testId="blocker-screen"
             ::view-transition-new
               animation=(still ? "fadeIn 150ms ease both" : "riseIn 200ms ease both")
             // As Mail moves between messages: the place of the question in the order of Home, and Up and Down at the
             // right, each disabled at its end. A flick to the left shows the next question; a flick to the right is
             // iOS's own Back. UIKit's flick follows no finger, and it never answers.
             header display="flex" align-items="center" padding="8px 16px"
-              text (cardAt >= 0 and cardRefs.length > 1 ? `${cardAt + 1} of ${cardRefs.length}` : "") role="heading" font-weight=500 aria-level=2 flex=1 testId="card-place"
-              if cardAt >= 0 and cardRefs.length > 1
-                button press=moveCard(-1) disabled=(cardAt == 0) aria-label="Previous question" testId="card-up"
+              text (blockerAt >= 0 and blockerRefs.length > 1 ? `${blockerAt + 1} of ${blockerRefs.length}` : "") role="heading" font-weight=500 aria-level=2 flex=1 testId="blocker-place"
+              if blockerAt >= 0 and blockerRefs.length > 1
+                button press=moveBlocker(-1) disabled=(blockerAt == 0) aria-label="Previous question" testId="blocker-up"
                   image "symbol:sf/chevron.up"
-                button press=moveCard(1) disabled=(cardAt == cardRefs.length - 1) aria-label="Next question" testId="card-down"
+                button press=moveBlocker(1) disabled=(blockerAt == blockerRefs.length - 1) aria-label="Next question" testId="blocker-down"
                   image "symbol:sf/chevron.down"
-            match cardItems.filter(i => i.ref == e.params.id).at(0)
+            match blockerItems.filter(i => i.ref == e.params.id).at(0)
               case some(it)
-                scroll id="card-scroll" flex=1 min-height=0 keyboardDismissMode="on-drag" testId="card-scroll"
+                scroll id="blocker-scroll" flex=1 min-height=0 keyboardDismissMode="on-drag" testId="blocker-scroll"
                   column padding-bottom=(barNote != "" or barAnswerRef != "" ? "7.5rem" : "5.2rem")
-                    CardPage(item=it, agent=(it.card.list != "" ? it.card.list : manyAskers ? it.agent : ""), age=compactAge(it.at, now, time.utcOffset), still=still, photo=openPhotos, retry=retryPhoto, link=openLink, offset=time.utcOffset)
+                    BlockerPage(item=it, agent=(it.blocker.list != "" ? it.blocker.list : manyAskers ? it.agent : ""), age=compactAge(it.at, now, time.utcOffset), still=still, photo=openPhotos, retry=retryPhoto, link=openLink, offset=time.utcOffset)
                       // The pictures that an approval needs; one that failed offers Try again.
-                      if it.card.previews.length > 0
+                      if it.blocker.previews.length > 0
                         scroll overflow-x="auto" overflow-y="hidden" scrollbar-width="none" margin="0px -16px" padding="0px 16px"
                           row gap=8
-                            for p, i in it.card.previews key=p.key
-                              PhotoTile(photo=p, wide=(it.card.previews.length == 1), still=still, open=openPhotos(it.card.previews, i), retry=retryPhoto(p.key))
+                            for p, i in it.blocker.previews key=p.key
+                              PhotoTile(photo=p, wide=(it.blocker.previews.length == 1), still=still, open=openPhotos(it.blocker.previews, i), retry=retryPhoto(p.key))
                       // A draft shows whole (who it goes to and its words) before Send can go, as on the full card.
-                      for d in it.card.drafts key=d.to
+                      for d in it.blocker.drafts key=d.to
                         DraftBox(draft=d)
-                      if it.card.error != ""
-                        text it.card.error font="-exact-footnote" color=attention() class=Breaks testId=`card-error-${it.ref}`
+                      if it.blocker.error != ""
+                        text it.blocker.error font="-exact-footnote" color=attention() class=Breaks testId=`blocker-error-${it.ref}`
                       // Each option is a button of its own, one under the other (HomeOption).
-                      column gap=8 testId="card-options"
-                        for o, i in it.card.options key=o.id
-                          HomeOption(option=o, first=(i == 0), disabled=(o.approve and not it.card.previewsReady), pick=barPick(it.chat, it.ref, o.id, it.card.revision, o.label))
+                      column gap=8 testId="blocker-options"
+                        for o, i in it.blocker.options key=o.id
+                          HomeOption(option=o, first=(i == 0), disabled=(o.approve and not it.blocker.previewsReady), pick=barPick(it.chat, it.ref, o.id, it.blocker.revision, o.label))
                 // The ground covers the status bar and Back, so the title that scrolls up does not read through them.
                 view position="absolute" top=0 left=0 right=0 height="calc(var(--exact-safe-area-inset-top) + 16px)" z-index=1 pointer-events="none" background-image="linear-gradient(light-dark(#f2f2f7, #0f0f11) 80%, light-dark(rgba(242,242,247,0), rgba(15,15,17,0)))" aria-hidden=true
                 column class=BarLayer
@@ -1651,11 +1651,11 @@ component Coconut
                   // The answer of the question before, with Undo while it waits (the page moved on after it).
                   if barAnswerRef != "" and barAnswerRef != e.params.id
                     BarNote(canUndo=(undoRef == barAnswerRef and undoIsAnswer), undo=undoBar)
-                      text `✓ ${barAnswer}` font="-exact-subheadline" line-clamp=1 class=Breaks testId="card-answered"
+                      text `✓ ${barAnswer}` font="-exact-subheadline" line-clamp=1 class=Breaks testId="blocker-answered"
                   if barAbout != ""
                     BarNote(canUndo=false, undo=dropBarAbout)
                       AboutLine(title=barAbout, drop=dropBarAbout, test="bar-about")
-                  AskBar(value=tellDraft, edit=editBar, began=barBegan, ended=barEnded, send=barSend, canSend=(barCanSend and not pending(started) and not pending(repliedCard)), placeholder=(barCard ? "Answer or reply" : `Ask ${agentName}`), keys=(viewport.keyboardHeight > 0), menu="bar-plus-menu", note=barNote, busy=(pending(decided) or pending(repliedCard) or pending(started)), canUndo=(layoutBefore != ""), undo=undoLayout)
+                  AskBar(value=tellDraft, edit=editBar, began=barBegan, ended=barEnded, send=barSend, canSend=(barCanSend and not pending(started) and not pending(repliedBlocker)), placeholder=(barBlocker ? "Answer or reply" : `Ask ${agentName}`), keys=(viewport.keyboardHeight > 0), menu="bar-plus-menu", note=barNote, busy=(pending(decided) or pending(repliedBlocker) or pending(started)), canUndo=(layoutBefore != ""), undo=undoLayout)
                     FileChips(count=attached.length)
                       for n in attached key=n.path
                         FileChip(name=n.name, remove=detach(n.path))
@@ -1663,12 +1663,12 @@ component Coconut
               // none yet (a cold start from its notification), shows the loader with Connecting (`home.banner`).
               case none
                 if inbox.loaded and home.banner == ""
-                  column align-items="center" gap=8 padding="120px 16px 0px" testId="card-closed"
+                  column align-items="center" gap=8 padding="120px 16px 0px" testId="blocker-closed"
                     text "This question closed." font="-exact-body" color=quiet()
-                    button press=back appearance="none" min-height=44 display="flex" align-items="center" testId="card-back"
+                    button press=back appearance="none" min-height=44 display="flex" align-items="center" testId="blocker-back"
                       text "Back" font="-exact-body" color=tint()
                 else
-                  column align-items="center" gap=8 padding="120px 16px 0px" testId="card-waiting"
+                  column align-items="center" gap=8 padding="120px 16px 0px" testId="blocker-waiting"
                     CoconutLoader(coconut=12, still=still, label="Loading")
                     if home.banner != ""
                       text home.banner font="-exact-footnote" color="-exact-secondary-label" text-align="center"
@@ -1767,9 +1767,9 @@ component Coconut
                           SenderLine(sender=m.sender, mine=m.mine)
                         if m.kind == "artifact" and chat.kind == "direct"
                           button press=openFile(m.id) appearance="none" aria-label=`Open ${m.title}` text-align="start" testId=`open-${m.id}`
-                            ArtifactCard(m=m, card=true)
+                            ArtifactCard(m=m, blocker=true)
                         else if m.kind == "artifact"
-                          ArtifactCard(m=m, card=true)
+                          ArtifactCard(m=m, blocker=true)
                         else if m.kind == "document"
                           DocumentCard(m=m, open=openPage(m.detail))
                         else
@@ -1786,14 +1786,14 @@ component Coconut
                           text (o.startsWith("- ") or o.startsWith("* ") ? o.slice(2) : o) font="-exact-footnote" color="-exact-secondary-label" class=Breaks
                     else if m.kind == "chose"
                       text `You chose: ${m.body}` font="-exact-footnote" color="-exact-secondary-label" padding="0px 14px" class=Breaks testId=`chose-${m.id}`
-                    else if m.kind == "decision"
+                    else if m.kind == "blocker"
                       // A card: its previews, its draft, then Send and Discard of a draft or the options of the rest.
                       // The options show while the card waits and no choice is held for it.
                       column gap=2 max-width="87%" testId=`entry-${m.id}`
                         if m.sender != ""
                           SenderLine(sender=m.sender, mine=m.mine)
-                        for c in m.card key=c.ref
-                          CardView(card=c, dismiss=closeCard(c.ref, c.revision), undo=takeBack(c.ref), link=openLink, offset=time.utcOffset)
+                        for c in m.blocker key=c.ref
+                          BlockerView(blocker=c, dismiss=closeBlocker(c.ref, c.revision), undo=takeBack(c.ref), link=openLink, offset=time.utcOffset)
                             if c.previews.length == 1
                               for p in c.previews key=p.key
                                 PhotoTile(photo=p, wide=true, still=still, open=openPhotos(c.previews, 0), retry=retryPhoto(p.key))

@@ -54,9 +54,9 @@ type Chat = Result<'loadChat'>;
 type Agent = Home['agents'][number];
 type Row = Home['chats'][number];
 type Message = Chat['messages'][number];
-type Card = Message['card'][number];
+type Blocker = Message['blocker'][number];
 type Photo = Message['photos'][number];
-type Draft = Card['drafts'][number];
+type Draft = Blocker['drafts'][number];
 type Turn = Chat['turn'];
 type Live = Result<'sync'>;
 type Sock = Result<'socket'>;
@@ -135,7 +135,7 @@ interface RawDraft { channel: string; recipient: string; body: string; sender?: 
 interface RawPreview { artifact_id: string; caption: string; width: number; height: number }
 interface Opt { id: string; label: string; explanation: string; recommended: boolean; risk: string; reason: string; answer: string; task?: string; taskHash?: string }
 // A card as a chat shows it, before the answer that the phone holds for it (`answers`).
-interface CardData {
+interface BlockerData {
   ref: string; title: string; sources: string[]; diff: string; context: string[]; risk: string; reason: string; stale: boolean;
   previews: PhotoRef[]; draft: Draft | null; options: Opt[]; status: string; refreshing: boolean; decidedBy: string; selected: string;
   outcome: string; earlier: string; revised: boolean; revision: number; draftHash: string; previewsHash: string; agentTask?: string;
@@ -149,7 +149,7 @@ interface CardData {
 // answer to a card.
 interface Msg {
   id: string; kind: string; mine: boolean; author: string; at: number; title: string; body: string; detail: string; failed: boolean;
-  sender: string; quote: string; quoteAuthor: string; photos: PhotoRef[]; card: CardData | null; from: string; reads: boolean;
+  sender: string; quote: string; quoteAuthor: string; photos: PhotoRef[]; blocker: BlockerData | null; from: string; reads: boolean;
   reactions: string[];
   // The person's own reactions among `reactions`, in a chat with a team agent (absent: all of them).
   chosen?: string[];
@@ -200,7 +200,7 @@ interface ChatState {
   thread?: string;
   // The Mac's mark of a card conversation: true for one, false for a conversation about a page, absent from an older
   // Mac (cardTitleOf then reads the old rule).
-  card?: boolean;
+  blockerChat?: boolean;
 }
 // A card that waits for the person, with the chat that holds it, the time it was made, and when the person kept it for
 // later (`inbox_deferred_at`, 0 for never): Inbox shows those last.
@@ -224,7 +224,7 @@ const message = (id: string, kind: string, mine: boolean, at: number, body: stri
   const about = kind === 'text' && mine ? aboutOf(body) : null;
   return {
     id, kind, mine, author: '', at, title: '', body: about ? about.words : body, detail: about ? `About: ${about.title}` : '', failed: false,
-    sender: '', quote: '', quoteAuthor: '', photos: [], card: null, from: '', reads: false, reactions: [], ...extra,
+    sender: '', quote: '', quoteAuthor: '', photos: [], blocker: null, from: '', reads: false, reactions: [], ...extra,
   };
 };
 
@@ -319,7 +319,7 @@ const optionsOf = (d: RawDecision): Opt[] => {
 };
 
 // A card from a decision. `all` names the cards of the state, for the earlier choice of a follow-up.
-const cardOf = (d: RawDecision, all: Map<string, RawDecision>): CardData => {
+const blockerOf = (d: RawDecision, all: Map<string, RawDecision>): BlockerData => {
   const stale = d.assessment_stale === true;
   const diff = d.merge_pr_url && d.merge_pr_diff
     ? `+${thousands(d.merge_pr_diff.additions)} −${thousands(d.merge_pr_diff.deletions)} · ${thousands(d.merge_pr_diff.changed_files)} ${d.merge_pr_diff.changed_files === 1 ? 'file' : 'files'}`
@@ -362,7 +362,7 @@ const SERVICE_DECIDERS = new Set(['cancellation', 'archive', 'workflow_permissio
 const CHOICES = new Set(['approved', 'executed', 'rejected', 'modified', 'replied']);
 // The status of the turn of an option's task, as the receipt names it.
 const AGENT_TASK: Record<string, string> = { completed: 'done', failed: 'failed', cancelled: 'stopped', needs_you: 'asks you' };
-const receiptOf = (c: CardData, gone: boolean, choosing: string): { label: string; mark: string; dim: boolean; note: string } => {
+const receiptOf = (c: BlockerData, gone: boolean, choosing: string): { label: string; mark: string; dim: boolean; note: string } => {
   const byService = SERVICE_DECIDERS.has(c.decidedBy);
   const pending = c.status === 'pending' && !c.refreshing;
   const check = CHOICES.has(c.status) && !byService;
@@ -463,7 +463,7 @@ const build = (): State => {
       // A card and a file are messages with no words: the task they belong to names them.
       const decision = m.kind === 'decision' ? fx.decisions.find((d) => d.task_id === m.task_id) : undefined;
       const artifact = m.kind === 'artifact' ? fx.artifacts.find((a) => a.task_id === m.task_id) : undefined;
-      if (decision) return message(m.id, 'decision', false, at, '', { card: cardOf(decision, all) });
+      if (decision) return message(m.id, 'blocker', false, at, '', { blocker: blockerOf(decision, all) });
       if (artifact) return message(m.id, 'artifact', false, at, artifact.preview, { title: artifact.title });
       return message(m.id, m.kind === 'activity' ? 'activity' : 'text', m.role === 'user', at, m.text, { reads: m.role === 'user' && m.kind === 'text' });
     });
@@ -494,9 +494,9 @@ const build = (): State => {
       message('demo-main-4', 'text', false, -49 * MINUTE, 'I am matching the refunds to their sellers now.'),
       message('demo-main-6', 'document', false, -48 * MINUTE, '', { title: 'Revenue by category', detail: 'preview-revenue' }),
       // The card of a question of the team agent Gumclaw, as the Mac makes it in the Coconut conversation.
-      message('demo-main-7', 'decision', false, -12 * MINUTE, '', {
+      message('demo-main-7', 'blocker', false, -12 * MINUTE, '', {
         quiet: true,
-        card: {
+        blocker: {
           ref: 'demo-team-ask', list: 'support', title: 'Refund the two orders of Studio A?', sources: [], diff: '', context: ['Gumclaw asks you in Antiwork.', 'Two refunds wait. Both are under $50.'],
           risk: '', reason: '', stale: false, previews: [], draft: null, status: 'pending', refreshing: false, decidedBy: '', selected: '', outcome: '', earlier: '',
           revised: false, revision: 1, draftHash: '', previewsHash: '',
@@ -578,13 +578,13 @@ const build = (): State => {
   });
   // A card conversation that the Mac marks (`card: true`), which waits for nothing: leaving it closes it. And a
   // conversation about a page (`card: false`), which stays.
-  for (const [thread, title, card, asked, told] of [
+  for (const [thread, title, blocker, asked, told] of [
     ['democard', 'Pause the payout emails?', true, 'Pause them until Monday.', 'Paused until Monday at 9.'],
     ['demopage', 'Weekly summary', false, 'Add the refunds to the weekly summary.', 'Added. The page shows them under Highlights.'],
   ] as const) {
     const id = `${DEMO_TEAM_AGENT}-${thread}`;
     chats.set(id, {
-      ...(chats.get(DEMO_TEAM_AGENT) as ChatState), id, title, label: title, unread: 0, thread, card,
+      ...(chats.get(DEMO_TEAM_AGENT) as ChatState), id, title, label: title, unread: 0, thread, blockerChat: blocker,
       messages: [
         message(`${id}-1`, 'text', true, -5 * HOUR, asked, { reads: true }),
         message(`${id}-2`, 'text', false, -5 * HOUR + MINUTE, told, { author: 'Gumclaw' }),
@@ -603,9 +603,9 @@ const demoExtras = (chats: Map<string, ChatState>, rel: (iso: string) => number,
     const chat = chats.get(chatId);
     if (!chat) return;
     chat.messages = [...chat.messages, row].sort((a, b) => a.at - b.at);
-    if (row.card?.status === 'pending') waits.push({ ref: row.card.ref, chat: chatId, at: row.at, later: 0 });
+    if (row.blocker?.status === 'pending') waits.push({ ref: row.blocker.ref, chat: chatId, at: row.at, later: 0 });
   };
-  const card = (ref: string, extra: Partial<CardData>): CardData => ({
+  const blocker = (ref: string, extra: Partial<BlockerData>): BlockerData => ({
     ref, title: '', sources: [], diff: '', context: [], risk: '', reason: '', stale: false, previews: [], draft: null, options: [],
     status: 'pending', refreshing: false, decidedBy: '', selected: '', outcome: '', earlier: '', revised: false, revision: 1, draftHash: '',
     previewsHash: '', ...extra,
@@ -618,8 +618,8 @@ const demoExtras = (chats: Map<string, ChatState>, rel: (iso: string) => number,
   add(payouts, message('demo-page-payouts', 'document', false, rel('2026-09-08T11:23:00Z'), '', {
     title: 'Revenue by category', detail: 'preview-revenue', from: `assistant:${payouts}`,
   }));
-  add(payouts, message('demo-card-payouts', 'decision', false, rel('2026-09-08T11:26:00Z'), '', {
-    card: card('demo-draft-payouts', {
+  add(payouts, message('demo-card-payouts', 'blocker', false, rel('2026-09-08T11:26:00Z'), '', {
+    blocker: blocker('demo-draft-payouts', {
       title: 'Reply to the seller about the missing payout?', list: 'support',
       context: ['A seller asked why today\'s payout did not arrive. Their bank rejected the account number on file, so the reply says how to fix it before the next run.'],
       draft: {
@@ -634,8 +634,8 @@ const demoExtras = (chats: Map<string, ChatState>, rel: (iso: string) => number,
   }));
   // A long question in the form that the Mac sends (team_phone_cards): who asks, then the agent's words with their
   // line breaks and a link, then one line "- <option>: <what the agent then does>" for each option.
-  add(payouts, message('demo-card-merge', 'decision', false, rel('2026-09-08T11:30:00Z'), '', {
-    card: card('demo-team-merge', {
+  add(payouts, message('demo-card-merge', 'blocker', false, rel('2026-09-08T11:30:00Z'), '', {
+    blocker: blocker('demo-team-merge', {
       list: 'finance', title: 'Merge the payout retry fix now, or wait until the Friday payout run has finished?', sources: [], diff: '',
       context: ['Gumclaw asks you in Antiwork.',
         'The retry fix is ready, and all 212 payout specs pass.\nIt keeps the idempotency key after a timeout, so a second try pays once.\n'
@@ -650,8 +650,8 @@ const demoExtras = (chats: Map<string, ChatState>, rel: (iso: string) => number,
   }));
   // A question about a pull request: a short body, and the link with the size of the change on a line of its own,
   // which shows as a reference row.
-  add(payouts, message('demo-card-fees', 'decision', false, rel('2026-09-08T11:55:00Z'), '', {
-    card: card('demo-team-fees', {
+  add(payouts, message('demo-card-fees', 'blocker', false, rel('2026-09-08T11:55:00Z'), '', {
+    blocker: blocker('demo-team-fees', {
       list: 'product', title: 'Merge the one-sentence fix of the fees page?', sources: [], diff: '',
       context: ['Gumclaw asks you in Antiwork.',
         'The fees page says the fee is 10% plus 50¢.\nThe checkout takes 10% plus 30¢.\nThe fix changes one sentence of the page.\n'
@@ -669,8 +669,8 @@ const demoExtras = (chats: Map<string, ChatState>, rel: (iso: string) => number,
     [0, 'Send the weekly summary to the team?', '[Weekly summary](coconut://page/weekly-summary)', 'The summary now shows the refunds under Highlights.'],
     [1, 'Keep the refund report after this month?', '[Refund report](coconut://page/refund-report)', 'Nobody opened the report in four weeks.'],
   ] as const) {
-    add(payouts, message(`demo-card-page-${i}`, 'decision', false, rel(`2026-09-08T12:0${i}:00Z`), '', {
-      card: card(`demo-team-page-${i}`, {
+    add(payouts, message(`demo-card-page-${i}`, 'blocker', false, rel(`2026-09-08T12:0${i}:00Z`), '', {
+      blocker: blocker(`demo-team-page-${i}`, {
         list: 'finance', title,
         context: ['Gumclaw asks you in Antiwork.', `${words}\n${line}`],
         options: ['Yes', 'No'].map((label, j) => ({ id: `${j}`, label, explanation: '', recommended: j === 0, risk: '', reason: '', answer: 'approve' })),
@@ -686,8 +686,8 @@ const demoExtras = (chats: Map<string, ChatState>, rel: (iso: string) => number,
     title: 'bin/rails runner Jobs.queues', detail: 'cd ~/store && bin/rails runner \'Jobs.queues.each { |q| puts "#{q.name} #{q.size}" }\'',
     from: `assistant:${sidekiq}`,
   }));
-  add(sidekiq, message('demo-card-webhooks', 'decision', false, rel('2026-09-08T09:07:00Z'), '', {
-    card: card('demo-webhooks', {
+  add(sidekiq, message('demo-card-webhooks', 'blocker', false, rel('2026-09-08T09:07:00Z'), '', {
+    blocker: blocker('demo-webhooks', {
       title: 'Turn off webhooks for the seller\'s endpoint?', list: 'support',
       sources: ['Issue · Webhook retries fill the low queue'],
       context: ['The paused retries go to one seller\'s endpoint, which answers 502. Turning off its webhooks drops the 41 retries for good, and the store emails the seller how to turn them back on.'],
@@ -892,7 +892,7 @@ interface LvThread { id: string; title: string | null; unread: number; typing?: 
 // (`thread`: `main` or the ID that the person started, `title` its first line); an older Mac has one ('').
 interface LiveDirect {
   id: string; room: string; other: string; name: string; unread: number; messages: LvDirectMessage[]; thread: string; title: string;
-  typing: boolean; files?: boolean; card?: boolean;
+  typing: boolean; files?: boolean; blockerChat?: boolean;
 }
 let liveTeams: LiveTeam[] = [];
 const TEAM_PAGE = 50;
@@ -914,14 +914,14 @@ const isAgentThread = (c: ChatState): boolean => c.kind === 'direct' && c.thread
 // old rule: the first message (the conversation is the entry ID of that message) is the person's answer to a question
 // of the agent, so it quotes the question, whose first line is the card's title. '' for any other chat, and for one
 // whose first message is older than the page that the phone read.
-const cardTitleOf = (c: ChatState): string => {
-  if (c.card !== undefined) return c.card ? c.title : '';
+const blockerTitleOf = (c: ChatState): string => {
+  if (c.blockerChat !== undefined) return c.blockerChat ? c.title : '';
   const first = isAgentThread(c) ? c.messages.find((m) => m.entry === c.thread) : undefined;
   return first && first.mine && first.quote !== '' && first.quoteAuthor === c.agentName ? first.quote : '';
 };
 const named = (c: ChatState): ChatState => {
-  const card = cardTitleOf(c);
-  return card === '' ? c : { ...c, title: card, label: card };
+  const blocker = blockerTitleOf(c);
+  return blocker === '' ? c : { ...c, title: blocker, label: blocker };
 };
 // A card conversation waits for nothing when its newest message is the agent's, nothing of it is unread, the agent
 // does not work, and no card of a question in it waits in Inbox. Then leaving it closes it (`closeCardChat`).
@@ -929,7 +929,7 @@ const named = (c: ChatState): ChatState => {
 // cards only the newest ones, one for each card, wait; an older form of the question waits for nothing.
 const settled = (s: State, c: ChatState): boolean => {
   const last = [...c.messages].reverse().find((m) => !m.quiet && m.kind !== 'notice');
-  const titles = s.waits.map((w) => cardIn(s, w.ref)?.card).filter((d) => d?.status === 'pending').map((d) => d?.title.trim() ?? '');
+  const titles = s.waits.map((w) => blockerIn(s, w.ref)?.blocker).filter((d) => d?.status === 'pending').map((d) => d?.title.trim() ?? '');
   const asked = [...s.chats.values()].filter((d) => d.kind === 'direct' && d.id.startsWith('dm-t-'))
     .flatMap((d) => d.messages).filter((m) => m.kind === 'asked').sort((a, b) => b.at - a.at);
   const waiting = new Set(asked.filter((m, i) => titles.filter((t) => t === m.title.trim()).length
@@ -988,7 +988,7 @@ const directsOf = async (mac: Tunnel, r: LvRoom): Promise<LiveDirect[]> => {
       // A Mac that names the typing of each conversation; an older Mac names only the agent's (`bot_directs`).
       into.typing = t.typing !== undefined ? (t.typing ?? 0) > 0 : d.typing;
       into.unread = t.unread ?? 0;
-      into.card = t.card;
+      into.blockerChat = t.card;
       into.messages = await read(t.id);
       archivedThreads.delete(into.id);
       if (into !== d) more.push(into);
@@ -1086,9 +1086,9 @@ const applying = (page: Page, snap: Snapshot): Snapshot | null => {
     next.messages = merge(page.messages ?? [], snap.messages).filter((m) => !gone.has(m.id));
   }
   if (page.collection_deltas) {
-    const cards = new Set(page.removed_decisions ?? []);
+    const blockers = new Set(page.removed_decisions ?? []);
     const files = new Set(page.removed_artifacts ?? []);
-    next.decisions = merge(page.decisions ?? [], snap.decisions).filter((d) => !cards.has(d.id));
+    next.decisions = merge(page.decisions ?? [], snap.decisions).filter((d) => !blockers.has(d.id));
     next.artifacts = merge(page.artifacts ?? [], snap.artifacts).filter((a) => !files.has(a.id));
   } else {
     if (page.decisions) next.decisions = page.decisions;
@@ -1241,13 +1241,13 @@ const rowOfMessage = (m: LvMessage, at: number, artifacts: Map<string, LvArtifac
   // The message that this one answers: a card that the person answered in words, or a quoted message or page.
   let quote = '';
   let quoteAuthor = '';
-  const card = m.decision_id ? decisions.get(m.decision_id) : undefined;
+  const blocker = m.decision_id ? decisions.get(m.decision_id) : undefined;
   if (mine && m.decision_id && m.reply_to?.message_id === m.decision_id) {
     quote = m.reply_to.text;
     quoteAuthor = m.reply_to.author;
-  } else if (mine && card?.status === 'replied') {
-    quote = card.title;
-    quoteAuthor = names.get(card.bot_id) ?? 'Agent';
+  } else if (mine && blocker?.status === 'replied') {
+    quote = blocker.title;
+    quoteAuthor = names.get(blocker.bot_id) ?? 'Agent';
   } else if (m.reply_to) {
     quote = m.reply_to.text;
     quoteAuthor = m.reply_to.role === 'document' ? 'Library page' : m.reply_to.author;
@@ -1261,7 +1261,7 @@ const rowOfMessage = (m: LvMessage, at: number, artifacts: Map<string, LvArtifac
   const photo = !mine && m.role === 'assistant' && m.kind === 'text' && !m.streaming && !m.decision_id && !m.artifact_id && !m.reply_to && !m.work_context
     ? photoIn(m.text) : null;
   if (photo) return message(m.id, 'photos', false, at, '', { ...base, photos: [photoRef(photo.address, photo.caption)] });
-  if (m.kind === 'decision' && card) return message(m.id, 'decision', false, at, '', { ...base, card: cardOf(card, decisions), quiet: true });
+  if (m.kind === 'decision' && blocker) return message(m.id, 'blocker', false, at, '', { ...base, blocker: blockerOf(blocker, decisions), quiet: true });
   if (artifact) return message(m.id, 'artifact', mine, at, artifact.preview, { ...base, title: artifact.title });
   if (m.kind === 'document') return message(m.id, 'document', false, at, '', { ...base, title: m.text.trim() || 'Library page', detail: m.document_id ?? '' });
   const notice = m.role === 'assistant' ? m.process_notice : null;
@@ -1281,7 +1281,7 @@ const rowOfMessage = (m: LvMessage, at: number, artifacts: Map<string, LvArtifac
   if (m.kind === 'status' && m.role === 'assistant') return message(m.id, 'activity', false, at, stoppedLine(m.text), base);
   // The tap answer of a card is quiet; words that answer it are talk.
   return message(m.id, 'text', mine, at, m.text, {
-    ...base, reads: mine && m.kind === 'text' && !m.decision_id, quiet: mine && !!m.decision_id && card?.status !== 'replied',
+    ...base, reads: mine && m.kind === 'text' && !m.decision_id, quiet: mine && !!m.decision_id && blocker?.status !== 'replied',
     fixed: m.kind !== 'text' || (m.role !== 'user' && m.role !== 'assistant'),
   });
 };
@@ -1419,7 +1419,7 @@ const fromSnapshot = (snap: Snapshot): State => {
       run, unread: d.unread, readMark: '', queue: [], coconut: false,
       messages: [...[...d.messages].sort((a, b) => a.first - b.first).flatMap((m) => directRows(d, m, rel(m.created_at))),
         ...(outgoing.get(d.id) ?? []).flatMap((o) => o.rows.map((row) => ({ ...row, at: row.at - server })))],
-      archived: archivedThreads.has(d.id), bot: d.other, thread: d.thread, card: d.card,
+      archived: archivedThreads.has(d.id), bot: d.other, thread: d.thread, blockerChat: d.blockerChat,
     }));
   }
   // A card waits in the chat that it names. A phone of a team-only Mac has no agent of that Mac: the card of a team
@@ -1992,7 +1992,7 @@ const emptyChat: Chat = {
 };
 const rowDefaults: Message = {
   id: '', kind: 'text', mine: false, author: '', at: 0, title: '', body: '', detail: '', failed: false, startsDay: false, stamped: false, follows: false, tail: true, newLine: false, sender: '',
-  quote: '', quoteAuthor: '', photos: [], card: [], receipt: '', held: false, reactions: [], chosen: [], react: false, paras: [], bubbles: [],
+  quote: '', quoteAuthor: '', photos: [], blocker: [], receipt: '', held: false, reactions: [], chosen: [], react: false, paras: [], bubbles: [],
 };
 
 // MARK: Markdown in a bubble
@@ -2202,7 +2202,7 @@ const markOf = (chat: ChatState, opened: number): void => {
 // Whether words may choose an option, or only a tap on the card. It mirrors the follow-up rule of the Mac
 // (decision_inbox.py, answer of a reply): a native approval takes only "no" from words; an approval of a card with
 // pictures, of a draft, or of a decision that is not a question needs the tap; and so does a task for the person's agent.
-const typedOk = (c: CardData, o: Opt): boolean => !(
+const typedOk = (c: BlockerData, o: Opt): boolean => !(
   (o.task ?? '') !== ''
   || (c.kind === 'native_approval' && o.answer !== 'reject')
   || (o.answer === 'approve' && (c.previews.length > 0 || c.draft !== null || (c.kind ?? 'question') !== 'question')));
@@ -2222,7 +2222,7 @@ const DIFF = /\+\s?([\d,]+)\s+[−-]\s?([\d,]+)/;
 // A link to a page of the app (`coconut://page/<key>`, as appLink reads it) is a row of that page: the Library's title
 // of the page, else the link's words.
 const PAGE_LINK = /^coconut:\/\/page\/([a-z0-9][a-z0-9-]{0,63})\/?$/i;
-const refOf = (line: string): Card['body'][number]['links'][number] | null => {
+const refOf = (line: string): Blocker['body'][number]['links'][number] | null => {
   const m = LINK_LINE.exec(line);
   const key = m && m[3] === '' ? PAGE_LINK.exec(m[2])?.[1].toLowerCase() : undefined;
   if (m && key) {
@@ -2245,10 +2245,10 @@ const refOf = (line: string): Card['body'][number]['links'][number] | null => {
     plus: diff ? diff[1] : '', minus: diff ? diff[2] : '', page: '', at: 0, why: '',
   };
 };
-const cardBody = (c: CardData): { blocks: Card['body']; explained: Map<string, string> } => {
+const blockerBody = (c: BlockerData): { blocks: Blocker['body']; explained: Map<string, string> } => {
   const open = new Map(c.options.filter((o) => o.explanation === '').map((o) => [o.label.trim().toLowerCase(), o.id]));
   const explained = new Map<string, string>();
-  const blocks: Card['body'] = [];
+  const blocks: Blocker['body'] = [];
   c.context.forEach((paragraph, i) => {
     if (i === 0 && ASKED_LINE.test(paragraph)) return;
     const text = paragraph.split('\n').filter((line) => {
@@ -2259,7 +2259,7 @@ const cardBody = (c: CardData): { blocks: Card['body']; explained: Map<string, s
       return false;
     }).join('\n').trim();
     if (text === '') return;
-    const push = (kind: string, words: string): Card['body'][number] => {
+    const push = (kind: string, words: string): Blocker['body'][number] => {
       const last = blocks[blocks.length - 1];
       const block = last && last.kind === kind && kind !== 'text' ? last : { key: `${blocks.length}`, kind, paras: kind === 'text' ? parasOf(words) : [], links: [], photos: [] };
       if (block !== last) blocks.push(block);
@@ -2291,9 +2291,9 @@ const cardBody = (c: CardData): { blocks: Card['body']; explained: Map<string, s
   return { blocks, explained };
 };
 // A card as the chat shows it, with the answer that the phone holds for it.
-const cardView = (c: CardData): Card => {
+const blockerView = (c: BlockerData): Blocker => {
   const holding = answers.get(c.ref);
-  const body = cardBody(c);
+  const body = blockerBody(c);
   const gone = dismissed.has(c.ref) || c.status === 'dismissed';
   const open = c.status === 'pending' && !c.refreshing && !gone;
   const receipt = receiptOf(c, gone, holding?.sending ? holding.label : '');
@@ -2312,9 +2312,9 @@ const cardView = (c: CardData): Card => {
 };
 
 // The card of `ref` in the state that the screens read, its chat, and the row of the chat that shows it.
-const cardIn = (s: State, ref: string): { chat: ChatState; card: CardData; row: string } | null => {
+const blockerIn = (s: State, ref: string): { chat: ChatState; blocker: BlockerData; row: string } | null => {
   for (const chat of s.chats.values()) {
-    for (const m of chat.messages) if (m.card?.ref === ref) return { chat, card: m.card, row: m.id };
+    for (const m of chat.messages) if (m.blocker?.ref === ref) return { chat, blocker: m.blocker, row: m.id };
   }
   return null;
 };
@@ -2324,14 +2324,14 @@ const cardIn = (s: State, ref: string): { chat: ChatState; card: CardData; row: 
 // agent. None for another card, or on a Mac that does not mark the questions (no `card` on its messages): Reply in
 // chat then opens the card's own chat, as before.
 const ASKS = /^(.+?) asks you in /;
-const askerOf = (s: State, card: CardData): { chat: string; entry: string } | null => {
-  const name = ASKS.exec(card.context.join('\n'))?.[1];
+const askerOf = (s: State, blocker: BlockerData): { chat: string; entry: string } | null => {
+  const name = ASKS.exec(blocker.context.join('\n'))?.[1];
   if (!name) return null;
   let found: { chat: string; entry: string; at: number } | null = null;
   for (const c of s.chats.values()) {
     if (c.kind !== 'direct' || !c.id.startsWith('dm-t-') || c.agentName !== name) continue;
     for (const m of c.messages) {
-      if (m.kind === 'asked' && m.title === card.title.trim() && m.entry && (!found || m.at > found.at)) found = { chat: `dm-${c.bot ?? ''}`, entry: m.entry, at: m.at };
+      if (m.kind === 'asked' && m.title === blocker.title.trim() && m.entry && (!found || m.at > found.at)) found = { chat: `dm-${c.bot ?? ''}`, entry: m.entry, at: m.at };
     }
   }
   return found && s.chats.has(found.chat) ? { chat: found.chat, entry: found.entry } : null;
@@ -2340,10 +2340,10 @@ const askerOf = (s: State, card: CardData): { chat: string; entry: string } | nu
 // direct chat and the entry of the question. On a Mac for a team only the card is the question itself
 // (team_phone_cards.py): its `bot_id` is the direct chat and its ID the entry, also when the question is older than the
 // messages that the phone holds. Else the card names a team agent, and its title finds the question (askerOf).
-const questionOf = (s: State, ref: string, card: CardData | null): { chat: string; entry: string } | null => {
-  const chat = decisions.get(ref)?.bot_id ?? cardIn(s, ref)?.chat.id ?? '';
+const questionOf = (s: State, ref: string, blocker: BlockerData | null): { chat: string; entry: string } | null => {
+  const chat = decisions.get(ref)?.bot_id ?? blockerIn(s, ref)?.chat.id ?? '';
   if (s.chats.get(chat)?.kind === 'direct') return { chat, entry: ref };
-  return card ? askerOf(s, card) : null;
+  return blocker ? askerOf(s, blocker) : null;
 };
 
 // MARK: Inbox
@@ -2358,19 +2358,19 @@ const inboxItems = (s: State, zero: number): InboxItem[] => {
   const rows: Array<{ item: InboxItem; at: number; later: number }> = [];
   for (const w of s.waits) {
     if (dismissed.has(w.ref) || replied.has(w.ref)) continue;
-    const where = cardIn(s, w.ref);
+    const where = blockerIn(s, w.ref);
     const mac = decisions.get(w.ref);
-    const data = where?.card ?? (mac ? cardOf(mac, decisions) : null);
+    const data = where?.blocker ?? (mac ? blockerOf(mac, decisions) : null);
     if (!data) continue;
-    const card = cardView(data);
-    if (!card.pending && !card.waiting && !card.sending) continue;
+    const blocker = blockerView(data);
+    if (!blocker.pending && !blocker.waiting && !blocker.sending) continue;
     const chat = where?.chat ?? s.chats.get(w.chat);
     rows.push({
       item: {
         ref: w.ref, chat: chat?.id ?? w.chat, row: where?.row ?? '', agent: chat?.agentName ?? 'Agent',
         // A card of a Mac for a team only is the question itself (team_phone_cards.py): the Mac's answer route takes
         // a typed reply, also for a question in the chat of a linked member, which a reply_to of this chat cannot name.
-        card, later: w.later > 0, at: zero + w.at,
+        blocker, later: w.later > 0, at: zero + w.at,
         asker: s.chats.get(mac?.bot_id ?? '')?.kind === 'direct' ? '' : questionOf(s, w.ref, data)?.chat ?? '',
       },
       at: w.at, later: w.later,
@@ -2385,8 +2385,8 @@ const filesOf = (chat: ChatState): string[] => {
   for (let i = chat.messages.length - 1; i >= 0; i--) {
     const m = chat.messages[i];
     // With the photos in the words of a card (cardBody).
-    const written = (m.card?.context ?? []).map(photoIn).flatMap((p) => (p ? [photoRef(p.address, p.caption)] : []));
-    for (const p of [...m.photos, ...(m.card?.previews ?? []), ...written]) if (p.file !== '' && !files.includes(p.file)) files.push(p.file);
+    const written = (m.blocker?.context ?? []).map(photoIn).flatMap((p) => (p ? [photoRef(p.address, p.caption)] : []));
+    for (const p of [...m.photos, ...(m.blocker?.previews ?? []), ...written]) if (p.file !== '' && !files.includes(p.file)) files.push(p.file);
   }
   return files;
 };
@@ -2608,11 +2608,11 @@ const fieldsOf = (lines: string): string[][] => lines.split('\n').filter((l) => 
 
 // The demo's decision, with no Mac: the keyword matcher of the layout, an option of the card whose label the words
 // hold, a place whose name holds a word of the words (not for a question), else work for the agent.
-const demoDecision = (sentence: string, card: string, options: string, go: string): Record<string, unknown> => {
+const demoDecision = (sentence: string, blocker: string, options: string, go: string): Record<string, unknown> => {
   const layout = matchLocally(sentence, 'demo');
   if (layout.isLayout) return { action: 'layout', element: layout.element, operation: layout.operation };
   const said = sentence.toLowerCase();
-  const option = card === '' ? undefined : fieldsOf(options).find(([, label]) => label && said.includes(label.toLowerCase()));
+  const option = blocker === '' ? undefined : fieldsOf(options).find(([, label]) => label && said.includes(label.toLowerCase()));
   if (option) return { action: 'answer', option: option[0] };
   // A question is work for the agent, even when it names a place ("How many orders did we get this week?").
   if (said.trim().endsWith('?') || /^(how|what|why|when|who|which|where|is|are|do|did|does|can|could|should|will)\b/.test(said.trim())) return { action: 'ask' };
@@ -2755,11 +2755,11 @@ const appLink = (url: string, pageId: string): PageAsk => {
     if (!agent || words === '' || words.length > 4000) return none;
     return { ...none, type: 'ask', url, line: `Sent to ${agent.name}`, chat: agent.team ? directWith(s, agent) : agent.id };
   }
-  const card = cardIn(s, target);
+  const blocker = blockerIn(s, target);
   const choice = (query.get('answer') ?? '').trim().toLowerCase();
-  const option = card?.card.status === 'pending' ? card.card.options.find((o) => o.id.toLowerCase() === choice || o.label.toLowerCase() === choice) : undefined;
-  if (!card || !option) return none;
-  return { ...none, type: 'todo', url, line: `Answered: ${option.label}`, chat: card.chat.id };
+  const option = blocker?.blocker.status === 'pending' ? blocker.blocker.options.find((o) => o.id.toLowerCase() === choice || o.label.toLowerCase() === choice) : undefined;
+  if (!blocker || !option) return none;
+  return { ...none, type: 'todo', url, line: `Answered: ${option.label}`, chat: blocker.chat.id };
 };
 
 // A page that did not open, and why. `old` is a Mac whose service has no route for pages.
@@ -2785,7 +2785,7 @@ const tidyPages = async (storage: Storage, id: string, keep: string): Promise<vo
 // of the agent (`ref`) starts it as the answer to the question (`reply_to`), and the Mac closes the card.
 const startThread = async (s: State, main: ChatState, words: string, at: number, ref: string, store: Store, storage: Storage, native?: NativeModule | null): Promise<{ id: string }> => {
   const bot = main.bot ?? main.id.slice(3);
-  const held = ref === '' ? null : cardIn(s, ref)?.card ?? (decisions.get(ref) ? cardOf(decisions.get(ref) as LvDecision, decisions) : null);
+  const held = ref === '' ? null : blockerIn(s, ref)?.blocker ?? (decisions.get(ref) ? blockerOf(decisions.get(ref) as LvDecision, decisions) : null);
   const asked = ref === '' ? null : questionOf(s, ref, held);
   const question = asked && asked.chat === main.id ? asked.entry : '';
   s.counter += 1;
@@ -3344,7 +3344,7 @@ const sources: Sources = {
           || b.at - a.at || (a.id < b.id ? -1 : 1)),
       // A card conversation closes itself, so it is no chat that the person deleted: search finds it, and a new message
       // brings it back.
-      deleted: Array.from(s.chats.values()).filter((c) => c.archived && cardTitleOf(c) === '').map((c) => rowOf(s, c, at)).sort((a, b) => b.at - a.at),
+      deleted: Array.from(s.chats.values()).filter((c) => c.archived && blockerTitleOf(c) === '').map((c) => rowOf(s, c, at)).sort((a, b) => b.at - a.at),
       live,
       banner,
     };
@@ -3416,14 +3416,14 @@ const sources: Sources = {
       }
       if (ask.type === 'todo') {
         const ref = decodeURIComponent(found[2] ?? '');
-        const card = cardIn(s, ref);
+        const blocker = blockerIn(s, ref);
         const choice = (query.get('answer') ?? '').trim().toLowerCase();
-        const option = card?.card.options.find((o) => o.id.toLowerCase() === choice || o.label.toLowerCase() === choice);
+        const option = blocker?.blocker.options.find((o) => o.id.toLowerCase() === choice || o.label.toLowerCase() === choice);
         // A link shows no task: only a tap on the card that shows it gives it to the agent.
         if (option?.task) return { ok: false, error: 'Open the card to approve this task.' };
-        const pick = card && option ? await sources.chooseOption([card.chat.id, ref, option.id, card.card.revision], store, storage, native) : { id: '' };
+        const pick = blocker && option ? await sources.chooseOption([blocker.chat.id, ref, option.id, blocker.blocker.revision], store, storage, native) : { id: '' };
         if (pick.id === '') return { ok: useLive ? false : true, error: useLive ? 'This to-do no longer takes that answer.' : '' };
-        const sent = await sources.answerCard([card?.chat.id ?? '', pick.id], store, storage, native);
+        const sent = await sources.answerBlocker([blocker?.chat.id ?? '', pick.id], store, storage, native);
         return { ok: sent.ok, error: sent.ok ? '' : failures.get(ref) ?? 'The answer did not go. Open the to-do to try again.' };
       }
       return { ok: false, error: NOT_KNOWN };
@@ -3597,8 +3597,8 @@ const sources: Sources = {
       const time = at + m.at;
       const day = dayOf(time);
       const photos = m.photos.map(photoOf);
-      const card = m.card ? [cardView(m.card)] : [];
-      missing += photos.filter((p) => p.state === 'loading').length + card.reduce((n, c) => n + c.previews.filter((p) => p.state === 'loading').length, 0);
+      const blocker = m.blocker ? [blockerView(m.blocker)] : [];
+      missing += photos.filter((p) => p.state === 'loading').length + blocker.reduce((n, c) => n + c.previews.filter((p) => p.state === 'loading').length, 0);
       // Photos that one agent sent one after another on one day are one row (TranscriptEntry.grouped).
       const last = lines[lines.length - 1];
       if (m.kind === 'photos' && previous?.kind === 'photos' && previous.from === m.from && last && dayOf(last.at) === day && time - (at + previous.at) < 15 * MINUTE) {
@@ -3612,7 +3612,7 @@ const sources: Sources = {
         lines.push({
           id: m.id, kind: m.kind, mine: m.mine, author: m.author, at: time, title: m.title, body: m.body, detail: m.detail,
           failed: m.failed, startsDay: day !== lastDay, stamped, follows, tail: true, newLine: read && !m.mine,
-          sender: m.sender, quote: m.quote, quoteAuthor: m.quoteAuthor, photos, card,
+          sender: m.sender, quote: m.quote, quoteAuthor: m.quoteAuthor, photos, blocker,
           receipt: '', held: editable.has(m.id), reactions: reactionsOf(m), chosen: m.chosen ?? reactionsOf(m),
           // A saved text, whole (not still streaming): in a chat with a team agent one that the Mac has (`entry`), or one of
           // the demo.
@@ -3664,7 +3664,7 @@ const sources: Sources = {
       canDelete: chat.kind === 'agent' && chat.id === chat.agentId && !chat.coconut,
       canRename: chat.kind === 'agent' && chat.renamable === true,
       // The newest card of this chat that waits for the person, which "Waiting for you" brings into view.
-      waiting: [...lines].reverse().find((l) => l.kind === 'decision' && l.card.some((c) => c.pending && !c.waiting && !c.sending))?.id ?? '',
+      waiting: [...lines].reverse().find((l) => l.kind === 'blocker' && l.blocker.some((c) => c.pending && !c.waiting && !c.sending))?.id ?? '',
       // The newest message that came from another side and is whole: when it changes in the open chat, the phone taps.
       heard: heardOf(chat.messages)?.id ?? '', heardAt: heardOf(chat.messages)?.at ?? 0,
       files: fileLimit(chat.id, chat.kind, live),
@@ -3756,10 +3756,10 @@ const sources: Sources = {
   // (`settled`), it is archived as a Delete archives it, and a new message in it shows it again (the Mac's list). The
   // Mac's list of the agent's conversations is read once more first, so a message that came since the last read keeps
   // it open. Any other chat stays.
-  closeCardChat: async ([id]): Promise<{ ok: boolean; error: string }> => {
+  closeBlockerChat: async ([id]): Promise<{ ok: boolean; error: string }> => {
     const s = ensure();
     const chat = s.chats.get(id);
-    if (!chat || chat.archived || cardTitleOf(chat) === '' || !settled(s, chat)) return { ok: false, error: '' };
+    if (!chat || chat.archived || blockerTitleOf(chat) === '' || !settled(s, chat)) return { ok: false, error: '' };
     const direct = useLive ? directOf(id) : undefined;
     if (!direct) return archiveThread(s, chat, true);
     const base = `/v1/team/rooms/${encodeURIComponent(direct.room)}/directs/${encodeURIComponent(direct.other)}`;
@@ -3836,10 +3836,10 @@ const sources: Sources = {
   },
 
   // A message of Home starts a chat with the project, titled by its words, and its agent starts a turn.
-  startChat: async ([agentId, words, at, card], store, storage, native) => {
+  startChat: async ([agentId, words, at, blocker], store, storage, native) => {
     const s = ensure();
     const agentMain = s.chats.get(agentId);
-    if (agentMain && isAgentMain(agentMain)) return startThread(s, agentMain, words, at, card, store, storage, native);
+    if (agentMain && isAgentMain(agentMain)) return startThread(s, agentMain, words, at, blocker, store, storage, native);
     const agent = s.agents.find((p) => p.id === agentId) ?? s.agents[0];
     if (!agent) return { id: '' };
     s.counter += 1;
@@ -3892,8 +3892,8 @@ const sources: Sources = {
     // (the page of a question) name it in the about line instead, which the bubble shows as "About: <title>".
     const target = replyId ? chat.messages.find((m) => m.id === replyId) : undefined;
     const to = target && (chat.kind !== 'agent' || target.kind === 'text') ? target : undefined;
-    const card = to ? undefined : target?.card;
-    const about = card ? `\n\n${aboutLine('todo', card.title, '', chat.agentName)}` : '';
+    const blocker = to ? undefined : target?.blocker;
+    const about = blocker ? `\n\n${aboutLine('todo', blocker.title, '', chat.agentName)}` : '';
     const words = typed + about;
     const reply = !to ? '' : chat.kind === 'agent' ? to.id : to.entry ?? '';
     const quoted = !to ? {} : {
@@ -4083,19 +4083,19 @@ const sources: Sources = {
     const s = ensure();
     // Inbox shows a card of the Mac whose row the phone does not hold: its decision gives the card.
     const mac = useLive ? decisions.get(ref) : undefined;
-    const found = cardIn(s, ref) ?? (mac ? { chat: s.chats.get(chatId), card: cardOf(mac, decisions), row: '' } : null);
-    const option = found?.card.options.find((o) => o.id === optionId);
-    if (!found || !found.chat || !option || found.chat.id !== chatId || answers.has(ref) || found.card.status !== 'pending') return { id: '' };
+    const found = blockerIn(s, ref) ?? (mac ? { chat: s.chats.get(chatId), blocker: blockerOf(mac, decisions), row: '' } : null);
+    const option = found?.blocker.options.find((o) => o.id === optionId);
+    if (!found || !found.chat || !option || found.chat.id !== chatId || answers.has(ref) || found.blocker.status !== 'pending') return { id: '' };
     failures.delete(ref);
-    if (!useLive && found.card.revision !== seen) {
+    if (!useLive && found.blocker.revision !== seen) {
       failures.set(ref, 'This decision changed. Review it before answering.');
       return { id: '' };
     }
     choices += 1;
     const id = `${choices} ${ref}`;
-    const same = found.card.revision === seen;
-    const draftHash = same ? found.card.draftHash : '';
-    const previewsHash = same ? found.card.previewsHash : '';
+    const same = found.blocker.revision === seen;
+    const draftHash = same ? found.blocker.draftHash : '';
+    const previewsHash = same ? found.blocker.previewsHash : '';
     // The hash of the task that the option showed: the Mac gives the agent only this text (team_asks.py).
     const taskHash = same ? option.taskHash ?? '' : '';
     // A card without options of its own takes an answer that names none.
@@ -4122,7 +4122,7 @@ const sources: Sources = {
   // the person saw at the tap, and for a card with a draft or previews the hash of what the person saw (AnswerRequest),
   // which the Mac compares before it approves. A card that the agent changed since gets a refusal of the Mac, not the
   // answer, and the chat says why an answer did not go.
-  answerCard: async ([_chat, choice]) => {
+  answerBlocker: async ([_chat, choice]) => {
     const ref = choice.slice(choice.indexOf(' ') + 1);
     const holding = answers.get(ref);
     if (!holding || holding.id !== choice || holding.sending) return { ok: false };
@@ -4134,11 +4134,11 @@ const sources: Sources = {
     hurried.delete(holding.id);
     if (!useLive) {
       answers.delete(ref);
-      const found = cardIn(ensure(), ref);
-      const option = found?.card.options.find((o) => o.id === holding.option);
+      const found = blockerIn(ensure(), ref);
+      const option = found?.blocker.options.find((o) => o.id === holding.option);
       if (!found || !option) return { ok: false };
-      found.card.status = option.answer === 'reject' ? 'rejected' : found.card.draft ? 'approved' : 'executed';
-      found.card.selected = option.label;
+      found.blocker.status = option.answer === 'reject' ? 'rejected' : found.blocker.draft ? 'approved' : 'executed';
+      found.blocker.selected = option.label;
       ensure().waits = ensure().waits.filter((w) => w.ref !== ref);
       return { ok: true };
     }
@@ -4161,9 +4161,9 @@ const sources: Sources = {
   // A dismissal is no answer: the card closes, and the agent goes on without one (the X of DecisionCard). It names the
   // revision of the card as it showed (`seen`), as AppStore.updateInbox does, so the Mac refuses it for a card that the
   // agent changed since. The demo refuses in the same way.
-  dismissCard: async ([chatId, ref, seen]) => {
+  dismissBlocker: async ([chatId, ref, seen]) => {
     const s = ensure();
-    const found = cardIn(s, ref);
+    const found = blockerIn(s, ref);
     if (!found || found.chat.id !== chatId || answers.has(ref)) return { ok: false };
     failures.delete(ref);
     if (useLive) {
@@ -4178,11 +4178,11 @@ const sources: Sources = {
       dismissed.add(ref);
       return { ok: true };
     }
-    if (found.card.revision !== seen) {
+    if (found.blocker.revision !== seen) {
       failures.set(ref, 'Dismissal not confirmed. Try again.');
       return { ok: false };
     }
-    found.card.status = 'dismissed';
+    found.blocker.status = 'dismissed';
     s.waits = s.waits.filter((w) => w.ref !== ref);
     return { ok: true };
   },
@@ -4208,20 +4208,20 @@ const sources: Sources = {
 
   // Reply… of an Inbox card (DecisionReplyComposer): the person answers in words (the answer `reply` with the words as `correction`), and the card leaves Inbox. The demo puts the words in the
   // chat under a quote of the card.
-  replyCard: async ([ref, words, seen]) => {
+  replyBlocker: async ([ref, words, seen]) => {
     const text = words.trim();
     if (text === '') return { ok: false, error: '' };
     const s = ensure();
     if (answers.has(ref)) return { ok: false, error: '' };
     failures.delete(ref);
     if (!useLive) {
-      const found = cardIn(s, ref);
-      if (!found || found.card.status !== 'pending' || found.card.revision !== seen) return { ok: false, error: 'This decision changed. Review it before answering.' };
-      found.card.status = 'replied';
+      const found = blockerIn(s, ref);
+      if (!found || found.blocker.status !== 'pending' || found.blocker.revision !== seen) return { ok: false, error: 'This decision changed. Review it before answering.' };
+      found.blocker.status = 'replied';
       s.counter += 1;
       const at = newest(found.chat);
       found.chat.messages = [...found.chat.messages, message(`${found.chat.id}-r${s.counter}`, 'text', true, Number.isFinite(at) ? at + SECOND : 0, text, {
-        quote: found.card.title, quoteAuthor: found.chat.agentName, reads: true,
+        quote: found.blocker.title, quoteAuthor: found.chat.agentName, reads: true,
       })];
       return { ok: true, error: '' };
     }
@@ -4242,16 +4242,16 @@ const sources: Sources = {
   // `open` opens a place, `layout` changes the layout here. `edit`, `ask`, `choose` with `unsure`, a Mac without the
   // route (404), one without its settings file (503), any other failure and an answer that takes over DECIDE_WAIT give
   // `agent`: the words go to the agent as they are. The demo decides with its keyword matcher.
-  decideWords: async ([sentence, live, screen, card, options, go, json]) => {
+  decideWords: async ([sentence, live, screen, blocker, options, go, json]) => {
     const agent = { sentence, action: 'agent', reason: '', option: '', target: '', targetKind: '', json: '' };
     let d: Record<string, unknown> | null = null;
-    if (!live) d = demoDecision(sentence, card, options, go);
+    if (!live) d = demoDecision(sentence, blocker, options, go);
     // The route takes 1 to 1,000 characters and a context of at most 32 KiB: longer words go to the agent at once.
-    else if (sentence.length > 1000 || new TextEncoder().encode(screen + card + options + go).length > 32 * 1024) return agent;
+    else if (sentence.length > 1000 || new TextEncoder().encode(screen + blocker + options + go).length > 32 * 1024) return agent;
     else {
       try {
         d = (await Promise.race([
-          write('POST', '/v1/decide', { sentence, screen, card, options, go, peek: false }),
+          write('POST', '/v1/decide', { sentence, screen, card: blocker, options, go, peek: false }),
           new Promise<null>((resolve) => setTimeout(() => resolve(null), DECIDE_WAIT)),
         ])) as Record<string, unknown> | null;
       } catch {
@@ -4391,16 +4391,16 @@ const sources: Sources = {
   // since (409). A Save that the Mac takes changes the draft that the sheet showed, and Via stays as the sheet showed
   // it. From and Reply to change only where the draft has them, and a Subject that the draft lacked goes only when the
   // person wrote one. The demo changes the card in memory, as the preview does, and refuses a card that changed.
-  saveCardDraft: async ([chatId, ref, opened, from, to, replyTo, subject, body]) => {
+  saveBlockerDraft: async ([chatId, ref, opened, from, to, replyTo, subject, body]) => {
     const changed = 'This draft changed. Open it again before editing.';
-    const found = cardIn(ensure(), ref);
-    const draft = found?.card.draft;
-    if (!found || !draft || found.chat.id !== chatId || found.card.status !== 'pending' || answers.has(ref)) return { ok: false, error: changed };
+    const found = blockerIn(ensure(), ref);
+    const draft = found?.blocker.draft;
+    if (!found || !draft || found.chat.id !== chatId || found.blocker.status !== 'pending' || answers.has(ref)) return { ok: false, error: changed };
     if (to.trim() === '' || body.trim() === '') return { ok: false, error: '' };
     if (!useLive) {
-      if (found.card.revision !== opened) return { ok: false, error: changed };
-      found.card.draft = { via: draft.via, from: draft.from !== '' ? from : draft.from, to, replyTo: draft.replyTo !== '' ? replyTo : draft.replyTo, subject, body };
-      found.card.revision += 1;
+      if (found.blocker.revision !== opened) return { ok: false, error: changed };
+      found.blocker.draft = { via: draft.via, from: draft.from !== '' ? from : draft.from, to, replyTo: draft.replyTo !== '' ? replyTo : draft.replyTo, subject, body };
+      found.blocker.revision += 1;
       return { ok: true, error: '' };
     }
     const decision = decisions.get(ref);
@@ -4417,10 +4417,10 @@ const sources: Sources = {
     }
     // The card shows the new message at once, and Send names its revision and hash, until the Mac's next state.
     Object.assign(decision, saved);
-    const fresh = cardOf(decision, decisions);
-    found.card.draft = fresh.draft;
-    found.card.revision = fresh.revision;
-    found.card.draftHash = fresh.draftHash;
+    const fresh = blockerOf(decision, decisions);
+    found.blocker.draft = fresh.draft;
+    found.blocker.revision = fresh.revision;
+    found.blocker.draftHash = fresh.draftHash;
     return { ok: true, error: '' };
   },
 

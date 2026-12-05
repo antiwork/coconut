@@ -141,7 +141,7 @@ shape Draft
 // `chosen` is the option that the person picked: while `waiting` the answer waits for its Undo, while `sending` it goes
 // to the Mac. `error` says why the last answer did not go. `revision` is the revision of the card as it shows, which a
 // choice, the X and the sheet of Edit draft name.
-shape Card
+shape Blocker
   ref: string
   title: string
   sources: string[]
@@ -231,7 +231,7 @@ shape Message
   quote: string
   quoteAuthor: string
   photos: Photo[]
-  card: Card[]
+  blocker: Blocker[]
   receipt: string
   held: bool
   // The reactions on the message, whether its menu offers them (a saved text), and the person's own among them, which
@@ -321,7 +321,7 @@ shape InboxItem
   chat: string
   row: string
   agent: string
-  card: Card
+  blocker: Blocker
   later: bool
   asker: string
   at: number
