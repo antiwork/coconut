@@ -9,8 +9,8 @@ the level `every` of push_schedule waits. Then each enabled device of that membe
 member read the chat up to the message. The payload has the fields of a direct message of a team agent on a person's
 Mac (push.py, `_payload`): the alert with the name of the agent and the text, `thread-id`, `coconut` and `navigate`, so
 the Exact app opens the chat on a tap. With a relay route, the Mac seals the payload with `<data>/push/sender.key`
-(RelayTransport), and the payload has the badge: the count of unread chats of the member. Without a route, the Mac
-sends to Apple itself when it has its own APNs key (APNsTransport). An open question of the agent
+(RelayTransport), and the payload has the badge: the count of unread chats of the member. A phone without a route
+gets no notification: the Mac does not send to Apple itself. An open question of the agent
 (card_kind `ask`, not its close) also names its card, the entry of the question, as `card` in `navigate`, as the
 cards of push.py do, so the app opens that question.
 
@@ -34,8 +34,7 @@ from urllib.parse import quote
 from uuid import NAMESPACE_URL, uuid5
 
 from .pairing import device_for_token
-from .push_relay import (APNsTransport, RelayTransport, chat_location, direct_target, direct_thread, message_alert,
-                         validate_route)
+from .push_relay import RelayTransport, chat_location, direct_target, direct_thread, message_alert, validate_route
 from .service_base import ServiceError
 from .team_directs import card_kind
 from .team_phone_cards import linked_card
@@ -67,7 +66,7 @@ class TeamPhonePush:
         if not phones:
             return
         self.db.executescript(SCHEMA)
-        self._push_relay, self._push_apns = RelayTransport(self.root), APNsTransport(self.root)
+        self._push_relay = RelayTransport(self.root)
         # (time, number, room, member, bot entry, message entry, device or None, tries[, what the first try made])
         self._push_due: list[tuple] = []
         self._push_number = 0
@@ -136,30 +135,24 @@ class TeamPhonePush:
                 (?,?,?,?,?) ON CONFLICT(device_id) DO UPDATE SET token=excluded.token,environment=excluded.environment,
                 enabled=excluded.enabled,updated=excluded.updated''', (device, token, environment, int(enabled),
                                                                         time.time()))
-        if not self._push_reaches(route is not None, environment):
+        if route is None:
             logging.getLogger(__name__).warning('Coconut has no path to the phone %s (%s). Its notifications stop here.',
                                                 device[:8], environment)
         return {'registered': True, 'configured': self._push_configured()}
 
     def _push_path(self, device: str) -> dict:
-        """What this Mac can use to reach one phone: `route` (a relay route) and `direct` (its own APNs key for the
-        environment of the phone). Both false means that no notification reaches the phone. An older app ignores both.
-        A phone with no token has none of them."""
+        """What this Mac can use to reach one phone: `route` (a relay route). `direct` is always false: a Mac no longer
+        sends to Apple itself, and the field stays for the Exact app that reads it. `route` false means that no
+        notification reaches the phone. An older app ignores both. A phone with no token has none of them."""
         with self.lock:
             row = self.db.execute('SELECT p.environment, r.device_id FROM push_devices p LEFT JOIN push_routes r '
                                   'ON r.device_id=p.device_id WHERE p.device_id=?', (device,)).fetchone()
         if not row:
             return {}
-        has_route, reaches = row[1] is not None, self._push_reaches(row[1] is not None, row[0])
-        return {'route': has_route and reaches, 'direct': not has_route and reaches}
-
-    def _push_reaches(self, has_route: bool, environment: str) -> bool:
-        """The one rule of the sender: a phone with a stored route goes through the relay, and a phone without one goes
-        straight to Apple. Both _push_send and _push_path use it."""
-        return self._push_relay.configured if has_route else self._push_apns.configured_for(environment)
+        return {'route': row[1] is not None and self._push_relay.configured, 'direct': False}
 
     def _push_configured(self) -> bool:
-        return self._push_relay.configured or self._push_apns.configured
+        return self._push_relay.configured
 
     def _push_later(self, delay, *item) -> None:
         with self._push_wake:
@@ -223,10 +216,10 @@ class TeamPhonePush:
                                                      card=entry if card_kind(rows[0]) == 'ask' else None)
                            + '&device=' + quote(device_id, safe='')}
                 sent = {'payload': payload, 'expires': time.time() + LIFETIME}
-            if not self._push_reaches(route is not None, environment):
+            if not route or not self._push_relay.configured:
                 # No path to this phone, and a retry cannot make one. The app reads that from /v1/push/config.
                 continue
-            if route and 'envelope' not in sent:
+            if 'envelope' not in sent:
                 sent['payload']['aps']['badge'] = badge
                 try:
                     sent = {'envelope': self._push_relay.seal(route['public_key'], sent['payload'], notification,
@@ -236,11 +229,7 @@ class TeamPhonePush:
                     if tries + 1 < TRIES:
                         self._push_later(30 * 2 ** tries, room, member, share, entry, device_id, tries + 1)
                     continue
-            if route:
-                status, reason = self._push_relay.send(route, sent['envelope'], notification, collapse, sent['expires'])
-            else:
-                status, reason = self._push_apns.send(token, environment, sent['payload'], notification, collapse,
-                                                      sent['expires'])
+            status, reason = self._push_relay.send(route, sent['envelope'], notification, collapse, sent['expires'])
             if status == 410 or (status == 400 and reason in ('BadDeviceToken', 'DeviceTokenNotForTopic')) or (
                     route and status == 401):
                 # Apple or the relay no longer knows the phone. A registration that changed meanwhile stays.

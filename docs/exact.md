@@ -154,7 +154,7 @@ tap opens the app where it was. The Mac puts the device ID in `navigate` (`devic
 tap on a notification of the old one opens no chat and marks nothing read (`tapOld` in `app.contract`). A Mac from
 before that sends no `device`, and its tap opens the chat as before. An AppDrop copy gets no push from the
 Coconut server. A build for your own phone gets
-no relay route, so the Mac sends it the real text and `navigate` itself when the Mac has its own APNs key. The
+no relay route, so the Mac sends it nothing: a Mac no longer sends to Apple itself. The
 extension's sources are part of the compatibility id of iOS (Exact's `bake/src/compat.rs`, `notificationService`), so
 its folder and each edit of it need a new binary: `push` reaches no binary from before it.
 A change of any byte in `exact/notification-service/`, a comment too, needs a new TestFlight binary before a push
@@ -955,12 +955,10 @@ What follows the id, and what does not:
 - The relay refuses the build: its App Attest names your team and id, and `relay/wrangler.toml` admits only
   `com.gumroad.coconut` and `com.gumroad.coconut.exact` of team `APPLE_TEAM_ID`. The app then registers its token with
   the Mac with no relay route (`relayOrDirect` in `exact/push.ts`).
-- A Mac sends to a token without a route itself, and only when it has its own APNs key (`scripts/push.py`). The key must
-  be of your team, and `--topic` must be your id. A cable build has a development token, so configure the
-  `development` environment. Without that key, the Mac keeps the token and queues each notification, and none reaches
-  the phone. With a key or topic of another app, Apple refuses each send.
-- A Mac has one topic for each environment, so it cannot send directly to two apps of different ids in one
-  environment.
+- A Mac sends nothing to a token without a route. Since 2026-12-05 a Mac has no path to Apple of its own (no APNs key,
+  no `apns-provider`). A cable build has a development token and no route, so no notification reaches it. The Mac
+  keeps the token, logs one line when the phone registers, and the Notifications screen says that notifications do not
+  reach the phone. Use a build that the relay admits.
 
 The Mac app, since 2026-12-01: `host.macos` is in `app.json`, and `bun exact.mjs mac` builds the same app for a Mac
 (checked on a Mac with Xcode 27.0: it opens on the pairing screen, and the demo loads). The workflow `Exact Mac app`

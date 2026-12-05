@@ -22,7 +22,7 @@ import time
 from urllib.parse import quote
 from uuid import NAMESPACE_URL, uuid5
 from . import app_badge, unread
-from .push_relay import (APNsTransport, RelayTransport, validate_route, notification_alert, group_text,
+from .push_relay import (RelayTransport, validate_route, notification_alert, group_text,
                          direct_alert, source_alert, direct_thread, direct_target, chat_location)
 from .team_store import ACTIVE, thread_key
 from .push_schedule import (LEGACY_SCHEDULE, OUTSIDE, due, holds_urgent, merge as merge_schedule,
@@ -114,9 +114,8 @@ def preferences(data):
 
 
 class PushDelivery:
-    def __init__(self, service, transport=None):
+    def __init__(self, service):
         self.service = service
-        self.transport = transport or APNsTransport(service.root)
         self.relay = RelayTransport(service.root)
         self.thread = None
         self.pruned = 0
@@ -180,7 +179,7 @@ class PushDelivery:
 
     @property
     def configured(self):
-        return self.relay.configured or self.transport.configured
+        return self.relay.configured
 
     def registration(self, device_id, data):
         from .service import ServiceError
@@ -710,31 +709,32 @@ class PushDelivery:
                 return True
             if not job['envelope']:
                 items = live
-            payload, subject = self._payload(job['device_id'], items, sealed=bool(route))
+            if not route:
+                # A phone without a relay route has no path, and a retry cannot make one (the phone registers a route).
+                service.db.execute("UPDATE push_outbox SET status='failed',reason='NoRoute' WHERE id=?", (job['id'],))
+                service.db.execute("UPDATE push_items SET status='failed' WHERE delivery_id=?", (job['id'],))
+                self.note(job['device_id'], 'NoRoute')
+                return True
+            payload, subject = self._payload(job['device_id'], items, sealed=True)
             if 'navigate' in payload:
                 # The Exact app opens a tap only for the pairing that the notification was for (tapOld in app.contract).
                 payload['navigate'] += '&device=' + quote(job['device_id'], safe='')
-            if route:
-                payload['aps']['badge'] = self.badge_count()
+            payload['aps']['badge'] = self.badge_count()
             collapse = hashlib.sha256((subject or job['id']).encode()).hexdigest()
-            if route:
-                if job['envelope']:
-                    envelope = json.loads(job['envelope'])
-                else:
-                    try:
-                        envelope = self.relay.seal(route['public_key'], payload, job['id'], job['expires'])
-                    except Exception:
-                        delay = min(3600, 30 * 2 ** min(job['attempts'], 7))
-                        service.db.execute("UPDATE push_outbox SET attempts=attempts+1,not_before=?,reason='EncryptionUnavailable' WHERE id=?",
-                                           (time.time() + delay, job['id']))
-                        self.note(job['device_id'], 'EncryptionUnavailable')
-                        return True
-                    service.db.execute('UPDATE push_outbox SET envelope=? WHERE id=?', (json.dumps(envelope), job['id']))
+            if job['envelope']:
+                envelope = json.loads(job['envelope'])
+            else:
+                try:
+                    envelope = self.relay.seal(route['public_key'], payload, job['id'], job['expires'])
+                except Exception:
+                    delay = min(3600, 30 * 2 ** min(job['attempts'], 7))
+                    service.db.execute("UPDATE push_outbox SET attempts=attempts+1,not_before=?,reason='EncryptionUnavailable' WHERE id=?",
+                                       (time.time() + delay, job['id']))
+                    self.note(job['device_id'], 'EncryptionUnavailable')
+                    return True
+                service.db.execute('UPDATE push_outbox SET envelope=? WHERE id=?', (json.dumps(envelope), job['id']))
             service.db.execute('UPDATE push_outbox SET attempts=attempts+1,not_before=? WHERE id=?', (time.time() + 30, job['id']))
-        if route:
-            status, reason = self.relay.send(route, envelope, job['id'], collapse, job['expires'])
-        else:
-            status, reason = self.transport.send(device[0], device[1], payload, job['id'], collapse, job['expires'])
+        status, reason = self.relay.send(route, envelope, job['id'], collapse, job['expires'])
         with service.transaction():
             self.note(job['device_id'], None if status == 200 else reason)
             if status == 200:

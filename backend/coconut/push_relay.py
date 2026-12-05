@@ -88,39 +88,6 @@ class RelayTransport:
             connection.close()
 
 
-class APNsTransport:
-    def __init__(self, root):
-        self.directory = Path(root) / 'push'
-
-    @property
-    def configured(self):
-        return any(self.configured_for(environment) for environment in ('development', 'production'))
-
-    def configured_for(self, environment):
-        if environment not in ('development', 'production'):
-            return False
-        directory = self.directory if environment == 'development' else self.directory / 'production'
-        if self.directory.is_symlink() or directory.is_symlink():
-            return False
-        paths = [directory / name for name in ('config.json', 'AuthKey.p8')]
-        paths.append(self.directory / 'apns-provider')
-        return all(p.is_file() and not p.is_symlink() and not p.stat().st_mode & 0o077 for p in paths)
-
-    def send(self, token, environment, payload, notification_id, collapse_id, expires):
-        if not self.configured_for(environment):
-            return 0, 'PushNotConfigured'
-        directory = self.directory if environment == 'development' else self.directory / 'production'
-        request = dict(token=token, environment=environment, payload=payload,
-                       id=notification_id, collapse_id=collapse_id, expires=int(expires))
-        try:
-            result = subprocess.run([str(self.directory / 'apns-provider'), str(directory)],
-                                    input=json.dumps(request).encode(), capture_output=True, timeout=15)
-            response = json.loads(result.stdout) if result.returncode == 0 else {}
-            return int(response.get('status', 0)), str(response.get('reason', 'TransportUnavailable'))[:80]
-        except (OSError, ValueError, subprocess.TimeoutExpired):
-            return 0, 'TransportUnavailable'
-
-
 def direct_thread(room, chat):
     """The thread of the alerts of one direct chat (PushDelivery.direct_chat): the room ID, a colon, and the member ID
     of the other member, or the entry ID of the `bot` entry of a chat with a bot."""

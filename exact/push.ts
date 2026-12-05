@@ -143,8 +143,8 @@ export const relayRoute = async (deps: RelayDeps, deviceId: string, token: strin
 };
 
 // A build that the relay refuses (one of another team, as a build installed by cable with a personal team: App Attest
-// names that team and bundle id) or a phone without App Attest gets no route. The Mac then sends to Apple itself when it
-// has its own APNs key (scripts/push.py). After a failure, the app asks the relay again only when `force` is set: the
+// names that team and bundle id) or a phone without App Attest gets no route. The Mac then sends that phone nothing (a
+// Mac has no path to Apple of its own, since 2026-12-05). After a failure, the app asks the relay again only when `force` is set: the
 // launch, a token change and a new connection ask once, and the Notifications screen asks once for each opening and for
 // each press of Try again. `pushFault` keeps the reason of the last failure, empty after a success.
 let failed = false;

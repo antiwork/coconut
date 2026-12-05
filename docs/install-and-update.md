@@ -147,7 +147,7 @@ A person without such an agent downloads Coconut.app from `https://coconut-updat
 A developer with a checkout of this repository runs `python3 ~/Coconut/scripts/setup_coconut.py` instead. The command does these steps:
 
 1. It checks for macOS and Xcode Command Line Tools. Coconut.app needs macOS 15 or later. A Mac on macOS 14 gets the last build for macOS 14.
-4. It prepares notification encryption with `push.py --rebuild`.
+4. It builds the notification encryption helper with `push.py --rebuild`.
 5. It installs Coconut.app when it is missing. It downloads the newest build from the update feed. It accepts the app only when `codesign` and Gatekeeper accept it. The app goes in `/Applications`, or in `~/Applications` when `/Applications` is not writable.
 6. It makes the app run this checkout (the preference `InstallDirectory` of `com.gumroad.coconut.mac`). If the app ran another folder, that service finishes its running turns, and the login items start again with this checkout.
 7. It moves a service of the earlier LaunchAgents to the app with `host.py migrate-to-app`. The running agent turns finish first. The data stays in place.

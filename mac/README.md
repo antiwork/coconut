@@ -31,7 +31,7 @@ The app carries the Coconut source: `Contents/Resources/coconut-source.tar.gz`, 
 - The service uses the team helper of the app (`Contents/Helpers/team-helper`), which `coconut service` and `coconut update` name in `COCONUT_TEAM_HELPER`. So `scripts/team.py build` in an update compiles nothing. See [team log](../docs/team-log.md#mac).
 - A Mac that still runs the earlier LaunchAgents moves with `coconut install-source`, then `coconut migrate` (`host.py migrate-to-app`). The running turns finish first, then the earlier LaunchAgents stop, and their files move to `.runtime/legacy-agents`. The data stays in place, so agents and paired iPhones keep working. The command opens Coconut.app, whose login items take over, and waits up to one minute for the service. If the service does not start, it names the approval in System Settings > General > Login Items.
 
-The update still needs the Command Line Tools, because `push.py` compiles its notification helpers.
+The update still needs the Command Line Tools, because `push.py` compiles its notification helper.
 
 `coconut status` shows the state of the service and the relay. This command prints a one-time setup link for a phone. It does not need the Command Line Tools:
 
