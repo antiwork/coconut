@@ -71,7 +71,7 @@ from .team_phone_people import TeamPhonePeople, pick
 from .team_phone_push import TeamPhonePush
 from .team_phones import TeamPhones
 from .team_sync import TEAM_EVENT
-from .usage import TURN_USAGE, Usage
+from .usage import TURN_USAGE, UsageRecord
 from .team_turns import KEY_LINE, SAID, SAY_FAILED, TeamTurns, parse_chat, parts, question, reply_entry
 
 MODE = TEAM_MODE
@@ -144,7 +144,7 @@ def code_version(project: Path) -> str | None:
 
 
 class TeamOnlyService(TeamPhonePush, TeamPhoneFiles, TeamPhoneCards, TeamPhonePages, TeamPhonePeople, TeamPhones,
-                      TeamTurns, Documents, Team, Usage):
+                      TeamTurns, Documents, Team, UsageRecord):
     """The service object of the team-only mode. server.Handler serves it with Handler._team_only."""
 
     team_only = True
@@ -278,10 +278,6 @@ class TeamOnlyService(TeamPhonePush, TeamPhoneFiles, TeamPhoneCards, TeamPhonePa
 
     # `coconut usage record` names an agent as `coconut agent` does on a full Mac: the bots of this Mac.
     agents_command = 'coconut team'
-
-    def _tool_agents(self) -> list[dict]:
-        with self.lock:
-            return [{'id': bot['id'], 'name': bot['name'], 'state': 'active'} for bot in self._all('bots')]
 
     def team_mac_bots(self) -> list[dict]:
         with self.lock:

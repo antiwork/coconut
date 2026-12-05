@@ -20,6 +20,7 @@ from pathlib import Path
 import sqlite3
 import threading
 import time
+import unicodedata
 from urllib.parse import unquote
 
 from .profiles import ProfileError, read_regular
@@ -433,8 +434,9 @@ def _less(now: dict, before: dict) -> dict:
                         for name, model in now['models'].items()})
 
 
-class Usage:
-    """`GET /v1/usage`: the usage of each agent of this Mac, and of each person of its teams."""
+class UsageRecord:
+    """The rows of turn_usage: `record_turn_usage` and `record_outside_run`. A team-only service (team_only.py) has
+    only this part: with no `usage_report`, it keeps no row for a model call of Coconut (decide.record)."""
 
     def record_turn_usage(self, turn_id: str, chat_id: str, harness: str, spent: dict, started_at: float,
                           ended_at: float | None = None) -> bool:
@@ -483,18 +485,28 @@ class Usage:
             LOG.exception('The usage of a %s turn was not kept.', harness)
             return False
 
-    def _usage_agent(self, ref: str) -> dict:
-        """The agent that a path names by ID or by name (case does not matter), as `coconut agent` lists them
-        (`_tool_agents`: a team-only Mac lists the agents of its teams). Several agents can have one name, for example
-        a deleted one and a new one: the tool does not guess, it asks for the ID."""
+    def _usage_agent(self, ref: str) -> tuple[str, str]:
+        """The ID and the name of the agent that a path names: by ID, else by name, as `coconut agent` shows it (case and
+        canonical form of the text do not matter). Several agents can have one name, for example a deleted one and a
+        new one: the tool does not guess, it asks for the ID. An archived agent counts."""
+        from .coconut_chat import view as named
         from .service_base import ServiceError
-        agents = self._tool_agents()
-        found = [agent for agent in agents if agent['id'] == ref] \
-            or [agent for agent in agents if agent['name'].casefold() == ref.casefold()]
+
+        def same(text):
+            return unicodedata.normalize('NFC', unicodedata.normalize('NFC', text).casefold())
+        with self.lock:
+            try:
+                bot = self._get('bots', ref)
+            except ServiceError:
+                bot = None
+            if bot and not (bot.get('_deleted') or bot.get('chat_of')):
+                return bot['id'], named(self, bot, dict(bot))['name']
+            found = [(bot['id'], name) for bot in self._all('bots') if not bot.get('_deleted') and not bot.get('chat_of')
+                     for name in [named(self, bot, dict(bot))['name']] if same(name) == same(ref)]
         if len(found) > 1:
             raise ServiceError(409, f'More than one agent of this Mac has the name {ref}. Nothing changed. Run '
                                'coconut usage record --agent <ID> with one of these IDs: '
-                               + ', '.join(agent['id'] for agent in found) + '.')
+                               + ', '.join(agent[0] for agent in found) + '.')
         if not found:
             raise ServiceError(404, f'No agent of this Mac has the name or ID {ref}. Run '
                                + getattr(self, 'agents_command', 'coconut agent') + ' to see them.')
@@ -533,8 +545,7 @@ class Usage:
             raise ServiceError(400, 'total must be true or false, and true needs a session.')
         if not any(tokens.values()):
             raise ServiceError(400, 'This run has no tokens, so there is nothing to record.')
-        agent = self._usage_agent(unquote(ref))
-        bot_id = agent['id']
+        bot_id, agent = self._usage_agent(unquote(ref))
         turn_id = 'outside:' + run
         if self.record_turn_usage(turn_id, f'{bot_id}{WORK_CHAT}helper-{run}', harness,
                                   dict(tokens, model=model, provider=data.get('provider') or '',
@@ -542,7 +553,7 @@ class Usage:
                                   float(times[0]), float(times[1])):
             with self.lock:
                 self.__dict__.pop('_usage_cache', None)
-            return dict(recorded=True, run=run, agent=bot_id, name=agent['name'])
+            return dict(recorded=True, run=run, agent=bot_id, name=agent)
         with self.lock:
             row = self.db.execute('SELECT bot_id, model, provider, started_at, ended_at, harness, session, totals, '
                                  + ', '.join(TOKEN_FIELDS) + ' FROM turn_usage WHERE turn_id=?', (turn_id,)).fetchone()
@@ -554,7 +565,11 @@ class Usage:
                 or any(int(stored.get(field) or 0) != tokens[field] for field in TOKEN_FIELDS)):
             raise ServiceError(409, f'The run {run} is recorded already, with other numbers or for another agent. '
                                'Give each run its own --run.')
-        return dict(recorded=False, run=run, agent=bot_id, name=agent['name'])
+        return dict(recorded=False, run=run, agent=bot_id, name=agent)
+
+
+class Usage(UsageRecord):
+    """`GET /v1/usage`: the usage of each agent of this Mac, and of each person of its teams."""
 
     def usage(self, days=DEFAULT_DAYS, now=None) -> dict:
         """The report of the agents (usage_report), and `teams`: the people of each team of this Mac with their days,

@@ -123,8 +123,17 @@ extension AgentTool {
     public func record(_ run: UsageRun) async -> TeamOutput {
         do {
             let body = try run.body()
-            // The service finds the agent by name or ID: a team-only Mac has no list of the agents of a person.
-            let data = try await call("POST", "/v1/agents/\(TeamTool(transport: transport).path(run.agent))/usage", body)
+            // The service finds the agent by name or ID: a team-only Mac has no list of the agents of a person. A
+            // service before this change reads the name as an ID, so a refusal falls back to the list, once.
+            let path = { "/v1/agents/\(TeamTool(transport: transport).path($0))/usage" }
+            let data: Data
+            do {
+                data = try await call("POST", path(run.agent), body)
+            } catch let failure as TeamFailure {
+                guard let agents = try? await list(), let agent = try? find(run.agent, in: agents, verb: "x"),
+                      agent.id != run.agent else { throw failure }
+                data = try await call("POST", path(agent.id), body)
+            }
             let answer = (try JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
             if run.json {
                 let text = try JSONSerialization.data(withJSONObject: answer, options: [.prettyPrinted, .sortedKeys])
