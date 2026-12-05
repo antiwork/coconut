@@ -1618,7 +1618,7 @@ const headers = (method: string, extra: Record<string, string> = {}): Record<str
   if (pairing) out.Authorization = `Bearer ${pairing.token}`;
   if (method !== 'GET') {
     out['Content-Type'] = 'application/json';
-    out['Idempotency-Key'] = crypto.randomUUID();
+    out['Idempotency-Key'] ??= crypto.randomUUID();
   }
   return out;
 };
@@ -1652,16 +1652,32 @@ const CONNECT_LOOK = 250;
 // answer's JSON, or throws the Mac's reason. A write that comes while there is no connection (a round ended, and the
 // next one connects) waits for the next one, and
 // says why the Mac cannot be reached only when none comes.
-const write = async (method: string, path: string, body: unknown): Promise<unknown> => {
+const write = async (method: string, path: string, body: unknown, key?: string): Promise<unknown> => {
   for (let waited = 0; !connected(); waited += CONNECT_LOOK) {
     if (waited >= CONNECT_WAIT) throw new Error(lastError || 'Your Mac is not connected.');
     await new Promise<void>((resolve) => setTimeout(resolve, CONNECT_LOOK));
   }
   const t = tunnel as Tunnel;
   const bytes = body instanceof Uint8Array ? body : utf8(JSON.stringify(body ?? {}));
-  const reply = await t.request(method, path, headers(method), bytes);
+  const reply = await t.request(method, path, headers(method, key ? { 'Idempotency-Key': key } : {}), bytes);
   if (reply.status < 200 || reply.status >= 300) throw Object.assign(new Error(failureOf(reply)), { status: reply.status, code: codeOf(reply) });
   return reply.body.length > 0 ? JSON.parse(text(reply.body)) : {};
+};
+
+// Whether a write failed with no reply of the Mac: the connection ended, was refused or never opened, or the Mac did not
+// answer in time. A refusal of the Mac has a `status`. This is the one place that tells the two apart.
+const cut = (error: unknown): boolean => error instanceof Error && !('status' in error);
+// An answer of a card that a cut ended, and the one try that follows. Both tries carry the same `Idempotency-Key`, so a
+// Mac that took the first answer returns its saved reply and answers nothing twice (service.py `mutate`; the same key
+// of a team or phone card: team_asks.py, team_phone_cards.py). `write` waits for the connection by itself.
+const answerSent = async (body: Record<string, unknown>, ref: string): Promise<void> => {
+  const key = crypto.randomUUID();
+  try {
+    await write('POST', `/v1/decisions/${ref}/answer`, body, key);
+  } catch (error) {
+    if (!cut(error)) throw error;
+    await write('POST', `/v1/decisions/${ref}/answer`, body, key);
+  }
 };
 
 // MARK: The queue on the Mac
@@ -4139,10 +4155,10 @@ const sources: Sources = {
     if (holding.previewsHash) body.previews_hash = holding.previewsHash;
     if (holding.taskHash) body.task_hash = holding.taskHash;
     try {
-      await write('POST', `/v1/decisions/${ref}/answer`, body);
+      await answerSent(body, ref);
     } catch (error) {
       answers.delete(ref);
-      failures.set(ref, failed(error));
+      failures.set(ref, cut(error) ? 'Your answer did not go. Your Mac was out of reach. Choose it again.' : failed(error));
       return { ok: false };
     }
     // The answer stays until a state of the Mac shows the card answered.
@@ -4217,10 +4233,12 @@ const sources: Sources = {
       return { ok: true, error: '' };
     }
     try {
-      await write('POST', `/v1/decisions/${ref}/answer`, { choice: 'reply', revision: seen, correction: text });
+      await answerSent({ choice: 'reply', revision: seen, correction: text }, ref);
     } catch (error) {
-      failures.set(ref, failed(error));
-      return { ok: false, error: failed(error) };
+      // A cut leaves no line on the row: the words stay in the bar, and the note there says what to do.
+      const why = cut(error) ? 'Your reply did not go. Your Mac was out of reach. Send it again.' : failed(error);
+      if (!cut(error)) failures.set(ref, why);
+      return { ok: false, error: why };
     }
     replied.add(ref);
     return { ok: true, error: '' };
