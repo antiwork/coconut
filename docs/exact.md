@@ -1,6 +1,6 @@
 # Coconut on Exact
 
-`exact/` is the core loop of Coconut (Home, a question, a chat, a page and the one bar) rebuilt as an Exact app. It is the first step of moving the
+`exact/` is the core loop of Coconut (Home, a blocker, a chat, a page and the one bar) rebuilt as an Exact app. It is the first step of moving the
 client to Exact, Exact Build and AppDrop. The former Swift app (`ios/` and `mac/`) is deprecated. The Python service
 in `backend/` is unchanged.
 
@@ -12,14 +12,14 @@ in `backend/` is unchanged.
   `com.gumroad.coconut.mac`. That conflicts with this rule and is not settled.
 - Data: the Mac's Coconut once the phone is paired, read through the relay with the tunnel of the Mac (see Live data).
   Before a pairing, "Try the demo" shows `exact/preview.json`, a copy of the preview fixture of the former Swift app,
-  and the Gumroad team of its team preview (`exact/team-preview.json`).
+  and the Gumroad space of its space preview (`exact/team-preview.json`).
 
 ## What is in it
 
 | File | What |
 |---|---|
-| `app.contract` | The root: Home, the page of a question, a chat, a page of the Library, All pages, Recent, the space menu, Settings, Notifications, the bar and its conversation, the composer and the menus |
-| `parts.contract` | Parts that only draw: the rows of a chat (bubble, quote, sender, the time between groups, New line, photo tile, Library page, background process, notice), the card with its options, draft, Undo and receipt, the working line, and the rows of Home and Recent |
+| `app.contract` | The root: Home, the page of a blocker, a chat, a page of the Library, All pages, Recent, the space menu, Settings, Notifications, the bar and its chat, the composer and the menus |
+| `parts.contract` | Parts that only draw: the rows of a chat (bubble, quote, sender, the time between groups, New line, photo tile, Library page, background process, notice), the blocker with its options, draft, Undo and receipt, the working line, and the rows of Home and Recent |
 | `loader.contract` | The coconut that waits (`CoconutLoader.swift`): three dots that break from the mark into a juggle, a throw that goes wide after 20 seconds and every 30 after, and the still mark that pulses under Reduce Motion |
 | `shapes.contract` | The records `app.ts` answers |
 | `app.ts` | The data module: the pairing, the connection to the Mac, the Mac's state and its cache, the queue, attachments, and the fixture for the demo |
@@ -30,26 +30,26 @@ in `backend/` is unchanged.
 | `app.json`, `assets/` | Manifest (iOS and web hosts, the update channel and its signing key), the icon of the Swift app, and the two charts of the demo (`assets/demo`) |
 
 The app opens on Home, the root of one stack: the one bar (below). A chat, a page, the photos, the editor of a draft,
-All pages, Recent, Settings and the page of a question open on that stack (`push`). A swipe right goes back. There is
+All pages, Recent, Settings and the page of a blocker open on that stack (`push`). A swipe right goes back. There is
 no tab bar and no second layout (the owner, 2026-12-05: "it's the only path"). The layout does not depend
-on the Mac: a Mac for one person and a Mac for a team show the same screens.
+on the Mac: a Mac for one person and a Mac for a space show the same screens.
 
 Grow, Support and Ship are pages that an agent writes, not app code (AGENTS.md, the design rules). Such a page is a
 page of the Library like any other. A person opens it from a pin on Home or from All pages, if an agent pinned it or
-wrote it. The app has no tile, to-do row, breach row or wait row of its own, and asks no route of the service for
+wrote it. The app has no tile, blocker row, breach row or wait row of its own, and asks no route of the service for
 figures.
 
 Recent shows the pages that the person opened on this phone, newest first, as a band of tiles that scrolls sideways
-under "Pages", and then the conversations under "Chats" (One bar). With no page opened, the band and both
+under "Pages", and then the chats under "Chats" (One bar). With no page opened, the band and both
 titles are absent. The phone keeps the order of opening (`pagesOpened`, a persisted state). Half a second after the file
 of an open page loads, the frame takes a picture of the first screen of the page (`captureScreenshot` to
 `app:/data/pictures/<id>-<theme>.png`, `pagesPictured`), and the tile draws it small. A tile draws only the picture
 of the theme that the screen shows; a page with no such picture shows its title in its tile. A picture keeps the text
 size it was taken in, until the page opens again at its top. The section titles start at the screen margin, as the
 title, the band and the list do. Each row
-of a conversation is as high as two lines of its preview. Conversations older than the 20 newest need a route of the
+of a chat is as high as two lines of its preview. Chats older than the 20 newest need a route of the
 service that does not exist yet. A row has no face (the owner, 2026-12-04). An unread row has a dot of 9 points in
-the tint, centred on the line of the name, in a margin of 24 points; read and unread rows share one text edge. A team has no
+the tint, centred on the line of the name, in a margin of 24 points; read and unread rows share one text edge. A space has no
 chat of people: people write to people in Messages (the owner, 2026-12-03), so there is no Team chat, no direct chat
 of two people, no named chat and no notice board here.
 
@@ -65,7 +65,7 @@ with a default there, not a release.
 
 The space button (the owner, 2026-12-04: "antiwork > personal | settings"). A toolbar row at the top right of Home
 holds a glass capsule, as the plus button, with the name of the space and a small chevron (`spaceName`): "Demo" in the
-demo, the team name on a Mac for a team only (`team` of `GET /v1/team/rooms`), else the name of the paired Mac
+demo, the space name on a Mac for a team only (`team` of `GET /v1/team/rooms`), else the name of the paired Mac
 (`macName` of the pairing), else "Your Mac". The right is the place of an account in Health; the left of iOS is for
 Back. A long name ends in an ellipsis at 12.5 rem. A tap opens a native menu under it, with no title and no icons: the
 present space with a checkmark, a divider, and Settings. There is no "Add a space" (the owner hid it, 2026-12-04): the
@@ -77,7 +77,7 @@ works for this phone: the paired Mac and whether the app reads it now, Notificat
 content, so there is no content stamp). On a full
 Mac it also shows the main agent and Deleted chats, as they have no other place; a Mac for a team only shows neither.
 The main agent is a pop-up of the person's agents; the choice stays on this phone (`mainPick`, kept with `persist`),
-and the bar talks to it when the Mac has no team. People and agents and Spend are not rows: they are pages, and All
+and the bar talks to it when the Mac has no space. People and agents and Spend are not rows: they are pages, and All
 pages opens them. There is no text size row: a sentence in the bar changes the size.
 A page shows its own large title (34 pt, in the weight of the page kit) and the bar has no title; once that title has
 scrolled under the bar, the bar names the page, as Health does (2026-12-02). The change is instant: Exact sets the
@@ -100,12 +100,12 @@ yet. The person's own name and face are not in the Mac's state, so the sheet sho
 
 A tap on a notification opens the place it names. Exact's host reads one key of the payload, the top-level `navigate`,
 and opens it as a location (warm through `goTo`, cold as the launch location). The Mac adds it to each notification of
-one item: `/chat/<id>?from=push` with the chat ID of `app.ts`, plus `card=<decision>` for a card
-or `row=<message>` for a reply of an agent (push.py, `chat_location`). An agent chat is the bot ID, a chat with a team
-agent `dm-t-<room>-<entry>`, and `-<thread>` for a further conversation with it. A named or inbox chat, a notice,
+one item: `/chat/<id>?from=push` with the chat ID of `app.ts`, plus `card=<decision>` for a blocker
+or `row=<message>` for a reply of an agent (push.py, `chat_location`). An agent chat is the agent ID (`bot_id`), a chat with a space
+agent `dm-t-<room>-<entry>`, and `-<thread>` for a further chat with it. A named or inbox chat, a notice,
 GitHub and Gmail have no screen here, so they open the app only. An older Mac (before badb3497) still sends the Team
-chat `team-<room>` or a chat of two people `dm-<room>-<member>`: the chat goes back at once (`goneChat`). With `from=push` on top, once the chat has loaded, `tapFocus` shows the row or the card and `tapRead`
-marks the chat read, as `openAt` and `openChat` do. A notification of a question opens the page of the question (`tapCard`).
+chat `team-<room>` or a chat of two people `dm-<room>-<member>`: the chat goes back at once (`goneChat`). With `from=push` on top, once the chat has loaded, `tapFocus` shows the row or the blocker and `tapRead`
+marks the chat read, as `openAt` and `openChat` do. A notification of a blocker opens the page of the blocker (`tapBlocker`).
 
 A Mac with a relay route seals the whole payload, `navigate` too, and the relay sends a fixed text with it
 (`relay/src/apns.js`). The notification service opens it with the key that the
@@ -150,8 +150,8 @@ because the type check of `app.ts` refuses a source that no widget names. To add
 `widgets` entry of commit d2b00837 and `needsYou` of commit 28445716. The text below says how it worked.
 
 The widget Needs you (`NeedsYou` in `app.contract`) was on the Lock Screen
-(`accessoryRectangular`): its title and the count of the cards that wait. The resource `needsYouShared` writes the
-number of the cards of Home (`cardItems`) to the kept value `coconut-needs-you` once they have loaded (an unpaired phone writes 0), and
+(`accessoryRectangular`): its title and the count of the blockers that wait. The resource `needsYouShared` writes the
+number of the blockers of Home (`blockerItems`) to the kept value `coconut-needs-you` once they have loaded (an unpaired phone writes 0), and
 the widget's refresh (`needsYou`) reads it. It is a kept value, not a file, because only a write of a kept value makes
 Exact reload the widget. iOS holds back a second reload while the app is in front, so the widget shows the new count
 when the person leaves the app (seen in the simulator). A tap opens Home (`/?from=widget`, `goTo`). The Mac
@@ -159,23 +159,23 @@ keeps only the home screen families, so the Mac app has no widget and no App Gro
 (`systemSmall`) would give the Mac app a widget too, and with it an App Group and its files in a new place.
 
 Chat. The rows of `TranscriptMessageRow`, in the order and with the rules of `TranscriptPresentation`: a message with
-Markdown, a photo, a card, a file, a page of the Library, a background process of the harness that ended and an activity
+Markdown, a photo, a blocker, a file, a page of the Library, a background process of the harness that ended and an activity
 line, laid out as Messages (the owner, 2026-11-30 and 2026-12-04: "more like imessage"): the bubble of the person
 is the system blue with white words on the right, at most 75% of the width, round at 18, and only the last bubble of
 a group has the small corner (`Message.tail`). The agent's words have no bubble (the owner, 2026-12-04: "a more
 editorial feel with richer formatting"): plain text on the ground at the full width between the margins, as the
-conversation of Home shows them, with the same part (`Bubble`). The person's rows sit 2 points apart and 10 from
+chat of Home shows them, with the same part (`Bubble`). The person's rows sit 2 points apart and 10 from
 the other side; an agent's row stands 12 points under its own row and 20 under the person's, so a short first
-message and the long one read as one text. Rows are 16 points from the edges. A card keeps its own surface. A code
+message and the long one read as one text. Rows are 16 points from the edges. A blocker keeps its own surface. A code
 block and a table (GitHub's form) show as a page shows them: a quiet surface round at 10 that scrolls sideways when
 it is wider than the text; a code line never wraps, and a table's header row is quiet. A small
 gray time in the middle opens a group, with the day on the first row of each day (`DayPill`) and the time alone
 after a quiet hour; no row has a time under it. The ground covers the header and its "working" line, then fades out
-over 12 points, so the first line under it reads in full; UIKit's own edge effect is hidden on the transcript. In a chat with a team agent, the agent's typing sign is three small dots at the text
+over 12 points, so the first line under it reads in full; UIKit's own edge effect is hidden on the transcript. In a chat with a space agent, the agent's typing sign is three small dots at the text
 margin that pulse one after another, with no bubble (`TypingDots`; still under Reduce Motion), the last row of the chat, and "working" shows under the name in
 the header. The sign stays between the agent's short first message and the long one that follows, and each message
 comes in above it. The sign comes from `typing` of the service's `bot_directs` (the seconds left of the sign) through
-the update `team_typing_changed`, and shows in the agent's conversation with the newest message. The demo's team agent
+the update `team_typing_changed`, and shows in the agent's chat with the newest message. The demo's space agent
 answers in two messages, after 2 and 8 seconds, while its sign shows. In an agent chat of the Mac, the working line is a gray bubble on the agent's side: Thinking, Working or Writing and the
 time of its newest step to the second, with no model, count or command (the owner, 2026-11-30: "get rid of this
 jargon"; every tool step is Working). While the
@@ -195,7 +195,7 @@ message starts where the pressed bubble stood (1.048 from its middle) and grows 
 the dim, the reactions and the menu fade in over 200 ms; Reduce Motion plays none of it. It is the app's own overlay: UIKit adds "Ask Siri" to every
 native context menu on a device, and the contract cannot remove it. A swipe to the right on a message, or Reply in its
 menu, quotes it above the field with a cancel (`chat-reply`), and the message sent next answers it: `reply_to_message_id`
-in an agent chat, `reply_to` in a chat with a team agent. The bubble follows the finger to 64 points, then with a
+in an agent chat, `reply_to` in a chat with a space agent. The bubble follows the finger to 64 points, then with a
 resistance of 0.2, an arrow comes in behind it, the host plays the selection haptic at 64 points, and it springs back
 (swipe-follow). A drag of the whole chat to the left shows the short time of each message at the right edge, as
 Messages: the rows follow with a resistance that settles near 56 points, the times fade in by the square of their
@@ -204,8 +204,8 @@ message from another side that comes into the open chat plays a soft one, not ea
 person sent from another device, not in the background nor for 3 seconds after the app comes back. A reaction shows as a small capsule on the top corner of the bubble that
 faces the middle, as a tapback of Messages, and a tap on it removes it. Each goes to `POST
 /v1/messages/<id>/reactions` with `emoji` and `active`, and an added Thumbs up or down reaches the agent as feedback.
-A chat with a team agent takes the six reactions of the service, one for the person (`PUT <chat>/messages/<entry>/reaction`). Photos and cards are described below
-(Photos and cards). The composer has the shape of Messages in iOS 26: a glass circle with the plus, 12 points to the
+A chat with a space agent takes the six reactions of the service, one for the person (`PUT <chat>/messages/<entry>/reaction`). Photos and blockers are described below
+(Photos and blockers). The composer has the shape of Messages in iOS 26: a glass circle with the plus, 12 points to the
 left of the field, 28 points from the edges of the screen. Every text field of the app has one look (`InputBox`,
 `InputText`, `InputSend`), the composer of Messages in iOS 26: the regular Liquid Glass with no tint and no edge,
 which turns light or dark with what is under it, 40 points high at one line, round at 20 at any height, the words 16
@@ -222,23 +222,23 @@ model or the effort of every chat, as `/model` and `/effort` did, through the sa
 There is no slash menu: a draft that starts with "/" is a message like any other. The Exact app has no microphone
 (`Dictation` is not ported): the keyboard's own dictation key types into the field.
 
-A notification with a row or a card opens its chat at that row (`ConversationRoute` with a `messageId`,
+A notification with a row or a blocker opens its chat at that row (`ConversationRoute` with a `messageId`,
 `decisionChatRoute`): once the chat holds the row, the transcript brings it to the middle of the screen and follows its
 end again only when the person scrolls there.
 
 The actions of a page are the menu of `LibraryDocumentView`: the "…" of an open page opens the system menu. First
-Share with or Stop sharing with each active team of this Mac (`PUT` or `DELETE /v1/team/rooms/<room>/pages/<id>`, read
-with `GET /v1/team/rooms`; none for a team page of another Mac, and none for a person in no team). Then Send a copy…,
+Share with or Stop sharing with each active space of this Mac (`PUT` or `DELETE /v1/team/rooms/<room>/pages/<id>`, read
+with `GET /v1/team/rooms`; none for a space page of another Mac, and none for a person in no space). Then Send a copy…,
 the system share sheet with the page's words (`GET /v1/documents/<id>`, as the Swift app's `ShareLink`); and Delete…
 in red, which asks "Delete this page?" with the Swift app's sentence, then sends `DELETE /v1/documents/<id>` and takes
-the page's kept files off the phone. A team page of another Mac has no Delete, as in Swift, and the Mac refuses it with
+the page's kept files off the phone. A space page of another Mac has no Delete, as in Swift, and the Mac refuses it with
 its own sentence. After a delete the open page goes back and All pages reads the list again. The Swift app has no swipe
-to delete, so neither has this one. The demo has the Gumroad team of its team preview, so Share with Gumroad shows there.
+to delete, so neither has this one. The demo has the Gumroad space of its space preview, so Share with Gumroad shows there.
 
 All pages (`/library`, as All pages of the Swift app) lists every page of the Library: the pinned ones first, then
 the newest, with a loader, an empty state, Try again and pull to refresh. It reads `GET /v1/documents` each time it
 opens (`loadPages` in `app.ts`), so a Mac that cannot open a page still lists it. A page of the Library opens full
-screen (`DocumentPage`) from a pin, from All pages, from its card in a chat or from a link: the route shows Back and one
+screen (`DocumentPage`) from a pin, from All pages, from its blocker in a chat or from a link: the route shows Back and one
 glass "…" at the right, the page shows its own title and date, and it is an `iframe` with `sandbox="allow-scripts"`,
 which shows the coconut that waits while it loads or tries again.
 The Mac's `GET /v1/documents/<id>/page` gives the page as one HTML file of `page_index.py` (the kit and the
@@ -261,7 +261,7 @@ An unknown type or an address that fails a check does nothing. The owner's rule 
 once and its label says what it does; there is no confirmation alert, and an action that can be taken back has Undo.
 
 Delivered and Read (Chat.dc.html). A message sent while the agent works is a normal bubble at once, with no queue box.
-Under the newest message of the person: "Sending…" while it goes, then "Delivered" (a chat with a team agent, and the
+Under the newest message of the person: "Sending…" while it goes, then "Delivered" (a chat with a space agent, and the
 demo). A send that failed says "Not Delivered" in red, and a tap sends the words again; the field keeps them. Under the last message of the person that a task held for its next turn (`queued_messages` of the task, also in its
 `steering` state): "Read" once an agent row came after it, else "Delivered". A Stop cancels the task that held the
 message, and no turn takes it: it stays "Delivered", also after the Mac's notice of the Stop ("Cancelled. …"), which is
@@ -272,9 +272,9 @@ agent, Move up and Move down, and the overlay that showed their changes at once 
 next state. The Mac still says `steering` and steers through the harness's live hook (`steers_live`): this app does not
 change that.
 
-In the main conversation a message of the main agent to another agent shows as a link row (`HandoffRow`): the symbol
-of a reply, the title of the conversation that took the work (its `chat_title`, else the title of the task), the
-agent's name and a chevron. A tap opens that conversation (`chatOf` of the message's task, else the first recipient).
+In the main chat a message of the main agent to another agent shows as a link row (`HandoffRow`): the symbol
+of a reply, the title of the chat that took the work (its `chat_title`, else the title of the task), the
+agent's name and a chevron. A tap opens that chat (`chatOf` of the message's task, else the first recipient).
 A page shows as a row only when the Mac posts a `document` message for it; the Mac does not link a page to the task
 that made it, so no row comes for a page without that message. The demo shows both rows.
 
@@ -288,13 +288,13 @@ the list of Home, so the list scrolls under it. Two soft scroll edges keep the g
 top, the wash covers the clock and fades out across the row of the capsule; at the foot, the ground starts at the
 field's lower edge after a fade of 4 points, so nothing reads between the field and the keys. UIKit's own edge
 effect draws only for a control bar in the flow, and the bar's sideways row of pins is not one. A control that sits on a surface is not glass, as in iOS: the options of a
-card, Send, Edit and Discard of a draft, and Send inside a field.
+blocker, Send, Edit and Discard of a draft, and Send inside a field.
 
-## Photos and cards
+## Photos and blockers
 
 Photos (`MessagePhotos.swift`). A message of an agent that is one Markdown image, `![caption](address)`, with a web
 address or a file of the Mac (`coconut-file://<artifact id>`), shows the photo, as does the older form (an image
-address with a caption line above it) and an image that the person attached. In a team agent's chat, a picture file
+address with a caption line above it) and an image that the person attached. In a space agent's chat, a picture file
 (`gateway_file`, by its type or its name) is a photo, and the words of its message (one line, at most 300 characters)
 are its caption, not a bubble of their own; a message that is one Markdown image with an https address is a photo
 too. Photos that one agent sent one after another on one day are one row. A photo keeps its own ratio and is never
@@ -311,28 +311,28 @@ takes no tap yet, and "The photo did not load." when the Mac refuses the file or
 next opening of the chat tries again. A photo that the phone sends keeps its copies for the file it becomes on the Mac,
 so it never loads back. In the demo the photos are the charts in `assets/demo`.
 
-Cards (`Cards.swift`). A card has the earlier choice of a follow-up, its title, its sources (kind and title, no link
+Blockers (`Cards.swift`). A blocker has the earlier choice of a follow-up, its title, its sources (kind and title, no link
 yet), the size of a pull request to merge, and an X that dismisses it without an answer. While it waits it shows its
 context in paragraphs, its risk (or "Assessment needs updating"), its previews as photos, a draft's Via, From, To,
 Reply to, Subject and body (`MessageDraftContent`) with Send, Edit and Discard (`MessageDraftActions`), or its options with the recommended one first
 and marked, each with what it does and its risk. An option that approves waits until the previews have loaded, and
-under the options the card says "An answer that approves waits until the pictures have loaded." The page of a
-question, else Home, loads the previews of its card (`mediaChat` in `app.contract`). A
+under the options the blocker says "An answer that approves waits until the pictures have loaded." The page of a
+blocker, else Home, loads the previews of its blocker (`mediaChat` in `app.contract`). A
 choice shows at once with Undo for 10 seconds (`AnswerUndoRow`, `answerUndoSeconds`), and only then goes to the Mac
-with the card's revision and the hashes of the draft and the previews that the person saw at the tap
-(`AnswerRequest`), so the Mac refuses a choice on a card that the agent changed meanwhile (409); while it goes the
-receipt has an arrow, and the receipt of an answered card has the choice with a check
+with the blocker's revision and the hashes of the draft and the previews that the person saw at the tap
+(`AnswerRequest`), so the Mac refuses a choice on a blocker that the agent changed meanwhile (409); while it goes the
+receipt has an arrow, and the receipt of an answered blocker has the choice with a check
 (`DecisionSelection`): "Approved for sending" or "Discarded" for a draft, "Could not finish" with the reason for one
-that failed, Dismissed, or what the Mac closed it with. Why a choice or a dismissal did not go shows under the card.
-The demo answers at once, as the preview of the Swift app does. A card that the person answered in words leaves the
+that failed, Dismissed, or what the Mac closed it with. Why a choice or a dismissal did not go shows under the blocker.
+The demo answers at once, as the preview of the Swift app does. A blocker that the person answered in words leaves the
 chat, and the answer quotes it.
 
-Edit opens the message of a draft card in a sheet (`MessageDraftEditor`): Via as it is, From and Reply to where the
+Edit opens the message of a draft blocker in a sheet (`MessageDraftEditor`): Via as it is, From and Reply to where the
 draft has them, To, Subject and the message. Save waits for a To and a message, and keeps the change on the Mac
 (`POST /v1/decisions/<id>/draft`, `AppStore.editDraft`) with a new revision and draft hash, which Send then names; the
-card shows the new message at once. Save names the revision of the card when the sheet opened, so the Mac refuses an
-edit of a card that the agent changed meanwhile (409), and the sheet then shows its words. While a choice waits for its
-Undo, the card has no Edit. The demo changes the card in memory.
+blocker shows the new message at once. Save names the revision of the blocker when the sheet opened, so the Mac refuses an
+edit of a blocker that the agent changed meanwhile (409), and the sheet then shows its words. While a choice waits for its
+Undo, the blocker has no Edit. The demo changes the blocker in memory.
 
 ## Live data
 
@@ -365,7 +365,7 @@ an `await`: chain requests with `await`, never with a plain `.then`.
 Reads. The first read is the whole state, `GET /v1/state` (recent, gzip: about 150 KB on the wire for 620 KB of
 state). Each read after it is `GET /v1/updates?after=<cursor>&wait=20` (`X-Coconut-Updates: 4`, as the Swift app
 sends it): the Mac holds it until something changes or 20 seconds pass, and the app merges what changed into the state
-it keeps, as `StateUpdates.applying` does (bots whole, tasks, messages, cards and files by id, the removed ones out, or a
+it keeps, as `StateUpdates.applying` does (bots whole, tasks, messages, blockers and files by id, the removed ones out, or a
 whole state in `reset` when the Mac cannot list the changes, for example after a new chat). The next read starts as the
 last one ends. The state outlives a round: the first read of a
 new socket asks only for the changes since its cursor, without waiting, so a round after a failure clears the banner
@@ -399,13 +399,13 @@ after 3 seconds (`live.quick`), not 15. A page of updates no longer sorts every 
 groups the messages by chat in one pass: a page of 900 messages took 0.8 ms under bun, against 1.6 ms on main, which a
 phone without a JIT pays several times over on its main thread.
 
-What a chat of the Mac does here: its messages, cards and files, the working line, Send with words and files, answers
-to cards, Stop and read marks, and `/model` and `/effort`. Those two send `PUT /v1/settings/model` (model,
+What a chat of the Mac does here: its messages, blockers and files, the working line, Send with words and files, answers
+to blockers, Stop and read marks, and `/model` and `/effort`. Those two send `PUT /v1/settings/model` (model,
 provider and effort, as `ModelOverride`), which changes the model of every chat of the Mac, and take the catalog of its
 answer. The app reads the catalog and the chats that have a model of their own from `GET /v1/state/settings` with the
 first state, again when an update says the settings changed (or brings a whole state), and at most once a minute, as
 the Swift app does; the working line names the model of the chat. A Mac that refuses a model says why in the chat. It
-does not make projects (they are fixed), show team chats, or get push yet.
+does not make agents (they are fixed), show space chats, or get push yet.
 
 Attachments. The plus of the composer offers Attach file and Photo library, Exact's pickers, which copy each file into
 `app:/tmp/picked`. Send shows the message at once (`queueMessage`), with a row for each file, and then sends it
@@ -437,7 +437,7 @@ that reason. The first read of the launch still takes the whole state, which rep
 never grows with the updates of earlier launches; the Swift app goes on from the kept cursor instead. While changes
 stream, the state is written at most every 10 seconds of the Mac's clock, because a data module reads no clock, and a
 read that brings no change writes what is left. The first write for another Mac removes the state of the last one, and
-a phone that is no longer paired removes it with the pairing, with the opened team files and the photos. Limit: a
+a phone that is no longer paired removes it with the pairing, with the opened space files and the photos. Limit: a
 download of a file or a photo that ends after the unpairing writes its file again. An open database locks its file, so the uses of the cache
 wait for each other. The grant `sqlite.open app:/data/coconut.db` needs a new binary, as the grants of attachments do.
 
@@ -455,7 +455,7 @@ a write answered while a read of updates waits, two answers of 1.5 MB at once wi
 reader that each run out of time alone (the write sends CANCEL), an ended socket that fails every request, a ping, an
 upload of 2.5 MB beside a read, and eight requests at once. The merge of updates against the service of main in
 fixture mode (an empty data folder, no relay): a state, then a new chat and its turn read as updates (one page was a
-`reset`), gave the same messages, bots, cards, files, task statuses and chats as a fresh state. Not checked: the reads
+`reset`), gave the same messages, bots, blockers, files, task statuses and chats as a fresh state. Not checked: the reads
 in Exact itself, on the web host or a phone (the disk had 7.4 GB free), and the socket of the relay.
 
 The answers that Exact stops, under bun against a Mac in memory with real ciphers that closes a session at a message
@@ -496,7 +496,7 @@ of the cache that fails is tried again, and no use of the database met another. 
 there (620 KB for this Mac's, against 2 KB in the fixture).
 
 On a phone. Gianfranco installed build 0.1.0 (5) from AppDrop on his iPhone on 2026-11-19 and reported the steps of
-issue #573 (the pairing, his chats, a chat, Send, a card, Stop and a relaunch) as done. AppDrop's sign-in to Apple
+issue #573 (the pairing, his chats, a chat, Send, a blocker, Stop and a relaunch) as done. AppDrop's sign-in to Apple
 failed twice before that with "Couldn't sign in to Apple", and an app-specific password got the install through. The
 first update of that build's stream titles the list of Home Chats, as the Swift app does; it checks that updates reach
 a phone. It reached his iPhone, but the title read Chats only after he quit the app and opened it again. An update
@@ -540,7 +540,7 @@ checked there: the menu after a pick, and whether the app still drops frames.
 
 ### The Decisions call
 
-`POST /v1/decide` says what one sentence of the bar wants: answer the open card, open a place, change the layout, edit
+`POST /v1/decide` says what one sentence of the bar wants: answer the open blocker, open a place, change the layout, edit
 the open page, or ask the agent (`backend/coconut/decide.py`, a port of `exact/proto/route.mjs` of the branch
 `proto-live-layout`). The full service serves it to a paired device, and a team-only service to the phone of a member
 (`team_phones.py`). One model call with no tools answers it; it is no agent turn, because the app needs it in under a
@@ -550,8 +550,8 @@ The request has strings only, and the app sends its own data. The context has at
 
 - `sentence`: the words, 1 to 1,000 characters.
 - `screen`: what the person looks at, for example `the Inbox` or `a page`.
-- `card`: one line `ref<TAB>topic<TAB>title` of the open card, or empty.
-- `options`: one line for each option of the card: `id<TAB>label<TAB>detail<TAB>recommended` (the last field is empty
+- `card`: one line `ref<TAB>topic<TAB>title` of the open blocker, or empty.
+- `options`: one line for each option of the blocker: `id<TAB>label<TAB>detail<TAB>recommended` (the last field is empty
   or `recommended`).
 - `go`: one line for each place: `kind<TAB>id<TAB>name`, where `kind` is `pin`, `page` or `chat`.
 - `peek`: true at a pause in typing. The route ignores it.
@@ -566,13 +566,13 @@ The answer (200):
 - `ms`: the time of the model call. `error`: empty, or why the model gave no answer. With an error the answer has only
   `action` (`choose`), `reason` (`error`), `ms` and `error`, and the app uses its own match. The service gives this
   answer when the model takes more than 2 seconds for the whole call, answers with a redirect or an HTTP error, or
-  answers an option of no card, or a card answer without a valid care score. A layout change that the app cannot
+  answers an option of no blocker, or a blocker answer without a valid care score. A layout change that the app cannot
   apply (an operation of another element, `recolor` without a known color) gives `choose` with `reason` `unsure`.
 
-The instructions to the model are fixed. The screen, the card and the places go to the model as JSON data in a
+The instructions to the model are fixed. The screen, the blocker and the places go to the model as JSON data in a
 message of their own, because a shared page title is text of another person.
 
-On a team-only Mac, the route answers 409 while the team of the phone is not active.
+On a team-only Mac, the route answers 409 while the space of the phone is not active.
 
 Other answers: 503 when the Mac has no settings file, 400 for a bad request, 401 for a caller that is not paired.
 
@@ -605,26 +605,26 @@ accepted 2026-12-03), with live data in place of the prototype's own model calls
 2026-12-04, a tab layout came back that night, and he deleted it again on 2026-12-05. A `oneBar` field of a `layout.json`
 does nothing.
 
-The agent of the bar is the agent of the person's team: the first team agent of the Mac (`home.people`, the team
-agents of `GET /v1/team/rooms`). A Mac with no team gives the person's main agent. No name is in the code.
+The agent of the bar is the agent of the person's space: the first space agent of the Mac (`home.spaceAgents`, the space
+agents of `GET /v1/team/rooms`). A Mac with no space gives the person's main agent. No name is in the code.
 
 What each part does:
 
-- Home, as Health's Summary: no title (the owner wants the room, 2026-12-04), so Needs you starts 8 points under the
+- Home, as Health's Summary: no title (the owner wants the space, 2026-12-04), so Needs you starts 8 points under the
   status bar. A wash of one hue fades into the gray ground by a third of the screen, and covers the status bar so no
-  line of the list reads through the clock. With no card, a gray line "Nothing needs you" stands where Needs you would
-  be. Needs you is the cards that wait (`cardItems`), each a row of the list. A row shows the question in body medium,
-  up to three lines, with the age of its conversation and a chevron in gray on its first line, and no answer and no
-  button. Above the question in footnote gray: the list of the question (`Card.list`, from the field `kind` of the
+  line of the list reads through the clock. With no blocker, a gray line "Nothing needs you" stands where Needs you would
+  be. Needs you is the blockers that wait (`blockerItems`), each a row of the list. A row shows the blocker in body medium,
+  up to three lines, with the age of its chat and a chevron in gray on its first line, and no answer and no
+  button. Above the blocker in footnote gray: the list of the blocker (`Blocker.list`, from the field `kind` of the
   decision: finance, support or product, first letter upper case); with no list, the name of the agent that asks,
-  only when the questions come from more than one agent (`manyAskers`). Why the Mac refused the last answer shows in red under it. A tap on a row
-  opens the question as a page (below). After an answer, Home shows the line "✓ <answer>" for 10 seconds, with Undo
-  while a tapped answer waits (`inboxPick`, then `answerCard` after 10 seconds; `undoAnswer`). Undo brings the row
+  only when the blockers come from more than one agent (`manyAskers`). Why the Mac refused the last answer shows in red under it. A tap on a row
+  opens the blocker as a page (below). After an answer, Home shows the line "✓ <answer>" for 10 seconds, with Undo
+  while a tapped answer waits (`inboxPick`, then `answerBlocker` after 10 seconds; `undoAnswer`). Undo brings the row
   back. The Mac cannot take an answer back, so the answer waits on the phone; it goes at once when the app leaves the
   screen (`hurryAnswers`). The demo holds its answers the same way.
-- The page of a question (`card`, `/card/<card>`): the question as the title of a page (title 1), who asks and its
-  age, then what the full card shows in its order: the earlier card, the sources and the size of a pull request, the
-  context, the risk, the pictures, the drafts and the error. The context (`cardBody`) leaves out the line "<agent>
+- The page of a blocker (`card`, `/card/<card>`): the blocker as the title of a page (title 1), who asks and its
+  age, then what the full blocker shows in its order: the earlier blocker, the sources and the size of a pull request, the
+  context, the risk, the pictures, the drafts and the error. The context (`blockerBody`) leaves out the line "<agent>
   asks you in <team>." and draws its paragraphs as a bubble does (bold, code, links, line breaks). A line that is one
   Markdown link, with at most the size of a change after it (`[PR 9381: Title](https://host/owner/repo/pull/9381)
   +1 −1`), is a reference row (`refOf`, `RefRow`): the words as the title without the leading "PR 9381: ", under them
@@ -634,57 +634,57 @@ What each part does:
   Updated <date>" under it, a chevron, and a tap opens the page in the app. A page that the Library does not list keeps
   the link's words, says "Cannot open: not shared with you, or deleted", and a tap does nothing. A link inside a
   sentence stays a link. A paragraph that
-  is one Markdown image is a photo. The chat card draws the same words and rows. A line "- <label>: <explanation>" whose
+  is one Markdown image is a photo. The chat blocker draws the same words and rows. A line "- <label>: <explanation>" whose
   label is an option's goes under that option. The options come last, stacked: each a full-width button of 44 points
-  or more (`HomeOption`, also on the card in a chat, where `ChoiceButton` and the side-by-side Send and Discard went), the first one (the recommended one, which comes first) filled in the tint with white words, the others the system's gray filled button (a blue label on the tertiary fill)
+  or more (`HomeOption`, also on the blocker in a chat, where `ChoiceButton` and the side-by-side Send and Discard went), the first one (the recommended one, which comes first) filled in the tint with white words, the others the system's gray filled button (a blue label on the tertiary fill)
 in both themes. The header says "<n> of <m>" in the order of Home, with Up
-  and Down (Mail's), each disabled at its end; a flick to the left shows the next question (UIKit's flick: nothing
+  and Down (Mail's), each disabled at its end; a flick to the left shows the next blocker (UIKit's flick: nothing
   follows the finger), and a flick to the right is iOS's Back. A flick never answers. The bar says "Answer or reply".
   Its words follow the Decisions call (below): an option that words may choose answers;
-  another option says "Read the card, then tap your choice there."; other words go as the reply to this question
-  (a team agent's card in another chat through `startChat` and `questionOf`; a card of a team-only Mac's own chat,
-  and any other card, through `replyCard`). The question is the
-  one of the route at Send (`sendPlace`), never a shared state. Words with files go to the question's conversation as
-  a reply to the card, as in that conversation, and the question stays. After an answer, the next question comes in;
-  after the last one, Home. "✓ <answer>" with Undo shows over the bar, and Undo opens the question again.
+  another option says "Read the card, then tap your choice there."; other words go as the reply to this blocker
+  (a space agent's blocker in another chat through `startChat` and `askedOf`; a blocker of a team-only Mac's own chat,
+  and any other blocker, through `replyBlocker`). The blocker is the
+  one of the route at Send (`sendPlace`), never a shared state. Words with files go to the blocker's chat as
+  a reply to the blocker, as in that chat, and the blocker stays. After an answer, the next blocker comes in;
+  after the last one, Home. "✓ <answer>" with Undo shows over the bar, and Undo opens the blocker again.
   A reply that the Mac refused keeps the page and the words in the field, with the Mac's own reason. A ground under
-  the bar keeps the pill, the notice and the field readable over the page. A question that closes while its page is
+  the bar keeps the pill, the notice and the field readable over the page. A blocker that closes while its page is
   open (another device, the agent) leaves one line, "This question closed.", and Back. A tap on a
-  notification of a question (`card=` in its location) opens this page in place of the chat (`tapCard`). In progress is the conversations whose agent runs a turn now (`step > 0`),
-  each a card of one line, as Health's highlights; Show All opens Recent.
-- The bar: a round plus (Photo library, Attach file), the field "Ask <agent>" ("Reply to <agent>" in the conversation)
+  notification of a blocker (`card=` in its location) opens this page in place of the chat (`tapBlocker`). In progress is the chats whose agent runs a turn now (`step > 0`),
+  each a blocker of one line, as Health's highlights; Show All opens Recent.
+- The bar: a round plus (Photo library, Attach file), the field "Ask <agent>" ("Reply to <agent>" in the chat)
   and Send. The field grows one line at a time to five lines, then scrolls; its inner space stays still outside the
   words that scroll, and it shows five whole lines, so no half line shows at its edge. The plus and Send stay on its last
   line. Each is a piece of glass that floats over the screen, as in Messages: no band behind it, and the screen
   shows under and around it to the foot of the screen. While the field is in use, a soft ground under it fades what
-  is behind it, as on the page of a question. A colour says one thing only: blue is a tap, red a danger, green
+  is behind it, as on the page of a blocker. A colour says one thing only: blue is a tap, red a danger, green
   done. Over the field: the pins (the pages pinned in the Library, All pages, Recent) while the field is in use and
   empty; Thinking while the app decides; one line of what happened, with Undo after a change of the layout.
-- Words alone on Home, a page, the page of a question, All pages or Recent go first to the one Decisions call (below). Words in the
-  conversation, and words with files, go to the agent at once. A team agent takes files only where its Mac says so
-  (`direct_files`, at most 4 in one message, `home.teamFiles`); elsewhere the bar says so and keeps the words.
-- The conversation (`ask`): its header names the agent. The words go to the agent's one-to-one chat by the path of a chat's Send (`queueMessage`,
+- Words alone on Home, a page, the page of a blocker, All pages or Recent go first to the one Decisions call (below). Words in the
+  chat, and words with files, go to the agent at once. A space agent takes files only where its Mac says so
+  (`direct_files`, at most 4 in one message, `home.spaceFiles`); elsewhere the bar says so and keeps the words.
+- The chat (`ask`): its header names the agent. The words go to the agent's one-to-one chat by the path of a chat's Send (`queueMessage`,
   then `sendMessage`). Before the first question, `askMark` takes the time of the chat's newest message, and the
-  conversation shows the texts that come after it: the person's words in a gray capsule, the agent's answer in
-  plain text with no name: one agent writes there. A whole conversation names who writes only when more than one other
-  party writes. Thinking shows while the words go, while the agent's turn runs (`turn.running`; a team agent's
-  typing sign), and until an answer follows the person's last words, for at most five minutes. A card, a file or a page
-  of the agent gives a link to the whole conversation. The demo's agent answers after 1.5 seconds that it is the demo
+  chat shows the texts that come after it: the person's words in a gray capsule, the agent's answer in
+  plain text with no name: one agent writes there. A whole chat names who writes only when more than one other
+  party writes. Thinking shows while the words go, while the agent's turn runs (`turn.running`; a space agent's
+  typing sign), and until an answer follows the person's last words, for at most five minutes. A blocker, a file or a page
+  of the agent gives a link to the whole chat. The demo's agent answers after 1.5 seconds that it is the demo
   (`demoAnswer`).
 - A page: the page to the foot of the screen, with the bar over it. Words there name the page to the agent with one
   plain line after them, `(The person was looking at the page "<title>", key <key>, written by <agent>.)`
   (`aboutLine`); the person's bubble shows only the words with "About: <title>" under it (`aboutOf`). The page's own
-  bottom room decides whether its last line can scroll clear of the bar.
-- The About pill: while the field has focus on a page or on the page of a question, one pill floats over the field,
+  bottom space decides whether its last line can scroll clear of the bar.
+- The About pill: while the field has focus on a page or on the page of a blocker, one pill floats over the field,
   centred as the notice, on the surface and in the words of the bar's notice (`BarNote`), with the About line in it (`AboutLine`):
   "About: <title>" on one line with an ellipsis, and an x with a 44-point tap area. Top to bottom: the pill, the
-  notice line (with its Undo) or Thinking, the field. Home, Recent and a conversation show none, so the pill never
-  meets the pins. With the pill, words go as before: the page names itself, and on a question they answer or reply
+  notice line (with its Undo) or Thinking, the field. Home, Recent and a chat show none, so the pill never
+  meets the pins. With the pill, words go as before: the page names itself, and on a blocker they answer or reply
   to it. The x (`aboutOffAt`, the route entry of that visit) makes the words generic, as from Home: no page, no
-  question, the field says "Ask <agent>", and the options of a question still work by tap. A new visit of the
+  blocker, the field says "Ask <agent>", and the options of a blocker still work by tap. A new visit of the
   screen brings the pill back; nothing is stored.
-- All pages: the pages of the Library, the pinned ones first. Recent: the newest 20 conversations, and nothing else.
-  A conversation row copies the Messages list: a blue dot in the left padding when it is unread, the name in body
+- All pages: the pages of the Library, the pinned ones first. Recent: the newest 20 chats, and nothing else.
+  A chat row copies the Messages list: a blue dot in the left padding when it is unread, the name in body
   medium with the time and a chevron, and two gray lines of the last message (`ChatLine`). No face.
 - A swipe right goes back, as on every stack screen.
 
@@ -694,15 +694,15 @@ The app has two weights, regular (400) and medium (500), and one type scale: foo
 title 3 20, title 1 28 and large title 34 (the Exact roles, so Dynamic Type still counts). A heading of a native bar
 names medium too, because UIKit draws its titles semibold or bold. Space comes from one scale: 4, 8, 12, 16, 24, 32.
 Three vertical lines hold on every screen of the one bar: the screen margin (16 points: the large title, the edge of
-a card, the pins, the plus of the bar), the card text edge (16 points inside a card or a row) and,
+a blocker, the pins, the plus of the bar), the blocker text edge (16 points inside a blocker or a row) and,
 on the right, the same two lines (the field of the bar on the margin; a section title, Show All, a time and a chevron
-on the card text edge, as Health). A card and a row are round at 22, a capsule is round at half its height. A card of
+on the blocker text edge, as Health). A blocker and a row are round at 22, a capsule is round at half its height. A blocker of
 Home is as high as its words, with 16 points inside; only a row someone taps keeps 44 points at least. 4 points
-separate two lines of one card or row, 12 separate two cards and 32 come before a section title, 8 after it.
+separate two lines of one blocker or row, 12 separate two blockers and 32 come before a section title, 8 after it.
 
 Dark mode of the one bar and the page kit (2026-12-04, after Superhuman's "How to design delightful dark themes"):
 three levels, and a nearer surface is never darker than the one behind it. The ground is #0f0f11, not pure black; a
-card, a list and a tile are #1c1c1e; the bar, a pin, a menu, a capsule in a card and the person's bubble are raised
+blocker, a list and a tile are #1c1c1e; the bar, a pin, a menu, a capsule in a blocker and the person's bubble are raised
 (#2c2c2e, or glass over it). The words are white at 90% and the gray words white at 65%. A large colour fill is deeper
 than the iOS colour with the same hue (the Send fill #0a6fe0, the green of done #1f9a42); blue words take the iOS blue
 of increased contrast (#409cff), so they keep 5:1 or more on the raised level. The tokens are in `parts.contract`
@@ -718,29 +718,29 @@ What the app does with each answer:
 
 | Answer | The app |
 |---|---|
-| `answer` with an option | Answers the card that it sent, as a tap on its option does (Undo for 10 seconds). The card is the question of the page on top (`card`); Home, a page, Recent and All pages send none. An option with a task, a draft card, or a card whose revision changed during the call is not answered: the page stays and the person chooses there. |
-| `choose` `care` | Keeps the page of the question and says "This moves money or sends a message. Choose it on the card." The words do not go. |
-| `open` | Opens the page (`pin`, `page`) or the conversation (`chat`) |
+| `answer` with an option | Answers the blocker that it sent, as a tap on its option does (Undo for 10 seconds). The blocker is the blocker of the page on top (`card`); Home, a page, Recent and All pages send none. An option with a task, a draft blocker, or a blocker whose revision changed during the call is not answered: the page stays and the person chooses there. |
+| `choose` `care` | Keeps the page of the blocker and says "This moves money or sends a message. Choose it on the card." The words do not go. |
+| `open` | Opens the page (`pin`, `page`) or the chat (`chat`) |
 | `layout` | Changes the layout for the one part that the app changes: `text_size` bigger or smaller (the field `text`: smaller, bigger or biggest), and `reset_all` (the normal text). It writes the file with `PUT /v1/arrangement` and changes only its own field of the file as the Mac has it just before (a size step counts from that file), so the other fields of `layout.json` stay. When the Mac does not answer that read, or answers that it cannot read its file (`error`), nothing changes, and the bar says so. Undo changes that one field back, and only while it holds what the phone wrote. Limit: an agent's edit between that read and the write is lost; there is no conflict check. A Mac for a team only (503 `team_only`) keeps no layout: the phone keeps it. It says "Changed your layout" with Undo for 10 seconds, and otherwise says that the one bar cannot change that part yet. |
-| `ask`, `edit`, `choose` `unsure` | The words go to the agent, as in the conversation |
+| `ask`, `edit`, `choose` `unsure` | The words go to the agent, as in the chat |
 | `choose` `error` (the model gave nothing) | The app's own match: the keyword matcher of `layout-map.ts` for a layout change, else the words go to the agent |
 | 401, 404, 503, any other failure, or no answer in 2.5 seconds | The words go to the agent |
 
 The demo decides on the phone, with no Mac: the keyword matcher of `layout-map.ts`, then an option whose label the
 words hold, then (not for a question) a place whose name holds a word of four letters or more, else the agent.
 
-What the prototype did that the one bar does not do: an answer that a model wrote into the page of the conversation
-(figures and a card of its own, `answer.mjs`); an edit of a page by a sentence with Undo; the look of a page by a
+What the prototype did that the one bar does not do: an answer that a model wrote into the page of the chat
+(figures and a blocker of its own, `answer.mjs`); an edit of a page by a sentence with Undo; the look of a page by a
 sentence (it needed `page_index.py` and the Library's `page.css`); the rows that typing showed (the `peek` call); the
-spaces and their menu. A question and an edit of a page go to the agent, which does that work in its conversation.
+spaces and their menu. A question and an edit of a page go to the agent, which does that work in its chat.
 
 ## What was checked, and what was not
 
 Checked by running. `app.ts` under bun against the fixture: every answer is exactly its declared shape, the sources
 and their argument counts are the ones `app.contract` calls, and the behaviour holds (a red mark on the row of the first agent, seven
 chats with the two unread ones first and then the newest, a muted unread chat of a state of the Mac with no badge
-among the read ones, a message starts a chat, a second one waits for the next turn, Stop, an answered card, model and
-effort, a new project takes its letter). The check is a scratch script, not in the repository, which has no tests.
+among the read ones, a message starts a chat, a second one waits for the next turn, Stop, an answered blocker, model and
+effort, a new agent takes its letter). The check is a scratch script, not in the repository, which has no tests.
 
 Checked by reading. The contract files against the tables of Exact (`kernel/tables/schema.json`: attributes, roles,
 fonts, colours, button styles, symbols) and against idioms taken from its patterns and apps.
@@ -750,25 +750,25 @@ Mac that holds the update key (`npx appdrop links` there prints it). The first u
 errors, because Exact Build compiles with the newest snapshot of its catalog, not the commit sent as `exact`. See Gaps.
 
 Phase 2, 2026-11-24. `app.ts` under bun (scratch scripts again): the demo's chats, and a hand-made state of the Mac
-with each kind of row (photos of one agent grouped, a new day and the New line, a draft card with its earlier choice,
-a merge card, a failed card, background processes, a Library page, an attached image, a message from another agent,
+with each kind of row (photos of one agent grouped, a new day and the New line, a draft blocker with its earlier choice,
+a merge blocker, a failed blocker, background processes, a Library page, an attached image, a message from another agent,
 quotes) and the rows a chat leaves out; a choice with Undo, a second choice refused, and a choice that cannot reach the
 Mac, which says why after the Undo and the 25 seconds that a write waits for a connection; and the photos of a chat
 from a stand-in tunnel and file system (the newest first, one per answer, a refused file, a copy kept from an earlier
 launch found without a download). The Contract compiles with the pinned Exact, and `app.ts` passes `tsc --strict`.
 The local web host showed the demo at 390 by 844 points, light and dark: the day pill, the New line, a photo row and the
-viewer, the draft card with Send and Discard, a card with its source, risk, preview and recommended option, its receipt
+viewer, the draft blocker with Send and Discard, a blocker with its source, risk, preview and recommended option, its receipt
 after a choice, a background process opened, and, with a temporary edit of the demo, the Undo row, a photo that loads
 and options that wait for a preview.
 
-Search, 2026-11-26. `app.ts` under bun against the fixture: "payout" finds the chat Payouts, its two cards and four
+Search, 2026-11-26. `app.ts` under bun against the fixture: "payout" finds the chat Payouts, its two blockers and four
 messages, newest first, the second message of Payouts without its name; "PÁYOUT" and "ｐａｙｏｕｔ" find the same; a
 lone accent, spaces and a word that no text has find nothing. Against the service of this repository in fixture mode,
 through a stand-in tunnel: the hits of the Mac and of the phone merge without a copy, Markdown leaves only its words, a
 message that the phone does not hold comes from the Mac, and a hit in a chat that the phone does not show stays out.
 The local web host at 390 by 844 points, light and dark: the field under the title, the three groups with the words in
 bold, No Results, the box that leaves while the field has focus and comes back when it is empty, and a message and a
-card that open their chat. The Contract compiles with the pinned Exact, and `app.ts` passes `tsc --strict`.
+blocker that open their chat. The Contract compiles with the pinned Exact, and `app.ts` passes `tsc --strict`.
 On Gianfranco's iPhone, build 35 showed a blank page for a search (#599). The search, run on Exact's the harness (the
 pinned VM for macOS with `harden.js`, on an M1 Pro) over 2,233 messages like this Mac's: up to 59 ms in one turn,
 and 364 ms over 6,699 messages with long replies. In turns, the longest turn took 8 and 14 ms, with the same rows as
@@ -794,13 +794,13 @@ no Send to a new agent in the chat of Coconut. The Contract compiles with the pi
 uses of symbols that the web host does not draw (Gaps), and a time from `performanceNow()` kept in a write, as Send
 already keeps one. `app.ts` passes `tsc --strict`.
 
-Edit draft, 2026-11-26. `app.ts` under bun (a scratch script of 18 cases): the demo's draft card of Payouts keeps an
+Edit draft, 2026-11-26. `app.ts` under bun (a scratch script of 18 cases): the demo's draft blocker of Payouts keeps an
 edit and still waits with Send and Discard, and another chat or a blank To or message is refused. Against a hand-made
 state of the Mac with a stand-in of the tunnel, Save sends one POST with the revision that the person saw and the
 channel as it was, adds a Subject only when one was written, and Send then names the new revision and hash; a refusal
-of the Mac (409) answers its words, and a card whose choice waits for its Undo takes no edit. The web host showed it at
-390 by 844 points, light and dark: Send, Edit and Discard on the card, the sheet, Save held while To is empty, and the
-card with the new message after Save. The Contract compiles with the 20 warnings of main and no new one, and `app.ts`
+of the Mac (409) answers its words, and a blocker whose choice waits for its Undo takes no edit. The web host showed it at
+390 by 844 points, light and dark: Send, Edit and Discard on the blocker, the sheet, Save held while To is empty, and the
+blocker with the new message after Save. The Contract compiles with the 20 warnings of main and no new one, and `app.ts`
 passes `tsc --strict`. A fix of the same day: Save named the revision of the newest state, not the one that the
 sheet opened with, so an edit replaced a draft that the agent changed while the sheet was open. Now Save names the
 revision of the open, and the demo refuses in the same way. A scratch script under bun showed it: the demo and a
@@ -809,15 +809,15 @@ stand-in Mac refuse a Save after a newer revision, and the newer draft stays. Th
 with the generated types. The view path has not run on the web host or a phone.
 
 Answer and dismissal, 2026-11-26. A choice and the X named the revision and the hashes of the newest state of the
-Mac at the send, so a choice on a card that the agent changed after the tap or before it approved content that the
-person never saw. Now the view passes the revision of the card as it shows, a choice keeps it with the hashes of that
-revision until the send, and the X names it too, as `DecisionCard` does. The demo refuses a choice or an X on a card
+Mac at the send, so a choice on a blocker that the agent changed after the tap or before it approved content that the
+person never saw. Now the view passes the revision of the blocker as it shows, a choice keeps it with the hashes of that
+revision until the send, and the X names it too, as `DecisionCard` does. The demo refuses a choice or an X on a blocker
 that changed. A scratch script under bun, against a stand-in Mac that copies the checks of `answer_native` and
 `update_inbox`, showed it: on the old code a Send after a change was approved with the new revision and hash; on the
-new code it goes with the seen revision, the Mac refuses it (409), the card shows the words, and nothing is approved.
-An unchanged card is approved, Undo still sends nothing, and the demo still answers. The held choice is the whole
-request of the tap, so a card that lost the option during Undo also gets the refusal of the Mac. Not covered: a card
-that another client answered in words during Undo leaves the chat, and the refusal then has no card to show on. The Contract compiles with the 20
+new code it goes with the seen revision, the Mac refuses it (409), the blocker shows the words, and nothing is approved.
+An unchanged blocker is approved, Undo still sends nothing, and the demo still answers. The held choice is the whole
+request of the tap, so a blocker that lost the option during Undo also gets the refusal of the Mac. Not covered: a blocker
+that another client answered in words during Undo leaves the chat, and the refusal then has no blocker to show on. The Contract compiles with the 20
 warnings of main and no new one, and `app.ts` passes `tsc --strict`. The view path has not run on the web host or a
 phone.
 
@@ -826,7 +826,7 @@ time he opened the app, and at times while he used it, and a message that a sear
 `app.ts` under bun (a scratch script of 23 cases, of which main fails 9): a socket that ends after its round read the
 Mac leaves Home without a banner, and so do the relay's `mac_offline`, `host_reconnected` and `closed` on such a
 session; a revoked pairing, a round that never read the Mac, a read that runs out of time and a socket that the relay
-refuses after a quiet error still say why, and the next round that reads clears it. The cards that a search finds, in
+refuses after a quiet error still say why, and the next round that reads clears it. The blockers that a search finds, in
 the demo and in a hand-made state of the Mac, name the row of their chat that shows them, and each message that it
 finds is a row of its chat. The Contract compiles with the 20 warnings of main and no new one, and `app.ts` passes
 `tsc --strict`. Not checked: the tasks `retryingNow` and `revealing` and the jump to a row, which run only in Exact
@@ -834,8 +834,8 @@ finds is a row of its chat. The Contract compiles with the 20 warnings of main a
 app.
 
 Mark as done from a hold, 2026-12-02. On the web host's demo, as Manager in a phone's viewport, light and dark: a
-right-click on a to-do of Ship, Grow and Support opens Mark as done and Won't do by the row; each closes the menu,
-takes the row away and lowers the badge at once, and Ship with both to-dos closed has no badge. On a fresh Ship, a Won't
+right-click on a blocker of Ship, Grow and Support opens Mark as done and Won't do by the row; each closes the menu,
+takes the row away and lowers the badge at once, and Ship with both blockers closed has no badge. On a fresh Ship, a Won't
 do made to fail (a temporary edit, since removed) brings the row back, keeps the badge at 2 and shows "“Decide the
 next Discover experiment” is still open. Your Mac is not connected." over the list, gone after 6 seconds. The contract test holds two rows of Ship and closes both. `bun exact.mjs verify`:
 the 14 tests pass, the contract has 0 findings, and its 193 problems and the compiler's 18 warnings are main's. Not
@@ -846,18 +846,18 @@ Not done:
 
 - Edit draft has not run on a phone or against a Mac: the route was read in `edit_message_draft` (`decision_inbox.py`)
   and checked with a stand-in. On a phone the sheet is a modal with a native bar, where the web host draws Cancel and
-  Save at its foot, as it does for New project. The Swift sheet cannot be swiped away while it saves
+  Save at its foot, as it does for New agent. The Swift sheet cannot be swiped away while it saves
   (`interactiveDismissDisabled`); here Cancel waits, and a swipe while Save goes is not checked.
 - Edit and Delete of a held message use the Mac's queue routes (`/v1/tasks/<id>/queue/…` in `message_queue.py`),
   checked by reading only, and in the demo on the simulator.
 
-- No run on a phone by an agent. A photo from a file of the Mac and an answer to a card on the Mac are checked with
+- No run on a phone by an agent. A photo from a file of the Mac and an answer to a blocker on the Mac are checked with
   stand-ins only, until a phone takes the update.
 - The web host ran for phase 2, for the search and for the coconut that waits; its toolchain was deleted after
   each.
 - The search field of the phone is UIKit's search controller under the large title, and the web host draws a plain
   field. On iOS 26 the field moves over the keyboard with a close button while it has focus (build 35, #599). The
-  symbol of a card row draws only on Apple.
+  symbol of a blocker row draws only on Apple.
 - The juggle has not run on iOS. Exact's lowering to Core Animation (`host/apple/src/svg_lower.rs`, `SvgScene.swift`)
   was read for what it uses: a translate in percent resolves against the box, a `step-end` opacity becomes linear keys,
   an iteration count of 0.476 and a delay below zero carry over, and the animations of a list become tracks in its
@@ -871,13 +871,13 @@ in place of the relay; `exact/.exact/live/live-check.ts` drives it. Each row is 
 | --- | --- |
 | Arrangement | GET and PUT `/v1/arrangement` answer 200; four changes in a row land; "The last tab stays."; the file is `hermes/profiles/coconut/arrangement.json` (now `layout.json`) and is the same after a restart |
 | Older Mac | A service of `origin/main` answers 404 to GET and PUT; the app keeps the phone's copy (`old`) and the change |
-| Inbox | Later moves the card to the end; Undo restores the order; Dismiss and Undo bring it back as pending; an option is `executed` after the 10 s Undo; Reply in chat with the About line is `replied` |
-| Ask Coconut | The send answers with the task id; the first answer line is the agent's text; a hand-off gives "Passed to Lin." and opens Lin's conversation; the task of the hand-off has `source_task_id` and `parent_task_id` of the sent task, and the message has `recipient_bot_ids`; the main conversation shows the hand-off row |
+| Inbox | Later moves the blocker to the end; Undo restores the order; Dismiss and Undo bring it back as pending; an option is `executed` after the 10 s Undo; Reply in chat with the About line is `replied` |
+| Ask Coconut | The send answers with the task id; the first answer line is the agent's text; a hand-off gives "Passed to Lin." and opens Lin's chat; the task of the hand-off has `source_task_id` and `parent_task_id` of the sent task, and the message has `recipient_bot_ids`; the main chat shows the hand-off row |
 | Delivered and Read | A message sent while a turn works is held ("Delivered"); after Stop it stays "Delivered"; a held message that the next turn takes is "Read" once the agent answers |
 
 A held message needs a turn that takes time, and the fixture answers at once, so that row used a scratch copy of the
 service whose fixture turn waits 12 seconds. The hand-off needs an agent named Lin, so the check renamed the Gumroad
-project. A page row needs a `document` message, which the fixture does not post, so it is not proved live.
+agent. A page row needs a `document` message, which the fixture does not post, so it is not proved live.
 
 ## Build
 
@@ -1014,7 +1014,7 @@ Before the first run, a person with the Admin role does these steps once. "Code"
 What such a build has, and what to expect on a phone:
 
 - The notification service. It opens each notification that a Mac seals for the relay, and shows its real title and
-  text. A tap opens the conversation at the card or the reply (`navigate`). The workflow fails when the IPA has no
+  text. A tap opens the chat at the blocker or the reply (`navigate`). The workflow fails when the IPA has no
   `PlugIns/ExactNotificationService.appex`.
 - No widget. The widget "Needs you" is removed until the pinned Exact keeps no file lock in the App Group: with it,
   iOS ended the app at each suspension (`0xdead10cc`).
@@ -1110,11 +1110,11 @@ a `push --watch` update.
 - `preview.json` is a copy. An app folder cannot read outside itself, so it must be copied again when the fixture
   changes. The data module reads the fixture's `task_id` links, the phase, detail and `phase_started_at` of a working
   task (else its `updated_at`) and the bots with `chat_of`.
-- The picker of the Swift message box (`NewChatBar`) lists the projects, then the agents of the teams that the person
-  can write to (Gumclaw), and ends with All projects, and the iPhone shows the box above the tab bar on every tab, with
-  a project and a suggestion of its own (`NewChatPlace`, `NewChatSuggestion`). This one lists the projects and ends
-  with New project, as asked; the app has no tabs or team chats yet. A message from Home always starts a new chat with
-  the project.
+- The picker of the Swift message box (`NewChatBar`) lists the agents, then the agents of the spaces that the person
+  can write to (Gumclaw), and ends with All agents, and the iPhone shows the box above the tab bar on every tab, with
+  an agent and a suggestion of its own (`NewChatPlace`, `NewChatSuggestion`). This one lists the agents and ends
+  with New agent, as asked; the app has no tabs or space chats yet. A message from Home always starts a new chat with
+  the agent.
 - The app has no search since 2026-12-04 (the tab layout went with it). The Swift app's search (`OmniSearch`) and its
   ⌘K on the Mac are not ported.
 - The coconut of the working line stays 5 points at every text size, where Swift's grows with the text
@@ -1124,8 +1124,8 @@ a `push --watch` update.
 - Not ported: the slash commands (new, compact, stop, mute, archive, help; model and effort are the Model and Effort of the + menu), mentions, the access menu, link and GitHub previews,
   the schedule of a message, a pasted image in the message box or a composer (`AttachmentPaste`: Paste in the menu of
   the field on an iPhone, Command-V on a Mac), the fifth rule of `Attention.swift` (stale data, which a preview has none of). Of the chat:
-  a reply to a card in words (`DecisionReplyComposer`, which the Swift app has in its Inbox), the links of a
-  card's sources and its GitHub embeds, View revised proposal, the zoom, swipe and
+  a reply to a blocker in words (`DecisionReplyComposer`, which the Swift app has in its Inbox), the links of a
+  blocker's sources and its GitHub embeds, View revised proposal, the zoom, swipe and
   share of the photo viewer, and the hold of a photo (copy, reply, reactions). Nor the hold anywhere of the
   Swift iPhone app (`HoldToAsk`), which opens the message box over the screen with a screenshot that rings the finger
   and sends the screenshot, a close-up of the ring and a quote that names the page and what the ring marks. Of the queue (`MessageQueue`):
@@ -1133,15 +1133,15 @@ a `push --watch` update.
   reorder, the notice when the Mac refuses a change, and a blank chat taken again by Send to a new agent. Also the sections of the
   Swift app's Chats tab (`ChatList.sections`, `ChatList.tree`, `ChatListSection`), in one level with a title over all
   the chats of each (`ChatSectionHeader`) and no number of chats: Working first, with every chat that works or whose
-  card waits for the person, then Pinned, which holds every chat that the person pinned with a swipe to the right on
+  blocker waits for the person, then Pinned, which holds every chat that the person pinned with a swipe to the right on
   its row, Unread with every unread chat that is not pinned (`ChatList.unreadSection`), then a section for each
-  project, Coconut first, then Team chats, Other agents, Personal at the bottom and the row Archived last
+  agent, Coconut first, then Space chats, Other agents, Personal at the bottom and the row Archived last
   (`ArchivedChatsRow`). A chat shows once: in Working while it works, else in Pinned, else in Unread until the person
   reads it, as in the Mac sidebar, else in its section (`ChatList.tree`). Archived opens its chats on a page of their
   own (`ChatSectionRoute`), so an archived chat shows only there. The Exact app still lists
   every chat in one list, the unread ones first, archived chats among the others, and its title Agents in place of
-  Chats. The rows name a further chat of a project after the project and its own title (`Bot.listName`, from the Mac's
-  `chat_of` and `chat_title`), which a section of a project names by its title alone; the Mac sends `project_key`
+  Chats. The rows name a further chat of an agent after the agent and its own title (`Bot.listName`, from the Mac's
+  `chat_of` and `chat_title`), which a section of an agent names by its title alone; the Mac sends `project_key`
   (coconut, gumroad, personal) for the order of the sections. Also the buttons at the top right of the Swift app's
   Chats: Mark all as read (`MarkAllReadButton`, a read bubble while a chat is unread), the filter (`ChatsFilterMenu`), whose Unreads shows only Working, Pinned and Unread, and the grid of the agents that work (`ChatGridView`), which the Exact app
   has no deck for. Also the coconut of rows and buttons
@@ -1154,8 +1154,8 @@ a `push --watch` update.
 - A message of the person with only attachments and no words has no bubble in the chat, so the long press that edits
   or deletes a held message cannot reach it.
 - A sheet that is open while the phone changes between light and dark keeps its old look until it opens again.
-- The hand-off row shows in the conversation of the agent that the Mac marks as Coconut. Another main agent's
-  conversation shows a hand-off as a plain message.
+- The hand-off row shows in the chat of the agent that the Mac marks as Coconut. Another main agent's
+  chat shows a hand-off as a plain message.
 - The pairing code lives in the memory of the data module. An update that applies while a phone pairs reloads the app,
   which then shows a new code, and the Mac seals its setup for the old one; send the new code. Keeping the code in the
   Keychain until the phone pairs would end this.
@@ -1188,7 +1188,7 @@ sooner once its parts are ready, and the Mac keeps December 31.
 The tabs (Sahil, 2026-12-01): the Exact app first kept the four tabs of the Swift app, Grow, Support, Ship and Chat
 (`HomeTab`, issue #628), and on 2026-12-02 the two starting arrangements Manager and Maker. The owner deleted the tab
 layout on 2026-12-04, a tab layout came back as the default the same night, and on 2026-12-05 he deleted it for good:
-the one bar is the only layout. The tabs, the native Grow, Support and Ship, their to-dos and their detail pages, the
+the one bar is the only layout. The tabs, the native Grow, Support and Ship, their blockers and their detail pages, the
 Inbox stack, the Search tab, the presets and Ask Coconut above the tab bar stay gone from `exact/`; the commits that
 deleted them have the code (`84134c54` added the last tab layout). A screen for one company is a page that its agent
 writes (AGENTS.md, the design rules), not app code.
@@ -1199,9 +1199,9 @@ switch needs it. The Exact Build sign-in of the shared Mac expires on December 1
 | Phase | Swift to port | Exact |
 |---|---|---|
 | 1 Live data | `APIClient`, `AppStore` (4,102), `Models`, `TunnelConnection`, `Onboarding`, pairing | Done: the pairing, the tunnel, the state and its updates, the model and effort (Model and Effort of the + menu), attachments and the SQLite cache for a launch without the Mac are in `app.ts`, `tunnel.ts` and `crypto.ts` (see Live data). Attachments and the cache need the binary of their grants |
-| 2 Conversation | `ConversationView` (1,642), `Cards`, `MessagePhotos`, `MessageQueue`, `BotMentions`, `ModelSettingsView`, `LiveView`, `OmniSearch`, previews | Rows and cards done: days, the New line, senders and quotes, photos with their viewer, cards with sources, risk, previews, drafts, Undo and receipts, background processes and Library pages (see Photos and cards), the coconut that waits in photos and the working line, the editor of a draft card, and the queue (see Queue). Left: the editing, the holding, the search (removed with the tab layout) and the queue in Not ported, `BotMentions`, `LiveView` |
-| 3 Team | `TeamChat` (2,093), `TeamChatView` (1,710), `TeamViews`, `Team`, `PeopleView` | A second family of chats and a notice board, over the same list |
-| 4 Business and library | The tabs Grow, Support and Ship (`BusinessHomeView`, `BusinessWorkspaceView`, `HomeLaunchView(part: .product)`), `BusinessDashboard` and the other Business files, `Library`, `DocumentPage`, `UsageViews`, `DecisionInboxView`, `AgentProject`, `Bento`, `ChatDeckView`, `SupportDeck` (the rows of Support's open conversations and their deck) | Routes and tabs (`select(nav, name)`); Markdown for documents; charts as `svg`. Since 2026-11-30 a page of the Library already renders through the page kit in a web view (see Pages), so Markdown for documents may not be needed |
+| 2 Chat | `ConversationView` (1,642), `Cards`, `MessagePhotos`, `MessageQueue`, `BotMentions`, `ModelSettingsView`, `LiveView`, `OmniSearch`, previews | Rows and blockers done: days, the New line, senders and quotes, photos with their viewer, blockers with sources, risk, previews, drafts, Undo and receipts, background processes and Library pages (see Photos and blockers), the coconut that waits in photos and the working line, the editor of a draft blocker, and the queue (see Queue). Left: the editing, the holding, the search (removed with the tab layout) and the queue in Not ported, `BotMentions`, `LiveView` |
+| 3 Space | `TeamChat` (2,093), `TeamChatView` (1,710), `TeamViews`, `Team`, `PeopleView` | A second family of chats and a notice board, over the same list |
+| 4 Business and library | The tabs Grow, Support and Ship (`BusinessHomeView`, `BusinessWorkspaceView`, `HomeLaunchView(part: .product)`), `BusinessDashboard` and the other Business files, `Library`, `DocumentPage`, `UsageViews`, `DecisionInboxView`, `AgentProject`, `Bento`, `ChatDeckView`, `SupportDeck` (the rows of Support's open chats and their deck) | Routes and tabs (`select(nav, name)`); Markdown for pages; charts as `svg`. Since 2026-11-30 a page of the Library already renders through the page kit in a web view (see Pages), so Markdown for pages may not be needed |
 | 5 Mac | `CoconutMac` (1,599: the window, the sidebar, ⌘K, the inbox), `CoconutApp` (992: the menu bar, Sparkle), `CoconutKit` (2,166: login items, the install, pairing, the service), `CoconutTool` (428), and `ios/Coconut` as the Mac compiles it | `host.macos` in `app.json`; a layout for a wide window with the sidebar of the Swift app; the native parts below. Exact Build builds iOS only, so the Mac app builds on CI |
 | 6 Release | Bundle ids, signing, TestFlight, Sparkle | Name the app `com.gumroad.coconut` so it replaces the Swift app; sign the IPA on CI as `testflight.yml` does (Exact has an EAS and a CI recipe); keys and a channel for updates. The Mac app keeps `com.gumroad.coconut.mac` and ships as `mac-release.yml` ships the Swift one |
 
@@ -1212,11 +1212,11 @@ Native parts:
 | Noise tunnel | `Tunnel`, now `tunnel/` for the Mac (Noise IK and IKpsk2, 25519, ChaChaPoly, SHA-256; frames of `TunnelFrames`), `URLSessionWebSocketTask` to the relay | TypeScript in the data module (`tunnel.ts`, `crypto.ts`): a stream resource for the socket under `net.websocket`, the same frames. If a phone finds it too slow, a Swift `ExactModule` in `modules/apple/` with the same CryptoKit code. The Mac sidecar keeps `Noise.swift` unchanged |
 | Push | `PushNotifications.swift`, APNs from the service | `@exact/push`: `subscribePush()` and `pushSubscription()` give `{apple: {deviceToken}}`; the app sends it to the service, which sends APNs with `apns-topic` `com.gumroad.coconut.exact` (then the final id) and a top-level `navigate`. Grants `device.notifications purpose.notifications` and `device.push`. Needs the App ID with Push and a key valid for the topic |
 | Notification service | `CoconutNotificationService`, `PushShared` (207) | Swift in `exact/notification-service/` (copied for iOS builds to `modules/apple/notification-service`), with a copy of the `PushShared` file `NotificationContent.swift`. It runs no Contract or TypeScript. It gets the app's application identifier as its Keychain group from the patch `notification-service-keychain-group.patch`, so it can read the key the app keeps. It gets no App Group |
-| Share extensions | `CoconutShare`, `ShareShared`, `CoconutMacShare` | `share_target` in `app.json` derives an Apple share extension (presentation `compose` or `confirmation`); a route such as `/share` reads `searchParam(entry, "text")` and `sharedFiles(entry, "files")`, and the app asks for the project. `apps/fieldnotes` does it. The extension of the Mac is not checked |
+| Share extensions | `CoconutShare`, `ShareShared`, `CoconutMacShare` | `share_target` in `app.json` derives an Apple share extension (presentation `compose` or `confirmation`); a route such as `/share` reads `searchParam(entry, "text")` and `sharedFiles(entry, "files")`, and the app asks for the agent. `apps/fieldnotes` does it. The extension of the Mac is not checked |
 | Mac menu bar | The status item of `mac/Sources` | A `button` with `-exact-menu="status"` is the status item; its `popovertarget` menu is the menu |
 | Sparkle | `mac/Sources/CoconutApp/Updater.swift`, the feed in `updates/` | Exact updates the Contract, assets and `app.ts` of an installed Mac app with signed updates (`deploy.store.macos`). A new grant or native code still needs a new binary, so Sparkle or a notarized download stays for those. Exact's recipe `docs/recipes/mac-binary-updates.md` (new at the pin of Nov 25) links Sparkle 2.10.1 through `host.macos.swiftPackages`, with an `Updates` module in `macos/modules/` |
 | Login items and the service | `CoconutKit` (`LoginItems`, `Install`, `PythonLocator`, `Launch`), `CoconutTool` (`coconut service`, `coconut sidecar`, `coconut install-source`), the two plists of `mac/LaunchAgents` and the bundled source | Not checked. The `coconut` tool can stay Swift, built apart and placed with the plists and the source by `host.macos.resources`; `SMAppService` and the menu of the login items need a Swift module in `macos/modules/` |
-| Widgets and the Live Activity | `CoconutWidgets` (the widgets, the New agent control and the one Live Activity of the working agents), fed by the glance that `HomeScreenPublisher.swift` writes (`HomeScreen`) and, after the person leaves the app, by the glance that the Mac sends through the relay (`home_screen.py`) | The `activities` extension of Exact Build for the Live Activity (not tried). The component of the widget Needs you (the count of the cards that wait) stays, but `app.json` lists no widget, because its App Group made iOS end the app at each suspension (`0xdead10cc`) |
+| Widgets and the Live Activity | `CoconutWidgets` (the widgets, the New agent control and the one Live Activity of the working agents), fed by the glance that `HomeScreenPublisher.swift` writes (`HomeScreen`) and, after the person leaves the app, by the glance that the Mac sends through the relay (`home_screen.py`) | The `activities` extension of Exact Build for the Live Activity (not tried). The component of the widget Needs you (the count of the blockers that wait) stays, but `app.json` lists no widget, because its App Group made iOS end the app at each suspension (`0xdead10cc`) |
 
 Decisions the first builds should settle: whether Exact Build takes `deploy.store.ios: "A"`, whether it includes the
 notification service and the share extension, and what a build of this app costs in worker time.
