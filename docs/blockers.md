@@ -92,6 +92,20 @@ a Mac for a team only"). `person` is a name or a member ID. A name of one member
 phone member has the same name. A phone that the operator linked to that member (`coconut pair ... --of`) shows the card
 too, and its answer closes the card on the member's Mac.
 
+### Reassign
+
+A key is open for one member at a time. When an agent sends `ask` with a key to a member, each open question with the
+same key of the same agent for another member of the space closes at once with "Handled: Reassigned to <name>." and
+the name of the new member (`team_phone_cards.TeamPhoneCards._card_reassign`). A question that its member already
+answered stays. A phone member linked to a member of the log is the same person, so that pair closes nothing. The
+service writes the close as a line of the same form as a `close` of the agent, so no Mac needs an update.
+
+A member reassigns a blocker in the app, which lists the other members of the space ("Reassign to") and sends the typed
+reply `Reassign this blocker to <name>.` as the answer. The agent then changes `For:` of the blocker file to that member.
+The next send of the file asks the new member and closes the card of the first member. The agent does not answer the
+first member. A phone member gets the list in `members` of its space (docs/team-log.md, "Phones of a Mac for a team
+only"). A member with a Mac gets it from `members` of `GET /v1/team/rooms`.
+
 ## The space: blocker files as to-dos
 
 Coconut no longer lists the blocker files of the space as to-dos: the to-do lists left the code on 2026-12-04. The
