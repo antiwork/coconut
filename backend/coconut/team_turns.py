@@ -94,6 +94,8 @@ STALE_CLOSED = ('The message of {name} answers your question with the key "{key}
                 'Handled: {reason}. Tell {name} that it was handled. Do not act on the answer.')
 STALE_ASKED = ('The message of {name} answers an older form of your question with the key "{key}": you asked again '
                'since. Act on it only if it fits your newest question, else tell {name} what changed.')
+# The close of a card whose key went to another member (team_phone_cards._card_reassign).
+REASSIGNED = 'Reassigned to {name}'
 NO_PERSON = 'person names no member.'
 NOT_MEMBER = 'not exactly one member of this team has the name "{person}". The members: {names}.'
 NO_DIRECT = '{name} cannot get direct messages yet: the Coconut app of {name} needs an update.'
@@ -590,7 +592,10 @@ class TeamTurns:
         if last is None or last[3] == answered['entry']:
             return None
         if closed:
-            return STALE_CLOSED.replace('{key}', key).replace('{reason}', str(closed[0]))
+            # The name of a reassign comes from a member: the agent gets a fixed sentence without it.
+            reason = REASSIGNED.format(name='another member') if str(closed[0]).startswith(REASSIGNED[:-6]) \
+                else str(closed[0])
+            return STALE_CLOSED.replace('{key}', key).replace('{reason}', reason)
         return STALE_ASKED.replace('{key}', key)
 
     def _team_turn_shown(self, turn_id: str) -> bool:

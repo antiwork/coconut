@@ -106,7 +106,7 @@ class TeamPhonePush:
         if result == SAID and fresh and direct:
             # A key is open for one member at a time: the cards of the other members close (team_phone_cards.py).
             try:
-                self._card_reassign(room, bot, trigger, reply_entry(room, trigger, bot, part), direct, ask)
+                self._card_reassign(room, bot, reply_entry(room, trigger, bot, part), direct, ask)
             except Exception:
                 # The new question is written: a failure of the close must not hide that. The old card stays open.
                 logging.getLogger(__name__).exception('coconut.team_phone_push room %s: a reassign failed.', room[:8])

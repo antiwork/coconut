@@ -29,7 +29,7 @@ import time
 from .service_base import ServiceError, digest, instant
 from .team_asks import ASK_SECONDS, CHOSE, ask_context, ask_fields, ask_labels, ask_options
 from .team_pages import team_id, team_ids
-from .team_turns import KEY_LINE, SAID
+from .team_turns import KEY_LINE, REASSIGNED, SAID
 
 log = logging.getLogger(__name__)
 
@@ -54,7 +54,6 @@ ANSWERED = ('SELECT 1 FROM team_directs d JOIN team_phones p ON p.room=d.room AN
 CLOSED = 'This decision is no longer pending.'
 CHANGED = 'This decision changed. Review it before answering.'
 ON_PHONE = 'Answered on the phone'
-REASSIGNED = 'Reassigned to {name}'
 NOT_CLOSED = 'Your answer is in the chat. The card on the Mac of the member did not close yet. Send the answer again.'
 
 
@@ -192,7 +191,7 @@ class TeamPhoneCards:
         with self.lock:
             return self.db.execute('SELECT 1 FROM team_directs WHERE room=? AND entry=?', (room, entry)).fetchone() is None
 
-    def _card_reassign(self, room: str, bot: str, trigger: str, entry: str, member: str, ask: dict) -> None:
+    def _card_reassign(self, room: str, bot: str, entry: str, member: str, ask: dict) -> None:
         """After an agent asked `member` with a key (entry `entry`; docs/blockers.md, "Reassign"): close each open
         question with that key of the same agent for another person of the space, "Handled: Reassigned to <name>.",
         through the same close as a close of the agent (team_asks._team_ask_keyed). Phone members with the same `of`, and
@@ -233,13 +232,17 @@ class TeamPhoneCards:
                     try:
                         self._team_read(room)
                     except ROOM_ERRORS:
+                        log.warning('coconut.team_phone_cards room %s: the read before the close of the card %s failed.',
+                                    room[:8], last[3])
                         raise ServiceError(503, 'The log did not answer.')
                 with self.lock:
                     line = self.db.execute(KEY_LINE, (room, share, key, other)).fetchone()
-                if not line or line[3] != last[3] or line[4]:
+                    # A phone linked to the member can have answered under its own ID (ANSWERED).
+                    phone = self.db.execute(ANSWERED, (room, other, last[3])).fetchone()
+                if not line or line[3] != last[3] or line[4] or phone:
                     raise ServiceError(409, 'The card of this key changed.')
             try:
-                result = self._team_say(room, bot, trigger, f'reassign:{other}', f'Handled: {reason}.', request=False,
+                result = self._team_say(room, bot, entry, f'reassign:{other}', f'Handled: {reason}.', request=False,
                                         direct=other, ask={'key': key, 'closed': reason}, thread=last[1],
                                         check=open_still)
             except ServiceError:
