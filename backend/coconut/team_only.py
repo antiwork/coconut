@@ -153,6 +153,9 @@ class TeamOnlyService(TeamPhonePush, TeamPhoneFiles, TeamPhoneCards, TeamPhonePa
     restart_enabled = False
     # No person reads the Library here (Documents._page_audience).
     library_reader = False
+    # What the phone of a member can do here (`has` of GET /v1/state, Service.has). `phone_request` serves no
+    # arrangement, no settings and no list of deleted chats, so only the list of pages (_phone_library) is true.
+    has = {'layout': False, 'main_agent': False, 'deleted_chats': False, 'work_hours': False, 'all_pages': True}
 
     def __init__(self, data_dir, phones: bool = False):
         self.root, self.process_lock = take_data_folder(data_dir)

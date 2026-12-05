@@ -304,8 +304,10 @@ class TeamPhones:
             # questions of those agents for the member as cards (team_phone_cards.py).
             with self.lock:
                 cards = self._phone_cards(room, member)
+                row = self.team_store.room(room)
+            # `has` and `space_name` tell the app what this space has and the name that it shows (TeamOnlyService.has).
             return {'server_time': now(), 'cursor': cursor, 'model': None, 'bots': [], 'messages': [], 'tasks': [],
-                    'decisions': cards, 'artifacts': []}
+                    'decisions': cards, 'artifacts': [], 'has': self.has, 'space_name': row['name'] if row else ''}
         if (method, path) == ('GET', '/v1/updates'):
             return self._phone_updates(room, member, data)
         if (method, path) == ('POST', '/v1/decide'):

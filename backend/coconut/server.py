@@ -365,8 +365,8 @@ class Handler(BaseHTTPRequestHandler):
                 return
             if method == 'GET':
                 if url.path == '/v1/state':
-                    self._json(200, service.snapshot(timings=self.timings, content_only=self.headers.get('X-Coconut-State') in ('content', 'recent'),
-                        compact_history=self.headers.get('X-Coconut-State') == 'recent', recent_work=self.recent_work))
+                    self._json(200, {**service.snapshot(timings=self.timings, content_only=self.headers.get('X-Coconut-State') in ('content', 'recent'),
+                        compact_history=self.headers.get('X-Coconut-State') == 'recent', recent_work=self.recent_work), 'has': service.has})
                 elif url.path == '/v1/state/settings':
                     self._json(200, service.native_snapshot())
                 elif url.path == '/v1/arrangement':
