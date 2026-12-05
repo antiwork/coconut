@@ -358,6 +358,8 @@ class MoteRuntime(Runner):
         if event.get('type') != 'state' or not isinstance(event.get('patch'), dict):
             return
         patch = event['patch']
+        if 'display' in patch:
+            yield 'display', patch['display']
         for call, change in (patch.get('tool_calls') or {}).items():
             if isinstance(change, dict) and change.get('kind'):
                 tool, field = KINDS.get(change['kind'], ('terminal', 'command'))
