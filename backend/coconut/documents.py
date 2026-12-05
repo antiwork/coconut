@@ -732,6 +732,20 @@ class Documents:
         return _with_notes({'status': 'saved', 'key': key, 'version': document['version'],
                             'expires_at': document.get('expires_at')}, notes)
 
+    def show_display(self, turn_id: str, display) -> dict | None:
+        """The display of the session of a running turn, saved as the page of its agent (displays.py). A save that
+        changes nothing writes nothing (publish_page), so the whole display that a new process sends first adds no
+        version. None for a display that is no page and for a turn that no longer runs."""
+        from . import displays
+        arguments = displays.page(display)
+        bridge = getattr(self, 'gateway_bridge', None)
+        task_id = bridge.task_of(turn_id) if bridge is not None and arguments is not None else None
+        if task_id is None:
+            return None
+        with self.lock:
+            bot_id = self._agent_id(self._get('tasks', task_id)['bot_id'])
+        return self.publish_page(bot_id, arguments)
+
     def _page_audience(self, arguments: dict, document: dict | None, page: tuple) -> str | None:
         """The audience of a save on a Mac that runs Coconut for a team only: the one of the arguments, else the one
         of the existing document, else private. On a person's Mac a save names no audience and keeps the shares of the

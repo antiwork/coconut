@@ -121,7 +121,7 @@ The tap sends "Refund the order", "amount: 20" and "reason: damaged" as one mess
 
 ## An HTML page
 
-Use HTML only when no block can show the thing, for example a game or a custom drawing. Coconut refuses the save of an HTML page that sets a font, writes a color as a value (hex, name or function), uses a color scheme of d3, loads another file, or uses the network. Write each color as a token: `var(--c1)` to `var(--c6)`, `var(--text)`, `var(--text-2)`, `var(--bg)`, `var(--surface)` or `var(--line)`, or `coconut.palette` (the six chart colors) in a script. The page has d3 and Plot (Observable Plot), and the same stylesheet and blocks as Markdown: a table, a chart in `<figure class="chart" data-spec='...'>`, `<p class="lead">`, `<aside class="callout tip">` and `<pre class="mermaid">`. Light and dark mode come from the tokens.
+Use HTML only when no block can show the thing, for example a game or a custom drawing. Coconut refuses the save of an HTML page that sets a font, writes a color as a value (hex, name or function), uses a color scheme of d3, loads another file, or uses the network. Write each color as a token: `var(--c1)` to `var(--c6)`, `var(--text)`, `var(--text-2)`, `var(--bg)`, `var(--surface)`, `var(--line)` or `var(--alert)` (the red of a danger), or `coconut.palette` (the six chart colors) in a script. The page has d3 and Plot (Observable Plot), and the same stylesheet and blocks as Markdown: a table, a chart in `<figure class="chart" data-spec='...'>`, `<p class="lead">`, `<aside class="callout tip">` and `<pre class="mermaid">`. Light and dark mode come from the tokens.
 
 Use only the parts of the kit. Coconut refuses a class that neither the stylesheet of the kit nor a `<style>` of the page defines, and the refusal lists the classes of the kit. A class that a script of the page names, for example to find its elements, passes.
 
@@ -166,7 +166,7 @@ The folder also has `index.html`, the page as one file. A browser opens it from 
 
 ## A guide for one kind of page
 
-When agents make one kind of page often, such as a daily report, write a guide for it in `references/`. A new kind of page is a new guide, never new code. The guide holds what this page does not: the tool to call, the layout from top to bottom, the formats of its numbers, what to leave out, the one callout and its order, and one complete example that gets no notes. `references/spend-page.md` is the model. A question to the person follows "What an agent does through Coconut" in `SKILL.md`, and a note from the person follows `references/memory.md`.
+When agents make one kind of page often, such as a daily report, write a guide for it in `references/`. A new kind of page is a new guide, never new code. The guide holds what this page does not: the tool to call, the layout from top to bottom, the formats of its numbers, what to leave out, the one callout and its order, and one complete example that gets no notes. `references/spend-page.md` is the model. `references/dashboard-page.md` is the guide of a dashboard, a page that an agent on mote shows as its display and changes with a diff. A question to the person follows "What an agent does through Coconut" in `SKILL.md`, and a note from the person follows `references/memory.md`.
 
 ## What the person was looking at
 

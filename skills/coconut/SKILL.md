@@ -27,6 +27,7 @@ This guide names the Coconut tools by their long names, such as `coconut_save_do
 | A Spend page: what the agents cost, by agent, model and day (`coconut_read_usage`) | `references/spend-page.md` |
 | A People and agents page: who owns which agent, its model, routines, pages and folder (`coconut_read_agents`) | `references/people-page.md` |
 | A turn that starts "... tapped ... on a team card": a task that the person approved, a comment on GitHub | `references/agent-tasks.md` |
+| A dashboard of a team's work (Grow, Support, Ship): tiles and one list, shown as the display of a mote session and changed with a diff | `references/dashboard-page.md` |
 | A Status page: the alarms that are open and the states you watch, one line each (`coconut_save_document`) | `references/status-page.md` |
 | The person's layout: the size of the text (`layout.json`) | `references/layout.md` |
 | The memory of the space: a note from the person (a voice note, a quote, a link, "note ...", "remember ..."), where it goes, how to find it in a later chat, an undo, the care pass | `references/memory.md` |

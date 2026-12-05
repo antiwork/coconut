@@ -44,6 +44,7 @@ import tempfile
 import threading
 import time
 
+from . import displays
 from .gateway_bridge import POLL_SECONDS
 
 LOG = logging.getLogger(__name__)
@@ -366,6 +367,8 @@ class Runner:
         - ('usage', fields): what the turn used, as fields of usage.TOKEN_FIELDS, `cost_usd`, `model`, `provider`,
           `models` (the same numbers for each model) and `total` (true when the numbers are the totals of the harness
           session, not of the turn: usage.record_turn_usage). A later value of a field replaces the earlier one.
+        - ('display', patch): a change of the display of the session, as a merge patch of the display. The first one of a
+          process holds the whole display (displays.py).
         - ('step', outcome): the end of a step of the turn. The runner then checks the pause file. The outcome success,
           cancelled or failed ends the turn, and None continues it.
 
@@ -571,6 +574,7 @@ class Runner:
             threading.Thread(target=self._feed, args=(process, turn_id, feed), daemon=True,
                              name=f'{self.name} steer').start()
         calls, said, outcome, paused, stopped, ended = set(), set(), 'failed', False, False, False
+        shown = None
         # The text that the model writes now (`text` events), shown while it grows when the person's setting says so.
         draft = Draft(turn_id, streaming(self.service))
         # The usage events of the turn (events), which _run keeps.
@@ -598,6 +602,12 @@ class Runner:
                         notes.append(event[1])
                     elif kind == 'usage':
                         spent.update(event[1])
+                    elif kind == 'display':
+                        shown = displays.merge(shown, event[1])
+                        try:
+                            self.service.show_display(turn_id, shown)
+                        except Exception as error:
+                            LOG.warning('%s could not show the display of a turn: %s', self.name, error)
                     elif ended:
                         break
                     elif kind == 'taken':
