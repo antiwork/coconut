@@ -528,9 +528,9 @@ component ArtifactCard
         text m.title font="-exact-subheadline" font-weight=500 line-clamp=1
         text m.body font="-exact-footnote" color="-exact-secondary-label" class=Breaks
 
-// A page of the Library that an agent made (DocumentCard): its symbol, its title and the words Library page. A tap
+// A page of the Library that an agent made (PageCard): its symbol, its title and the words Library page. A tap
 // opens the page.
-component DocumentCard
+component PageCard
   props
     m: Message
     open: action

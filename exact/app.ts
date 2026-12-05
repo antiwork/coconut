@@ -492,7 +492,7 @@ const build = (): State => {
       message('demo-main-2', 'text', false, -20 * HOUR + MINUTE, 'Added to your to-dos for tonight.'),
       message('demo-main-3', 'text', true, -50 * MINUTE, 'Find out which sellers the Friday refunds touched.', { reads: true }),
       message('demo-main-4', 'text', false, -49 * MINUTE, 'I am matching the refunds to their sellers now.'),
-      message('demo-main-6', 'document', false, -48 * MINUTE, '', { title: 'Revenue by category', detail: 'preview-revenue' }),
+      message('demo-main-6', 'page', false, -48 * MINUTE, '', { title: 'Revenue by category', detail: 'preview-revenue' }),
       // The card of a question of the team agent Gumclaw, as the Mac makes it in the Coconut conversation.
       message('demo-main-7', 'blocker', false, -12 * MINUTE, '', {
         quiet: true,
@@ -615,7 +615,7 @@ const demoExtras = (chats: Map<string, ChatState>, rel: (iso: string) => number,
     photos: [{ key: 'url:assets/demo/failed-payouts.png', file: '', url: 'assets/demo/failed-payouts.png', caption: 'Failed payouts by reason', width: 1260, height: 810 }],
     from: `assistant:${payouts}`,
   }));
-  add(payouts, message('demo-page-payouts', 'document', false, rel('2026-09-08T11:23:00Z'), '', {
+  add(payouts, message('demo-page-payouts', 'page', false, rel('2026-09-08T11:23:00Z'), '', {
     title: 'Revenue by category', detail: 'preview-revenue', from: `assistant:${payouts}`,
   }));
   add(payouts, message('demo-card-payouts', 'blocker', false, rel('2026-09-08T11:26:00Z'), '', {
@@ -1263,7 +1263,7 @@ const rowOfMessage = (m: LvMessage, at: number, artifacts: Map<string, LvArtifac
   if (photo) return message(m.id, 'photos', false, at, '', { ...base, photos: [photoRef(photo.address, photo.caption)] });
   if (m.kind === 'decision' && blocker) return message(m.id, 'blocker', false, at, '', { ...base, blocker: blockerOf(blocker, blockerRows), quiet: true });
   if (artifact) return message(m.id, 'artifact', mine, at, artifact.preview, { ...base, title: artifact.title });
-  if (m.kind === 'document') return message(m.id, 'document', false, at, '', { ...base, title: m.text.trim() || 'Library page', detail: m.document_id ?? '' });
+  if (m.kind === 'document') return message(m.id, 'page', false, at, '', { ...base, title: m.text.trim() || 'Library page', detail: m.document_id ?? '' });
   const notice = m.role === 'assistant' ? m.process_notice : null;
   if (notice) {
     // ProcessNoticeRow: "Finished in coconut" or "Failed · exit 2", with the run time. A failure shows the last lines
@@ -3541,8 +3541,8 @@ const sources: Sources = {
     try {
       const reply = await (tunnel as Tunnel).request('GET', `/v1/documents/${encodeURIComponent(id)}`, headers('GET', { 'Accept-Encoding': 'gzip' }));
       if (reply.status !== 200) return { id, title: '', text: '', error: failureOf(reply) };
-      const document = (await jsonOf(reply)) as { title?: string; content?: string };
-      return { id, title: document.title ?? '', text: document.content ?? '', error: '' };
+      const pageJson = (await jsonOf(reply)) as { title?: string; content?: string };
+      return { id, title: pageJson.title ?? '', text: pageJson.content ?? '', error: '' };
     } catch (error) {
       return { id, title: '', text: '', error: (error as Error).message || 'The page did not load.' };
     }

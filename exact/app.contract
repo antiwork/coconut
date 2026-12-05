@@ -12,7 +12,7 @@
 // token name as a colour. Floating controls are iOS 26's Liquid Glass (`backgroundMaterial="glass"`).
 // Colours, fonts, sizes and the safe area are the platform's unless a row says otherwise.
 use Ack, Arranged, AskMark, Decided, PageWords, Chat, DeliveryState, Draft, Edited, Home, Inbox, Layout, Live, Made, Media, ModelOptions, PageAsk, PageFile, PageList, PairCode, PairState, Photo, Saved, Sock, Time, Viewport, Notify, Page from "./shapes.contract"
-use AskBar, BarNote, Paras, Working, FileChips, FileChip, fadeIn, riseIn, HomeBlocker, BlockerPage, HomeOption, HomeAnswered, HomeSection, HomeLine, HomeRow, ChatLine, PinCapsule, BarLayer, tint, tintFill, ground, cardFill, primary, quiet, compactAge, AboutLine, Breaks, Composer, HoldAction, PairRow, ArtifactCard, Bubble, HandoffRow, Switch, BlockerView, DayPill, DocumentCard, DraftBox, DraftEdit, NewLine, NoticeCard, PhotoTile, ProcessRow, SenderLine, SwipeDelete, WorkingLine, TypingDots, ReplyLine, chevron, attention, PageTile from "./parts.contract"
+use AskBar, BarNote, Paras, Working, FileChips, FileChip, fadeIn, riseIn, HomeBlocker, BlockerPage, HomeOption, HomeAnswered, HomeSection, HomeLine, HomeRow, ChatLine, PinCapsule, BarLayer, tint, tintFill, ground, cardFill, primary, quiet, compactAge, AboutLine, Breaks, Composer, HoldAction, PairRow, ArtifactCard, Bubble, HandoffRow, Switch, BlockerView, DayPill, PageCard, DraftBox, DraftEdit, NewLine, NoticeCard, PhotoTile, ProcessRow, SenderLine, SwipeDelete, WorkingLine, TypingDots, ReplyLine, chevron, attention, PageTile from "./parts.contract"
 use EmptyState from "exact:content"
 use CoconutLoader from "./loader.contract"
 use subscribePush, pushSubscription, pushPermissionState, PushSubscription, PushPermissionStatus from "@exact/push"
@@ -1761,7 +1761,7 @@ component Coconut
                       text m.body font="-exact-footnote" color="-exact-secondary-label" padding="2px 12px" testId=`activity-${m.id}`
                     else if m.kind == "notice"
                       NoticeCard(m=m)
-                    else if m.kind == "artifact" or m.kind == "document" or m.kind == "process"
+                    else if m.kind == "artifact" or m.kind == "page" or m.kind == "process"
                       column gap=2 max-width="87%" testId=`entry-${m.id}`
                         if m.sender != ""
                           SenderLine(sender=m.sender, mine=m.mine)
@@ -1770,8 +1770,8 @@ component Coconut
                             ArtifactCard(m=m, blocker=true)
                         else if m.kind == "artifact"
                           ArtifactCard(m=m, blocker=true)
-                        else if m.kind == "document"
-                          DocumentCard(m=m, open=openPage(m.detail))
+                        else if m.kind == "page"
+                          PageCard(m=m, open=openPage(m.detail))
                         else
                           ProcessRow(m=m)
                     else if m.kind == "handoff"
