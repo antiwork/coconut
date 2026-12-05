@@ -923,7 +923,7 @@ component Coconut
       nav = open(nav, "/")
     else if url == "/do/back"
       back()
-    else if url == "/settings"
+    else if url == "/settings" and not settingsShown
       openSettings()
     else if url == "/do/save-draft"
       saveDraft()
