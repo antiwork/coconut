@@ -150,8 +150,9 @@ component Coconut
   derive notifyFailure = match notifyChanged { case some(a) => a.error, case none => "" }
   // The person's layout as the phone keeps it (JSON of layout.json): the app reads its text size and `oneBar`.
   state arrangementJson = "" persist
-  // Whether the last Mac that answered is for a team only: the first paint of a start follows the last run, not the default.
-  state teamOnlyKept = false persist
+  // Whether the last Mac that answered is for a team only: the first paint of a start follows the last run. Before any
+  // Mac has answered, it is true, so a first start waits in the one bar and never flashes the tab bar.
+  state teamOnlyKept = true persist
   // The bar: whether its field is in use; the agent's chat of its conversation and the time
   // of that chat's newest message before the first question (the conversation shows what comes after); the label and
   // the card of the last answer by a pill; the card open in place on Home; and the line over the field.
@@ -374,7 +375,7 @@ component Coconut
   // The one bar: the field of the layout, never in the pairing. A Mac for a team only keeps no pages, so it has no
   // tabs. Before the layout is read, the phone's copy says it.
   // A Mac for a team only keeps no pages and takes no words: the screens show nothing of that, no refusal.
-  derive teamOnlyNow = home.teamOnly or library.teamOnly or teamOnlyKept
+  derive teamOnlyNow = home.teamOnly or library.teamOnly or (mode == "live" and teamOnlyKept)
   derive oneBar = mode != "pair" and (teamOnlyNow or (layout.json != "" ? layout.oneBar : arrangementJson.includes("\"oneBar\":true")))
   // The page of the tab that shows, as a link `coconut://page/<key>` finds it: the page of the Library with that key,
   // the person's own before a team's; else the Mac looks for the key, which also finds a page that the Library does
