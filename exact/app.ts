@@ -20,7 +20,7 @@ import type { Answer, Database, NativeModule, Result, Sources, Storage, StreamEv
 import { attest, resetAttestation } from '@exact/attestation';
 import { noPause, random, type Pause } from './crypto.ts';
 import { elementOf, matchLocally } from './layout-map.ts';
-import { registerPush, relayOrDirect, type PushConfig, type PushSubscription, type RelayRoute } from './push.ts';
+import { pushFault, registerPush, relayOrDirect, type PushConfig, type PushSubscription, type RelayRoute } from './push.ts';
 import {
   MAX_PAYLOAD, PATIENCE, clientToken, connect, fromBase64Url, newBox, newKeys, openBox, pairingPsk, relayTicket, text, toBase64Url, utf8,
   type Box, type Keys, type Link, type Reply, type Setup, type Tunnel,
@@ -2902,6 +2902,25 @@ const readOr = async <T>(path: string, fallback: T): Promise<T> => {
   }
 };
 
+// One try of the relay route and, when the route or the token changed, one registration with the Mac. `force` asks the
+// relay again after an earlier failure (relayOrDirect).
+const pushNow = async (subscription: PushSubscription, environment: 'development' | 'production', deviceId: string,
+  appId: string, store: Store, force: boolean): Promise<void> => {
+  const token = subscription.apple?.deviceToken ?? '';
+  const config = (await write('GET', '/v1/push/config', new Uint8Array())) as PushConfig;
+  const route = await relayOrDirect({
+    relay: RELAY, appId, fetch, attest, resetAttestation, keys: () => newKeys(), random,
+    get: () => store.get(PUSH), set: (value) => store.set(PUSH, value),
+  }, deviceId, token, environment, config, force);
+  const signed = [deviceId, token, environment, route?.route_id ?? '', route?.send_token ?? ''].join(':');
+  lastPush = { subscription, config, environment, route };
+  if (signed === pushedAs) return;
+  await registerPush(write, subscription, config, environment, route);
+  pushedAs = signed;
+  // The Mac knows this phone only now: ask again what it can use to reach it (`route`, `direct`).
+  if (!route && lastPush) lastPush.config = (await write('GET', '/v1/push/config', new Uint8Array())) as PushConfig;
+};
+
 const sources: Sources = {
   loadSaved: (_args, store) => {
     const saved = loadPairing(store);
@@ -2921,30 +2940,27 @@ const sources: Sources = {
     const saved = loadPairing(store);
     if (!apple || !token || !open || !saved) return { ok: false };
     const environment = (status as { apple?: { environment?: string } | null })?.apple?.environment === 'development' ? 'development' : 'production';
-    const config = (await write('GET', '/v1/push/config', new Uint8Array())) as PushConfig;
-    const route = await relayOrDirect({
-      relay: RELAY, appId: apple.appId, fetch, attest, resetAttestation, keys: () => newKeys(), random,
-      get: () => store.get(PUSH), set: (value) => store.set(PUSH, value),
-    }, saved.deviceId, token, environment, config);
-    const signed = [saved.deviceId, token, environment, route?.route_id ?? '', route?.send_token ?? ''].join(':');
-    lastPush = { subscription: subscription as PushSubscription, config, environment, route };
-    if (signed === pushedAs) return { ok: true };
-    await registerPush(write, subscription as PushSubscription, config, environment, route);
-    pushedAs = signed;
+    await pushNow(subscription as PushSubscription, environment, saved.deviceId, apple.appId, store, false);
     return { ok: true };
   },
 
   // The Notifications screen and the row of You that opens it. The settings of the Mac come with its settings
   // (readSettings); the work hours of this iPhone, and whether the Mac has GitHub and Gmail, are read once for each
   // opening (`round`). `minute` is the minute since launch, so a pause that ended shows as ended.
-  loadNotify: async ([live, _version, round, minute, zone, locale, zero]): Promise<Notify> => {
+  loadNotify: async ([live, _version, round, minute, zone, locale, zero], store): Promise<Notify> => {
     const now = zero + minute * MINUTE;
     let settings: NotifySettings | null | undefined = demoNotify;
     let schedule: Schedule = { ...demoSchedule, timezone: demoSchedule.timezone || zone };
-    let github = true, mail = false, registered = true, error = '';
+    let github = true, mail = false, registered = true, error = '', cut = false, why = '';
     if (live) {
       if (round !== notifyRead) {
         notifyRead = round;
+        // Each opening of the screen and each press of Try again asks the relay once more, for a phone that has no route.
+        const apple = lastPush?.subscription.apple;
+        if (lastPush && apple && !lastPush.route && pushFault()) {
+          await pushNow(lastPush.subscription, lastPush.environment, loadPairing(store)?.deviceId ?? '', apple.appId, store, true)
+            .catch(() => undefined);
+        }
         if (macNotify === undefined) {
           const read = await readOr<{ notifications?: NotifySettings | null } | null>('/v1/state/settings', null);
           if (read) macNotify = read.notifications ?? null;
@@ -2956,8 +2972,11 @@ const sources: Sources = {
       }
       // A Mac for a team only keeps no settings and no work hours: each message of a team agent notifies
       // (team_phone_push.py). Only iOS's permission is the person's there.
+      // No path: the phone has no route, and the Mac says that it has no route and no APNs key for this phone.
+      cut = lastPush !== null && !lastPush.route && lastPush.config.route !== true && lastPush.config.direct === false;
+      why = cut ? pushFault() : '';
       if (teamOnlyMac) {
-        return { ready: true, error: '', known: false, teamOnly: true, pauseEnd: 0, pauseText: '', people: 'all', agents: 'all', github: '', mail: '',
+        return { noRoute: cut, noRouteReason: why, ready: true, error: '', known: false, teamOnly: true, pauseEnd: 0, pauseText: '', people: 'all', agents: 'all', github: '', mail: '',
           registered: lastPush !== null, outside: 'same', start: '09:00', end: '18:00', hours: '', times: [], days: [], detail: '' };
       }
       settings = macNotify;
@@ -2971,7 +2990,7 @@ const sources: Sources = {
     const outside = schedule.enabled ? schedule.outside : 'same';
     const hours = hoursText(schedule, zone);
     return {
-      ready: settings !== undefined, error, known: settings != null, teamOnly: false, pauseEnd, pauseText: pauseEnd ? pauseTextOf(pauseEnd, now, zone, locale) : '',
+      noRoute: cut, noRouteReason: why, ready: settings !== undefined, error, known: settings != null, teamOnly: false, pauseEnd, pauseText: pauseEnd ? pauseTextOf(pauseEnd, now, zone, locale) : '',
       people: settings?.people ?? 'all', agents: settings?.agents ?? 'all',
       github: github ? settings?.github ?? 'mentions' : '', mail: mail ? settings?.mail ?? 'important' : '',
       registered, outside, start: schedule.start, end: schedule.end, hours, times: timesOf(schedule),

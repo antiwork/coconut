@@ -805,6 +805,9 @@ component Coconut
     notifyError = ""
     if top(nav).name != "notifications"
       nav = push(nav, "/settings/notifications")
+  // Try again (no route to this phone): the next read of the screen asks the relay once more.
+  action retryNotify
+    notifyRound = notifyRound + 1
   // A choice of the Notifications screen goes at once: what notifies, the pause, and the work hours of this iPhone.
   action chooseNotify(key: string, value: string)
     notifyError = ""
@@ -1959,6 +1962,16 @@ component Coconut
                       text "Pause notifications" flex=1
                   footer
                     text (notifyPaused ? "Urgent cards still notify you." : "")
+              if notify.noRoute
+                section
+                  row
+                    text "Notifications do not reach this phone." flex=1 testId="notify-no-route"
+                  if notify.noRouteReason != ""
+                    row
+                      text notify.noRouteReason font="-exact-footnote" color="-exact-secondary-label" flex=1 testId="notify-no-route-reason"
+                  row
+                    button press=retryNotify buttonStyle="bordered" testId="notify-retry"
+                      text "Try again"
               if not notify.ready
                 section
                   row

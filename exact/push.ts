@@ -5,7 +5,8 @@
 
 export type PushSubscription = { apple?: { deviceToken: string; appId: string } | null };
 // GET /v1/push/config: whether the Mac seals notifications for the relay (backend/coconut/push_relay.py).
-export type PushConfig = { configured: boolean; relay_url?: string; sender_public_key?: string };
+// `route` and `direct` are what this Mac can use to reach this phone (a team Mac only; an older Mac sends neither).
+export type PushConfig = { configured: boolean; relay_url?: string; sender_public_key?: string; route?: boolean; direct?: boolean };
 export type RelayRoute = { route_id: string; send_token: string; public_key: string };
 type Write = (method: string, path: string, body: unknown) => Promise<unknown>;
 
@@ -63,6 +64,13 @@ const fresh = async (deps: RelayDeps): Promise<Kept> => {
   const keys = await deps.keys();
   return { keyId: b64(deps.random(32)), privateKey: b64(keys.privateKey), publicKey: b64(keys.publicKey) };
 };
+// A step of the relay route that failed, in words for the Notifications screen: which step, and the HTTP status with the
+// relay's own short text, or the error name. It never holds a token or a key.
+const detail = (error: unknown): string => {
+  const { status, message } = error as { status?: number; message?: string };
+  return status ? `HTTP ${status}, ${String(message ?? '').slice(0, 60)}` : (error as Error)?.name || 'Error';
+};
+const fault = (what: string, error: unknown): Error => Object.assign(new Error(`${what} (${detail(error)}).`), { fault: true });
 const post = async (deps: RelayDeps, path: string, body: unknown): Promise<Record<string, unknown>> => {
   const reply = await deps.fetch(`${deps.relay}/v1/${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
   const value = (await reply.json().catch(() => ({}))) as Record<string, unknown>;
@@ -75,7 +83,8 @@ const post = async (deps: RelayDeps, path: string, body: unknown): Promise<Recor
 // the routing key. A route the relay gave for the same device, token, environment and Mac is used again.
 export const relayRoute = async (deps: RelayDeps, deviceId: string, token: string, environment: 'development' | 'production',
   config: PushConfig): Promise<RelayRoute | undefined> => {
-  if (!config.configured || config.relay_url !== deps.relay || !config.sender_public_key) return undefined;
+  if (!config.configured || !config.sender_public_key) throw fault('This Mac gave no relay setup', { name: 'NoRelayConfig' });
+  if (config.relay_url !== deps.relay) throw fault('This Mac names another relay', { name: 'OtherRelay' });
   const keep = (value: Kept): void => deps.set(JSON.stringify({ ...value, deviceId, sender: config.sender_public_key }));
   let kept = read(deps) ?? (await fresh(deps));
   keep(kept);
@@ -83,16 +92,20 @@ export const relayRoute = async (deps: RelayDeps, deviceId: string, token: strin
   if (kept.signature === signature && kept.route) return { route_id: kept.route.route_id, send_token: kept.route.send_token, public_key: kept.publicKey };
   for (let attempt = 0; ; attempt++) {
     const account = kept.keyId;
-    const { challenge, registered } = await post(deps, 'challenge', { key_id: kept.keyId });
+    const { challenge, registered } = await post(deps, 'challenge', { key_id: kept.keyId }).catch((error) => {
+      throw fault('The relay refused the challenge', error);
+    });
     // Sorted keys, as JSONSerialization's .sortedKeys; the relay reads the payload from these bytes.
     const payload = JSON.stringify({ app_id: deps.appId, challenge, device_id: deviceId, encryption_key: kept.publicKey,
       environment, token: token.toLowerCase() });
-    const proof = await deps.attest({ clientData: payload, account });
+    const proof = await deps.attest({ clientData: payload, account }).catch((error) => {
+      throw fault('App Attest is not available', error);
+    });
     const asserted = proof.format === 'apple-appattest-assertion';
     // A key that Exact attested before but the relay does not know (or the reverse) cannot register: Exact forgets the
     // key, the phone takes a new routing key, and it tries once more.
     if (asserted !== Boolean(registered) || !proof.token) {
-      if (attempt > 0) throw new Error('App Attest and the relay disagree about this phone.');
+      if (attempt > 0) throw fault('App Attest and the relay disagree about this phone', { name: 'KeyMismatch' });
       await deps.resetAttestation({ account });
       kept = await fresh(deps);
       keep(kept);
@@ -109,7 +122,7 @@ export const relayRoute = async (deps: RelayDeps, deviceId: string, token: strin
       route = await post(deps, 'register', body);
     } catch (error) {
       // The relay refuses the proof (an App Attest key it never saw): the same way out, once.
-      if ((error as Error).message !== 'App verification failed' || attempt > 0) throw error;
+      if ((error as Error).message !== 'App verification failed' || attempt > 0) throw fault('The relay refused the registration', error);
       await deps.resetAttestation({ account });
       kept = await fresh(deps);
       keep(kept);
@@ -117,7 +130,7 @@ export const relayRoute = async (deps: RelayDeps, deviceId: string, token: strin
     }
     const hex = (v: unknown): string => (typeof v === 'string' && /^[0-9a-f]{64}$/.test(v) ? v : '');
     const [route_id, send_token, manage_token] = [hex(route.route_id), hex(route.send_token), hex(route.manage_token)];
-    if (!route_id || !send_token || !manage_token) throw new Error('The relay gave no route.');
+    if (!route_id || !send_token || !manage_token) throw fault('The relay gave a bad route', { name: 'BadRoute' });
     const signed = [deviceId, token.toLowerCase(), environment, kept.keyId, config.sender_public_key].join(':');
     kept = { ...kept, signature: signed, route: { route_id, send_token, manage_token, public_key: kept.publicKey } };
     keep(kept);
@@ -127,15 +140,24 @@ export const relayRoute = async (deps: RelayDeps, deviceId: string, token: strin
 
 // A build that the relay refuses (one of another team, as a build installed by cable with a personal team: App Attest
 // names that team and bundle id) or a phone without App Attest gets no route. The Mac then sends to Apple itself when it
-// has its own APNs key (scripts/push.py). After one refusal, this run of the app does not ask the relay again.
-let refused = false;
-export const relayOrDirect = async (deps: RelayDeps, deviceId: string, token: string, environment: 'development' | 'production',
-  config: PushConfig): Promise<RelayRoute | undefined> => {
-  if (refused) return undefined;
-  try {
-    return await relayRoute(deps, deviceId, token, environment, config);
-  } catch {
-    refused = true;
+// has its own APNs key (scripts/push.py). After a failure, the app asks the relay again only when `force` is set: the
+// launch, a token change and a new connection ask once, and the Notifications screen asks once for each opening and for
+// each press of Try again. `pushFault` keeps the reason of the last failure, empty after a success.
+let failed = false;
+let reason = '';
+let running: Promise<RelayRoute | undefined> | null = null;
+export const pushFault = (): string => reason;
+export const relayOrDirect = (deps: RelayDeps, deviceId: string, token: string, environment: 'development' | 'production',
+  config: PushConfig, force = false): Promise<RelayRoute | undefined> => {
+  if (failed && !force) return Promise.resolve(undefined);
+  running ??= relayRoute(deps, deviceId, token, environment, config).then((route) => {
+    failed = false;
+    reason = '';
+    return route;
+  }, (error) => {
+    failed = true;
+    reason = (error as { fault?: boolean }).fault ? (error as Error).message : `The relay route failed (${detail(error)}).`;
     return undefined;
-  }
+  }).finally(() => { running = null; });
+  return running;
 };
