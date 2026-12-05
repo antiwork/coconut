@@ -1701,7 +1701,8 @@ component Coconut
               if chat.canDelete or chat.canRename
                 button popovertarget="agent-menu" aria-label=(chat.canDelete ? "Agent actions" : "Chat actions") testId="agent-actions"
                   image "symbol:ellipsis"
-            list id="transcript" appearance="none" -exact-scroll-edge-effect-hidden="top" virtualized=true scroll-start="end" scrollFollowEnd=true keyboardDismissMode="interactive" flex=1 min-height=0 overflow-x="hidden" touch-action="pan-y" pan=dragTimes panrelease=releaseTimes testId="transcript"
+            // pan-left leaves a drag to the right to UIKit, so the swipe back works; a drag to the left shows the times.
+            list id="transcript" appearance="none" -exact-scroll-edge-effect-hidden="top" virtualized=true scroll-start="end" scrollFollowEnd=true keyboardDismissMode="interactive" flex=1 min-height=0 overflow-x="hidden" touch-action="pan-left pan-y" pan=dragTimes panrelease=releaseTimes testId="transcript"
               for m in chat.messages key=m.id
                 // Rows of the person sit 2 points apart and a new side opens 10 points (Message.follows), 16 points
                 // from the edges of the screen, as Messages (exact-look/metrics.md). An agent's rows read as one text:
