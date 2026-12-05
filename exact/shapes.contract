@@ -80,9 +80,6 @@ shape ChatRow
 // demo), and `connected` says whether the app reads it now.
 shape Home
   agents: Agent[]
-  // The agents that the tab bar offered in Ask Coconut, which no screen reads now: the agents of the Mac other than Coconut's own, the
-  // person's own agent last, and then the main agent. Empty on a Mac that names no agent.
-  asks: Agent[]
   main: Agent
   spaceAgents: Agent[]
   // The most files that one message to the first space agent takes (0 when its Mac takes none).

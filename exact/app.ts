@@ -806,9 +806,6 @@ interface LvBot {
 const agentNameOf = (b: LvBot): string => (b.coconut === true ? 'Coconut' : b.project_key === 'personal' ? 'Personal' : b.name);
 // The agents that take a new chat (POST /v1/bots/<id>/chats). A Mac without `chats` takes new chats only in an agent that the Mac calls a project (`project`).
 const newChats = new Set<string>();
-// The project key that the Mac gives each agent (`project_key`), but for Coconut's
-// own. No screen reads them now: the tab bar offered them (open question of the owner).
-const agentKeys = new Map<string, string>();
 interface LvReference { message_id: string; text: string; author: string; role: string; document_id?: string | null }
 interface LvNotice { ok: boolean; command?: string | null; label?: string | null; place?: string | null; duration?: string | null; exit_code?: number | null; output?: string | null }
 interface LvMessage {
@@ -1310,7 +1307,6 @@ const fromSnapshot = (snap: Snapshot): State => {
   const agentById = new Map(bots.filter((b) => !b.chat_of).map((b) => [b.id, b]));
   const agentOfProfile = new Map(bots.filter((b) => b.project === true && !b.archived).map((b) => [b.profile, b]));
   newChats.clear();
-  agentKeys.clear();
   const artifacts = new Map(snap.artifacts.map((a) => [a.id, a]));
   blockerRows.clear();
   for (const d of snap.decisions) blockerRows.set(d.id, d);
@@ -1363,7 +1359,6 @@ const fromSnapshot = (snap: Snapshot): State => {
     const agent = agentNameOf(root);
     if (!bot.chat_of && !bot.archived) agents.push({ id: bot.id, name: agent });
     if (!bot.chat_of && !bot.archived && (bot.chats === true || (bot.chats === undefined && bot.project === true))) newChats.add(bot.id);
-    if (!bot.chat_of && !bot.archived && bot.coconut !== true && typeof bot.project_key === 'string' && bot.project_key !== '') agentKeys.set(bot.id, bot.project_key);
     // The messages that wait for the next turn stay in the chat as bubbles (Delivered), and the ones that the person
     // deleted go at once.
     const queue = heldOf(queues, bot.id);
@@ -3370,16 +3365,9 @@ const sources: Sources = {
     // starts a new chat with it. A space has no chat of people.
     const spaceAgents = Array.from(s.chats.values()).filter((c) => c.kind === 'direct' && !isAgentThread(c))
       .map((c): Agent => ({ id: c.id, name: c.agentName }));
-    // The agents that the tab bar offered in Ask Coconut, which no screen reads now: each agent of the Mac other than Coconut's own, by its
-    // name, with the agent of the person (`personal`) last, and then the main agent. The Mac names its agents;
-    // the app knows only that key. A Mac that names no agent offers nothing. The demo offers its agents.
-    const personal = (p: Agent): number => Number(agentKeys.get(p.id) === 'personal');
     const main = agents.find((p) => p.id === mainId);
-    const others = s.agents.filter((p) => p.id !== mainId && (!live || agentKeys.has(p.id))).sort((a, b) => personal(a) - personal(b) || (a.name < b.name ? -1 : 1));
-    const asks = others.length === 0 ? [] : main ? [...others, main] : others;
     return {
       agents,
-      asks,
       // Without the Coconut agent, `main` is empty.
       main: main ?? none,
       spaceAgents,
