@@ -50,12 +50,12 @@ shape Agent
   id: string
   name: string
 
-// One row of Chats: one conversation. `title` is the agent's name for its main conversation, else the topic of the
-// conversation, or the name of a team agent; `agent` names the agent under the topic of a further conversation, else
+// One row of Chats: one chat. `title` is the agent's name for its main chat, else the topic of the
+// chat, or the name of a space agent; `agent` names the agent under the topic of a further chat, else
 // it is empty.
 // `status` is working or idle: only what is true now. `lead` is the one fact of the row in medium before the line
 // (Working…), or empty; `line` is what follows
-// it, or the last message of talk: a card and its tap answer count only in Inbox. `step` is the start of the turn that a working chat runs now, or 0: the row
+// it, or the last message of talk: a blocker and its tap answer count only in Inbox. `step` is the start of the turn that a working chat runs now, or 0: the row
 // then shows the time since that turn started in place of the age of its newest message (ChatRowLayout.step).
 shape ChatRow
   id: string
@@ -71,21 +71,21 @@ shape ChatRow
   // No message yet: `at` is then the time of the snapshot, so Recent leaves it out.
   empty: bool
   step: number
-  // The person can delete it (archive it on the Mac): a chat or an agent of this Mac, not the Coconut conversation.
+  // The person can delete it (archive it on the Mac): a chat or an agent of this Mac, not the Coconut chat.
   canDelete: bool
 
 // `live` is true when the chats come from the Mac, and `banner` says why they may be old (a connection that failed).
-// `agents` are the person's agents, the main agent first, and `main` is the main agent. `people` are the people of
-// the person's team (`id` is the conversation with each), `team` its name. `mac` names the paired Mac (empty in the
+// `agents` are the person's agents, the main agent first, and `main` is the main agent. `spaceAgents` are the agents of
+// the person's space (`id` is the chat with each), `spaceName` its name. `mac` names the paired Mac (empty in the
 // demo), and `connected` says whether the app reads it now.
 shape Home
   agents: Agent[]
-  // The agents that the tab bar offered in Ask Coconut, which no screen reads now: the projects of the Mac other than Coconut's own, the
-  // person's own project last, and then the main agent. Empty on a Mac that names no project.
+  // The agents that the tab bar offered in Ask Coconut, which no screen reads now: the agents of the Mac other than Coconut's own, the
+  // person's own agent last, and then the main agent. Empty on a Mac that names no agent.
   asks: Agent[]
   main: Agent
   spaceAgents: Agent[]
-  // The most files that one message to the first team agent takes (0 when its Mac takes none).
+  // The most files that one message to the first space agent takes (0 when its Mac takes none).
   spaceFiles: number
   spaceName: string
   mac: string
@@ -98,10 +98,10 @@ shape Home
   live: bool
   banner: string
 
-// A photo of a chat or of a card (MessagePhoto, DecisionPreview). `src` is what a tile shows: a small copy that the
+// A photo of a chat or of a blocker (MessagePhoto, DecisionPreview). `src` is what a tile shows: a small copy that the
 // phone keeps of a file of the Mac (app:/tmp/upload/photos), a web address, or a picture of the app's assets; empty
 // while it loads. `full` is the picture that the viewer shows. `state` is loading, ready or failed. `width` and
-// `height` are the size that a card names for its preview, else 0.
+// `height` are the size that a blocker names for its preview, else 0.
 shape Photo
   key: string
   src: string
@@ -111,8 +111,8 @@ shape Photo
   width: number
   height: number
 
-// An option of a card (DecisionChoiceContent): the label, what it does, whether the agent recommends it, and its risk
-// (`risk` the label, such as Low risk, and `reason` why). `approve` options wait for the previews of the card.
+// An option of a blocker (DecisionChoiceContent): the label, what it does, whether the agent recommends it, and its risk
+// (`risk` the label, such as Low risk, and `reason` why). `approve` options wait for the previews of the blocker.
 shape Choice
   id: string
   label: string
@@ -121,12 +121,12 @@ shape Choice
   risk: string
   reason: string
   approve: bool
-  // A team card: the whole task that a tap gives the person's own agent, or empty.
+  // A space blocker: the whole task that a tap gives the person's own agent, or empty.
   task: string
-  // Whether words of the bar may choose it (typedOk in app.ts), else only a tap on the card.
+  // Whether words of the bar may choose it (typedOk in app.ts), else only a tap on the blocker.
   typed: bool
 
-// The message that a draft card sends once the person chooses Send (MessageDraftContent). An empty field shows no row.
+// The message that a draft blocker sends once the person chooses Send (MessageDraftContent). An empty field shows no row.
 shape Draft
   via: string
   from: string
@@ -135,11 +135,11 @@ shape Draft
   subject: string
   body: string
 
-// A card of a chat (DecisionCard). `context` holds its paragraphs, `sources` a line for each source, `risk` and `reason`
-// its assessment, and `drafts` the message of a draft card (none or one). `pending` shows the options, else the
-// receipt: its words, its mark (a symbol, or empty) and whether it is dimmed, for a card that closed without a choice.
+// A blocker of a chat (DecisionCard). `context` holds its paragraphs, `sources` a line for each source, `risk` and `reason`
+// its assessment, and `drafts` the message of a draft blocker (none or one). `pending` shows the options, else the
+// receipt: its words, its mark (a symbol, or empty) and whether it is dimmed, for a blocker that closed without a choice.
 // `chosen` is the option that the person picked: while `waiting` the answer waits for its Undo, while `sending` it goes
-// to the Mac. `error` says why the last answer did not go. `revision` is the revision of the card as it shows, which a
+// to the Mac. `error` says why the last answer did not go. `revision` is the revision of the blocker as it shows, which a
 // choice, the X and the sheet of Edit draft name.
 shape Blocker
   ref: string
@@ -171,12 +171,12 @@ shape Blocker
   revised: bool
   error: string
   revision: number
-  // The words of the question as its page shows them (cardBody in app.ts).
+  // The words of the blocker as its page shows them (blockerBody in app.ts).
   body: Block[]
-  // The list of the question (finance, support or product, first letter upper case), or empty.
+  // The list of the blocker (finance, support or product, first letter upper case), or empty.
   list: string
 
-// A part of the words of a question: Markdown paragraphs (`text`), the paragraphs of one Markdown link each in a row
+// A part of the words of a blocker: Markdown paragraphs (`text`), the paragraphs of one Markdown link each in a row
 // in sequence (`links`), or the paragraphs of one Markdown image each in a row of photos (`photos`).
 shape Block
   key: string
@@ -200,15 +200,15 @@ shape LinkRow
   at: number
   why: string
 
-// A row of a chat. `kind` is text, photos, activity, decision, artifact, document, process, notice, status, asked (the
-// question of a card of a team agent: `title` and its options in `body`) or chose (the option that was tapped); the
+// A row of a chat. `kind` is text, photos, activity, blocker, artifact, page, process, notice, status, asked (the
+// ask of a blocker of a space agent: `title` and its options in `body`) or chose (the option that was tapped); the
 // working line is the last row of a chat whose agent works. `startsDay` puts the day above the row, `stamped` the time
 // (a new day, or 15 minutes since the row before), `follows` keeps the row close under a row of the same side, and `newLine` the
 // New line of the messages that came since the person last read the chat. `sender` names who wrote a message of an
 // agent to another agent, `quote` and `quoteAuthor` the message that it answers. `photos` are the photos of a row of
-// photos, and `card` the card of a decision row (none or one). A process row is a background process of the harness that
+// photos, and `blocker` the blocker of a decision row (none or one). A process row is a background process of the harness that
 // ended: `title` its name, `body` how it ended with its run time, `detail` the command, or the last output of a
-// failure, and `failed` whether it failed. A document row is a page of the Library: `title` its title, `detail` its ID.
+// failure, and `failed` whether it failed. A page row is a page of the Library: `title` its title, `detail` its ID.
 // `receipt` is Delivered or Read under the last message of the person that a task held for its next turn, and `held`
 // a message that the task still holds and the person can edit or delete.
 shape Message
@@ -224,7 +224,7 @@ shape Message
   startsDay: bool
   stamped: bool
   follows: bool
-  // The last row of its side before the other side, a card or a time: its bubble has the small corner (Messages).
+  // The last row of its side before the other side, a blocker or a time: its bubble has the small corner (Messages).
   tail: bool
   newLine: bool
   sender: string
@@ -299,23 +299,23 @@ shape Chat
   live: bool
   missing: number
   muted: bool
-  // An agent's own conversation that the person can delete: its "..." has Delete agent.
+  // An agent's own chat that the person can delete: its "..." has Delete agent.
   canDelete: bool
   // An agent or a further chat of one that the person can rename: its "..." has Rename.
   canRename: bool
-  // The row of the newest card of this chat that waits for the person, or empty: "Waiting for you" brings it into view.
+  // The row of the newest blocker of this chat that waits for the person, or empty: "Waiting for you" brings it into view.
   waiting: string
   // The newest whole message from another side (empty: none). A change of it in the open chat is a message that came.
   heard: string
   // When that message was written: a change to an older one (the newest was unsent) is no message that came.
   heardAt: number
-  // The most files that one message of this chat takes: 0 in a chat with a team agent whose Mac takes none.
+  // The most files that one message of this chat takes: 0 in a chat with a space agent whose Mac takes none.
   files: number
 
-// A card of Inbox: the card as a chat shows it, the conversation that holds it and the row there (`row`, empty when
+// A blocker of Inbox: the blocker as a chat shows it, the chat that holds it and the row there (`row`, empty when
 // the phone does not hold it), the agent that asks, and whether the person kept it for later. `asker` is the original
-// conversation with the team agent that asked the question of the card, where Reply in chat starts a new one, or "".
-// `at` is when the card came, in the times of a ChatRow: its age on Home.
+// chat with the space agent that asked the blocker, where Reply in chat starts a new one, or "".
+// `at` is when the blocker came, in the times of a ChatRow: its age on Home.
 shape InboxItem
   ref: string
   chat: string
@@ -326,7 +326,7 @@ shape InboxItem
   asker: string
   at: number
 
-// The cards that wait for the person, in the order of Inbox. `loaded` is false until the first state of the Mac.
+// The blockers that wait for the person, in the order of Inbox. `loaded` is false until the first state of the Mac.
 shape Inbox
   items: InboxItem[]
   loaded: bool
@@ -343,7 +343,7 @@ shape Arranged
   error: string
 
 // The one bar before it sends: the time of the newest message of the agent's chat, as `loadChat` gives times (the
-// conversation of the bar shows only what comes after it), and the words to send, with one line for the agent that
+// chat of the bar shows only what comes after it), and the words to send, with one line for the agent that
 // names the page the person looked at.
 shape AskMark
   chat: string
@@ -352,8 +352,8 @@ shape AskMark
   words: string
 
 // What the one Decisions call made of the words of the bar (docs/exact.md, "POST /v1/decide"): `action` is `layout`
-// (the new file in `json`, empty with `reason` when the change cannot happen), `answer` (`option` of the top card),
-// `care` (the answer moves money or sends a message: the person chooses on the card), `open` (`target` of
+// (the new file in `json`, empty with `reason` when the change cannot happen), `answer` (`option` of the top blocker),
+// `care` (the answer moves money or sends a message: the person chooses on the blocker), `open` (`target` of
 // `targetKind` pin, page or chat), or `agent` (the words go to the agent: a question, a task, an edit of a page, an
 // unsure decision, and every failure of the call).
 shape Decided
@@ -398,13 +398,13 @@ shape ModelOptions
 shape Ack
   ok: bool
 
-// The reply of Save in the sheet of a draft card (MessageDraftEditor): whether the Mac kept the new message, and else
+// The reply of Save in the sheet of a draft blocker (MessageDraftEditor): whether the Mac kept the new message, and else
 // why not, in the Mac's words.
 shape Edited
   ok: bool
   error: string
 
-// The reply of a write that makes a thing: the id of the chat or of the project.
+// The reply of a write that makes a thing: the id of the chat or of the agent.
 shape Made
   id: string
 
@@ -451,22 +451,22 @@ shape FoundPage
   key: string
   title: string
   author: string
-  // The agent that wrote the page: an agent of this Mac or a team agent, by its ID; empty when the phone does not know it.
+  // The agent that wrote the page: an agent of this Mac or a space agent, by its ID; empty when the phone does not know it.
   writer: string
   at: number
   summary: string
   pinned: bool
-  // A page that a bot of another Mac shares: only that Mac can delete it, and it has no share items.
+  // A page that an agent of another Mac shares: only that Mac can delete it, and it has no share items.
   fromSpace: bool
-  // The team of that page, by its ID; empty for a page of this Mac.
+  // The space of that page, by its ID; empty for a page of this Mac.
   space: string
-  // The person shares this page of this Mac with at least one team.
+  // The person shares this page of this Mac with at least one space.
   shared: bool
   shares: PageShare[]
-  // The teams that have this page of this Mac, by name, for the line under its title; empty for none.
+  // The spaces that have this page of this Mac, by name, for the line under its title; empty for none.
   sharedWith: string
 
-// One share item of a page (PageShareItem): a team of this Mac, and whether it has the page now.
+// One share item of a page (PageShareItem): a space of this Mac, and whether it has the page now.
 shape PageShare
   space: string
   name: string

@@ -118,8 +118,8 @@ test "a swipe right on a message quotes it, and the reply carries the quote"
   expect tree missing "chat-reply"
   expect tree has "quote"
 
-// A drag of the conversation to the left shows the time of each message, and the rows spring back when let go.
-test "a drag left on the conversation shows the times of its messages"
+// A drag of the chat to the left shows the time of each message, and the rows spring back when let go.
+test "a drag left on the chat shows the times of its messages"
   tap "pair-demo"
   clock data
   clock settle
