@@ -957,8 +957,10 @@ What follows the id, and what does not:
   the Mac with no relay route (`relayOrDirect` in `exact/push.ts`).
 - A Mac sends nothing to a token without a route. Since 2026-12-05 a Mac has no path to Apple of its own (no APNs key,
   no `apns-provider`). A cable build has a development token and no route, so no notification reaches it. The Mac
-  keeps the token, logs one line when the phone registers, and the Notifications screen says that notifications do not
-  reach the phone. Use a build that the relay admits.
+  keeps the token. A team-only Mac logs one line when the phone registers, and its `GET /v1/push/config` adds `route`
+  and `direct` (both false), so the Notifications screen says that notifications do not reach the phone. A full Mac
+  adds neither the line nor the fields, so the screen there says that notifications may not reach the phone. Use a
+  build that the relay admits.
 
 The Mac app, since 2026-12-01: `host.macos` is in `app.json`, and `bun exact.mjs mac` builds the same app for a Mac
 (checked on a Mac with Xcode 27.0: it opens on the pairing screen, and the demo loads). The workflow `Exact Mac app`
