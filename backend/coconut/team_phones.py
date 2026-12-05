@@ -651,15 +651,15 @@ class TeamPhones:
                        for item in self._phone_cards(room, member)):
                 raise ServiceError(409, 'This question closed. Ask the agent in the chat.')
             return self._phone_card_thread(room, member, share, card)
-        document = next((document for document, of in self.team_store.page_entries(room).items() if of == entry), None)
-        document = self._pages.get(document) if document else None
+        page = next((page for page, of in self.team_store.page_entries(room).items() if of == entry), None)
+        page = self._pages.get(page) if page else None
         # Only a team page: a page that its agent made private keeps its entry ID (TeamPages._team_publish).
-        if (document is None or document.get('bot_id') not in bots or document.get('audience') != 'team'
-                or expired(document, self._now())):
+        if (page is None or page.get('bot_id') not in bots or page.get('audience') != 'team'
+                or expired(page, self._now())):
             raise ServiceError(409, CHOOSE_PAGE)
         thread = page_thread(room, member, share, entry)
         self.db.execute('''INSERT OR IGNORE INTO team_direct_threads (room, member, bot, thread, title)
-            VALUES (?, ?, ?, ?, ?)''', (room, member, share, thread, chat_title(document['title']) or None))
+            VALUES (?, ?, ?, ?, ?)''', (room, member, share, thread, chat_title(page['title']) or None))
         return thread
 
     def _phone_threads(self, room: str, member: str, share: str) -> dict:

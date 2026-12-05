@@ -436,10 +436,10 @@ def page_fields(fields: dict) -> dict | None:
     if summary is not None and not unicode_text(summary):
         return None
     try:
-        key, title, document_format, content, summary = page_to_save(fields)
+        key, title, page_format, content, summary = page_to_save(fields)
     except ServiceError:
         return None
-    return dict(bot=bot, key=key, title=title, format=document_format, summary=(summary or '').strip() or None,
+    return dict(bot=bot, key=key, title=title, format=page_format, summary=(summary or '').strip() or None,
                 size=len(content.encode()), expires_at=ends)
 
 
@@ -1836,7 +1836,7 @@ class TeamStore:
         """The pages that the person of this Mac shares with the room."""
         return {row[0] for row in self.db.execute('SELECT document FROM team_page_shares WHERE room=?', (room,))}
 
-    def shared_pages(self, document: str | None = None) -> dict[str, list[dict]]:
+    def shared_pages(self, page: str | None = None) -> dict[str, list[dict]]:
         """The teams of each shared page, or of one page: its active rooms, each as `room` and `name`, in the
         order of the names.
 
@@ -1847,19 +1847,19 @@ class TeamStore:
         teams = {}
         for row, room, name in self.db.execute('''SELECT s.document, s.room, r.name FROM team_page_shares s
                 JOIN team_rooms r ON r.room=s.room WHERE r.state=? AND (? IS NULL OR s.document=?)
-                ORDER BY r.name, s.room''', (ACTIVE, document, document)):
+                ORDER BY r.name, s.room''', (ACTIVE, page, page)):
             teams.setdefault(row, []).append({'room': room, 'name': name})
         return teams
 
-    def page_teams(self, document: str) -> list[dict]:
+    def page_teams(self, page: str) -> list[dict]:
         """The teams of one page now (shared_pages)."""
-        return self.shared_pages(document).get(document, [])
+        return self.shared_pages(page).get(page, [])
 
-    def rooms_of_page(self, document: str) -> list[str]:
+    def rooms_of_page(self, page: str) -> list[str]:
         """Each room that the person of this Mac shares the page with, in any state: for the steps that remove
         the shares of a page or wake the sync. Whether the page is shared now is shared_pages."""
         return [row[0] for row in self.db.execute('SELECT room FROM team_page_shares WHERE document=? ORDER BY room',
-                                                  (document,))]
+                                                  (page,))]
 
     def share_page(self, room: str, document: str, bot: str, entry: str) -> tuple[bool, bool]:
         """Share a page of `bot` with the room. The bot gets a share row with the entry ID `entry` when it has none
@@ -1886,11 +1886,11 @@ class TeamStore:
         """The entry ID of each page of this Mac that the room has or had as a `page` entry."""
         return dict(self.db.execute('SELECT document, entry FROM team_page_entries WHERE room=?', (room,)).fetchall())
 
-    def add_page_entry(self, room: str, document: str, entry: str) -> None:
-        self.db.execute('INSERT INTO team_page_entries (room, document, entry) VALUES (?, ?, ?)', (room, document, entry))
+    def add_page_entry(self, room: str, page: str, entry: str) -> None:
+        self.db.execute('INSERT INTO team_page_entries (room, document, entry) VALUES (?, ?, ?)', (room, page, entry))
 
-    def drop_page_entry(self, room: str, document: str) -> None:
-        self.db.execute('DELETE FROM team_page_entries WHERE room=? AND document=?', (room, document))
+    def drop_page_entry(self, room: str, page: str) -> None:
+        self.db.execute('DELETE FROM team_page_entries WHERE room=? AND document=?', (room, page))
 
     def written(self, room: str, member: str) -> dict[str, tuple]:
         """The `bot` and `page` entries that this Mac wrote and did not delete, each with its form: the profile and

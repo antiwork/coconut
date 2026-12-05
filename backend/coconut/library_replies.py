@@ -19,7 +19,7 @@ def report_key(title: str) -> str:
     return f'reply-{slug}-{digest}'
 
 
-def show_card(service, task: dict, document: dict, created: bool):
+def show_card(service, task: dict, page: dict, created: bool):
     """A card in the chat for a new page, and for an update that a person's message asked for. A routine
     that keeps a page current updates it quietly. One turn shows one card for each page. The caller holds
     the transaction."""
@@ -27,15 +27,15 @@ def show_card(service, task: dict, document: dict, created: bool):
         return
     started = task.get('_turn_started_at', task['created_at'])
     for message in service._task_messages(task['id']):
-        if (message['kind'] == 'document' and message.get('document_id') == document['id']
+        if (message['kind'] == 'document' and message.get('document_id') == page['id']
                 and message['created_at'] >= started):
-            if message['text'] != document['title']:
-                message['text'] = document['title']
+            if message['text'] != page['title']:
+                message['text'] = page['title']
                 service._put('messages', message)
                 service._event('message.updated', service._public(message), message['bot_id'], task['id'])
             return
-    service._message(task['bot_id'], document['title'], task_id=task['id'], kind='document',
-                     document_id=document['id'])
+    service._message(task['bot_id'], page['title'], task_id=task['id'], kind='document',
+                     document_id=page['id'])
 
 
 def remove_unasked_reports(service):
@@ -47,23 +47,23 @@ def remove_unasked_reports(service):
     if service._setting('unasked_reports_removed'):
         return
     removed = set()
-    for document in [document for document in service._pages.all() if document['key'].startswith('reply-')]:
+    for page in [page for page in service._pages.all() if page['key'].startswith('reply-')]:
         # Only a page that Coconut kept. A bot can choose a key that starts with reply-, but not the hash of its title.
-        if document['key'] != report_key(document['title']):
+        if page['key'] != report_key(page['title']):
             continue
         # The task of the latest save can be a later routine. The first card of the page names the task that made
         # it, because each new page showed a card. A page without a card stays.
         card = service.db.execute("SELECT data FROM messages WHERE json_extract(data,'$.kind')='document' AND "
                                   "json_extract(data,'$.document_id')=? ORDER BY rowid LIMIT 1",
-                                  (document['id'],)).fetchone()
+                                  (page['id'],)).fetchone()
         creator = json.loads(card[0]).get('task_id') if card else None
         if creator is None:
             continue
         asked = any(message['role'] == 'user' and message.get('_human_source_kind') == 'chat'
                     for message in service._task_messages(creator))
         if not asked:
-            service._remove_page(document, None)
-            removed.add(document['id'])
+            service._remove_page(page, None)
+            removed.add(page['id'])
     hidden = False
     for (data,) in service.db.execute("SELECT data FROM messages WHERE json_extract(data,'$.kind')='document'").fetchall():
         message = json.loads(data)

@@ -228,11 +228,11 @@ def find(home, key: str, adopt: bool = True, index=None) -> dict | None:
     return page
 
 
-def read(home, key: str, document_format: str, strict: bool = False) -> str | None:
+def read(home, key: str, page_format: str, strict: bool = False) -> str | None:
     """The content of a page as saved, or None when its file is missing or is a link. The service shows bytes that are
     not UTF-8 as replacement characters; `strict` (--back) gives None for them."""
     from .documents import MAX_CONTENT
-    path = Path(home) / PAGES / key / CONTENT[document_format]
+    path = Path(home) / PAGES / key / CONTENT[page_format]
     try:
         _check(path, home)
         with open(os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), 'rb') as handle:
@@ -260,20 +260,20 @@ def _place(home: Path, key: str) -> Path:
     return folder
 
 
-def write(home, document: dict, content: str | None = None, index=None) -> None:
+def write(home, page: dict, content: str | None = None, index=None) -> None:
     """Write a page: its content first, when it is given, then page.json, then index.html with `index`. A key folder
     with the same name in other letters, or a link on the way, raises PageError."""
     from .documents import MAX_CONTENT
     from .runner import write_file
-    folder = _place(Path(home), document['key'])
-    path = folder / CONTENT[document['format']]
+    folder = _place(Path(home), page['key'])
+    path = folder / CONTENT[page['format']]
     earlier = _lstat(path)
     old = path.read_bytes() if content is not None and S_ISREG(earlier[0]) and earlier[1] <= MAX_CONTENT else None
     if content is not None:
         write_file(path, content)
     stamp = list(_lstat(path)[1:]) if content is not None else _fields(folder / META).get('stamp')
     try:
-        _write_meta(folder, document, stamp)
+        _write_meta(folder, page, stamp)
     except OSError:
         # The content file and page.json stay a pair: the earlier content comes back, with its change time.
         if old is not None:
@@ -284,9 +284,9 @@ def write(home, document: dict, content: str | None = None, index=None) -> None:
         raise
     if content is not None:
         for name in CONTENT.values():
-            if name != CONTENT[document['format']]:
+            if name != CONTENT[page['format']]:
                 (folder / name).unlink(missing_ok=True)
-    _write_index(folder, document, index)
+    _write_index(folder, page, index)
 
 
 def remove(home, key: str, index: bool = True) -> None:
@@ -375,10 +375,10 @@ class FilePages:
                     documents.append(dict(sorted(dict(page, bot_id=bot_id).items())))
         return documents
 
-    def get(self, document_id) -> dict | None:
+    def get(self, page_id) -> dict | None:
         for bot_id, home in self._agents():
             for page in scan(home, self._adopt(), self._index(bot_id))[0]:
-                if page['id'] == document_id:
+                if page['id'] == page_id:
                     return dict(sorted(dict(page, bot_id=bot_id).items()))
         return None
 
@@ -397,40 +397,40 @@ class FilePages:
         page = find(home, key, self._adopt(), self._index(agent)) if home is not None else None
         return dict(sorted(dict(page, bot_id=agent).items())) if page else None
 
-    def content(self, document: dict) -> str | None:
+    def content(self, page: dict) -> str | None:
         """The content of the current version of a page, or None when the page now has another version."""
-        agent, home = self._folder(document['bot_id'])
-        current = find(home, document['key'], self._adopt(), self._index(agent)) if home is not None else None
-        if current is None or current['id'] != document['id'] or current['version'] != document['version']:
+        agent, home = self._folder(page['bot_id'])
+        current = find(home, page['key'], self._adopt(), self._index(agent)) if home is not None else None
+        if current is None or current['id'] != page['id'] or current['version'] != page['version']:
             return None
-        return read(home, document['key'], current['format'])
+        return read(home, page['key'], current['format'])
 
-    def _write(self, document: dict, content: str | None) -> None:
+    def _write(self, page: dict, content: str | None) -> None:
         from .service_base import ServiceError
-        agent, home = self._folder(document['bot_id'])
+        agent, home = self._folder(page['bot_id'])
         if home is None or self._missing(home):
             raise ServiceError(409, 'The agent has no folder for its pages. Restore its agent folder.')
-        if document['version'] == 1 and _lstat(home / PAGES / document['key'])[0]:
-            raise ServiceError(409, f'{home / PAGES / document["key"]} holds files that are not a page. Choose another '
+        if page['version'] == 1 and _lstat(home / PAGES / page['key'])[0]:
+            raise ServiceError(409, f'{home / PAGES / page["key"]} holds files that are not a page. Choose another '
                                     'key.')
         try:
-            write(home, document, content, self._index(agent))
+            write(home, page, content, self._index(agent))
         except (OSError, PageError) as error:
             raise ServiceError(409, f'Coconut did not save the page. {error}') from None
 
-    def put(self, document: dict) -> None:
+    def put(self, page: dict) -> None:
         """Write the fields of a page, for example its pin."""
-        self._write(document, None)
+        self._write(page, None)
 
-    def save(self, document: dict, content: str) -> None:
-        self._write(document, content)
+    def save(self, page: dict, content: str) -> None:
+        self._write(page, content)
 
-    def remove(self, document: dict) -> None:
-        home = self._folder(document['bot_id'])[1]
+    def remove(self, page: dict) -> None:
+        home = self._folder(page['bot_id'])[1]
         from .service_base import ServiceError
         if home is not None:
             try:
-                remove(home, document['key'], not getattr(self.service, 'team_only', False))
+                remove(home, page['key'], not getattr(self.service, 'team_only', False))
             except PageError as error:
                 raise ServiceError(409, f'Coconut did not delete the page. {error}') from None
 

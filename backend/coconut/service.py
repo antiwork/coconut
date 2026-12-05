@@ -1061,8 +1061,8 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
         fingerprint = digest(encoded([device_id, method, path, data]))
         if method in ('DELETE', 'PATCH') and path.startswith('/v1/documents/') and path.count('/') == 3:
             # A delete or a pin is the same each time, so it needs no saved response.
-            document_id = path.rsplit('/', 1)[1]
-            return self.delete_document(document_id) if method == 'DELETE' else self.pin_document(document_id, data)
+            page_id = path.rsplit('/', 1)[1]
+            return self.delete_document(page_id) if method == 'DELETE' else self.pin_document(page_id, data)
         if unread.is_read(method, path):
             # A read reads through the newest message at the time it runs, so it runs each time and keeps no saved
             # response. A saved one read nothing: an app that lost the answer of a read kept its key, and each later
@@ -2055,15 +2055,15 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
             raise ServiceError(409, 'Restore this chat first.')
         return message
 
-    def _page_reference(self, bot, document_id):
+    def _page_reference(self, bot, page_id):
         """A message about a Library page of the bot (\"Ask the bot about this page\"). It quotes the page as a reply
         quotes a message, and the bot reads the page by its key."""
         from .documents import expired
-        document = self._pages.get(document_id) if isinstance(document_id, str) else None
-        if document is None or document['bot_id'] != bot['id'] or expired(document, now()):
+        page = self._pages.get(page_id) if isinstance(page_id, str) else None
+        if page is None or page['bot_id'] != bot['id'] or expired(page, now()):
             raise ServiceError(409, 'Choose a page of this agent in the Library.')
-        return dict(message_id='', text=document['title'], author='Library', role='document',
-                    document_id=document['id'], document_key=document['key'])
+        return dict(message_id='', text=page['title'], author='Library', role='document',
+                    document_id=page['id'], document_key=page['key'])
 
     def _reply_reference(self, message):
         author = 'You' if message['role'] == 'user' else self._get('bots', message.get('sender_bot_id') or message['bot_id'])['name']

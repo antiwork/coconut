@@ -83,11 +83,11 @@ def bot_entry(bot: dict, open: bool = False) -> dict:
     return fields
 
 
-def page_entry(document: dict, content: str, bot: str) -> dict:
+def page_entry(page: dict, content: str, bot: str) -> dict:
     """The fields of the `page` entry of a page. `bot` is the entry ID of the `bot` entry of its bot."""
-    return {'kind': 'page', 'bot': bot, 'key': document['key'], 'title': document['title'],
-            'format': document['format'], 'summary': document.get('summary'), 'content': content,
-            'version': document['version'], 'expires_at': document.get('expires_at')}
+    return {'kind': 'page', 'bot': bot, 'key': page['key'], 'title': page['title'],
+            'format': page['format'], 'summary': page.get('summary'), 'content': content,
+            'version': page['version'], 'expires_at': page.get('expires_at')}
 
 
 def payload_problem(fields: dict) -> str | None:
@@ -130,13 +130,13 @@ def team_library(db, current: str) -> tuple[list[dict], list[dict]]:
     return [team_document(row) for row in pages], [team_bot(row) for row in bots]
 
 
-def team_page(db, document_id: str, current: str, *, content: bool = False) -> dict:
+def team_page(db, page_id: str, current: str, *, content: bool = False) -> dict:
     """One team page that the Library shows, or the reason for the phone. A page past its end answers as an ended
     local page does. `current` is the time of the store."""
     from .documents import expired
     from .service_base import ServiceError
     store = TeamStore(db)
-    row = store.page(*team_ids(document_id))
+    row = store.page(*team_ids(page_id))
     if row is None:
         raise ServiceError(404, 'Page was not found.')
     if expired(row, current):
@@ -195,7 +195,7 @@ class TeamPages:
         self.team_wake()
         return self._team_answer(room_id)
 
-    def team_share_page(self, room_id: str, document_id: str) -> dict:
+    def team_share_page(self, room_id: str, page_id: str) -> dict:
         """PUT /v1/team/rooms/<room>/pages/<document>: the person shares a page of a bot of this Mac with a room. The
         page goes to the room with its bot as the author, and so does each later version. A second share changes
         nothing. The next pass writes the entries."""
@@ -212,24 +212,24 @@ class TeamPages:
                 raise ServiceError(404, 'This Mac is not in this team.')
             if room['state'] != ACTIVE:
                 raise ServiceError(409, INACTIVE[room['state']])
-            document = self._team_document(document_id)
-            bot = self._team_bot(document['bot_id'])
-            if bot is None or bot.get('_deleted') or expired(document, self._now()):
+            page = self._team_document(page_id)
+            bot = self._team_bot(page['bot_id'])
+            if bot is None or bot.get('_deleted') or expired(page, self._now()):
                 raise ServiceError(404, 'Page was not found.')
             if bot.get('archived'):
                 raise ServiceError(409, 'The agent of this page is archived. Restore the agent, then share the page.')
-            problem = payload_problem(page_entry(dict(WIDEST, key=document['key'], title=document['title'],
-                                                      format=document['format'], summary=document.get('summary')),
-                                                 self._pages.content(document) or '', WIDEST_BOT))
+            problem = payload_problem(page_entry(dict(WIDEST, key=page['key'], title=page['title'],
+                                                      format=page['format'], summary=page.get('summary')),
+                                                 self._pages.content(page) or '', WIDEST_BOT))
             if problem:
                 raise ServiceError(413, f'Coconut did not share the page. {problem}')
-            self._team_page_events(room_id, document, *self.team_store.share_page(
-                room_id, document['id'], bot['id'], token_hex(16)))
-            answer = self._team_shared_page(document)
+            self._team_page_events(room_id, page, *self.team_store.share_page(
+                room_id, page['id'], bot['id'], token_hex(16)))
+            answer = self._team_shared_page(page)
         self.team_wake()
         return {'document': answer}
 
-    def team_stop_page(self, room_id: str, document_id: str) -> dict:
+    def team_stop_page(self, room_id: str, page_id: str) -> dict:
         """DELETE /v1/team/rooms/<room>/pages/<document>: the person stops sharing a page with a room. The next pass
         removes the page from the room, and the author entry of its bot when the bot has no other shared page there.
         A stop of a page that the room does not have changes nothing and answers as a stop that worked."""
@@ -238,23 +238,23 @@ class TeamPages:
             raise ServiceError(409, NO_PAGE_SHARE)
         self._team_room(room_id)
         with self.transaction():
-            document = self._team_document(document_id)
-            self._team_page_events(room_id, document, *self.team_store.stop_page(
-                room_id, document['id'], document['bot_id'], lambda: self._team_page_ids(document['bot_id'])))
-            answer = self._team_shared_page(document)
+            page = self._team_document(page_id)
+            self._team_page_events(room_id, page, *self.team_store.stop_page(
+                room_id, page['id'], page['bot_id'], lambda: self._team_page_ids(page['bot_id'])))
+            answer = self._team_shared_page(page)
         self.team_wake()
         return {'document': answer}
 
-    def _team_document(self, document_id) -> dict:
+    def _team_document(self, page_id) -> dict:
         """A page of this Mac for a share or a stop. A team page of another Mac is not one. The caller holds the
         transaction."""
         from .service_base import ServiceError
-        document = None
-        if unicode_text(document_id) and 0 < len(document_id) <= MAX_BOT_ID:
-            document = self._pages.get(document_id)
-        if document is None:
+        page = None
+        if unicode_text(page_id) and 0 < len(page_id) <= MAX_BOT_ID:
+            page = self._pages.get(page_id)
+        if page is None:
             raise ServiceError(404, 'Page was not found.')
-        return document
+        return page
 
     def _team_page_events(self, room_id: str, document: dict, page: bool, bot: bool) -> None:
         """The events of a share or a stop: the Library shows the teams of a page, and the Team screen shows the bots
@@ -265,18 +265,18 @@ class TeamPages:
         if bot:
             self._event(TEAM_EVENT, {'team': room_id})
 
-    def _team_shared_page(self, document: dict) -> dict:
+    def _team_shared_page(self, page: dict) -> dict:
         """A page as GET /v1/documents lists it, with its teams. The caller holds the service lock, or it is a read
         view with its own connection, so the store of the connection reads the shares."""
-        return dict(document, **page_audience(TeamStore(self.db).page_teams(document['id'])))
+        return dict(page, **page_audience(TeamStore(self.db).page_teams(page['id'])))
 
-    def _team_forget_page(self, document: dict) -> None:
+    def _team_forget_page(self, page: dict) -> None:
         """Remove the shares of a page that goes. The author entry of its bot goes with its last shared page. The
         caller holds the transaction."""
-        rooms = self.team_store.rooms_of_page(document['id'])
+        rooms = self.team_store.rooms_of_page(page['id'])
         for room in rooms:
-            self._team_page_events(room, document, *self.team_store.stop_page(
-                room, document['id'], document['bot_id'], lambda: self._team_page_ids(document['bot_id'])))
+            self._team_page_events(room, page, *self.team_store.stop_page(
+                room, page['id'], page['bot_id'], lambda: self._team_page_ids(page['bot_id'])))
         if rooms:
             self.team_wake()
 
@@ -295,12 +295,12 @@ class TeamPages:
             return
         for (data,) in self.db.execute("SELECT data FROM documents WHERE json_extract(data, '$.audience') IS NOT NULL"
                                        ).fetchall():
-            document = json.loads(data)
-            if document.pop('audience') == 'team':
-                for room in self.team_store.rooms_of(document['bot_id']):
+            page = json.loads(data)
+            if page.pop('audience') == 'team':
+                for room in self.team_store.rooms_of(page['bot_id']):
                     self.db.execute('INSERT OR IGNORE INTO team_page_shares (room, document) VALUES (?, ?)',
-                                    (room, document['id']))
-            self._put('documents', document)
+                                    (room, page['id']))
+            self._put('documents', page)
         for room, bot in self.db.execute('SELECT room, bot FROM team_shares').fetchall():
             self.team_store.drop_idle_bot(room, bot, self._team_page_ids(bot))
 
@@ -308,7 +308,7 @@ class TeamPages:
         """The IDs of the pages of a bot, for TeamStore.drop_idle_bot. None when one cannot be read now, so the share
         of the bot stays (FilePages.of_bot)."""
         store = self._pages
-        ids = {document['id'] for document in store.of_bot(bot_id)}
+        ids = {page['id'] for page in store.of_bot(bot_id)}
         return None if getattr(store, 'failed', None) else ids
 
     def _team_opens(self, bot: dict) -> bool:
@@ -378,10 +378,10 @@ class TeamPages:
             # Most passes change no entry ID, so they open no write transaction.
             if added or gone:
                 with self.transaction():
-                    for document_id, entry in added.items():
-                        self.team_store.add_page_entry(room_id, document_id, entry)
-                    for document_id in gone:
-                        self.team_store.drop_page_entry(room_id, document_id)
+                    for page_id, entry in added.items():
+                        self.team_store.add_page_entry(room_id, page_id, entry)
+                    for page_id in gone:
+                        self.team_store.drop_page_entry(room_id, page_id)
         refusals = self._team_refusals.setdefault(room_id, {})
         forms = {entry: form for entry, form, _, _ in steps}
         for entry in [entry for entry, refusal in refusals.items() if forms.get(entry) != refusal['form']]:
@@ -425,29 +425,29 @@ class TeamPages:
         # The entries of an agent with a page that Coconut cannot read now stay in this pass (FilePages.all).
         kept = {shares[bot_id] for bot_id in getattr(store, 'failed', ()) if bot_id in shares}
         shared = self.team_store.page_shares(room_id) if self.library_reader else None
-        documents = [document for document in pages if document['bot_id'] in bots
-                     and (document['id'] in shared if self.library_reader else document.get('audience') == 'team')
-                     and not expired(document, current)]
+        documents = [page for page in pages if page['bot_id'] in bots
+                     and (page['id'] in shared if self.library_reader else page.get('audience') == 'team')
+                     and not expired(page, current)]
         if self.library_reader:
             # On a person's Mac a bot is the author of its shared pages, so its entry stays only while one shows.
-            authors = {document['bot_id'] for document in documents}
+            authors = {page['bot_id'] for page in documents}
             bots = {bot_id: bot for bot_id, bot in bots.items() if bot_id in authors}
         entries = self.team_store.page_entries(room_id)
-        added = {document['id']: token_hex(16) for document in documents if document['id'] not in entries}
+        added = {page['id']: token_hex(16) for page in documents if page['id'] not in entries}
         written = self.team_store.written(room_id, room['member'])
         # A page that is gone, and whose entry the log no longer has, needs its entry ID no more.
-        present = {document['id'] for document in pages}
-        gone = [document_id for document_id, entry in entries.items() if entry not in written
-                and document_id not in present]
+        present = {page['id'] for page in pages}
+        gone = [page_id for page_id, entry in entries.items() if entry not in written
+                and page_id not in present]
         entries.update(added)
         wanted = {}
         for bot_id, bot in bots.items():
             fields = bot_entry(bot, open=self._team_opens(bot))
             wanted[shares[bot_id]] = (('bot', fields['name'], fields['avatar'], fields['color'], 'open' in fields,
                                        'direct' in fields), {'bot_id': bot_id}, fields)
-        for document in documents:
-            wanted[entries[document['id']]] = (('page', shares[document['bot_id']], document['version']),
-                                               {'document': document['id'], 'key': document['key']}, document)
+        for page in documents:
+            wanted[entries[page['id']]] = (('page', shares[page['bot_id']], page['version']),
+                                               {'document': page['id'], 'key': page['key']}, page)
         steps = [(entry, ('delete',), {}, {'kind': 'delete'}) for entry, form in written.items()
                  if entry not in wanted and entry not in kept and not (form[0] == 'page' and form[1] in kept)]
         steps += [(entry, form, label, source) for entry, (form, label, source) in wanted.items()
