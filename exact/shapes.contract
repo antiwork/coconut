@@ -16,9 +16,11 @@ shape Notify
   known: bool
   // A Mac for a team only: no settings and no work hours, only iOS's permission.
   teamOnly: bool
-  // True when this phone has a token and no route, and its Mac has neither a route nor an APNs key for it: no
-  // notification reaches the phone. `noRouteReason` is the step that failed, empty when the app has none.
+  // True when this phone has a token, no route, a failed relay route (`noRouteReason`, the step that failed) and a Mac
+  // that does not say it sends direct. `noRouteSure` is true when the Mac said that it has no route and no direct path;
+  // false for an older Mac, which says nothing and may still deliver.
   noRoute: bool
+  noRouteSure: bool
   noRouteReason: string
   pauseEnd: number
   pauseText: string

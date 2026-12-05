@@ -2951,7 +2951,7 @@ const sources: Sources = {
     const now = zero + minute * MINUTE;
     let settings: NotifySettings | null | undefined = demoNotify;
     let schedule: Schedule = { ...demoSchedule, timezone: demoSchedule.timezone || zone };
-    let github = true, mail = false, registered = true, error = '', cut = false, why = '';
+    let github = true, mail = false, registered = true, error = '', cut = false, why = '', sure = false;
     if (live) {
       if (round !== notifyRead) {
         notifyRead = round;
@@ -2972,11 +2972,13 @@ const sources: Sources = {
       }
       // A Mac for a team only keeps no settings and no work hours: each message of a team agent notifies
       // (team_phone_push.py). Only iOS's permission is the person's there.
-      // No path: the phone has no route, and the Mac says that it has no route and no APNs key for this phone.
-      cut = lastPush !== null && !lastPush.route && lastPush.config.route !== true && lastPush.config.direct === false;
-      why = cut ? pushFault() : '';
+      // No path that the app knows of: the phone has no route, the relay route failed (the reason), and the Mac does not
+      // say that it sends direct. A Mac that says `route` and `direct` false is sure (noRouteSure); an older Mac says nothing.
+      why = pushFault();
+      cut = lastPush !== null && !lastPush.route && why !== '' && lastPush.config.route !== true && lastPush.config.direct !== true;
+      sure = cut && lastPush?.config.direct === false;
       if (teamOnlyMac) {
-        return { noRoute: cut, noRouteReason: why, ready: true, error: '', known: false, teamOnly: true, pauseEnd: 0, pauseText: '', people: 'all', agents: 'all', github: '', mail: '',
+        return { noRoute: cut, noRouteSure: sure, noRouteReason: cut ? why : '', ready: true, error: '', known: false, teamOnly: true, pauseEnd: 0, pauseText: '', people: 'all', agents: 'all', github: '', mail: '',
           registered: lastPush !== null, outside: 'same', start: '09:00', end: '18:00', hours: '', times: [], days: [], detail: '' };
       }
       settings = macNotify;
@@ -2990,7 +2992,7 @@ const sources: Sources = {
     const outside = schedule.enabled ? schedule.outside : 'same';
     const hours = hoursText(schedule, zone);
     return {
-      noRoute: cut, noRouteReason: why, ready: settings !== undefined, error, known: settings != null, teamOnly: false, pauseEnd, pauseText: pauseEnd ? pauseTextOf(pauseEnd, now, zone, locale) : '',
+      noRoute: cut, noRouteSure: sure, noRouteReason: cut ? why : '', ready: settings !== undefined, error, known: settings != null, teamOnly: false, pauseEnd, pauseText: pauseEnd ? pauseTextOf(pauseEnd, now, zone, locale) : '',
       people: settings?.people ?? 'all', agents: settings?.agents ?? 'all',
       github: github ? settings?.github ?? 'mentions' : '', mail: mail ? settings?.mail ?? 'important' : '',
       registered, outside, start: schedule.start, end: schedule.end, hours, times: timesOf(schedule),

@@ -1965,13 +1965,11 @@ component Coconut
               if notify.noRoute
                 section
                   row
-                    text "Notifications do not reach this phone." flex=1 testId="notify-no-route"
-                  if notify.noRouteReason != ""
-                    row
-                      text notify.noRouteReason font="-exact-footnote" color="-exact-secondary-label" flex=1 testId="notify-no-route-reason"
-                  row
-                    button press=retryNotify buttonStyle="bordered" testId="notify-retry"
-                      text "Try again"
+                    column gap=8 align-items="flex-start" padding="4px 0px" flex=1
+                      text (notify.noRouteSure ? "Notifications do not reach this phone." : "Notifications may not reach this phone.") testId="notify-no-route"
+                      text notify.noRouteReason font="-exact-subheadline" color="-exact-secondary-label" testId="notify-no-route-reason"
+                      button press=retryNotify buttonStyle="bordered" testId="notify-retry"
+                        text "Try again"
               if not notify.ready
                 section
                   row
