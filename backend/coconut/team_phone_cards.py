@@ -27,7 +27,7 @@ import logging
 import time
 
 from .service_base import ServiceError, digest, instant
-from .team_asks import ASK_SECONDS, CHOSE, ask_context, ask_fields, ask_labels, ask_options
+from .team_asks import ASK_SECONDS, CHOSE, HIDDEN, ask_context, ask_fields, ask_labels, ask_options
 from .team_pages import team_id, team_ids
 from .team_turns import KEY_LINE, REASSIGNED, SAID
 
@@ -214,7 +214,10 @@ class TeamPhoneCards:
                 "SELECT DISTINCT d.member FROM team_directs d JOIN team_rooms r ON r.room=d.room WHERE d.room=? AND "
                 "d.bot=? AND d.writer=r.member AND json_extract(d.ask,'$.key')=? AND d.member!=?",
                 (room, share, key, member)) if (self._team_phone_of(room, other) or other) != one]
-        reason = REASSIGNED.format(name=person['name'] if person else 'another member')
+        # The name comes from a profile of another Mac: one printable line without hiding characters (team_asks.HIDDEN).
+        name = person['name'] if person and person['name'].isprintable() and not HIDDEN.search(person['name']) \
+            else 'another member'
+        reason = REASSIGNED.format(name=name)
         for other in others:
             with self.lock:
                 last = self.db.execute(KEY_LINE, (room, share, key, other)).fetchone()
@@ -248,5 +251,5 @@ class TeamPhoneCards:
             except ServiceError:
                 continue
             if result != SAID:
-                log.warning('coconut.team_phone_cards room %s: the card of the key %s for %s did not close on a '
-                            'reassign (%s).', room[:8], key, other[:8], result)
+                log.warning('coconut.team_phone_cards room %s: the card %s did not close on a reassign (%s).',
+                            room[:8], last[3], result)
