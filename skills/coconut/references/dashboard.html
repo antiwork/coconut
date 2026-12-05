@@ -117,6 +117,10 @@ header { display: none; }
     }
     list.replaceChildren(...rows);
   };
+  addEventListener("DOMContentLoaded", () => {
+    const saved = document.getElementById("display-state");
+    if (saved) draw(JSON.parse(saved.textContent));
+  });
   addEventListener("message", event => {
     const display = event.data && event.data.type === "state" && event.data.state && event.data.state.display;
     if (display) draw(display);

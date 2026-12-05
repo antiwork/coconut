@@ -1,6 +1,6 @@
 # A dashboard: a page that you show as a display
 
-A dashboard is one screen of a team's work: number tiles, then one list of what waits. Grow, Support and Ship are dashboards. You show a dashboard as the display of your session, and Coconut keeps it as a page of the Library that the person can pin. You write the page once and then send only what changed. This works on mote, which has a display. On another harness, save a page as `pages.md` says.
+A dashboard is one screen of a team's work: number tiles, then one list of what waits. Grow, Support and Ship are dashboards. You show a dashboard as the display of your session, and Coconut keeps it as a page of the Library that the person can pin. You write the page once and then send only what changed. This works on mote, which has a display. A harness with no display saves the same page: see "Save a dashboard when your harness has no display".
 
 ## Show a dashboard
 
@@ -18,7 +18,26 @@ mote state display "$(jq -n --rawfile html skills/coconut/references/dashboard.h
 
 `key` and `title` name the page, as in `coconut_save_document`. One session shows one dashboard, so each dashboard has its own chat.
 
-## Change a dashboard
+## Save a dashboard when your harness has no display
+
+The page draws its data from the script `display-state`. A saved page needs only `dashboard.html` and the data. This command writes the arguments of the save to `dashboard-save.json`. The data has the groups of the display, and `key` and `title` as well:
+
+```
+jq -n --rawfile html skills/coconut/references/dashboard.html '{
+  key: "grow", title: "Grow",
+  tiles: {"1-gmv": {label: "GMV · 30 days", value: "$38.2M", note: "+4.1% vs the month before"},
+          "2-revenue": {label: "Revenue · LTM", value: "$24.6M"}},
+  alert: {title: "Risk reviews past SLA", count: 1},
+  todos: {"1": {title: "Reconcile the November payout fees", detail: "You · Nov 30", urgent: true}}
+} as $data | {key: $data.key, title: $data.title, format: "html",
+  content: ($html + "\n<script type=\"application/json\" id=\"display-state\">" + ($data | tojson | gsub("</"; "<\\/")) + "</script>\n")}' > dashboard-save.json
+```
+
+Save the page as `pages.md` says, with these arguments. Use `coconut_save_document`. On a Mac for a team only, use `POST /v1/gateway/document` and add `home` and `audience: "team"`.
+
+Each save replaces the page, so send all the data at each change. A save with equal content writes nothing. The page takes the current `dashboard.html` at each save. A new template reaches a dashboard at its next save.
+
+## Change a dashboard with a display
 
 Send only the keys that changed. A key replaces its value, `null` removes it, and the rest stays:
 
