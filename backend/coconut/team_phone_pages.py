@@ -20,7 +20,7 @@ from __future__ import annotations
 
 from .service_base import ServiceError, instant, now
 from .team_pages import team_id
-from .team_store import APP_PAGES
+from .team_store import ACTIVE, APP_PAGES
 
 NOT_FOUND = 'Document was not found.'
 NOT_WRITTEN = 'A phone reads pages and does not change them.'
@@ -34,7 +34,8 @@ class TeamPhonePages:
         `bot` entry), and the entry of each page (document ID -> entry ID). The caller holds the service lock, and keeps
         it while it reads the pages, so a share and a page are of one moment."""
         row = self.team_store.room(room)
-        if row is None:
+        if row is None or row['state'] != ACTIVE:
+            # A room that the relay removed or that is gone shows nothing, as TeamStore.library hides it.
             return {}, {}, {}
         names, records = self._phone_names(row), {found['id']: found for found in self._all('bots')}
         owner = self.team_store.last_name(room, row['member']) or ''
