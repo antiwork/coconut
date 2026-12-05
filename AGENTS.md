@@ -27,6 +27,22 @@ GitHub runs `mac-release.yml` only when the release agent starts it twice a day.
 The Swift apps are gone (the owner, 2026-12-04). Build each feature and each change of an app in `exact/` only
 (`docs/exact.md`). `mac/` keeps Coconut.app without a window: the login items, the updates and the `coconut` tool.
 
+# Words
+
+Use one word for one thing: in code, guides, docs and the app.
+
+- **space**: it owns agents and pages, and it has members. A space with one member and a space with many members are the
+  same thing, with the same screens. Not: team, owner, project, host.
+- **member**: a person in a space.
+- **agent**. Not: bot.
+- **chat**. Not: conversation.
+- **to-do**: one piece of work. A to-do that waits for a member shows under "Needs you". Not: card, question, blocker,
+  task.
+- **page**. Not: document.
+
+Older names are still in the code, the routes and the stored data. Add no new use of an older name. A rename of a route
+or of stored data is a one-time change with a way back.
+
 # Design rules
 
 Read these before you change how data is kept or shared. If a change breaks one, say so in the commit message.
