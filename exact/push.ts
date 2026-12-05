@@ -74,7 +74,7 @@ const detail = (error: unknown): string => {
   const extra = [typeof kind === 'string' ? kind : '', typeof code === 'string' || typeof code === 'number' ? String(code) : ''].filter(Boolean);
   return [name || 'Error', ...extra].join(' ') + (text ? `: ${text}` : '');
 };
-const fault = (what: string, error: unknown): Error => Object.assign(new Error(`${what} (${detail(error)}).`), { fault: true });
+const fault = (what: string, error: unknown): Error => Object.assign(new Error(`${what} (${detail(error)}).`), { fault: true, kind: (error as { kind?: unknown })?.kind });
 const post = async (deps: RelayDeps, path: string, body: unknown): Promise<Record<string, unknown>> => {
   const reply = await deps.fetch(`${deps.relay}/v1/${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
   const value = (await reply.json().catch(() => ({}))) as Record<string, unknown>;
@@ -149,19 +149,20 @@ export const relayRoute = async (deps: RelayDeps, deviceId: string, token: strin
 // each press of Try again. `pushFault` keeps the reason of the last failure, empty after a success.
 let failed = false;
 let reason = '';
-let running: Promise<RelayRoute | undefined> | null = null;
 export const pushFault = (): string => reason;
-export const relayOrDirect = (deps: RelayDeps, deviceId: string, token: string, environment: 'development' | 'production',
+export const relayOrDirect = async (deps: RelayDeps, deviceId: string, token: string, environment: 'development' | 'production',
   config: PushConfig, force = false): Promise<RelayRoute | undefined> => {
-  if (failed && !force) return Promise.resolve(undefined);
-  running ??= relayRoute(deps, deviceId, token, environment, config).then((route) => {
+  if (failed && !force) return undefined;
+  try {
+    const route = await relayRoute(deps, deviceId, token, environment, config);
     failed = false;
     reason = '';
     return route;
-  }, (error) => {
-    failed = true;
+  } catch (error) {
     reason = (error as { fault?: boolean }).fault ? (error as Error).message : `The relay route failed (${detail(error)}).`;
+    // A call that the runtime let go (a newer run replaced this one while Apple's server answered) is no refusal. The
+    // newer run asks again, so this one does not latch.
+    failed = (error as { kind?: unknown }).kind !== 'Aborted';
     return undefined;
-  }).finally(() => { running = null; });
-  return running;
+  }
 };
