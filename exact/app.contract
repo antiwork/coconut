@@ -11,7 +11,7 @@
 // values written out where none does, because the SDK snapshot that Exact Build compiles with (2026-11-14) refuses a
 // token name as a colour. A thing that a person presses is Liquid Glass (`backgroundMaterial="glass"`) and everything else is flat (docs/exact.md, One look).
 // Colours, fonts, sizes and the safe area are the platform's unless a row says otherwise.
-use Ack, Arranged, AskMark, Decided, PageWords, Chat, DeliveryState, Draft, Edited, Home, Inbox, Layout, Live, Made, Media, ModelOptions, PageAsk, PageFile, PageList, PairCode, PairState, Photo, Saved, Sock, Time, Viewport, Notify, Page from "./shapes.contract"
+use Ack, Arranged, Decided, PageWords, Chat, DeliveryState, Draft, Edited, Home, Inbox, Layout, Live, Made, Media, ModelOptions, PageAsk, PageFile, PageList, PairCode, PairState, Photo, Saved, Sock, Time, Viewport, Notify, Page from "./shapes.contract"
 use AskBar, BarNote, Paras, Working, FileChips, FileChip, fadeIn, riseIn, HomeBlocker, BlockerPage, HomeAnswered, HomeSection, HomeLine, ChatLine, PinCapsule, BarLayer, ground, groundBlack, veil, cardFill, primary, quiet, compactAge, AboutLine, Breaks, Composer, HoldAction, PairRow, ArtifactCard, Bubble, HandoffRow, Switch, BlockerView, DayPill, PageCard, DraftBox, DraftEdit, NewLine, NoticeCard, PhotoTile, ProcessRow, SenderLine, SwipeDelete, WorkingLine, TypingDots, ReplyLine, attention, PageTile, ink, hair, raised, onInk, ControlOption, Control, ControlRound, ControlMenu from "./parts.contract"
 use EmptyState from "exact:content"
 use CoconutLoader from "./loader.contract"
@@ -29,8 +29,7 @@ routes nav
     settings "/settings"
     notifications "/settings/notifications"
     library "/library"
-    // The chat of the bar with its agent (`id` is the agent's chat), and the recent chats.
-    ask "/ask/:id"
+    // The recent chats.
     recent "/recent"
     // A blocker that needs the person, as a page of its own (`id` is its blocker).
     card "/card/:id"
@@ -122,9 +121,6 @@ component Coconut
   // the blocker of the last answer by a pill; the blocker open in place on Home; and the line over the field.
   state barFocus = false
   state barLeaving = false
-  state askChat = ""
-  state askFrom = 0
-  state askAfter = ""
   state barAnswer = ""
   state barAnswerRef = ""
   state aboutOffAt = -1
@@ -270,9 +266,7 @@ component Coconut
   resource layout = loadArrangement(mode == "live", round, arrangementJson) when mode != "pair" as shape Layout else empty()
   mutation arrangedNow as shape Arranged queue then afterArrange
   // The one bar: the mark before its first send, and the demo's answer (a Mac's agent answers by itself).
-  mutation askMarked as shape AskMark queue then afterMark
   mutation decided as shape Decided queue then afterDecide
-  mutation demoAnswered as shape Ack queue refreshes chat, home
   mutation demoReplied as shape Ack queue refreshes chat, home then afterDemoReply
   mutation demoFollowed as shape Ack queue refreshes chat, home
   resource notify = loadNotify(mode == "live", live.version, notifyRound, floor(since / 60000), time.timeZone, time.formatLocale) with time.epochAtZero when (settingsShown or notifyShown) and mode != "pair" as shape Notify else empty()
@@ -347,8 +341,7 @@ component Coconut
   derive askedPage = match pageAsk { case some(a) => a.page, case none => "" }
   derive actedOk = match pageActed { case some(a) => a.ok, case none => false }
   derive actedError = match pageActed { case some(a) => a.error, case none => "" }
-  // The chat of the one bar (`ask`) reads the agent's chat as a chat does.
-  derive openId = match stack(nav).filter(e => e.name == "chat" or e.name == "ask").at(-1) { case some(e) => e.params.id, case none => "" }
+  derive openId = match stack(nav).filter(e => e.name == "chat").at(-1) { case some(e) => e.params.id, case none => "" }
   derive startedId = match started { case some(s) => s.id, case none => "" }
   derive queuedId = match queued { case some(q) => q.id, case none => "" }
   derive chosenId = match chosen { case some(c) => c.id, case none => "" }
@@ -361,19 +354,16 @@ component Coconut
   derive barSpace = home.spaceAgents.length > 0
   derive barChat = barAgent.id
   derive agentName = barAgent.name != "" ? barAgent.name : "your agent"
-  // Who the field sends to: in Ask, the agent of its route, as Send (toAgent); else the agent of the bar.
-  derive toName = onAsk and chat.id == top(nav).params.id and chat.agent != "" ? chat.agent : agentName
   // The field in use with no words: the pins show above it.
   derive barOpen = barFocus and tellDraft.trim() == ""
   derive barCanSend = tellDraft.trim() != "" or attached.length > 0
-  derive onAsk = top(nav).name == "ask"
   derive onBlocker = top(nav).name == "card"
   // What the words of the one bar are about while its field has focus: the blocker of its page, or the page shown.
   // Its x (`aboutOffAt`) makes the words of that visit of the screen generic, as from Home; a new visit brings it back.
   derive barBlocker = onBlocker and aboutOffAt != top(nav).id
   derive barAbout = not barFocus or aboutOffAt == top(nav).id ? "" : (onBlocker ? (match blockerItems.filter(i => i.ref == top(nav).params.id).at(0) { case some(i) => i.blocker.title, case none => "" }) : aboutPageTitle)
-  // The field in sight: a chat's, an Ask's, a page's, else the bar. A photo or a file over it keeps it.
-  derive attachPlace = match stack(nav).filter(e => e.name != "photo" and e.name != "file").at(-1) { case some(e) => e.name == "chat" or e.name == "ask" or e.name == "card" ? `${e.name}:${e.params.id}` : (shownPage != "" ? `page:${shownPage}` : "bar"), case none => "bar" }
+  // The field in sight: a chat's, a page's, else the bar. A photo or a file over it keeps it.
+  derive attachPlace = match stack(nav).filter(e => e.name != "photo" and e.name != "file").at(-1) { case some(e) => e.name == "chat" or e.name == "card" ? `${e.name}:${e.params.id}` : (shownPage != "" ? `page:${shownPage}` : "bar"), case none => "bar" }
   derive filesHere = attachedAt == attachPlace
   // Pins: the pages pinned in the Library. In progress: the chats whose agent runs a turn now. Recent: the 20
   // newest chats by their last message, with none that has no message yet (the list of Home puts the main chat first, whatever its age).
@@ -384,18 +374,6 @@ component Coconut
   derive recentChats = sortBy(home.chats.filter(c => not c.empty), c => c.at, "desc").slice(0, 20)
   // The one bar names who writes only in a chat where more than one other party writes (a space chat).
   derive oneVoice = chat.messages.filter(m => not m.mine and m.author != "" and m.author != (match chat.messages.filter(x => not x.mine and x.author != "").at(0) { case some(x) => x.author, case none => "" })).length == 0
-  // The chat of the bar: the words of the person and the agent since the first question, and how many other
-  // rows (a blocker, a file, a page) came, which the whole chat shows.
-  // It starts after the message that was newest when it began (`askAfter`), else (that message gone) by time.
-  derive askIdx = chat.messages.map(m => m.id).indexOf(askAfter)
-  derive askRows = chat.id != askChat ? [] : askAfter == "" ? chat.messages : askIdx >= 0 ? chat.messages.slice(askIdx + 1) : chat.messages.filter(m => m.at > askFrom)
-  derive askMessages = askRows.filter(m => m.kind == "text")
-  derive askOthers = askRows.filter(m => m.kind != "text" and m.kind != "status").length
-  // Any row of the agent after the person's words is an answer: words, a file, a photo or a blocker.
-  derive askWaits = match askRows.filter(m => m.kind != "status").at(-1) { case some(m) => m.mine and now - m.at < 300000, case none => false }
-  // Thinking: while the words go, while the agent's turn runs, and until an answer follows the person's last words (at
-  // most five minutes).
-  derive thinking = chat.id == askChat and (chat.turn.running or sending or pending(askMarked) or pending(demoAnswered) or askWaits)
   // What the one Decisions call reads (docs/exact.md, "POST /v1/decide"): the screen, the blocker that the person sees
   // (the open blocker of Home, or its one blocker), and the person's places (the pinned pages, six more pages and eight
   // chats), as lines of fields apart by tabs, each value made one field by `field`. A screen with no blocker in sight (a page, Recent, All pages) sends
@@ -414,10 +392,6 @@ component Coconut
   // The answer of the Undo of a layout change: the file after it, and why it did not happen.
   derive arrangedJson = match arrangedNow { case some(a) => a.json, case none => "" }
   derive arrangedError = match arrangedNow { case some(a) => a.error, case none => "" }
-  derive markAt = match askMarked { case some(a) => a.at, case none => 0 }
-  derive markAfter = match askMarked { case some(a) => a.after, case none => "" }
-  derive markChat = match askMarked { case some(a) => a.chat, case none => "" }
-  derive markWords = match askMarked { case some(a) => a.words, case none => "" }
   // The blockers that wait for the person, from every agent.
   derive blockerItems = inbox.items.filter(i => not i.blocker.waiting and not i.blocker.sending)
   // The blockers in the order of Home, and the place of the open one, as Mail moves between messages.
@@ -847,13 +821,25 @@ component Coconut
   // A reply from the page of a blocker to a space agent starts the answer to its ask (afterDecide).
   action afterStart
     if startedId == ""
-      barNote = "Your reply did not go. Try again."
+      barNote = sendPlace.startsWith("card:") ? "Your reply did not go. Try again." : "The words did not go. Try again."
+      if attachPlace == sendPlace
+        attached = barFiles.concat(attached)
+        photos = barPhotos.concat(photos)
       if tellDraft == ""
         tellDraft = barWords
     else if onBlocker and sendPlace == `card:${top(nav).params.id}`
       barAnswer = barWords
       barAnswerRef = decideRef
       toHome()
+    // Words of the bar start a new chat, which opens; the demo's agent answers in it (demoReply, then demoFollow).
+    else if not sendPlace.startsWith("card:")
+      blur("bar-field")
+      openChat(startedId)
+      if mode != "live"
+        sentChat = startedId
+        send demoReplied = demoReply(startedId)
+    barFiles = []
+    barPhotos = []
   // Reassign a blocker to another member of its space: one typed reply to its asker, as a reply from the page of the
   // blocker. The drawer closes first and the reply goes when it reports `close`; a drag down or a tap outside sends nothing.
   action openReassign
@@ -873,7 +859,7 @@ component Coconut
           sendPlace = `card:${it.ref}`
           // The path of a typed answer of this blocker: its asker's chat, or on a Mac without a person its own reply.
           if it.asker != ""
-            send started = startChat(it.asker, words, performanceNow(), it.ref)
+            send started = startChat(it.asker, words, performanceNow(), it.ref, attached.slice(0, 0), photos.slice(0, 0), "", "")
           else
             send repliedBlocker = replyBlocker(it.ref, words, it.blocker.revision)
       case none
@@ -927,12 +913,12 @@ component Coconut
   // of the top blocker, a place to open, or work for the agent. A reply in the chat, and words with files, go to
   // the agent at once.
   action barAsk(title: string, key: string)
-    if barCanSend and not sending and not pending(askMarked) and not pending(decided) and not pending(started) and not pending(repliedBlocker)
+    if barCanSend and not sending and not pending(decided) and not pending(started) and not pending(repliedBlocker)
       barNote = ""
       layoutBefore = ""
       askTitle = title
       askKey = key
-      barTo = onAsk ? top(nav).params.id : barChat
+      barTo = barChat
       sendPlace = onBlocker and not barBlocker ? "bar" : attachPlace
       barWords = tellDraft.trim()
       // Words with files on the page of a blocker go to its chat and name the blocker (app.ts, queueMessage).
@@ -950,34 +936,34 @@ component Coconut
             photos = []
           case none
             barNote = "This question closed. Your words were not sent."
-      else if onAsk or attached.length > 0 or tellDraft.trim() == ""
+      else if attached.length > 0 or tellDraft.trim() == ""
         let words = tellDraft.trim()
         tellDraft = ""
-        toAgent(words, title, key, true, onAsk ? top(nav).params.id : barChat)
+        toAgent(words, title, key, true, barChat)
       else
         decideRef = match decideItems.at(0) { case some(it) => it.ref, case none => "" }
         decideRev = match decideItems.at(0) { case some(it) => it.blocker.revision, case none => 0 }
         send decided = decideWords(tellDraft.trim(), mode == "live", decideScreen, decideBlocker, decideOptions, decideGo, arrangementJson != "" ? arrangementJson : layout.json)
         tellDraft = ""
-  // The words go to the agent's one-to-one chat. A new chat of the bar starts at the newest message of the
-  // chat; a question in it goes on. The words and the files go as they were at Send: what the person writes or picks
-  // after it is the next draft, which this never clears. Words that did not go come back to the field only when they
-  // left it just now (`withFiles`). `to` is the agent that the bar named at Send.
+  // The words go to the agent in a new chat, which opens at once (afterStart), with the files, as a Send of Home. The words
+  // and the files go as they were at Send: what the person writes or picks after it is the next draft, which this never
+  // clears. Words that did not go come back to the field only when they left it just now (`withFiles`). `to` is the agent
+  // that the bar named at Send.
   action toAgent(words: string, title: string, key: string, withFiles: bool, to: string)
-    let most = onAsk ? chat.files : home.spaceFiles
+    let most = home.spaceFiles
     if to == ""
       barNote = "Pair this iPhone with your Mac to ask an agent."
       if withFiles
         tellDraft = words
-    else if withFiles and (onAsk or barSpace) and attached.length > most
-      barNote = most == 0 ? `${toName} takes no files yet. Send the words alone.` : `${toName} takes at most ${most} ${most == 1 ? "file" : "files"} in one message.`
+    else if withFiles and barSpace and attached.length > most
+      barNote = most == 0 ? `${agentName} takes no files yet. Send the words alone.` : `${agentName} takes at most ${most} ${most == 1 ? "file" : "files"} in one message.`
       tellDraft = words
     else
+      send started = startChat(to, words, performanceNow(), "", withFiles and filesHere ? attached : [], withFiles and filesHere ? photos : [], title, key)
       barFiles = withFiles and filesHere ? attached : []
       barPhotos = withFiles and filesHere ? photos : []
       attached = withFiles ? [] : attached
       photos = withFiles ? [] : photos
-      send askMarked = askMark(to, time.epochAtZero, words, title, key)
   // What the app does with each decision (docs/exact.md, "POST /v1/decide").
   action afterDecide
     if decision == "layout" and decidedJson != ""
@@ -1023,7 +1009,7 @@ component Coconut
             if tellDraft == ""
               tellDraft = barWords
           else if it.asker != ""
-            send started = startChat(it.asker, decidedWords, performanceNow(), it.ref)
+            send started = startChat(it.asker, decidedWords, performanceNow(), it.ref, attached.slice(0, 0), photos.slice(0, 0), "", "")
           else
             send repliedBlocker = replyBlocker(it.ref, decidedWords, decideRev)
         case none
@@ -1051,30 +1037,6 @@ component Coconut
   action applyTextSize
     setRootFontSize(layout.textSize)
     textSet = layout.textSize
-  action afterMark
-    if markChat == ""
-      barNote = "The words did not go. Try again."
-      if attachPlace == sendPlace
-        attached = barFiles.concat(attached)
-        photos = barPhotos.concat(photos)
-        if tellDraft == ""
-          tellDraft = barWords
-    else
-      if not (onAsk and askChat == markChat)
-        askChat = markChat
-        askFrom = markAt
-        askAfter = markAfter
-        blur("bar-field")
-        nav = push(nav, path("ask", markChat))
-        // No read mark: Ask shows only what comes after its start, and earlier replies stay unread for the chat.
-        opened = opened + 1
-      send queued = queueMessage(markChat, markWords, barFiles, barPhotos, performanceNow(), "")
-      sentWords = markWords
-      sentChat = markChat
-      sentFiles = barFiles
-      sentPhotos = barPhotos
-    barFiles = []
-    barPhotos = []
   // A blocker answered by its pill: `inboxPick`, which holds the answer for 10 seconds, so Undo takes
   // it back. The line of the answer stays for 10 seconds.
   action barPick(chatId: string, ref: string, option: string, revision: number, label: string)
@@ -1168,7 +1130,7 @@ component Coconut
   // Words of the bar that did not go say so in the bar; the whole chat shows why under the message.
   // The words and files come back only to an empty field of the same chat or Ask, while the person is there.
   action afterSent
-    if (onAsk or onBlocker) and (match sent { case some(a) => not a.ok, case none => false })
+    if onBlocker and (match sent { case some(a) => not a.ok, case none => false })
       barNote = "Not sent. Open the chat to see why."
       if tellDraft == "" and attached.length == 0 and attachPlace == sendPlace
         tellDraft = sentWords
@@ -1190,10 +1152,8 @@ component Coconut
         giveBack()
     if queuedId != ""
       send sent = sendMessage(queuedId)
-      if mode != "live" and queuedId == askChat
-        send demoAnswered = demoAnswer(queuedId)
       // The demo's space agent answers in two messages while its sign shows (demoReply, then demoFollow).
-      else if mode != "live" and queuedId == chat.id and chat.kind == "direct"
+      if mode != "live" and queuedId == chat.id and chat.kind == "direct"
         send demoReplied = demoReply(queuedId)
   action afterDemoReply
     send demoFollowed = demoFollow(sentChat)
@@ -1411,8 +1371,7 @@ component Coconut
                 text heldBody markup="markdown" line-clamp=12 color=(heldMine ? "light-dark(#ffffff, #1c1c1e)" : "-exact-label") class=Breaks
             column width=250 padding="8px 0px" border-radius=20 background-color=raised() box-shadow="inset 0 0 0 0.5px light-dark(rgba(0,0,0,0.12), rgba(255,255,255,0.12))" overflow="hidden" animation=(still ? "none" : "holdFade 200ms ease-out both") testId="hold-actions"
               // As Messages: Reply first, for a message that takes one.
-              // Ask has no reply: its field is the bar, which quotes nothing.
-              if heldReacts and not onAsk
+              if heldReacts
                 HoldAction(label="Reply", symbol="symbol:icon.reply", red=false, act=holdReply)
               HoldAction(label="Copy", symbol="symbol:copy", red=false, act=copyMessage(heldBody))
               if heldWaits
@@ -1603,33 +1562,6 @@ component Coconut
                   FileChips(count=attached.length)
                     for n in attached key=n.path
                       FileChip(name=n.name, remove=detach(n.path), still=still)
-        // The chat of the one bar, as a page: the person's words in a gray capsule at the right, the
-        // agent's answer on the ground with no bubble and no name (the one agent writes here, so its name is
-        // implied, as in Messages), and Thinking with one spinner while the agent works. Earlier questions of this
-        // visit stay above. Back, or a swipe right, returns Home.
-        if e.name == "ask"
-          column navigationKey=`${e.id}` navigationScroll="answer" position="absolute" inset=0 display="flex" flex-direction="column" background-color=ground() color=primary() testId="ask-screen"
-            ::view-transition-new
-              animation=(still ? "fadeIn 150ms ease both" : "riseIn 200ms ease both")
-            // The title of the chat: the name of its agent, as a chat names it.
-            header display="flex" align-items="center" padding="8px 16px"
-              text toName role="heading" font-weight=600 aria-level=2 flex=1 testId="ask-title"
-            // As the transcript: it follows a new reply while the person is at the end.
-            scroll id="answer" flex=1 min-height=0 scrollFollowEnd=true keyboardDismissMode="on-drag" testId="answer"
-              column gap=12 padding="8px 24px 88px"
-                for m in askMessages key=m.id
-                  column gap=6 testId=`ask-${m.id}`
-                    Bubble(m=m, hold=holdMessage(m.id), reply=replyTo(m.id), replies=false, still=still, plain=true, titled=true, resend=barSend)
-                if thinking
-                  Working(word="Thinking")
-                if askOthers > 0
-                  Control(first=false, small=true, still=still, disabled=false, pick=openChat(e.params.id), slop="4px 0px", label="Open the whole chat", test="ask-whole")
-                    text "Open the whole chat" font="-exact-subheadline" font-weight=600 color=ink()
-            column class=BarLayer
-              AskBar(value=tellDraft, edit=editBar, began=barBegan, ended=barEnded, send=barSend, canSend=barCanSend, placeholder=`Reply to ${toName}`, keys=(viewport.keyboardHeight > 0), menu="bar-plus-menu", note=barNote, busy=pending(decided), canUndo=(layoutBefore != ""), undo=undoLayout, still=still)
-                FileChips(count=attached.length)
-                  for n in attached key=n.path
-                    FileChip(name=n.name, remove=detach(n.path), still=still)
         // A blocker as a page of its own (`card`), from its row on Home or a notification: the blocker as the
         // title, what the full blocker shows, and the options at the end, which scroll clear of the bar. The bar talks
         // about this blocker: its words answer it or reply to it (afterDecide). A blocker that closed while its

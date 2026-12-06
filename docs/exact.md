@@ -691,14 +691,16 @@ in both themes. The header says "<n> of <m>" in the order of Home, with Up
 - Words alone on Home, a page, the page of a blocker, All pages or Recent go first to the one Decisions call (below). Words in the
   chat, and words with files, go to the agent at once. A space agent takes files only where its Mac says so
   (`direct_files`, at most 4 in one message, `home.spaceFiles`); elsewhere the bar says so and keeps the words.
-- The chat (`ask`): its header names the agent. The words go to the agent's one-to-one chat by the path of a chat's Send (`queueMessage`,
-  then `sendMessage`). Before the first question, `askMark` takes the time of the chat's newest message, and the
-  chat shows the texts that come after it: the person's words in a gray capsule, the agent's answer in
-  plain text with no name: one agent writes there. A whole chat names who writes only when more than one other
-  party writes. Thinking shows while the words go, while the agent's turn runs (`turn.running`; a space agent's
-  typing sign), and until an answer follows the person's last words, for at most five minutes. A blocker, a file or a page
-  of the agent gives a link to the whole chat. The demo's agent answers after 1.5 seconds that it is the demo
-  (`demoAnswer`).
+- A send from the bar that ends at the agent (`toAgent`) starts a new chat, with or without files, and opens it at once
+  (`startChat`, `afterStart`); there is no screen of the bar's own. On a Mac of a space agent the words go as
+  `POST /v1/team/rooms/<room>/directs/<agent>/messages` with `thread: "new"`, after one upload for each file, which the
+  message names in `files`. The title of the chat is the first line of the words; for files alone it is `Photo` when all
+  are pictures, else the name of the first file. A page names itself by one plain line after the words (`aboutLine`). A
+  Mac that lists no chats (`direct.thread === ''`) takes the words in its one chat with the agent. An agent of this Mac
+  that is no space agent starts its chat with `POST /v1/bots/<id>/chats`, then sends the words and the files
+  (`/v1/attachments`) into it. A failed start keeps the words and the files in the bar and says so. The demo's agent
+  answers in the new chat after 2 seconds, then after 6 more (`demoReply`, `demoFollow`). Still in the one chat of the
+  agent, as `main`: the words of a `coconut://ask` link of a page (`actOnPage`) and a typed reply in that chat.
 - A page: the page to the foot of the screen, with the bar over it. Words there name the page to the agent with one
   plain line after them, `(The person was looking at the page "<title>", key <key>, written by <agent>.)`
   (`aboutLine`); the person's bubble shows only the words with "About: <title>" under it (`aboutOf`). The page's own

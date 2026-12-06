@@ -352,20 +352,6 @@ shape Arranged
   json: string
   error: string
 
-// The one bar before it sends: the time of the newest message of the agent's chat, as `loadChat` gives times (the
-// chat of the bar shows only what comes after it), and the words to send, with one line for the agent that
-// names the page the person looked at.
-shape AskMark
-  chat: string
-  at: number
-  after: string
-  words: string
-
-// What the one Decisions call made of the words of the bar (docs/exact.md, "POST /v1/decide"): `action` is `layout`
-// (the new file in `json`, empty with `reason` when the change cannot happen), `answer` (`option` of the top blocker),
-// `care` (the answer moves money or sends a message: the person chooses on the blocker), `open` (`target` of
-// `targetKind` pin, page or chat), or `agent` (the words go to the agent: a question, a task, an edit of a page, an
-// unsure decision, and every failure of the call).
 shape Decided
   sentence: string
   action: string

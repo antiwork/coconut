@@ -1772,7 +1772,7 @@ const bytesFor = (name: string, left: number): number => Math.floor(((left - upl
 const TOO_MUCH = 'The files of one message can take about 750 KB in this app.';
 
 // A file of the pickers, as `change` gives it (`Picked`): `width` and `height` are null when the picker did not read them.
-interface PickedFile { path: string; name: string; type: string; size: number; width: number | null; height: number | null }
+interface PickedFile { path: string; name: string; type: string; size: number; width: number | null; height: number | null; duration: number | null }
 
 // FileFit.jpegName: a photo that becomes a JPEG takes the extension .jpg.
 const jpegName = (name: string): string => `${name.replace(/\.[^./]*$/, '') || 'Photo'}.jpg`;
@@ -1845,6 +1845,14 @@ const attachmentBody = async (fields: Record<string, unknown>, key: string, byte
   return out;
 };
 
+// The rows of the files of a message: the pictures as one row of photos, each other file as a row with its name.
+const fileRows = (id: string, at: number, files: PickedFile[]): Msg[] => {
+  const pictures = files.filter((f) => f.type.toLowerCase().startsWith('image/') || IMAGE_NAME.test(f.name));
+  return [...(pictures.length === 0 ? [] : [message(`${id}-p`, 'photos', true, at, '', {
+    photos: pictures.map((f) => ({ key: `url:${f.path}`, file: '', url: f.path, caption: '', width: f.width ?? 0, height: f.height ?? 0 })), from: 'user',
+  })]), ...files.filter((f) => !pictures.includes(f)).map((f, i) => message(`${id}-${i}`, 'artifact', true, at, bytesText(f.size), { title: f.name }))];
+};
+
 // The files of a message on the Mac, one upload each, in the order of the picks (AppStore.uploadAttachment): the ids
 // that `post` gives back, which the message names. Each file is fitted into what the message and the files before it
 // leave of the answer's bytes before any goes, so a message whose files do not fit sends none. A copy that a photo
@@ -1878,6 +1886,20 @@ const upload = async (storage: Storage, words: string, files: PickedFile[], phot
 
 // The size of a file as the Mac writes it under the file (`preview` of an attachment).
 const bytesText = (size: number): string => `${String(size).replace(/\B(?=(\d{3})+(?!\d))/g, ',')} bytes`;
+
+// One upload of a file to a space of a Mac (the draft that a message with `files` names), and one to the chat of an
+// agent of this Mac (POST /v1/attachments).
+const spaceFile = (spaceBase: string): Post => async (fit, bytes, file) => {
+  const type = fit.path !== file.path ? 'image/jpeg' : file.type;
+  const made = (await write('POST', `${spaceBase}/files`, await attachmentBody({ name: fit.name, ...(type ? { type } : {}) }, 'content', bytes))) as { file?: { id?: string } };
+  return made.file?.id ?? '';
+};
+const botFile = (storage: Storage, chatId: string): Post => async (fit, bytes) => {
+  const made = (await write('POST', '/v1/attachments', await attachmentBody({ bot_id: chatId, filename: fit.name }, 'content_base64', bytes))) as { id?: string };
+  // A photo that goes keeps its copies for the Mac's file it becomes, so the chat does not load it back.
+  if (made.id && IMAGE_NAME.test(fit.name)) await keepPhoto(storage, made.id.toLowerCase(), fit.path).catch(() => undefined);
+  return made.id ?? '';
+};
 
 const gunzip = async (bytes: Uint8Array): Promise<Uint8Array> => {
   const stream = new ReadableStream<Uint8Array>({
@@ -2873,7 +2895,7 @@ const tidyPages = async (storage: Storage, id: string, keep: string): Promise<vo
 // the chat takes the place of the new chat. A Mac without chats gets the words in the one chat
 // with the agent, with no error shown, as a Mac that takes no new chat of an agent of its own. Reply in chat of a blocker
 // of the agent (`ref`) starts it as the answer to the ask (`reply_to`), and the Mac closes the blocker.
-const startThread = async (s: State, main: ChatState, words: string, at: number, ref: string, store: Store, storage: Storage, native?: NativeModule | null): Promise<{ id: string }> => {
+const startThread = async (s: State, main: ChatState, words: string, at: number, ref: string, store: Store, storage: Storage, native: NativeModule | null | undefined, files: PickedFile[], photos: string[], heading: string): Promise<{ id: string }> => {
   const directAgent = main.directAgent ?? main.id.slice(3);
   const held = ref === '' ? null : blockerIn(s, ref)?.blocker ?? (blockerRows.get(ref) ? blockerOf(blockerRows.get(ref) as LvDecision, blockerRows) : null);
   const asked = ref === '' ? null : askedOf(s, ref, held);
@@ -2887,13 +2909,19 @@ const startThread = async (s: State, main: ChatState, words: string, at: number,
       // Reply in chat of a blocker answers its ask in the one chat, so the Mac closes the blocker there too.
       // The entry goes as `reply_to` also when the phone does not hold the ask.
       const asking = askedEntry ? main.messages.find((m) => m.entry === askedEntry)?.id ?? '' : '';
-      if ((await sources.queueMessage([main.id, words, [], [], at, asking], store, storage, native)).id === '') return { id: '' };
+      if ((await sources.queueMessage([main.id, words, files, photos, at, asking], store, storage, native)).id === '') return { id: '' };
       const queued = unsent.get(main.id);
       if (queued && askedEntry) queued.reply = askedEntry;
       return (await sources.sendMessage([main.id], store, storage, native)).ok ? { id: main.id } : { id: '' };
     }
+    // Files go up first, one upload each, and only to a Mac that takes them (`direct_files`).
+    if (files.length > 0 && direct.files !== true) return { id: '' };
     try {
-      const made = (await write('POST', `/v1/team/rooms/${encodeURIComponent(direct.space)}/directs/${encodeURIComponent(directAgent)}/messages`, { text: words, thread: 'new', ...(askedEntry ? { reply_to: askedEntry } : {}) })) as { thread?: string };
+      const spaceBase = `/v1/team/rooms/${encodeURIComponent(direct.space)}`;
+      const ids = files.length === 0 ? [] : await upload(storage, words, files, photos, spaceFile(spaceBase));
+      const made = (await write('POST', `${spaceBase}/directs/${encodeURIComponent(directAgent)}/messages`, {
+        text: words, thread: 'new', ...(askedEntry ? { reply_to: askedEntry } : {}), ...(ids.length > 0 ? { files: ids } : {}),
+      })) as { thread?: string };
       if (!made.thread) return { id: '' };
       thread = made.thread;
     } catch (error) {
@@ -2909,10 +2937,13 @@ const startThread = async (s: State, main: ChatState, words: string, at: number,
   const state = ensure();
   // Until the Mac lists it (and always in the demo), the chat is its first message.
   if (!state.chats.has(id)) {
-    const title = words.split('\n')[0].trim();
     const quote = held && askedEntry ? { quote: held.title, quoteAuthor: main.agentName } : {};
+    const sentAt = localAt(state, at);
     state.chats.set(id, named({
-      ...main, id, title, label: title, messages: [message(`${id}-1`, 'text', true, localAt(state, at), words, { reads: true, entry: thread, ...quote })], unread: 0, readMark: '',
+      ...main, id, title: heading, label: heading,
+      messages: [...(words === '' ? [] : [message(`${id}-1`, 'text', true, sentAt, words, { reads: true, entry: thread, ...quote })]), ...fileRows(`${id}-f`, sentAt, files)],
+      // The demo's agent answers (demoReply), so its sign shows from the first message.
+      run: useLive ? null : { startedAt: sentAt, phase: PHASES.working, detail: '' }, unread: 0, readMark: '',
       archived: false, directAgent, thread,
     }));
   }
@@ -3915,11 +3946,15 @@ const sources: Sources = {
     }
   },
 
-  // A message of Home starts a chat with the agent, titled by its words, and its agent starts a turn.
-  startChat: async ([agentId, words, at, blocker], store, storage, native) => {
+  // A message of the bar starts a new chat with the agent, titled by the first line of its words (a Photo, or the name of
+  // the file, when it has files only), and its agent starts a turn. `title` and `key` name the page that the person
+  // looked at, as one line after the words (`aboutLine`); a blocker's reply (`blocker`) starts as its answer.
+  startChat: async ([agentId, said, at, blocker, files, photos, title, key], store, storage, native) => {
     const s = ensure();
+    const words = title === '' ? said : `${said}\n\n${aboutLine('page', title, key, '')}`;
+    const heading = said.split('\n')[0].trim() || (files.length === 0 ? '' : files.every((f) => f.type.toLowerCase().startsWith('image/') || IMAGE_NAME.test(f.name)) ? 'Photo' : files[0].name);
     const agentMain = s.chats.get(agentId);
-    if (agentMain && isAgentMain(agentMain)) return startThread(s, agentMain, words, at, blocker, store, storage, native);
+    if (agentMain && isAgentMain(agentMain)) return startThread(s, agentMain, words, at, blocker, store, storage, native, files, photos, heading);
     const agent = s.agents.find((p) => p.id === agentId) ?? s.agents[0];
     if (!agent) return { id: '' };
     s.counter += 1;
@@ -3938,22 +3973,23 @@ const sources: Sources = {
       }
       if (!made.id) {
         // Then the words go to the agent's own chat, with no error shown.
-        if ((await sources.queueMessage([agent.id, words, [], [], at, ''], store, storage, native)).id === '') return { id: '' };
+        if ((await sources.queueMessage([agent.id, words, files, photos, at, ''], store, storage, native)).id === '') return { id: '' };
         return (await sources.sendMessage([agent.id], store, storage, native)).ok ? { id: agent.id } : { id: '' };
       }
       try {
         id = made.id;
-        await write('POST', `/v1/bots/${id}/messages`, { text: words, mode: 'auto', attachment_ids: [], recipient_bot_ids: [] });
+        const ids = files.length === 0 ? [] : await upload(storage, words, files, photos, botFile(storage, id));
+        await write('POST', `/v1/bots/${id}/messages`, { text: words || ATTACHMENT_ONLY, mode: 'auto', attachment_ids: ids, recipient_bot_ids: [] });
       } catch (error) {
         lastError = failed(error);
         return { id: '' };
       }
     }
     const firstAt = localAt(s, at);
-    const title = words.length > 48 ? `${words.slice(0, 47).trimEnd()}…` : words;
+    const shown = heading.length > 48 ? `${heading.slice(0, 47).trimEnd()}…` : heading;
     s.chats.set(id, {
-      id, kind: 'agent', agentId: agent.id, agentName: agent.name, title: `${agent.name} · ${title}`, label: title,
-      messages: [message(`${id}-1`, 'text', true, firstAt, words)],
+      id, kind: 'agent', agentId: agent.id, agentName: agent.name, title: `${agent.name} · ${shown}`, label: shown,
+      messages: [...(words === '' ? [] : [message(`${id}-1`, 'text', true, firstAt, words)]), ...fileRows(`${id}-f`, firstAt, files)],
       run: { startedAt: firstAt, phase: PHASES.thinking, detail: '' }, unread: 0, readMark: '', queue: [], coconut: false, renamable: true,
     });
     return { id };
@@ -4053,11 +4089,7 @@ const sources: Sources = {
       try {
         if (send.files.length > SPACE_FILES) throw new Error(`A message to this agent takes at most ${SPACE_FILES} files.`);
         const spaceBase = `/v1/team/rooms/${encodeURIComponent(direct.space)}`;
-        const ids = await upload(storage, send.words, send.files, send.photos, async (fit, bytes, file) => {
-          const type = fit.path !== file.path ? 'image/jpeg' : file.type;
-          const made = (await write('POST', `${spaceBase}/files`, await attachmentBody({ name: fit.name, ...(type ? { type } : {}) }, 'content', bytes))) as { file?: { id?: string } };
-          return made.file?.id ?? '';
-        });
+        const ids = await upload(storage, send.words, send.files, send.photos, spaceFile(spaceBase));
         const made = (await write('POST', `${spaceBase}/directs/${encodeURIComponent(direct.other)}/messages`, {
           text: send.words, ...threadOf(direct), ...(send.reply !== '' ? { reply_to: send.reply } : {}), ...(ids.length > 0 ? { files: ids } : {}),
         })) as { message?: { id?: string } };
@@ -4079,12 +4111,7 @@ const sources: Sources = {
       const mine = send.send;
       try {
         if (send.files.length > MOST_FILES) throw new Error(`A message takes at most ${MOST_FILES} files.`);
-        const ids = await upload(storage, send.words, send.files, send.photos, async (fit, bytes) => {
-          const made = (await write('POST', '/v1/attachments', await attachmentBody({ bot_id: chatId, filename: fit.name }, 'content_base64', bytes))) as { id?: string };
-          // A photo that goes keeps its copies for the Mac's file it becomes, so the chat does not load it back.
-          if (made.id && IMAGE_NAME.test(fit.name)) await keepPhoto(storage, made.id.toLowerCase(), fit.path).catch(() => undefined);
-          return made.id ?? '';
-        });
+        const ids = await upload(storage, send.words, send.files, send.photos, botFile(storage, chatId));
         await write('POST', `/v1/bots/${chatId}/messages`, {
           text: send.words || ATTACHMENT_ONLY, mode: 'auto', attachment_ids: ids, recipient_bot_ids: [],
           ...(send.reply !== '' ? { reply_to_message_id: send.reply } : {}),
@@ -4364,34 +4391,6 @@ const sources: Sources = {
     rawFile = changed.file;
     lastArranged = JSON.stringify(changed.now);
     return { ...agent, action, json: lastArranged };
-  },
-
-  // The one bar, before it sends to the agent's chat: the time of the chat's newest message, in the times that
-  // `loadChat` gives (`zero` is its launch), so the chat of the bar shows only what comes after; and the words,
-  // with the line of the page that the person looked at (`aboutLine`), which the person's bubble shows as "About".
-  askMark: ([chatId, zero, said, title, key]) => {
-    launchAt = zero;
-    const s = ensure();
-    const chat = s.chats.get(chatId);
-    const last = chat ? newest(chat) : Number.NaN;
-    // The chat of the bar starts after this message, by its place in the chat: two messages of one second
-    // stay apart, and an empty chat shows all that comes.
-    const after = chat ? ([...chat.messages].reverse().find((m) => m.kind !== 'notice')?.id ?? '') : '';
-    const words = title === '' ? said.trim() : `${said.trim()}\n\n${aboutLine('page', title, key, '')}`;
-    return { chat: chat ? chatId : '', at: zeroOf(s, zero) + (Number.isFinite(last) ? last : 0), after, words };
-  },
-
-  // The one bar in the demo: the agent answers after a short turn, as a Mac would. The demo has no model, so the answer
-  // says so. A Mac's agent answers by itself.
-  demoAnswer: async ([chatId]) => {
-    const chat = ensure().chats.get(chatId);
-    if (useLive || !chat) return { ok: false };
-    await new Promise<void>((resolve) => setTimeout(resolve, 1500));
-    const s = ensure();
-    s.counter += 1;
-    chat.messages = [...chat.messages, message(`${chatId}-a${s.counter}`, 'text', false, newest(chat) + SECOND,
-      'This is the demo, so no agent reads your words. Pair this iPhone with your Mac, and your agent answers here.', { author: chat.agentName })];
-    return { ok: true };
   },
 
   // The demo's space agent answers as a Mac's does: a short message after 2 seconds while its sign stays (demoReply),
