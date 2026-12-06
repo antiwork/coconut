@@ -1780,10 +1780,10 @@ component Coconut
                       column position="absolute" top=0 bottom=0 right=-70 display="flex" justify-content="center" opacity=(timeShown * timeShown) translate=`${0 - timeTravel * 0.178571}px 0px` transition=(timeDragging or still ? "none" : "translate -exact-spring(150, 24.5, 1), opacity 220ms ease-out") pointer-events="none" aria-hidden=true testId=`time-${m.id}`
                         text formatTime(m.at, time.utcOffset, "short") font="-exact-footnote" color="-exact-secondary-label" text-align="right" white-space="nowrap" font-variant-numeric="tabular-nums"
               // The space under the last message that the fade above the field lies over.
-              view height=16 aria-hidden=true testId="transcript-end"
-            // The transcript keeps 16 points of space above the field, so the last message still scrolls fully above it. No fade
-            // and no ground lie behind the field: the glass floats over the words.
-            column flex-shrink=0 margin-top=-16 padding=(viewport.keyboardHeight > 0 ? "24px 16px 8px" : "24px 16px 0px") margin-bottom=(viewport.keyboardHeight > 0 ? 0 : -6) testId="composer-bar"
+              view height=72 aria-hidden=true testId="transcript-end"
+            // The transcript runs 72 points under the composer (the height of its one line), and ends with 72 points of space, so
+            // the last message rests clear of the field. No fade and no ground lie behind the field: the glass floats over the words.
+            column flex-shrink=0 margin-top=-72 padding=(viewport.keyboardHeight > 0 ? "24px 16px 8px" : "24px 16px 0px") margin-bottom=(viewport.keyboardHeight > 0 ? 0 : -6) testId="composer-bar"
               // Why the Mac kept the old name of the chat, for 6 seconds. Else the one state of the chat that is not the
               // working line: a blocker of this chat waits for the person. A tap brings the blocker into view.
               if renameLine != ""
