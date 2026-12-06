@@ -4419,8 +4419,9 @@ const sources: Sources = {
     return { ok: true };
   },
 
-  // The app came back after a time away: a new round may start only while no write waits for its answer.
-  wakeRound: () => ({ ok: writing === 0 }),
+  // The app came back after a time away: a new round replaces the open socket of this round, and only while no write
+  // waits for its answer. A round that still connects is left to finish.
+  wakeRound: () => ({ ok: writing === 0 && conn !== null && conn.open && conn.ended === '' && conn.key === roundKey }),
 
   undoAnswer: ([ref]) => {
     const holding = answers.get(ref);
