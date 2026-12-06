@@ -16,6 +16,7 @@ from contextlib import closing
 from datetime import date, datetime, timedelta
 import json
 import logging
+import math
 from pathlib import Path
 import sqlite3
 import threading
@@ -442,9 +443,35 @@ def _less(now: dict, before: dict) -> dict:
                         for name, model in now['models'].items()})
 
 
+# The fields of the `usage` of a `done` event of the gateway (record_gateway_usage).
+GATEWAY_USAGE = {'harness', 'model', 'provider', 'session', 'total', 'resumed', 'cost_usd', *TOKEN_FIELDS}
+
+
+def checked_usage(data, known: set) -> dict:
+    """The token counts of a usage report from outside Coconut, with only the fields `known`. Each name is null or
+    has at most 200 characters, and a cost is null or a number, 0 or more. Raises ValueError with the reason."""
+    if not isinstance(data, dict) or set(data) - known:
+        raise ValueError('Send only ' + ', '.join(sorted(known)) + '.')
+    tokens = {field: data.get(field, 0) for field in TOKEN_FIELDS}
+    if any(isinstance(value, bool) or not isinstance(value, int) or value < 0 for value in tokens.values()):
+        raise ValueError('Each token count must be a whole number, 0 or more.')
+    if any(data.get(name) is not None and not (isinstance(data[name], str) and len(data[name]) <= 200)
+           for name in ('run', 'harness', 'model', 'provider', 'session')):
+        raise ValueError('run, harness, model, provider and session must each be text of at most 200 characters.')
+    if any(not isinstance(data.get(name, False), bool) for name in ('total', 'resumed')) or (
+            data.get('total') and not data.get('session')):
+        raise ValueError('total and resumed must be true or false, and total true needs a session.')
+    cost = data.get('cost_usd')
+    if cost is not None and (isinstance(cost, bool) or not isinstance(cost, (int, float)) or not math.isfinite(cost)
+                             or cost < 0):
+        raise ValueError('cost_usd must be a number, 0 or more.')
+    return tokens
+
+
 class UsageRecord:
-    """The rows of turn_usage: `record_turn_usage` and `record_outside_run`. A team-only service (team_only.py) has
-    only this part: with no `usage_report`, it keeps no row for a model call of Coconut (decide.record)."""
+    """The rows of turn_usage: `record_turn_usage`, `record_gateway_usage` and `record_outside_run`. A team-only
+    service (team_only.py) has only this part: with no `usage_report`, it keeps no row for a model call of Coconut
+    (decide.record)."""
 
     def record_turn_usage(self, turn_id: str, chat_id: str, harness: str, spent: dict, started_at: float,
                           ended_at: float | None = None, starter: str = '') -> bool:
@@ -494,6 +521,20 @@ class UsageRecord:
             LOG.exception('The usage of a %s turn was not kept.', harness)
             return False
 
+    def record_gateway_usage(self, turn_id: str, chat_id: str, starter: str, data, started_at: float) -> None:
+        """The `usage` of a `done` event of the gateway (gateway_bridge.GatewayBridge.event), with the fields of
+        GATEWAY_USAGE, as a runner passes them to record_turn_usage. `harness` names the harness. A bad object loses
+        the row, never the turn."""
+        try:
+            checked_usage(data, GATEWAY_USAGE)
+            if not isinstance(data.get('harness'), str) or not data['harness'].strip():
+                raise ValueError('Name the harness.')
+        except ValueError as error:
+            LOG.warning('The usage of gateway turn %s was not kept: %s', turn_id, error)
+            return
+        if self.record_turn_usage(turn_id, chat_id, data['harness'], data, started_at, starter=starter):
+            self.__dict__.pop('_usage_cache', None)
+
     def _usage_agent(self, ref: str) -> tuple[str, str]:
         """The ID and the name of the agent that a path names: by ID, else by name, as `coconut agent` shows it (case and
         canonical form of the text do not matter). Several agents can have one name, for example a deleted one and a
@@ -538,24 +579,20 @@ class UsageRecord:
         with other numbers or another agent is a conflict."""
         from .gateway_chat import WORK_CHAT
         from .service_base import ServiceError
-        import math
-        known = {'harness', 'model', 'provider', 'run', 'session', 'total', 'started_at', 'ended_at', *TOKEN_FIELDS}
-        if not isinstance(data, dict) or set(data) - known:
-            raise ServiceError(400, 'Send only ' + ', '.join(sorted(known)) + '.')
+        try:
+            tokens = checked_usage(data, {'harness', 'model', 'provider', 'run', 'session', 'total', 'started_at',
+                                          'ended_at', *TOKEN_FIELDS})
+        except ValueError as error:
+            raise ServiceError(400, str(error)) from None
         run, harness, model = (data.get(name) for name in ('run', 'harness', 'model'))
-        if not all(isinstance(value, str) and value.strip() and len(value) <= 200 for value in (run, harness, model)):
+        if not all(isinstance(value, str) and value.strip() for value in (run, harness, model)):
             raise ServiceError(400, 'run, harness and model must each have 1 to 200 characters.')
-        tokens = {field: data.get(field, 0) for field in TOKEN_FIELDS}
         times = [data.get('started_at'), data.get('ended_at')]
-        if any(isinstance(value, bool) or not isinstance(value, int) or value < 0 for value in tokens.values()):
-            raise ServiceError(400, 'Each token count must be a whole number, 0 or more.')
         # From 2001 to a day from now: a time in milliseconds, or far ahead, would break the days of the report.
         if any(isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value)
                or not 1e9 <= value <= time.time() + 86400 for value in times) or times[1] < times[0]:
             raise ServiceError(400, 'started_at and ended_at must be Unix seconds (not milliseconds), not in the '
                                'future, and the end not before the start.')
-        if not isinstance(data.get('total', False), bool) or (data.get('total') and not data.get('session')):
-            raise ServiceError(400, 'total must be true or false, and true needs a session.')
         if not any(tokens.values()):
             raise ServiceError(400, 'This run has no tokens, so there is nothing to record.')
         bot_id, agent = self._usage_agent(unquote(ref))

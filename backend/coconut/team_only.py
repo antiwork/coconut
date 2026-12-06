@@ -172,7 +172,7 @@ class TeamOnlyService(TeamPhonePush, TeamPhoneFiles, TeamPhoneCards, TeamPhonePa
             self.db.execute('CREATE TABLE IF NOT EXISTS bots (id TEXT PRIMARY KEY, data TEXT NOT NULL)')
             self.db.executescript(DOCUMENTS_SCHEMA)
             self.db.executescript(TEAM_SCHEMA)
-            # The rows of `coconut usage record` (usage.record_outside_run). No runner runs a turn here.
+            # The rows of `coconut usage record` (usage.record_outside_run) and of the `usage` of a gateway `done`.
             open_turn_usage(self.db)
         except BaseException:
             self.db.close()
@@ -184,6 +184,8 @@ class TeamOnlyService(TeamPhonePush, TeamPhoneFiles, TeamPhoneCards, TeamPhonePa
         self.stopping = threading.Event()
         # Handler._team_only serves the poll, the events and the messages of the adapter of the team mode.
         self.gateway_bridge = GatewayBridge(self.root)
+        # The `usage` of a `done` of a turn of a space (usage.record_gateway_usage).
+        self.gateway_bridge.spent = self.record_gateway_usage
         self._init_team()
         self._init_team_turns()
         # The setting `team-phones`: the phones of the members (team_phones.py).
