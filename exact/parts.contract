@@ -959,10 +959,13 @@ component HomeLine
         text title font="-exact-body" line-height=(24 / 17) line-clamp=1 flex=1 min-width=0
         text status font="-exact-subheadline" line-height=(20 / 15) font-variant-numeric="tabular-nums" text-align="right" color=quiet() flex-shrink=0
 
-// A swipe to the left on a row of a chat shows one red Delete, a symbol with no words, at the right edge; the row keeps
-// its place at its left. A press on it runs `remove`, with no question, as Messages. A row that cannot be deleted
+// A swipe to the left on a row of a chat shows one red Delete, the word in white, at the right edge; the row keeps its
+// place at its left. A swipe past half the row, or a press on the word, runs `remove` with no question, as Messages. The
+// row then slides out to the right in 0.3 s and the rows under it close the gap. A row that cannot be deleted
 // (`canDelete` false) swipes nowhere. The row is the caller's slot. The swipe is the long form of the framework's: the
 // painted button (`appearance="none"`) makes the row swipe by its own scroll, so it works in a column that is no list.
+keyframes slideOut
+  to opacity=0 translate="402px 0px"
 component SwipeDelete
   props
     canDelete: bool
@@ -970,14 +973,15 @@ component SwipeDelete
     test: string
   slot
   view
-    if canDelete
-      scroll swipeContent="row" swipeTrailing="delete" display="flex" overflow-x="scroll" overflow-y="hidden" scrollbar-width="none" scroll-snap-type="x mandatory" width="100%"
-        column id="row" appearance="none" width="100%" flex-shrink=0 scroll-snap-align="start"
-          children
-        button id="delete" press=remove appearance="none" aria-label="Delete" display="flex" align-items="center" justify-content="center" width=64 flex-shrink=0 scroll-snap-align="start" background-color="-exact-system-red" testId=`${test}-delete`
-          image "symbol:delete" width=22 height=22 color="light-dark(#ffffff, #ffffff)" aria-hidden=true
-    else
-      children
+    column overflow="hidden" -exact-layout-transition="300ms ease" -exact-exit-animation="slideOut 300ms ease-in both"
+      if canDelete
+        scroll swipeContent="row" swipeTrailing="delete" display="flex" overflow-x="scroll" overflow-y="hidden" scrollbar-width="none" scroll-snap-type="x mandatory" width="100%"
+          column id="row" appearance="none" width="100%" flex-shrink=0 scroll-snap-align="start"
+            children
+          button id="delete" press=remove appearance="none" aria-label="Delete" display="flex" align-items="center" justify-content="center" width=88 flex-shrink=0 scroll-snap-align="start" background-color="-exact-system-red" testId=`${test}-delete`
+            text "Delete" font="-exact-body" color="light-dark(#ffffff, #ffffff)"
+      else
+        children
 
 // A chat in a list, as Messages: the name in semibold with the time in gray at its right, and up
 // to two lines of the newest words in gray under it. No symbol: an unread chat has one dot of 9 points in the

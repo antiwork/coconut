@@ -41,7 +41,9 @@ figures.
 
 Recent shows the pages that the person opened on this phone, newest first, as a band of tiles that scrolls sideways
 under "Pages", and then the chats under "Chats" (One bar). With no page opened, the band and both
-titles are absent. The phone keeps the order of opening (`pagesOpened`, a persisted state). Half a second after the file
+titles are absent. A swipe to the left on a chat row shows the word Delete in white on red (`SwipeDelete`, the long form of the swipe, because
+the native `delete=` draws a round icon button and the grey cell chrome of a native list); a swipe past half the row, or a press on
+the word, deletes at once, and the row slides out to the right in 0.3 s while the rows below close the gap. The phone keeps the order of opening (`pagesOpened`, a persisted state). Half a second after the file
 of an open page loads, the frame takes a picture of the first screen of the page (`captureScreenshot` to
 `app:/data/pictures/<id>-<theme>.png`, `pagesPictured`), and the tile draws it small. A tile is its picture with a hairline outline of 0.5 point on the margin: no fill, no shadow. A tile draws only the picture
 of the theme that the screen shows; a page with no such picture shows its title in its tile. A picture keeps the text
