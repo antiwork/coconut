@@ -1841,7 +1841,7 @@ const fitted = async (storage: Storage, file: PickedFile, photo: boolean, n: num
     if ((error as { code?: string }).code !== 'EEXIST') throw error;
   }
   try {
-    const out = await storage.fs.compressImage(file.path, `${UPLOADS}/${n}.jpg`, { maxDimension: LONGEST_SIDE, maxBytes: most, quality: 0.8 });
+    const out = await storage.fs.compressImage(file.path, `${UPLOADS}/${crypto.randomUUID()}-${n}.jpg`, { maxDimension: LONGEST_SIDE, maxBytes: most, quality: 0.8 });
     return { path: out.path, name, size: out.size };
   } catch (error) {
     const code = (error as { code?: string }).code;
