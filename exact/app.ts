@@ -1656,6 +1656,7 @@ const RELAY_ERRORS: Record<string, string> = {
 // Why a socket ended without a word of the relay: it had opened, or the relay refused it before it opened.
 const LOST = 'The connection to your Mac ended.';
 const REFUSED = 'Coconut could not connect to your Mac.';
+const REPLACED = 'A new connection replaced this one.';
 
 const end = (c: Conn, reason: string): void => {
   if (c.ended !== '') return;
@@ -1739,7 +1740,7 @@ const CONNECT_LOOK = 250;
 // answer's JSON, or throws the Mac's reason. A write that comes while there is no connection (a round ended, and the
 // next one connects) waits for the next one, and
 // says why the Mac cannot be reached only when none comes.
-const write = async (method: string, path: string, body: unknown, key?: string): Promise<unknown> => {
+const write = async (method: string, path: string, body: unknown, key?: string, again = false): Promise<unknown> => {
   for (let waited = 0; !connected(); waited += CONNECT_LOOK) {
     if (waited >= CONNECT_WAIT) throw new Error(lastError || 'Your Mac is not connected.');
     await new Promise<void>((resolve) => setTimeout(resolve, CONNECT_LOOK));
@@ -1747,7 +1748,16 @@ const write = async (method: string, path: string, body: unknown, key?: string):
   const t = tunnel as Tunnel;
   const from = pairing;
   const bytes = body instanceof Uint8Array ? body : utf8(JSON.stringify(body ?? {}));
-  const reply = await t.request(method, path, headers(method, key ? { 'Idempotency-Key': key } : {}), bytes);
+  const sent = headers(method, key ? { 'Idempotency-Key': key } : {});
+  let reply: Reply;
+  try {
+    reply = await t.request(method, path, sent, bytes);
+  } catch (error) {
+    // A new round that replaced a live socket (`wake`) ends the write: it goes once more on the next connection, with the
+    // same key, so a Mac that took it answers its saved reply.
+    if (!again && error instanceof Error && error.message === REPLACED) return write(method, path, bytes, sent['Idempotency-Key'], true);
+    throw error;
+  }
   if (reply.status < 200 || reply.status >= 300) throw Object.assign(new Error(failureOf(reply)), { status: reply.status, code: codeOf(reply), from });
   return reply.body.length > 0 ? JSON.parse(text(reply.body)) : {};
 };
@@ -3408,7 +3418,7 @@ const sources: Sources = {
     const entry = tickets.get(key);
     tickets.delete(key);
     if (!entry) throw new Error('Connect again.');
-    if (conn) end(conn, 'A new connection replaced this one.');
+    if (conn) end(conn, REPLACED);
     const c: Conn = { key, socket: null, open: false, ended: '', queue: [], waiters: [], n: 0 };
     conn = c;
     plan = entry.plan;
@@ -3462,7 +3472,7 @@ const sources: Sources = {
         const c = conn;
         const made = await connect(linkOf(c), plan.keys, plan.macKey, plan.psk);
         // A socket of a newer round took the place of this one meanwhile.
-        if (conn !== c) throw new Error('A new connection replaced this one.');
+        if (conn !== c) throw new Error(REPLACED);
         tunnel = made;
         tunnelKey = key;
       }
@@ -3553,6 +3563,8 @@ const sources: Sources = {
       // and the network or the relay can end it at any time. The next round connects at once (`retryingNow`), and the
       // screens keep what they show with no banner. A pairing that the Mac revoked still says so.
       const c = conn;
+      // A round that a newer one replaced (`wake`) says nothing: the newer round tells.
+      if (c !== null && c.key !== key) return status(key);
       settle(failed(error), polled === key && c !== null && c.key === key && c.ended !== '' && c.ended !== RELAY_ERRORS.revoked);
       return status(key);
     }

@@ -481,6 +481,7 @@ component Coconut
   state heardId = ""
   state heardAt = 0
   state awakeAt = 0
+  state hiddenAt = 0
   task hearing when chat.id != "" key=`${chat.id} ${chat.heard}`
     after(1, hear)
   action hear
@@ -493,6 +494,11 @@ component Coconut
     after(1, wake)
   action wake
     awakeAt = performanceNow()
+    // After more than 5 seconds in the background, iOS may have ended the socket with no close event, and its read
+    // then holds `live` for up to 45 seconds. A new round starts at once (at most once in 10 seconds, reconnectNow); a
+    // write that the old socket ended goes again on the new one (app.ts, `write`).
+    if mode == "live" and hiddenAt > 0 and awakeAt - hiddenAt > 5000 and not delivery.staged
+      reconnectNow()
   action tick
     since = performanceNow()
 
@@ -1088,6 +1094,7 @@ component Coconut
   task hurrying when page.visibilityState == "hidden"
     after(1, hurry)
   action hurry
+    hiddenAt = performanceNow()
     send hurried = hurryAnswers()
   task barAnswering when barAnswerRef != "" key=barAnswerRef
     after(10000, endBarAnswer)
