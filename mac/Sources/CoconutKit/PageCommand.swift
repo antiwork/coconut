@@ -13,46 +13,48 @@ public struct PageRun: Equatable, Sendable {
 
     public static let usage = "This is not a form of coconut page. Run coconut help page."
     static let options = ["--home": "home", "--key": "key", "--title": "title", "--format": "format",
-                          "--summary": "summary", "--audience": "audience"]
+                          "--summary": "summary", "--audience": "audience", "--file": "file"]
     /// The options that each verb needs, and the other options that it takes.
     static let verbs: [String: (needs: Set<String>, takes: Set<String>)] = [
         "save": (["--home", "--key", "--title", "--file"], ["--format", "--summary", "--audience", "--json"]),
         "read": (["--home"], ["--key"]),
         "delete": (["--home", "--key"], ["--json"]),
     ]
-    /// The answer of a team-only service to a tool call without a turn (team_turns.gateway_tool).
-    static let noTurn = "This Coconut turn no longer runs."
+    /// MAX_CONTENT of backend/coconut/documents.py: the service refuses a larger page.
+    static let maxContent = 512 * 1024
 
-    /// Read the arguments after `page`.
+    /// Read the arguments after `page`. An empty value (an unset shell variable) or an option in the place of a value
+    /// is refused before any path work: an empty home would name the folder of this shell.
     public static func parse(_ arguments: [String]) throws -> PageRun {
         let refusal = TeamFailure(lines: [usage], status: 64)
         guard let verb = arguments.first, let rule = verbs[verb] else { throw refusal }
+        let known = rule.needs.union(rule.takes)
         var run = PageRun(verb: verb), given = Set<String>(), index = 1
         while index < arguments.count {
             let option = arguments[index]
             index += 1
-            guard rule.needs.union(rule.takes).contains(option), given.insert(option).inserted else { throw refusal }
-            if option == "--json" {
-                run.json = true
-                continue
-            }
-            guard index < arguments.count else { throw refusal }
-            if option == "--file" { run.file = arguments[index] } else { run.fields[options[option]!] = arguments[index] }
+            guard known.contains(option), given.insert(option).inserted else { throw refusal }
+            if option == "--json" { run.json = true; continue }
+            guard index < arguments.count, !arguments[index].isEmpty, !known.contains(arguments[index]) else { throw refusal }
+            run.fields[options[option]!] = arguments[index]
             index += 1
         }
         guard rule.needs.isSubset(of: given) else { throw refusal }
+        run.file = run.fields.removeValue(forKey: "file")
         // The service reads the path in its own folder, so a relative path names a folder of this shell.
         run.fields["home"] = URL(fileURLWithPath: run.fields["home"]!).path
         return run
     }
 
-    /// The content of the page: the file, or standard input for `-`.
+    /// The content of the page: the file, or standard input for `-`. It reads one byte more than the limit at most.
     func content() throws -> String {
-        let data = file == "-" ? FileHandle.standardInput.readDataToEndOfFile()
-            : FileManager.default.contents(atPath: file ?? "")
-        guard let data, let text = String(data: data, encoding: .utf8) else {
-            throw TeamFailure("coconut page save: \(TeamTool.shellWord(file ?? "")) is not a file of UTF-8 text. "
-                              + "Nothing changed.")
+        let handle = file == "-" ? FileHandle.standardInput : FileHandle(forReadingAtPath: file ?? "")
+        var data = Data()
+        while let handle, data.count <= Self.maxContent,
+              let part = try? handle.read(upToCount: Self.maxContent + 1 - data.count), !part.isEmpty { data.append(part) }
+        guard data.count <= Self.maxContent else { throw TeamFailure("coconut page save: the content is over 512 KB.") }
+        guard handle != nil, let text = String(data: data, encoding: .utf8) else {
+            throw TeamFailure("coconut page save: \(TeamTool.shellWord(file ?? "")) is not a file of UTF-8 text.")
         }
         return text
     }
@@ -68,9 +70,8 @@ extension AgentTool {
                                            "arguments": run.fields["key"].map { ["key": $0] } ?? [:]]
                 do {
                     return TeamOutput(lines: [try Self.text(try await call("POST", "/v1/gateway/tools", body))])
-                } catch let failure as TeamFailure where failure.lines == [PageRun.noTurn] {
-                    throw TeamFailure("This Mac runs Coconut for a team only, so it reads no page outside a turn. Each "
-                                      + "page here is shared with the space: save it with --audience team.")
+                } catch let failure as TeamFailure where failure.lines == ["This Coconut turn no longer runs."] {
+                    throw TeamFailure("The Coconut service on this Mac reads no page outside a turn.")
                 }
             case "delete":
                 let data = try await call("DELETE", "/v1/gateway/document", run.fields)
@@ -97,7 +98,7 @@ extension AgentTool {
         }
     }
 
-    /// The answer of the service as JSON for a person or a script.
+    /// The JSON answer of the service, printed for a person or a script (coconut page, coconut usage).
     static func text(_ data: Data) throws -> String {
         let answer = try JSONSerialization.jsonObject(with: data)
         let text = try JSONSerialization.data(withJSONObject: answer, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])

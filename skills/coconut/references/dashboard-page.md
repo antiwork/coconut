@@ -36,7 +36,8 @@ jq -n --rawfile html skills/coconut/references/dashboard.html '{
 Save the page as `pages.md` says, with these arguments. Use `coconut_save_document`. An agent that Coconut does not run uses `coconut page save` (`references/cli.md`) and gives the content on standard input. `--home` is the absolute path of your agent folder. On a Mac for a team only, it is the folder that the operator declared with `coconut team new-agent --home`, and each save needs `--audience team`:
 
 ```
-jq -r .content dashboard-save.json | coconut page save --home /path/of/your/agent/folder --key grow --title Grow \
+jq -r .content dashboard-save.json | coconut page save --home /path/of/your/agent/folder \
+  --key "$(jq -r .key dashboard-save.json)" --title "$(jq -r .title dashboard-save.json)" \
   --format html --audience team --file -
 ```
 

@@ -136,10 +136,7 @@ extension AgentTool {
     public func record(_ run: UsageRun) async -> TeamOutput {
         do {
             if let days = run.days {
-                let answer = try JSONSerialization.jsonObject(with: try await call("GET", "/v1/agents/usage?days=\(days)"))
-                let text = try JSONSerialization.data(withJSONObject: answer,
-                                                      options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])
-                return TeamOutput(lines: [String(decoding: text, as: UTF8.self)])
+                return TeamOutput(lines: [try Self.text(try await call("GET", "/v1/agents/usage?days=\(days)"))])
             }
             let body = try run.body()
             // The service finds the agent by name or ID: a team-only Mac has no list of the agents of a person. A
@@ -155,11 +152,8 @@ extension AgentTool {
                 guard agent.id != run.agent else { throw failure }
                 data = try await call("POST", path(agent.id), body)
             }
+            if run.json { return TeamOutput(lines: [try Self.text(data)]) }
             let answer = (try JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
-            if run.json {
-                let text = try JSONSerialization.data(withJSONObject: answer, options: [.prettyPrinted, .sortedKeys])
-                return TeamOutput(lines: [String(decoding: text, as: UTF8.self)])
-            }
             let name = TeamTool.shellWord(run.fields["run"] ?? "")
             let agent = answer["name"] as? String ?? run.agent
             return TeamOutput(lines: [answer["recorded"] as? Bool == true

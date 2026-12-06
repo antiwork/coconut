@@ -37,7 +37,7 @@ NO_CARD = ('Coconut has no {name} now: no card, no board and no to-do. Do the wo
            'write one blocker file (your instructions say where and how) and go on.')
 REQUEST_SECONDS = 180
 # The commands of the Mac helper (mac/Sources/CoconutTool), which has the same name but another path.
-APP_COMMANDS = ('status', 'update', 'pair', 'team', 'harness', 'settings', 'version', 'agent', 'usage')
+APP_COMMANDS = ('status', 'update', 'pair', 'team', 'harness', 'settings', 'version', 'agent', 'usage', 'page')
 # The installer puts the app in ~/Applications when /Applications is not writable.
 APP_TOOL = next((str(path) for path in (Path('/Applications'), Path.home() / 'Applications')
                  if (path / 'Coconut.app/Contents/Helpers/coconut').exists()), '/Applications')
