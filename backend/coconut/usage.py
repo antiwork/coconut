@@ -500,13 +500,13 @@ class UsageRecord:
                 if spent.get('total'):
                     totals = json.dumps(now)
                     # The base is the highest stored totals, not the newest row: the counters of a session only grow,
-                    # and a turn can commit after a later turn. A turn below a stored total so counts zero. Two agents
-                    # can have a session of one name, so the base is of this agent.
+                    # and a turn can commit after a later turn. A turn below a stored total so counts zero. Two agents,
+                    # or two chats of one agent, can have a session of one name, so the base is of this chat.
                     stored = [json.loads(row[0]) for row in self.db.execute(
-                        'SELECT totals FROM turn_usage WHERE harness=? AND session=? AND bot_id=? '
-                        'AND totals IS NOT NULL',
-                        (harness, spent.get('session'), bot_id))]
-                    before = (max(stored, key=lambda totals: sum(totals[field] for field in TOKEN_FIELDS)) if stored
+                        'SELECT totals FROM turn_usage WHERE harness=? AND session=? AND bot_id=? AND chat_id=? '
+                        'AND totals IS NOT NULL', (harness, spent.get('session'), bot_id, chat_id))]
+                    before = (max(stored, key=lambda totals: (sum(totals[field] for field in TOKEN_FIELDS),
+                                                              totals['cost_usd'] or 0)) if stored
                               else None if spent.get('resumed') else {})
                     part = _numbers({}) if before is None else _less(now, before)
                 added = {name: model for name, model in part['models'].items()
@@ -576,7 +576,8 @@ class UsageRecord:
         its runner, the runner records them, and this route goes.
 
         The row goes through record_turn_usage, so the prices, the report and coconut_read_usage count it as any turn.
-        Its chat is `<agent>:work:helper-<run>`: it counts under the agent, and in no chat of the app. Its numbers are
+        Its chat is `<agent>:work:helper-<run>`, or `helper-<session>` with `total`, so a resumed session finds its
+        base (record_turn_usage): it counts under the agent, and in no chat of the app. Its numbers are
         those of the run alone, so it keeps no `totals`, unless `total` is true: then they are the counters of the whole
         session `session`, as mote keeps them, and the row counts what they added since the last row of that session (a
         session that a script resumed). `run` is the key: the same run a second time changes nothing, and the same run
@@ -601,7 +602,8 @@ class UsageRecord:
             raise ServiceError(400, 'This run has no tokens, so there is nothing to record.')
         bot_id, agent = self._usage_agent(unquote(ref))
         turn_id = 'outside:' + run
-        if self.record_turn_usage(turn_id, f'{bot_id}{WORK_CHAT}helper-{run}', harness,
+        place = data.get('session') if data.get('total') else run
+        if self.record_turn_usage(turn_id, f'{bot_id}{WORK_CHAT}helper-{place}', harness,
                                   dict(tokens, model=model, provider=data.get('provider') or '',
                                        session=data.get('session'), total=data.get('total', False)),
                                   float(times[0]), float(times[1])):
@@ -755,8 +757,9 @@ class Usage(UsageRecord):
                  for agent in listed if agent['cost_usd'] is not None for day in agent['days']]
         for agent in agents:
             del agent['days']
-        first = date.fromisoformat(report['today']) - timedelta(days=days - 1)
-        harnesses, starters = self._harness_usage(first, cost, tokens, sum(agent['turns'] for agent in agents),
+        last = date.fromisoformat(report['today'])
+        first = last - timedelta(days=days - 1)
+        harnesses, starters = self._harness_usage(first, last, cost, tokens, sum(agent['turns'] for agent in agents),
                                                   set(names) | set(MODEL_CALLS), set(report['agents']))
         return dict(
             start=first.isoformat(), end=report['today'],
@@ -768,17 +771,17 @@ class Usage(UsageRecord):
             agents=listed, models=ranked, daily=daily, harnesses=harnesses, starters=starters,
             **({'price_file': str(Path(self.root) / PRICES.name)} if runner else {}))
 
-    def _harness_usage(self, first: date, cost: float, tokens: int, turns: int, agents: set,
+    def _harness_usage(self, first: date, last: date, cost: float, tokens: int, turns: int, agents: set,
                        counted: set) -> tuple[list, list]:
-        """The spend of each harness from the day `first` on, for usage_summary: the turns of each harness that a runner
-        ran (TURN_USAGE, priced as the report prices them), with their tokens by kind, and the harness for the rest of the
-        total, whose tokens the harness counts only as a total. Only the turns of the chats of the report count. Then
-        the rows of the agents of the report (`counted`) by `starter` (`starter`, `cost_usd`, `turns`, `tokens`,
-        `no_cost_turns`): only recorded turns, so they need not add up to the total. A starter whose turns have no
-        price has `cost_usd` None."""
-        since = datetime.combine(first, datetime.min.time()).timestamp()
+        """The spend of each harness from the day `first` to the day `last`, for usage_summary: the turns of each
+        harness that a runner ran (TURN_USAGE, priced as the report prices them), with their tokens by kind, and the
+        harness for the rest of the total, whose tokens the harness counts only as a total. Only the turns of the chats
+        of the report count. Then the rows of the agents of the report (`counted`) by `starter` (`starter`,
+        `cost_usd`, `turns`, `tokens`, `no_cost_turns`): only recorded turns, so they need not add up to the total.
+        A starter whose turns have no price has `cost_usd` None."""
+        since, until = (datetime.combine(day, datetime.min.time()).timestamp() for day in (first, last + timedelta(1)))
         with self._read_view() as view, view._read_transaction():
-            cursor = view.db.execute('SELECT * FROM turn_usage WHERE started_at>=?', (since,))
+            cursor = view.db.execute('SELECT * FROM turn_usage WHERE started_at>=? AND started_at<?', (since, until))
             names = [column[0] for column in cursor.description]
             runs = priced([dict(zip(names, row)) for row in cursor], self.root)
         found, starters = {}, {}
