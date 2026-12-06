@@ -616,8 +616,7 @@ component Coconut
   derive tapOld = searchParam(top(nav), "device") != "" and saved.deviceId != "" and searchParam(top(nav), "device") != saved.deviceId
   derive tapAt = top(nav).name == "chat" and searchParam(top(nav), "from") == "push" and not tapOld ? top(nav).url : ""
   state tapLoaded = ""
-  // A chat of the cache is not loaded: the first read of the launch brings the message of the notification (live.reads).
-  task tapFocus when tapAt != "" and chat.id == openId and (mode != "live" or live.reads > 0) key=tapAt
+  task tapFocus when tapAt != "" and chat.id == openId key=tapAt
     after(1, focusTapped)
   action focusTapped
     tapLoaded = tapAt

@@ -4124,6 +4124,9 @@ const sources: Sources = {
     chat.unread = 0;
     if (!useLive) return { ok: true };
     try {
+      // A chat with a space agent marks what a read of the spaces brought, never the chat of the cache: while a read of
+      // the spaces runs or failed (`spacesRead` false), the mark waits for it.
+      if (directOf(id) && !(await until(() => spacesRead))) return { ok: false };
       const direct = directOf(id);
       if (direct) {
         const newest = direct.messages.reduce((most, m) => Math.max(most, m.first), 0);
