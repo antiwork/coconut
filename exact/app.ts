@@ -1742,12 +1742,14 @@ const write = async (method: string, path: string, body: unknown, key?: string):
   const t = tunnel as Tunnel;
   const from = pairing;
   const bytes = body instanceof Uint8Array ? body : utf8(JSON.stringify(body ?? {}));
-  writing += 1;
+  // A read (GET) is safe to lose with its socket, so it does not hold a new round back.
+  const counted = method === 'GET' ? 0 : 1;
+  writing += counted;
   let reply: Reply;
   try {
     reply = await t.request(method, path, headers(method, key ? { 'Idempotency-Key': key } : {}), bytes);
   } finally {
-    writing -= 1;
+    writing -= counted;
   }
   if (reply.status < 200 || reply.status >= 300) throw Object.assign(new Error(failureOf(reply)), { status: reply.status, code: codeOf(reply), from });
   return reply.body.length > 0 ? JSON.parse(text(reply.body)) : {};
