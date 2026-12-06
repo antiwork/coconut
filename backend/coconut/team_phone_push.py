@@ -19,7 +19,9 @@ fails for a time goes again, up to 5 times, with the same notification ID and th
 relay sends it at most once (relay/src/device.js refuses another request with that ID). A phone whose sealing fails
 goes again on its own, and the other phones go on. A token
 that Apple or the relay no longer knows loses its registration. The member has no notification settings and no work
-hours: each message of an agent notifies.
+hours: each message of an agent notifies, with one exception. An ask again of a key whose question is still open and not
+answered (OPEN, before the write) changes the card without a notification: a blocker file that the agent rewrites
+notifies once.
 """
 from __future__ import annotations
 
@@ -37,7 +39,7 @@ from .pairing import device_for_token
 from .push_relay import RelayTransport, chat_location, direct_target, direct_thread, message_alert, validate_route
 from .service_base import ServiceError
 from .team_directs import card_kind
-from .team_phone_cards import linked_card
+from .team_phone_cards import ANSWERED, OPEN, ask_cutoff, linked_card
 from .team_store import ACTIVE
 from .team_turns import SAID, reply_entry
 
@@ -93,15 +95,21 @@ class TeamPhonePush:
         return super().phone_request(method, path, data, place, repeat)
 
     def _phone_write(self, room, entry, writer, member, share, text, reply_to=None, thread=None, **card) -> None:
-        # `card` is the ask of a question or the answer of a blocker (team_phone_cards.py).
+        # `card` is the ask of a question or the answer of a blocker (team_phone_cards.py). The caller holds the lock.
+        quiet = self.team_phones and self._card_open(room, member, share, card.get('ask'))
         super()._phone_write(room, entry, writer, member, share, text, reply_to, thread, **card)
-        if writer != member:
+        if writer != member and not quiet:
             self._push_later(SETTLE, room, member, share, entry, None, 0)
 
     def _team_say(self, room, bot, trigger, part, text, request=True, direct=None, **options) -> str:
         # A question for a member of the log notifies the phones linked to that member (team_phone_cards.py).
         ask = options.get('ask') or {}
         fresh = self._blocker_is_new(room, reply_entry(room, trigger, bot, part), ask)
+        share = quiet = None
+        if direct and linked_card(ask) and self.team_phones:
+            with self.lock:
+                share = dict(self.team_store.answering(room)).get(bot)
+                quiet = self._card_open(room, direct, share, ask, linked=True)
         result = super()._team_say(room, bot, trigger, part, text, request, direct, **options)
         if result == SAID and fresh and direct:
             # A key is open for one member at a time: the blockers of the other members close (team_phone_cards.py).
@@ -110,9 +118,8 @@ class TeamPhonePush:
             except Exception:
                 # The new question is written: a failure of the close must not hide that. The old blocker stays open.
                 logging.getLogger(__name__).exception('coconut.team_phone_push room %s: a reassign failed.', room[:8])
-        if result == SAID and direct and linked_card(ask) and self.team_phones:
+        if result == SAID and direct and linked_card(ask) and self.team_phones and not quiet:
             with self.lock:
-                share = dict(self.team_store.answering(room)).get(bot)
                 phones = self.db.execute('SELECT member FROM team_phones WHERE room=? AND of=?',
                                          (room, direct)).fetchall()
             for (phone,) in phones:
@@ -120,6 +127,16 @@ class TeamPhonePush:
         return result
 
     # Steps
+
+    def _card_open(self, space: str, member: str, share: str, ask: dict | None, linked: bool = False) -> bool:
+        """True when the member has an open question of the agent with the key of `ask` (OPEN), before the write of
+        `ask`: an ask again of that key changes the card and notifies nothing. With `linked`, an answer of a linked phone
+        (ANSWERED) also ends the question. The caller holds the service lock."""
+        if not ask or 'key' not in ask or 'closed' in ask:
+            return False
+        return any(bot == share and json.loads(raw).get('key') == ask['key']
+                   and not (linked and self.db.execute(ANSWERED, (space, member, entry)).fetchone())
+                   for entry, bot, _, raw, _ in self.db.execute(OPEN, (space, member, ask_cutoff())).fetchall())
 
     def _push_register(self, device: str, data: dict) -> dict:
         """PUT /v1/device/push, with the checks and the answer of PushDelivery.registration. The preferences and the
