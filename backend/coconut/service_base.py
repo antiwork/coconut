@@ -1,7 +1,7 @@
 """What each service object of this package needs, with the standard library only.
 
 Service (service.py) and the team-only service (team_only.py)
-share these helpers. The team modules and documents.py import them from here, so a team-only service never imports
+share these helpers. The space modules and documents.py import them from here, so a team-only service never imports
 service.py and the modules of the full runtime.
 """
 from __future__ import annotations
@@ -77,7 +77,7 @@ def take_data_folder(data_dir: str | Path) -> tuple[Path, IO]:
 
 
 # A team-only service (team_only.py) writes this mark in its store at its first start. Only the mark tells the mode of a
-# folder: a folder that a team-only service opened is its folder, also before it has an agent or a room.
+# folder: a folder that a team-only service opened is its folder, also before it has an agent or a space.
 TEAM_MODE = 'team'
 FULL_MODE = 'full'
 MODE_MARK = '''CREATE TABLE IF NOT EXISTS service_mode (mode TEXT PRIMARY KEY);

@@ -1102,7 +1102,7 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
             return self._mutate_model_default(data, key, fingerprint)
         parts = path.strip('/').split('/')
         if method == 'POST' and len(parts) == 4 and parts[1] == 'decisions' and parts[3] == 'answer':
-            # The answer to the blocker of a team question goes to the relay, outside the transaction (team_asks.py).
+            # The answer to the blocker of a space question goes to the relay, outside the transaction (team_asks.py).
             with self.lock:
                 team_ask = self._get('decisions', parts[2]).get('_team_ask')
             if team_ask:
@@ -1285,7 +1285,7 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
             agent.update(_deleted=True, archived=True, _delete_task_ids=cancelled)
             self._put('bots', agent)
             if self.team_store.shared(agent['id']):
-                # The team sync replaces the entries of the agent with `delete` entries (team_pages.py).
+                # The space sync replaces the entries of the agent with `delete` entries (team_pages.py).
                 self.team_wake()
             self._remove_agent_pages(agent['id'])
             # Remove from Coconut keeps the agent folder and its sessions.
@@ -1393,7 +1393,7 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
 
     def _read_all(self) -> dict:
         """Mark all as read (POST /v1/read), as Shift-Esc in Slack: each agent chat, also a muted or archived one, and
-        each chat of each team is read through its newest message. A blocker stays: it waits for an answer, not a read."""
+        each chat of each space is read through its newest message. A blocker stays: it waits for an answer, not a read."""
         for agent in self._all('bots'):
             if agent.get('_deleted') or not agent.get('unread_count'):
                 continue
@@ -1451,7 +1451,7 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
                 self._put('bots', agent)
                 self._follow_agent(agent)
                 if self.team_store.shared(agent['id']):
-                    # The team sync writes the `bot` entry again, or deletes it for an archived agent (team_pages.py).
+                    # The space sync writes the `bot` entry again, or deletes it for an archived agent (team_pages.py).
                     self.team_wake()
                 # Publish the public row, as _refresh_bot does, so that the record and the event agree by construction.
                 self._event('bot.updated', self._public(agent), agent['id'])
@@ -1868,11 +1868,11 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
                 task['_requester_reply_task_id'] = source['_relay_callback_owner']
             assignment['_waiting_on'] = list(dict.fromkeys([*assignment.get('_waiting_on', []), task['id']]))
             self._put('tasks', assignment)
-        room = next(filter(None, map(self._outside_room, (source, assignment, owner or {}))), None)
-        if not native_return and room:
+        space = next(filter(None, map(self._outside_space, (source, assignment, owner or {}))), None)
+        if not native_return and space:
             # Work that a message of another Mac's agent started stays on the harness, also when it passes to another agent
-            # or returns (gateway_bridge.harness_work_turn). It keeps the team room of that message (continue_native_work).
-            task['_outside_origin'] = room
+            # or returns (gateway_bridge.harness_work_turn). It keeps the space space of that message (continue_native_work).
+            task['_outside_origin'] = space
         self._put('tasks', task)
         returned_message = next((m for m in reversed(self._all('messages'))
                                  if returning and m.get('task_id') == source.get('_result_task_id', source['id'])

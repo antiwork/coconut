@@ -1,23 +1,23 @@
 """Coconut for a team only: a service for a Mac that runs a harness agent with no person at it (docs/team-log.md, "Mac").
 
-`python3 -m coconut --team-only` (or COCONUT_MODE=team) runs this service object in server.py in place of Service. It
+`python3 -m coconut --team-only` (or COCONUT_MODE=space) runs this service object in server.py in place of Service. It
 does four things:
 
-1. It keeps the team rooms of this Mac in step with the relay: the store, the sync thread, the socket watcher and the
+1. It keeps the space spaces of this Mac in step with the relay: the store, the sync thread, the socket watcher and the
    helper of team.py, as on a full Mac.
-2. It serves the team routes on the main listener with the token of <data>/gateway/bridge.json, so `coconut team` and
+2. It serves the space routes on the main listener with the token of <data>/gateway/bridge.json, so `coconut team` and
    scripts/team.py work against it.
-3. It keeps the agents that this Mac declares for the team, and it saves their pages for the team.
+3. It keeps the agents that this Mac declares for the space, and it saves their pages for the space.
 4. It gives the messages of the team chat that name an agent with its chat connected to the agent runner of that agent,
    and writes the replies into the chat (team_turns.py). The adapter of the `coconut` plugin in the mode `team` takes
    the turns with the routes poll, events and messages of the bridge (gateway_bridge.py).
 
 It imports no harness module and none of the full runtime (service.py and what it loads). It reads and changes no file
 under an agent folder, starts no gateway, loads no plugin, copies no key, runs no scheduler, worker or kanban adapter,
-opens no tunnel listener, pairs no phone and sends no push notification. Its only child process is the team helper.
+opens no tunnel listener, pairs no phone and sends no push notification. Its only child process is the space helper.
 The setting `team-phones` (team_phones.SETTING) is the exception: with it, the service pairs the phone of a member of
-a team, serves it on the tunnel listener (team_phones.py) and notifies it (team_phone_push.py).
-Only the operator's command `coconut team connect-chat` adds the plugin to the agent folder of an agent
+a space, serves it on the tunnel listener (team_phones.py) and notifies it (team_phone_push.py).
+Only the operator's command `coconut space connect-chat` adds the plugin to the agent folder of an agent
 (scripts/team_chat.py), in a process of its own. It sets `plugin` on the record of the agent before the first change
 of the home, and `chat` after the last one.
 The one exception is the setting `pages_in_files` (page_files.py): with it, the pages of an agent are files in
@@ -26,26 +26,26 @@ The one exception is the setting `pages_in_files` (page_files.py): with it, the 
 An agent of this Mac is a record that the person declares (`POST /v1/team/bots`): a name, an avatar and a color with the
 rules of a `member` entry, and the agent folder that the agent stands for. The service stores the path of the home and
 compares it. It never opens it. A page (`POST /v1/gateway/document`) names the home, so the home names the agent. No
-person reads the Library on this Mac, so each page names the audience "team". A page of an agent that no team has yet
+person reads the Library on this Mac, so each page names the audience "team". A page of an agent that no space has yet
 waits on this Mac, and the sync writes it when the agent is shared. The tooling deletes a page with
 `DELETE /v1/gateway/document` and `{home, key}`, without an audience.
 
 Routes, each with the token of the bridge file:
 
 - `GET /v1/team/status`: the mode, the version of the code, whether the helper is there, the count of the agents and of
-  the agents that answer in their direct chats, and the rooms in short form.
+  the agents that answer in their direct chats, and the spaces in short form.
 - `GET /v1/team/bots`, `POST /v1/team/bots` with `{name, avatar, color, home}`,
   `PATCH /v1/team/bots/<bot>` with `{name, avatar, color, chat, plugin}`, `DELETE /v1/team/bots/<bot>`. `plugin` is
-  true while the agent folder of the agent has, or may have, the changes of `coconut team connect-chat`. Each agent in `GET`
+  true while the agent folder of the agent has, or may have, the changes of `coconut space connect-chat`. Each agent in `GET`
   also has `adapter`: whether the adapter of its agent runner polls now.
 
 `chat` says that the agent answers in the team chat. A declared agent starts with false. The step that connects the agent
 to its harness agent sets it to true. While it is true, the `bot` entry of the agent has `open: true`, so the app offers
-the agent after `@`. A change of `chat` writes the entry again in each team of the agent at the next pass.
+the agent after `@`. A change of `chat` writes the entry again in each space of the agent at the next pass.
 - The routes of team.py, `POST /v1/gateway/document` and `DELETE /v1/gateway/document`.
 - `POST /v1/agents/<name or ID>/usage` for `coconut usage record` (usage.record_outside_run). `GET /v1/agents` stays
   refused: the agents of this Mac are in `GET /v1/team/bots`.
-- `POST /v1/gateway/poll`, `/v1/gateway/events`, `/v1/gateway/messages` and `/v1/gateway/files` for the team adapter.
+- `POST /v1/gateway/poll`, `/v1/gateway/events`, `/v1/gateway/messages` and `/v1/gateway/files` for the space adapter.
 """
 from __future__ import annotations
 
@@ -87,7 +87,7 @@ CHAT_CONNECTED = ('The agent folder of the agent {name} has the team chat of Coc
                   '{name} first, then remove the agent.')
 NO_BOT = {'name': None, 'avatar': '', 'color': ''}
 # The answer to a send of an agent that names no person (gateway_message, gateway_file): an alert or a report for the
-# whole team. A team has no chat of people since 2026-12-04.
+# whole space. A space has no chat of people since 2026-12-04.
 NO_PERSON = ('A team has no chat for everyone, so Coconut sent nothing. Write a thing that needs a person as a blocker '
              'file, or send it to the direct chat of that person. Write a report as a page.')
 COMMIT = re.compile(r'[0-9a-f]{40}|[0-9a-f]{64}')
@@ -95,14 +95,14 @@ PROJECT = Path(__file__).resolve().parents[2]
 
 
 def checked_home(value, refusal: str = HOME) -> str:
-    """The real path of an agent folder, or of a team folder, that a caller names. Only the text is checked."""
+    """The real path of an agent folder, or of a space folder, that a caller names. Only the text is checked."""
     if not unicode_text(value) or not 0 < len(value) <= MAX_HOME or '\0' in value or not os.path.isabs(value):
         raise ServiceError(400, refusal)
     return os.path.realpath(value)
 
 
 def checked_folder(value) -> str:
-    """The real path of the folder of a team, which must exist, so its identity is its device and inode."""
+    """The real path of the folder of a space, which must exist, so its identity is its device and inode."""
     folder = checked_home(value, TEAM_FOLDER)
     if not os.path.isdir(folder):
         raise ServiceError(400, 'The folder does not exist.')
@@ -118,7 +118,7 @@ def default_home() -> str:
 def code_version(project: Path) -> str | None:
     """The commit of the Coconut checkout, read from its git files, or None for a folder that is not a checkout.
 
-    No git process runs, because the only child process of this service is the team helper.
+    No git process runs, because the only child process of this service is the space helper.
     """
     try:
         git = project / '.git'
@@ -168,7 +168,7 @@ class TeamOnlyService(TeamPhonePush, TeamPhoneFiles, TeamPhoneCards, TeamPhonePa
         try:
             # The mark makes this folder the folder of a team-only service (service_base.check_data_folder).
             self.db.executescript(MODE_MARK)
-            # The same tables as in Service, so the team modules and Documents read them as on a full Mac.
+            # The same tables as in Service, so the space modules and Documents read them as on a full Mac.
             self.db.execute('CREATE TABLE IF NOT EXISTS bots (id TEXT PRIMARY KEY, data TEXT NOT NULL)')
             self.db.executescript(DOCUMENTS_SCHEMA)
             self.db.executescript(TEAM_SCHEMA)
@@ -182,14 +182,14 @@ class TeamOnlyService(TeamPhonePush, TeamPhoneFiles, TeamPhoneCards, TeamPhonePa
         self.version = code_version(PROJECT)
         self.lock = threading.RLock()
         self.stopping = threading.Event()
-        # Handler._team_only serves the poll, the events and the messages of the adapter of the team mode.
+        # Handler._team_only serves the poll, the events and the messages of the adapter of the space mode.
         self.gateway_bridge = GatewayBridge(self.root)
         self._init_team()
         self._init_team_turns()
         # The setting `team-phones`: the phones of the members (team_phones.py).
         self._init_team_phones(phones)
 
-    # What the team modules and Documents need of a service
+    # What the space modules and Documents need of a service
 
     @contextlib.contextmanager
     def transaction(self):
@@ -220,11 +220,11 @@ class TeamOnlyService(TeamPhonePush, TeamPhoneFiles, TeamPhoneCards, TeamPhonePa
 
     def _event(self, event_type: str, data: dict, bot_id: str | None = None, task_id: str | None = None):
         """No event is kept. On a full Mac the events table feeds the phone (GET /v1/updates). A phone of a member reads
-        only its chats, so it learns only that its team changed (team_phones.py), and a table that only grows would
+        only its chats, so it learns only that its space changed (team_phones.py), and a table that only grows would
         fill the disk of a Mac that runs for months. TEAM_EVENT and BOT_DIRECTS_EVENT (a change of a chat with an agent
         in the log, for example a question of the agent for a member of the log, or its close) move the cursor of
-        each phone of the room. A phone linked to a member of the log (`of`) shows the blockers of that member, and the
-        event does not name the member. So each phone of the room reads its state once more. A chat of two people is not
+        each phone of the space. A phone linked to a member of the log (`of`) shows the blockers of that member, and the
+        event does not name the member. So each phone of the space reads its state once more. A chat of two people is not
         on a phone, so DIRECTS_EVENT moves no cursor. The caller holds the service lock."""
         if event_type in (TEAM_EVENT, BOT_DIRECTS_EVENT):
             self._phones_tell(room=data.get('team'))
@@ -268,20 +268,20 @@ class TeamOnlyService(TeamPhonePush, TeamPhoneFiles, TeamPhoneCards, TeamPhonePa
         return super()._team_route(method, path, data, repeat, device, direct)
 
     def team_rooms(self, direct: bool = False) -> dict:
-        """As on a full Mac, with the mode, so `coconut team add-agent` can say how to declare a missing agent. No person
+        """As on a full Mac, with the mode, so `coconut space add-agent` can say how to declare a missing agent. No person
         is at this Mac, so `direct` is always false here (Team._team_direct_asked)."""
         return dict(super().team_rooms(direct), mode=MODE)
 
     def team_status(self) -> dict:
-        """GET /v1/team/status: what this service is and how its rooms are, for a tool and for a person."""
+        """GET /v1/team/status: what this service is and how its spaces are, for a tool and for a person."""
         answer = self.team_rooms()
-        rooms = [{'room': room['room'], 'name': room['name'], 'state': room['state'], 'members': len(room['members']),
-                  'bots': len(room['bots']), 'synced_at': room['sync']['synced_at'], 'error': room['sync']['error'],
-                  'socket': room['sync']['socket']} for room in answer['rooms']]
+        spaces = [{'room': space['room'], 'name': space['name'], 'state': space['state'], 'members': len(space['members']),
+                  'bots': len(space['bots']), 'synced_at': space['sync']['synced_at'], 'error': space['sync']['error'],
+                  'socket': space['sync']['socket']} for space in answer['rooms']]
         with self.lock:
             chat = sum(agent.get('chat') is True for agent in self._all('bots'))
         return {'mode': MODE, 'version': self.version, 'helper': answer['helper'], 'bots': len(answer['mac_bots']),
-                'chat_bots': chat, 'rooms': rooms}
+                'chat_bots': chat, 'rooms': spaces}
 
     # `coconut usage record` names an agent as `coconut agent` does on a full Mac: the agents of this Mac.
     agents_command = 'coconut team --json (field mac_bots)'
@@ -291,7 +291,7 @@ class TeamOnlyService(TeamPhonePush, TeamPhoneFiles, TeamPhoneCards, TeamPhonePa
             return [self._agent_view(agent) for agent in self._all('bots')]
 
     def _agent_view(self, agent: dict) -> dict:
-        """An agent record with the rooms that it is shared with. The caller holds the service lock."""
+        """An agent record with the spaces that it is shared with. The caller holds the service lock."""
         return {'id': agent['id'], 'name': agent['name'], 'avatar': agent['avatar'], 'color': agent['color'],
                 'home': agent['home'], 'folder': agent.get('folder'), 'chat': agent.get('chat') is True,
                 'plugin': agent.get('plugin') is True,
@@ -314,7 +314,7 @@ class TeamOnlyService(TeamPhonePush, TeamPhoneFiles, TeamPhoneCards, TeamPhonePa
 
     def team_change_bot(self, bot_id: str, data: dict) -> dict:
         """Change the name, the avatar, the color or `chat` of an agent. The next pass writes its `bot` entry in each
-        room. Only `coconut team connect-chat` sets `chat` true, and `disconnect-chat` sets it false before it takes
+        space. Only `coconut space connect-chat` sets `chat` true, and `disconnect-chat` sets it false before it takes
         the plugin away. An agent whose chat goes off stops its running turns and queues no new trigger."""
         if 'home' in data:
             raise ServiceError(400, 'An agent keeps its agent folder. Remove the agent, then declare it again with the new '
@@ -345,16 +345,16 @@ class TeamOnlyService(TeamPhonePush, TeamPhoneFiles, TeamPhoneCards, TeamPhonePa
         return answer
 
     def team_remove_bot(self, bot_id: str) -> dict:
-        """Remove an agent and its pages. It first stops sharing the agent with each room, as team_unshare does, in the
+        """Remove an agent and its pages. It first stops sharing the agent with each space, as team_unshare does, in the
         same transaction. The next pass replaces its entries with `delete` entries."""
         with self.transaction():
             agent = self._declared_agent(bot_id)
             # The plugin in the agent folder would stay. Only the command that added it takes it away.
             if agent.get('chat') is True or agent.get('plugin') is True:
                 raise ServiceError(409, CHAT_CONNECTED.format(name=agent['name']))
-            for room in self.team_store.rooms_of(bot_id):
-                self.team_store.unshare(room, bot_id)
-            # The page files of a team folder stay. The sync deletes their entries.
+            for space in self.team_store.rooms_of(bot_id):
+                self.team_store.unshare(space, bot_id)
+            # The page files of a space folder stay. The sync deletes their entries.
             if not (isinstance(self._pages, FilePages) and agent.get('folder')):
                 self._remove_agent_pages(bot_id)
             self.db.execute('DELETE FROM bots WHERE id=?', (bot_id,))
@@ -388,7 +388,7 @@ class TeamOnlyService(TeamPhonePush, TeamPhoneFiles, TeamPhoneCards, TeamPhonePa
             raise ServiceError(409, 'The folder has pages of another agent.')
 
     def gateway_document(self, data: dict) -> dict:
-        """POST /v1/gateway/document: a page of a declared agent for its teams. The rules are those of a full Mac
+        """POST /v1/gateway/document: a page of a declared agent for its spaces. The rules are those of a full Mac
         (Documents.publish_page), and each page names the audience "team"."""
         # The raw text, as at the declaration: a strip would change a home whose folder name ends with a space.
         home = checked_home(data.get('home'))
@@ -398,7 +398,7 @@ class TeamOnlyService(TeamPhonePush, TeamPhoneFiles, TeamPhoneCards, TeamPhonePa
 
     def gateway_document_delete(self, data: dict) -> dict:
         """DELETE /v1/gateway/document: the tooling deletes a page of a declared agent (Documents.unpublish_page). A
-        delete names no audience. The next pass of the sync replaces the entry of a team page with a `delete` entry."""
+        delete names no audience. The next pass of the sync replaces the entry of a space page with a `delete` entry."""
         return self.unpublish_page(self._home_agent(checked_home(data.get('home'))), data)
 
     def _home_agent(self, home: str) -> str:
@@ -411,7 +411,7 @@ class TeamOnlyService(TeamPhonePush, TeamPhoneFiles, TeamPhoneCards, TeamPhonePa
 
     def gateway_file(self, data: dict) -> dict:
         """POST /v1/gateway/files: a file of an agent for the direct chat of a phone member (_phone_gateway_file), with
-        its home and chat checked. A team has no chat of people, so a file for another chat answers 409 with
+        its home and chat checked. A space has no chat of people, so a file for another chat answers 409 with
         NO_PERSON."""
         home, chat = data.get('home'), parse_chat(data.get('chat_id'))
         if not isinstance(home, str) or chat is None:
@@ -426,7 +426,7 @@ class TeamOnlyService(TeamPhonePush, TeamPhoneFiles, TeamPhoneCards, TeamPhonePa
         return self._phone_gateway_file(data, str(data.get('chat_id')), chat, agent)
 
     def gateway_message(self, data: dict) -> dict:
-        """POST /v1/gateway/messages: a send of the harness in a chat of the team outside a turn of Coconut, for example the
+        """POST /v1/gateway/messages: a send of the harness in a chat of the space outside a turn of Coconut, for example the
         reply of its own turn after a background process. A send is a direct message of the agent to the person of the
         direct chat of the chat ID, while that person is in the member list (TeamTurns._team_say). Its entry ID comes
         from the message ID of the harness, so a send that the adapter repeats adds none. A message is complete, so an
@@ -435,7 +435,7 @@ class TeamOnlyService(TeamPhonePush, TeamPhoneFiles, TeamPhoneCards, TeamPhonePa
         message ID can write the missing parts. The sender of a cron run without a gateway repeats then, and gives the
         reason of a last failure to the harness.
 
-        A team has no chat of people since 2026-12-04. So a plain send to the Team chat or a named chat, also an alert or
+        A space has no chat of people since 2026-12-04. So a plain send to the Team chat or a named chat, also an alert or
         a report that names no person, is `recorded: false` with NO_PERSON, and nothing goes to every member.
 
         A send can be a question for one member (docs/team-log.md, "A question for a person"): `ask` with a title and
@@ -450,7 +450,7 @@ class TeamOnlyService(TeamPhonePush, TeamPhoneFiles, TeamPhoneCards, TeamPhonePa
         home, chat, message_id = data.get('home'), parse_chat(data.get('chat_id')), data.get('message_id')
         if not isinstance(home, str) or chat is None or not isinstance(message_id, str):
             raise ServiceError(400, 'Name the home, the chat and the message.')
-        room, bot_id, _, direct, thread = chat
+        space, bot_id, _, direct, thread = chat
         with self.lock:
             agent = self._team_agent(bot_id) if unicode_text(bot_id) else None
         if agent is None or agent['home'] != os.path.realpath(home):
@@ -464,16 +464,16 @@ class TeamOnlyService(TeamPhonePush, TeamPhoneFiles, TeamPhoneCards, TeamPhonePa
             return {'recorded': False, 'reason': 'A message of an agent is complete. It takes no edit.'}
         with self.lock:
             first = self.db.execute('SELECT member FROM team_directs WHERE room=? AND entry=? AND ask IS NOT NULL',
-                                    (room, reply_entry(room, message_id, bot_id, 0))).fetchone()
+                                    (space, reply_entry(space, message_id, bot_id, 0))).fetchone()
             # A repeat of a send that wrote its question answers as the first write, also after a new name or a leave.
             if first and data.get('ask') is not None:
                 return {'recorded': True, 'card': True,
-                        'person': self.team_store.last_name(room, first[0]) or 'A member'}
-            room_row = self.team_store.room(room)
-            answers = room_row is not None and bot_id in dict(self.team_store.answering(room))
+                        'person': self.team_store.last_name(space, first[0]) or 'A member'}
+            room_row = self.team_store.room(space)
+            answers = room_row is not None and bot_id in dict(self.team_store.answering(space))
             # A send to a person who left goes nowhere.
             gone = answers and direct is not None and (direct == room_row['member']
-                                                       or self._team_person(room, direct) is None)
+                                                       or self._team_person(space, direct) is None)
         if not answers or room_row['state'] != ACTIVE or gone:
             return {'recorded': False, 'reason': 'The agent does not answer in this team chat.'}
         pieces, fields, blocker = parts(text), {}, None
@@ -483,7 +483,7 @@ class TeamOnlyService(TeamPhonePush, TeamPhoneFiles, TeamPhoneCards, TeamPhonePa
             if not 1 <= len(options) <= 8 or not all(isinstance(option, str) for option in options):
                 raise ServiceError(400, 'Give the question 1 to 8 options as texts.')
             question_text, ask, member, name, reason = question(
-                self, room, direct, ask.get('title'), text, [{'label': option} for option in options],
+                self, space, direct, ask.get('title'), text, [{'label': option} for option in options],
                 data.get('person'), ask.get('key'), ask)
             if reason:
                 return {'recorded': False, 'card': False, 'reason': reason}
@@ -500,14 +500,14 @@ class TeamOnlyService(TeamPhonePush, TeamPhoneFiles, TeamPhoneCards, TeamPhonePa
             if not 1 <= len(reason) <= 70 or '\n' in reason or not isinstance(person, str):
                 raise ServiceError(400, 'Give the close a person and one line of reason, at most 70 characters.')
             with self.lock:
-                share = dict(self.team_store.answering(room)).get(bot_id)
-                phones = self._team_phone_members(room)
-                members = [member['member'] for member in pick(self.team_store.members(room) + phones, person)]
+                share = dict(self.team_store.answering(space)).get(bot_id)
+                phones = self._team_phone_members(space)
+                members = [member['member'] for member in pick(self.team_store.members(space) + phones, person)]
                 # In the direct chat of a phone member, only that member's blocker closes, and the blocker of a phone
                 # member closes only in its own chat or a team chat. A log member keeps the rule of main.
                 other = direct is not None and members[:1] != [direct] and any(
                     member['member'] in (direct, *members[:1]) for member in phones)
-                line = self.db.execute(KEY_LINE, (room, share, key, members[0])).fetchone() \
+                line = self.db.execute(KEY_LINE, (space, share, key, members[0])).fetchone() \
                     if len(members) == 1 and not other else None
             if not line or 'closed' in json.loads(line[2]) or line[4]:
                 return {'recorded': False, 'card': False, 'reason': 'This person has no open card with this key.'}
@@ -516,7 +516,7 @@ class TeamOnlyService(TeamPhonePush, TeamPhoneFiles, TeamPhoneCards, TeamPhonePa
             def same(refresh=False, last=line):
                 # Inside the write, as Reply.close_card: a turn can ask again with the key or the person can answer.
                 with self.lock:
-                    fresh = self.db.execute(KEY_LINE, (room, share, key, last[0])).fetchone()
+                    fresh = self.db.execute(KEY_LINE, (space, share, key, last[0])).fetchone()
                 if not fresh or fresh[3] != last[3] or fresh[4]:
                     raise ServiceError(409, 'The blocker of this key changed. Read the chat again, then close it.')
             fields = {'ask': {'key': key, 'closed': reason}, 'check': same}
@@ -526,7 +526,7 @@ class TeamOnlyService(TeamPhonePush, TeamPhoneFiles, TeamPhoneCards, TeamPhonePa
         for number, piece in enumerate(pieces):
             # A send outside a turn answers no message, so no request must still stand: only the agent must answer.
             # A part that the log did not take stops the send, so the chat shows no later part before it.
-            result = self._team_say(room, bot_id, message_id, number, piece, request=False, direct=direct,
+            result = self._team_say(space, bot_id, message_id, number, piece, request=False, direct=direct,
                                     thread=thread, **fields)
             if result != SAID:
                 break
@@ -537,9 +537,9 @@ class TeamOnlyService(TeamPhonePush, TeamPhoneFiles, TeamPhoneCards, TeamPhonePa
             # A repeat of a send finds its first write: the answer says what that write made.
             with self.lock:
                 row = self.db.execute('SELECT member FROM team_directs WHERE room=? AND entry=? AND ask IS NOT NULL',
-                                      (room, reply_entry(room, message_id, bot_id, 0))).fetchone()
+                                      (space, reply_entry(space, message_id, bot_id, 0))).fetchone()
                 # team_names keeps the name of the member, also after a leave.
-                person = (self.team_store.last_name(room, row[0]) or 'A member') if row else None
+                person = (self.team_store.last_name(space, row[0]) or 'A member') if row else None
             blocker = {'card': True, 'person': person} if person else {
                 'card': False, 'reason': 'An earlier send of this message ID made no card.'}
         if shown == len(pieces):

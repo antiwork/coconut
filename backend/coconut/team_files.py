@@ -1,6 +1,6 @@
 """The pieces of the files of a message on the relay (docs/team-log.md, "Files").
 
-A team has no chat of people since 2026-12-04, so no route of a person sends a file here. A phone member sends a file
+A space has no chat of people since 2026-12-04, so no route of a person sends a file here. A phone member sends a file
 in a direct chat through team_phone_files.py, which keeps the bytes on this Mac. This module keeps the checks of an
 upload (checked_file) and the bytes of a file (FileContent). No Mac writes a new piece.
 
@@ -20,7 +20,7 @@ from typing import NamedTuple
 
 from .team_store import MAX_FILE, MAX_FILE_NAME, MAX_SIDE, file_name, media_type, whole_number
 
-# The most bytes of files that one member sends in one room in SPACE_SECONDS: the relay keeps an entry that is not kept
+# The most bytes of files that one member sends in one space in SPACE_SECONDS: the relay keeps an entry that is not kept
 # for 90 days, and it holds 512 MiB of such entries of one member. A piece of CHUNK bytes needs a body of about 4/3 of
 # that, so 320 MiB of files use about 430 MiB, and the rest stays free for the messages.
 FILE_BUDGET = 320 * 1024 * 1024

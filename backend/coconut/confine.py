@@ -1,5 +1,5 @@
 """`coconut confine`: run one command of an agent run in a macOS sandbox, so that the run cannot directly read what
-other members own (docs/install-and-update.md, "Confined runs of a team agent").
+other members own (docs/install-and-update.md, "Confined runs of a space agent").
 
     coconut confine [--member <member ID>] [--store <folder>]... [--own <path>]... [--read-only <path>]...
                     -- <command> [<argument>]...
@@ -30,7 +30,7 @@ It allows again:
 The promise is no direct read: a run cannot read the private folder or the sessions of another member, or the data of
 Coconut. It is not a guard against a run that leaves code or text for a later process to use. The docs list these
 limits. The data folder must have coconut.sqlite3, and no database file may be a symbolic link. A member ID must be
-a member of an active team of this Mac. The tool closes each open descriptor above 2 before the run, and refuses a
+a member of an active space of this Mac. The tool closes each open descriptor above 2 before the run, and refuses a
 readable descriptor 0, 1 or 2 on a file in the data folder or a store. A folder grant must not hold a store, and two
 stores must not differ only in case. A path with a `..` part is refused. Each path goes to the profile as a parameter,
 never as text of the profile. Each failure exits with 1 and runs nothing: the command never runs without the sandbox.
@@ -61,7 +61,7 @@ class Refusal(Exception):
 
 
 def members(root: Path) -> set[str]:
-    """The member IDs of the active teams of this Mac: the members of the log and the phone members. Read only."""
+    """The member IDs of the active spaces of this Mac: the members of the log and the phone members. Read only."""
     found = set()
     try:
         with closing(sqlite3.connect((root / 'coconut.sqlite3').as_uri() + '?mode=ro', uri=True, timeout=10)) as db:

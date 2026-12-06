@@ -223,18 +223,18 @@ RECOMMENDED_FIRST = ('List the recommended choice first. Move the option with id
                      'and send the card again. If you letter or number the choices, letter them again in the new order, '
                      'also in the labels, explanations and any text that a choice posts.')
 
-# The field of coconut_ask in a chat of a team (team_turns.Reply.ask): the member who gets the blocker.
+# The field of coconut_ask in a chat of a space (team_turns.Reply.ask): the member who gets the blocker.
 TEAM_PERSON = {'type': 'string', 'description': (
     'In a team chat: the name of the one member who must answer. That member gets a card, and the whole team reads the '
     'question, the explanations of the choices and the answer. Without it, nobody gets a card.')}
 
-# The key of a question of a team (team_asks._team_ask_keyed): one card for each key of the agent on the person's Mac.
+# The key of a question of a space (team_asks._team_ask_keyed): one card for each key of the agent on the person's Mac.
 TEAM_KEY = dict(QUESTION_SCHEMA['parameters']['properties']['key'], description=(
     'Optional. A short name of the thing that the question is about, on one line. While your question with this key '
     'is open, coconut_ask with the same key changes it: the person keeps one card. After an answer or a close, the key '
     'makes a new card. coconut_close_card with the key closes it.'))
 
-# A task of a team question's option for the person's own agent (team_asks.ask_task).
+# A task of a space question's option for the person's own agent (team_asks.ask_task).
 TEAM_TASK = {'type': 'string', 'maxLength': 2000, 'description': (
     "Optional. A task that a tap of this choice gives to the person's own agent on the person's own Mac, which does it "
     "with the person's own tools and logins. The card shows the whole text; only that text runs. Write all that the "
@@ -307,7 +307,7 @@ BOT_DELETION_INSTRUCTIONS = (
 # The hint of each harness, for mote's SOUL.md and for the instructions of Claude Code and Codex (runtimes.hint).
 # The person removed to-do creation from Coconut (2026-11-26): "Agent does that only as part of getting blocked on doing
 # something". So the hint lets an agent file a to-do only when it is blocked, and Coconut itself creates none.
-# Nobody connects GitHub or Gmail in Coconut (the person, 2026-11-28: "a team member
+# Nobody connects GitHub or Gmail in Coconut (the person, 2026-11-28: "a space member
 # should never have to do anything to set up the connection"): an agent uses the gh login of its Mac, and Gumclaw holds
 # the credentials of the team's services, so the hint sends no one to a screen of Coconut to connect.
 HINT = ('You are in Coconut, the iPhone app of the person who runs this Mac. Coconut shows Markdown. '

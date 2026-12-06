@@ -5,7 +5,7 @@ a result or a return), and new input to another agent's finished work (coconut_c
 `deliveries`. The count reads those rows and not `source_bot_id` of tasks: a task of an agent's own board work, which an
 older build made, kept the `source_bot_id` of the request that it served, and a return or a continuation can start a
 turn on a task that exists. Until 2026-12-04 a message of another Mac's agent in a team chat (`_agent_mail` of a task)
-started a turn too. A team has no such chat now, so the fuse no longer counts that source.
+started a turn too. A space has no such chat now, so the fuse no longer counts that source.
 Nothing bounds how long two agents keep that up, and each turn costs a model run. A turn limit would also stop a long
 goal that works through the night, so the fuse counts instead how many such turns started in the last 24 hours.
 

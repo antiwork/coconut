@@ -10,8 +10,8 @@ Coconut also writes index.html, the page for a browser (page_index.py). It is de
 not a version, and the stamp ignores it. A save, an adopted edit and `--move` write it, a read writes it again when it is
 missing or older than the kit, and `--back` and a delete remove it. A team-only Mac writes none.
 
-The agent folder is the agent folder of the agent (profiles.home) on a full Mac. On a Mac that runs Coconut for a team
-only (team_only.py), it is `bot['folder']`, the folder of the team that owns the agent, which a person sets
+The agent folder is the agent folder of the agent (profiles.home) on a full Mac. On a Mac that runs Coconut for a space
+only (team_only.py), it is `bot['folder']`, the folder of the space that owns the agent, which a person sets
 (`PATCH /v1/team/bots/<bot>`, or `--folder` of the move) and Coconut never derives. One folder has one agent. An agent
 without it keeps its pages under its home, where an older Coconut put them. A folder changes only after a read of the
 current one finds no page. A removed agent keeps its files, which nothing reads; the sync deletes their entries. There
@@ -22,15 +22,15 @@ and the size of the file.
 One switch for each Mac: the settings row `pages_in_files`. Without it, Coconut keeps pages in the rows `documents` and
 `document_versions` as before (documents.RowPages). With it, the files are the one copy of each page (FilePages), and
 the rows stay as they were at the move. Documents._pages chooses the store. Nothing that goes to another Mac changes:
-the page entries of a team, the page IDs and the routes of the apps are the same with both stores.
+the page entries of a space, the page IDs and the routes of the apps are the same with both stores.
 
 page.json also holds `stamp`, the size and the change time of the content file at the last write. An agent can edit
 page.md itself: a direct edit becomes a new version when Coconut next reads the page (_page), so the Library, the apps
-and the copy of a team show it.
+and the copy of a space show it.
 
 The person moves the pages once, with Coconut stopped: `python3 -m coconut.page_files --data-dir <dir>` lists what
 `--move` does and each problem, and changes nothing. `--move` writes the files of the current version of each page and
-then turns the switch on. On a team-only Mac, `--folder <agent>=<path>` gives an agent its team folder in the same
+then turns the switch on. On a team-only Mac, `--folder <agent>=<path>` gives an agent its space folder in the same
 transaction. `--back` takes no `--folder`: it writes the files back into the rows as the current version of each page,
 and turns the switch off. The files stay.
 
@@ -218,7 +218,7 @@ def find(home, key: str, adopt: bool = True, index=None) -> dict | None:
         return None
     page, problem = _page(base / key, adopt, index)
     if page is None and problem and S_ISREG(_lstat(base / key / META)[0]):
-        # A page whose content file cannot be read keeps its ID for the next save, so its team shares stay.
+        # A page whose content file cannot be read keeps its ID for the next save, so its space shares stay.
         try:
             fields = _fields(base / key / META)
         except (OSError, ValueError):
@@ -329,7 +329,7 @@ class FilePages:
             return None
 
     def _missing(self, home: Path) -> bool:
-        """True for a team folder that is gone: a read failure, so the sync keeps its entries and a save waits."""
+        """True for a space folder that is gone: a read failure, so the sync keeps its entries and a save waits."""
         return getattr(self.service, 'team_only', False) and not home.is_dir()
 
     def _adopt(self) -> bool:
@@ -362,7 +362,7 @@ class FilePages:
         return owner or agent, home
 
     def all(self) -> list[dict]:
-        """Every page. `failed` keeps the agents with a page that Coconut cannot read, so the team sync keeps the
+        """Every page. `failed` keeps the agents with a page that Coconut cannot read, so the space sync keeps the
         entries of their pages (TeamPages._team_steps)."""
         documents, ids, self.failed = [], set(), set()
         for bot_id, home in self._agents():

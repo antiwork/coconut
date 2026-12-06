@@ -36,7 +36,7 @@ MAX_TITLE = 120
 MAX_SUMMARY = 200
 KEPT_VERSIONS = 10
 LONGEST_LIFE = timedelta(days=366)
-# The audience of a page on a Mac that runs Coconut for a team only (team_only.py): "team" sends the page to each team
+# The audience of a page on a Mac that runs Coconut for a team only (team_only.py): "team" sends the page to each space
 # of its agent. On a person's Mac only the person shares a page, so a save there names no audience (team_pages.py).
 AUDIENCES = ('private', 'team')
 BOT_SHARE = 'Only the person can share a page with a team. Save the page without audience.'
@@ -283,7 +283,7 @@ def page_problems(content: str, kit: bool = False) -> list[str]:
 
     The HTML parser of Python can raise on some markup, for example an AssertionError for a marked section with an
     unknown keyword such as <![foo]> on some versions. That is a problem of the page, not of the service: a local save
-    answers 400 with the reason, and a team page with that markup is not valid.
+    answers 400 with the reason, and a space page with that markup is not valid.
     """
     page = _PageCode()
     try:
@@ -680,7 +680,7 @@ class Documents:
         return (FilePages if self.__dict__['_pages_in_files'] else RowPages)(self)
 
     # True when a person on this Mac reads the Library. A Mac that runs Coconut for a team only has no reader, so a
-    # team page of an agent that no team has yet waits on this Mac until the agent is shared (team_only.py).
+    # space page of an agent that no space has yet waits on this Mac until the agent is shared (team_only.py).
     library_reader = True
 
     def _now(self) -> str:
@@ -751,7 +751,7 @@ class Documents:
         of the existing page, else private. On a person's Mac a save names no audience and keeps the shares of the
         page, so the answer is None.
 
-        A team page must fit in one entry of the log, so the save refuses a page that does not fit, and the agent can
+        A space page must fit in one entry of the log, so the save refuses a page that does not fit, and the agent can
         make it smaller.
         """
         from .service_base import ServiceError
@@ -761,7 +761,7 @@ class Documents:
             # Only the person shares a page (team_pages.py). The agent learns that in the error, and saves again.
             if audience is not None:
                 raise ServiceError(400, BOT_SHARE)
-            # The limit holds while an active room has the page (TeamStore.shared_pages).
+            # The limit holds while an active space has the page (TeamStore.shared_pages).
             team = document is not None and bool(self.team_store.page_teams(document['id']))
         else:
             if audience is None:
@@ -816,7 +816,7 @@ class Documents:
 
     def _page_summary(self, page: dict) -> dict:
         """What an agent reads about one of its pages. On a person's Mac the audience is "team" while the person
-        shares the page with a team."""
+        shares the page with a space."""
         from .team_store import TeamStore
         summary = _summary(page)
         if self.library_reader:
@@ -870,7 +870,7 @@ class Documents:
         """GET /v1/documents: the pages of the agents that the phone shows, without content. The pinned pages
         come first. Each part has its newest page first.
 
-        The list also has the team pages of the other Macs of each team (team_pages.py). `team_bots` names their
+        The list also has the space pages of the other Macs of each space (team_pages.py). `team_bots` names their
         agents. A phone that does not know these agents hides their pages.
         """
         from .team_pages import page_audience, team_library
@@ -881,7 +881,7 @@ class Documents:
             rows = view._pages.all()
             team_pages, team_bots = team_library(view.db, current)
             teams = TeamStore(view.db).shared_pages()
-        # A local page has its teams, and `audience` for an app of today.
+        # A local page has its spaces, and `audience` for an app of today.
         shown = [dict(page, **page_audience(teams.get(page['id'], []))) for page in rows
                  if page['bot_id'] in agents and not expired(page, current)]
         shown += team_pages
@@ -903,7 +903,7 @@ class Documents:
     def document_page(self, page_id: str) -> str:
         """GET /v1/documents/<id>/page: the page as one HTML file that loads nothing (page_index.py), for an app that
         shows it in a web view. It reads the page as GET /v1/documents/<id> does, on a Mac with pages in files or in
-        the database. A team page of another Mac has no photos here."""
+        the database. A space page of another Mac has no photos here."""
         from .page_index import page
         from .service_base import ServiceError
         from .team_pages import team_ids
@@ -922,7 +922,7 @@ class Documents:
     def _keyed_page(self, value: str) -> str:
         """The ID of a page for a route that names it. A value that is no ID of a page but a key (a link
         `coconut://page/<key>` of a page) names the newest page with that key that the Mac shows: a page of an agent,
-        else a team page, also one that the Library hides (team_store.APP_PAGES). Else the value as it is."""
+        else a space page, also one that the Library hides (team_store.APP_PAGES). Else the value as it is."""
         from .team_pages import team_id, team_ids
         from .team_store import TeamStore
         if team_ids(value) or not KEY.fullmatch(value):
@@ -948,14 +948,14 @@ class Documents:
 
     def delete_document(self, page_id: str) -> dict:
         """DELETE /v1/documents/<id> from the phone. A page that is already gone counts as deleted. Only the Mac
-        that shares a team page can delete it."""
+        that shares a space page can delete it."""
         from .service_base import ServiceError
         from .team_pages import team_ids
         with self.transaction():
             ids = team_ids(page_id)
             if ids:
                 if self.team_store.page(*ids):
-                    raise ServiceError(403, 'This page belongs to another Mac of the team. Only that Mac can delete it.')
+                    raise ServiceError(403, 'This page belongs to another Mac of the space. Only that Mac can delete it.')
                 return {'ok': True}
             page = self._pages.get(page_id)
             if page:
@@ -978,7 +978,7 @@ class Documents:
         with self.transaction():
             ids = team_ids(page_id)
             if ids:
-                # The pin of a team page is of this Mac only. The other Macs of the team do not see it. A page that
+                # The pin of a space page is of this Mac only. The other Macs of the space do not see it. A page that
                 # the Library does not show raises here, and the transaction takes the pin back.
                 self.team_store.pin(*ids, pinned)
                 self._event('document.updated', {'id': page_id})
@@ -1020,7 +1020,7 @@ class Documents:
         if 'team' in (audience, page.get('audience')) or (not created and self.team_store.rooms_of_page(
                 page['id'])):
             self.team_wake()
-        # Only a team page has the field, so the rows of a private page stay as they were.
+        # Only a space page has the field, so the rows of a private page stay as they were.
         if audience == 'private':
             page.pop('audience', None)
         elif audience == 'team':
@@ -1057,7 +1057,7 @@ class Documents:
 
     def _remove_page(self, page: dict, task_id: str | None):
         if page.get('audience') == 'team':
-            # The next pass of the team sync deletes the page entry.
+            # The next pass of the space sync deletes the page entry.
             self.team_wake()
         # The shares of the page go with it, and so does the author entry of an agent without another shared page.
         self._team_forget_page(page)

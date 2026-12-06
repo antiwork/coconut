@@ -1,16 +1,16 @@
-"""Copy the log of each team room from the relay into the store (docs/team-log.md, "Mac").
+"""Copy the log of each space space from the relay into the store (docs/team-log.md, "Mac").
 
-One thread reads the new entries of each active room after the `seq` that the store saved. The helper opens the
+One thread reads the new entries of each active space after the `seq` that the store saved. The helper opens the
 bodies, and TeamStore.accept applies the rules of the contract. The thread also writes the `member` entry of this
 Mac when the log has none.
 
-`team_wake` starts a pass at once: a room operation calls it, and so does the socket of a room (team_socket.py),
-which only says that the log has new entries. The timer reads a room with an open socket only every few minutes, and
-a room without one every POLL_SECONDS. A room whose relay does not answer waits longer after each failure, up to 15
+`team_wake` starts a pass at once: a space operation calls it, and so does the socket of a space (team_socket.py),
+which only says that the log has new entries. The timer reads a space with an open socket only every few minutes, and
+a space without one every POLL_SECONDS. A space whose relay does not answer waits longer after each failure, up to 15
 minutes.
 
-No call to the relay or to the helper holds the service lock. The lock of a room keeps two threads from reading or
-writing the same room at one time, and it is held for one request, not for a whole pass.
+No call to the relay or to the helper holds the service lock. The lock of a space keeps two threads from reading or
+writing the same space at one time, and it is held for one request, not for a whole pass.
 """
 from __future__ import annotations
 
@@ -34,17 +34,17 @@ POLL_SECONDS = 30
 MAX_WAIT_SECONDS = 900
 # The thread writes the `member` entry of this Mac again at most this often, when the log does not show it.
 ANNOUNCE_SECONDS = 300
-# What can fail for one room without a fault of this code: the relay, the helper, or the key file of the room.
+# What can fail for one space without a fault of this code: the relay, the helper, or the key file of the space.
 ROOM_ERRORS = (TeamRelayError, TeamHelperError, TeamFormatError, TeamKeysError)
 # What TeamStore.accept can raise for the data of one entry, when a check of the store misses a value. The Mac drops
 # that entry. A database failure, for example a full disk, is not here: it stops the answer, so no entry gets lost.
 DATA_ERRORS = (ValueError, TypeError, OverflowError, sqlite3.DataError, sqlite3.InterfaceError)
-# The error of a room that failed for a defect of this code. The log has the reason, and the app needs no more.
+# The error of a space that failed for a defect of this code. The log has the reason, and the app needs no more.
 DEFECT = 'Coconut could not update this team. It tries again later.'
-# The event of each transaction that changes what the Team screen of the app shows. GET /v1/updates then has
+# The event of each transaction that changes what the Space screen of the app shows. GET /v1/updates then has
 # `team_changed`.
 TEAM_EVENT = 'team.updated'
-# What a person reads when a room is not active on this Mac.
+# What a person reads when a space is not active on this Mac.
 INACTIVE = {JOINING: 'This Mac did not finish its join. Join again with the same link.',
             REMOVED: 'This Mac is no longer in the team.',
             GONE: 'This team no longer exists.'}
@@ -83,7 +83,7 @@ def room_error(error: Exception) -> str:
 
 
 def member_payload(profile: dict, bot_only: bool = False, direct: bool = False) -> dict:
-    """The fields of the `member` entry of this Mac, from the profile of its room. `bot_only` marks a Mac without a
+    """The fields of the `member` entry of this Mac, from the profile of its space. `bot_only` marks a Mac without a
     person (team_only.py), so the other Macs do not count it as a person. A full Mac writes no `bot_only`. `direct`
     marks a person's Mac whose app knows direct messages, so the other members can send one to it."""
     fields = {'kind': 'member', 'name': profile['name'], 'avatar': profile['avatar'], 'color': profile['color'],
@@ -96,12 +96,12 @@ def member_payload(profile: dict, bot_only: bool = False, direct: bool = False) 
 
 
 def retry_delay(failures: int) -> int:
-    """The seconds that a room waits after this many failures in a row: 60, 120, 240, 480, then 900."""
+    """The seconds that a space waits after this many failures in a row: 60, 120, 240, 480, then 900."""
     return min(POLL_SECONDS * 2 ** min(failures, 10), MAX_WAIT_SECONDS)
 
 
 def first_key(secrets: dict) -> int:
-    """The first epoch for which the key file of a room has a room key."""
+    """The first epoch for which the key file of a space has a space key."""
     return min(map(int, secrets['keys']), default=0)
 
 
@@ -110,18 +110,18 @@ class TeamSync:
         self._team_wake = threading.Event()
         self._team_thread = None
         self._team_locks: dict[str, threading.Lock] = {}
-        # For each room with a failure: how many in a row, and the monotonic time of the next try.
+        # For each space with a failure: how many in a row, and the monotonic time of the next try.
         self._team_failures: dict[str, tuple[int, float]] = {}
-        # What the last pass did for each room: `synced_at` and `error`. It is the state of this process only.
+        # What the last pass did for each space: `synced_at` and `error`. It is the state of this process only.
         self._team_status: dict[str, dict] = {}
-        # The rooms whose waiting bodies this process tried again.
+        # The spaces whose waiting bodies this process tried again.
         self._team_retried: set[str] = set()
-        # The rooms whose stored questions this process checked for a blocker after a read to the end (team_asks.py).
+        # The spaces whose stored questions this process checked for a blocker after a read to the end (team_asks.py).
         self._team_asks_found: set[str] = set()
         self._team_announced: dict[str, float] = {}
-        # The rooms with a write that got no answer. The relay can have that write, so the next write reads first.
+        # The spaces with a write that got no answer. The relay can have that write, so the next write reads first.
         self._team_unsure: set[str] = set()
-        # For each room: the sync error and the refused writes that the app last got an event for (_team_tell_sync).
+        # For each space: the sync error and the refused writes that the app last got an event for (_team_tell_sync).
         self._team_told: dict[str, tuple] = {}
         # The number of the pass that started last and of the pass that ended last. See team_sync_now.
         self._team_passes = threading.Condition()
@@ -140,15 +140,15 @@ class TeamSync:
             self._team_thread.join(timeout=20)
 
     def team_wake(self, retry: bool = False, room: str | None = None) -> None:
-        """Start a pass now. With `retry`, also the rooms that wait after a failure try again. With `room`, the pass
-        must read only that room beyond the rooms that are due: its socket told of new entries."""
+        """Start a pass now. With `retry`, also the spaces that wait after a failure try again. With `room`, the pass
+        must read only that space beyond the spaces that are due: its socket told of new entries."""
         if retry:
             self._team_failures.clear()
         self._team_note_wake(room)
         self._team_wake.set()
 
-    def _team_room_lock(self, room: str) -> threading.Lock:
-        return self._team_locks.setdefault(room, threading.Lock())
+    def _team_space_lock(self, space: str) -> threading.Lock:
+        return self._team_locks.setdefault(space, threading.Lock())
 
     def _team_loop(self):
         while not self.stopping.is_set():
@@ -156,7 +156,7 @@ class TeamSync:
                 self._team_pass_started += 1
                 number = self._team_pass_started
             try:
-                # Each pass, also one without a room, drops the saved answers of the team writes past their time.
+                # Each pass, also one without a space, drops the saved answers of the space writes past their time.
                 self.team_drop_old_replies()
                 self.team_sync_pass()
             except Exception:
@@ -170,58 +170,58 @@ class TeamSync:
             self._team_wake.clear()
 
     def team_sync_pass(self) -> None:
-        """Read the new entries of each active room once. A room that failed waits for its next try, and a room
+        """Read the new entries of each active space once. A space that failed waits for its next try, and a space
         with an open socket waits for its socket or for its long interval (TeamSocket._team_due)."""
         every, woken = self._team_take_wakes()
         with self.lock:
-            rooms = [room['room'] for room in self.team_store.rooms() if room['state'] == ACTIVE]
-        self._team_socket_watch(rooms)
-        for room in rooms:
+            spaces = [space['room'] for space in self.team_store.rooms() if space['state'] == ACTIVE]
+        self._team_socket_watch(spaces)
+        for space in spaces:
             if self.stopping.is_set():
                 return
-            failures, due = self._team_failures.get(room, (0, 0))
-            # A room with kept entries to write again with a new room key reads at each pass (TeamEpochs).
-            if time.monotonic() < due or not (self._team_due(room, every, woken) or room in self._team_busy):
-                # A question that waits for its blocker tries again at each pass, also in a room that is not due. After a
+            failures, due = self._team_failures.get(space, (0, 0))
+            # A space with kept entries to write again with a new space key reads at each pass (TeamEpochs).
+            if time.monotonic() < due or not (self._team_due(space, every, woken) or space in self._team_busy):
+                # A question that waits for its blocker tries again at each pass, also in a space that is not due. After a
                 # failure the read can be short of the end, so the question waits for the next read.
                 if not failures:
-                    self._team_asks_waiting(room)
+                    self._team_asks_waiting(space)
                 continue
             try:
-                self.team_sync_room(room)
+                self.team_sync_room(space)
             except Exception as error:
-                # Also a defect of this code fails only this room until its next try, so the other rooms go on.
+                # Also a defect of this code fails only this space until its next try, so the other spaces go on.
                 with self.lock:
-                    left = self.team_store.room(room) is None
+                    left = self.team_store.room(space) is None
                 if left:
-                    # The person left the room while the pass read it.
+                    # The person left the space while the pass read it.
                     continue
                 delay = retry_delay(failures + 1)
-                self._team_failures[room] = (failures + 1, time.monotonic() + delay)
+                self._team_failures[space] = (failures + 1, time.monotonic() + delay)
                 if isinstance(error, ROOM_ERRORS):
-                    self._team_status.setdefault(room, {})['error'] = room_error(error)
-                    log.warning('coconut.team_log room %s: %s The next try is in %d seconds.', room[:8], error, delay)
+                    self._team_status.setdefault(space, {})['error'] = room_error(error)
+                    log.warning('coconut.team_log room %s: %s The next try is in %d seconds.', space[:8], error, delay)
                 else:
-                    self._team_status.setdefault(room, {})['error'] = DEFECT
+                    self._team_status.setdefault(space, {})['error'] = DEFECT
                     log.exception('coconut.team_log room %s: the sync failed. The next try is in %d seconds.',
-                                  room[:8], delay)
+                                  space[:8], delay)
             else:
-                self._team_failures.pop(room, None)
-                self._team_status[room] = {'synced_at': utc_now(), 'error': None}
-                self._team_socket_read(room)
+                self._team_failures.pop(space, None)
+                self._team_status[space] = {'synced_at': utc_now(), 'error': None}
+                self._team_socket_read(space)
                 # After a read to the end, so a later answer or erase counts first.
-                self._team_asks_waiting(room)
-            self._team_tell_sync(room)
+                self._team_asks_waiting(space)
+            self._team_tell_sync(space)
 
     def _team_tell_sync(self, room_id: str) -> None:
-        """Add TEAM_EVENT when the sync error or the refused writes of a room changed: they appear, change or clear.
+        """Add TEAM_EVENT when the sync error or the refused writes of a space changed: they appear, change or clear.
 
-        The Team screen shows both, and a pass can change them without a change of a member, an agent or the state of
-        the room. A pass with the same error or the same refusals as the last event adds none. The state is of this
+        The Space screen shows both, and a pass can change them without a change of a member, an agent or the state of
+        the space. A pass with the same error or the same refusals as the last event adds none. The state is of this
         process only, as `_team_status` is.
 
         `_team_told` changes only after the event commits. When the database write fails, the next pass tries the
-        event again, so the app never keeps an old error state. A failure fails no other room. A room that the
+        event again, so the app never keeps an old error state. A failure fails no other space. A space that the
         person left gets no event and keeps no state here.
         """
         seen = (self._team_status.get(room_id, {}).get('error'),
@@ -230,7 +230,7 @@ class TeamSync:
             return
         try:
             with self.transaction():
-                # The person can have left the room while the pass read it.
+                # The person can have left the space while the pass read it.
                 present = self.team_store.room(room_id) is not None
                 if present:
                     self._event(TEAM_EVENT, {'team': room_id})
@@ -244,11 +244,11 @@ class TeamSync:
             self._team_told.pop(room_id, None)
 
     def team_sync_room(self, room: str) -> None:
-        """Read the room until the store has each entry of the relay, and take each new room key (TeamEpochs). Then
+        """Read the space until the store has each entry of the relay, and take each new space key (TeamEpochs). Then
         make sure that the log shows this Mac, that the admin made the key change after a removal, that the log has the
         agents and the pages that this Mac shares (TeamPages._team_publish), that each kept entry of this Mac has the
-        room key of its epoch, and that the log has the usage of this Mac (TeamUsage._team_share_usage)."""
-        lock = self._team_room_lock(room)
+        space key of its epoch, and that the log has the usage of this Mac (TeamUsage._team_share_usage)."""
+        lock = self._team_space_lock(room)
         if room not in self._team_retried:
             with lock:
                 self._team_retry_waiting(room)
@@ -258,7 +258,7 @@ class TeamSync:
             with lock:
                 more = self._team_read(room)
         with lock:
-            # A new room key opens the bodies that wait for it. Then the read is at the end of the room, so each
+            # A new space key opens the bodies that wait for it. Then the read is at the end of the space, so each
             # `member` entry that the relay has is in the store now.
             self._team_take_keys(room)
             if not more:
@@ -271,28 +271,28 @@ class TeamSync:
             self._team_change_key(room)
             self._team_publish(room)
             self._team_write_again(room)
-        # The usage of this Mac for the leaderboard of the team (TeamUsage). It takes the lock of the room for its
-        # write only, so its read of the harness stores holds up no other step of the room.
+        # The usage of this Mac for the leaderboard of the space (TeamUsage). It takes the lock of the space for its
+        # write only, so its read of the harness stores holds up no other step of the space.
         if not more and not self.stopping.is_set():
             self._team_share_usage(room)
 
     def _team_read(self, room_id: str) -> bool:
         """Read one answer of the relay after the saved `seq`, and store it. Return True when the relay has more."""
         with self.lock:
-            room = self.team_store.room(room_id)
-        if room is None or room['state'] != ACTIVE:
+            space = self.team_store.room(room_id)
+        if space is None or space['state'] != ACTIVE:
             return False
         secrets = team_keys.read(self.root, room_id)
         try:
-            answer = self.team_relay.read(room['relay'], room_id, secrets['token'], room['seq'])
+            answer = self.team_relay.read(space['relay'], room_id, secrets['token'], space['seq'])
         except TeamRelayError as error:
             if error.status not in (401, 404):
                 raise
-            # 401: the token of this Mac is no longer a member's. 404: the relay has no such room. The copy stays.
+            # 401: the token of this Mac is no longer a member's. 404: the relay has no such space. The copy stays.
             state = REMOVED if error.status == 401 else GONE
             with self.transaction():
-                # The Library shows a room only while it is active: the team pages and agents of the room, and the room
-                # in the teams of a page of this Mac. So the phone reads the list again.
+                # The Library shows a space only while it is active: the space pages and agents of the space, and the space
+                # in the spaces of a page of this Mac. So the phone reads the list again.
                 if self.team_store.shows(room_id):
                     self._event('document.updated', {'team': room_id})
                 self._event(TEAM_EVENT, {'team': room_id})
@@ -308,13 +308,13 @@ class TeamSync:
         # The checks of the text and the boxes of the direct messages run here, before the transaction and without
         # the lock of the service.
         opened = [self._team_prepare(room_id, entry, result) for entry, result in zip(entries, opened)]
-        opened = self._team_open_directs(room, secrets, entries, opened)
+        opened = self._team_open_directs(space, secrets, entries, opened)
         first_epoch = first_key(secrets)
         results = []
         with self.transaction():
             current = self.team_store.room(room_id)
-            # Another thread left the room, or already stored this answer.
-            if current is None or current['state'] != ACTIVE or current['seq'] != room['seq']:
+            # Another thread left the space, or already stored this answer.
+            if current is None or current['state'] != ACTIVE or current['seq'] != space['seq']:
                 return False
             for entry, result in zip(entries, opened):
                 results.append((entry, *self._team_accept(current, entry, result, first_epoch)))
@@ -325,13 +325,13 @@ class TeamSync:
 
     def _team_retry_waiting(self, room_id: str) -> None:
         """Try again the bodies that this Mac could not open. An update of Coconut starts the service again, so this
-        runs once for each room after each start. A new room key runs it too (TeamEpochs._team_take_keys). The caller
-        holds the lock of the room."""
+        runs once for each space after each start. A new space key runs it too (TeamEpochs._team_take_keys). The caller
+        holds the lock of the space."""
         after = 0
         while not self.stopping.is_set():
             with self.lock:
-                room = self.team_store.room(room_id)
-                waiting = self.team_store.pending(room_id, after) if room else []
+                space = self.team_store.room(room_id)
+                waiting = self.team_store.pending(room_id, after) if space else []
             if not waiting:
                 return
             after = waiting[-1]['seq']
@@ -339,7 +339,7 @@ class TeamSync:
             opened = [self._team_prepare(room_id, entry, result)
                       for entry, result in zip(waiting, self.team_helper.open(room_id, secrets['keys'], [
                           dict(entry, body=base64.b64encode(entry['body']).decode()) for entry in waiting]))]
-            opened = self._team_open_directs(room, secrets, waiting, opened)
+            opened = self._team_open_directs(space, secrets, waiting, opened)
             first_epoch = first_key(secrets)
             results = []
             with self.transaction():
@@ -359,7 +359,7 @@ class TeamSync:
         the service.
 
         This part touches no database, so an error can come only from the data of the entry or from a defect of the
-        code. Each error drops only this entry, so one entry never stops a room. _team_accept keeps DATA_ERRORS,
+        code. Each error drops only this entry, so one entry never stops a space. _team_accept keeps DATA_ERRORS,
         because a database failure there must drop no entry.
         """
         try:
@@ -384,7 +384,7 @@ class TeamSync:
         holds the service lock."""
         return self._team_agent_only or self._team_reads_directs
 
-    def _team_open_directs(self, room: dict, secrets: dict, entries: list[dict], opened: list[dict]) -> list[dict]:
+    def _team_open_directs(self, space: dict, secrets: dict, entries: list[dict], opened: list[dict]) -> list[dict]:
         """Open the boxes of the `direct` entries of one answer of the relay (docs/team-log.md, "Rules for a Mac that
         reads a `direct` entry"). The caller holds no lock of the service and no transaction.
 
@@ -402,7 +402,7 @@ class TeamSync:
         writer without a `member` entry at that point, and an own entry that no key of the known members opened. The
         store keeps the wait, and _team_retry_directs tries the entry once more at the end of the read.
         """
-        room_id, own = room['room'], room['member']
+        room_id, own = space['room'], space['member']
         with self.lock:
             if not self._team_opens_directs:
                 return opened
@@ -486,20 +486,20 @@ class TeamSync:
         return results
 
     def _team_retry_directs(self, room_id: str) -> None:
-        """Try each waiting `direct` entry of the room one more time, at the end of a read, with the members that the
+        """Try each waiting `direct` entry of the space one more time, at the end of a read, with the members that the
         store has now: an entry of another member with the key of that member, an own entry with the key of each other
         member. Then the wait goes, also for an entry that does not open and for a writer that still has no `member`
         entry. A message that shows now is history, so it adds the event of its chat and no notification. The caller
-        holds the lock of the room."""
+        holds the lock of the space."""
         with self.lock:
-            room = self.team_store.room(room_id)
-            if room is None or room['state'] != ACTIVE or not self._team_opens_directs:
+            space = self.team_store.room(room_id)
+            if space is None or space['state'] != ACTIVE or not self._team_opens_directs:
                 return
             waiting = self.team_store.direct_waits(room_id)
             if not waiting:
                 return
             keys = {member['member']: member['agreement'] for member in self.team_store.members(room_id)}
-        own = room['member']
+        own = space['member']
         boxes = {}
         for entry in waiting:
             others = [entry['member']] if entry['member'] != own else [member for member in keys if member != own]
@@ -513,7 +513,7 @@ class TeamSync:
                 self.team_store.end_wait(room_id, entry, None if result and 'sign' in result else result)
             self._team_tell(room_id)
 
-    def _team_accept(self, room: dict, entry: dict, opened: dict, first_epoch: int) -> tuple[str, str | None]:
+    def _team_accept(self, space: dict, entry: dict, opened: dict, first_epoch: int) -> tuple[str, str | None]:
         """TeamStore.accept for one entry, in a savepoint of the transaction of the caller.
 
         A data error of one entry drops that entry, and the savepoint takes back what `accept` wrote of it. Without
@@ -521,21 +521,21 @@ class TeamSync:
         """
         self.db.execute('SAVEPOINT team_entry')
         try:
-            result = self.team_store.accept(room, entry, opened, first_epoch)
+            result = self.team_store.accept(space, entry, opened, first_epoch)
         except DATA_ERRORS as error:
             self.db.execute('ROLLBACK TO team_entry')
-            log.exception('coconut.team_log room %s: the store cannot take the entry %s at seq %d.', room['room'][:8],
+            log.exception('coconut.team_log room %s: the store cannot take the entry %s at seq %d.', space['room'][:8],
                           entry['id'], entry['seq'])
             result = DROPPED, type(error).__name__
         self.db.execute('RELEASE team_entry')
         return result
 
     def _team_tell(self, room_id: str) -> None:
-        """Add one event when the entries of this transaction changed what the phone shows of the room.
+        """Add one event when the entries of this transaction changed what the phone shows of the space.
 
-        The phone learns of a local page from its `document.*` event in GET /v1/updates, so a change of the team
-        pages or agents of the Library uses the same type. A change of the members or of the agents of the team adds
-        TEAM_EVENT for the Team screen, and a change of the typing sign of an agent adds TYPING_EVENT. Each type is in the
+        The phone learns of a local page from its `document.*` event in GET /v1/updates, so a change of the space
+        pages or agents of the Library uses the same type. A change of the members or of the agents of the space adds
+        TEAM_EVENT for the Space screen, and a change of the typing sign of an agent adds TYPING_EVENT. Each type is in the
         `known` set of GET /v1/updates, so an event does not make a phone of today read the whole state again. The fresh
         direct messages of other members go to `_team_notify_directs` in the same transaction.
         The caller holds the transaction.
@@ -550,7 +550,7 @@ class TeamSync:
         asked = self.team_store.asked.pop(room_id, [])
         # A question and its answer are in a direct chat with an agent. A change of the members can end a direct
         # question: its agent left.
-        chatted = changed or any(room == room_id for room, _ in self.team_store.bot_directed)
+        chatted = changed or any(space == room_id for space, _ in self.team_store.bot_directed)
         if (asked or chatted) and not self.team_store.answers:
             # A question for this Mac's person makes a blocker, and an answer or a removal closes it (team_asks.py).
             self._team_asks(room_id, asked)
@@ -561,12 +561,12 @@ class TeamSync:
             # Only a team-only Mac queues triggers (TeamStore.answers). Its turn thread reads them after the commit.
             self.team_store.triggered.discard(room_id)
             self._team_turns_due()
-        # A direct chat has its own event: with the other member for a chat of two people, and with the team agent ID for
+        # A direct chat has its own event: with the other member for a chat of two people, and with the space agent ID for
         # a chat with an agent.
-        for member in sorted(member for room, member in self.team_store.directed if room == room_id):
+        for member in sorted(member for space, member in self.team_store.directed if space == room_id):
             self.team_store.directed.discard((room_id, member))
             self._event(DIRECTS_EVENT, {'team': room_id, 'member': member})
-        for agent in sorted(agent for room, agent in self.team_store.bot_directed if room == room_id):
+        for agent in sorted(agent for space, agent in self.team_store.bot_directed if space == room_id):
             self.team_store.bot_directed.discard((room_id, agent))
             self._event(BOT_DIRECTS_EVENT, {'team': room_id, 'bot': f't-{room_id}-{agent}'})
         fresh = self.team_store.fresh_directs.pop(room_id, None)
@@ -576,7 +576,7 @@ class TeamSync:
         self.team_store.fresh_notices.pop(room_id, None)
 
     def _team_notify_directs(self, room_id: str, entries: list[str]) -> None:
-        """Fresh direct messages of other members wait in the room. Service queues a notification for each one
+        """Fresh direct messages of other members wait in the space. Service queues a notification for each one
         (PushDelivery.record_direct). A team-only Mac has no phone, so it does nothing here."""
 
     def _team_turns_due(self) -> None:
@@ -611,46 +611,46 @@ class TeamSync:
         """Write the `member` entry of this Mac when the store shows no member for it, or a member with another
         mark `bot_only` or `direct` than this Mac writes.
 
-        A Mac writes this entry after it makes or joins a room. This check also writes it after a stop between the
+        A Mac writes this entry after it makes or joins a space. This check also writes it after a stop between the
         join and the write, after a leave that the relay did not answer, one time after an update gives a team-only
         Mac the mark `bot_only`, and one time after the app of the person asks for direct messages. The row of the
         store keeps both marks, so a pass after the write writes nothing.
         """
         with self.lock:
-            room = self.team_store.room(room_id)
-            own = self.team_store.member(room_id, room['member']) if room is not None else None
+            space = self.team_store.room(room_id)
+            own = self.team_store.member(room_id, space['member']) if space is not None else None
             shown = own is not None and bool(own['bot_only']) == self._team_agent_only and (
                 bool(own['direct']) == self._team_reads_directs)
-        if room is None or room['state'] != ACTIVE or shown:
+        if space is None or space['state'] != ACTIVE or shown:
             return
         last = self._team_announced.get(room_id)
         if not force and last is not None and time.monotonic() - last < ANNOUNCE_SECONDS:
             return
         self._team_announced[room_id] = time.monotonic()
-        profile = json.loads(room['profile'])
-        self._team_write(room, profile['entry'], True, self._team_member_payload(profile))
+        profile = json.loads(space['profile'])
+        self._team_write(space, profile['entry'], True, self._team_member_payload(profile))
 
-    def _team_write(self, room: dict, entry_id: str, kept: bool, fields: dict, tries: int = 1,
+    def _team_write(self, space: dict, entry_id: str, kept: bool, fields: dict, tries: int = 1,
                     direct: dict | None = None, epoch: int | None = None, reaction: dict | None = None,
                     deadline: float | None = None, check=None) -> None:
         """Seal an entry of this Mac, write it to the relay, and put it into the store.
 
         A write with an entry ID that the store has replaces that entry, with the next `rev`. The caller holds the
-        lock of the room. `direct` is what the box of a `direct` entry holds for this Mac: the other member of the
+        lock of the space. `direct` is what the box of a `direct` entry holds for this Mac: the other member of the
         chat, the text, the reply, the agent and the page. `reaction` is what the box of a reaction holds: the message,
         the emoji, the other member of the chat (`peer`) and the agent. The store does not open an own box again. The
-        body has the epoch of the room, or `epoch`: a `key` entry has the epoch before its new one (TeamEpochs).
+        body has the epoch of the space, or `epoch`: a `key` entry has the epoch before its new one (TeamEpochs).
         """
-        epoch = room['epoch'] if epoch is None else epoch
-        secrets = team_keys.read(self.root, room['room'])
+        epoch = space['epoch'] if epoch is None else epoch
+        secrets = team_keys.read(self.root, space['room'])
         key = secrets['keys'].get(str(epoch))
         if key is None:
             raise TeamKeysError('This Mac has no room key for its epoch.')
-        self._team_settle(room['room'])
+        self._team_settle(space['room'])
         with self.lock:
-            existing = self.team_store.entry(room['room'], entry_id)
+            existing = self.team_store.entry(space['room'], entry_id)
         payload = encode_payload(fields, (existing['rev'] if existing else 0) + 1, utc_now())
-        body = self.team_helper.seal(room['room'], entry_id, epoch, key, secrets['member_key'], payload)
+        body = self.team_helper.seal(space['room'], entry_id, epoch, key, secrets['member_key'], payload)
         if check is not None:
             # A stop blocks the next write. It cannot recall a write already sent to the relay, as with text replies.
             check(refresh=fields['kind'] == 'message')
@@ -658,28 +658,28 @@ class TeamSync:
             from .service_base import ServiceError
             raise ServiceError(503, 'The file delivery needs more time. Try again.')
         try:
-            position = self.team_relay.write(room['relay'], room['room'], secrets['token'], entry_id, kept, body, tries=tries)
+            position = self.team_relay.write(space['relay'], space['room'], secrets['token'], entry_id, kept, body, tries=tries)
         except TeamRelayError as error:
             if error.status == 0:
-                self._team_unsure.add(room['room'])
+                self._team_unsure.add(space['room'])
             raise
-        entry = dict(position, id=entry_id, member=room['member'], at=int(time.time() * 1000), kept=kept, body=b'')
+        entry = dict(position, id=entry_id, member=space['member'], at=int(time.time() * 1000), kept=kept, body=b'')
         opened = read_entry({'epoch': epoch, 'payload': payload})
         if fields['kind'] == 'direct':
             opened['direct'] = direct
             if reaction is not None:
                 opened['reaction'] = reaction
         with self.transaction():
-            current = self.team_store.room(room['room'])
+            current = self.team_store.room(space['room'])
             if current is not None:
                 # The sync reads this write again later. The store then has it already.
                 self.team_store.accept(current, entry, opened)
-                self._team_tell(room['room'])
+                self._team_tell(space['room'])
 
     def _team_settle(self, room_id: str) -> None:
-        """Read the room to its end when a write of this Mac got no answer. The relay can have that write. Without
+        """Read the space to its end when a write of this Mac got no answer. The relay can have that write. Without
         this read, the next write could repeat its `rev`, or a leave could miss its `member` entry. The caller holds
-        the lock of the room."""
+        the lock of the space."""
         if room_id in self._team_unsure:
             while self._team_read(room_id):
                 pass

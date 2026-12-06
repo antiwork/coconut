@@ -1,6 +1,6 @@
 """The GitHub login of the app on this Mac, which reads its GitHub notifications (notification_sources.py).
 
-A team member never connects GitHub in Coconut (the person, 2026-11-28: "a team member should never have to do anything
+A space member never connects GitHub in Coconut (the person, 2026-11-28: "a space member should never have to do anything
 to set up the connection"). The Mac uses the gh login that its account already has. Coconut only reads that login with `gh auth token`, which changes nothing, and never runs
 gh auth login, logout or setup-git. A Mac that signed in to GitHub in Coconut in an earlier version keeps that login
 (github_connection.py) while it works. A Mac with neither has no GitHub notifications.

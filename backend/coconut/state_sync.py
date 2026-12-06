@@ -333,22 +333,22 @@ class StateSync:
                     messages.append(self._public(value))
             result.update(tasks=tasks, messages=sorted(messages, key=lambda m: (m['created_at'], m['id'])), removed_messages=removed,
                           settings_changed=any(r[1].startswith(('settings.', 'model_catalog.', 'routine.', 'routines.')) for r in rows),
-                          # The Library reads GET /v1/documents again: a local page or a team page changed.
+                          # The Library reads GET /v1/documents again: a local page or a space page changed.
                           documents_changed=any(r[1].startswith('document.') for r in rows),
-                          # The Team screen reads GET /v1/team/rooms again: a room, a member or a team agent changed.
+                          # The Space screen reads GET /v1/team/rooms again: a space, a member or a space agent changed.
                           team_changed=any(r[1] == 'team.updated' for r in rows),
-                          # The chat of each of these rooms changed: a message, an edit, a removal or the read position.
+                          # The chat of each of these spaces changed: a message, an edit, a removal or the read position.
                           team_messages_changed=sorted({json.loads(r[3])['team'] for r in rows
                                                         if r[1] == 'team_messages.updated'}),
-                          # The direct chats that changed, each as its room and its other member.
+                          # The direct chats that changed, each as its space and its other member.
                           team_directs_changed=[{'team': team, 'member': member} for team, member in sorted(
                               {(value['team'], value['member']) for value in
                                (json.loads(r[3]) for r in rows if r[1] == 'team_directs.updated')})],
-                          # The direct chats with an agent that changed, each as its room and its team agent ID.
+                          # The direct chats with an agent that changed, each as its space and its space agent ID.
                           team_bot_directs_changed=[{'team': team, 'bot': agent} for team, agent in sorted(
                               {(value['team'], value['bot']) for value in
                                (json.loads(r[3]) for r in rows if r[1] == 'team_bot_directs.updated')})],
-                          # The rooms where who types changed: a person or an agent started, typed on, or ended.
+                          # The spaces where who types changed: a person or an agent started, typed on, or ended.
                           team_typing_changed=sorted({json.loads(r[3])['team'] for r in rows
                                                       if r[1] == 'team_typing.updated'}),
                           # The tasks whose live activity changed (turn_activity.py). An app with the live panel of
@@ -361,7 +361,7 @@ class StateSync:
             if any(m.get('client_request_id') for m in messages):
                 receipts = self.db.execute(CONFIRMED_REQUESTS).fetchone()
                 result['confirmed_request_ids'] = json.loads(receipts[0])
-        # A page event, a team event or a change on GitHub or in Gmail changes no Work row and no blocker.
+        # A page event, a space event or a change on GitHub or in Gmail changes no Work row and no blocker.
         structural = not rows or new_interval or any(r[1] not in (
             'message.created', 'message.updated', 'bot.read', 'bot.updated', 'document.created', 'document.updated',
             'document.deleted', 'team.updated', 'team_messages.updated', 'team_directs.updated',

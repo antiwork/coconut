@@ -89,15 +89,15 @@ class RelayTransport:
 
 
 def direct_thread(room, chat):
-    """The thread of the alerts of one direct chat (PushDelivery.direct_chat): the room ID, a colon, and the member ID
+    """The thread of the alerts of one direct chat (PushDelivery.direct_chat): the space ID, a colon, and the member ID
     of the other member, or the entry ID of the `bot` entry of a chat with an agent."""
     member, agent = chat or (None, None)
     return f'{room}:{agent or member}'
 
 
 def direct_target(room, chat):
-    """The `direct` part of the `coconut` part of one direct chat: the room and the other member, or the room and the
-    team agent ID of a chat with an agent. The second has no `member`, so an older app opens the app and nothing more."""
+    """The `direct` part of the `coconut` part of one direct chat: the space and the other member, or the space and the
+    space agent ID of a chat with an agent. The second has no `member`, so an older app opens the app and nothing more."""
     member, agent = chat or (None, None)
     return {'team': room, 'bot': f't-{room}-{agent}'} if agent else {'team': room, 'member': member}
 
@@ -230,12 +230,12 @@ def notification_alert(service, job, bot, task, decision):
 def direct_alert(store, room, entry):
     """The alert of a direct message, in the pattern of a chat with one person: the writer in the title and the text in
     the body, with no subtitle. The writer of a message of a chat with an agent is the agent. When the store has no name for
-    the writer, the title is the name of the team."""
+    the writer, the title is the name of the space."""
     return message_alert(store.direct(room, entry), store.room(room)['name'])
 
 
 def message_alert(message, team):
-    """The alert of one direct message (direct_alert) from its row and the name of its team."""
+    """The alert of one direct message (direct_alert) from its row and the name of its space."""
     writer = notification_text(message['bot_name'] if message['bot'] else message['member_name'], limit=80,
                                byte_limit=256)
     title = writer or notification_text(team, limit=80, byte_limit=256)

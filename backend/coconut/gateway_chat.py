@@ -925,7 +925,7 @@ class GatewayChat:
         if tool == 'team_message':
             # The tool of an older harness: agents of different Macs wrote to each other in the Team chat until
             # 2026-12-04.
-            raise ServiceError(410, 'A team has no chat for agents of different Macs. Ask the person instead.')
+            raise ServiceError(410, 'A space has no chat for agents of different Macs. Ask the person instead.')
         if tool == 'team_direct':
             # The person's own chat with an agent of another Mac, by the Coconut agent only (TeamDirects.team_seat).
             return self.team_seat(task_id, arguments)

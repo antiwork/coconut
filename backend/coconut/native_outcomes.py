@@ -893,9 +893,9 @@ class NativeOutcomes:
                               and owner.get('_conversation_epoch') == source.get('_conversation_epoch')):
                 # Only a live turn of the current chat continues a task with no blocker.
                 raise ServiceError(409, 'This task cannot continue work now.')
-            if plain and self._outside_room(source) and self._outside_room(source) != self._outside_room(owner):
-                # Mail of another Mac's agent keeps its trust limits: it continues only work that mail of its team started.
-                raise ServiceError(403, 'Mail from another Mac continues only work that mail of its team started.')
+            if plain and self._outside_space(source) and self._outside_space(source) != self._outside_space(owner):
+                # Mail of another Mac's agent keeps its trust limits: it continues only work that mail of its space started.
+                raise ServiceError(403, 'Mail from another Mac continues only work that mail of its space started.')
             if source['bot_id'] not in (owner['bot_id'], owner.get('source_bot_id')):
                 raise ServiceError(403, 'Only the owner or its requesting agent can continue this work.')
             # New input to another agent's work is work that one agent starts for another (AgentFuse). Its delivery row
@@ -1080,8 +1080,8 @@ class NativeOutcomes:
         return dict(work_state=state, activity_state=state, activity=activity, **evidence)
 
     @staticmethod
-    def _outside_room(task):
-        """The team room of the other Mac's mail that started this work, True for work from before rooms were kept."""
+    def _outside_space(task):
+        """The space space of the other Mac's mail that started this work, True for work from before spaces were kept."""
         return (task.get('_agent_mail') or {}).get('room') or task.get('_outside_origin')
 
     @staticmethod

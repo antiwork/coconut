@@ -6,7 +6,7 @@ With the setting `team-phones`, a phone of a member registers its APNs token as 
 
 When an agent writes into the chat of a member (`_phone_write` with another writer), the message waits 2 seconds, as
 the level `every` of push_schedule waits. Then each enabled device of that member gets one notification, unless the
-member read the chat up to the message. The payload has the fields of a direct message of a team agent on a person's
+member read the chat up to the message. The payload has the fields of a direct message of a space agent on a person's
 Mac (push.py, `_payload`): the alert with the name of the agent and the text, `thread-id`, `coconut` and `navigate`, so
 the Exact app opens the chat on a tap. With a relay route, the Mac seals the payload with `<data>/push/sender.key`
 (RelayTransport), and the payload has the badge: the count of unread chats of the member. A phone without a route
@@ -54,7 +54,7 @@ LIFETIME = 86400
 
 
 class Place(tuple):
-    """The room and the member of a device (TeamPhones.phone_member), with the device ID in `device`."""
+    """The space and the member of a device (TeamPhones.phone_member), with the device ID in `device`."""
     device = ''
 
 
@@ -67,7 +67,7 @@ class TeamPhonePush:
             return
         self.db.executescript(SCHEMA)
         self._push_relay = RelayTransport(self.root)
-        # (time, number, room, member, agent entry, message entry, device or None, tries[, what the first try made])
+        # (time, number, space, member, agent entry, message entry, device or None, tries[, what the first try made])
         self._push_due: list[tuple] = []
         self._push_number = 0
         self._push_wake = threading.Condition()
@@ -182,7 +182,7 @@ class TeamPhonePush:
                 # A failed notification never stops the service, and the log names no text.
                 logging.getLogger(__name__).warning('Coconut could not notify a phone: %s', type(error).__name__)
 
-    def _push_send(self, room, member, share, entry, device, tries, kept=None) -> None:
+    def _push_send(self, space, member, share, entry, device, tries, kept=None) -> None:
         """Notify each device of the member of one message of an agent, or the one device of a retry. A retry sends
         what the first try made (`kept`: the payload or the sealed envelope, and the expiry), because the relay
         refuses another request with the same notification ID."""
@@ -190,36 +190,36 @@ class TeamPhonePush:
             return
         with self.lock:
             # A blocker of the member of the log of a linked phone is in the chat of that member.
-            rows = self._phone_rows(room, member, share, 'AND d.entry=?', (entry,)) or self._phone_rows(
-                room, self._team_phone_of(room, member), share, 'AND d.entry=?', (entry,))
-            found = self.team_store.room(room)
+            rows = self._phone_rows(space, member, share, 'AND d.entry=?', (entry,)) or self._phone_rows(
+                space, self._team_phone_of(space, member), share, 'AND d.entry=?', (entry,))
+            found = self.team_store.room(space)
             # The member read the chat up to the message, the message is gone, or the agent is no longer shared with
-            # the room (_phone_share): nothing notifies.
+            # the space (_phone_share): nothing notifies.
             if (not rows or found is None or found['state'] != ACTIVE or share not in self._phone_names(found)
                     or rows[0]['member'] == member
-                    and rows[0]['first'] <= self._phone_read_position(room, member, share, rows[0]['thread'] or '')
+                    and rows[0]['first'] <= self._phone_read_position(space, member, share, rows[0]['thread'] or '')
                     # A question that the member answered before the notice is no longer a blocker.
                     or card_kind(rows[0]) == 'ask' and entry not in {
-                        blocker['id'] for blocker in self._phone_cards(room, member)}):
+                        blocker['id'] for blocker in self._phone_cards(space, member)}):
                 return
-            badge = sum(1 for chat in self._phone_room(found, member)['bot_directs'] if chat['unread'])
+            badge = sum(1 for chat in self._phone_space(found, member)['bot_directs'] if chat['unread'])
             devices = self.db.execute('''SELECT p.device_id, p.token, p.environment, p.updated, r.data
                 FROM push_devices p JOIN devices d ON d.id=p.device_id LEFT JOIN push_routes r ON r.device_id=p.device_id
                 WHERE d.member=? AND p.enabled=1 AND p.device_id IS COALESCE(?, p.device_id)''',
                                       (member, device)).fetchall()
         chat = (member, share)
         for device_id, token, environment, updated, route in devices:
-            notification = str(uuid5(NAMESPACE_URL, f'{device_id}:item:direct:{room}:{entry}'))
+            notification = str(uuid5(NAMESPACE_URL, f'{device_id}:item:direct:{space}:{entry}'))
             collapse = hashlib.sha256(entry.encode()).hexdigest()
             route = json.loads(route) if route else None
             sent = kept
             if sent is None:
                 payload = {'aps': {'alert': message_alert(rows[0], found['name']), 'sound': 'default',
-                                   'thread-id': direct_thread(room, chat)},
+                                   'thread-id': direct_thread(space, chat)},
                            'coconut': {'version': 1, 'device_id': device_id, 'kind': 'direct',
-                                       'direct': direct_target(room, chat)},
+                                       'direct': direct_target(space, chat)},
                            # The conversation of the message, as push.direct_location names it.
-                           'navigate': chat_location(f'dm-t-{room}-{share}' + (f'-{rows[0]["thread"]}' if
+                           'navigate': chat_location(f'dm-t-{space}-{share}' + (f'-{rows[0]["thread"]}' if
                                                                                rows[0]['thread'] else ''),
                                                      card=entry if card_kind(rows[0]) == 'ask' else None)
                            + '&device=' + quote(device_id, safe='')}
@@ -235,7 +235,7 @@ class TeamPhonePush:
                 except Exception:
                     # The helper failed for this phone only: try it again later, and go on with the others.
                     if tries + 1 < TRIES:
-                        self._push_later(30 * 2 ** tries, room, member, share, entry, device_id, tries + 1)
+                        self._push_later(30 * 2 ** tries, space, member, share, entry, device_id, tries + 1)
                     continue
             status, reason = self._push_relay.send(route, sent['envelope'], notification, collapse, sent['expires'])
             if status == 410 or (status == 400 and reason in ('BadDeviceToken', 'DeviceTokenNotForTopic')) or (
@@ -246,4 +246,4 @@ class TeamPhonePush:
                                        (device_id, updated)).rowcount:
                         self.db.execute('DELETE FROM push_routes WHERE device_id=?', (device_id,))
             elif status in (0, 403, 429, 500, 503) and tries + 1 < TRIES:
-                self._push_later(30 * 2 ** tries, room, member, share, entry, device_id, tries + 1, sent)
+                self._push_later(30 * 2 ** tries, space, member, share, entry, device_id, tries + 1, sent)

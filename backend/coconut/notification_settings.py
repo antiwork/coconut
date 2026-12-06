@@ -4,9 +4,9 @@ One JSON object in the settings table, under `notifications`:
 
 - `paused_until`: a time in UTC, or null. Until then nothing notifies, except a blocker that needs attention now. What
   arrives during a pause never notifies later.
-- `people`: `all` (each message of the team), `mentions` (direct messages, notices, mentions and keywords), `nothing`.
+- `people`: `all` (each message of the space), `mentions` (direct messages, notices, mentions and keywords), `nothing`.
 - `agents`: `all` (blockers and replies), `cards`, `urgent` (blockers that need attention now).
-- `keywords`: words that notified in a team chat as a mention did. A team has no chat of people since 2026-12-04,
+- `keywords`: words that notified in a team chat as a mention did. A space has no chat of people since 2026-12-04,
   so the list is kept for an older app and decides nothing.
 - `github`: `all` (each unread notification of the GitHub inbox), `mentions` (mentions, review requests and
   assignments), `nothing`.
@@ -88,7 +88,7 @@ def notifies(settings: dict, kind: str, urgent=False, current: float | None = No
 
 def migrated(level: str | None, messages: bool | None) -> dict:
     """The settings that keep what the newest iPhone chose before these settings: its level and its switch for
-    replies. Only urgent let no team message notify."""
+    replies. Only urgent let no space message notify."""
     if level == 'urgent_only':
         return dict(DEFAULTS, people='nothing', agents='urgent')
     if level is None:

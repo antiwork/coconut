@@ -1,7 +1,7 @@
 """Durable, private notification delivery through Apple APNs.
 
 Each agent event that can notify becomes one item per phone in `push_items`, and so does each fresh message of another
-member in a team chat (`record_team`) or in a direct chat (`record_direct`). A team item and a direct item have the room
+member in a team chat (`record_team`) or in a direct chat (`record_direct`). A space item and a direct item have the space
 in `team` and the entry ID in `message_id`, and no agent, task or turn. Their kind tells them apart: `team` or `direct`.
 The other member of a direct chat comes from the row of the message. A notification of GitHub or Gmail
 (`record_source`, kinds `github` and `mail`) keeps what it shows and opens in `data`. Coconut decides when items notify
@@ -47,7 +47,7 @@ URGENT_DECISION = "json_extract(data,'$.needs_attention_now') IS 1"
 # The text of a direct message whose chat no longer shows it. Every other alert has the real sender and text, with or
 # without a relay route.
 DIRECT_BODY = 'You have a new direct message.'
-# The kinds of the items of the chats of a team: no agent, task or turn.
+# The kinds of the items of the chats of a space: no agent, task or turn.
 CHAT_KINDS = ('team', 'direct', 'notice')
 # A phone reaches the Mac only through the relay tunnel, which needs the phone's static key. A device without one is an
 # old version 1 pairing or a tool on this Mac, so it is not paired for notifications.
@@ -56,7 +56,7 @@ PHONES = 'SELECT id FROM devices WHERE peer_key IS NOT NULL'
 
 def direct_location(store, room, chat, entry):
     """The chat screen of a direct message in the Exact app: `dm-<room>-<member>` with a person, `dm-t-<room>-<bot>`
-    with a team agent, and `-<thread>` after it for a further conversation with that agent (directChatId and
+    with a space agent, and `-<thread>` after it for a further conversation with that agent (directChatId and
     threadChatId of exact/app.ts)."""
     member, agent = chat
     if not agent:
@@ -349,9 +349,9 @@ class PushDelivery:
         pause, and what of people and of agents notifies. They replace the level and the switch for replies of each
         phone, and a finished task then notifies with its reply only.
 
-        Before, the phone's preferences decide. A team message and a direct message need preferences that the phone
+        Before, the phone's preferences decide. A space message and a direct message need preferences that the phone
         sent and a level other than Only urgent. The switch for agent replies does not decide it. A phone without stored
-        preferences has an app from before team notifications, and it keeps that rule after the settings too."""
+        preferences has an app from before space notifications, and it keeps that rule after the settings too."""
         chosen = self.stored_preferences(device_id)
         settings = self.service.stored_notification_settings()
         if kind in SOURCE_KINDS:
@@ -420,15 +420,15 @@ class PushDelivery:
                     VALUES (?,?,?,?,?,?,?,?,?,?,'waiting')''',
                     (device_id, event_key, kind, bot_id, task_id, decision_id, message_id, turn, urgent, stamp))
 
-    def _record_chat(self, kind, room, entry):
-        """Queue one item of a chat of a team (CHAT_KINDS) for each phone that allows it."""
-        event_key = ':'.join((kind, room, entry))
+    def _record_chat(self, kind, space, entry):
+        """Queue one item of a chat of a space (CHAT_KINDS) for each phone that allows it."""
+        event_key = ':'.join((kind, space, entry))
         stamp = time.time()
         for (device_id,) in self.service.db.execute(f'SELECT device_id FROM push_devices WHERE enabled=1 AND device_id IN ({PHONES})').fetchall():
             if self.allows(device_id, kind):
                 self.service.db.execute('''INSERT OR IGNORE INTO push_items
                     (device_id,event_key,kind,bot_id,task_id,decision_id,message_id,turn_id,urgent,created,status,team)
-                    VALUES (?,?,?,'','',NULL,?,'',0,?,'waiting',?)''', (device_id, event_key, kind, entry, stamp, room))
+                    VALUES (?,?,?,'','',NULL,?,'',0,?,'waiting',?)''', (device_id, event_key, kind, entry, stamp, space))
 
     def record_source(self, item):
         """Queue one notification of GitHub or Gmail (notification_sources) for each phone that allows it. The item
@@ -443,7 +443,7 @@ class PushDelivery:
 
     def record_direct(self, room, entry):
         """Queue one item for each phone for a fresh direct message (TeamStore._note_direct_fresh). The switch
-        `notifications` of the room does not decide. The caller holds the transaction
+        `notifications` of the space does not decide. The caller holds the transaction
         that accepts the entry. Only a chat with an agent notifies: a direct message of a person, which an older Mac
         can still send, is kept in the log and notifies nobody."""
         message = self.service.team_store.direct(room, entry)
@@ -452,12 +452,12 @@ class PushDelivery:
         self._record_chat('direct', room, entry)
 
     def direct_relevant(self, item):
-        """Whether a direct message still notifies: the room is active, and the message shows after the read position
-        of its chat. So a message that the person read, a removed message and a team that the person left send
+        """Whether a direct message still notifies: the space is active, and the message shows after the read position
+        of its chat. So a message that the person read, a removed message and a space that the person left send
         nothing."""
         store = self.service.team_store
-        room = store.room(item['team'])
-        if room is None or room['state'] != ACTIVE:
+        space = store.room(item['team'])
+        if space is None or space['state'] != ACTIVE:
             return False
         message = store.direct(item['team'], item['message_id'])
         return message is not None and message['first'] > store.direct_read_position(
@@ -496,7 +496,7 @@ class PushDelivery:
             return blocker['status'] == 'pending' and not blocker.get('_hidden', False)
         if item['message_id']:
             # A reply that the person read on another device, for example in the chat open on the Mac, notifies no
-            # more, as a team message before the read position of its chat.
+            # more, as a space message before the read position of its chat.
             return (self.visible_message(service._get('messages', item['message_id']), task)
                     and not unread.read_through(service.db, agent, item['message_id']))
         turn = task.get('_native_turn_id') or task.get('updated_at') or task['created_at']
@@ -590,17 +590,17 @@ class PushDelivery:
             payload['aps']['alert'] = self._group_alert(device_id, items, payload['aps']['alert'])
             return payload, subject
         if len(items) > 1:
-            # One chat: its kind, its room, and for a direct chat its other member.
+            # One chat: its kind, its space, and for a direct chat its other member.
             chats = {(item['kind'], item['team'], self.direct_chat(item) if item['kind'] == 'direct' else None)
                      for item in items}
-            kind, room, member = next(iter(chats)) if len(chats) == 1 else (None, None, None)
+            kind, space, member = next(iter(chats)) if len(chats) == 1 else (None, None, None)
             if kind == 'direct' and member:
                 # A group of one direct chat has the thread of the chat. It has no `team` at the top, because the app
                 # of today would open the team chat.
                 return {'aps': {'alert': {'title': 'Coconut', 'body': group_text(items)}, 'sound': 'default',
-                                'thread-id': direct_thread(room, member)},
+                                'thread-id': direct_thread(space, member)},
                         'coconut': {'version': 1, 'device_id': device_id, 'kind': 'group', 'count': len(items),
-                                    'direct': direct_target(room, member)}}, None
+                                    'direct': direct_target(space, member)}}, None
             # Apps before groups need an agent, task, and blocker to open a notification. They open the first blocker in Inbox.
             # A direct item has none, so they come from another item. A group of such items only has
             # none.
@@ -625,15 +625,15 @@ class PushDelivery:
             # A newer notification of a GitHub thread takes the place of the older one on the iPhone.
             return payload, 'github:' + data['thread'] if github and data.get('thread') else item['event_key']
         if item['kind'] == 'direct':
-            room, chat = item['team'], self.direct_chat(item)
+            space, chat = item['team'], self.direct_chat(item)
             payload = {'aps': {'alert': {'title': 'Coconut', 'body': DIRECT_BODY}, 'sound': 'default',
-                               'thread-id': direct_thread(room, chat)},
+                               'thread-id': direct_thread(space, chat)},
                        'coconut': {'version': 1, 'device_id': device_id, 'kind': 'direct',
-                                   'direct': direct_target(room, chat)}}
+                                   'direct': direct_target(space, chat)}}
             if chat:
-                payload['aps']['alert'] = direct_alert(service.team_store, room, item['message_id'])
+                payload['aps']['alert'] = direct_alert(service.team_store, space, item['message_id'])
             if chat:
-                payload['navigate'] = direct_location(service.team_store, room, chat, item['message_id'])
+                payload['navigate'] = direct_location(service.team_store, space, chat, item['message_id'])
             return payload, item['message_id']
         task = service._get('tasks', item['task_id'])
         agent = service._get('bots', item['bot_id'])

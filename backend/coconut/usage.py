@@ -573,12 +573,12 @@ class UsageRecord:
 
 
 class Usage(UsageRecord):
-    """`GET /v1/usage`: the usage of each agent of this Mac, and of each person of its teams."""
+    """`GET /v1/usage`: the usage of each agent of this Mac, and of each person of its spaces."""
 
     def usage(self, days=DEFAULT_DAYS, now=None) -> dict:
-        """The report of the agents (usage_report), and `teams`: the people of each team of this Mac with their days,
+        """The report of the agents (usage_report), and `teams`: the people of each space of this Mac with their days,
         for the leaderboard of the Usage page (team_usage.py). The person of this Mac has the sum of the agents. The
-        part of the teams reads the team store at each call, so a new entry of another member shows at once."""
+        part of the spaces reads the space store at each call, so a new entry of another member shows at once."""
         report = self.usage_report(days, now)
         own, known = person_days(report)
         teams = self.team_usage_view(own, known, report['days'], report['today']) if hasattr(self, 'team_store') else []

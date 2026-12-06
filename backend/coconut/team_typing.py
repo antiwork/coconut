@@ -3,7 +3,7 @@
 While a turn of an agent runs, the Mac for a team only writes the typing sign of the agent as a `direct` entry that only the
 person's Mac opens (BotTyping): `on` true when the turn starts in the gateway, again every AGAIN_SECONDS, and `on` false
 at the end of the turn. The person's Mac reads it in TeamStore.accept and gives `typing` in each item of `bot_directs`.
-A person types in a direct chat without a sign. A team has no Team chat since 2026-12-04, so no Mac writes a `typing`
+A person types in a direct chat without a sign. A space has no Team chat since 2026-12-04, so no Mac writes a `typing`
 entry. No log line of this module has a name.
 """
 from __future__ import annotations
@@ -25,7 +25,7 @@ AGAIN_SECONDS = 20
 SHOWN_SECONDS = 0.2
 # The label of the entry ID of the typing sign of an agent in a direct chat (direct_typing_entry).
 DIRECT_TYPING_LABEL = b'coconut room direct typing'
-# The writers that run for each relay entry of a typing sign: (service ID, room, agent, member). Two turns of one agent in
+# The writers that run for each relay entry of a typing sign: (service ID, space, agent, member). Two turns of one agent in
 # two conversations of one member write the same entry, so only the last one that stops writes `on` false.
 WRITERS: dict[tuple, int] = {}
 WRITERS_LOCK = threading.Lock()
@@ -33,7 +33,7 @@ WRITERS_LOCK = threading.Lock()
 
 def direct_typing_entry(token: str, room: str, bot: str, member: str) -> str:
     """The entry ID of the typing sign of an agent of this Mac (the entry ID of its `bot` entry) in its direct chat with
-    `member`. One entry for each room, agent and person, so the relay holds one small entry, also after a restart.
+    `member`. One entry for each space, agent and person, so the relay holds one small entry, also after a restart.
     The member token is the key of the HMAC, so another member cannot compute the ID and take it first."""
     message = DIRECT_TYPING_LABEL + bytes.fromhex(room) + bytes.fromhex(bot) + bytes.fromhex(member)
     return hmac.new(token.encode(), message, hashlib.sha256).hexdigest()[:32]
@@ -42,16 +42,16 @@ def direct_typing_entry(token: str, room: str, bot: str, member: str) -> str:
 class TeamTyping:
     """The writes of the typing of an agent. Team mixes this class in."""
 
-    def _team_direct_typing_write(self, room: dict, agent: str, member: str, agreement: str, on: bool) -> None:
+    def _team_direct_typing_write(self, space: dict, agent: str, member: str, agreement: str, on: bool) -> None:
         """Write the typing sign of the agent with the `bot` entry `bot` in its direct chat with `member`: a `direct`
         entry that is not kept, with a box that only the Mac of `member` opens. `agreement` is the public agreement key
-        of that member. The caller holds the lock of the room, and no lock of the service."""
-        secrets = team_keys.read(self.root, room['room'])
+        of that member. The caller holds the lock of the space, and no lock of the service."""
+        secrets = team_keys.read(self.root, space['room'])
         plaintext = json.dumps({'to': member, 'bot': agent, 'on': on}, separators=(',', ':')).encode()
-        entry = direct_typing_entry(secrets['token'], room['room'], agent, member)
-        box = self.team_helper.seal_direct(room['room'], entry, secrets['agreement_key'], room['member'], member,
+        entry = direct_typing_entry(secrets['token'], space['room'], agent, member)
+        box = self.team_helper.seal_direct(space['room'], entry, secrets['agreement_key'], space['member'], member,
                                            agreement, plaintext)
-        self._team_write(room, entry, False, {'kind': 'direct', 'box': box})
+        self._team_write(space, entry, False, {'kind': 'direct', 'box': box})
 
 
 class BotTyping:
@@ -64,8 +64,8 @@ class BotTyping:
     the agent for the same person writes the same entry, so `on` false waits until no writer of the entry runs
     (WRITERS)."""
 
-    def __init__(self, service, room: str, agent: str, started, direct: str):
-        self.service, self.room, self.bot, self.started, self.direct = service, room, agent, started, direct
+    def __init__(self, service, space: str, agent: str, started, direct: str):
+        self.service, self.room, self.bot, self.started, self.direct = service, space, agent, started, direct
         self.done = threading.Event()
         self.thread = threading.Thread(target=self.run, name='coconut-team-typing', daemon=True)
 
@@ -102,21 +102,21 @@ class BotTyping:
             return WRITERS.get(key, 0)
 
     def write(self, on: bool) -> bool:
-        """Write the sign while the agent still answers in the room and the person is in the member list. True when
+        """Write the sign while the agent still answers in the space and the person is in the member list. True when
         the relay took it."""
         service = self.service
         try:
-            with service._team_room_lock(self.room):
-                # A writer that started since holds the sign on. Under the room lock, its `on` true comes after this.
+            with service._team_space_lock(self.room):
+                # A writer that started since holds the sign on. Under the space lock, its `on` true comes after this.
                 if not on and self.count(0):
                     return False
                 with service.lock:
-                    room = service.team_store.room(self.room)
+                    space = service.team_store.room(self.room)
                     share = service._team_share(self.room, self.bot, None)
                     person = service.team_store.member(self.room, self.direct)
-                if room is None or share is None or person is None:
+                if space is None or share is None or person is None:
                     return False
-                service._team_direct_typing_write(room, share, self.direct, person['agreement'], on)
+                service._team_direct_typing_write(space, share, self.direct, person['agreement'], on)
             return True
         except Exception as error:
             log.warning('coconut.team_turns room %s: the typing entry of the bot %s did not reach the relay (%s).',

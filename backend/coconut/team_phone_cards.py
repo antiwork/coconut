@@ -16,7 +16,7 @@ each state.
   that member, with their own entry: one record for each blocker. Its answer goes into the chat of the phone first,
   with its trigger, and the quote of its turn names the key of the blocker. The phone then no longer shows the blocker. Then
   the answer closes the blocker for that member through the log ("Handled: Answered on the phone."), under the lock of the
-  room and only while the question is still open there (_phone_blocker_close). So the blocker of the member's Mac resolves.
+  space and only while the question is still open there (_phone_blocker_close). So the blocker of the member's Mac resolves.
   A close that does not reach the relay answers 503, and a repeat of the answer sends it again. An answer of the
   member's Mac that was on its way gets the rule STALE_CLOSED in its turn (team_turns.py).
 """
@@ -48,7 +48,7 @@ FIRST = 'SELECT answer FROM team_directs WHERE room=? AND entry=? AND writer=? A
 # The answer of this phone to a blocker of its member of the log (`of`): a send again with a new key closes that blocker.
 MINE = ('SELECT a.answer FROM team_directs a JOIN team_directs q ON q.room=a.room AND q.entry=a.reply_to '
         'WHERE a.room=? AND a.writer=? AND a.reply_to=? AND q.member=?')
-# An answer of any phone linked to a member of the log to a blocker of that member: the room, the member and the blocker.
+# An answer of any phone linked to a member of the log to a blocker of that member: the space, the member and the blocker.
 ANSWERED = ('SELECT 1 FROM team_directs d JOIN team_phones p ON p.room=d.room AND p.member=d.writer '
             'WHERE d.room=? AND p.of=? AND d.reply_to=?')
 CLOSED = 'This decision is no longer pending.'
@@ -75,48 +75,48 @@ def linked_card(ask: dict) -> bool:
 class TeamPhoneCards:
     """The part of TeamOnlyService that shows the questions of the agents to a phone member as blockers."""
 
-    def _phone_cards(self, room: str, member: str) -> list[dict]:
+    def _phone_cards(self, space: str, member: str) -> list[dict]:
         """The open blockers of the member, as blockers of GET /v1/state. The caller holds the service lock."""
-        room_row = self.team_store.room(room)
+        room_row = self.team_store.room(space)
         names = self._phone_names(room_row) if room_row else {}
         blockers = []
         cutoff = ask_cutoff()
         # The blockers of the member of the log of a linked phone (linked_card) that the phone did not answer, while that
-        # member is in the team.
-        of = self._team_phone_of(room, member)
-        of = of if of and self.team_store.member(room, of) else None
-        rows = [(False, *row) for row in self.db.execute(OPEN, (room, member, cutoff))] + (
-            [(True, *row) for row in self.db.execute(OPEN, (room, of, cutoff))] if of else [])
+        # member is in the space.
+        of = self._team_phone_of(space, member)
+        of = of if of and self.team_store.member(space, of) else None
+        rows = [(False, *row) for row in self.db.execute(OPEN, (space, member, cutoff))] + (
+            [(True, *row) for row in self.db.execute(OPEN, (space, of, cutoff))] if of else [])
         for linked, entry, share, text, raw, created in rows:
             ask = ask_fields(json.loads(raw))
             moment = instant(created)
             if (ask is None or 'closed' in ask or share not in names or moment is None
-                    or linked and (not linked_card(ask) or self.db.execute(ANSWERED, (room, of, entry)).fetchone())
+                    or linked and (not linked_card(ask) or self.db.execute(ANSWERED, (space, of, entry)).fetchone())
                     or time.time() - moment.timestamp() >= ASK_SECONDS):
                 continue
             context = ask_context(text, ask)
             blockers.append(dict(
-                id=entry, bot_id=f'dm-{team_id(room, share)}', task_id=None, title=ask['title'], **ask_labels(ask),
+                id=entry, bot_id=f'dm-{team_id(space, share)}', task_id=None, title=ask['title'], **ask_labels(ask),
                 explanation=f'{names[share]} asks you in {room_row["name"]}.' + (f'\n\n{context}' if context else ''),
                 action_type='question', resource='', options=ask_options(ask), recommended_option_id=None,
                 status='pending', revision=1, risk='', risk_level=None, created_at=created, updated_at=created,
                 inbox_kind='decision'))
         return blockers
 
-    def _phone_answer(self, room: str, member: str, blocker: str, data: dict, repeat: str) -> dict:
+    def _phone_answer(self, space: str, member: str, blocker: str, data: dict, repeat: str) -> dict:
         """POST /v1/decisions/<card>/answer: the reply of the member to the question of the blocker, as a message of the
         member (TeamPhones._phone_send). A repeat with the same Idempotency-Key finds the first write: its entry is
         the one of _phone_send, and sends the close of a linked blocker again (_phone_blocker_close)."""
         with self.lock:
-            found = next((item for item in self._phone_cards(room, member) if item['id'] == blocker), None)
-            first = self.db.execute(FIRST, (room, digest(f'{room}:phone:{member}:{repeat}')[:32], member, blocker)
+            found = next((item for item in self._phone_cards(space, member) if item['id'] == blocker), None)
+            first = self.db.execute(FIRST, (space, digest(f'{space}:phone:{member}:{repeat}')[:32], member, blocker)
                                     ).fetchone() if repeat else None
-            mine = None if found else self.db.execute(MINE, (room, member, blocker, self._team_phone_of(room, member))
+            mine = None if found else self.db.execute(MINE, (space, member, blocker, self._team_phone_of(space, member))
                                                       ).fetchone()
         done = dict(id=blocker, outcome='Your answer is in your chat with the agent.')
         first = first or mine
         if first is not None:
-            self._phone_blocker_close(room, member, blocker)
+            self._phone_blocker_close(space, member, blocker)
             return dict(done, status='approved' if first[0] else 'replied', selected_option_label=first[0])
         if found is None:
             raise ServiceError(409, CLOSED)
@@ -126,72 +126,72 @@ class TeamPhoneCards:
         if not text:
             raise ServiceError(400, 'Choose one of the options, or reply.')
         share = team_ids(found['bot_id'].removeprefix('dm-'))[1]
-        check = self._phone_blocker_check(room, member, blocker, data.get('revision'))
-        self._phone_send(room, member, share, {'text': text, 'reply_to': blocker}, repeat,
+        check = self._phone_blocker_check(space, member, blocker, data.get('revision'))
+        self._phone_send(space, member, share, {'text': text, 'reply_to': blocker}, repeat,
                          answer=option and option['label'], check=check)
-        self._phone_blocker_close(room, member, blocker)
+        self._phone_blocker_close(space, member, blocker)
         return dict(found, **done, status='approved' if option else 'replied',
                     selected_option_id=option and option['id'], selected_option_label=option and option['label'])
 
-    def _phone_reply(self, room: str, member: str, share: str, data: dict, repeat: str) -> dict:
+    def _phone_reply(self, space: str, member: str, share: str, data: dict, repeat: str) -> dict:
         """POST .../messages. A quote of an open blocker ("Reply in chat" of the app) answers that blocker as _phone_answer
         does: the write checks that the blocker is still open (_phone_blocker_check), so a second device gets 409. Then a
         blocker of the member of the log of a linked phone closes there (_phone_blocker_close), also for a repeat."""
         blocker = data.get('reply_to')
         with self.lock:
-            answers = any(item['id'] == blocker and item['bot_id'] == f'dm-{team_id(room, share)}'
-                          for item in self._phone_cards(room, member))
-        result = self._phone_send(room, member, share, data, repeat,
-                                  check=self._phone_blocker_check(room, member, blocker) if answers else None)
+            answers = any(item['id'] == blocker and item['bot_id'] == f'dm-{team_id(space, share)}'
+                          for item in self._phone_cards(space, member))
+        result = self._phone_send(space, member, share, data, repeat,
+                                  check=self._phone_blocker_check(space, member, blocker) if answers else None)
         if blocker is not None:
-            self._phone_blocker_close(room, member, blocker)
+            self._phone_blocker_close(space, member, blocker)
         return result
 
-    def _phone_blocker_check(self, room: str, member: str, blocker: str, revision=1):
+    def _phone_blocker_check(self, space: str, member: str, blocker: str, revision=1):
         """The check of an answer to an open blocker, which _phone_send runs in the transaction of the write: the blocker is
         still open, and it is the blocker that the phone showed."""
         def still_open():
-            current = next((item for item in self._phone_cards(room, member) if item['id'] == blocker), None)
+            current = next((item for item in self._phone_cards(space, member) if item['id'] == blocker), None)
             if current is None:
                 raise ServiceError(409, CLOSED)
             if revision != current['revision']:
                 raise ServiceError(409, CHANGED)
         return still_open
 
-    def _phone_blocker_close(self, room: str, member: str, blocker: str) -> None:
+    def _phone_blocker_close(self, space: str, member: str, blocker: str) -> None:
         """After the answer of a linked phone to a blocker of its member of the log is kept: close that blocker through the
-        log ("Handled: Answered on the phone."), under the lock of the room and only while it is still open there.
+        log ("Handled: Answered on the phone."), under the lock of the space and only while it is still open there.
         The entry ID of the close comes from the blocker, so a repeat writes it once. Nothing for any other message."""
         from .team_turns import SAY_FAILED
         with self.lock:
-            of = self._team_phone_of(room, member)
+            of = self._team_phone_of(space, member)
             row = self.db.execute('SELECT member, thread, ask, bot FROM team_directs WHERE room=? AND entry=? '
-                                  'AND ask IS NOT NULL', (room, blocker)).fetchone()
+                                  'AND ask IS NOT NULL', (space, blocker)).fetchone()
             ask = ask_fields(json.loads(row[2])) if row else None
-            agents = [agent for agent, entry in self.team_store.answering(room) if row and entry == row[3]]
+            agents = [agent for agent, entry in self.team_store.answering(space) if row and entry == row[3]]
         if of is None or not ask or row[0] != of or not linked_card(ask) or not agents:
             return
 
         def open_there(refresh):
             with self.lock:
-                if not any(entry == blocker for entry, *_ in self.db.execute(OPEN, (room, of, ask_cutoff()))):
+                if not any(entry == blocker for entry, *_ in self.db.execute(OPEN, (space, of, ask_cutoff()))):
                     raise Closed
         try:
-            said = self._team_say(room, agents[0], blocker, 'phone', f'Handled: {ON_PHONE}.', request=False, direct=of,
+            said = self._team_say(space, agents[0], blocker, 'phone', f'Handled: {ON_PHONE}.', request=False, direct=of,
                                   ask={'key': ask['key'], 'closed': ON_PHONE}, thread=row[1], check=open_there)
         except Closed:
             return
         if said == SAY_FAILED:
             raise ServiceError(503, NOT_CLOSED)
 
-    def _blocker_is_new(self, room: str, entry: str, ask: dict) -> bool:
+    def _blocker_is_new(self, space: str, entry: str, ask: dict) -> bool:
         """True for a keyed question that the log does not have yet: only a first write reassigns, not a repeat."""
         if 'key' not in ask or 'closed' in ask:
             return False
         with self.lock:
-            return self.db.execute('SELECT 1 FROM team_directs WHERE room=? AND entry=?', (room, entry)).fetchone() is None
+            return self.db.execute('SELECT 1 FROM team_directs WHERE room=? AND entry=?', (space, entry)).fetchone() is None
 
-    def _card_reassign(self, room: str, agent: str, entry: str, member: str, ask: dict) -> None:
+    def _card_reassign(self, space: str, agent: str, entry: str, member: str, ask: dict) -> None:
         """After an agent asked `member` with a key (entry `entry`; docs/blockers.md, "Reassign"): close each open
         question with that key of the same agent for another person of the space, "Handled: Reassigned to <name>.",
         through the same close as a close of the agent (team_asks._team_ask_keyed). Phone members with the same `of`, and
@@ -203,26 +203,26 @@ class TeamPhoneCards:
         from .team_sync import ROOM_ERRORS
         key = ask['key']
         with self.lock:
-            share = dict(self.team_store.answering(room)).get(agent)
-            new = self.db.execute('SELECT created_at FROM team_directs WHERE room=? AND entry=?', (room, entry)).fetchone()
+            share = dict(self.team_store.answering(space)).get(agent)
+            new = self.db.execute('SELECT created_at FROM team_directs WHERE room=? AND entry=?', (space, entry)).fetchone()
             if share is None or new is None:
                 return
-            person = self._team_person(room, member)
-            one = self._team_phone_of(room, member) or member
-            phones = {p['member'] for p in self._team_phone_members(room)}
+            person = self._team_person(space, member)
+            one = self._team_phone_of(space, member) or member
+            phones = {p['member'] for p in self._team_phone_members(space)}
             others = [other for (other,) in self.db.execute(
                 "SELECT DISTINCT d.member FROM team_directs d JOIN team_rooms r ON r.room=d.room WHERE d.room=? AND "
                 "d.bot=? AND d.writer=r.member AND json_extract(d.ask,'$.key')=? AND d.member!=?",
-                (room, share, key, member)) if (self._team_phone_of(room, other) or other) != one]
+                (space, share, key, member)) if (self._team_phone_of(space, other) or other) != one]
         # The name comes from a profile of another Mac: one printable line without hiding characters (team_asks.HIDDEN).
         name = person['name'] if person and person['name'].isprintable() and not HIDDEN.search(person['name']) \
             else 'another member'
         reason = REASSIGNED.format(name=name)
         for other in others:
             with self.lock:
-                last = self.db.execute(KEY_LINE, (room, share, key, other)).fetchone()
+                last = self.db.execute(KEY_LINE, (space, share, key, other)).fetchone()
                 at = last and self.db.execute('SELECT created_at FROM team_directs WHERE room=? AND entry=?',
-                                              (room, last[3])).fetchone()[0]
+                                              (space, last[3])).fetchone()[0]
             moment = at and instant(at)
             if (not last or 'closed' in json.loads(last[2]) or last[4] or moment is None
                     or other in phones and time.time() - moment.timestamp() >= ASK_SECONDS
@@ -233,23 +233,23 @@ class TeamPhoneCards:
                 if refresh and other not in phones:
                     # The Mac of the member can have answered: read the relay once more before the close.
                     try:
-                        self._team_read(room)
+                        self._team_read(space)
                     except ROOM_ERRORS:
                         log.warning('coconut.team_phone_cards room %s: the read before the close of the card %s failed.',
-                                    room[:8], last[3])
+                                    space[:8], last[3])
                         raise ServiceError(503, 'The log did not answer.')
                 with self.lock:
-                    line = self.db.execute(KEY_LINE, (room, share, key, other)).fetchone()
+                    line = self.db.execute(KEY_LINE, (space, share, key, other)).fetchone()
                     # A phone linked to the member can have answered under its own ID (ANSWERED).
-                    phone = self.team_phones and self.db.execute(ANSWERED, (room, other, last[3])).fetchone()
+                    phone = self.team_phones and self.db.execute(ANSWERED, (space, other, last[3])).fetchone()
                 if not line or line[3] != last[3] or line[4] or phone:
                     raise ServiceError(409, 'The blocker of this key changed.')
             try:
-                result = self._team_say(room, agent, entry, f'reassign:{other}', f'Handled: {reason}.', request=False,
+                result = self._team_say(space, agent, entry, f'reassign:{other}', f'Handled: {reason}.', request=False,
                                         direct=other, ask={'key': key, 'closed': reason}, thread=last[1],
                                         check=open_still)
             except ServiceError:
                 continue
             if result != SAID:
                 log.warning('coconut.team_phone_cards room %s: the card %s did not close on a reassign (%s).',
-                            room[:8], last[3], result)
+                            space[:8], last[3], result)

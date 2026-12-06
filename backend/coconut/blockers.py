@@ -45,7 +45,7 @@ INDEX = ("CREATE INDEX IF NOT EXISTS decisions_blocker ON decisions (json_extrac
 ANSWERED = ('approved', 'replied')
 OPEN = ("SELECT data FROM decisions WHERE json_extract(data,'$._blocker') IS NOT NULL "
         "AND json_extract(data,'$.status') IN ('pending','dismissed','approved','replied')")
-# The open blockers that are not a file yet. The blocker of the spend fuse (agent_fuse) and the question of a team agent
+# The open blockers that are not a file yet. The blocker of the spend fuse (agent_fuse) and the question of a space agent
 # (team_asks) are not a blocker of an agent of this Mac: they stay.
 MOVE = ("SELECT data FROM decisions WHERE json_extract(data,'$.status')='pending' AND json_extract(data,'$._blocker') "
         "IS NULL AND json_extract(data,'$._agent_fuse_card') IS NULL AND json_extract(data,'$._team_ask') IS NULL")
@@ -72,7 +72,7 @@ The person reads each file as a card in the Inbox of Coconut and answers there. 
 the file and sends it to you. Then finish the work and delete the file: a deleted file closes the card. For a new \
 question in the same file, change the file: the card asks again."""
 UNBLOCKED = 'I did what this blocker asks. Go on.'
-# The one choice of a blocker without options. A team blocker reaches the person as a question with this option.
+# The one choice of a blocker without options. A space blocker reaches the person as a question with this option.
 UNBLOCKED_LABEL = 'Unblocked'
 WONT_DO = "Won't do. Drop this blocker and leave its work undone."
 # The answer of a person at the end of a blocker file.
@@ -95,7 +95,7 @@ MAX_LABEL = 300
 
 def folder_of(profile) -> Path:
     """The folder of the blocker files of a profile: `blockers` of the profile folder, the same on each harness. A mote
-    home in a git repository (mote_repo) has it in the repository, so the team reads the files there."""
+    home in a git repository (mote_repo) has it in the repository, so the space reads the files there."""
     from . import mote_repo
     try:
         return (mote_repo.home(profile) or Path(profile)) / FOLDER
@@ -122,7 +122,7 @@ def parse_options(text: str) -> tuple[str, list[dict] | None]:
     """The text of a file without its last section `## Options`, and the choices of that section. The section runs to
     the next heading or to the end. Each item is `- <label>` or `- <label>: <explanation>`. A label that ends with
     `(recommended)` is the recommended choice, and it comes first. An indented line `Your agent does: <task>` under an
-    item is the task of that choice, as on a team blocker (team_asks.ask_options), and the indented lines under it continue
+    item is the task of that choice, as on a space blocker (team_asks.ask_options), and the indented lines under it continue
     the task. Other indented lines continue the explanation. The id of a choice is its place in the file (`option-1`).
 
     (text, None) when the text has no such section, or one that does not fit: no item, more than MAX_OPTIONS, a line
@@ -214,7 +214,7 @@ def read_blockers(folder) -> dict[str, dict] | None:
 
 def card_fields(blocker: dict) -> dict:
     """What a blocker shows of a blocker, in the shape of the choices of any blocker (decision_inbox.decision_options). A
-    choice with a task has `task` and `task_hash`, as on a team blocker: a tap sends the hash back."""
+    choice with a task has `task` and `task_hash`, as on a space blocker: a tap sends the hash back."""
     from .decision_inbox import decision_options
     options = blocker['options'] or [dict(id='unblocked', label=UNBLOCKED_LABEL, explanation=UNBLOCKED, task=None)]
     shaped = decision_options([{key: option[key] for key in ('id', 'label', 'explanation')} for option in options])

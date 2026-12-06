@@ -172,7 +172,7 @@ class DecisionInbox:
     def _lone_blocker(self, bot, title, text, options, action, *, recommended=None, **marks):
         """A pending card in the chat of `bot` that no agent turn waits for, with its own finished task, so it never
         shares one with a message that the person may answer. `recommended` is the id of the recommended option, which
-        comes first. `marks` name the blocker for its own answer path (the fuse, a question of a team agent, a blocker).
+        comes first. `marks` name the blocker for its own answer path (the fuse, a question of a space agent, a blocker).
         The caller holds the transaction."""
         from .service import digest, encoded, now, uid
         moment = now()

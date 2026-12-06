@@ -1,4 +1,4 @@
-"""The relay routes of a team room (docs/team-log.md, "Relay routes"), with the Python standard library.
+"""The relay routes of a space space (docs/team-log.md, "Relay routes"), with the Python standard library.
 
 The relay sees only sealed bytes, IDs, times and sizes. A member token or a ticket goes into the Authorization header,
 never into a path, and no error of this module carries one. The client follows no redirect, so a token never goes
@@ -75,7 +75,7 @@ class TeamRelay:
                 tries: int = 1) -> tuple[int, dict]:
         """Send one request. Return the status and the JSON object of the answer, or {} without one.
 
-        Each route of a room gives the same result for a repeat, so a request that got no answer can go again.
+        Each route of a space gives the same result for a repeat, so a request that got no answer can go again.
         """
         url = urlsplit(relay_origin(relay))
         headers = {'Accept': 'application/json'}
@@ -115,7 +115,7 @@ class TeamRelay:
         return value
 
     def create(self, relay: str, room: str, claim: dict, tries: int = 1) -> None:
-        """Make the room with this Mac as its admin. A repeat with the same member and token is no error."""
+        """Make the space with this Mac as its admin. A repeat with the same member and token is no error."""
         self._expect(self.request(relay, 'PUT', room, body=claim, tries=tries), 200, 201)
 
     def add_ticket(self, relay: str, room: str, token: str, ticket_hash: str, ttl: int, uses: int, welcome: str,
@@ -149,7 +149,7 @@ class TeamRelay:
         return members
 
     def remove_member(self, relay: str, room: str, token: str, member: str, tries: int = 1) -> None:
-        """Remove a member, or leave as that member. When the admin leaves a room without other members, the room goes."""
+        """Remove a member, or leave as that member. When the admin leaves a space without other members, the space goes."""
         self._expect(self.request(relay, 'DELETE', f'{room}/members/{member}', authorization='Bearer ' + token,
                                   tries=tries), 204)
 
@@ -163,7 +163,7 @@ class TeamRelay:
         return {'seq': seq, 'first': first}
 
     def read(self, relay: str, room: str, token: str, after: int) -> dict:
-        """The entries with a higher `seq` than `after`, in order, and `last`: the highest `seq` of the room."""
+        """The entries with a higher `seq` than `after`, in order, and `last`: the highest `seq` of the space."""
         value = self._expect(self.request(relay, 'GET', f'{room}/entries?after={int(after)}',
                                           authorization='Bearer ' + token), 200)
         entries, last = value.get('entries'), value.get('last')

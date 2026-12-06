@@ -1,4 +1,4 @@
-"""Photos and files in the chat of a phone member of a team-only Mac (docs/team-log.md, "Phones of a Mac for a team
+"""Photos and files in the chat of a phone member of a team-only Mac (docs/team-log.md, "Phones of a Mac for a space
 only").
 
 A phone member is not in the log, so a file of its chat never goes to the relay. The file is a copy on this Mac only:
@@ -14,7 +14,7 @@ team_turns.member_rules names, and one row in `team_phone_files`. The limits are
 - The turn of the agent gets one line for each file, with the path of the copy, so the agent on this Mac opens it.
 - The agent sends a file into the chat with `POST /v1/gateway/files` (_phone_gateway_file), as in a team chat.
 
-A direct chat of a member of the log takes no file, as before. The room of a phone has `direct_files: true`, so the app
+A direct chat of a member of the log takes no file, as before. The space of a phone has `direct_files: true`, so the app
 offers files only here.
 """
 from __future__ import annotations
@@ -57,7 +57,7 @@ class TeamPhoneFiles:
         return self.root / 'members' / member / 'files' / (file + (suffix if re.fullmatch(r'\.\w{1,10}', suffix,
                                                                                         re.ASCII) else ''))
 
-    def _phone_file_keep(self, room: str, member: str, item: dict, content: bytes, entry: str | None = None) -> dict:
+    def _phone_file_keep(self, space: str, member: str, item: dict, content: bytes, entry: str | None = None) -> dict:
         """Keep the bytes and the row of a checked upload (team_files.checked_file). A file ID that the member has
         already is a repeat: the same file answers its draft, and another one 409. The caller holds the transaction."""
         found = self.db.execute('SELECT name, type, size, hash, width, height FROM team_phone_files WHERE member=? '
@@ -96,11 +96,11 @@ class TeamPhoneFiles:
             raise
         self.db.execute('''INSERT OR REPLACE INTO team_phone_files (member, id, room, name, type, size, hash, width,
             height, created, entry) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)''',
-                        (member, file, room, *(item[name] for name in ('name', 'type', 'size', 'hash', 'width',
+                        (member, file, space, *(item[name] for name in ('name', 'type', 'size', 'hash', 'width',
                                                                          'height')), time.time(), entry))
         return {name: item[name] for name in FIELDS}
 
-    def _phone_files_bind(self, room: str, member: str, entry: str | None, ids) -> None:
+    def _phone_files_bind(self, space: str, member: str, entry: str | None, ids) -> None:
         """Bind the drafts of a send to its message, or answer 400. Without `entry`, only check that each draft can
         still be bound. The caller holds the transaction, or the lock for a check."""
         if ids is None:
@@ -110,7 +110,7 @@ class TeamPhoneFiles:
             raise ServiceError(400, f'Add 1 to {MAX_FILES} files to a message.')
         for file in ids:
             where = 'member=? AND room=? AND id=? AND entry IS NULL AND created>?'
-            values = (member, room, file, time.time() - DRAFT_SECONDS)
+            values = (member, space, file, time.time() - DRAFT_SECONDS)
             if not (self.db.execute(f'SELECT 1 FROM team_phone_files WHERE {where}', values).fetchone()
                     if entry is None else
                     self.db.execute(f'UPDATE team_phone_files SET entry=? WHERE {where}', (entry, *values)).rowcount):
@@ -144,33 +144,33 @@ class TeamPhoneFiles:
     # The hooks of TeamPhones and TeamTurns
 
     def phone_request(self, method, path, data, place, repeat=''):
-        room, member = place
+        space, member = place
         parts = path.strip('/').split('/')
         if method == 'POST' and parts[:3] == ['v1', 'team', 'rooms'] and parts[4:] == ['files']:
-            if parts[3] != room:
+            if parts[3] != space:
                 raise ServiceError(404, 'This phone is not in this team.')
             if repeat:
                 try:
                     UUID(repeat)
                 except ValueError:
                     raise ServiceError(400, 'Supply a UUID in Idempotency-Key.') from None
-            item, content = checked_file(data, digest(f'{room}:phone-file:{member}:{repeat}')[:32] if repeat
+            item, content = checked_file(data, digest(f'{space}:phone-file:{member}:{repeat}')[:32] if repeat
                                          else token_hex(16))
             with self.transaction():
-                row = self.team_store.room(room)
+                row = self.team_store.room(space)
                 if row is None or row['state'] != ACTIVE or not self.db.execute(
-                        'SELECT 1 FROM team_phones WHERE room=? AND member=?', (room, member)).fetchone():
+                        'SELECT 1 FROM team_phones WHERE room=? AND member=?', (space, member)).fetchone():
                     raise ServiceError(409, 'This team is not active on this Mac now.')
-                return {'room': room, 'file': self._phone_file_keep(room, member, item, content)}
+                return {'room': space, 'file': self._phone_file_keep(space, member, item, content)}
         if (method == 'GET' and len(parts) == 10 and parts[:3] == ['v1', 'team', 'rooms'] and parts[4] == 'directs'
                 and parts[6] == 'messages' and parts[8] == 'files'):
-            if parts[3] != room:
+            if parts[3] != space:
                 raise ServiceError(404, 'This phone is not in this team.')
-            share = self._phone_share(room, parts[5])
+            share = self._phone_share(space, parts[5])
             with self.lock:
                 row = self.db.execute('''SELECT f.name, f.type, f.size, f.hash FROM team_phone_files f JOIN team_directs d
                     ON d.room=f.room AND d.entry=f.entry AND d.member=f.member WHERE f.member=? AND f.room=? AND f.entry=?
-                    AND f.id=? AND d.bot=?''', (member, room, parts[7], parts[9], share)).fetchone()
+                    AND f.id=? AND d.bot=?''', (member, space, parts[7], parts[9], share)).fetchone()
             content = row and self._phone_file_bytes(self._phone_file_path(member, parts[9], row[0]), row[2], row[3])
             if content is None:
                 raise ServiceError(404, GONE_FILE)
@@ -178,8 +178,8 @@ class TeamPhoneFiles:
         return super().phone_request(method, path, data, place, repeat)
 
     def _team_forget(self, room_id: str) -> None:
-        """The rows and the bytes of the files of a room that this Mac forgets, also while the setting is off. The rows
-        of a room that an earlier forget left go too."""
+        """The rows and the bytes of the files of a space that this Mac forgets, also while the setting is off. The rows
+        of a space that an earlier forget left go too."""
         super()._team_forget(room_id)
         with self.transaction():
             if not self.db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='team_phone_files'"
@@ -191,19 +191,19 @@ class TeamPhoneFiles:
         for member, file, name in gone:
             self._phone_file_path(member, file, name).unlink(missing_ok=True)
 
-    def _phone_room(self, room: dict, member: str) -> dict:
-        return dict(super()._phone_room(room, member), direct_files=True)
+    def _phone_space(self, space: dict, member: str) -> dict:
+        return dict(super()._phone_space(space, member), direct_files=True)
 
-    def _phone_view(self, room, member, share, rows, threads=False):
-        views = super()._phone_view(room, member, share, rows, threads)
+    def _phone_view(self, space, member, share, rows, threads=False):
+        views = super()._phone_view(space, member, share, rows, threads)
         files = self._phone_files_of(member, [view['id'] for view in views]) if views else {}
         for view in views:
             view['files'] = files.get(view['id'], [])
         return views
 
-    def _team_take(self, room: str, agent: str, chat: str):
+    def _team_take(self, space: str, agent: str, chat: str):
         """The turn of a message of a phone member names each of its files with the path of its copy."""
-        turn = super()._team_take(room, agent, chat)
+        turn = super()._team_take(space, agent, chat)
         if isinstance(turn, dict) and not turn.get('late') and turn.get('direct') and self.team_phones:
             with self.lock:
                 files = self._phone_files_of(turn['direct'], [turn['entry']]).get(turn['entry'], [])
@@ -215,16 +215,16 @@ class TeamPhoneFiles:
     def _phone_gateway_file(self, data: dict, target: str, chat: tuple, agent: dict) -> dict:
         """POST /v1/gateway/files into the chat of a phone member: the file goes into `team_directs` of this Mac with
         a copy in the folder of the member, never into the log. Another direct chat takes no file."""
-        room, bot_id, _, direct, thread = chat
+        space, bot_id, _, direct, thread = chat
         with self.lock:
-            if self._phone_room_of(direct) != room:
+            if self._phone_space_of(direct) != space:
                 raise ServiceError(409, NO_FILES)
         turn_id, request, turn = data.get('turn_id'), None, None
         if turn_id is not None:
             with self.gateway_bridge.lock:
                 turn = self.gateway_bridge.turns.get(turn_id) if isinstance(turn_id, str) else None
                 if (turn is None or not turn.team or turn.state != 'active'
-                        or (turn.home, turn.chat_id, turn.task_id) != (agent['home'], target, f'team:{room}:{bot_id}')):
+                        or (turn.home, turn.chat_id, turn.task_id) != (agent['home'], target, f'team:{space}:{bot_id}')):
                     raise ServiceError(409, 'This file no longer belongs to an active turn of this chat.')
                 current = self._turns_replies.get(turn_id)
             if current is None or current.turn['direct'] != direct:
@@ -239,11 +239,11 @@ class TeamPhoneFiles:
         import mimetypes
         upload = {'name': name, 'content': data.get('content_base64'),
                   'type': mimetypes.guess_type(name)[0] if isinstance(name, str) else None}
-        file, entry = reply_entry(room, trigger, bot_id, 'file'), reply_entry(room, trigger, bot_id, 0)
+        file, entry = reply_entry(space, trigger, bot_id, 'file'), reply_entry(space, trigger, bot_id, 0)
         item, content = checked_file(upload, file)
         with self.transaction():
             first = self.db.execute("SELECT member, text, COALESCE(thread, '') FROM team_directs WHERE room=? AND "
-                                    'entry=?', (room, entry)).fetchone()
+                                    'entry=?', (space, entry)).fetchone()
             if first is not None:
                 # A repeat of the same delivery: the same person, caption, conversation and file.
                 bound = self.db.execute('SELECT id, name, hash FROM team_phone_files WHERE member=? AND entry=?',
@@ -258,12 +258,12 @@ class TeamPhoneFiles:
                         active = turn.state == 'active' and self.gateway_bridge.turns.get(turn_id) is turn
                     if not active or self._turns_replies.get(turn_id) is not current:
                         raise ServiceError(409, 'The request for this file has stopped.')
-                share = self._team_share(room, bot_id, request, direct)
+                share = self._team_share(space, bot_id, request, direct)
                 if share is None:
                     raise ServiceError(409, 'Coconut could not send the file to this team chat.')
-                self._phone_file_keep(room, direct, item, content, entry)
+                self._phone_file_keep(space, direct, item, content, entry)
                 # The file goes into the conversation of the chat ID (team_turns.chat_id).
-                self._phone_write(room, entry, self.team_store.room(room)['member'], direct, share, text, thread=thread)
+                self._phone_write(space, entry, self.team_store.room(space)['member'], direct, share, text, thread=thread)
         if turn is not None:
             with self.gateway_bridge.lock:
                 turn.file_sent = True

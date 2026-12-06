@@ -45,15 +45,15 @@ def pending_cards(service) -> int:
 
 
 def team_unread(service) -> int:
-    """The unread messages of the direct chats with an agent in the active teams. A team has no chat of people, so a
+    """The unread messages of the direct chats with an agent in the active spaces. A space has no chat of people, so a
     message of an older Mac in one counts nowhere."""
     store = service.team_store
-    return sum(store.direct_unread(room['room'], row['member'], row['bot']) for room in store.rooms()
-               if room['state'] == ACTIVE for row in store.bot_direct_chats(room['room']))
+    return sum(store.direct_unread(space['room'], row['member'], row['bot']) for space in store.rooms()
+               if space['state'] == ACTIVE for row in store.bot_direct_chats(space['room']))
 
 
 def unread_chats(service) -> int:
-    """The unread messages of the agent chats that are not muted, and of the teams."""
+    """The unread messages of the agent chats that are not muted, and of the spaces."""
     return sum(max(0, agent.get('unread_count', 0)) for agent in shown_bots(service).values()
                if agent.get('notifications', True)) + team_unread(service)
 

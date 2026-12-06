@@ -1,24 +1,24 @@
-"""Learn of a new entry at once through the socket of each room (docs/team-log.md, "Socket" and "Mac").
+"""Learn of a new entry at once through the socket of each space (docs/team-log.md, "Socket" and "Mac").
 
 The Python standard library has no WebSocket client, so the watch mode of the helper holds the sockets
-(scripts/team-helper.swift). One process of the helper watches each active room of this Mac. The backend writes the
-rooms to its standard input, one JSON line for each change of the set, and reads one JSON line for each event:
+(scripts/team-helper.swift). One process of the helper watches each active space of this Mac. The backend writes the
+spaces to its standard input, one JSON line for each change of the set, and reads one JSON line for each event:
 
-- `seq` with a higher number than the store has wakes the sync for that room. A number that the store has wakes
+- `seq` with a higher number than the store has wakes the sync for that space. A number that the store has wakes
   nothing, for example the number that the relay sends when a socket opens.
-- `open` and `closed` say whether a room has a socket. The timer reads a room with a socket only each
-  SOCKET_POLL_SECONDS, because the socket tells of each write of another member. The timer reads a room without one
+- `open` and `closed` say whether a space has a socket. The timer reads a space with a socket only each
+  SOCKET_POLL_SECONDS, because the socket tells of each write of another member. The timer reads a space without one
   every POLL_SECONDS, as before.
-- `closed` with `retry` false wakes the sync for the room: the relay answered 401 or 404, or it closed with 1000 or
-  1008. The read then finds that the room is `removed` or `gone`, and the next line leaves the room out.
+- `closed` with `retry` false wakes the sync for the space: the relay answered 401 or 404, or it closed with 1000 or
+  1008. The read then finds that the space is `removed` or `gone`, and the next line leaves the space out.
 
 An older helper has no watch mode. It reads to the end of its input before it answers, so it writes no `ready` line
 while the input is open. After READY_SECONDS the watcher closes the input, and the older helper answers
 `{"error": "malformed"}`. The watcher then keeps the identity of that file and does not start it again until the file
-changes, for example after `scripts/team.py build`. The timer reads each room every POLL_SECONDS meanwhile, so the
+changes, for example after `scripts/team.py build`. The timer reads each space every POLL_SECONDS meanwhile, so the
 sync works as before and fails no pass.
 
-The line of rooms holds the member tokens. It goes only to the standard input of the helper. No log line and no error
+The line of spaces holds the member tokens. It goes only to the standard input of the helper. No log line and no error
 of this module has a token, a key or the address of a relay.
 """
 from __future__ import annotations
@@ -38,8 +38,8 @@ from .team_keys import TeamKeysError
 from .team_relay import number
 from .team_store import ACTIVE
 
-# The timer reads a room with an open socket this often. The socket tells of each write of another member, so this
-# read only covers a socket that died before its next ping showed it. A quiet room then costs the relay one small read
+# The timer reads a space with an open socket this often. The socket tells of each write of another member, so this
+# read only covers a socket that died before its next ping showed it. A quiet space then costs the relay one small read
 # in 5 minutes instead of one in 30 seconds.
 SOCKET_POLL_SECONDS = 300
 # A helper with the watch mode answers its first line at once. An older helper does not answer while its input is open.
@@ -61,17 +61,17 @@ log = logging.getLogger(__name__)
 class TeamWatcher:
     """One process of the helper in watch mode, and the thread that keeps it running.
 
-    The thread owns the process: it starts it, writes each new line of rooms, starts it again after a wait when it
+    The thread owns the process: it starts it, writes each new line of spaces, starts it again after a wait when it
     ends, and stops it when the service closes. A second thread reads the lines of each process. The callbacks run
     on that reader thread and take the service lock themselves. No lock of the watcher is held while a callback runs,
-    and `_lock` guards only the set of rooms with an open socket, so a caller can hold the service lock and ask
+    and `_lock` guards only the set of spaces with an open socket, so a caller can hold the service lock and ask
     `connected`.
     """
 
-    def __init__(self, root, rooms, seq, refused, stopping: threading.Event):
+    def __init__(self, root, spaces, seq, refused, stopping: threading.Event):
         self.root = Path(root)
-        # rooms() is the list of {room, relay, token} to watch. seq(room, n) and refused(room) get the events.
-        self._rooms, self._seq, self._refused = rooms, seq, refused
+        # spaces() is the list of {space, relay, token} to watch. seq(space, n) and refused(space) get the events.
+        self._rooms, self._seq, self._refused = spaces, seq, refused
         self._stopping = stopping
         self._wake = threading.Event()
         self._lock = threading.Lock()
@@ -79,9 +79,9 @@ class TeamWatcher:
         self._thread = None
         self._process = None
         self._reader = None
-        # The last line of rooms that the process got. It holds the tokens, so it never goes into a log.
+        # The last line of spaces that the process got. It holds the tokens, so it never goes into a log.
         self._line = None
-        # The rooms of that line, each with its relay and token. It stays in memory only, as the line does.
+        # The spaces of that line, each with its relay and token. It stays in memory only, as the line does.
         self._watched: dict[str, tuple[str, str]] = {}
         self._started = 0.0
         self._failures = 0
@@ -94,7 +94,7 @@ class TeamWatcher:
         self._thread.start()
 
     def refresh(self) -> None:
-        """Read the rooms again soon, and send them to the helper when they changed. It takes no lock."""
+        """Read the spaces again soon, and send them to the helper when they changed. It takes no lock."""
         self._wake.set()
 
     def connected(self, room: str) -> bool:
@@ -133,18 +133,18 @@ class TeamWatcher:
             self._stop_process()
 
     def _step(self) -> float | None:
-        """Bring the process to the rooms of now. Return the wait before the next step, or None to wait for a call
+        """Bring the process to the spaces of now. Return the wait before the next step, or None to wait for a call
         of `refresh` (the reader also calls it when the process ends)."""
         if self._process is not None and not self.running:
             self._ended()
-        rooms = self._rooms()
-        if not rooms:
+        spaces = self._rooms()
+        if not spaces:
             self._stop_process()
             return None
-        line = json.dumps({'operation': 'watch', 'rooms': rooms}, separators=(',', ':'))
+        line = json.dumps({'operation': 'watch', 'rooms': spaces}, separators=(',', ':'))
         if self.running:
             if line != self._line:
-                self._send(line, rooms)
+                self._send(line, spaces)
             return None
         wait = self._next_start - time.monotonic()
         if wait > 0:
@@ -155,7 +155,7 @@ class TeamWatcher:
         identity = file_identity(path)
         if identity is None or identity == self._unsupported:
             return CHECK_SECONDS
-        outcome = self._launch(path, line, rooms)
+        outcome = self._launch(path, line, spaces)
         if outcome == 'old':
             self._unsupported = identity
             log.warning('coconut.team_log: the team helper has no watch mode, so this Mac reads each room on its '
@@ -178,7 +178,7 @@ class TeamWatcher:
                     'timer reads each room until then.', delay)
         return delay
 
-    def _launch(self, path: Path, line: str, rooms: list[dict]) -> str:
+    def _launch(self, path: Path, line: str, spaces: list[dict]) -> str:
         """Start the helper and send the first line. Return 'ready', 'old' (no watch mode) or 'failed'."""
         try:
             process = subprocess.Popen([str(path)], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
@@ -192,7 +192,7 @@ class TeamWatcher:
         self._process, self._reader, self._started = process, reader, time.monotonic()
         reader.start()
         answer = None
-        if self._send(line, rooms):
+        if self._send(line, spaces):
             try:
                 answer = first.get(timeout=READY_SECONDS)
             except queue.Empty:
@@ -212,18 +212,18 @@ class TeamWatcher:
             return 'old'
         return 'failed'
 
-    def _send(self, line: str, rooms: list[dict]) -> bool:
-        """Write a line of rooms to the helper.
+    def _send(self, line: str, spaces: list[dict]) -> bool:
+        """Write a line of spaces to the helper.
 
-        The helper closes the socket of a room that leaves the set, and of a room whose relay or token changed, with
-        no `closed` event (Watch.update). So only a room with the same relay and token stays connected. The others
+        The helper closes the socket of a space that leaves the set, and of a space whose relay or token changed, with
+        no `closed` event (Watch.update). So only a space with the same relay and token stays connected. The others
         are connected again when their `open` comes. This happens before the write, so an `open` that answers the
         line is never lost.
         """
-        watched = {room['room']: (room['relay'], room['token']) for room in rooms}
+        watched = {space['room']: (space['relay'], space['token']) for space in spaces}
         with self._lock:
-            self._connected = {room for room in self._connected if room in watched
-                               and self._watched.get(room) == watched[room]}
+            self._connected = {space for space in self._connected if space in watched
+                               and self._watched.get(space) == watched[space]}
             self._watched = watched
         try:
             self._process.stdin.write(line.encode() + b'\n')
@@ -283,29 +283,29 @@ class TeamWatcher:
             self._wake.set()
 
     def _event(self, event: dict) -> None:
-        kind, room = event.get('event'), event.get('room')
+        kind, space = event.get('event'), event.get('room')
         if kind == 'error':
             log.warning('coconut.team_log: the team helper refused the list of rooms. The timer reads them.')
             return
-        if not isinstance(room, str) or room not in self._watched:
+        if not isinstance(space, str) or space not in self._watched:
             return
         try:
             if kind == 'open':
                 with self._lock:
-                    self._connected.add(room)
-                log.info('coconut.team_log room %s: the socket is open.', room[:8])
+                    self._connected.add(space)
+                log.info('coconut.team_log room %s: the socket is open.', space[:8])
             elif kind == 'seq' and number(event.get('seq')):
-                self._seq(room, event['seq'])
+                self._seq(space, event['seq'])
             elif kind == 'closed':
                 with self._lock:
-                    self._connected.discard(room)
+                    self._connected.discard(space)
                 code, status = event.get('code'), event.get('status')
-                log.info('coconut.team_log room %s: the socket closed (code %s, status %s).', room[:8],
+                log.info('coconut.team_log room %s: the socket closed (code %s, status %s).', space[:8],
                          code if number(code) else '-', status if number(status) else '-')
                 if event.get('retry') is False:
-                    self._refused(room)
+                    self._refused(space)
         except Exception:
-            log.exception('coconut.team_log room %s: an event of the socket failed.', room[:8])
+            log.exception('coconut.team_log room %s: an event of the socket failed.', space[:8])
 
 
 def file_identity(path: Path) -> tuple | None:
@@ -317,18 +317,18 @@ def file_identity(path: Path) -> tuple | None:
 
 
 class TeamSocket:
-    """The part of Team that uses the sockets: which room the timer reads, and what an event of a socket wakes."""
+    """The part of Team that uses the sockets: which space the timer reads, and what an event of a socket wakes."""
 
     def _init_team_socket(self):
-        self._team_watcher = TeamWatcher(self.root, self._team_socket_rooms, self._team_socket_seq,
+        self._team_watcher = TeamWatcher(self.root, self._team_socket_spaces, self._team_socket_seq,
                                          self._team_socket_refused, self.stopping)
-        # The rooms that a socket woke, and whether a pass must read each room. A dedicated lock guards them, because
+        # The spaces that a socket woke, and whether a pass must read each space. A dedicated lock guards them, because
         # team_wake runs in a transaction of the caller. Nothing else is taken while it is held.
         self._team_wakes = threading.Lock()
         self._team_woken: set[str] = set()
-        # The first pass after a start reads each room.
+        # The first pass after a start reads each space.
         self._team_wake_all = True
-        # The monotonic time of the last read of each room that ended without a failure.
+        # The monotonic time of the last read of each space that ended without a failure.
         self._team_read_at: dict[str, float] = {}
         self._team_watched: frozenset = frozenset()
 
@@ -339,74 +339,74 @@ class TeamSocket:
         self._team_watcher.close()
 
     def team_socket_open(self, room: str) -> bool:
-        """True while the socket of the room is open. The caller can hold the service lock."""
+        """True while the socket of the space is open. The caller can hold the service lock."""
         return self._team_watcher.connected(room)
 
-    def _team_note_wake(self, room: str | None) -> None:
-        """Record what a call of team_wake asks for: one room after an event of its socket, else each room."""
+    def _team_note_wake(self, space: str | None) -> None:
+        """Record what a call of team_wake asks for: one space after an event of its socket, else each space."""
         with self._team_wakes:
-            if room is None:
+            if space is None:
                 self._team_wake_all = True
             else:
-                self._team_woken.add(room)
+                self._team_woken.add(space)
 
     def _team_take_wakes(self) -> tuple[bool, set[str]]:
-        """What the pass that starts now must read beyond the rooms that are due on the timer."""
+        """What the pass that starts now must read beyond the spaces that are due on the timer."""
         with self._team_wakes:
             wakes = self._team_wake_all, self._team_woken
             self._team_wake_all, self._team_woken = False, set()
         return wakes
 
-    def _team_due(self, room: str, every: bool, woken: set[str]) -> bool:
-        """True when this pass reads the room: a room operation, a save or a tool asked for each room, the socket
-        woke this room, the last read failed, the room has no open socket, or its last good read is
+    def _team_due(self, space: str, every: bool, woken: set[str]) -> bool:
+        """True when this pass reads the space: a space operation, a save or a tool asked for each space, the socket
+        woke this space, the last read failed, the space has no open socket, or its last good read is
         SOCKET_POLL_SECONDS old.
 
-        A room waits after a failure (TeamSync._team_failures), and each pass in that wait drops the wakes of its
-        socket. So a room with a failure is due as soon as its wait ends, whatever its socket says. A good read
+        A space waits after a failure (TeamSync._team_failures), and each pass in that wait drops the wakes of its
+        socket. So a space with a failure is due as soon as its wait ends, whatever its socket says. A good read
         removes the failure."""
-        if every or room in woken or room in self._team_failures or not self.team_socket_open(room):
+        if every or space in woken or space in self._team_failures or not self.team_socket_open(space):
             return True
-        return time.monotonic() - self._team_read_at.get(room, float('-inf')) >= SOCKET_POLL_SECONDS
+        return time.monotonic() - self._team_read_at.get(space, float('-inf')) >= SOCKET_POLL_SECONDS
 
-    def _team_socket_read(self, room: str) -> None:
-        self._team_read_at[room] = time.monotonic()
+    def _team_socket_read(self, space: str) -> None:
+        self._team_read_at[space] = time.monotonic()
 
-    def _team_socket_watch(self, rooms: list[str]) -> None:
-        """Give the watcher the active rooms of a pass when they changed: a join, or a room that is now `removed` or
+    def _team_socket_watch(self, spaces: list[str]) -> None:
+        """Give the watcher the active spaces of a pass when they changed: a join, or a space that is now `removed` or
         `gone`."""
-        watched = frozenset(rooms)
+        watched = frozenset(spaces)
         if watched != self._team_watched:
             self._team_watched = watched
             self._team_watcher.refresh()
 
-    def _team_socket_forget(self, room: str) -> None:
-        """The person left the room, so its socket goes."""
-        self._team_read_at.pop(room, None)
+    def _team_socket_forget(self, space: str) -> None:
+        """The person left the space, so its socket goes."""
+        self._team_read_at.pop(space, None)
         self._team_watcher.refresh()
 
-    def _team_socket_rooms(self) -> list[dict]:
-        """The rooms for the helper: each active room with its relay and its member token. The key files are read
+    def _team_socket_spaces(self) -> list[dict]:
+        """The spaces for the helper: each active space with its relay and its member token. The key files are read
         without the service lock."""
         with self.lock:
-            rooms = [(room['room'], room['relay']) for room in self.team_store.rooms() if room['state'] == ACTIVE]
+            spaces = [(space['room'], space['relay']) for space in self.team_store.rooms() if space['state'] == ACTIVE]
         result = []
-        for room, relay in rooms:
+        for space, relay in spaces:
             try:
-                token = team_keys.read(self.root, room)['token']
+                token = team_keys.read(self.root, space)['token']
             except TeamKeysError:
-                # The sync shows this failure for the room. Without its token, the room has no socket.
+                # The sync shows this failure for the space. Without its token, the space has no socket.
                 continue
-            result.append({'room': room, 'relay': relay, 'token': token})
+            result.append({'room': space, 'relay': relay, 'token': token})
         return result
 
     def _team_socket_seq(self, room_id: str, seq: int) -> None:
-        """The relay has entries up to `seq`. Wake the sync for the room unless the store has them."""
+        """The relay has entries up to `seq`. Wake the sync for the space unless the store has them."""
         with self.lock:
-            room = self.team_store.room(room_id)
-        if room is not None and room['state'] == ACTIVE and room['seq'] < seq:
+            space = self.team_store.room(room_id)
+        if space is not None and space['state'] == ACTIVE and space['seq'] < seq:
             self.team_wake(room=room_id)
 
     def _team_socket_refused(self, room_id: str) -> None:
-        """The relay refused the socket for good. A read now finds out whether the room is `removed` or `gone`."""
+        """The relay refused the socket for good. A read now finds out whether the space is `removed` or `gone`."""
         self.team_wake(room=room_id)

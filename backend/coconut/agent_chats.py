@@ -389,7 +389,7 @@ class AgentChats:
         self._sync_profile(agent)
         self._put('bots', agent)
         if self.team_store.shared(agent['id']):
-            # The team sync writes the `bot` entry again, or deletes it for an archived agent (team_pages.py).
+            # The space sync writes the `bot` entry again, or deletes it for an archived agent (team_pages.py).
             self.team_wake()
         self._event('bot.updated', self._public(agent), agent['id'])
         self._note_published(agent['id'], encoded(self._public(agent)))

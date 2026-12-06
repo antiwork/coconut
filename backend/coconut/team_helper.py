@@ -1,13 +1,13 @@
 """Call the Swift helper of the team log (scripts/team-helper.swift).
 
 The backend uses the Python standard library only, which has no ChaChaPoly, no X25519 and no Ed25519. The helper seals
-and opens entries, the boxes of direct messages, the boxes of a room key and welcomes, signs, and reads and makes invite
+and opens entries, the boxes of direct messages, the boxes of a space key and welcomes, signs, and reads and makes invite
 links, with the format code of tunnel/TeamLog.swift.
 docs/team-log.md is the contract.
 
 Each call starts the helper once, sends one JSON object to its standard input and reads one JSON object from its
 standard output. A key, a token or a secret passes only through these pipes. No error of this module carries a value
-of a call, so a caller can log each error. The watch mode of the helper, which holds the socket of each room, does not
+of a call, so a caller can log each error. The watch mode of the helper, which holds the socket of each space, does not
 end: team_socket.py runs it.
 """
 from __future__ import annotations
@@ -49,7 +49,7 @@ def helper_path(root) -> Path | None:
         return Path(named)
     directory = Path(root) / 'team'
     path = directory / 'team-helper'
-    # The folder also holds the keys of the rooms. Only this account can write there, so the helper is its own.
+    # The folder also holds the keys of the spaces. Only this account can write there, so the helper is its own.
     if directory.is_symlink() or path.is_symlink() or not path.is_file() or path.stat().st_mode & 0o077:
         return None
     return path
@@ -142,7 +142,7 @@ class TeamHelper:
 
     def seal_key(self, room: str, entry: str, epoch: int, key: str, agreement_key: str, member: str,
                  members: list[dict]) -> list[dict]:
-        """The boxes of the room key `key` of the epoch `epoch` in the `key` entry `entry`, sealed by `member`
+        """The boxes of the space key `key` of the epoch `epoch` in the `key` entry `entry`, sealed by `member`
         (this Mac, the admin). Each item of `members` has `member` and `agreement`, its public agreement key. Each
         result has `box` (unpadded base64url), or `error`."""
         if not members:
@@ -155,7 +155,7 @@ class TeamHelper:
 
     def open_key(self, room: str, entry: str, epoch: int, agreement_key: str, member: str, admin: str, agreement: str,
                  box: str) -> str:
-        """The room key of the epoch `epoch` from the box of this Mac (`member`) in a `key` entry of the admin.
+        """The space key of the epoch `epoch` from the box of this Mac (`member`) in a `key` entry of the admin.
         `agreement` is the public agreement key of the admin."""
         return self.call('open_key', room=room, entry=entry, epoch=epoch, agreement_key=agreement_key, member=member,
                          admin=admin, agreement=agreement, box=box)['key']
@@ -175,5 +175,5 @@ class TeamHelper:
         return self.call('link', room=room, secret=secret, expires=expires, relay=relay, name=name)['link']
 
     def invite(self, link: str) -> dict:
-        """What an invite link carries: room, secret, expires, relay, name."""
+        """What an invite link carries: space, secret, expires, relay, name."""
         return self.call('invite', link=link)

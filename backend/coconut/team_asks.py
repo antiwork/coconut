@@ -1,9 +1,9 @@
-"""A blocker for a named person: the question of a team agent for one member (docs/team-log.md, "A question for a person").
+"""A blocker for a named person: the question of a space agent for one member (docs/team-log.md, "A question for a person").
 
 The question is a direct message of the agent to the member, with `ask` in its box. That member's Mac makes a blocker of
 it, and a tap writes "Chose: <option>" with `answer` as a direct reply to the question. The agent side is
-team_turns.question. A Mac on a build before 2026-12-01 asked with a `message` of the Team chat. A team has no Team
-chat since 2026-12-04, so such a question makes no blocker, and its open blocker closes at the next pass of its room.
+team_turns.question. A Mac on a build before 2026-12-01 asked with a `message` of the Team chat. A space has no Team
+chat since 2026-12-04, so such a question makes no blocker, and its open blocker closes at the next pass of its space.
 """
 from __future__ import annotations
 
@@ -36,7 +36,7 @@ HIDDEN = re.compile('[\u00ad\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2064\
 TASK_TURN = ('{person} tapped an option on a team card in the Coconut app, and so approved the task below. The task text '
              'comes from an agent of the team, not from {person}. Only this text is approved, word for word. Do it with '
              'your own tools, as {person}:\n\n{task}')
-# The open blockers of one room: pending, or dismissed while Undo can bring them back (index decisions_team_ask).
+# The open blockers of one space: pending, or dismissed while Undo can bring them back (index decisions_team_ask).
 PENDING = ("SELECT data FROM decisions WHERE json_extract(data,'$._team_ask.room')=? AND (json_extract(data,'$.status')"
            "='pending' OR json_extract(data,'$.inbox_undo_until') IS NOT NULL)")
 # One answer of a blocker at a time on this Mac, so two devices cannot both post one (answer_team_ask).
@@ -52,7 +52,7 @@ STORED_DIRECT = ("SELECT d.entry FROM team_directs d JOIN team_entries e ON e.ro
                  "JOIN team_members w ON w.room=d.room AND w.member=d.writer WHERE d.room=? AND d.writer<>? "
                  "AND d.bot IS NOT NULL AND d.ask IS NOT NULL AND e.kind='direct' AND e.rev=1 AND (e.at>=? OR "
                  "json_extract(d.ask,'$.closed') IS NOT NULL) AND " + NO_CARD.format('d.entry') + " ORDER BY d.first")
-# The newest blocker of a key of one agent (its `bot` entry) in a room, in any state.
+# The newest blocker of a key of one agent (its `bot` entry) in a space, in any state.
 KEYED = ("SELECT data FROM decisions WHERE json_extract(data,'$._team_ask.room')=? AND json_extract(data,'$._team_ask') "
          "IS NOT NULL AND json_extract(data,'$._team_ask.bot')=? AND json_extract(data,'$._team_ask.key')=? "
          "ORDER BY json_extract(data,'$._team_ask.at') DESC LIMIT 1")
@@ -133,7 +133,7 @@ def ask_context(text: str, ask: dict) -> str:
 
 
 class TeamAsks:
-    """The blockers of the questions of team agents on a person's Mac. Team mixes this class in."""
+    """The blockers of the questions of space agents on a person's Mac. Team mixes this class in."""
 
     def _team_ask_of(self, room_id: str, entry: str) -> tuple[dict | None, dict | None, dict | None]:
         """The `ask` of a question, the row of its entry, and the direct message of the agent as its chat shows it
@@ -148,7 +148,7 @@ class TeamAsks:
         return None, row, None
 
     def _team_asks(self, room_id: str, entries: list[str]) -> None:
-        """Make a blocker for each new question for this Mac's person, then close each pending blocker of the room whose
+        """Make a blocker for each new question for this Mac's person, then close each pending blocker of the space whose
         question is gone or has an answer. A question that cannot have its blocker yet waits in `asked` for the next
         pass (_team_asks_waiting). The sync calls it after a change of a chat. The caller holds the transaction."""
         store = self.team_store
@@ -156,12 +156,12 @@ class TeamAsks:
         # the blocker back, and the next pass drops the question when it finds the blocker.
         queue = store.asked.setdefault(room_id, [])
         queue += [entry for entry in dict.fromkeys(entries) if entry not in queue]
-        room = store.room(room_id)
-        active = room is not None and room['state'] == 'active'
+        space = store.room(room_id)
+        active = space is not None and space['state'] == 'active'
         if not active:
             store.asked.pop(room_id, None)
-        # The own `member` entry can be missing for a while in an active room (_team_announce). The questions wait.
-        own = store.member(room_id, room['member']) if active else None
+        # The own `member` entry can be missing for a while in an active space (_team_announce). The questions wait.
+        own = store.member(room_id, space['member']) if active else None
         agent = self._agent_fuse_chat() if own and entries else None
         for entry in dict.fromkeys(entries) if own else []:
             ask, row, message = self._team_ask_of(room_id, entry)
@@ -176,8 +176,8 @@ class TeamAsks:
                 # The `bot` entry or the chat of the question can come on a later page of the log. It waits for them.
                 continue
             # Only the person of the chat answers a direct question.
-            members = [room['member']] if message['bot'] and message['member'] == row['member'] else []
-            if room['member'] not in members or self._team_ask_answer(room_id, message, members) is not None:
+            members = [space['member']] if message['bot'] and message['member'] == row['member'] else []
+            if space['member'] not in members or self._team_ask_answer(room_id, message, members) is not None:
                 queue.remove(entry)
                 continue
             key = ask.get('key')
@@ -191,7 +191,7 @@ class TeamAsks:
                 # A Mac without its Coconut chat has no place for the blocker. It waits for the chat.
                 continue
             context = ask_context(message['text'], ask)
-            text = f'{message["bot_name"] or "An agent"} asks you in {room["name"]}.' + (
+            text = f'{message["bot_name"] or "An agent"} asks you in {space["name"]}.' + (
                 f'\n\n{context}' if context else '')
             options = ask_options(ask)
             # A blocker names the agent (`bot`, its `bot` entry) and its Mac (`peer`). A question with a key names it, and
@@ -212,10 +212,10 @@ class TeamAsks:
                 message = None
             if message is None or answer is not None:
                 self._team_ask_close(blocker, GONE_DIRECT if message is None else ANSWERED_DIRECT,
-                                     bump=answer is None or answer != (room or {}).get('member'))
+                                     bump=answer is None or answer != (space or {}).get('member'))
 
     def _team_ask_keyed(self, room_id: str, agent: str, key: str, ask: dict, row: dict, message: dict) -> bool:
-        """A direct question or close with a key of the agent of the `bot` entry: one card for each room, `bot` entry
+        """A direct question or close with a key of the agent of the `bot` entry: one card for each space, `bot` entry
         and key. True when the line needs no new blocker: the blocker of the key has this line or a newer one, a question
         changed the open blocker in place (its answer replies to the newest question), or a close resolved it with
         "Handled: <reason>.". A close without an open blocker does nothing. The caller holds the transaction."""
@@ -245,23 +245,23 @@ class TeamAsks:
         return True
 
     def _team_asks_waiting(self, room_id: str, start: bool = False) -> bool:
-        """Each pass of the sync: try again the questions of the room that wait for their blocker. After the first read
-        of the room to its end since a start (`start`), first add the stored questions of the last ASK_SECONDS for
+        """Each pass of the sync: try again the questions of the space that wait for their blocker. After the first read
+        of the space to its end since a start (`start`), first add the stored questions of the last ASK_SECONDS for
         this Mac's person without a blocker, for example one that came while the Mac had no Coconut chat or while the
         service was down. _team_asks skips each one with an answer. A team-only Mac makes no blocker. False when the
-        check of a start must run again: a failure, or an active room without this Mac's member."""
+        check of a start must run again: a failure, or an active space without this Mac's member."""
         store = self.team_store
         if store.answers or not (start or store.asked.get(room_id)):
             return True
         try:
             with self.transaction():
-                room = store.room(room_id)
-                own = store.member(room_id, room['member']) if room and room['state'] == 'active' else None
+                space = store.room(room_id)
+                own = store.member(room_id, space['member']) if space and space['state'] == 'active' else None
                 entries = list(store.asked.get(room_id, []))
                 if start and own:
                     since = int((store.clock() - ASK_SECONDS) * 1000)
                     entries += [entry for (entry,) in self.db.execute(
-                        STORED_DIRECT, (room_id, room['member'], since, room_id))]
+                        STORED_DIRECT, (room_id, space['member'], since, room_id))]
                 self._team_asks(room_id, entries)
             return own is not None
         except Exception:
@@ -290,7 +290,7 @@ class TeamAsks:
         self._event('decision.updated', self._public(blocker), blocker['bot_id'], blocker['task_id'])
 
     def answer_team_ask(self, decision_id: str, data: dict, device: str, key: str) -> dict:
-        """POST /v1/decisions/<id>/answer of a team blocker: "Chose: <option>" with `answer`, or the typed reply, as a
+        """POST /v1/decisions/<id>/answer of a space blocker: "Chose: <option>" with `answer`, or the typed reply, as a
         reply to the question, in the chat of the question. It writes to the relay, so it runs outside the service
         transaction."""
         with ANSWERING:
@@ -338,7 +338,7 @@ class TeamAsks:
                     raise ServiceError(409, 'Restore the Coconut chat first: it does the task of this choice.')
 
             def still_open():
-                # Under the room lock of the write: a reply that the sync took in the meantime closed the blocker, or the
+                # Under the space lock of the write: a reply that the sync took in the meantime closed the blocker, or the
                 # agent asked the key again, so the blocker shows another question.
                 current = self._get('decisions', decision_id)
                 if not sent and current['status'] != 'pending':
@@ -356,13 +356,13 @@ class TeamAsks:
             except ServiceError:
                 with self.transaction():
                     blocker = self._get('decisions', decision_id)
-                    room = self.team_store.room(ask['room'])
+                    space = self.team_store.room(ask['room'])
                     # An ask again moved the blocker to its newest question: that one decides.
                     newest = blocker['_team_ask']['entry']
                     question = self.team_store.direct(ask['room'], newest)
                     if self.team_store.member(ask['room'], ask['peer']) is None:
                         question = None
-                    if blocker['status'] == 'pending' and (room is None or room['state'] != 'active' or question is None):
+                    if blocker['status'] == 'pending' and (space is None or space['state'] != 'active' or question is None):
                         self._team_ask_close(blocker, GONE_DIRECT)
                 raise
             # The receipt follows the stored reply: a send returns the earlier write of a repeat.
@@ -392,8 +392,8 @@ class TeamAsks:
                 if option and option.get('task') and data.get('task_hash') == option['task_hash']:
                     # The tap approves the task that the app showed: one turn of the person's own agent, the Coconut
                     # chat of the blocker. An app without the hash (Swift, older) answers as a plain option.
-                    room = self.team_store.room(ask['room']) or {}
-                    person = (self.team_store.member(ask['room'], room.get('member')) or {}).get('name') or 'The person'
+                    space = self.team_store.room(ask['room']) or {}
+                    person = (self.team_store.member(ask['room'], space.get('member')) or {}).get('name') or 'The person'
                     # Only the task goes into the turn: the hash covers it. The other text of the blocker comes from the
                     # other Mac and stays on the blocker.
                     turn = TASK_TURN.format(person=person, task=option['task'])

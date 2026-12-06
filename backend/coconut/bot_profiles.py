@@ -224,7 +224,7 @@ class BotProfiles:
                     # A turn that runs now goes to its end. The dispatch starts no other work of an archived agent.
                     waiting=[task.get('title') or task['id'] for task in mine(bot) if task['status'] != 'working'],
                     running=[task.get('title') or task['id'] for task in mine(bot) if task['status'] == 'working']))
-        # A team gets no archived agent: the team sync takes its shared pages away from the other members.
+        # A space gets no archived agent: the space sync takes its shared pages away from the other members.
         store = getattr(self, 'team_store', None)
         with self.lock:
             for agent in agents:
@@ -232,7 +232,7 @@ class BotProfiles:
         return agents
 
     def agents_summary(self) -> dict:
-        """coconut_read_agents: the agents and the teams of this Mac, for a People and agents page. The tool gives the
+        """coconut_read_agents: the agents and the spaces of this Mac, for a People and agents page. The tool gives the
         facts; the guide (skills/coconut/references/people-page.md) says what the page shows. It reads records that no
         other tool reaches: the folder of each agent (the profiles table), the routines and the pages of every agent,
         and the models and the turns of the last 30 days in the usage record of every harness (usage_report)."""
@@ -269,13 +269,13 @@ class BotProfiles:
                               for routine in routines if agent_of.get(routine['bot_id']) == bot['id']],
                     pages=[{key: page.get(key) for key in ('key', 'title', 'audience')}
                            for page in view._read_pages(bot['id'], {})['documents']]))
-        # The teams as the Team screen shows them to the person: only the agents that a member shared with the team.
-        rooms = self.team_rooms()['rooms'] if hasattr(self, 'team_store') else []
-        teams = [dict(name=room['name'], people=[dict(name=member['name'], this_mac=member['this_mac'],
-                                                      team_only=member['bot_only']) for member in room['members']],
+        # The spaces as the Space screen shows them to the person: only the agents that a member shared with the space.
+        spaces = self.team_rooms()['rooms'] if hasattr(self, 'team_store') else []
+        teams = [dict(name=space['name'], people=[dict(name=member['name'], this_mac=member['this_mac'],
+                                                      team_only=member['bot_only']) for member in space['members']],
                       agents=[dict(name=bot['name'], member=bot['member_name'], this_mac=bot['this_mac'],
-                                   open=bot['open']) for bot in room['bots']])
-                 for room in rooms if room['state'] == 'active']
+                                   open=bot['open']) for bot in space['bots']])
+                 for space in spaces if space['state'] == 'active']
         agents.sort(key=lambda agent: (agent['archived'], -(agent['turns'] or 0), agent['name'].casefold()))
         live = [agent for agent in agents if not agent['archived']]
         totals = dict(agents=len(live), routines=sum(len(agent['routines']) for agent in live),

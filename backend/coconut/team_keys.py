@@ -1,14 +1,14 @@
-"""The secrets of this Mac in its team rooms: one private file for each room, below <data>/team.
+"""The secrets of this Mac in its space spaces: one private file for each space, below <data>/team.
 
-`<data>/team/<room ID>.json` holds what only this Mac may know about a room (docs/team-log.md, "Keys"):
+`<data>/team/<room ID>.json` holds what only this Mac may know about a space (docs/team-log.md, "Keys"):
 
 - `member_key`: the private member key (Ed25519), which signs each entry of this Mac.
-- `agreement_key`: the private agreement key (X25519), which receives the room key after a key change.
+- `agreement_key`: the private agreement key (X25519), which receives the space key after a key change.
 - `token`: the member token, which authorizes this Mac at the relay.
-- `keys`: the room key of each epoch that this Mac has, by the number of the epoch. A key change adds one (add_key).
+- `keys`: the space key of each epoch that this Mac has, by the number of the epoch. A key change adds one (add_key).
 
 The keys are standard base64, and the token is lowercase hex, as the helper takes them (team_helper.py). The folder
-has mode 0700 and each file mode 0600, as <data>/tunnel. The store (team_store.py) holds everything else about a room.
+has mode 0700 and each file mode 0600, as <data>/tunnel. The store (team_store.py) holds everything else about a space.
 No function here puts a value of a file into an error.
 """
 from __future__ import annotations
@@ -23,7 +23,7 @@ ROOM_ID = re.compile(r'[a-f0-9]{64}')
 
 
 class TeamKeysError(Exception):
-    """The key file of a room is missing, is not private, or does not have the form above."""
+    """The key file of a space is missing, is not private, or does not have the form above."""
 
 
 def directory(root) -> Path:
@@ -59,7 +59,7 @@ def read(root, room: str) -> dict:
 
 
 def write(root, room: str, *, member_key: str, agreement_key: str, token: str, keys: dict) -> None:
-    """Replace the key file of the room in one step, so a stop in the middle leaves the earlier file."""
+    """Replace the key file of the space in one step, so a stop in the middle leaves the earlier file."""
     path = key_file(root, room)
     value = dict(version=1, room=room, member_key=member_key, agreement_key=agreement_key, token=token,
                  keys={str(epoch): key for epoch, key in keys.items()})
@@ -77,8 +77,8 @@ def write(root, room: str, *, member_key: str, agreement_key: str, token: str, k
 
 
 def add_key(root, room: str, epoch: int, key: str) -> dict:
-    """Add the room key of an epoch to the key file of the room, in one step, and return the new content. The caller
-    holds the lock of the room, so no other write of the file comes between the read and the write."""
+    """Add the space key of an epoch to the key file of the space, in one step, and return the new content. The caller
+    holds the lock of the space, so no other write of the file comes between the read and the write."""
     value = read(root, room)
     write(root, room, member_key=value['member_key'], agreement_key=value['agreement_key'], token=value['token'],
           keys=dict(value['keys'], **{str(epoch): key}))

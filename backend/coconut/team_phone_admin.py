@@ -58,15 +58,15 @@ def relay_full(db, root, peer: str | None = None) -> str | None:
 
 
 def phones(db) -> list[dict]:
-    """The phone members of each team of this Mac, with their phones, oldest first."""
+    """The phone members of each space of this Mac, with their phones, oldest first."""
     if not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='team_phones'").fetchone():
         return []
     members = []
-    for room, team, member, name, created in db.execute('''SELECT p.room, r.name, p.member, p.name, p.created_at
+    for space, team, member, name, created in db.execute('''SELECT p.room, r.name, p.member, p.name, p.created_at
             FROM team_phones p LEFT JOIN team_rooms r ON r.room=p.room ORDER BY p.created_at, p.member'''):
         devices = [dict(id=row[0], name=row[1], paired_at=row[2]) for row in db.execute(
             'SELECT id, name, created_at FROM devices WHERE member=? ORDER BY created_at, id', (member,))]
-        members.append(dict(team=team, room=room, member=member, name=name, created_at=created, phones=devices))
+        members.append(dict(team=team, room=space, member=member, name=name, created_at=created, phones=devices))
     return members
 
 
