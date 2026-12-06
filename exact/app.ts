@@ -1915,7 +1915,8 @@ const budgetError = (words: string, files: PickedFile[], photos: string[]): stri
   }
   return '';
 };
-const upload = async (storage: Storage, words: string, files: PickedFile[], photos: string[], post: Post): Promise<string[]> => {
+// `ids` keeps the files that the Mac took, so a retry of the same send does not upload them again.
+const upload = async (storage: Storage, words: string, files: PickedFile[], photos: string[], post: Post, ids: string[] = []): Promise<string[]> => {
   const fits: Array<{ path: string; name: string; size: number }> = [];
   try {
     let left = ANSWER_BYTES - SPARE_BYTES - REQUEST_BYTES - bodyBytes(utf8(words).length * 2 + 512);
@@ -1925,8 +1926,8 @@ const upload = async (storage: Storage, words: string, files: PickedFile[], phot
       left -= uploadBytes(fit.name, fit.size);
       if (left < 0) throw new Error(TOO_MUCH);
     }
-    const ids: string[] = [];
     for (const [n, fit] of fits.entries()) {
+      if (n < ids.length) continue;
       const bytes = new Uint8Array(await storage.fs.readFile(fit.path));
       if (bytes.length < 1 || bytes.length > LARGEST) throw new Error(SIZE_TEXT);
       const id = await post(fit, bytes, files[n]);
@@ -2956,17 +2957,18 @@ const tidyPages = async (storage: Storage, id: string, keep: string): Promise<vo
 // The empty chat that a send of the bar made on the Mac before its upload or message failed, for the retry (startChat).
 // One record for the send of a new chat, whichever path it takes: its key, its uploaded files and the chat that it made.
 // Each send that no answer ended has its own record, so a second send never takes the key of the first.
-type StartAgain = { sig: string; key: string; chatKey: string; ids: string[] | null; chat: string };
+type StartAgain = { sig: string; key: string; chatKey: string; ids: string[] | null; got: string[]; chat: string };
 const startAgain = new Map<string, StartAgain>();
 const startOf = (sig: string): StartAgain => {
-  const kept = startAgain.get(sig) ?? { sig, key: crypto.randomUUID(), chatKey: crypto.randomUUID(), ids: null, chat: '' };
+  const kept = startAgain.get(sig) ?? { sig, key: crypto.randomUUID(), chatKey: crypto.randomUUID(), ids: null, got: [], chat: '' };
   startAgain.set(sig, kept);
   if (startAgain.size > 8) startAgain.delete(startAgain.keys().next().value as string);
   return kept;
 };
 // A refusal of the Mac ends the send: the next try takes new keys and uploads again, in the chat that it made. A cut keeps all of it.
+// The files that the Mac took before a refused upload stay taken; a refused message uploads them all again.
 const startRefused = (again: StartAgain, error: unknown): void => {
-  if (!cut(error)) Object.assign(again, { key: crypto.randomUUID(), chatKey: crypto.randomUUID(), ids: null });
+  if (!cut(error)) Object.assign(again, { key: crypto.randomUUID(), chatKey: crypto.randomUUID(), ids: null, got: again.ids ? [] : again.got });
 };
 // Whether the Mac of a space agent takes chats of it: 200 yes, 404 no (an older Mac), else it throws, and the send waits.
 const takesThreads = async (d: LiveDirect): Promise<boolean> => {
@@ -3013,7 +3015,7 @@ const startThread = async (s: State, main: ChatState, words: string, at: number,
       // starts one chat and one run (a key of the Mac saves its reply).
       const sig = `${direct.space}|${directAgent}|${ref}|${words}|${files.map((f) => f.path).join(',')}`;
       again = startOf(sig);
-      again.ids ??= files.length === 0 ? [] : await upload(storage, words, files, photos, spaceFile(spaceBase));
+      again.ids ??= files.length === 0 ? [] : await upload(storage, words, files, photos, spaceFile(spaceBase), again.got);
       const ids = again.ids;
       const made = (await write('POST', `${spaceBase}/directs/${encodeURIComponent(directAgent)}/messages`, {
         text: words, thread: 'new', ...(askedEntry ? { reply_to: askedEntry } : {}), ...(ids.length > 0 ? { files: ids } : {}),
@@ -4096,7 +4098,7 @@ const sources: Sources = {
       }
       try {
         id = made.id;
-        again.ids ??= files.length === 0 ? [] : await upload(storage, words, files, photos, botFile(storage, id));
+        again.ids ??= files.length === 0 ? [] : await upload(storage, words, files, photos, botFile(storage, id), again.got);
         await write('POST', `/v1/bots/${id}/messages`, { text: words || ATTACHMENT_ONLY, mode: 'auto', attachment_ids: again.ids, recipient_bot_ids: [] }, again.key);
         startAgain.delete(again.sig);
       } catch (error) {
