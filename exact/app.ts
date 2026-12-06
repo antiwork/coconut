@@ -1644,7 +1644,6 @@ const RELAY_ERRORS: Record<string, string> = {
 // Why a socket ended without a word of the relay: it had opened, or the relay refused it before it opened.
 const LOST = 'The connection to your Mac ended.';
 const REFUSED = 'Coconut could not connect to your Mac.';
-const REPLACED = 'A new connection replaced this one.';
 
 const end = (c: Conn, reason: string): void => {
   if (c.ended !== '') return;
@@ -1718,8 +1717,11 @@ const codeOf = (reply: Reply): string => {
   }
 };
 
-// Whether the session of the open socket takes requests.
-const connected = (): boolean => tunnel !== null && !tunnel.session.broken && conn !== null && conn.ended === '' && tunnelKey === conn.key;
+// Whether the session of the open socket takes requests. A new round (`prepare`) lets the socket of the last one go at
+// once, so a write waits for the new one. `writing`: the writes that wait for their answer (`wakeRound`).
+let roundKey = '';
+let writing = 0;
+const connected = (): boolean => tunnel !== null && !tunnel.session.broken && conn !== null && conn.ended === '' && tunnelKey === conn.key && conn.key === roundKey;
 // How long a write waits for the connection, and how often it looks.
 const CONNECT_WAIT = 25000;
 const CONNECT_LOOK = 250;
@@ -1728,7 +1730,7 @@ const CONNECT_LOOK = 250;
 // answer's JSON, or throws the Mac's reason. A write that comes while there is no connection (a round ended, and the
 // next one connects) waits for the next one, and
 // says why the Mac cannot be reached only when none comes.
-const write = async (method: string, path: string, body: unknown, key?: string, again = false): Promise<unknown> => {
+const write = async (method: string, path: string, body: unknown, key?: string): Promise<unknown> => {
   for (let waited = 0; !connected(); waited += CONNECT_LOOK) {
     if (waited >= CONNECT_WAIT) throw new Error(lastError || 'Your Mac is not connected.');
     await new Promise<void>((resolve) => setTimeout(resolve, CONNECT_LOOK));
@@ -1736,15 +1738,12 @@ const write = async (method: string, path: string, body: unknown, key?: string, 
   const t = tunnel as Tunnel;
   const from = pairing;
   const bytes = body instanceof Uint8Array ? body : utf8(JSON.stringify(body ?? {}));
-  const sent = headers(method, key ? { 'Idempotency-Key': key } : {});
+  writing += 1;
   let reply: Reply;
   try {
-    reply = await t.request(method, path, sent, bytes);
-  } catch (error) {
-    // A new round that replaced a live socket (`wake`) ends the write: it goes once more on the next connection, with the
-    // same key, so a Mac that took it answers its saved reply.
-    if (!again && error instanceof Error && error.message === REPLACED) return write(method, path, bytes, sent['Idempotency-Key'], true);
-    throw error;
+    reply = await t.request(method, path, headers(method, key ? { 'Idempotency-Key': key } : {}), bytes);
+  } finally {
+    writing -= 1;
   }
   if (reply.status < 200 || reply.status >= 300) throw Object.assign(new Error(failureOf(reply)), { status: reply.status, code: codeOf(reply), from });
   return reply.body.length > 0 ? JSON.parse(text(reply.body)) : {};
@@ -3367,6 +3366,7 @@ const sources: Sources = {
 
   // The socket ticket of a round: with the pairing ticket of the setup, or with the client token of the saved pairing.
   prepare: async ([key], store, storage) => {
+    roundKey = key;
     try {
       let next: Plan;
       let authorization: string;
@@ -3406,7 +3406,7 @@ const sources: Sources = {
     const entry = tickets.get(key);
     tickets.delete(key);
     if (!entry) throw new Error('Connect again.');
-    if (conn) end(conn, REPLACED);
+    if (conn) end(conn, 'A new connection replaced this one.');
     const c: Conn = { key, socket: null, open: false, ended: '', queue: [], waiters: [], n: 0 };
     conn = c;
     plan = entry.plan;
@@ -3472,7 +3472,7 @@ const sources: Sources = {
         const c = conn;
         const made = await connect(linkOf(c), plan.keys, plan.macKey, plan.psk);
         // A socket of a newer round took the place of this one meanwhile.
-        if (conn !== c) throw new Error(REPLACED);
+        if (conn !== c) throw new Error('A new connection replaced this one.');
         tunnel = made;
         tunnelKey = key;
       }
@@ -4412,6 +4412,9 @@ const sources: Sources = {
     for (const holding of answers.values()) hurried.add(holding.id);
     return { ok: true };
   },
+
+  // The app came back after a time away: a new round may start only while no write waits for its answer.
+  wakeRound: () => ({ ok: writing === 0 }),
 
   undoAnswer: ([ref]) => {
     const holding = answers.get(ref);

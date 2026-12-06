@@ -317,6 +317,7 @@ component Coconut
   mutation answered as shape Ack queue refreshes chat, home, inbox
   mutation undone as shape Ack refreshes chat, home, inbox
   mutation hurried as shape Ack
+  mutation woken as shape Ack then afterWake
   mutation dismissed as shape Ack queue refreshes chat, home, inbox
   mutation repliedBlocker as shape Edited queue refreshes inbox, home, chat then afterReplied
   // Save of Edit draft: the sheet closes once the Mac keeps the new message, and says why when it does not.
@@ -493,11 +494,15 @@ component Coconut
   task waking when page.visibilityState == "visible"
     after(1, wake)
   action wake
-    awakeAt = performanceNow()
+    let woke = performanceNow()
+    awakeAt = woke
     // After more than 5 seconds in the background, iOS may have ended the socket with no close event, and its read
-    // then holds `live` for up to 45 seconds. A new round starts at once (at most once in 10 seconds, reconnectNow); a
-    // write that the old socket ended goes again on the new one (app.ts, `write`).
-    if mode == "live" and hiddenAt > 0 and awakeAt - hiddenAt > 5000 and not delivery.staged
+    // then holds `live` for up to 45 seconds. A new round starts at once (at most once in 10 seconds, reconnectNow),
+    // unless a write waits for its answer on the old socket (app.ts, `wakeRound`).
+    if mode == "live" and hiddenAt > 0 and woke - hiddenAt > 5000 and not delivery.staged
+      send woken = wakeRound()
+  action afterWake
+    if (match woken { case some(w) => w.ok, case none => false })
       reconnectNow()
   action tick
     since = performanceNow()
