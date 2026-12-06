@@ -4049,7 +4049,8 @@ const sources: Sources = {
   closeBlockerChat: async ([id]): Promise<{ ok: boolean; error: string }> => {
     const s = ensure();
     const chat = s.chats.get(id);
-    if (!chat || chat.archived || blockerTitleOf(chat) === '' || !settled(s, chat)) return { ok: false, error: '' };
+    // A chat of the cache, or one while the spaces are read, has no typing sign that the phone can trust: it stays.
+    if (!chat || chat.archived || blockerTitleOf(chat) === '' || !settled(s, chat) || (useLive && !spacesRead)) return { ok: false, error: '' };
     const direct = useLive ? directOf(id) : undefined;
     if (!direct) return archiveThread(s, chat, true);
     const base = `/v1/team/rooms/${encodeURIComponent(direct.space)}/directs/${encodeURIComponent(direct.other)}`;
