@@ -4073,8 +4073,8 @@ const sources: Sources = {
     try {
       const listed = (await jsonOf(await (tunnel as Tunnel).request('GET', `${base}/threads`, headers('GET')))) as { threads?: Array<LvThread & { last_message?: { this_mac: boolean } }> };
       const t = (listed.threads ?? []).find((x) => x.id === direct.thread);
-      // A chat that the Mac marks as not a blocker (`card: false`) stays in Recent.
-      if (!t || t.card === false || t.unread !== 0 || t.last_message?.this_mac !== false) return { ok: false, error: '' };
+      // A chat that the Mac marks as not a blocker (`card: false`) stays in Recent, and so does one whose agent works.
+      if (!t || t.card === false || t.unread !== 0 || (t.typing ?? 0) > 0 || t.last_message?.this_mac !== false) return { ok: false, error: '' };
       checked = await newestNow();
     } catch {
       return { ok: false, error: '' };
