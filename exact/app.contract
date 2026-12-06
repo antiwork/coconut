@@ -148,6 +148,8 @@ component Coconut
   // The files of the one bar's words on their way: taken at Send, so files picked after it belong to the next words.
   state barFiles: Picked[] = []
   state barPhotos: string[] = []
+  // The place of the newest paste. Send of that place waits while the paste copies (pasteHere).
+  state pasteAt = ""
   // The draft blocker that the sheet of Edit draft changes (MessageDraftEditor), its revision when the sheet opened, the
   // fields of its message, which of From and Reply to the draft has, and why the last Save did not go.
   state editingChat = ""
@@ -361,7 +363,9 @@ component Coconut
   derive agentName = barAgent.name != "" ? barAgent.name : "your agent"
   // The field in use with no words: the pins show above it.
   derive barOpen = barFocus and tellDraft.trim() == ""
-  derive barCanSend = tellDraft.trim() != "" or attached.length > 0
+  derive barCanSend = (tellDraft.trim() != "" or attached.length > 0) and not pasteHere
+  // A paste in this field still copies: Send waits for it, so the picture goes with the words.
+  derive pasteHere = pending(pastedNow) and pasteAt == attachPlace
   derive onBlocker = top(nav).name == "card"
   // What the words of the one bar are about while its field has focus: the blocker of its page, or the page shown.
   // Its x (`aboutOffAt`) makes the words of that visit of the screen generic, as from Home; a new visit brings it back.
@@ -462,7 +466,7 @@ component Coconut
 
   derive chatHasText = chatDraft.trim() != ""
   // Send waits while the draft holds more files than the chat takes (`chat.files`): the line under the files says so.
-  derive canSend = (chatHasText or attached.length > 0) and attached.length <= chat.files
+  derive canSend = (chatHasText or attached.length > 0) and attached.length <= chat.files and not pasteHere
   // A reply quotes a message of the chat that shows: another chat, or a message that went, drops it.
   derive replying = replyMsg != "" and chat.messages.filter(x => x.id == replyMsg).length > 0
   derive sending = pending(queued) or pending(sent)
@@ -1350,6 +1354,7 @@ component Coconut
     // The names of IMAGE_NAME in app.ts: a paste of other files (a PDF with its name) pastes its text.
     if e.files.map(f => [".png", ".jpg", ".jpeg", ".gif", ".webp", ".heic", ".heif"].map(x => f.toLowerCase().endsWith(x)).includes(true)).includes(true)
       preventDefault()
+      pasteAt = attachPlace
       send pastedNow = pastePhotos(e.files, attachPlace)
   // The copy takes a moment: the pictures go only to the place that got the paste, and drop if the person left it.
   action tookPaste
