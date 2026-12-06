@@ -403,6 +403,8 @@ const IMAGE_NAME = /\.(png|jpe?g|gif|webp|heic)$/i;
 // The title of a chat that opened with files and no words: Photo for pictures, else the name of the first file.
 const filesTitle = (files: Array<{ name: string; type: string }>): string =>
   files.length === 0 ? '' : files.every((f) => f.type.toLowerCase().startsWith('image/') || IMAGE_NAME.test(f.name)) ? 'Photo' : files[0].name;
+// The title of each chat with a space agent that opened with files, kept once its first message was loaded (directsOf).
+const openedTitle = new Map<string, string>();
 // TranscriptPresentation.photo: a message that is one Markdown image line, `![caption](address)`, with a web address or
 // a file of the Mac (`coconut-file://<id>`); or the older form, an image address with an optional caption line above.
 const photoIn = (text: string): { address: string; caption: string } | null => {
@@ -1462,8 +1464,11 @@ const fromSnapshot = (snap: Snapshot): State => {
   }
   for (const d of directs) {
     // A chat that its first message opened with files and no words has no title on the Mac: the files name it.
+    // The title is kept once the whole chat was loaded: later the newest page no longer holds its first message.
     const opener = [...d.messages].sort((a, b) => a.first - b.first)[0];
-    const label = d.title || (d.thread !== '' && d.thread !== 'main' ? filesTitle((opener?.files ?? []).map((f) => ({ name: f.name, type: f.type ?? '' }))) : '') || d.name;
+    const opened = openedTitle.get(d.id) ?? (d.thread !== '' && d.thread !== 'main' ? filesTitle((opener?.files ?? []).map((f) => ({ name: f.name, type: f.type ?? '' }))) : '');
+    if (!openedTitle.has(d.id) && d.messages.length > 0 && d.messages.length < SPACE_PAGE) openedTitle.set(d.id, opened);
+    const label = d.title || opened || d.name;
     outgoing.set(d.id, (outgoing.get(d.id) ?? []).filter((o) => !o.went || !d.messages.some((m) => m.id === o.id)));
     // A space agent of another Mac works while its typing sign shows (`typing`: the seconds left of the sign).
     const newest = [...d.messages].sort((a, b) => b.first - a.first)[0];
@@ -4048,7 +4053,8 @@ const sources: Sources = {
   // looked at, as one line after the words (`aboutLine`); a blocker's reply (`blocker`) starts as its answer.
   startChat: async ([agentId, said, at, blocker, files, photos, title, key], store, storage, native) => {
     const s = ensure();
-    const words = title === '' ? said : `${said}\n\n${aboutLine('page', title, key, '')}`;
+    // Files with no words carry no page line: the Mac would take that line as the title of the chat.
+    const words = title === '' || said === '' ? said : `${said}\n\n${aboutLine('page', title, key, '')}`;
     const heading = said.split('\n')[0].trim() || filesTitle(files);
     const agentMain = s.chats.get(agentId);
     if (agentMain && isAgentMain(agentMain)) return startThread(s, agentMain, words, at, blocker, store, storage, native, files, photos, heading);
