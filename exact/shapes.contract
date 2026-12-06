@@ -265,12 +265,22 @@ shape Para
   text: string
   space: number
   runs: Run[]
-  // The rows of a table (kind table), the header row first; a cell is a Run, and `strong` marks the header.
+  // The rows of a table (kind table), the header row first.
   rows: Cells[]
+
+// A cell of a table: `w` is the width in points of its column, from its longest cell, 72 at least and 200 at most, with
+// an equal share of what a short table lacks of 330; `strong` marks the header.
+shape Cell
+  key: string
+  text: string
+  strong: bool
+  w: number
 
 shape Cells
   key: string
-  cells: Run[]
+  cells: Cell[]
+  // The width of the whole table in points: its columns together, 330 at least. The same in each row.
+  span: number
 
 // What the agent of a chat does now. `startedAt` is the start of the turn, `stepAt` the start of its newest step, whose
 // command, file or query is `detail`. `writing` is true in the phase Writing…, when the working line juggles (BotStatusRow).

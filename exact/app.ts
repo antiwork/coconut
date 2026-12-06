@@ -560,6 +560,12 @@ const build = (): State => {
       ...[['failed-payouts', 'Failed payouts by reason'], ['webhook-answers', 'Webhook answers by hour']].map(([name, caption], i) => message(`${DEMO_SPACE_AGENT}-p${i}`, 'photos', false, -24 * MINUTE + i * SECOND, '', {
         author: 'Gumclaw', from: `assistant ${DEMO_SPACE_AGENT.slice(3)}`, photos: [{ key: `url:assets/demo/${name}.png`, file: '', url: `assets/demo/${name}.png`, caption, width: 1260, height: 810 }],
       })),
+      // Three tables, to test how a table sets its rows: three short columns, four columns with a long last cell, six columns.
+      ...[
+        '| Account | Held | Decision |\n| --- | --- | --- |\n| paulmcallister | $3.1k | Hold stands |\n| studio-a | $420 | Release |\n| norah.k | $1.2k | Hold stands |\n| bytecraft | $88 | Release |\n| lena-art | $2.7k | Review |\n| mikaoyama | $640 | Release |\n| northwind | $5.0k | Hold stands |',
+        '| Account | Held | Decision | Why |\n| --- | --- | --- | --- |\n| paulmcallister | $3.1k | Hold stands | The seller changed the bank account twice this month. The second change came one day before the payout. |\n| studio-a | $420 | Release | Both refunds are under $50 and the buyers wrote to us. |',
+        '| Account | Held | Decision | Country | Since | Owner |\n| --- | --- | --- | --- | --- | --- |\n| paulmcallister | $3.1k | Hold stands | Ireland | Nov 2 | Support |\n| studio-a | $420 | Release | Germany | Oct 11 | Finance |\n| norah.k | $1.2k | Hold stands | Kenya | Dec 1 | Support |',
+      ].map((body, i) => message(`${DEMO_SPACE_AGENT}-t${i}`, 'text', false, -23 * MINUTE + i * SECOND, body, { author: 'Gumclaw' })),
       // An ask of a blocker, which waits in Inbox (`demo-team-ask` of the Coconut chat).
       message(`${DEMO_SPACE_AGENT}-3`, 'asked', false, -12 * MINUTE, '- Refund both\n- Wait for Monday', { title: 'Refund the two orders of Studio A?', author: 'Gumclaw', quiet: true, entry: 'demo-ask-refund' }),
     ],
@@ -2095,7 +2101,12 @@ const parasOf = (body: string): Para[] => {
   const cellsOf = (line: string): string[] => line.trim().replace(/^\||\|$/g, '').split('|').map((c) => c.trim());
   const flush = (): void => {
     if (lines.length > 1 && lines.every((l) => l.trim().startsWith('|')) && /^[\s|:-]+$/.test(lines[1])) {
-      add('table', 0, '', lines.join('\n'), [lines[0], ...lines.slice(2)].map((l, i) => ({ key: `${i}`, cells: cellsOf(l).map((c, j) => ({ key: `${j}`, text: c, strong: i === 0 })) })));
+      const lined = [lines[0], ...lines.slice(2)].map(cellsOf);
+      const asked = lined[0].map((_, j) => Math.min(200, Math.max(72, 8 * Math.max(...lined.map((cs) => cs[j]?.length ?? 0)) + 24)));
+      const spare = Math.max(0, 330 - asked.reduce((a, b) => a + b, 0)) / asked.length;
+      const widths = asked.map((w) => w + spare);
+      const span = widths.reduce((a, b) => a + b, 0);
+      add('table', 0, '', lines.join('\n'), lined.map((cs, i) => ({ key: `${i}`, span, cells: cs.map((c, j) => ({ key: `${j}`, text: c, strong: i === 0, w: widths[j] ?? 72 })) })));
     } else if (lines.length > 0) add('text', 0, '', lines.join('\n'));
     lines = [];
   };

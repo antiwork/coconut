@@ -98,18 +98,21 @@ component Paras
           row margin-top=b.space padding-left=(b.level * 18)
             text b.mark width=(b.mark.length > 1 ? 24 : 18) flex-shrink=0 aria-hidden=true
             ParaText(b=b, grow=true)
-        // A code block and a table as a page shows them (kit/page.css, which rounds at 8): a quiet surface, round at 10, that scrolls
-        // sideways when a line or a row is wider than the screen; a code line never wraps.
+        // A code block and a table as a page shows them (kit/page.css, which rounds at 8): a code block is a quiet surface, round at 10,
+        // that scrolls sideways when a line is wider than the screen; a code line never wraps. A table has no box: a hairline above each
+        // row after the header, the header in 13 gray. Each column is as wide as its longest cell (`w`, 72 to 200
+        // points; a short table shares out what it lacks of 330); a table that is wider than the screen scrolls sideways, and the next column shows at the
+        // edge. A long cell wraps in its column and a row is as high as its tallest cell.
         else if b.kind == "code"
           scroll overflow-x="auto" overflow-y="hidden" margin-top=b.space border-radius=10 background-color=graySoft()
             text b.text font="-exact-subheadline" font-family="ui-monospace" white-space="pre" padding=12
         else if b.kind == "table"
-          scroll overflow-x="auto" overflow-y="hidden" margin-top=b.space border-radius=10 background-color=graySoft()
-            column padding="4px 0px"
+          scroll overflow-x="auto" overflow-y="hidden" margin-top=b.space margin-left=-24 margin-right=-24 testId="table"
+            column padding="0px 24px" box-sizing="content-box"
               for r in b.rows key=r.key
-                row
+                row align-items="flex-start" width=r.span border-top-width=(r.key == "0" ? 0 : 0.5) border-top-style="solid" border-top-color=hair()
                   for c in r.cells key=c.key
-                    text c.text font=(c.strong ? "-exact-footnote" : "-exact-subheadline") color=(c.strong ? quiet() : primary()) font-variant-numeric="tabular-nums" min-width=96 max-width=220 padding="8px 12px" class=Breaks
+                    text c.text font=(c.strong ? "-exact-footnote" : "-exact-subheadline") color=(c.strong ? quiet() : primary()) font-variant-numeric="tabular-nums" flex-grow=0 flex-shrink=0 width=c.w padding="8px 16px 8px 0px" box-sizing="border-box" class=Breaks
         else
           ParaText(b=b, grow=false)
 
