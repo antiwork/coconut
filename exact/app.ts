@@ -4112,8 +4112,10 @@ const sources: Sources = {
         return { id: '' };
       }
     }
-    // A sync during the uploads can replace the state: the chat goes into the state of now.
+    // A sync during the uploads can replace the state: the chat goes into the state of now, unless a sync already
+    // brought it from the Mac with its messages.
     const state = ensure();
+    if (state.chats.has(id)) return { id };
     const firstAt = localAt(state, at);
     const shown = heading.length > 48 ? `${heading.slice(0, 47).trimEnd()}…` : heading;
     state.chats.set(id, {
