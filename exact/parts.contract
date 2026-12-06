@@ -363,6 +363,7 @@ component AskBar
         ControlMenu(menu=menu, d=(keys ? 40 : 48), label="Attach", test="bar-plus", keep=true)
           image "symbol:add" font="-exact-title3" font-weight=600 color=ink()
         BarBox(keys=keys)
+          children
           // The field grows one line for each line of its words, as the field of Messages, to about five lines; then the words
           // scroll inside it. Send stays on the last line. Return starts a new line, as in Messages. The inner space
           // stays still outside the words that scroll, and the field shows five whole lines (`fiveLines`), so no half
