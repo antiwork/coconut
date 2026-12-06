@@ -1536,6 +1536,7 @@ const forget = (store: Store, storage: Storage): void => {
   macCatalog = null;
   macModels.clear();
   openedTitle.clear();
+  archivedThreads.clear();
   outgoing.clear();
   unsent.clear();
   pageList = [];
