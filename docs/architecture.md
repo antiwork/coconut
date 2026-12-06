@@ -246,7 +246,8 @@ files of the agent in its profile folder and everything between turns.
   not the text for the harness.
 - The harness keeps no usage of a turn on another harness. At the end of each turn, the runner writes one row to the table
   `turn_usage` of the service database (`usage.record_turn_usage`), with the bridge turn ID as the key: the agent,
-  the chat, the harness, the model, the tokens, and the cost when the harness gives one. A turn without tokens and
+  the chat, the harness, the model, the tokens, the cost when the harness gives one, and the starter: the member ID of
+  the person whose message started the turn in a space, `system` for a routine, else ''. A turn without tokens and
   without a cost writes no row. Claude Code gives a cost, which it computes from list prices, so the Spend screen marks
   it as an estimate. mote and Codex give tokens and no cost. Codex, and Claude
   Code from 2.1.277, report the totals of a resumed session, not of the turn: the row keeps those totals, and the

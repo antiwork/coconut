@@ -71,7 +71,7 @@ from .team_phone_people import TeamPhonePeople, pick
 from .team_phone_push import TeamPhonePush
 from .team_phones import TeamPhones
 from .team_sync import TEAM_EVENT
-from .usage import TURN_USAGE, UsageRecord
+from .usage import UsageRecord, open_turn_usage
 from .team_turns import KEY_LINE, SAID, SAY_FAILED, TeamTurns, parse_chat, parts, question, reply_entry
 
 MODE = TEAM_MODE
@@ -173,7 +173,7 @@ class TeamOnlyService(TeamPhonePush, TeamPhoneFiles, TeamPhoneCards, TeamPhonePa
             self.db.executescript(DOCUMENTS_SCHEMA)
             self.db.executescript(TEAM_SCHEMA)
             # The rows of `coconut usage record` (usage.record_outside_run). No runner runs a turn here.
-            self.db.executescript(TURN_USAGE)
+            open_turn_usage(self.db)
         except BaseException:
             self.db.close()
             release_data_folder(self.process_lock)

@@ -410,7 +410,7 @@ def record(service, usage: dict, model: str, started: float, agent: str = DECIDE
             service.db.execute(
                 'INSERT INTO turn_usage (turn_id, bot_id, chat_id, harness, model, provider, input_tokens, '
                 'output_tokens, cache_read_tokens, cache_write_tokens, reasoning_tokens, cost_usd, started_at, '
-                "ended_at) VALUES (?, ?, ?, ?, ?, '', ?, ?, ?, ?, ?, NULL, ?, ?)",
+                "ended_at, starter) VALUES (?, ?, ?, ?, ?, '', ?, ?, ?, ?, ?, NULL, ?, ?, 'system')",
                 (f'{agent}:{token_hex(8)}', agent, agent, agent, model, *tokens, started, time.time()))
         service.__dict__.pop('_usage_cache', None)
     except Exception as fault:

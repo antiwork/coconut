@@ -41,13 +41,14 @@ TURNS = 80
 COUNT_FIELDS = ('turns', 'model_calls', 'tool_calls', 'working_seconds')
 # One row for each turn of the bridge that a runner ran. A NULL cost is a cost that the harness did not give. `totals`
 # holds the totals of the harness session (`session`) after the turn, for a harness that reports those
-# (record_turn_usage).
+# (record_turn_usage). `starter` is the member ID of the person whose message started the run, `system` for a run
+# that no person started (a routine, a small model call of Coconut), and '' when it is unknown.
 TURN_USAGE = '''
 CREATE TABLE IF NOT EXISTS turn_usage (turn_id TEXT PRIMARY KEY, bot_id TEXT NOT NULL, chat_id TEXT NOT NULL,
     harness TEXT NOT NULL, model TEXT NOT NULL, provider TEXT NOT NULL, input_tokens INTEGER NOT NULL,
     output_tokens INTEGER NOT NULL, cache_read_tokens INTEGER NOT NULL, cache_write_tokens INTEGER NOT NULL,
     reasoning_tokens INTEGER NOT NULL, cost_usd REAL, started_at REAL NOT NULL, ended_at REAL NOT NULL, session TEXT,
-    totals TEXT);
+    totals TEXT, starter TEXT NOT NULL DEFAULT '');
 CREATE INDEX IF NOT EXISTS turn_usage_bot ON turn_usage (bot_id, started_at);
 CREATE INDEX IF NOT EXISTS turn_usage_session ON turn_usage (harness, session) WHERE totals IS NOT NULL;
 '''
@@ -107,6 +108,13 @@ def priced(runs: list[dict], root) -> list[dict]:
 
 def _columns(db, table):
     return {row[1] for row in db.execute(f'PRAGMA table_info({table})')}
+
+
+def open_turn_usage(db) -> None:
+    """Make TURN_USAGE, and add `starter` to the table of an older build."""
+    db.executescript(TURN_USAGE)
+    if 'starter' not in _columns(db, 'turn_usage'):
+        db.execute("ALTER TABLE turn_usage ADD COLUMN starter TEXT NOT NULL DEFAULT ''")
 
 
 def _day(timestamp):
@@ -439,9 +447,10 @@ class UsageRecord:
     only this part: with no `usage_report`, it keeps no row for a model call of Coconut (decide.record)."""
 
     def record_turn_usage(self, turn_id: str, chat_id: str, harness: str, spent: dict, started_at: float,
-                          ended_at: float | None = None) -> bool:
-        """Keep the usage of one turn that a runner ran (runner.py), once for each turn of the bridge. A turn without
-        tokens and without a cost writes nothing. A fault here never stops a turn.
+                          ended_at: float | None = None, starter: str = '') -> bool:
+        """Keep the usage of one turn that a runner or a plugin of a harness ran (runner.py, gateway_bridge.py), once
+        for each turn of the bridge. A turn without tokens and without a cost writes nothing. A fault here never stops a
+        turn. `starter` is the starter of the run (TURN_USAGE).
 
         With `total`, the harness reported the totals of its session `session`, not of the turn. The row then keeps
         those totals, and its numbers are the change since the last row of that session. A session that Coconut started
@@ -452,11 +461,11 @@ class UsageRecord:
         now = _numbers(spent)
         if not any(now[field] for field in TOKEN_FIELDS) and now['cost_usd'] is None:
             return False
-        from .gateway_chat import WORK_CHAT
         try:
             with self.transaction():
-                # The chat of a work session is `<bot>:work:<session>` (gateway_chat.work_chat).
-                chat = self._get('bots', chat_id.split(WORK_CHAT)[0])
+                # The chat of a work session is `<bot>:work:<session>` (gateway_chat.work_chat), and a chat of a space
+                # is `<bot>:team:...` (team_turns.chat_id). An ID of an agent has no `:`.
+                chat = self._get('bots', chat_id.split(':', 1)[0])
                 part, totals = now, None
                 if spent.get('total'):
                     totals = json.dumps(now)
@@ -474,13 +483,13 @@ class UsageRecord:
                     added[name]['cost_usd'] or 0, sum(added[name][field] for field in TOKEN_FIELDS)))
                 return self.db.execute(
                     'INSERT OR IGNORE INTO turn_usage (turn_id, bot_id, chat_id, harness, model, provider, '
-                    + ', '.join(TOKEN_FIELDS) + ', cost_usd, started_at, ended_at, session, totals) VALUES ('
-                    + ','.join('?' * 16) + ')',
+                    + ', '.join(TOKEN_FIELDS) + ', cost_usd, started_at, ended_at, session, totals, starter) VALUES ('
+                    + ','.join('?' * 17) + ')',
                     (turn_id, chat.get('chat_of') or chat['id'], chat_id, harness, str(model),
                      str(spent.get('provider') or ''), *[part[field] for field in TOKEN_FIELDS],
                      None if part['cost_usd'] is None else float(part['cost_usd']), started_at,
                      time.time() if ended_at is None else ended_at,
-                     spent.get('session'), totals)).rowcount == 1
+                     spent.get('session'), totals, starter)).rowcount == 1
         except Exception:
             LOG.exception('The usage of a %s turn was not kept.', harness)
             return False
@@ -706,8 +715,8 @@ class Usage(UsageRecord):
         for agent in agents:
             del agent['days']
         first = date.fromisoformat(report['today']) - timedelta(days=days - 1)
-        harnesses = self._harness_usage(first, cost, tokens, sum(agent['turns'] for agent in agents),
-                                        set(names) | set(MODEL_CALLS))
+        harnesses, starters = self._harness_usage(first, cost, tokens, sum(agent['turns'] for agent in agents),
+                                                  set(names) | set(MODEL_CALLS))
         return dict(
             start=first.isoformat(), end=report['today'],
             total=dict(**({'cost_usd': None, 'before_usd': None} if status(costs) in ('unknown', 'plan') else
@@ -715,28 +724,39 @@ class Usage(UsageRecord):
                        change=change(cost, before, not free and not free_before), turns=sum(a['turns'] for a in agents),
                        cost=status(costs), tokens=tokens, no_cost_tokens=free,
                        no_cost_share=100 * free // tokens if tokens else None),
-            agents=listed, models=ranked, daily=daily, harnesses=harnesses,
+            agents=listed, models=ranked, daily=daily, harnesses=harnesses, starters=starters,
             **({'price_file': str(Path(self.root) / PRICES.name)} if runner else {}))
 
-    def _harness_usage(self, first: date, cost: float, tokens: int, turns: int, agents: set) -> list[dict]:
+    def _harness_usage(self, first: date, cost: float, tokens: int, turns: int, agents: set) -> tuple[list, list]:
         """The spend of each harness from the day `first` on, for usage_summary: the turns of each harness that a runner
         ran (TURN_USAGE, priced as the report prices them), with their tokens by kind, and the harness for the rest of the
-        total, whose tokens the harness counts only as a total. Only the turns of the chats of the report count."""
+        total, whose tokens the harness counts only as a total. Only the turns of the chats of the report count. Then
+        the same rows by `starter` (`starter`, `cost_usd`, `turns`, `tokens`, `no_cost_turns`): a turn of the store of
+        the harness names no starter, so it counts under ''."""
         since = datetime.combine(first, datetime.min.time()).timestamp()
         with self._read_view() as view, view._read_transaction():
             cursor = view.db.execute('SELECT * FROM turn_usage WHERE started_at>=?', (since,))
             names = [column[0] for column in cursor.description]
             runs = priced([dict(zip(names, row)) for row in cursor], self.root)
-        found = {}
+        found, starters = {}, {}
+
+        def starter(name):
+            return starters.setdefault(name, dict(starter=name, cost_usd=0.0, turns=0, tokens=0, no_cost_turns=0))
         for run in runs:
             if run['bot_id'] not in agents:
                 continue
+            spent = sum(run[field] or 0 for field in TOKEN_FIELDS if field != 'reasoning_tokens')
+            by = starter(run['starter'])
+            by['turns'] += 1
+            by['tokens'] += spent
+            by['no_cost_turns'] += run['cost_usd'] is None
+            by['cost_usd'] += run['cost_usd'] or 0
             item = found.setdefault(run['harness'], dict(harness=run['harness'], cost_usd=0.0, turns=0, tokens=0,
                                                          no_cost_turns=0, seconds=0.0,
                                                          **{field: 0 for field in TOKEN_FIELDS}))
             item['turns'] += 1
             item['seconds'] += max(0.0, run['ended_at'] - run['started_at'])
-            item['tokens'] += sum(run[field] or 0 for field in TOKEN_FIELDS if field != 'reasoning_tokens')
+            item['tokens'] += spent
             for field in TOKEN_FIELDS:
                 item[field] += run[field] or 0
             if run['cost_usd'] is None:
@@ -756,7 +776,13 @@ class Usage(UsageRecord):
             item['turn_tokens'] = round(item['tokens'] / item['turns']) if item['turns'] else None
             if 'seconds' in item:
                 item['turn_seconds'] = round(item.pop('seconds') / item['turns']) if item['turns'] else None
-        return [item for item in result if item['turns'] or item['cost_usd']]
+        for field in ('cost_usd', 'turns', 'tokens'):
+            starter('')[field] += other[field] or 0
+        for by in starters.values():
+            by['cost_usd'] = round(by['cost_usd'], 4)
+        return ([item for item in result if item['turns'] or item['cost_usd']],
+                sorted((by for by in starters.values() if by['turns'] or by['cost_usd']),
+                       key=lambda by: -by['cost_usd']))
 
     def chat_usage(self, bot_id, days=DEFAULT_DAYS, now=None) -> dict:
         """`GET /v1/bots/<id>/usage`: the tokens and the cost of one chat, since its start and by day. A new chat of an

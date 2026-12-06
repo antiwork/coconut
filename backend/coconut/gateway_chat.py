@@ -718,7 +718,8 @@ class GatewayChat:
                             chat_name=named(self, bot, dict(bot)).get('name') or 'Coconut',
                             session_root=session or session_root(bot, epoch=task.get('_conversation_epoch')),
                             silent=silent, commentary=commentary, context_id=context_id, mode=mode, own=own, folder=folder,
-                            records=records, images=images)
+                            records=records, images=images,
+                            starter='system' if task.get('routine_id') else '')
                         return True
                     except GatewayUnavailable:
                         # No adapter took the turn, so nothing ran. Wait for the next adapter.

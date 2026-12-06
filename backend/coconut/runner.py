@@ -446,7 +446,8 @@ class Runner:
                 spent = {**self.usage_source(home, spent.get('session')), **spent}
             except Exception:
                 LOG.exception('%s did not name the model of a turn.', self.name)
-            self.service.record_turn_usage(turn_id, str(turn['chat_id']), self.name, spent, started)
+            self.service.record_turn_usage(turn_id, str(turn['chat_id']), self.name, spent, started,
+                                           starter=str(turn.get('starter') or ''))
         try:
             self.after_turn(home)
         except Exception:
