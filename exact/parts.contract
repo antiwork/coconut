@@ -108,9 +108,9 @@ component Paras
             text b.text font="-exact-subheadline" font-family="ui-monospace" white-space="pre" padding=12
         else if b.kind == "table"
           scroll overflow-x="auto" overflow-y="hidden" margin-top=b.space margin-left=-24 margin-right=-24 testId="table"
-            column padding="0px 24px" box-sizing="content-box"
+            column padding="0px 24px" box-sizing="border-box" min-width="100%"
               for r in b.rows key=r.key
-                row align-items="flex-start" width=r.span border-top-width=(r.key == "0" ? 0 : 0.5) border-top-style="solid" border-top-color=hair()
+                row align-items="flex-start" align-self="stretch" min-width=r.span border-top-width=(r.key == "0" ? 0 : 0.5) border-top-style="solid" border-top-color=hair()
                   for c in r.cells key=c.key
                     text c.text font=(c.strong ? "-exact-footnote" : "-exact-subheadline") color=(c.strong ? quiet() : primary()) font-variant-numeric="tabular-nums" flex-grow=0 flex-shrink=0 width=c.w padding="8px 16px 8px 0px" box-sizing="border-box" class=Breaks
         else
