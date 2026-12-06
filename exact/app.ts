@@ -751,6 +751,15 @@ const newest = (chat: ChatState): number => chat.messages.reduce((t, m) => (m.ki
 // The newest message of the talk of a chat: a blocker and its tap answer do not move its row.
 const newestTalk = (chat: ChatState): number => chat.messages.reduce((t, m) => (m.kind === 'notice' || m.quiet ? t : Math.max(t, m.at)), -Infinity);
 
+// The words of a message without its table rows and the dash of a list item; a message that is only a table gives the words of its
+// first row.
+const untabled = (body: string): string => {
+  const rows = body.split('\n').filter((l) => /^\s*\|/.test(l));
+  const rest = body.split('\n').filter((l) => !/^\s*\|/.test(l)).map((l) => l.replace(/^\s*[-*]\s+/, '')).join('\n').trim();
+  if (rows.length === 0) return rest;
+  return rest !== '' ? rest : rows[0].split('|').map((c) => c.trim()).filter((c) => c !== '').join(' ');
+};
+
 // The line under the name of a chat: the newest text, with 'You: ' for the person's own (ChatRowText). A photo reads as Photo, with its
 // caption (MessagePhoto.preview).
 const lastLine = (chat: ChatState): string => {
@@ -760,7 +769,7 @@ const lastLine = (chat: ChatState): string => {
     // Inbox.
     if ((chat.coconut && m.mine) || m.quiet) continue;
     const photo = m.kind === 'photos' ? m.photos[m.photos.length - 1] : undefined;
-    const text = photo ? (photo.caption === '' ? 'Photo' : `Photo: ${photo.caption}`) : m.kind === 'text' ? m.body.trim() : '';
+    const text = photo ? (photo.caption === '' ? 'Photo' : `Photo: ${photo.caption}`) : m.kind === 'text' ? untabled(m.body) : '';
     if (text === '') continue;
     // The line is plain text: the bold of a word in the Markdown goes.
     return (m.mine ? 'You: ' : '') + text.replace(/\*\*([^*]+)\*\*/g, '$1').replace(/\s+/g, ' ');
