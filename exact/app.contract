@@ -828,14 +828,12 @@ component Coconut
     if startedId == ""
       // The bar is one bar: the words and the files come back together to it where the person is now, in front of a newer draft.
       barNote = attachPlace == sendFrom ? (sendPlace.startsWith("card:") ? "Your reply did not go. Try again." : "The words did not go. Try again.") : (sendPlace.startsWith("card:") ? "Your earlier reply did not go. It is back in the field." : "Your earlier words did not go. They are back in the field.")
-      // A chat has its own field and no bar: the words go in front of its draft there.
-      if attachPlace.startsWith("chat:")
-        chatDraft = barWords == "" ? chatDraft : chatDraft == "" ? barWords : `${barWords}\n\n${chatDraft}`
-      else
-        tellDraft = barWords == "" ? tellDraft : tellDraft == "" ? barWords : `${barWords}\n\n${tellDraft}`
-      attached = filesHere ? barFiles.concat(attached) : barFiles
-      photos = filesHere ? barPhotos.concat(photos) : barPhotos
-      attachedAt = attachPlace
+      tellDraft = barWords == "" ? tellDraft : tellDraft == "" ? barWords : `${barWords}\n\n${tellDraft}`
+      // A chat has its own field and no bar: the words wait in the bar with the note, and the files of the send drop.
+      if not attachPlace.startsWith("chat:")
+        attached = filesHere ? barFiles.concat(attached) : barFiles
+        photos = filesHere ? barPhotos.concat(photos) : barPhotos
+        attachedAt = attachPlace
     else if onBlocker and sendPlace == `card:${top(nav).params.id}`
       barAnswer = barWords
       barAnswerRef = decideRef
