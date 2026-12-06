@@ -22,6 +22,7 @@ from __future__ import annotations
 import base64
 from datetime import datetime
 from functools import cache
+import hashlib
 import html
 import json
 from pathlib import Path
@@ -163,13 +164,14 @@ OUTER = r'''(function () {
 })();'''
 STYLE = '''html, body { margin: 0; color-scheme: light dark; }
 html { background: #f2f2f7; }
-@media (prefers-color-scheme: dark) { html { background: #000000; } }
+@media (prefers-color-scheme: dark) { html { background: #0f0f11; } }
 iframe { display: block; width: 100%; min-height: 100vh; border: 0; }
 nav { position: fixed; left: 16px; right: 16px; bottom: 16px; display: flex; gap: 12px; align-items: center;
       max-width: 680px; margin: 0 auto; padding: 12px 16px; border-radius: 12px; background: Canvas;
       box-shadow: 0 2px 12px rgba(0, 0, 0, 0.2); font: 15px/1.4 -apple-system, system-ui, sans-serif; }
 nav[hidden] { display: none; }
-nav a { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #378add; }
+nav a { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: inherit;
+      text-decoration: underline; text-underline-offset: 3px; }
 nav button { border: 0; background: none; color: GrayText; font: inherit; cursor: pointer; }'''
 
 
@@ -185,6 +187,17 @@ def kit_time() -> int:
     """The latest change time of the kit, in nanoseconds: an index.html older than it is written again. An update of
     Coconut starts a new service, which reads it again."""
     return max(path.stat().st_mtime_ns for path in KIT.iterdir() if path.suffix in ('.js', '.css'))
+
+
+@cache
+def kit_hash() -> str:
+    """A short hash of the kit and of this file (the frame and the policy): the list of pages sends it, so the phone
+    reads a page again when the page file of its Mac changes. Empty on a Mac without the kit."""
+    try:
+        files = sorted(path for path in KIT.iterdir() if path.suffix in ('.js', '.css'))
+        return hashlib.sha1(b''.join(path.read_bytes() for path in [*files, Path(__file__)])).hexdigest()[:8]
+    except OSError:
+        return ''
 
 
 def _photos(content: str, photo) -> str:

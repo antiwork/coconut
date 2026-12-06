@@ -182,7 +182,7 @@
     if (head) head.classList.add("head");
     // Metrics: one row of plain numbers, 1 to 6 columns and 1 to 24 characters in each cell. Each column is a tile
     // with the header as its label. A row with a text cell stays a table, so a list of one row keeps its form. A
-    // number that is one link of the app makes its whole tile the link, with a chevron.
+    // number that is one link of the app makes its whole tile the link.
     const count = head ? head.cells.length : 0;
     const linked = (cell) => {
       const found = actions(cell);
@@ -219,6 +219,7 @@
         metrics.append(tile);
       });
       table.replaceWith(metrics);
+      metrics.classList.add("fitted");
       grids.push(metrics);
       continue;
     }
@@ -255,7 +256,7 @@
       for (const node of [...row.childNodes]) {
         if (node.nodeType === Node.TEXT_NODE && !node.textContent.trim()) node.remove();
       }
-      // A row with one link of the app that is the whole content of its cell is tappable as a whole, with a chevron:
+      // A row with one link of the app that is the whole content of its cell is tappable as a whole:
       // the cell of the link has no place in the record. A tap on a field or a label of the row stays in that field. A
       // cell of several such links is a row of compact buttons.
       const links = row.querySelectorAll("a.action");
@@ -314,7 +315,7 @@
   tables.forEach(fit);
   // Tiles of metrics in balanced rows: at most 3 in a row on a phone and 4 in a wide column, never one tile alone in a
   // row, and rows as even as possible (5 as 3 and 2). A number does not break: when one does not fit its tile, the
-  // numbers get smaller, and then the rows get fewer tiles.
+  // rows get fewer tiles.
   const balance = (metrics) => {
     const tiles = [...metrics.children];
     const width = metrics.clientWidth;
@@ -327,25 +328,23 @@
     });
     const most = Math.min(tiles.length, width < 500 ? 3 : 4);
     const columnsFor = (needs) => {
+      // A tile of the first column has no padding at the left.
+      const left = parseFloat(getComputedStyle(tiles[0]).paddingLeft);
       for (let row = most; row > 1; row -= 1) {
         const rows = Math.ceil(tiles.length / row);
         const even = Math.ceil(tiles.length / rows);
         const alone = rows > 1 && tiles.length - (rows - 1) * even === 1;
-        if (!alone && Math.max(...needs) <= (width - (even - 1) * gap) / even) return even;
+        if (!alone && Math.max(...needs.map((need, index) => need - (index % even ? 0 : left))) <= (width - (even - 1) * gap) / even) return even;
       }
       return 1;
     };
-    metrics.classList.remove("compact");
+    tiles.forEach((tile) => tile.classList.remove("first"));
     const values = tiles.map((tile) => tile.querySelector(".value"));
     values.forEach((value) => value.removeAttribute("style"));
-    let columns = columnsFor(measure());
-    // Tiles that would each take a row get a smaller number first, when that keeps them side by side.
-    if (columns === 1 && tiles.length > 1) {
-      metrics.classList.add("compact");
-      columns = columnsFor(measure());
-      if (columns === 1) metrics.classList.remove("compact");
-    }
+    const columns = columnsFor(measure());
     metrics.style.setProperty("--columns", columns);
+    // The first tile of a row starts on the margin: the row of a shorter last part starts at a multiple of columns.
+    tiles.forEach((tile, index) => tile.classList.toggle("first", index % columns === 0));
     // A number wider than a tile of the full width, as a long sum at a large text size on a narrow phone, gets
     // smaller until it fits, as a label of iOS that fits its width. At the size of the label it breaks, and stays
     // inside its tile.
@@ -472,7 +471,8 @@
     const band = type === "bar";
     // Only a date is keyed as a number: the texts "1.1" and "1.10" are two values.
     const xs = [...new Map(data.map((row) => [kind === "date" ? +row.x : row.x, row.x])).values()];
-    const tone = spec.series ? "series" : palette[0];
+    // A chart with one series is ink; a chart with several series takes the colors of the palette.
+    const tone = spec.series ? "series" : "var(--ink)";
     const line = { strokeWidth: 2, strokeLinejoin: "round", strokeLinecap: "round" };
     const valid = data.filter((row) => Number.isFinite(row.y));
     // A line has dots when each series has at most 12 values. The code counts the rows of each series one time.

@@ -258,8 +258,9 @@ photos inside, no network), for pages in files or in the database. The phone kee
 `app:/tmp/upload/pages/<id>-<version>-a2.html`, one file for each page, and at most 20. A Mac without that route answers
 404, and the page says to update Coconut on the Mac. The demo has the three pages of the tabs (above) and two pages from `BotDocument.previews`, a chart and a
 text, baked by `page_index.py` into `assets/demo/pages` (437 KB, 143 KB as gzip; the page with Mermaid is left out: it
-adds 2.6 MB). A page keeps the colours of the page kit: the black and white of the app is for its own controls, and
-the app adds no style to a page. The demo pages and the two demo charts have their first colours again. An
+adds 2.6 MB). A page has the look of the app (2026-12-06, `kit/page.css`): the 24 point margin, the sizes 28, 17, 15 and 13 in the weights 400 and
+600, ink and gray with no blue outside a chart, hairlines in place of cards, ink buttons, and the ground of the app
+(#f2f2f7, #0f0f11 in dark). The app adds no style to a page. The demo pages and the two demo charts keep their chart colours. An
 `iframe` links Exact's web views into a production binary, so a binary built before this change does not take it as an
 update.
 

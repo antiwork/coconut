@@ -5,12 +5,15 @@
 <meta name="referrer" content="no-referrer">
 <title>Weekly summary</title>
 <style>html, body { margin: 0; color-scheme: light dark; }
+html { background: #f2f2f7; }
+@media (prefers-color-scheme: dark) { html { background: #0f0f11; } }
 iframe { display: block; width: 100%; min-height: 100vh; border: 0; }
 nav { position: fixed; left: 16px; right: 16px; bottom: 16px; display: flex; gap: 12px; align-items: center;
       max-width: 680px; margin: 0 auto; padding: 12px 16px; border-radius: 12px; background: Canvas;
       box-shadow: 0 2px 12px rgba(0, 0, 0, 0.2); font: 15px/1.4 -apple-system, system-ui, sans-serif; }
 nav[hidden] { display: none; }
-nav a { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #378add; }
+nav a { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: inherit;
+      text-decoration: underline; text-underline-offset: 3px; }
 nav button { border: 0; background: none; color: GrayText; font: inherit; cursor: pointer; }</style>
 </head><body>
 <!-- Coconut writes this file from page.json and the content file. Do not edit it.
@@ -58,87 +61,122 @@ COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER I
 OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 -->
 <iframe sandbox="allow-scripts" title="Weekly summary" srcdoc='<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src &#39;none&#39;; script-src &#39;unsafe-inline&#39;; style-src &#39;unsafe-inline&#39;; img-src data:; frame-src &#39;none&#39;; form-action &#39;none&#39;; base-uri &#39;none&#39;"><style>/* The design tokens and the article stylesheet of a page: the one copy for the apps (DocumentPage.swift) and for the
-   index.html of a page folder (backend/coconut/page_index.py). The colors match the app: BoardStyle for the surfaces
-   and the text, and a palette of six chart colors with a lighter set for dark mode.
+   index.html of a page folder (backend/coconut/page_index.py). A page looks like a screen of the app: one Swiss grid,
+   ink and gray on one ground, hairlines and space in place of boxes. A page keeps the six chart colors of the kit.
    The rules of a page. An agent writes the structure, and this stylesheet sets the look.
-   1. One column. It is at most 680 px wide and sits in the center of a wide window. On a phone the side margin
-      is 16 px, the margin of the app: the text of the page then starts under the left edge of the back button.
-   2. One typeface: the system font. Five sizes: 13, 15, 17, 20 and 28 px (--size-1 to --size-5), the iOS text
-      styles footnote, subheadline, body, title 3 and title 1. Two weights in running text: regular and
-      semibold. Only the title of the page is bold.
-   3. Two text colors: text and quiet. One link color. Each other color shows only in a chart, a diagram and the
-      tone of a callout.
-   4. One surface: --surface with a radius of 12 px. Only a metric, a callout and a code block use it. No shadow,
-      no border, no gradient, no icon, no zebra rows, no animation.
-   5. Space from one scale: 4, 8, 12, 16, 24, 32 px. A section heading has 32 px above it.
-   6. A hairline (--line) shows only between the rows of a table and of a record list.
-   7. A number in a table or a metric uses tabular figures. A column of numbers aligns right.
-   page.js makes the metrics (a table with one row of numbers) and the record list (a table that does not fit). */
+   1. One column, at most 680 px wide, in the center of a wide window. On a phone the side margin is 24 px, the margin
+      of the app. Each title, text, table and chart starts on that margin and ends on the margin at the other side.
+   2. One typeface: the system font. Four sizes, the text styles of the app: footnote 13, subheadline 15, body 17 and
+      title 28 (--size-1, --size-2, --size-3 and --size-5). On an iPhone they follow the text size of the person
+      (Dynamic Type). Two weights: regular (400) and semibold (600). The title of the page is 28 in semibold, and the
+      app shows it in its bar once it scrolls away (page.js). A section heading is 17 in semibold, under a hairline.
+   3. Ink and gray. The page has two text colors, text and quiet. A link in running text has the text color and an
+      underline. Color shows only in a chart and in the rule of a warning or a caution.
+   4. No box. A group has the color of the ground, and has no radius and no fill. A table, a record list, a row of
+      tiles and a chart are flat: a hairline (--line, 0.5 px) is above a group, under each row and below the group.
+      A section heading has the one line between two sections. So the group under a heading has no top line, and
+      the group above it has no bottom line. A chart keeps all its grid lines. The text of a cell starts on the
+      margin. Only code has a quiet fill (--fill) with a radius of 8 px, and an image has a hairline outline. No
+      shadow, no gradient, no icon, no zebra rows, no animation. A row or a tile that opens something has a gray
+      chevron at the right edge.
+   5. Space from one scale: 4, 8, 12, 16, 24, 32 px. A section heading has 32 px above it. A row is at least 44 px.
+   6. A button is a real button. A paragraph of actions has one button for each action, 44 px high. The first is ink
+      with the ground as its text, and the others have the quiet fill. In a table an action is a small capsule.
+   7. A number in a table or a tile uses tabular figures. A column of numbers aligns right.
+   8. A tap shows as gray, never as a web highlight. Only running text can be selected.
+   page.js makes the tiles (a table with one row of numbers) and the record list (a table that does not fit). */
 :root {
   color-scheme: light dark;
-  --bg: #ffffff; --surface: #f4f4f4; --line: rgba(0, 0, 0, 0.1);
-  --text: #000000; --text-2: rgba(60, 60, 67, 0.6);
-  --c1: #1d9e75; --c2: #378add; --c3: #d85a30; --c4: #7f77dd; --c5: #ba7517; --c6: #888780;
-  --on-color: #ffffff;
-  --size-1: 13px; --size-2: 15px; --size-3: 17px; --size-4: 20px; --size-5: 28px;
-  --space: 8px; --radius: 12px;
+  --bg: #f2f2f7; --surface: #f2f2f7; --line: rgba(60, 60, 67, 0.29); --press: #d1d1d6;
+  --fill: rgba(118, 118, 128, 0.12); --ink: #1c1c1e;
+  --text: #000000; --text-2: rgba(60, 60, 67, 0.6); --text-3: rgba(60, 60, 67, 0.3);
+  --c1: #1d9e75; --c2: #a35f00; --c3: #d85a30; --c4: #9a5fc4; --c5: #2a8f9e; --c6: #888780;
+  --on-color: #ffffff; --alert: #d70015;
+  --size-1: 0.765rem; --size-2: 0.882rem; --size-3: 1rem; --size-5: 1.647rem;
+  /* Names of the older kit: a stored page can still use them. */
+  --link: var(--ink); --space: 8px; --radius: 22px; --size-4: var(--size-3); --size-6: var(--size-5);
 }
+/* A stored page can still name this class of the older kit. It has no effect. */
+.compact { }
+/* Dark mode, as the app&#39;s: a near-black ground, the same for a group, and the raised level (#2c2c2e) for a pressed
+   row. The words are white at 90% and the gray words white at 65%. The first color of a chart is not blue, and no
+   chart color is the blue of iOS. A chart color keeps its hue, 10% less light and 12% more saturated than in light,
+   so a bar does not outshine the words. */
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #111111; --surface: #212121; --line: rgba(255, 255, 255, 0.1);
-    --text: #ffffff; --text-2: rgba(235, 235, 245, 0.6);
-    --c1: #3cb68e; --c2: #5aa2ea; --c3: #e8794f; --c4: #9c95ea; --c5: #d89433; --c6: #a3a29b;
+    --bg: #0f0f11; --surface: #0f0f11; --line: rgba(255, 255, 255, 0.16); --press: #2c2c2e;
+    --fill: rgba(118, 118, 128, 0.24); --ink: #fafafc;
+    --text: rgba(255, 255, 255, 0.9); --text-2: rgba(255, 255, 255, 0.65); --text-3: rgba(255, 255, 255, 0.4);
+    --alert: #ff453a;
+    --c1: #249b74; --c2: #d99a2b; --c3: #f15013; --c4: #b07ee0; --c5: #1f95a8; --c6: #8b8980;
   }
 }
+/* The body text is 17 px. On an iPhone or an iPad it is the body style of the system, so each size follows the text
+   size of the person. A Mac keeps 17 px: its body style is 13 px. */
+html { font-size: 17px; }
+@supports (font: -apple-system-body) and (-webkit-touch-callout: none) {
+  html { font: -apple-system-body; }
+}
 * { box-sizing: border-box; }
-html { background: var(--bg); }
-body { margin: 0 auto; max-width: 712px; padding: 8px 16px 32px; background: var(--bg); color: var(--text);
-       font: var(--size-3)/1.5 -apple-system, system-ui, sans-serif; -webkit-text-size-adjust: 100%;
+html { background: var(--bg); -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent; }
+body { margin: 0 auto; max-width: 728px; padding: 8px 24px 32px; background: var(--bg); color: var(--text);
+       font: var(--size-3)/1.4 -apple-system, system-ui, sans-serif; -webkit-text-size-adjust: 100%;
        overflow-wrap: break-word; }
 header { margin-bottom: 24px; }
 /* The header shows the title. A page that starts with its own title heading would show it twice. */
 main > h1:first-child { display: none; }
-h1 { font-size: var(--size-5); font-weight: 700; line-height: 1.15; letter-spacing: -0.02em; margin: 0 0 8px; }
-main h1 { font-size: var(--size-4); font-weight: 600; margin: 32px 0 8px; }
-h2 { font-size: var(--size-4); font-weight: 600; line-height: 1.25; letter-spacing: -0.01em; margin: 32px 0 8px; }
-h3 { font-size: var(--size-3); font-weight: 600; margin: 24px 0 8px; }
+h1 { font-size: var(--size-5); font-weight: 600; line-height: 1.15; margin: 0 0 4px; }
+main h1, h2 { font-size: var(--size-3); font-weight: 600; line-height: 1.25; margin: 32px 0 8px; padding-top: 12px;
+              border-top: 0.5px solid var(--line); }
+h3 { font-size: var(--size-2); font-weight: 600; margin: 24px 0 8px; }
 p, ul, ol, table, pre, figure, blockquote, aside, .metrics { margin: 0 0 16px; }
 ul, ol { padding-left: 24px; }
 li { margin: 0 0 4px; }
 li > ul, li > ol { margin: 4px 0 0; }
 li:has(> input[type=checkbox]) { list-style: none; margin-left: -24px; }
-input[type=checkbox] { margin: 0 8px 0 0; accent-color: var(--c2); }
+input[type=checkbox] { margin: 0 8px 0 0; accent-color: var(--ink); }
 hr { border: 0; border-top: 0.5px solid var(--line); margin: 32px 0; }
-.lead { font-size: var(--size-4); line-height: 1.4; letter-spacing: -0.01em; }
+/* Only running text can be selected, as in Notes. A title, a group and a button are a screen of the app. */
+header, table, .metrics, a.action, .callout .kicker, figure.chart .legend { -webkit-user-select: none;
+  user-select: none; }
+a { -webkit-touch-callout: none; }
 .meta, .note, small, figcaption { color: var(--text-2); font-size: var(--size-2); }
 .meta { margin: 0; }
 .meta.shared { margin-top: 4px; }
 figcaption { margin-top: 8px; }
 .metric { font-size: var(--size-5); font-weight: 600; margin: 0 0 12px; }
 .delta { font-size: var(--size-2); font-weight: 400; color: var(--text-2); }
-.card { background: var(--surface); border-radius: var(--radius); padding: 12px 16px; margin: 0 0 12px; }
-a { color: var(--c2); text-decoration: none; }
+.card { padding: 12px 0; margin: 0 0 16px; border-block: 0.5px solid var(--line); }
+a { color: inherit; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
 strong { font-weight: 600; }
-code { font: 0.88em ui-monospace, SFMono-Regular, monospace; }
-pre { background: var(--surface); border-radius: var(--radius); padding: 12px 16px; overflow-x: auto; }
-pre code { font-size: var(--size-1); line-height: 1.5; }
-blockquote { border-left: 3px solid var(--line); padding: 0 0 0 12px; color: var(--text-2); }
+code { font: 0.88em ui-monospace, SFMono-Regular, monospace; background: var(--fill); border-radius: 6px;
+       padding: 1px 4px; }
+pre { background: var(--fill); border-radius: 8px; padding: 12px 16px; overflow-x: auto; }
+pre code { font-size: var(--size-1); line-height: 1.5; background: none; padding: 0; }
+blockquote { border-left: 2px solid var(--line); padding: 0 0 0 12px; color: var(--text-2); }
 blockquote > :last-child, .callout > :last-child { margin-bottom: 0; }
-/* A [!NOTE] callout also has the class "note" of a quiet line. Its text keeps the text color. */
-.callout { background: var(--surface); border-radius: var(--radius); padding: 12px 16px; --tone: var(--c2);
-           color: var(--text); font-size: var(--size-2); }
+/* A callout is a rule at the left and 15 px text, with no fill. The rule is ink. A warning has the amber rule and a
+   caution the red one. The other kinds (note, tip, important) are the ink rule, and their tile is gray too. A [!NOTE]
+   callout also has the class "note" of a quiet line. Its text keeps the text color. */
+.callout { border-left: 2px solid var(--tone); padding: 0 0 0 12px; --tone: var(--text); color: var(--text);
+           font-size: var(--size-2); }
+.callout:is(.note, .tip, .important), .metrics > :is(.tip, .important) { --tone: var(--text); }
 .callout p { margin: 0 0 8px; }
-.callout .kicker { font-size: var(--size-1); font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em;
-                   color: var(--tone); margin: 0 0 4px; }
-.callout.tip { --tone: var(--c1); }
-.callout.important { --tone: var(--c4); }
-.callout.warning { --tone: var(--c5); }
-.callout.caution { --tone: var(--c3); }
+.callout .kicker { font-weight: 600; margin: 0 0 4px; }
+.callout.warning, .metrics > .warning { --tone: var(--c2); }
+.callout.caution, .metrics > .caution { --tone: var(--c3); }
 table, .metrics, .metric { font-variant-numeric: tabular-nums; }
-table { width: 100%; border-collapse: collapse; font-size: var(--size-2); }
-th, td { padding: 12px 16px 12px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
-th { color: var(--text-2); font-weight: 400; font-size: var(--size-1); }
-th:last-child, td:last-child { padding-right: 0; }
+/* A table is flat. A row is at least 44 px, its text starts on the margin, and a hairline is above the first row and
+   under each row. The header row is quiet. */
+table { width: 100%; border-collapse: separate; border-spacing: 0; border-top: 0.5px solid var(--line); }
+th, td { padding: 12px 16px 12px 0; vertical-align: top; border-bottom: 0.5px solid var(--line); }
+/* Exactly one line between two sections: a heading keeps the line above it. The group under a heading has no top line,
+   and the last row of a group has no bottom line when a heading, a chart or nothing follows. A chart keeps its grid lines. */
+:is(h2, main > h1) + :is(table, .metrics) { border-top: 0; }
+table:is(:has(+ :is(h2, main > h1, figure.chart)), main > :last-child) > :last-child > tr:last-child > :is(th, td),
+.metrics:is(:has(+ :is(h2, main > h1, figure.chart)), main > :last-child) { border-bottom: 0; }
+:is(th, td):last-child { padding-right: 0; }
+th { color: var(--text-2); font-weight: 400; font-size: var(--size-1); padding-top: 12px; padding-bottom: 8px; }
 th:not([align]) { text-align: left; }
 /* page.js marks each column: short cells stay on one line, and a long column keeps 16 characters on a line. */
 th.one-line, td.one-line { white-space: nowrap; }
@@ -148,8 +186,11 @@ th.long, td.long { min-width: 16ch; }
    dot and each text cell are quiet. */
 table.records, table.records tbody, table.records tfoot, table.records tr { display: block; }
 table.records thead, table.records tr.head { display: none; }
-table.records tr { position: relative; padding: 12px 0; border-bottom: 1px solid var(--line); }
-table.records :is(td, th) { display: inline; min-width: 0; padding: 0; border: 0; font-size: inherit;
+table.records tr { position: relative; padding: 12px 0; border-bottom: 0.5px solid var(--line); }
+table.records:is(:has(+ :is(h2, main > h1, figure.chart)), main > :last-child) > :last-child > tr:last-child {
+  border-bottom: 0; }
+table.records :is(td, th) { display: inline; min-width: 0; padding: 0; border: 0; background: none;
+                            font-size: var(--size-2);
                             font-weight: inherit; white-space: normal; color: var(--text-2); }
 table.records :is(td, th):not(.name):not([data-label]) { display: none; }
 table.records :is(td, th)::before { content: attr(data-label); color: var(--text-2); }
@@ -160,21 +201,71 @@ table.records tr:has(> .trail) > .name { padding-right: calc(var(--trail) + 16px
 /* The line height of the name and an empty text at its size put the trailing cell on the baseline of the first
    line of the name. */
 table.records .trail { position: absolute; top: 12px; right: 0; width: var(--trail, auto); text-align: right;
-                       white-space: nowrap; line-height: calc(var(--size-3) * 1.5); }
+                       white-space: nowrap; line-height: calc(var(--size-3) * 1.4); }
 table.records .trail::after { content: ""; font-size: var(--size-3); }
 /* A table that page.js does not lay out (a cell of two columns, only a header, or a table that a script of the
    page makes later) scrolls inside itself and never moves the page. */
 table:not(.fitted) { display: block; overflow-x: auto; }
-/* Tiles in balanced rows: page.js sets --columns, and the tiles of a shorter last row share its width. */
-.metrics { display: flex; flex-wrap: wrap; gap: var(--space); --columns: 2; }
-.metrics > div { flex: 1 1 calc((100% - (var(--columns) - 1) * var(--space)) / var(--columns)); min-width: 0;
-                 background: var(--surface); border-radius: var(--radius); padding: 12px 16px; }
+/* Tiles in balanced rows: page.js sets --columns, and the tiles of a shorter last row share its width. The tiles sit
+   in a grid that hairlines divide: the row gap of 0.5 px shows the line color, a left border parts the columns, and
+   the first tile of a row starts on the margin. When the numbers do not fit in a row, the row gets fewer tiles. */
+.metrics { display: flex; flex-wrap: wrap; gap: 0.5px 0; --columns: 2; background: var(--line);
+           background-clip: padding-box; border-block: 0.5px solid var(--line); }
+/* A tile is a label in footnote at the top, in gray, and the number at the foot. A warning and a caution color the
+   label. A tile is as high as its label and number, and the tiles of a row share the height of the highest. */
+.metrics > :is(div, a) { flex: 1 1 calc(100% / var(--columns)); min-width: 0;
+                 display: flex; flex-direction: column; background: var(--bg); padding: 12px 16px;
+                 --tone: var(--text-2); }
+.metrics > :not(.first) { border-left: 0.5px solid var(--line); }
+.metrics > .first { padding-left: 0; }
+/* A grid of a stored page has no .first: its first column, of the 2 that --columns sets, starts on the margin. */
+.metrics:not(.fitted) > :nth-child(odd) { padding-left: 0; border-left: 0; }
 .metrics p { margin: 0; }
-.metrics .label { font-size: var(--size-1); color: var(--text-2); }
-.metrics .value { margin-top: 4px; font-size: var(--size-5); font-weight: 600; line-height: 1.2;
-                  white-space: nowrap; }
-.metrics .unit { font-size: var(--size-2); font-weight: 400; color: var(--text-2); }
-img { max-width: 100%; height: auto; border-radius: var(--radius); display: block; }
+.metrics .label { font-size: var(--size-1); font-weight: 400; color: var(--tone); }
+/* The numbers of a row of tiles share a baseline, also when a label takes two lines. A number does not break when
+   page.js measured the grid (fitted). A grid of a stored page breaks it, so it never runs into the next tile. */
+.metrics .value { margin-top: auto; padding-top: 4px; overflow-wrap: anywhere;
+                  font: 600 var(--size-5)/1.2 -apple-system, system-ui, sans-serif; }
+.metrics.fitted .value { white-space: nowrap; }
+.metrics .unit { font-size: var(--size-1); font-weight: 400; color: var(--text-2); }
+/* A link of the app (coconut://) names one action. In running text it is a link. A paragraph of such links is a
+   column of buttons: 44 px high and at most 420 px wide, the first in ink and the others quiet. In a table a
+   button is a compact capsule, and a row with one link is tappable as a whole. A press shows gray. An ask that went
+   is quiet and has a check. */
+a.action { cursor: pointer; }
+a.action.sent, tr.tap:has(a.sent) { opacity: 0.5; pointer-events: none; }
+a.action.sent::before { content: "\2713\00a0"; }
+p.actions { display: flex; flex-direction: column; gap: 8px; }
+p.actions > br { display: none; }
+p.actions > a.action { display: block; box-sizing: border-box; min-height: 44px; max-width: 420px; padding: 11px 20px;
+                       line-height: 1.3; border-radius: 22px; background: var(--fill); font-weight: 600;
+                       text-align: center; text-decoration: none; }
+p.actions > a.action:first-of-type { background: var(--ink); color: var(--bg); }
+:is(td, th) a.action { display: inline-block; padding: 4px 12px; border-radius: 999px; background: var(--fill);
+                       font-size: var(--size-2); font-weight: 600; text-decoration: none; }
+:is(td, th).acts { white-space: normal; }
+:is(td, th).acts a.action { margin: 0 4px 4px 0; }
+table.records td.acts { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; }
+table.records td.acts a.action { margin: 0; }
+table.records td.acts::before { display: none; }
+p.actions > a.action:not(:first-of-type):active, table.records tr.tap:active, tr.tap:active > :is(td, th) {
+  background-color: var(--press); }
+p.actions > a.action:first-of-type:active { background: var(--text-2); }
+:is(td, th) a.action:active { background: var(--press); }
+tr.tap { cursor: pointer; }
+/* The chevron of a row or a tile that opens something: 8 px, in the quiet text color, centered at the right edge. */
+table.records tr.tap { padding-right: 28px; }
+table.records tr.tap .trail { right: 28px; }
+table.records tr.tap:has(> .trail) > .name { padding-right: calc(var(--trail) + 44px); }
+table.records tr.tap::after, .metrics > a.action::after { content: ""; position: absolute; right: 4px; top: 50%;
+  width: 8px; height: 8px; margin-top: -4px; border: solid var(--text-2); border-width: 2px 2px 0 0;
+  transform: rotate(45deg); }
+.metrics > a.action { position: relative; padding-right: 32px; text-align: start; text-decoration: none; }
+.metrics > a.action::after { right: 16px; }
+.metrics > a.action:active { background: var(--press); }
+input:not([type=checkbox]), textarea { font: inherit; color: var(--text); background: var(--fill); width: 100%;
+                                       padding: 12px 16px; border: 0; border-radius: 8px; margin: 0 0 8px; }
+img { max-width: 100%; height: auto; border-radius: 8px; outline: 0.5px solid var(--line); display: block; }
 svg { display: block; max-width: 100%; height: auto; overflow: visible; }
 svg text { font-family: -apple-system, system-ui, sans-serif; fill: var(--text-2); font-size: var(--size-1); }
 svg text.on-color { fill: var(--on-color); font-weight: 600; }
@@ -185,7 +276,7 @@ figure.chart.broken { color: var(--text-2); font-size: var(--size-2); }
 /* Only the chart block of page.js: a chart that an agent draws by hand in an HTML page keeps its own look. */
 /* A chart takes the full width of its box, also in a flex row or column, and never more. In a table cell, an empty
    drawing of 680 px in the chart (page.js) asks for its room. The text of a chart wraps, also in a table cell of
-   one line. */
+   one line. A chart is flat on the ground, with no box. */
 figure.chart[data-spec] { min-width: 0; width: 100%; white-space: normal; }
 /* The box of the plot has the width of its figure and no content width. So a drawn plot never changes the width
    of a box around its chart: a table column, a grid column with the width auto, a flex row of content width. The
@@ -298,6 +389,19 @@ window.coconut = Object.freeze({
   "use strict";
   const main = document.querySelector("main");
   if (!main) return;
+  // The large title: the app shows it in its bar once it has scrolled out of sight, as iOS does. One message when the
+  // page opens and one at each change, never one for each frame of a scroll: the Swift app hears it by name, the
+  // frame of page_index.py passes it to the Exact app.
+  const heading = document.querySelector("body > header > h1");
+  const handler = window.webkit &amp;&amp; window.webkit.messageHandlers &amp;&amp; window.webkit.messageHandlers.coconutTitle;
+  let titleHidden = null;
+  if (heading &amp;&amp; window.IntersectionObserver) new IntersectionObserver((entries) => {
+    const hidden = !entries[entries.length - 1].isIntersecting;
+    if (hidden === titleHidden) return;
+    titleHidden = hidden;
+    if (handler) handler.postMessage(hidden);
+    else if (parent !== window) parent.postMessage({ coconutTitle: hidden }, "*");
+  }).observe(heading);
   const escape = (text) => String(text).replace(/&amp;/g, "&amp;amp;").replace(/</g, "&amp;lt;").replace(/>/g, "&amp;gt;")
     .replace(/"/g, "&amp;quot;");
 
@@ -338,9 +442,19 @@ window.coconut = Object.freeze({
     title.className = "kicker";
     // The title comes from HTML, so "Costs &amp;amp; limits" is read as text first.
     const titleText = new DOMParser().parseFromString(match[2], "text/html").body.textContent.trim();
-    title.textContent = titleText || ({ note: "Note", tip: "Tip", important: "Important", warning: "Warning",
-      caution: "Caution" })[kind];
-    callout.append(title, ...quote.childNodes);
+    const name = ({ note: "Note", tip: "Tip", important: "Important", warning: "Warning", caution: "Caution" })[kind];
+    // A callout of only a long title is a sentence: the name of its kind is the title, and the sentence its text.
+    // Only a callout with no element and no text in it: a photo or a chart has no text, and stays.
+    const bare = [...quote.childNodes].every((node) => node.nodeType === Node.TEXT_NODE &amp;&amp; !node.textContent.trim());
+    if (bare &amp;&amp; titleText.length > 40) {
+      const sentence = document.createElement("p");
+      sentence.textContent = titleText;
+      title.textContent = name;
+      callout.append(title, sentence, ...quote.childNodes);
+    } else {
+      title.textContent = titleText || name;
+      callout.append(title, ...quote.childNodes);
+    }
     quote.replaceWith(callout);
   }
 
@@ -352,6 +466,22 @@ window.coconut = Object.freeze({
     if (/[+\-−–][$€£¥]\d/.test(node.textContent) &amp;&amp; !node.parentElement.closest("code, pre")) {
       node.textContent = node.textContent.replace(/([+\-−–])(?=[$€£¥]\d)/g, "$1\u2060");
     }
+  }
+
+  // A link of the app (coconut://, skills/coconut/references/pages.md) is a button that names one action. A paragraph
+  // of only such links is a row of buttons: on a phone each takes the full width. The web view of an app sends the
+  // tap to the app (page_index.py). In a table, see the record below.
+  for (const link of main.querySelectorAll("a[href]")) {
+    if (/^coconut:\/\//i.test(link.getAttribute("href"))) link.classList.add("action");
+  }
+  // The links of the app that are the whole content of a box, else none.
+  const actions = (box) => {
+    const parts = [...box.childNodes].filter((node) => node.nodeType !== Node.TEXT_NODE || node.textContent.trim());
+    return parts.length &amp;&amp; parts.every((node) => node.nodeType === Node.ELEMENT_NODE
+      &amp;&amp; (node.matches("a.action") || node.tagName === "BR")) ? parts.filter((node) => node.tagName === "A") : [];
+  };
+  for (const paragraph of main.querySelectorAll("p")) {
+    if (actions(paragraph).length) paragraph.classList.add("actions");
   }
 
   // The width of a table column comes from its content, and a chart has no width before it draws. So a chart in a
@@ -435,16 +565,27 @@ window.coconut = Object.freeze({
     if (!body.length) continue;
     if (head) head.classList.add("head");
     // Metrics: one row of plain numbers, 1 to 6 columns and 1 to 24 characters in each cell. Each column is a tile
-    // with the header as its label. A row with a text cell stays a table, so a list of one row keeps its form.
+    // with the header as its label. A row with a text cell stays a table, so a list of one row keeps its form. A
+    // number that is one link of the app makes its whole tile the link.
     const count = head ? head.cells.length : 0;
+    const linked = (cell) => {
+      const found = actions(cell);
+      return found.length === 1 &amp;&amp; plain(found[0]) ? found[0] : null;
+    };
     if (count >= 1 &amp;&amp; count <= 6 &amp;&amp; body.length === 1 &amp;&amp; body[0].cells.length === count
-        &amp;&amp; [...head.cells, ...body[0].cells].every((cell) => plain(cell) &amp;&amp; text(cell).length >= 1
+        &amp;&amp; [...head.cells, ...body[0].cells].every((cell) => (plain(cell) || (cell.parentElement === body[0]
+          &amp;&amp; linked(cell))) &amp;&amp; text(cell).length >= 1
           &amp;&amp; text(cell).length <= 24)
         &amp;&amp; [...body[0].cells].every((cell) => number(text(cell)))) {
       const metrics = document.createElement("div");
       metrics.className = "metrics";
       [...head.cells].forEach((header, index) => {
-        const tile = document.createElement("div");
+        const link = linked(body[0].cells[index]);
+        const tile = document.createElement(link ? "a" : "div");
+        if (link) {
+          tile.href = link.getAttribute("href");
+          tile.className = "action";
+        }
         const label = document.createElement("p");
         label.className = "label";
         label.textContent = text(header);
@@ -462,6 +603,7 @@ window.coconut = Object.freeze({
         metrics.append(tile);
       });
       table.replaceWith(metrics);
+      metrics.classList.add("fitted");
       grids.push(metrics);
       continue;
     }
@@ -498,7 +640,19 @@ window.coconut = Object.freeze({
       for (const node of [...row.childNodes]) {
         if (node.nodeType === Node.TEXT_NODE &amp;&amp; !node.textContent.trim()) node.remove();
       }
-      const cells = [...row.cells].filter(filled);
+      // A row with one link of the app that is the whole content of its cell is tappable as a whole:
+      // the cell of the link has no place in the record. A tap on a field or a label of the row stays in that field. A
+      // cell of several such links is a row of compact buttons.
+      const links = row.querySelectorAll("a.action");
+      const go = links.length === 1 &amp;&amp; [...row.cells].find((cell) => actions(cell).length === 1);
+      if (go) {
+        row.classList.add("tap");
+        go.classList.add("go");
+        const own = "a, input, textarea, select, label";
+        row.addEventListener("click", (event) => { if (!event.target.closest(own)) links[0].click(); });
+      }
+      for (const cell of row.cells) if (cell !== go &amp;&amp; actions(cell).length) cell.classList.add("acts");
+      const cells = [...row.cells].filter((cell) => filled(cell) &amp;&amp; cell !== go);
       if (!cells.length) continue;
       cells[0].classList.add("name");
       const trail = trailing &amp;&amp; row.cells[last] !== cells[0] ? row.cells[last] : null;
@@ -510,6 +664,7 @@ window.coconut = Object.freeze({
         cell.dataset.label = (index ? "\u00a0· " : "") + label(cell);
       });
       for (const cell of cells) if (numeric[cell.cellIndex]) cell.classList.add("number");
+      for (const cell of cells) if (cell.classList.contains("acts") &amp;&amp; cell !== cells[0]) cell.dataset.label = "";
     }
     table.classList.add("fitted");
     tables.push(table);
@@ -543,26 +698,53 @@ window.coconut = Object.freeze({
   };
   tables.forEach(fit);
   // Tiles of metrics in balanced rows: at most 3 in a row on a phone and 4 in a wide column, never one tile alone in a
-  // row, and rows as even as possible (5 as 3 and 2). A number never breaks: when one does not fit its tile, the rows
-  // get fewer tiles.
+  // row, and rows as even as possible (5 as 3 and 2). A number does not break: when one does not fit its tile, the
+  // rows get fewer tiles.
   const balance = (metrics) => {
     const tiles = [...metrics.children];
     const width = metrics.clientWidth;
     const gap = parseFloat(getComputedStyle(metrics).columnGap) || 0;
-    const needs = tiles.map((tile) => {
+    const measure = () => tiles.map((tile) => {
       const range = document.createRange();
       range.selectNodeContents(tile.querySelector(".value"));
       const style = getComputedStyle(tile);
       return range.getBoundingClientRect().width + parseFloat(style.paddingLeft) + parseFloat(style.paddingRight);
     });
-    let columns = 1;
-    for (let most = Math.min(tiles.length, width < 500 ? 3 : 4); most > 1; most -= 1) {
-      const rows = Math.ceil(tiles.length / most);
-      const even = Math.ceil(tiles.length / rows);
-      const alone = rows > 1 &amp;&amp; tiles.length - (rows - 1) * even === 1;
-      if (!alone &amp;&amp; Math.max(...needs) <= (width - (even - 1) * gap) / even) { columns = even; break; }
-    }
+    const most = Math.min(tiles.length, width < 500 ? 3 : 4);
+    const columnsFor = (needs) => {
+      // A tile of the first column has no padding at the left.
+      const left = parseFloat(getComputedStyle(tiles[0]).paddingLeft);
+      for (let row = most; row > 1; row -= 1) {
+        const rows = Math.ceil(tiles.length / row);
+        const even = Math.ceil(tiles.length / rows);
+        const alone = rows > 1 &amp;&amp; tiles.length - (rows - 1) * even === 1;
+        if (!alone &amp;&amp; Math.max(...needs.map((need, index) => need - (index % even ? 0 : left))) <= (width - (even - 1) * gap) / even) return even;
+      }
+      return 1;
+    };
+    tiles.forEach((tile) => tile.classList.remove("first"));
+    const values = tiles.map((tile) => tile.querySelector(".value"));
+    values.forEach((value) => value.removeAttribute("style"));
+    const columns = columnsFor(measure());
     metrics.style.setProperty("--columns", columns);
+    // The first tile of a row starts on the margin: the row of a shorter last part starts at a multiple of columns.
+    tiles.forEach((tile, index) => tile.classList.toggle("first", index % columns === 0));
+    // A number wider than a tile of the full width, as a long sum at a large text size on a narrow phone, gets
+    // smaller until it fits, as a label of iOS that fits its width. At the size of the label it breaks, and stays
+    // inside its tile.
+    if (columns === 1) {
+      measure().forEach((need, index) => {
+        if (need <= width + 0.5) return;
+        const value = values[index];
+        const style = getComputedStyle(tiles[index]);
+        const pads = parseFloat(style.paddingLeft) + parseFloat(style.paddingRight);
+        const size = parseFloat(getComputedStyle(value).fontSize);
+        const least = parseFloat(getComputedStyle(tiles[index].querySelector(".label")).fontSize);
+        const fit = Math.floor(size * (width - pads) / (need - pads) * 10) / 10;
+        value.style.fontSize = Math.max(fit, least) + "px";
+        if (fit < least) value.style.whiteSpace = "normal";
+      });
+    }
   };
   const sized = new Map();
   grids.forEach((metrics) => { balance(metrics); sized.set(metrics, metrics.clientWidth); });
@@ -658,10 +840,11 @@ window.coconut = Object.freeze({
   // The width of a chart: the whole pixels of the layout width of its figure. clientWidth rounds to the nearest pixel:
   // an svg that is wider than its figure shrinks, and its texts change. A figure that does not show has no width. A
   // figure in a vertical text has none too: its width there comes from its content, so a chart would make it wider
-  // with each draw.
+  // with each draw. The width of a figure counts its padding (box-sizing: border-box), and the chart goes inside it.
   const chartWidth = (figure) => {
     const style = getComputedStyle(figure);
-    return figure.clientWidth &amp;&amp; style.writingMode === "horizontal-tb" ? Math.floor(parseFloat(style.width)) : 0;
+    const inner = parseFloat(style.width) - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+    return figure.clientWidth &amp;&amp; style.writingMode === "horizontal-tb" ? Math.floor(inner) : 0;
   };
   const drawChart = (figure, spec, data, kind, width) => {
     figure.querySelector("svg.plot")?.remove();
@@ -672,7 +855,8 @@ window.coconut = Object.freeze({
     const band = type === "bar";
     // Only a date is keyed as a number: the texts "1.1" and "1.10" are two values.
     const xs = [...new Map(data.map((row) => [kind === "date" ? +row.x : row.x, row.x])).values()];
-    const tone = spec.series ? "series" : palette[0];
+    // A chart with one series is ink; a chart with several series takes the colors of the palette.
+    const tone = spec.series ? "series" : "var(--ink)";
     const line = { strokeWidth: 2, strokeLinejoin: "round", strokeLinecap: "round" };
     const valid = data.filter((row) => Number.isFinite(row.y));
     // A line has dots when each series has at most 12 values. The code counts the rows of each series one time.
@@ -891,21 +1075,65 @@ window.coconut = Object.freeze({
       const found = name &amp;&amp; target(name);
       if (found) send({ coconutScroll: found.getBoundingClientRect().top + scrollY });
     } else if (/^https?:/i.test(link.href)) send({ coconutLink: link.href });
+    else if (/^coconut:\/\//i.test(href) &amp;&amp; !link.classList.contains("sent")) {
+      // A link of the app. With data-input, the words of that field end the link. With several field IDs, the words
+      // are the text of the link, then one line "name: value" for each field with a value. A check box or a radio
+      // button counts only when it is checked, and a missing field is left out. After the send, only a field that the
+      // person types into is emptied. Words longer than the app takes (4000 characters, appLink in exact/app.ts) or a
+      // link longer than OUTER takes do not go, and the fields keep what the person wrote. An ask or an answer is sent
+      // once: the link shows that it went until the page reloads.
+      let url = href;
+      const ids = (link.dataset.input || "").split(/\s+/).filter(Boolean);
+      const fields = ids.map((id) => document.getElementById(id)).filter(Boolean);
+      if (fields.length) {
+        const box = (field) => /^(checkbox|radio)$/.test(field.type);
+        const value = (field) => (box(field) &amp;&amp; !field.checked ? "" : field.value.trim());
+        const given = fields.filter(value);
+        if (!given.length) return fields[0].focus();
+        url += encodeURIComponent(ids.length === 1 ? value(given[0]) : [link.textContent.trim(),
+          ...given.map((field) => (field.name || field.id) + ": " + value(field))].join("\n"));
+        const words = new URLSearchParams(url.split("?")[1] || "").get("text") || "";
+        if (words.trim().length > 4000 || url.length > 4096) return fields[0].focus();
+        for (const field of fields) if (/^(text|search|email|url|tel|number|textarea)$/.test(field.type)) field.value = "";
+      } else if (/^coconut:\/\/(ask|todo)\b/i.test(href)) link.classList.add("sent");
+      send({ coconutAsk: url });
+    }
   }, true);
+  // Return in a field sends it with the link that names it.
+  addEventListener("keydown", (event) => {
+    const link = event.key === "Enter" &amp;&amp; event.target.id
+      &amp;&amp; [...document.querySelectorAll("a[data-input]")]
+        .find((a) => a.dataset.input.split(/\s+/).includes(event.target.id));
+    if (link) { event.preventDefault(); link.click(); }
+  });
 })();</script></body></html>'></iframe>
 <nav hidden><a target="_blank" rel="noopener noreferrer"></a><button>Close</button></nav>
 <script>(function () {
   const frame = document.querySelector("iframe"), bar = document.querySelector("nav"), open = bar.querySelector("a");
   const source = frame.getAttribute("srcdoc");
-  let heard = false, restores = 0, last = 0, step = 0, at = 0, repeats = 0, fixed = false;
+  let heard = false, restores = 0, last = 0, step = 0, at = 0, repeats = 0, fixed = false, ready = false, still = 0;
+  const app = document.documentElement.hasAttribute("data-app");
+  const tell = (message) => parent.postMessage(JSON.stringify(message), "*");
+  // The app keeps the place of the person, and sends it back to a new file of the same page: {"type":"scroll","y":…}.
+  if (app) addEventListener("scroll", () => {
+    clearTimeout(still);
+    still = setTimeout(() => tell({ type: "scroll", y: Math.round(scrollY) }), 250);
+  });
   frame.addEventListener("load", () => {
     heard = false;
     setTimeout(() => { if (!heard && restores < 3) { restores += 1; frame.srcdoc = source; } }, 1500);
   });
   addEventListener("message", (event) => {
+    if (app && typeof event.data === "string" && event.source !== frame.contentWindow) {
+      try {
+        const asked = JSON.parse(event.data);
+        if (asked.type === "scroll" && typeof asked.y === "number") scrollTo(0, asked.y);
+      } catch (error) { /* Not a message of the app. */ }
+      return;
+    }
     if (event.source !== frame.contentWindow || !event.data) return;
     heard = true;
-    const { coconutHeight: height, coconutLink: link, coconutScroll: place } = event.data;
+    const { coconutHeight: height, coconutLink: link, coconutScroll: place, coconutAsk: ask, coconutTitle: title } = event.data;
     if (typeof height === "number" && height > 0 && !fixed) {
       // A page with a box of 100vh grows with its frame: each height is the last one plus the same step, at once.
       // After three such steps the frame keeps the height of the window and scrolls by itself.
@@ -914,15 +1142,20 @@ window.coconut = Object.freeze({
       [last, step, at] = [height, grow, now];
       fixed = repeats >= 3;
       frame.style.height = fixed ? "100vh" : Math.min(height, 1e6) + "px";
+      if (app && !ready) { ready = true; tell({ type: "ready" }); }
     }
+    // A link of the app (FRAME) goes to the app. A browser has no app, so it does nothing.
+    if (app && typeof ask === "string" && ask.length <= 4096 && /^coconut:\/\//i.test(ask)) tell({ type: "ask", url: ask });
+    // Whether the large title of the page (page.js) is out of sight, so the bar of the app shows the title.
+    if (app && typeof title === "boolean") tell({ type: "title", hidden: title });
     if (typeof place === "number" && isFinite(place)) {
       scrollTo({ top: frame.getBoundingClientRect().top + scrollY + place, behavior: "smooth" });
     }
     if (typeof link === "string" && /^https?:\/\//i.test(link)) {
       // In the web view of an app (`app` of page_index.page) the page opens nothing: it asks the app, which asks the
       // person (docs/exact.md, Pages). A browser shows the link in the bar.
-      if (document.documentElement.hasAttribute("data-app")) {
-        parent.postMessage(JSON.stringify({ type: "link", url: link }), "*");
+      if (app) {
+        tell({ type: "link", url: link });
         return;
       }
       open.href = link;

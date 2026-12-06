@@ -873,6 +873,7 @@ class Documents:
         The list also has the space pages of the other Macs of each space (team_pages.py). `team_bots` names their
         agents. A phone that does not know these agents hides their pages.
         """
+        from .page_index import kit_hash
         from .team_pages import page_audience, team_library
         from .team_store import TeamStore
         current = self._now()
@@ -887,7 +888,7 @@ class Documents:
         shown += team_pages
         shown.sort(key=lambda page: (page.get('pinned') is True, page['updated_at'], page['id']),
                    reverse=True)
-        return {'documents': shown, 'team_bots': team_bots}
+        return {'documents': shown, 'team_bots': team_bots, 'kit': kit_hash()}
 
     def document(self, page_id: str) -> dict:
         """GET /v1/documents/<id>: one page with the content of its current version. The ID can also be a key

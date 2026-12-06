@@ -1,39 +1,45 @@
 <style>
-html, body { background: light-dark(var(--surface), var(--bg)); }
-body { padding: 0; max-width: none; line-height: 1.294; }
 header { display: none; }
-.dash-tiles { display: flex; flex-wrap: wrap; gap: 10px; padding: 10px 16px 8px; }
+.dash-tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.5px 0; background: var(--line);
+  background-clip: padding-box; border-block: 0.5px solid var(--line); }
 .dash-tiles:empty { display: none; }
-.dash-tile { display: flex; flex-direction: column; align-items: flex-start; flex: 1 1 9rem; min-width: 0; gap: 2px;
-  padding: 12px 14px; border-radius: 14px; background: light-dark(var(--bg), var(--surface)); color: inherit;
-  text-decoration: none; }
-.dash-label, .dash-note, .dash-detail { font-size: var(--size-1); line-height: 1.385; color: var(--text-2); }
-.dash-value { font-size: var(--size-4); line-height: 1.25; font-weight: 500; font-variant-numeric: tabular-nums; }
+.dash-tile { display: flex; flex-direction: column; align-items: flex-start; min-width: 0; gap: 2px;
+  padding: 12px 16px; background: var(--bg); color: inherit; text-decoration: none; }
+.dash-tile:nth-child(odd) { padding-left: 0; }
+.dash-tile:nth-child(even) { border-left: 0.5px solid var(--line); }
+.dash-tile:last-child:nth-child(odd) { grid-column: 1 / -1; }
+.dash-label, .dash-note, .dash-detail { font-size: var(--size-1); line-height: 1.25; color: var(--text-2); }
+.dash-value { font-size: var(--size-5); line-height: 1.2; font-weight: 600; font-variant-numeric: tabular-nums; }
 .dash-one, .dash-two { display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; max-width: 100%; }
 .dash-one { -webkit-line-clamp: 1; }
+.dash-value.dash-one, .dash-label.dash-one { display: block; overflow: visible; overflow-wrap: anywhere; }
 .dash-two { -webkit-line-clamp: 2; }
 .dash-list { padding-bottom: 24px; }
-.dash-row { display: flex; box-sizing: content-box; align-items: center; gap: 12px; padding: 10px 16px; min-height: 56px; color: inherit;
-  text-decoration: none; }
-.dash-need { box-sizing: border-box; min-height: 68px; }
+.dash-tiles:empty + .dash-list { border-top: 0.5px solid var(--line); }
+.dash-row { display: flex; align-items: center; gap: 12px; padding: 12px 0; min-height: 56px; color: inherit;
+  text-decoration: none; border-bottom: 0.5px solid var(--line); }
+.dash-need { min-height: 68px; }
+/* A row or a tile that opens a link has the gray chevron of the page kit at its right edge. */
+a.dash-row, a.dash-tile { position: relative; padding-right: 28px; }
+a.dash-tile { padding-right: 32px; }
+a.dash-row::after, a.dash-tile::after { content: ""; position: absolute; right: 4px; top: 50%; width: 8px; height: 8px;
+  margin-top: -4px; border: solid var(--text-2); border-width: 2px 2px 0 0; transform: rotate(45deg); }
+a.dash-tile::after { right: 16px; }
 .dash-words { display: flex; flex-direction: column; flex: 1; min-width: 0; gap: 2px; }
-.dash-mark { width: 1.5rem; height: 1.25rem; flex-shrink: 0; color: var(--text-2); }
+/* A mark and a letter tile share one column of 36 px that starts on the margin. The text beside them is the second edge. */
+.dash-mark { width: 36px; height: 22px; flex-shrink: 0; color: var(--text-2); }
 .dash-agent, .dash-waited { font-size: var(--size-2); line-height: 1.333; color: var(--text-2); }
 .dash-waited { flex-shrink: 0; font-variant-numeric: tabular-nums; }
-.dash-alert { font-weight: 500; }
+.dash-alert { font-weight: 600; }
 .dash-late, .dash-late .dash-mark, .dash-mark.dash-late { color: var(--alert); }
-.dash-face { position: relative; display: flex; align-items: center; justify-content: center; width: 36px;
-  height: 36px; flex-shrink: 0; overflow: hidden; border-radius: 9px; background: var(--c6);
-  color: var(--on-color); font-size: var(--size-4); font-weight: 600; }
-.dash-face::before { content: ""; position: absolute; inset: 0; opacity: 0.3;
-  background: linear-gradient(var(--on-color), transparent); }
-.dash-face-1 { background: var(--c1); }
-.dash-face-2 { background: var(--c4); }
-.dash-face-3 { background: var(--text); color: light-dark(var(--on-color), var(--bg)); }
-.dash-chevron { width: 12px; height: 12px; flex-shrink: 0; color: var(--text-3); }
-.dash-empty { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 48px 32px;
+.dash-face { display: flex; align-items: center; justify-content: center; width: 36px; height: 36px; flex-shrink: 0;
+  border-radius: 8px; background: var(--fill); font-size: var(--size-3); font-weight: 600; }
+.dash-face-1 { background: var(--text-2); color: var(--bg); }
+.dash-face-2 { background: var(--press); }
+.dash-face-3 { background: var(--ink, var(--text)); color: var(--bg); }
+.dash-empty { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 48px 0;
   text-align: center; color: var(--text-2); }
-.dash-empty-title { font-weight: 500; color: var(--text); }
+.dash-empty-title { font-weight: 600; color: var(--text); }
 </style>
 <div class="dash-tiles" id="dash-tiles"></div>
 <div class="dash-list" id="dash-list"></div>
@@ -45,8 +51,6 @@ header { display: none; }
     alert: [["circle", { cx: 12, cy: 10, r: 9.5, fill: "currentColor" }],
       ["rect", { x: 10.9, y: 4.6, width: 2.2, height: 7, rx: 1.1, fill: "var(--surface)" }],
       ["circle", { cx: 12, cy: 14.4, r: 1.3, fill: "var(--surface)" }]],
-    chevron: [["path", { d: "M3.5 1 L8.5 6 L3.5 11", fill: "none", stroke: "currentColor", "stroke-width": 1.8,
-      "stroke-linecap": "round", "stroke-linejoin": "round" }]],
   };
   const node = (tag, name, text) => {
     const made = document.createElement(tag);
@@ -58,6 +62,7 @@ header { display: none; }
     const drawing = document.createElementNS(SVG, "svg");
     drawing.setAttribute("viewBox", box);
     drawing.setAttribute("class", name);
+    drawing.setAttribute("preserveAspectRatio", "xMinYMid meet");
     drawing.setAttribute("aria-hidden", "true");
     for (const [tag, fields] of SHAPES[shape]) {
       const part = document.createElementNS(SVG, tag);
@@ -89,7 +94,7 @@ header { display: none; }
     const rows = [];
     if (display.alert && display.alert.count > 0) {
       const made = holder(display.alert, "dash-row dash-late");
-      made.append(mark("alert", "dash-mark", "0 0 24 20"),
+      made.append(mark("alert", "dash-mark", "2.5 0.5 19 19"),
         node("span", "dash-alert dash-two", `${display.alert.title}: ${display.alert.count}`));
       rows.push(made);
     }
@@ -102,12 +107,12 @@ header { display: none; }
     for (const need of entries(display.needs)) {
       const made = holder(need, "dash-row dash-need");
       made.append(node("span", `dash-face dash-face-${need.face || 0}`, need.letter || ""),
-        words(need.title, 2, need.agent, "dash-agent"), mark("chevron", "dash-chevron", "0 0 12 12"));
+        words(need.title, 2, need.agent, "dash-agent"));
       rows.push(made);
     }
     for (const todo of entries(display.todos)) {
       const made = holder(todo, "dash-row");
-      made.append(mark("ring", todo.urgent ? "dash-mark dash-late" : "dash-mark", "0 0 24 20"), words(todo.title, 2, todo.detail, "dash-detail"));
+      made.append(mark("ring", todo.urgent ? "dash-mark dash-late" : "dash-mark", "2.5 0.5 19 19"), words(todo.title, 2, todo.detail, "dash-detail"));
       rows.push(made);
     }
     if (!rows.length && display.empty) {

@@ -1880,7 +1880,7 @@ component Coconut
                     text (chat.files == 0 ? "This chat takes no files. Remove them to send." : `This chat takes at most ${chat.files} ${chat.files == 1 ? "file" : "files"}. Remove ${attached.length - chat.files} to send.`) font="-exact-footnote" color="-exact-secondary-label" padding="4px 12px 0px" testId="attach-limit"
         // A page of the Library (DocumentPage): Back, and the page in a web view, which shows its own title and date and
         // draws no menu or bar of its own. Its scripts run in a sandbox with no network (page_index.py). Under the page
-        // the screen takes the grouped ground of the Mac's page.css (#f2f2f7, black in the dark), so no seam and no white
+        // the screen takes the ground of the page kit (#f2f2f7, #0f0f11 in the dark), so no seam and no white
         // flash shows around it.
         if e.name == "page"
           column navigationKey=`${e.id}` position="absolute" inset=0 display="flex" flex-direction="column" background-color=ground() color=primary() class=FadeRoute testId="page"

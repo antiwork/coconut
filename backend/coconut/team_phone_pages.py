@@ -69,8 +69,10 @@ class TeamPhonePages:
             shown = [view for page in self._pages.all() if (view := self._phone_shown(space, scope, page))
                      and not view['key'].startswith(APP_PAGES)]
         shown.sort(key=lambda page: (page['updated_at'], page['id']), reverse=True)
-        return {'documents': shown, 'team_bots': [{name: value for name, value in agent.items() if name != 'share'}
-                                                   for agent in scope[1].values()]}
+        from .page_index import kit_hash
+        return {'documents': shown, 'kit': kit_hash(),
+                'team_bots': [{name: value for name, value in agent.items() if name != 'share'}
+                              for agent in scope[1].values()]}
 
     def _phone_find(self, space: str, value: str) -> tuple[dict, str] | None:
         """The page that a space page ID or a key names (the newest with the key), as the phone shows it, with its

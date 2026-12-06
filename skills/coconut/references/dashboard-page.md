@@ -66,7 +66,7 @@ Each group is an object with one key for each entry. The page shows the entries 
 | `todos` | `title`, `detail`, `urgent` (optional) | A row with a ring, red when `urgent` |
 | `empty` | `title`, `message` | Shown while the list has no row |
 
-`face` is the color of the square: 0 gray (the default), 1 and 2 two accent colors, 3 the text color. It has no other effect.
+`face` is the gray of the square: 0 light gray (the default), 1 dark gray, 2 mid gray, 3 ink. It has no other effect.
 
 The list shows `alert`, then `waiting`, `needs` and `todos`.
 

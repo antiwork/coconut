@@ -98,7 +98,7 @@ component Paras
           row margin-top=b.space padding-left=(b.level * 18)
             text b.mark width=(b.mark.length > 1 ? 24 : 18) flex-shrink=0 aria-hidden=true
             ParaText(b=b, grow=true)
-        // A code block and a table as a page shows them (kit/page.css): a quiet surface, round at 10, that scrolls
+        // A code block and a table as a page shows them (kit/page.css, which rounds at 8): a quiet surface, round at 10, that scrolls
         // sideways when a line or a row is wider than the screen; a code line never wraps.
         else if b.kind == "code"
           scroll overflow-x="auto" overflow-y="hidden" margin-top=b.space border-radius=10 background-color=graySoft()

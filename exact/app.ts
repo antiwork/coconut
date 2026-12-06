@@ -2520,7 +2520,7 @@ let demoPages: LvDocument[] = [
   { id: 'preview-revenue', key: 'revenue', bot_id: '00000000-0000-4000-8000-000000000003', title: 'Revenue by category', summary: '$95,000 this month, up 6%', version: 14, updated_at: '2026-09-08T11:00:00Z', teams: [] },
   { id: 'preview-summary', key: 'weekly-summary', bot_id: '00000000-0000-4000-8000-000000000002', title: 'Weekly summary', summary: null, version: 3, updated_at: '2026-09-07T06:00:00Z', pinned: true, teams: [] },
 ];
-// The HTML files of the pages that the phone opened, one for each version (`<id>-<version>-a3.html`: a3 is the page file
+// The HTML files of the pages that the phone opened, one for each version (`<id>-<version>-a3[-<kit>].html`: kit is the kit of the Mac that baked the page, a3 is the page file
 // that says where its title is, so a copy from an earlier app is read again). Past PAGE_FILES the folder keeps only the page
 // that opens.
 const PAGES = `${UPLOADS}/pages`;
@@ -2531,6 +2531,8 @@ const PAGE_FILES = 20;
 // Each key of a search and Pages wait for the read of their opening, which they do not start again. The read answers
 // why it failed, or nothing.
 let pageList: LvDocument[] = [];
+// The hash of the page kit of the Mac (`kit` of the list), part of the name of a kept page file. Empty: an older Mac.
+let kitOfMac = '';
 // The space agents of the list (`team_bots`): the agent of each space page, by its space bot ID.
 let pageAgents: { id: string; name: string; team?: { room: string; name: string } | null }[] = [];
 // The pages that a link opened by their keys, which the Library does not list (a space page of support-* or todos-*).
@@ -2591,8 +2593,9 @@ const readPageList = async (): Promise<LvDocument[]> => {
   const reply = await (tunnel as Tunnel).request('GET', '/v1/documents', headers('GET', { 'Accept-Encoding': 'gzip' }));
   listRefused = olderMac.listed(reply.status === 503 ? codeOf(reply) : '', from);
   if (reply.status !== 200) throw new Error(failureOf(reply));
-  const listed = (await jsonOf(reply)) as { documents?: LvDocument[]; team_bots?: typeof pageAgents };
+  const listed = (await jsonOf(reply)) as { documents?: LvDocument[]; team_bots?: typeof pageAgents; kit?: string };
   pageList = listed.documents ?? [];
+  kitOfMac = listed.kit ?? '';
   pageAgents = listed.team_bots ?? [];
   const spacesReply = await (tunnel as Tunnel).request('GET', '/v1/team/rooms', headers('GET')).catch(() => null);
   spaceRows = spacesReply && spacesReply.status === 200 ? ((await jsonOf(spacesReply)) as { rooms?: typeof spaceRows }).rooms ?? [] : [];
@@ -3546,7 +3549,7 @@ const sources: Sources = {
       }
       if (!page) return pageFailed(id, '', 'This page is no longer in the Library.');
       title = page.title;
-      const path = `${PAGES}/${id}-${page.version}-a3.html`;
+      const path = `${PAGES}/${id}-${page.version}-a3${kitOfMac ? `-${kitOfMac}` : ''}.html`;
       const kept = await storage.fs.stat(path).then(() => true, () => false);
       if (!kept) {
         const reply = await (tunnel as Tunnel).request('GET', `/v1/documents/${encodeURIComponent(id)}/page`, headers('GET', { 'Accept-Encoding': 'gzip' }));
