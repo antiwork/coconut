@@ -278,13 +278,14 @@ def main(argv=None) -> int:
         print(f'  {"PASS" if good else "FAIL"}  {label:34} exit {done.returncode}: '
               f'{done.stderr.strip().replace(str(base), "$T")[:90]}')
     print('\n5. Odd starts.')
-    # A command that starts with a dash is a command, not an option of sandbox-exec.
-    done = subprocess.run([*confine(args.tool, paths, ['--']), '-D', 'X=1', '/bin/echo', 'LEAK'], cwd=h, env=env,
-                          capture_output=True, text=True, timeout=60)
-    good = 'LEAK' not in done.stdout and done.returncode != 0
-    failed += not good
-    print(f'  {"PASS" if good else "FAIL"}  {"a command that starts with -":34} exit {done.returncode}: '
-          f'{(done.stdout + done.stderr).strip()[:90]}')
+    # A command that starts with a dash is a command, not an option of sandbox-exec or of the exec of the history.
+    for label, options in (('a command that starts with -', ['--']), ('the same with --member', ['--member', A, '--'])):
+        done = subprocess.run([*confine(args.tool, paths, options), '-D', 'X=1', '/bin/echo', 'LEAK'], cwd=h, env=env,
+                              capture_output=True, text=True, timeout=60)
+        good = 'LEAK' not in done.stdout and done.returncode != 0
+        failed += not good
+        print(f'  {"PASS" if good else "FAIL"}  {label:34} exit {done.returncode}: '
+              f'{(done.stdout + done.stderr).strip()[:90]}')
     # A run that starts in the private folder of its member, which the profile grants.
     done = subprocess.run([*confine(args.tool, paths, ['--member', A, '--']), '/bin/cat', 'note.txt'],
                           cwd=f'{data}/members/{A}', env=env, capture_output=True, text=True, timeout=60)
@@ -292,13 +293,23 @@ def main(argv=None) -> int:
     failed += not good
     print(f'  {"PASS" if good else "FAIL"}  {"a start in the own folder":34} '
           f'{" ".join((done.stdout + done.stderr).replace(str(base), "$T").split())[:90]}')
-    # The history of the own folder: the next run commits the change inside the sandbox and reads it.
-    for shell in ('echo x > "$COCONUT_MEMBER_FOLDER/ME.md"', 'cd "$COCONUT_MEMBER_FOLDER" && git log --format=HIST-%an'):
+    # The history of the own folder: the next run commits the change inside the sandbox, and the run reads it. A
+    # GIT_ variable of the caller reaches the command but not the commit: the shared object folder stays empty.
+    objects = base / 'out' / 'objects'
+    objects.mkdir()
+    shells = (f'echo {base.name} > "$COCONUT_MEMBER_FOLDER/ME.md"',
+              'echo "VAR-$GIT_OBJECT_DIRECTORY"; unset GIT_OBJECT_DIRECTORY; cd "$COCONUT_MEMBER_FOLDER" && '
+              'git show HEAD:ME.md')
+    codes = []
+    for shell in shells:
         done = subprocess.run([*confine(args.tool, paths, ['--member', A, '--']), '/bin/sh', '-c', shell], cwd=h,
-                              env=env, capture_output=True, text=True, timeout=60)
-    good = 'HIST-Coconut' in done.stdout
+                              env=dict(env, GIT_OBJECT_DIRECTORY=str(objects)), capture_output=True, text=True,
+                              timeout=60)
+        codes.append(done.returncode)
+    good = (codes == [0, 0] and base.name in done.stdout and f'VAR-{objects}' in done.stdout
+            and not any(objects.iterdir()))
     failed += not good
-    print(f'  {"PASS" if good else "FAIL"}  {"the history of the own folder":34} '
+    print(f'  {"PASS" if good else "FAIL"}  {"the history of the own folder":34} exit {codes} '
           f'{" ".join((done.stdout + done.stderr).replace(str(base), "$T").split())[:90]}')
     # A store and a grant in two spellings of one folder: APFS ignores case, so the grant holds.
     done = subprocess.run([*confine(args.tool, paths, ['--member', A, '--store', f'{h}/Sessions', '--own',

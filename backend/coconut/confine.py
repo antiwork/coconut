@@ -61,16 +61,18 @@ USAGE = ('Usage: coconut confine [--member <member ID>] [--store <folder>]... [-
 SPECIAL = re.compile(r'([.\[\]()*+?{}|^$\\])')
 # The history of the folder of the member ($1), inside the sandbox, then the command. A fault of git never stops the
 # run: without git, or with the stub /usr/bin/git and no developer tools (it would ask to install them), it skips.
-# No hook runs, and no signing key is asked for.
+# The subshell clears each GIT_ variable, so no variable of the caller sends the files elsewhere; the command keeps
+# them. No hook, no fsmonitor and no external diff runs, and no signing key is asked for. `exec --` keeps a command
+# that starts with `-` a command.
 HISTORY = r'''(
-  unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE
+  unset $(env | sed -n 's/^\(GIT_[A-Za-z0-9_]*\)=.*/\1/p')
+  g() { git -c core.hooksPath=/dev/null -c core.fsmonitor=false "$@"; }
   command -v git && { [ "$(command -v git)" != /usr/bin/git ] || xcode-select -p; } && cd "$1" &&
-  { [ -d .git ] || git init -q; } && git add -A && { git diff --cached --quiet || git -c core.hooksPath=/dev/null \
-    -c commit.gpgsign=false -c user.name=Coconut -c user.email=coconut@localhost commit -q --no-verify \
-    -m "$(date -u +%Y-%m-%dT%H:%M:%SZ)"; }
+  { [ -d .git ] || g init -q; } && g add -A && { g diff --cached --quiet --no-ext-diff || g -c commit.gpgsign=false \
+    -c user.name=Coconut -c user.email=coconut@localhost commit -q --no-verify -m "$(date -u +%Y-%m-%dT%H:%M:%SZ)"; }
 ) </dev/null >/dev/null 2>&1
 shift
-exec "$@"
+exec -- "$@"
 '''
 
 
