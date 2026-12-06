@@ -444,17 +444,21 @@ def _less(now: dict, before: dict) -> dict:
 
 
 # The fields of the `usage` of a `done` event of the gateway (record_gateway_usage).
+# The bounds of one report: far above one turn, low enough that the sums of a report stay exact.
+MAX_TOKENS, MAX_COST = 10 ** 12, 1_000_000
 GATEWAY_USAGE = {'harness', 'model', 'provider', 'session', 'total', 'resumed', 'cost_usd', *TOKEN_FIELDS}
 
 
 def checked_usage(data, known: set) -> dict:
     """The token counts of a usage report from outside Coconut, with only the fields `known`. Each name is null or
-    has at most 200 characters, and a cost is null or a number, 0 or more. Raises ValueError with the reason."""
+    has at most 200 characters, a cost is null or a number from 0 to MAX_COST, and a token count is a whole number
+    from 0 to MAX_TOKENS. Raises ValueError with the reason."""
     if not isinstance(data, dict) or set(data) - known:
         raise ValueError('Send only ' + ', '.join(sorted(known)) + '.')
     tokens = {field: data.get(field, 0) for field in TOKEN_FIELDS}
-    if any(isinstance(value, bool) or not isinstance(value, int) or value < 0 for value in tokens.values()):
-        raise ValueError('Each token count must be a whole number, 0 or more.')
+    if any(isinstance(value, bool) or not isinstance(value, int) or not 0 <= value <= MAX_TOKENS
+           for value in tokens.values()):
+        raise ValueError(f'Each token count must be a whole number from 0 to {MAX_TOKENS:,}.')
     if any(data.get(name) is not None and not (isinstance(data[name], str) and len(data[name]) <= 200)
            for name in ('run', 'harness', 'model', 'provider', 'session')):
         raise ValueError('run, harness, model, provider and session must each be text of at most 200 characters.')
@@ -462,9 +466,8 @@ def checked_usage(data, known: set) -> dict:
             data.get('total') and not data.get('session')):
         raise ValueError('total and resumed must be true or false, and total true needs a session.')
     cost = data.get('cost_usd')
-    if cost is not None and (isinstance(cost, bool) or not isinstance(cost, (int, float)) or not math.isfinite(cost)
-                             or cost < 0):
-        raise ValueError('cost_usd must be a number, 0 or more.')
+    if cost is not None and (isinstance(cost, bool) or not isinstance(cost, (int, float)) or not 0 <= cost <= MAX_COST):
+        raise ValueError(f'cost_usd must be a number from 0 to {MAX_COST:,}.')
     return tokens
 
 
@@ -493,14 +496,16 @@ class UsageRecord:
                 # The chat of a work session is `<bot>:work:<session>` (gateway_chat.work_chat), and a chat of a space
                 # is `<bot>:team:...` (team_turns.chat_id). An ID of an agent has no `:`.
                 chat = self._get('bots', chat_id.split(':', 1)[0])
-                part, totals = now, None
+                bot_id, part, totals = chat.get('chat_of') or chat['id'], now, None
                 if spent.get('total'):
                     totals = json.dumps(now)
                     # The base is the highest stored totals, not the newest row: the counters of a session only grow,
-                    # and a turn can commit after a later turn. A turn below a stored total so counts zero.
+                    # and a turn can commit after a later turn. A turn below a stored total so counts zero. Two agents
+                    # can have a session of one name, so the base is of this agent.
                     stored = [json.loads(row[0]) for row in self.db.execute(
-                        'SELECT totals FROM turn_usage WHERE harness=? AND session=? AND totals IS NOT NULL',
-                        (harness, spent.get('session')))]
+                        'SELECT totals FROM turn_usage WHERE harness=? AND session=? AND bot_id=? '
+                        'AND totals IS NOT NULL',
+                        (harness, spent.get('session'), bot_id))]
                     before = (max(stored, key=lambda totals: sum(totals[field] for field in TOKEN_FIELDS)) if stored
                               else None if spent.get('resumed') else {})
                     part = _numbers({}) if before is None else _less(now, before)
@@ -512,7 +517,7 @@ class UsageRecord:
                     'INSERT OR IGNORE INTO turn_usage (turn_id, bot_id, chat_id, harness, model, provider, '
                     + ', '.join(TOKEN_FIELDS) + ', cost_usd, started_at, ended_at, session, totals, starter) VALUES ('
                     + ','.join('?' * 17) + ')',
-                    (turn_id, chat.get('chat_of') or chat['id'], chat_id, harness, str(model),
+                    (turn_id, bot_id, chat_id, harness, str(model),
                      str(spent.get('provider') or ''), *[part[field] for field in TOKEN_FIELDS],
                      None if part['cost_usd'] is None else float(part['cost_usd']), started_at,
                      time.time() if ended_at is None else ended_at,
@@ -532,8 +537,7 @@ class UsageRecord:
         except ValueError as error:
             LOG.warning('The usage of gateway turn %s was not kept: %s', turn_id, error)
             return
-        if self.record_turn_usage(turn_id, chat_id, data['harness'], data, started_at, starter=starter):
-            self.__dict__.pop('_usage_cache', None)
+        self.record_turn_usage(turn_id, chat_id, data['harness'], data, started_at, starter=starter)
 
     def _usage_agent(self, ref: str) -> tuple[str, str]:
         """The ID and the name of the agent that a path names: by ID, else by name, as `coconut agent` shows it (case and
@@ -753,7 +757,7 @@ class Usage(UsageRecord):
             del agent['days']
         first = date.fromisoformat(report['today']) - timedelta(days=days - 1)
         harnesses, starters = self._harness_usage(first, cost, tokens, sum(agent['turns'] for agent in agents),
-                                                  set(names) | set(MODEL_CALLS))
+                                                  set(names) | set(MODEL_CALLS), set(report['agents']))
         return dict(
             start=first.isoformat(), end=report['today'],
             total=dict(**({'cost_usd': None, 'before_usd': None} if status(costs) in ('unknown', 'plan') else
@@ -764,30 +768,32 @@ class Usage(UsageRecord):
             agents=listed, models=ranked, daily=daily, harnesses=harnesses, starters=starters,
             **({'price_file': str(Path(self.root) / PRICES.name)} if runner else {}))
 
-    def _harness_usage(self, first: date, cost: float, tokens: int, turns: int, agents: set) -> tuple[list, list]:
+    def _harness_usage(self, first: date, cost: float, tokens: int, turns: int, agents: set,
+                       counted: set) -> tuple[list, list]:
         """The spend of each harness from the day `first` on, for usage_summary: the turns of each harness that a runner
         ran (TURN_USAGE, priced as the report prices them), with their tokens by kind, and the harness for the rest of the
         total, whose tokens the harness counts only as a total. Only the turns of the chats of the report count. Then
-        the same rows by `starter` (`starter`, `cost_usd`, `turns`, `tokens`, `no_cost_turns`): a turn of the store of
-        the harness names no starter, so it counts under ''."""
+        the rows of the agents of the report (`counted`) by `starter` (`starter`, `cost_usd`, `turns`, `tokens`,
+        `no_cost_turns`): only recorded turns, so they need not add up to the total. A starter whose turns have no
+        price has `cost_usd` None."""
         since = datetime.combine(first, datetime.min.time()).timestamp()
         with self._read_view() as view, view._read_transaction():
             cursor = view.db.execute('SELECT * FROM turn_usage WHERE started_at>=?', (since,))
             names = [column[0] for column in cursor.description]
             runs = priced([dict(zip(names, row)) for row in cursor], self.root)
         found, starters = {}, {}
-
-        def starter(name):
-            return starters.setdefault(name, dict(starter=name, cost_usd=0.0, turns=0, tokens=0, no_cost_turns=0))
         for run in runs:
             if run['bot_id'] not in agents:
                 continue
             spent = sum(run[field] or 0 for field in TOKEN_FIELDS if field != 'reasoning_tokens')
-            by = starter(run['starter'])
-            by['turns'] += 1
-            by['tokens'] += spent
-            by['no_cost_turns'] += run['cost_usd'] is None
-            by['cost_usd'] += run['cost_usd'] or 0
+            if run['bot_id'] in counted:
+                by = starters.setdefault(run['starter'], dict(starter=run['starter'], cost_usd=None, turns=0, tokens=0,
+                                                              no_cost_turns=0))
+                by['turns'], by['tokens'] = by['turns'] + 1, by['tokens'] + spent
+                if run['cost_usd'] is None:
+                    by['no_cost_turns'] += 1
+                else:
+                    by['cost_usd'] = (by['cost_usd'] or 0) + run['cost_usd']
             item = found.setdefault(run['harness'], dict(harness=run['harness'], cost_usd=0.0, turns=0, tokens=0,
                                                          no_cost_turns=0, seconds=0.0,
                                                          **{field: 0 for field in TOKEN_FIELDS}))
@@ -813,13 +819,9 @@ class Usage(UsageRecord):
             item['turn_tokens'] = round(item['tokens'] / item['turns']) if item['turns'] else None
             if 'seconds' in item:
                 item['turn_seconds'] = round(item.pop('seconds') / item['turns']) if item['turns'] else None
-        for field in ('cost_usd', 'turns', 'tokens'):
-            starter('')[field] += other[field] or 0
-        for by in starters.values():
-            by['cost_usd'] = round(by['cost_usd'], 4)
         return ([item for item in result if item['turns'] or item['cost_usd']],
-                sorted((by for by in starters.values() if by['turns'] or by['cost_usd']),
-                       key=lambda by: -by['cost_usd']))
+                sorted((dict(by, cost_usd=None if by['cost_usd'] is None else round(by['cost_usd'], 4))
+                        for by in starters.values()), key=lambda by: (-(by['cost_usd'] or 0), -by['tokens'])))
 
     def chat_usage(self, bot_id, days=DEFAULT_DAYS, now=None) -> dict:
         """`GET /v1/bots/<id>/usage`: the tokens and the cost of one chat, since its start and by day. A new chat of an

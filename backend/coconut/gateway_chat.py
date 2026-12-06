@@ -387,8 +387,9 @@ class GatewayChat:
         # A routine on Coconut's clock works in the folder of its file (calendar_routines.turn_text).
         folder = task.get('_routine_folder')
         from .native_conversation import handoff_record
+        # The turn of a routine itself, not a later answer to its blocker (run_gateway_context, run_gateway_resume).
         self._run_in_gateway(task, bot, text, emit, silent=reaction or unattended, commentary=not reaction,
-                             own=own,
+                             own=own, starter='system' if task.get('routine_id') else '',
                              folder=folder if folder and os.path.isdir(folder) else None,
                              handoff=lambda: handoff_record(history, task, self._scheduled_task_ids()))
         self._requeue_if_preempted(task['id'], emit)
@@ -632,14 +633,14 @@ class GatewayChat:
                         chat: str | None = None, mode: str | None = None, own: str | None = None,
                         folder: str | None = None, images: list | None = None,
                         check_runtime: str | None = None, adapter: bool = False, mail: dict | None = None,
-                        handoff=None) -> bool:
+                        handoff=None, starter: str = '') -> bool:
         """Give a turn to the adapter of the agent's profile. Wait for one, at most GATEWAY_WAIT_SECONDS.
 
         The turn joins the agent's chat, or the session `session`, for example of a cron run
         (hooks.join_conversation finds a session by its ID when no chat has that root). `mail` is the input of
         a mail turn on another harness (harness_mail). `handoff` makes the record of the chat so far
         (native_conversation.handoff_record), which a harness without the Coconut plugin reads in the first session of
-        the chat (Runner._process)."""
+        the chat (Runner._process). `starter` is the starter of the usage record (usage.TURN_USAGE)."""
         from .native_conversation import session_root
         from .runtimes import capable, home_runtime
         from .mote_provider import NO_RUNNER, on_mote
@@ -718,8 +719,7 @@ class GatewayChat:
                             chat_name=named(self, bot, dict(bot)).get('name') or 'Coconut',
                             session_root=session or session_root(bot, epoch=task.get('_conversation_epoch')),
                             silent=silent, commentary=commentary, context_id=context_id, mode=mode, own=own, folder=folder,
-                            records=records, images=images,
-                            starter='system' if task.get('routine_id') else '')
+                            records=records, images=images, starter=starter)
                         return True
                     except GatewayUnavailable:
                         # No adapter took the turn, so nothing ran. Wait for the next adapter.

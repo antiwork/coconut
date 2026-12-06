@@ -246,7 +246,6 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
         self._init_turn_activity()
         self.gateway_bridge.activity = self.record_activity
         self.gateway_bridge.ended = self.blocker_turn_ended
-        self.gateway_bridge.spent = self.record_gateway_usage
         self._init_team()
         self.generation = uid()
         self.restart_enabled = False

@@ -8,11 +8,11 @@ the main listener, with the token of `<data>/gateway/bridge.json`:
   lists the turns that still run in the gateway. An adapter of the team chat whose harness lacks a part of the chat
   names it (`lacking`) and gets no turn.
 - `POST /v1/gateway/events` reports what the gateway does with a turn: `typing`, `send`, `edit`, `delete`, `question`
-  and `done`. A `done` can carry `usage`: what the turn used, as an object with `harness` (the name of the harness),
-  the fields of usage.TOKEN_FIELDS, `cost_usd`, `model`, `provider`, `session`, `total` and `resumed`
-  (usage.record_gateway_usage). Coconut keeps it as one row of the usage record, with the starter of the turn. Send it
-  only for a harness whose own store Coconut does not read, or the turn counts twice. A bad object loses the row,
-  never the turn.
+  and `done`. On a Mac of a space (team_only.py), a `done` can carry `usage`: what the turn used, as an object with
+  `harness` (the name of the harness), the fields of usage.TOKEN_FIELDS, `cost_usd`, `model`, `provider`, `session`,
+  `total` and `resumed` (usage.record_gateway_usage). Coconut keeps it as one row of the usage record, with the starter
+  of the turn. A bad object loses the row, never the turn. A full Mac ignores `usage`: it counts each turn from the
+  store of the harness or from its runner already.
 - `POST /v1/gateway/tools` runs a Coconut tool of the `coconut` toolset for the task of a running turn (gateway_chat).
 - `POST /v1/gateway/wake` opens a turn for a run that the harness starts in an agent's chat by itself, for example after a
   background process (the runner).
@@ -221,7 +221,7 @@ class GatewayBridge:
         self.activity = None
         # Takes the task of each turn that ended, of any harness. The service sets it (blockers.blocker_turn_ended).
         self.ended = None
-        # Takes the `usage` of a `done`. The service sets it (usage.UsageRecord.record_gateway_usage).
+        # Takes the `usage` of a `done`. Only the team-only service sets it (usage.UsageRecord.record_gateway_usage).
         self.spent = None
 
     @property
