@@ -172,7 +172,7 @@ class AgentChats:
             return False
 
     def _agent_chats(self, agent_id: str) -> list[dict]:
-        return [agent for agent in self._all('bots') if agent.get('chat_of') == agent_id and not agent.get('_deleted')]
+        return [chat for chat in self._all('bots') if chat.get('chat_of') == agent_id and not chat.get('_deleted')]
 
     def _check_chat_change(self, agent: dict, data: dict) -> None:
         from .service_base import ServiceError

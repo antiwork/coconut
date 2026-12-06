@@ -43,7 +43,7 @@ class TeamTyping:
     """The writes of the typing of an agent. Team mixes this class in."""
 
     def _team_direct_typing_write(self, space: dict, agent: str, member: str, agreement: str, on: bool) -> None:
-        """Write the typing sign of the agent with the `bot` entry `bot` in its direct chat with `member`: a `direct`
+        """Write the typing sign of the agent `agent` (the ID of its `bot` entry) in its direct chat with `member`: a `direct`
         entry that is not kept, with a box that only the Mac of `member` opens. `agreement` is the public agreement key
         of that member. The caller holds the lock of the space, and no lock of the service."""
         secrets = team_keys.read(self.root, space['room'])

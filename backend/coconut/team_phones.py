@@ -486,7 +486,7 @@ class TeamPhones:
                     check=None) -> dict:
         """A message of the member to the agent, and its trigger. With an `Idempotency-Key`, the entry ID comes from
         the space, the member and the key, so a repeat finds the first write. A key of another message (other text,
-        reply or agent) answers 409, as in space.team_request. `thread` names the conversation (`main`, `new` or one of
+        reply or agent) answers 409, as in Team.team_request. `thread` names the conversation (`main`, `new` or one of
         the chat), and a reply to a question of a blocker goes to the conversation of the blocker (_phone_blocker_thread) in
         its place. A message about a page (`about_document_id`, the ID of a space page of the agent, as on a full Mac) or
         about an open blocker before its answer (`about_card_id`) goes to the conversation of that page or blocker
@@ -653,7 +653,7 @@ class TeamPhones:
         return thread
 
     def _phone_about(self, space: str, member: str, share: str, agents: list[str], blocker: str | None, entry: str) -> str:
-        """The conversation of a message about an open blocker of the member (`card`, _phone_blocker_thread) or about a
+        """The conversation of a message about an open blocker of the member (`about_card_id`, passed as `blocker`, _phone_blocker_thread) or about a
         space page of the agent of the chat (`entry`): one conversation for each page and member, with the title of the
         page. The blocker stays open: only an answer closes it. The caller holds the transaction."""
         from .documents import expired

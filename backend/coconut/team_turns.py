@@ -49,7 +49,7 @@ from .team_typing import BotTyping
 
 log = logging.getLogger(__name__)
 
-# A turn waits this long, from its start, until the adapter of the agent's agent runner takes it. The bridge counts an
+# A turn waits this long, from its start, until the adapter of the agent runner takes it. The bridge counts an
 # adapter as there for 60 seconds after its last poll, and a turn that no adapter takes in 30 seconds goes back
 # (gateway_bridge.ADAPTER_SECONDS, TAKE_SECONDS). So a stopped gateway looks there for up to a minute. Each of these
 # waits ends only at this time: a restart of the gateway takes seconds and gets the turn, and a gateway that is gone

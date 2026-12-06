@@ -159,7 +159,7 @@ class AgentProfiles:
         return path.read_text() if path.exists() else bot.get('instructions', '')
 
     def prompt_revision(self, bot: dict, runtime: str = OWN) -> str:
-        """The revision of the instructions of the agent's agent in `runtime`: its agent folder, or for another harness the
+        """The revision of the instructions of the profile of the `bots` row `bot` in `runtime`: its agent folder, or for another harness the
         file of instructions that Coconut built from the profile at the start of its last turn (runtimes.card_runtime):
         SOUL.md of mote, CLAUDE.md of Claude Code or AGENTS.md of Codex. mote's memory in BODY.md is not part of it."""
         if self.row(bot) is None:
