@@ -3465,10 +3465,13 @@ const sources: Sources = {
     if (key !== typedRound) {
       typedRound = key;
       const typing = liveSpaces.flatMap((t) => t.directs).filter((d) => d.typing);
-      for (const d of typing) d.typing = false;
-      if (typing.length > 0 && latest) {
+      for (const d of typing) {
+        d.typing = false;
+        const shown = liveState?.chats.get(d.id);
+        if (shown) shown.run = null;
+      }
+      if (typing.length > 0) {
         spacesRead = false;
-        liveState = fromSnapshot(latest);
         version += 1;
       }
     }
