@@ -1631,6 +1631,8 @@ let quiet = false;
 let latest: Snapshot | null = null;
 // The round that read the Mac once: its next reads wait on the Mac for a change.
 let polled = '';
+// The round whose first `sync` dropped the typing signs of the rounds before it.
+let typedRound = '';
 
 // The error of the last try, and whether it is quiet. A change moves the version, so the screens show the banner of the
 // error, or drop it.
@@ -3464,6 +3466,18 @@ const sources: Sources = {
   // The handshake of a round, then its work: a pairing pairs and keeps the keys; a session with the Mac reads its state.
   sync: async ([key, open], store, storage) => {
     await openKept(store, storage);
+    // A new round (the app came back, or the socket ended): a typing sign of before may have ended unseen, and the data
+    // module reads no clock. So the sign goes at once, and the round reads the spaces again.
+    if (key !== typedRound) {
+      typedRound = key;
+      const typing = liveSpaces.flatMap((t) => t.directs).filter((d) => d.typing);
+      for (const d of typing) d.typing = false;
+      if (typing.length > 0 && latest) {
+        spacesRead = false;
+        liveState = fromSnapshot(latest);
+        version += 1;
+      }
+    }
     const paired = loadPairing(store);
     if (!open || !conn || conn.key !== key || !plan) return status(key);
     try {
