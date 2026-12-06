@@ -254,7 +254,7 @@ PR_MERGE_INSTRUCTIONS = (
     'Merge permission does not expand deployment or other external-action permission. '
 )
 
-# Delete a Coconut agent from a chat, for a direct human request (service._delete_bot_from_chat).
+# Delete a Coconut agent from a chat, for a direct human request (service._delete_agent_from_chat).
 BOT_DELETION_SCHEMA = {
     'name': 'coconut_delete_bot',
     'description': 'Delete another Coconut agent when a listed direct human message requests deletion. Use its listed ID and current name. Ask which agent when the name is ambiguous. Coconut, Gumroad and Personal, the projects, cannot be deleted. This removes the agent from Coconut and stops its work and routines. Its folder stays on the Mac. Wait for a confirmed receipt before claiming success.',

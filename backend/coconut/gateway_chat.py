@@ -884,7 +884,7 @@ class GatewayChat:
         if tool == 'read_receipts':
             return self.gateway_read_receipts(task_id, arguments)
         if tool == 'delete_bot':
-            return self._delete_bot_from_chat(task_id, arguments)
+            return self._delete_agent_from_chat(task_id, arguments)
         if tool == 'correct_withdrawal':
             # The service refuses a blocker outside the turn's execution, and a blocker that a person handled.
             return self.correct_withdrawal(task_id, arguments)

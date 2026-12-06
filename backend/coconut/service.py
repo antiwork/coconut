@@ -691,7 +691,7 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
             sources.append({'id': source['id'], 'text': source['text']})
         return {'_human_sources': sources}
 
-    def _bot_deletion_input(self, task: dict) -> dict:
+    def _agent_deletion_input(self, task: dict) -> dict:
         sources = []
         for source_id in task.get('_preference_source_ids', []):
             try:
@@ -713,7 +713,7 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
         agents = {task['bot_id'], task['conversation_bot_id']}
         return agents | {agent.get('chat_of') for agent in self._all('bots') if agent['id'] in agents} - {None}
 
-    def _delete_bot_from_chat(self, task_id: str, payload: dict) -> dict:
+    def _delete_agent_from_chat(self, task_id: str, payload: dict) -> dict:
         if not isinstance(payload, dict) or set(payload) != {'source_message_id', 'target_bot_id', 'expected_name'}:
             raise ServiceError(400, 'Send only source_message_id, target_bot_id, and expected_name to delete an agent.')
         source_id = require_text(payload, 'source_message_id', 100)
@@ -3560,7 +3560,7 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
                         provider_task['_work_status_only'] = task.get('_work_status_only', False)
                     provider_task.update(view.decision_chat_input(task))
                     timing.mark('context_decisions')
-                    provider_task.update(view._bot_deletion_input(task))
+                    provider_task.update(view._agent_deletion_input(task))
                     provider_task['attachments'] = [view._public(view._get('artifacts', a)) | {'content_base64': None} | view.turn_attachment_content(a) for a in task['_turn_attachment_ids']]
                     provider_task['_available_bots'] = [{'id': b['id'], 'name': b['name'], 'role': b['role']} for b in view._all('bots') if b['id'] != agent['id'] and not b['archived'] and not b.get('_deleted') and not b.get('chat_of')]
                     if task.get('_is_return') and task.get('source_task_id'):
@@ -3774,7 +3774,7 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
         if kind in ('native_call', 'native_result', 'native_approval', 'native_question', 'native_proposal'):
             return self.native_event(task_id, kind, payload)
         if kind == 'bot_delete':
-            return self._delete_bot_from_chat(task_id, payload)
+            return self._delete_agent_from_chat(task_id, payload)
         if kind == 'bot_message':
             return self._deliver_agent_message(task_id, payload)
         if kind == 'artifact' and payload.get('kind') == 'work':
