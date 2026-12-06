@@ -1347,7 +1347,8 @@ component Coconut
     photos = []
   // Paste in a field with a picture on the clipboard: the picture is one more photo, as one of the library. Text pastes as before.
   action pastePhoto(e: ClipboardEvent)
-    if e.files.length > 0
+    // The names of IMAGE_NAME in app.ts: a paste of other files (a PDF with its name) pastes its text.
+    if e.files.map(f => [".png", ".jpg", ".jpeg", ".gif", ".webp", ".heic"].map(x => f.toLowerCase().endsWith(x)).includes(true)).includes(true)
       preventDefault()
       send pastedNow = pastePhotos(e.files, attachPlace)
   // The copy takes a moment: the pictures go only to the place that got the paste, and drop if the person left it.
