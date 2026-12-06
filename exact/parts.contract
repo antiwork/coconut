@@ -100,7 +100,7 @@ component Paras
             ParaText(b=b, grow=true)
         // A code block and a table as a page shows them (kit/page.css, which rounds at 8): a code block is a quiet surface, round at 10,
         // that scrolls sideways when a line is wider than the screen; a code line never wraps. A table has no box: a hairline above each
-        // row after the header, the header in 13 gray. Each column is as wide as its longest cell (`w`, 72 to 200
+        // row after the header, the header in 13 and the ink of its bubble at 60%. Each column is as wide as its longest cell (`w`, 72 to 200
         // points; a short table shares out what it lacks of 330 among its columns, and its rows are as wide as the text, so the hairlines end at its right edge); a table that is wider than the screen scrolls sideways, and the next column shows at the
         // edge. A long cell wraps in its column and a row is as high as its tallest cell.
         else if b.kind == "code"
@@ -112,7 +112,7 @@ component Paras
               for r in b.rows key=r.key
                 row align-items="flex-start" align-self="stretch" min-width=r.span border-top-width=(r.key == "0" ? 0 : 0.5) border-top-style="solid" border-top-color=hair()
                   for c in r.cells key=c.key
-                    text c.text font=(c.strong ? "-exact-footnote" : "-exact-subheadline") color=(c.strong ? quiet() : primary()) font-variant-numeric="tabular-nums" flex-grow=0 flex-shrink=0 width=c.w padding="8px 16px 8px 0px" box-sizing="border-box" class=Breaks
+                    text c.text font=(c.strong ? "-exact-footnote" : "-exact-subheadline") opacity=(c.strong ? 0.6 : 1) font-variant-numeric="tabular-nums" flex-grow=0 flex-shrink=0 width=c.w padding="8px 16px 8px 0px" box-sizing="border-box" class=Breaks
         else
           ParaText(b=b, grow=false)
 
