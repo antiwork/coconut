@@ -825,15 +825,12 @@ component Coconut
   // A reply from the page of a blocker to a space agent starts the answer to its ask (afterDecide).
   action afterStart
     if startedId == ""
-      // The words and the files come back together to the composer that they left, in front of a newer draft there.
-      if attachPlace == sendFrom
-        barNote = sendPlace.startsWith("card:") ? "Your reply did not go. Try again." : "The words did not go. Try again."
-        tellDraft = barWords == "" ? tellDraft : tellDraft == "" ? barWords : `${barWords}\n\n${tellDraft}`
-        attached = filesHere ? barFiles.concat(attached) : barFiles
-        photos = filesHere ? barPhotos.concat(photos) : barPhotos
-        attachedAt = attachPlace
-      else
-        barNote = "Your earlier words did not go."
+      // The bar is one bar: the words and the files come back together to it where the person is now, in front of a newer draft.
+      barNote = attachPlace == sendFrom ? (sendPlace.startsWith("card:") ? "Your reply did not go. Try again." : "The words did not go. Try again.") : (sendPlace.startsWith("card:") ? "Your earlier reply did not go. It is back in the field." : "Your earlier words did not go. They are back in the field.")
+      tellDraft = barWords == "" ? tellDraft : tellDraft == "" ? barWords : `${barWords}\n\n${tellDraft}`
+      attached = filesHere ? barFiles.concat(attached) : barFiles
+      photos = filesHere ? barPhotos.concat(photos) : barPhotos
+      attachedAt = attachPlace
     else if onBlocker and sendPlace == `card:${top(nav).params.id}`
       barAnswer = barWords
       barAnswerRef = decideRef
