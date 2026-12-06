@@ -322,7 +322,7 @@ component Coconut
   // The menu asks again once the Mac took a model or an effort, so its mark moves.
   mutation modelSet as shape Ack queue refreshes chat, options
   mutation effortSet as shape Ack queue refreshes chat, options
-  mutation pastedNow as shape Pasted then tookPaste
+  mutation pastedNow as shape Pasted queue then tookPaste
   derive now = time.epochAtZero + since
   derive still = viewport.prefersReducedMotion
   derive mode = demo ? "demo" : saved.paired ? "live" : "pair"
