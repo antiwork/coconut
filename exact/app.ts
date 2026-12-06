@@ -872,7 +872,7 @@ interface LvDecision extends RawDecision {
   inbox_swipe_id?: string | null;
 }
 interface LvArtifact { id: string; title: string; preview: string; kind?: string; status?: string; url?: string | null }
-interface Snapshot { server_time: string; cursor: number; model: string | null; bots: LvBot[]; messages: LvMessage[]; tasks: LvTask[]; decisions: LvDecision[]; artifacts: LvArtifact[]; has?: Has; space_name?: string; titles?: Record<string, string> }
+interface Snapshot { server_time: string; cursor: number; model: string | null; bots: LvBot[]; messages: LvMessage[]; tasks: LvTask[]; decisions: LvDecision[]; artifacts: LvArtifact[]; has?: Has; space_name?: string; titles?: Record<string, string>; spaces?: LiveSpace[] }
 // An answer of `GET /v1/updates` (X-Coconut-Updates 4): the changes after `after` up to `cursor`, or
 // a whole state in `reset` when the Mac cannot list them.
 interface Page {
@@ -2104,6 +2104,8 @@ const openKept = async (store: Store, storage: Storage): Promise<void> => {
     if (snap && pairing === paired && !liveState && !latest) {
       for (const [id, title] of Object.entries(snap.titles ?? {})) if (!openedTitle.has(id)) openedTitle.set(id, title);
       takeHas(snap);
+      // The chats with space agents as the phone kept them, with no typing sign of the past. A cache of an older build has none.
+      liveSpaces = (snap.spaces ?? []).map((t) => ({ ...t, directs: t.directs.map((d) => ({ ...d, typing: false })) }));
       liveState = fromSnapshot(snap);
       cached = true;
       version += 1;
@@ -3518,7 +3520,7 @@ const sources: Sources = {
       if (next && paired && unsaved && (at - cachedAt >= CACHE_EVERY || (page !== null && page.cursor === page.after))) {
         unsaved = false;
         cachedAt = at;
-        await saveCache(storage, paired.route, { ...next, titles: Object.fromEntries(openedTitle) });
+        await saveCache(storage, paired.route, { ...next, titles: Object.fromEntries(openedTitle), spaces: liveSpaces });
       }
       await settingsRead;
       reads += 1;
