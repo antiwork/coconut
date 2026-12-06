@@ -499,7 +499,9 @@ component Coconut
     // After more than 5 seconds in the background, iOS may have ended the socket with no close event, and its read
     // then holds `live` for up to 45 seconds. A new round starts at once (at most once in 10 seconds, reconnectNow),
     // unless a write waits for its answer on the old socket (app.ts, `wakeRound`).
-    if mode == "live" and hiddenAt > 0 and woke - hiddenAt > 5000 and not delivery.staged
+    // The time away is on the wall clock: `performanceNow()` stops while the phone sleeps, and `time.epochAtZero` moves
+    // by that sleep.
+    if mode == "live" and hiddenAt > 0 and time.epochAtZero + woke - hiddenAt > 5000 and not delivery.staged
       send woken = wakeRound()
   action afterWake
     if (match woken { case some(w) => w.ok, case none => false })
@@ -1099,7 +1101,7 @@ component Coconut
   task hurrying when page.visibilityState == "hidden"
     after(1, hurry)
   action hurry
-    hiddenAt = performanceNow()
+    hiddenAt = time.epochAtZero + performanceNow()
     send hurried = hurryAnswers()
   task barAnswering when barAnswerRef != "" key=barAnswerRef
     after(10000, endBarAnswer)
