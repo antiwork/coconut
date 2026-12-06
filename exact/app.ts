@@ -42,6 +42,8 @@ const NEEDS_YOU = 'coconut-needs-you';
 export const grants = [
   `net.fetch ${RELAY}`, 'net.websocket wss://coconut-push.gumroad.workers.dev', `secret.keep ${SAVED}`, `secret.keep ${PUSH}`,
   `secret.keep ${NEEDS_YOU}`, 'fs.read app:/tmp/picked', `fs.read ${UPLOADS}`, `fs.write ${UPLOADS}`, `sqlite.open ${CACHE}`,
+  // A pasted picture is a `doc:` file of this launch (pastePhotos). A binary built before this grant cannot take an update that has it.
+  'fs.read doc:/',
   // Notifications through the relay (push.ts): the system prompt, the APNs token and App Attest. A binary built
   // before these grants cannot take an update that has them.
   'device.notifications purpose.notifications', 'device.push', 'device.attestation',
@@ -3924,6 +3926,24 @@ const sources: Sources = {
     if (next) await fetchPhoto(storage, next);
     mediaCount += 1;
     return { n: mediaCount, missing: filesOf(chat).filter((file) => !kept.has(file) && !unloadable.has(file)).length };
+  },
+
+  // The pictures of a paste (`files` of its ClipboardEvent: `doc:` files, a copied picture as `image.png`), each copied
+  // into UPLOADS as a picked photo, so the field shows it and Send fits it as it fits a photo of the library. Other
+  // files and a picture that does not copy stay out.
+  pastePhotos: async ([paths], _store, storage): Promise<{ files: PickedFile[] }> => {
+    const files: PickedFile[] = [];
+    await makeFolder(storage, UPLOADS).catch(() => undefined);
+    for (const from of paths.filter((p) => IMAGE_NAME.test(p))) {
+      const name = from.split('/').pop() as string;
+      const path = `${UPLOADS}/${crypto.randomUUID()}-${name}`;
+      try {
+        await storage.fs.copyFile(from, path);
+        const ext = name.split('.').pop()?.toLowerCase();
+        files.push({ path, name, type: `image/${ext === 'jpg' ? 'jpeg' : ext}`, size: (await storage.fs.stat(path)).size, width: null, height: null, duration: null });
+      } catch { /* not a file this launch can read */ }
+    }
+    return { files };
   },
 
   // A tap on a photo that did not load: it counts as missing again, so the open chat asks the Mac for it once more.

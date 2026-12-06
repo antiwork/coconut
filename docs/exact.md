@@ -437,7 +437,9 @@ the Swift app does; the working line names the model of the chat. A Mac that ref
 does not make agents (they are fixed), show space chats, or get push yet.
 
 Attachments. The plus of the composer offers Attach file and Photo library, Exact's pickers, which copy each file into
-`app:/tmp/picked`. Send shows the message at once (`queueMessage`), with a row for each file, and then sends it
+`app:/tmp/picked`. Paste in the field of the bar or of a chat with a picture on the clipboard adds the picture as one
+more photo (`pastePhoto`, `pastePhotos`): Exact gives the paste's picture as a `doc:` file, and the app copies it into
+`app:/tmp/upload` under the grant `fs.read doc:/`, which needs a new binary. Text pastes as before. Send shows the message at once (`queueMessage`), with a row for each file, and then sends it
 (`sendMessage`): each file goes up with `POST /v1/attachments` (the agent, the name and the bytes in base64, with its own
 idempotency key, as `AppStore.uploadAttachment`), and the message names them in `attachment_ids`. Files alone go with
 the text `[attachment]`, which the chat does not show (`AttachmentOnly`). A file of the file picker goes as it is, from

@@ -11,7 +11,7 @@
 // values written out where none does, because the SDK snapshot that Exact Build compiles with (2026-11-14) refuses a
 // token name as a colour. A thing that a person presses is Liquid Glass (`backgroundMaterial="glass"`) and everything else is flat (docs/exact.md, One look).
 // Colours, fonts, sizes and the safe area are the platform's unless a row says otherwise.
-use Ack, Arranged, Decided, PageWords, Chat, DeliveryState, Draft, Edited, Home, Inbox, Layout, Live, Made, Media, ModelOptions, PageAsk, PageFile, PageList, PairCode, PairState, Photo, Saved, Sock, Time, Viewport, Notify, Page, DemoReply from "./shapes.contract"
+use Ack, Arranged, Pasted, Decided, PageWords, Chat, DeliveryState, Draft, Edited, Home, Inbox, Layout, Live, Made, Media, ModelOptions, PageAsk, PageFile, PageList, PairCode, PairState, Photo, Saved, Sock, Time, Viewport, Notify, Page, DemoReply from "./shapes.contract"
 use AskBar, BarNote, Paras, Working, FileChips, FileChip, fadeIn, riseIn, HomeBlocker, BlockerPage, HomeAnswered, HomeSection, HomeLine, ChatLine, PinCapsule, BarLayer, ground, groundBlack, veil, cardFill, primary, quiet, compactAge, AboutLine, Breaks, Composer, HoldAction, PairRow, ArtifactCard, Bubble, HandoffRow, Switch, BlockerView, DayPill, PageCard, DraftBox, DraftEdit, NewLine, NoticeCard, PhotoTile, ProcessRow, SenderLine, SwipeDelete, WorkingLine, TypingDots, ReplyLine, attention, PageTile, ink, hair, raised, onInk, ControlOption, Control, ControlRound, ControlMenu from "./parts.contract"
 use EmptyState from "exact:content"
 use CoconutLoader from "./loader.contract"
@@ -322,6 +322,7 @@ component Coconut
   // The menu asks again once the Mac took a model or an effort, so its mark moves.
   mutation modelSet as shape Ack queue refreshes chat, options
   mutation effortSet as shape Ack queue refreshes chat, options
+  mutation pastedNow as shape Pasted then tookPaste
   derive now = time.epochAtZero + since
   derive still = viewport.prefersReducedMotion
   derive mode = demo ? "demo" : saved.paired ? "live" : "pair"
@@ -1346,6 +1347,17 @@ component Coconut
   action dropAttached
     attached = []
     photos = []
+  // Paste in a field with a picture on the clipboard: the picture is one more photo, as one of the library. Text pastes as before.
+  action pastePhoto(e: ClipboardEvent)
+    if e.files.length > 0
+      preventDefault()
+      send pastedNow = pastePhotos(e.files)
+  action tookPaste
+    match pastedNow
+      case some(p)
+        if p.files.length > 0
+          pickedPhotos(p.files)
+      case none
   action detach(path: string)
     attached = attached.filter(f => f.path != path)
     photos = photos.filter(p => p != path)
@@ -1569,7 +1581,7 @@ component Coconut
                         PinCapsule(symbol="symbol:sf/square.grid.2x2", label="All pages", open=openAllPages, test="pin-all-pages", still=still)
                       PinCapsule(symbol="symbol:sf/clock", label="Recent", open=openRecent, test="pin-recent", still=still)
                       view width=8 height=1 flex-shrink=0 aria-hidden=true
-                AskBar(value=tellDraft, edit=editBar, began=barBegan, ended=barEnded, send=barSend, canSend=barCanSend, placeholder=`Ask ${agentName}`, keys=(viewport.keyboardHeight > 0), menu="bar-plus-menu", note=barNote, busy=pending(decided), canUndo=(layoutBefore != ""), undo=undoLayout, still=still)
+                AskBar(value=tellDraft, edit=editBar, paste=pastePhoto, began=barBegan, ended=barEnded, send=barSend, canSend=barCanSend, placeholder=`Ask ${agentName}`, keys=(viewport.keyboardHeight > 0), menu="bar-plus-menu", note=barNote, busy=pending(decided), canUndo=(layoutBefore != ""), undo=undoLayout, still=still)
                   FileChips(count=attached.length)
                     for n in attached key=n.path
                       FileChip(name=n.name, remove=detach(n.path), still=still)
@@ -1623,7 +1635,7 @@ component Coconut
                       text `✓ ${barAnswer}` font="-exact-subheadline" line-clamp=1 class=Breaks testId="blocker-answered"
                   if barAbout != ""
                     AboutLine(title=barAbout, drop=dropBarAbout, still=still, test="bar-about")
-                  AskBar(value=tellDraft, edit=editBar, began=barBegan, ended=barEnded, send=barSend, canSend=(barCanSend and not pending(started) and not pending(repliedBlocker)), placeholder=(barBlocker ? "Answer or reply" : `Ask ${agentName}`), keys=(viewport.keyboardHeight > 0), menu="bar-plus-menu", note=barNote, busy=(pending(decided) or pending(repliedBlocker) or pending(started)), canUndo=(layoutBefore != ""), undo=undoLayout, still=still)
+                  AskBar(value=tellDraft, edit=editBar, paste=pastePhoto, began=barBegan, ended=barEnded, send=barSend, canSend=(barCanSend and not pending(started) and not pending(repliedBlocker)), placeholder=(barBlocker ? "Answer or reply" : `Ask ${agentName}`), keys=(viewport.keyboardHeight > 0), menu="bar-plus-menu", note=barNote, busy=(pending(decided) or pending(repliedBlocker) or pending(started)), canUndo=(layoutBefore != ""), undo=undoLayout, still=still)
                     FileChips(count=attached.length)
                       for n in attached key=n.path
                         FileChip(name=n.name, remove=detach(n.path), still=still)
@@ -1671,7 +1683,7 @@ component Coconut
                 else
                   text "No chats yet" font="-exact-body" color=quiet() text-align="center" padding-top=120 testId="recent-empty"
             column class=BarLayer
-              AskBar(value=tellDraft, edit=editBar, began=barBegan, ended=barEnded, send=barSend, canSend=barCanSend, placeholder=`Ask ${agentName}`, keys=(viewport.keyboardHeight > 0), menu="bar-plus-menu", note=barNote, busy=pending(decided), canUndo=(layoutBefore != ""), undo=undoLayout, still=still)
+              AskBar(value=tellDraft, edit=editBar, paste=pastePhoto, began=barBegan, ended=barEnded, send=barSend, canSend=barCanSend, placeholder=`Ask ${agentName}`, keys=(viewport.keyboardHeight > 0), menu="bar-plus-menu", note=barNote, busy=pending(decided), canUndo=(layoutBefore != ""), undo=undoLayout, still=still)
                 FileChips(count=attached.length)
                   for n in attached key=n.path
                     FileChip(name=n.name, remove=detach(n.path), still=still)
@@ -1812,7 +1824,7 @@ component Coconut
                 // The plus: a file, a photo of the library, the model and the effort. The same size as the plus of the one bar.
                 ControlMenu(menu="plus-menu", d=(viewport.keyboardHeight > 0 ? 40 : 48), label="More options", test="composer-plus", keep=true)
                   image "symbol:add" font="-exact-title3" font-weight=600 color=ink()
-                Composer(field=`chat-input-${e.id}`, value=chatDraft, edit=editChat, placeholder=`Message ${chat.agent}`, about=replying, canSend=canSend, send=sendChat, busy=sending, running=(chat.turn.running and chat.kind != "direct"), stop=stopChat, focus=false, keys=(viewport.keyboardHeight > 0), still=still, boxTest="composer-box", inputTest="chat-input", sendTest="composer-send")
+                Composer(field=`chat-input-${e.id}`, value=chatDraft, edit=editChat, paste=pastePhoto, placeholder=`Message ${chat.agent}`, about=replying, canSend=canSend, send=sendChat, busy=sending, running=(chat.turn.running and chat.kind != "direct"), stop=stopChat, focus=false, keys=(viewport.keyboardHeight > 0), still=still, boxTest="composer-box", inputTest="chat-input", sendTest="composer-send")
                   if replying
                     ReplyLine(who=replyWho, words=replyQuote, drop=dropMsgReply, still=still)
                   if attached.length > 0
@@ -1860,7 +1872,7 @@ component Coconut
                 BarNote(canUndo=(actUrl != ""), undo=undoPageAct, still=still)
                   button press=tapPageAct appearance="none" display="flex" align-items="center" gap=6 min-width=0 text-align="start" testId="page-act-line"
                     text actLine font="-exact-subheadline" line-clamp=2 class=Breaks
-              AskBar(value=tellDraft, edit=editBar, began=barBegan, ended=barEnded, send=pageSend, canSend=barCanSend, placeholder=`Ask ${agentName}`, keys=(viewport.keyboardHeight > 0), menu="bar-plus-menu", note=barNote, busy=pending(decided), canUndo=(layoutBefore != ""), undo=undoLayout, still=still)
+              AskBar(value=tellDraft, edit=editBar, paste=pastePhoto, began=barBegan, ended=barEnded, send=pageSend, canSend=barCanSend, placeholder=`Ask ${agentName}`, keys=(viewport.keyboardHeight > 0), menu="bar-plus-menu", note=barNote, busy=pending(decided), canUndo=(layoutBefore != ""), undo=undoLayout, still=still)
                 FileChips(count=attached.length)
                   for n in attached key=n.path
                     FileChip(name=n.name, remove=detach(n.path), still=still)
@@ -2052,7 +2064,7 @@ component Coconut
                     for p, i in library.pages.filter(x => x.pinned).concat(library.pages.filter(x => not x.pinned)) key=p.id
                       ChatLine(title=p.title, preview=(p.pinned ? "Pinned" : ""), time=compactAge(p.at, now, time.utcOffset), unread=false, first=(i == 0), open=openPage(p.id), test=`all-page-${p.id}`)
             column class=BarLayer
-              AskBar(value=tellDraft, edit=editBar, began=barBegan, ended=barEnded, send=barSend, canSend=barCanSend, placeholder=`Ask ${agentName}`, keys=(viewport.keyboardHeight > 0), menu="bar-plus-menu", note=barNote, busy=pending(decided), canUndo=(layoutBefore != ""), undo=undoLayout, still=still)
+              AskBar(value=tellDraft, edit=editBar, paste=pastePhoto, began=barBegan, ended=barEnded, send=barSend, canSend=barCanSend, placeholder=`Ask ${agentName}`, keys=(viewport.keyboardHeight > 0), menu="bar-plus-menu", note=barNote, busy=pending(decided), canUndo=(layoutBefore != ""), undo=undoLayout, still=still)
                 FileChips(count=attached.length)
                   for n in attached key=n.path
                     FileChip(name=n.name, remove=detach(n.path), still=still)

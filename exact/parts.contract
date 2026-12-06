@@ -296,6 +296,7 @@ component Composer
     field: string
     value: string
     edit: action
+    paste: action
     placeholder: string
     about: bool
     canSend: bool
@@ -316,7 +317,7 @@ component Composer
       // The inner space stays still outside the words that scroll, and the field shows five whole lines.
       row align-items="flex-end" padding-right=6
         column flex=1 min-width=0 min-height=(about ? 0 : (keys ? 40 : 48)) box-sizing="border-box" justify-content="center" padding-top=(about ? 3 : (keys ? "calc((40px - 1.194rem) / 2)" : "calc((48px - 1.194rem) / 2)")) padding-bottom=(keys ? "calc((40px - 1.194rem) / 2)" : "calc((48px - 1.194rem) / 2)")
-          textarea id=field value=value input=edit autofocus=focus rows=1 field-sizing="content" max-height=fiveLines() placeholder=placeholder aria-label=placeholder class=InputText padding-top=0 padding-bottom=0 testId=inputTest
+          textarea id=field value=value input=edit paste=paste autofocus=focus rows=1 field-sizing="content" max-height=fiveLines() placeholder=placeholder aria-label=placeholder class=InputText padding-top=0 padding-bottom=0 testId=inputTest
         row align-items="center" margin-bottom=-2 flex-shrink=0 min-width=44
           if canSend
             ControlRound(first=true, d=30, still=still, keep=true, disabled=busy, pick=send, label="Send", test=sendTest)
@@ -336,6 +337,7 @@ component AskBar
   props
     value: string
     edit: action
+    paste: action
     began: action
     ended: action
     send: action
@@ -367,7 +369,7 @@ component AskBar
           // line shows against its edge.
           row align-items="flex-end" min-height=(keys ? 40 : 48)
             column flex=1 min-width=0 min-height=(keys ? 40 : 48) box-sizing="border-box" justify-content="center" padding-top=(keys ? "calc((40px - 1.194rem) / 2)" : "calc((48px - 1.194rem) / 2)") padding-bottom=(keys ? "calc((40px - 1.194rem) / 2)" : "calc((48px - 1.194rem) / 2)")
-              textarea id="bar-field" value=value input=edit focus=began blur=ended rows=1 field-sizing="content" max-height=fiveLines() placeholder=placeholder aria-label=placeholder autocorrect="off" spellcheck=false class=InputText padding-top=0 padding-bottom=0 testId="bar-field"
+              textarea id="bar-field" value=value input=edit paste=paste focus=began blur=ended rows=1 field-sizing="content" max-height=fiveLines() placeholder=placeholder aria-label=placeholder autocorrect="off" spellcheck=false class=InputText padding-top=0 padding-bottom=0 testId="bar-field"
             if canSend
               row margin=(keys ? "-2px 6px -2px 0px" : "2px 6px 2px 0px") flex-shrink=0
                 ControlRound(first=true, d=30, still=still, keep=true, disabled=false, pick=send, label="Send", test="bar-send")

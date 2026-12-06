@@ -394,6 +394,10 @@ shape ModelOptions
 shape Ack
   ok: bool
 
+// The pictures of a paste, each a copy as a photo of the library is (pastePhotos).
+shape Pasted
+  files: Picked[]
+
 // The answer of the demo's agent in a chat: the chat that it answered, which its follow-up goes to.
 shape DemoReply
   ok: bool
