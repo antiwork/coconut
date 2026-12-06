@@ -17,7 +17,7 @@ is the setting auto_archive_hours: 14 hours until the person picks another time,
 in the Coconut chat. A chat that still has something to do or to show stays. A message of the person brings an archived
 chat back (_bring_back), so an old chat continues where it was.
 
-The person merges two chats of one project by pinching their cards together in the grid of the iPhone (merge_chat). One
+The person merges two chats of one project by pinching their blockers together in the grid of the iPhone (merge_chat). One
 chat goes into the other: its agent stops, it goes to Archived, and the agent of the other chat gets its transcript and
 takes over its work.
 """
@@ -136,7 +136,7 @@ def chat_name(bot: dict) -> str:
 
 def merge_transcript(messages: list[dict], cards: list[dict]) -> str:
     """The transcript of a merged chat for the agent that takes it over: its visible messages, the newest last, and the
-    cards that waited for the person. Only the newest MERGE_TRANSCRIPT characters stay."""
+    blockers that waited for the person. Only the newest MERGE_TRANSCRIPT characters stay."""
     lines = []
     for message in reversed(messages):
         text = message['text'].strip()
@@ -148,9 +148,9 @@ def merge_transcript(messages: list[dict], cards: list[dict]) -> str:
             break
         lines.append(line)
     lines.reverse()
-    for card in cards:
-        labels = [option.get('label') for option in card.get('options') or [] if isinstance(option, dict) and option.get('label')]
-        lines.append(f'Card that waited for the person: {card.get("title") or "Untitled"}'
+    for blocker in cards:
+        labels = [option.get('label') for option in blocker.get('options') or [] if isinstance(option, dict) and option.get('label')]
+        lines.append(f'Card that waited for the person: {blocker.get("title") or "Untitled"}'
                      + (f' (choices: {", ".join(labels)})' if labels else ''))
     return '\n\n'.join(lines) if lines else 'The chat has no messages.'
 
@@ -313,7 +313,7 @@ class AgentChats:
     @staticmethod
     def _may_archive(agent: dict) -> bool:
         """A further chat that a list shows and that holds nothing for the person: no pin, no unread reply, and no
-        work or card that its status shows."""
+        work or blocker that its status shows."""
         return (bool(agent.get('chat_of')) and not agent.get('archived') and not agent.get('_deleted')
                 and not agent.get('pinned') and not agent.get('unread_count')
                 and agent.get('status', 'idle') in ('idle', 'failed'))
@@ -322,9 +322,9 @@ class AgentChats:
         """The agents that still wait for something. The caller holds the transaction.
 
         An archived chat runs no task, takes no result of a wait or of another agent, fires no routine and sends no
-        notification, not even for a card. So each of these keeps its chat out of Archived: a task that is queued,
+        notification, not even for a blocker. So each of these keeps its chat out of Archived: a task that is queued,
         runs, waits or is paused, a result on its way back (Service._deliver_returns), a wait of a turn without its
-        delivery (coconut_wait, a background process), a card that waits, also after Later, Work that runs, and a
+        delivery (coconut_wait, a background process), a blocker that waits, also after Later, Work that runs, and a
         routine that runs again or is paused.
         """
         from .background_processes import PENDING_COMPLETIONS
@@ -340,11 +340,11 @@ class AgentChats:
         waits = [row[0] for row in self.db.execute(
             "SELECT json_extract(data,'$.task_id') FROM native_receipts INDEXED BY native_receipts_pending_wait WHERE "
             + PENDING_COMPLETIONS)]
-        cards = [json.loads(raw) for (raw,) in self.db.execute(
+        blockers = [json.loads(raw) for (raw,) in self.db.execute(
             "SELECT data FROM decisions WHERE json_extract(data,'$.status')='pending'")]
-        for card in cards:
-            busy.update((card.get('bot_id'), card.get('request_bot_id')))
-        for task_id in waits + [card.get('task_id') for card in cards]:
+        for blocker in blockers:
+            busy.update((blocker.get('bot_id'), blocker.get('request_bot_id')))
+        for task_id in waits + [blocker.get('task_id') for blocker in blockers]:
             row = self.db.execute(TASK_BOTS, (task_id,)).fetchone() if task_id else None
             busy.update(row or ())
         busy.update(row[0] for row in self.db.execute(
@@ -396,9 +396,9 @@ class AgentChats:
         self._event('settings.updated', {'bot_id': agent['id']}, agent['id'])
 
     def merge_chat(self, into: dict, data, callbacks: list) -> dict:
-        """POST /v1/bots/<id>/merge: the person pinched two cards of the grid together (ChatGridView in the apps), and
+        """POST /v1/bots/<id>/merge: the person pinched two blockers of the grid together (ChatGridView in the apps), and
         the chat of `chat_id` goes into this one. Its agent stops, maybe in the middle of a step, and it goes to
-        Archived, where it stays readable. A message of the person here carries its transcript and its open cards, so
+        Archived, where it stays readable. A message of the person here carries its transcript and its open blockers, so
         the agent of this chat takes over its work (native_conversation.message_content). Both are chats of one
         project, and a project never goes. Return the merged chat. The caller holds the transaction."""
         from .native_conversation import visible_history
@@ -427,9 +427,9 @@ class AgentChats:
             into = dict(self._get('bots', into['id']), chat_title=chat['chat_title'])
             self._put('bots', into)
         title, into_title = chat_name(chat), chat_name(into)
-        cards = [card for card in self._all('decisions')
-                 if card.get('status') == 'pending' and chat['id'] in (card.get('bot_id'), card.get('request_bot_id'))]
-        transcript = merge_transcript(visible_history(self._history(chat['id'])), cards)
+        blockers = [blocker for blocker in self._all('decisions')
+                 if blocker.get('status') == 'pending' and chat['id'] in (blocker.get('bot_id'), blocker.get('request_bot_id'))]
+        transcript = merge_transcript(visible_history(self._history(chat['id'])), blockers)
         active = [task['id'] for task in self._all('tasks')
                   if task['status'] in self.ACTIVE and chat['id'] in (task['bot_id'], task.get('conversation_bot_id'))]
         for task_id in active:

@@ -52,7 +52,7 @@ ENV_FILE = 'codex.env'
 # Codex signs in by itself.
 KEYS = ()
 INSTRUCTIONS = 'AGENTS.md'
-# Coconut writes AGENTS.md from the profile before each turn, and its hash is the instruction revision of the cards.
+# Coconut writes AGENTS.md from the profile before each turn, and its hash is the instruction revision of the blockers.
 # What it can do (runtimes.OWN_CAPABILITIES): no message reaches a running turn, and every command runs without approval.
 CAPABILITIES = {'steer': False, 'resume': True, 'usage': True, 'stop': True, 'approvals': False, 'plugin': False}
 PROMPT_FILES = (INSTRUCTIONS,)

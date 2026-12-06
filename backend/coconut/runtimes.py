@@ -1,7 +1,7 @@
 """The harness that runs the chat turns of the agents: the harness, mote, Claude Code or Codex.
 
 The harness owns one run of a turn. Coconut owns the files of the agent, which are in the folder of its agent folder
-(SOUL.md, the memory and the skills), and everything between turns: the cards, the schedules and the session of each
+(SOUL.md, the memory and the skills), and everything between turns: the blockers, the schedules and the session of each
 chat and session root.
 
 One harness runs the chats of every agent of this Mac: the setting `harness` of the service (current). Until the person
@@ -15,16 +15,16 @@ A chat turn on another harness goes to the gateway bridge under the home of that
 The harness gateway takes it (gateway_chat._run_in_gateway). So does a turn of a work session: mail from the person's other
 agents (a request, a result or a return of coconut_message_bot), a question about a Work item, a PR review. Such a turn
 runs in the chat of its work session, with the worktrees of that session in its text (gateway_bridge.harness_work_turn).
-One runner of this service for each harness (runner.py) polls the bridge for these homes. A card that such a turn makes
+One runner of this service for each harness (runner.py) polls the bridge for these homes. A blocker that such a turn makes
 carries the name of its harness (`_runtime`, home_runtime). Its check runs in the same harness and in the session that
-made the card, while that harness is the setting (card_runtime).
+made the blocker, while that harness is the setting (card_runtime).
 
 The routines of the agents run on Coconut's clock as calendar files of the profile folders, each run a turn of its chat
 on the harness (calendar_routines.py). The person moves the jobs to the files once, with
 `python -m coconut.calendar_routines --move`.
 
 What a harness lacks stays on the harness: a routine that needs a feature that only the harness has, the status questions, the
-audits of work sources, the checks of the other cards, the messages of other Macs' agents (only the harness holds a flagged
+audits of work sources, the checks of the other blockers, the messages of other Macs' agents (only the harness holds a flagged
 command for approval; gateway_bridge.UNSERVED_WORK) and the turns of the team chat of a team-only Mac. A turn that the
 harness cannot take, for example on a Mac without its command, runs on the harness.
 
@@ -54,7 +54,7 @@ LOG = logging.getLogger(__name__)
 # - HOME, its folder in the profile folder, and ENV_FILE, its file of variables in its runner folder (env_file);
 # - KEYS: the variables of which it needs one, in ENV_FILE or in the environment of the service, else empty;
 # - PROMPT_FILES, the files of its home that Coconut builds from the profile, whose hash is the instruction revision
-#   of its cards;
+#   of its blockers;
 # - MISSING, command(), prepare(profile) and RUNNER, the class of its runner (runner.py);
 # - CAPABILITIES, what it can do (OWN_CAPABILITIES names each one).
 MODULES = {'mote': 'mote_runtime', 'claude-code': 'claude_runtime', 'codex': 'codex_runtime'}
@@ -71,7 +71,7 @@ DEFAULT = 'mote'
 # - resume: a turn continues the session of its chat.
 # - usage: the harness reports the tokens of each turn itself (usage.py).
 # - stop: Coconut can stop a running turn.
-# - approvals: the harness holds a flagged command until the person answers its card, so the access mode applies.
+# - approvals: the harness holds a flagged command until the person answers its blocker, so the access mode applies.
 # - plugin: the Coconut plugin runs inside the harness, the agent runner of the profile folder. It adds the records of
 #   a turn, holds the tools of a turn with a mode, and keeps the system prompt of a session. A harness without it runs
 #   in a runner of this service (runner.py), in a home of its own, and has a command to find (unready).
@@ -344,8 +344,8 @@ def runner(service, name: str):
 
 def turn_home(service, bot: dict, home, name: str | None = None):
     """The home of the bridge for a chat turn of `bot`: the home of the harness of its chat (bot_harness), else `home`,
-    the agent folder of its profile. With `name`, the home of that harness: the check of a card runs on the harness that
-    made the card (card_runtime), and so does an answer or a follow-up on a card of a work session
+    the agent folder of its profile. With `name`, the home of that harness: the check of a blocker runs on the harness that
+    made the blocker (card_runtime), and so does an answer or a follow-up on a blocker of a work session
     (gateway_chat.card_route). Any trouble with the harness leaves the turn on the harness."""
     try:
         name = name or bot_harness(service, bot.get('id'))
@@ -353,8 +353,8 @@ def turn_home(service, bot: dict, home, name: str | None = None):
             return home
         return runner(service, name).home_for(Path(home))
     except Exception:
-        # Known limit: this also holds for the check of a card whose harness has its command but whose home fails to
-        # prepare. That check runs on the harness, which cannot resume the session of the card.
+        # Known limit: this also holds for the check of a blocker whose harness has its command but whose home fails to
+        # prepare. That check runs on the harness, which cannot resume the session of the blocker.
         LOG.exception('%s could not take a turn of %s.', name or 'The harness', home)
         return home
 
@@ -381,12 +381,12 @@ def close_runners(service) -> None:
 
 
 def card_runtime(service, decision: dict) -> str:
-    """The harness that checks a card, and so whose instructions its revision hashes: the harness of the turn that made
-    the card, for a card in a chat or in a work session (gateway_bridge.harness_work_turn), while that harness runs
-    the chat of the card (bot_harness) and this Mac has its command. Else the value OWN: after a change of the setting, a card
-    of the earlier harness is checked on the harness, which cannot resume the session of the card, and its revision changes
+    """The harness that checks a blocker, and so whose instructions its revision hashes: the harness of the turn that made
+    the blocker, for a blocker in a chat or in a work session (gateway_bridge.harness_work_turn), while that harness runs
+    the chat of the blocker (bot_harness) and this Mac has its command. Else the value OWN: after a change of the setting, a blocker
+    of the earlier harness is checked on the harness, which cannot resume the session of the blocker, and its revision changes
     once.
-    The routing of the check (gateway_chat.run_gateway_context) and the revision of the card (decision_freshness) both
+    The routing of the check (gateway_chat.run_gateway_context) and the revision of the blocker (decision_freshness) both
     use it. Only an unexpected error in turn_home, for example in prepare, still runs the check on the harness once, and that
     check records the revision of the harness."""
     name = decision.get('_runtime')
@@ -396,7 +396,7 @@ def card_runtime(service, decision: dict) -> str:
     from .service_base import ServiceError
     try:
         task = service._get('tasks', decision['task_id'])
-    except ServiceError:  # a card whose task is gone must not stop a card pass
+    except ServiceError:  # a blocker whose task is gone must not stop a blocker pass
         return OWN
     if not (plain_chat_turn(task) or harness_work_turn(task)) or harness(name).command() is None \
             or name != bot_harness(service, task.get('bot_id')):

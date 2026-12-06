@@ -223,7 +223,7 @@ class TeamOnlyService(TeamPhonePush, TeamPhoneFiles, TeamPhoneCards, TeamPhonePa
         only its chats, so it learns only that its team changed (team_phones.py), and a table that only grows would
         fill the disk of a Mac that runs for months. TEAM_EVENT and BOT_DIRECTS_EVENT (a change of a chat with an agent
         in the log, for example a question of the agent for a member of the log, or its close) move the cursor of
-        each phone of the room. A phone linked to a member of the log (`of`) shows the cards of that member, and the
+        each phone of the room. A phone linked to a member of the log (`of`) shows the blockers of that member, and the
         event does not name the member. So each phone of the room reads its state once more. A chat of two people is not
         on a phone, so DIRECTS_EVENT moves no cursor. The caller holds the service lock."""
         if event_type in (TEAM_EVENT, BOT_DIRECTS_EVENT):
@@ -444,7 +444,7 @@ class TeamOnlyService(TeamPhonePush, TeamPhoneFiles, TeamPhoneCards, TeamPhonePa
         turn (team_turns.question), as a direct message to the member, never into a team chat. The answer has `card`
         and `person`, or `recorded: false`, `card: false` and `reason` when Coconut sends no question. `ask` can have
         a `key`: the person's Mac keeps one card for each key of the agent, so a send of the key again changes that
-        card. `close` with that key, one line of reason and `person` instead of `ask` resolves the card ("Handled:
+        blocker. `close` with that key, one line of reason and `person` instead of `ask` resolves the blocker ("Handled:
         <reason>."). An agent that keeps blocker files sends each file so, with the file name as the key, and with
         `kind` and `priority` of the file in `ask` (team_asks.ask_labels)."""
         home, chat, message_id = data.get('home'), parse_chat(data.get('chat_id')), data.get('message_id')
@@ -476,7 +476,7 @@ class TeamOnlyService(TeamPhonePush, TeamPhoneFiles, TeamPhoneCards, TeamPhonePa
                                                        or self._team_person(room, direct) is None)
         if not answers or room_row['state'] != ACTIVE or gone:
             return {'recorded': False, 'reason': 'The agent does not answer in this team chat.'}
-        pieces, fields, card = parts(text), {}, None
+        pieces, fields, blocker = parts(text), {}, None
         if data.get('ask') is not None:
             ask = data['ask'] if isinstance(data['ask'], dict) else {}
             options = ask.get('options') if isinstance(ask.get('options'), list) else []
@@ -490,9 +490,9 @@ class TeamOnlyService(TeamPhonePush, TeamPhoneFiles, TeamPhoneCards, TeamPhonePa
             # The question goes into the direct chat with the member, not into the chat of the chat ID, and into its
             # original conversation: only the person starts a conversation.
             pieces, direct, fields, thread = [question_text], member, {'ask': ask}, None
-            card = {'card': True, 'person': name}
+            blocker = {'card': True, 'person': name}
         elif data.get('close') is not None:
-            # The close of the card of a key, for example of a blocker whose file the agent deleted.
+            # The close of the blocker of a key, for example of a blocker whose file the agent deleted.
             from .decision_inbox import card_key
             close = data['close'] if isinstance(data['close'], dict) else {}
             key, reason, person = card_key(close.get('key')), close.get('reason'), data.get('person')
@@ -503,7 +503,7 @@ class TeamOnlyService(TeamPhonePush, TeamPhoneFiles, TeamPhoneCards, TeamPhonePa
                 share = dict(self.team_store.answering(room)).get(bot_id)
                 phones = self._team_phone_members(room)
                 members = [member['member'] for member in pick(self.team_store.members(room) + phones, person)]
-                # In the direct chat of a phone member, only that member's card closes, and the card of a phone
+                # In the direct chat of a phone member, only that member's blocker closes, and the blocker of a phone
                 # member closes only in its own chat or a team chat. A log member keeps the rule of main.
                 other = direct is not None and members[:1] != [direct] and any(
                     member['member'] in (direct, *members[:1]) for member in phones)
@@ -518,7 +518,7 @@ class TeamOnlyService(TeamPhonePush, TeamPhoneFiles, TeamPhoneCards, TeamPhonePa
                 with self.lock:
                     fresh = self.db.execute(KEY_LINE, (room, share, key, last[0])).fetchone()
                 if not fresh or fresh[3] != last[3] or fresh[4]:
-                    raise ServiceError(409, 'The card of this key changed. Read the chat again, then close it.')
+                    raise ServiceError(409, 'The blocker of this key changed. Read the chat again, then close it.')
             fields = {'ask': {'key': key, 'closed': reason}, 'check': same}
         elif direct is None:
             return {'recorded': False, 'reason': NO_PERSON}
@@ -533,17 +533,17 @@ class TeamOnlyService(TeamPhonePush, TeamPhoneFiles, TeamPhoneCards, TeamPhonePa
             shown += 1
         # The answer is true only when the log has each part. A repeat with the same message ID writes only the parts
         # that the log does not have, so after a failure of the relay or the helper the answer has `retry: true`.
-        if shown == len(pieces) and card is not None:
+        if shown == len(pieces) and blocker is not None:
             # A repeat of a send finds its first write: the answer says what that write made.
             with self.lock:
                 row = self.db.execute('SELECT member FROM team_directs WHERE room=? AND entry=? AND ask IS NOT NULL',
                                       (room, reply_entry(room, message_id, bot_id, 0))).fetchone()
                 # team_names keeps the name of the member, also after a leave.
                 person = (self.team_store.last_name(room, row[0]) or 'A member') if row else None
-            card = {'card': True, 'person': person} if person else {
+            blocker = {'card': True, 'person': person} if person else {
                 'card': False, 'reason': 'An earlier send of this message ID made no card.'}
         if shown == len(pieces):
-            return {'recorded': True, **(card or {})}
+            return {'recorded': True, **(blocker or {})}
         answer = {'recorded': False}
         if shown:
             # `shown`: the chat shows the first parts, so a send under a new message ID would show them two times.

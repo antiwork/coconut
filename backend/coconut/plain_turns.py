@@ -1,4 +1,4 @@
-"""Start card follow-ups, checks and mail as plain turns. Each starts at once: no agent has a limit, and the person
+"""Start blocker follow-ups, checks and mail as plain turns. Each starts at once: no agent has a limit, and the person
 stops any turn from its chat (POST /v1/tasks/<id>/cancel)."""
 import json
 import threading
@@ -9,9 +9,9 @@ from .native_outcomes import NativeOutcomes
 
 class PlainTurns(NativeOutcomes):
     def _start_contexts(self):
-        """Start queued card follow-ups, checks and mail (work_capacity.mail_turn) as plain turns. A chat runs
-        one turn at a time. Checks of cards (_decision_refresh) run one at a time too: no person sees or stops them, and
-        they end with the cards. Return the chats that hold a turn."""
+        """Start queued blocker follow-ups, checks and mail (work_capacity.mail_turn) as plain turns. A chat runs
+        one turn at a time. Checks of blockers (_decision_refresh) run one at a time too: no person sees or stops them, and
+        they end with the blockers. Return the chats that hold a turn."""
         from .work_capacity import execution_key, mail_turn
         self.context_threads = {k: v for k, v in self.context_threads.items() if v.is_alive()}
         live = {identity: self._get('contexts', identity) for identity in self.context_threads}
@@ -44,7 +44,7 @@ class PlainTurns(NativeOutcomes):
                 continue
             held.add(execution_key(task))
             if task.pop('_kanban_claim', None):
-                self._put('tasks', task)  # The claim of a card of an older build, which had a board.
+                self._put('tasks', task)  # The claim of a blocker of an older build, which had a board.
             def run(identity=task['id']):
                 try:
                     self._run_task(identity)

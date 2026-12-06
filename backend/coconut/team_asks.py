@@ -1,9 +1,9 @@
-"""A card for a named person: the question of a team agent for one member (docs/team-log.md, "A question for a person").
+"""A blocker for a named person: the question of a team agent for one member (docs/team-log.md, "A question for a person").
 
-The question is a direct message of the agent to the member, with `ask` in its box. That member's Mac makes a card of
+The question is a direct message of the agent to the member, with `ask` in its box. That member's Mac makes a blocker of
 it, and a tap writes "Chose: <option>" with `answer` as a direct reply to the question. The agent side is
 team_turns.question. A Mac on a build before 2026-12-01 asked with a `message` of the Team chat. A team has no Team
-chat since 2026-12-04, so such a question makes no card, and its open card closes at the next pass of its room.
+chat since 2026-12-04, so such a question makes no blocker, and its open blocker closes at the next pass of its room.
 """
 from __future__ import annotations
 
@@ -15,16 +15,16 @@ import threading
 
 log = logging.getLogger(__name__)
 
-# The longest title and option of an `ask`, and the most options: the limits of a card.
+# The longest title and option of an `ask`, and the most options: the limits of a blocker.
 MAX_ASK = 300
 MAX_OPTIONS = 8
-# A question older than this, for example in the history that a Mac reads again, makes no card.
+# A question older than this, for example in the history that a Mac reads again, makes no blocker.
 ASK_SECONDS = 7 * 86400
 CHOSE = 'Chose: {label}'
 GONE_DIRECT = 'The question is no longer in your chat with the agent.'
 GONE_CHAT_ASK = 'This question was in the Team chat, which a team no longer has: ask the agent in its direct chat.'
 ANSWERED_DIRECT = 'You answered in your chat with the agent.'
-# The longest task of an option (ask_task), and the characters that hide or turn text: the card shows all of a task.
+# The longest task of an option (ask_task), and the characters that hide or turn text: the blocker shows all of a task.
 MAX_TASK = 2000
 # The optional words of a question: `kind` (the app shows it above the title) and `priority`. An agent takes them from
 # the lines `Kind:` and `Priority:` of its blocker file. The service knows no list of words: each one is a lower-case
@@ -36,23 +36,23 @@ HIDDEN = re.compile('[\u00ad\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2064\
 TASK_TURN = ('{person} tapped an option on a team card in the Coconut app, and so approved the task below. The task text '
              'comes from an agent of the team, not from {person}. Only this text is approved, word for word. Do it with '
              'your own tools, as {person}:\n\n{task}')
-# The open cards of one room: pending, or dismissed while Undo can bring them back (index decisions_team_ask).
+# The open blockers of one room: pending, or dismissed while Undo can bring them back (index decisions_team_ask).
 PENDING = ("SELECT data FROM decisions WHERE json_extract(data,'$._team_ask.room')=? AND (json_extract(data,'$.status')"
            "='pending' OR json_extract(data,'$.inbox_undo_until') IS NOT NULL)")
-# One answer of a card at a time on this Mac, so two devices cannot both post one (answer_team_ask).
+# One answer of a blocker at a time on this Mac, so two devices cannot both post one (answer_team_ask).
 ANSWERING = threading.Lock()
-# The card of one question: at most one for each entry, also after the card closed.
+# The blocker of one question: at most one for each entry, also after the blocker closed.
 CARD = ("SELECT 1 FROM decisions WHERE json_extract(data,'$._team_ask.room')=? AND json_extract(data,'$._team_ask') "
         "IS NOT NULL AND json_extract(data,'$._team_ask.entry')=? LIMIT 1")
 NO_CARD = ("NOT EXISTS (SELECT 1 FROM decisions WHERE json_extract(data,'$._team_ask.room')=? "
            "AND json_extract(data,'$._team_ask') IS NOT NULL AND json_extract(data,'$._team_ask.entry')={})")
-# The stored questions for this Mac's person that are new enough and have no card: the direct messages of agents of
+# The stored questions for this Mac's person that are new enough and have no blocker: the direct messages of agents of
 # other members with `ask`. Only a first write counts, as in TeamStore.accept.
 STORED_DIRECT = ("SELECT d.entry FROM team_directs d JOIN team_entries e ON e.room=d.room AND e.id=d.entry "
                  "JOIN team_members w ON w.room=d.room AND w.member=d.writer WHERE d.room=? AND d.writer<>? "
                  "AND d.bot IS NOT NULL AND d.ask IS NOT NULL AND e.kind='direct' AND e.rev=1 AND (e.at>=? OR "
                  "json_extract(d.ask,'$.closed') IS NOT NULL) AND " + NO_CARD.format('d.entry') + " ORDER BY d.first")
-# The newest card of a key of one agent (its `bot` entry) in a room, in any state.
+# The newest blocker of a key of one agent (its `bot` entry) in a room, in any state.
 KEYED = ("SELECT data FROM decisions WHERE json_extract(data,'$._team_ask.room')=? AND json_extract(data,'$._team_ask') "
          "IS NOT NULL AND json_extract(data,'$._team_ask.bot')=? AND json_extract(data,'$._team_ask.key')=? "
          "ORDER BY json_extract(data,'$._team_ask.at') DESC LIMIT 1")
@@ -64,9 +64,9 @@ def ask_fields(value) -> dict | None:
     """The `ask` of a message payload, or None: a title and 1 to MAX_OPTIONS different options, each a valid text of
     1 to MAX_ASK characters, `key` when the box has a valid one (1 to 100 characters on one line), and `kind` and
     `priority` when they fit (ask_labels). With a key and
-    `closed` (a valid text of 1 to MAX_ASK characters) instead, it is the close of the card of that key:
+    `closed` (a valid text of 1 to MAX_ASK characters) instead, it is the close of the blocker of that key:
     {key, closed}. A reader ignores each other key. A reader before 2026-12-02 knows no `key` and no close: it makes a
-    card of each question, and shows a close as a plain message."""
+    blocker of each question, and shows a close as a plain message."""
     from .team_store import unicode_text
     if not isinstance(value, dict):
         return None
@@ -109,8 +109,8 @@ def ask_task(value) -> str | None | bool:
 
 
 def ask_options(ask: dict) -> list[dict]:
-    """The options of the card of an `ask`. An option with a task has `task` and `task_hash`, the sha256 of the text
-    that the card shows: a tap sends the hash back, so only the shown text runs."""
+    """The options of the blocker of an `ask`. An option with a task has `task` and `task_hash`, the sha256 of the text
+    that the blocker shows: a tap sends the hash back, so only the shown text runs."""
     from .decision_inbox import decision_options
     options = decision_options([dict(id=str(index), label=label) for index, label in enumerate(ask['options'])])
     for option, task in zip(options, ask.get('tasks') or []):
@@ -133,7 +133,7 @@ def ask_context(text: str, ask: dict) -> str:
 
 
 class TeamAsks:
-    """The cards of the questions of team agents on a person's Mac. Team mixes this class in."""
+    """The blockers of the questions of team agents on a person's Mac. Team mixes this class in."""
 
     def _team_ask_of(self, room_id: str, entry: str) -> tuple[dict | None, dict | None, dict | None]:
         """The `ask` of a question, the row of its entry, and the direct message of the agent as its chat shows it
@@ -148,12 +148,12 @@ class TeamAsks:
         return None, row, None
 
     def _team_asks(self, room_id: str, entries: list[str]) -> None:
-        """Make a card for each new question for this Mac's person, then close each pending card of the room whose
-        question is gone or has an answer. A question that cannot have its card yet waits in `asked` for the next
+        """Make a blocker for each new question for this Mac's person, then close each pending blocker of the room whose
+        question is gone or has an answer. A question that cannot have its blocker yet waits in `asked` for the next
         pass (_team_asks_waiting). The sync calls it after a change of a chat. The caller holds the transaction."""
         store = self.team_store
-        # Each question stays in `asked` until a check finds it done, also one that gets its card now: a rollback takes
-        # the card back, and the next pass drops the question when it finds the card.
+        # Each question stays in `asked` until a check finds it done, also one that gets its blocker now: a rollback takes
+        # the blocker back, and the next pass drops the question when it finds the blocker.
         queue = store.asked.setdefault(room_id, [])
         queue += [entry for entry in dict.fromkeys(entries) if entry not in queue]
         room = store.room(room_id)
@@ -165,8 +165,8 @@ class TeamAsks:
         agent = self._agent_fuse_chat() if own and entries else None
         for entry in dict.fromkeys(entries) if own else []:
             ask, row, message = self._team_ask_of(room_id, entry)
-            # A question that is gone, too old, of a member who left, or with its card already makes none. A close of
-            # any age still closes its card: a Mac that was off for a week reads it late.
+            # A question that is gone, too old, of a member who left, or with its blocker already makes none. A close of
+            # any age still closes its blocker: a Mac that was off for a week reads it late.
             if (ask is None or 'closed' not in ask and store.clock() * 1000 - row['at'] >= ASK_SECONDS * 1000
                     or store.member(room_id, row['member']) is None
                     or self.db.execute(CARD, (room_id, entry)).fetchone()):
@@ -188,22 +188,22 @@ class TeamAsks:
                 queue.remove(entry)
                 continue
             if agent is None:
-                # A Mac without its Coconut chat has no place for the card. It waits for the chat.
+                # A Mac without its Coconut chat has no place for the blocker. It waits for the chat.
                 continue
             context = ask_context(message['text'], ask)
             text = f'{message["bot_name"] or "An agent"} asks you in {room["name"]}.' + (
                 f'\n\n{context}' if context else '')
             options = ask_options(ask)
-            # A card names the agent (`bot`, its `bot` entry) and its Mac (`peer`). A question with a key names it, and
+            # A blocker names the agent (`bot`, its `bot` entry) and its Mac (`peer`). A question with a key names it, and
             # the time of its newest line (_team_ask_keyed).
             where = dict(bot=message['bot'], peer=message['member'], **(dict(key=key, at=row['at']) if key else {}))
-            self._lone_card(agent, ask['title'], text, options, {'type': 'team_ask'}, **ask_labels(ask),
+            self._lone_blocker(agent, ask['title'], text, options, {'type': 'team_ask'}, **ask_labels(ask),
                             _team_ask=dict(room=room_id, entry=entry, chat=None, members=members, **where))
-        for decision in (json.loads(data) for (data,) in self.db.execute(PENDING, (room_id,)).fetchall()):
-            ask = decision['_team_ask']
+        for blocker in (json.loads(data) for (data,) in self.db.execute(PENDING, (room_id,)).fetchall()):
+            ask = blocker['_team_ask']
             if 'bot' not in ask:
-                # A card of a question of the Team chat (the form before 2026-12-01). The chat is gone.
-                self._team_ask_close(decision, GONE_CHAT_ASK)
+                # A blocker of a question of the Team chat (the form before 2026-12-01). The chat is gone.
+                self._team_ask_close(blocker, GONE_CHAT_ASK)
                 continue
             message = store.direct(room_id, ask['entry'])
             answer = self._team_ask_answer(room_id, message, ask['members']) if message else None
@@ -211,44 +211,44 @@ class TeamAsks:
                 # The chat keeps its history after the Mac of the agent left, but nobody can answer there.
                 message = None
             if message is None or answer is not None:
-                self._team_ask_close(decision, GONE_DIRECT if message is None else ANSWERED_DIRECT,
+                self._team_ask_close(blocker, GONE_DIRECT if message is None else ANSWERED_DIRECT,
                                      bump=answer is None or answer != (room or {}).get('member'))
 
     def _team_ask_keyed(self, room_id: str, agent: str, key: str, ask: dict, row: dict, message: dict) -> bool:
         """A direct question or close with a key of the agent of the `bot` entry: one card for each room, `bot` entry
-        and key. True when the line needs no new card: the card of the key has this line or a newer one, a question
-        changed the open card in place (its answer replies to the newest question), or a close resolved it with
-        "Handled: <reason>.". A close without an open card does nothing. The caller holds the transaction."""
+        and key. True when the line needs no new blocker: the blocker of the key has this line or a newer one, a question
+        changed the open blocker in place (its answer replies to the newest question), or a close resolved it with
+        "Handled: <reason>.". A close without an open blocker does nothing. The caller holds the transaction."""
         found = self.db.execute(KEYED, (room_id, agent, key)).fetchone()
-        card = json.loads(found[0]) if found else None
-        if card is None or card['_team_ask']['at'] >= row['at']:
-            return card is not None
-        card['_team_ask'].update(at=row['at'])
-        if card['status'] != 'pending':
-            # The card of the key ended: a question makes a new card, a close finds nothing to close.
+        blocker = json.loads(found[0]) if found else None
+        if blocker is None or blocker['_team_ask']['at'] >= row['at']:
+            return blocker is not None
+        blocker['_team_ask'].update(at=row['at'])
+        if blocker['status'] != 'pending':
+            # The blocker of the key ended: a question makes a new blocker, a close finds nothing to close.
             if 'closed' in ask:
-                self._put('decisions', card)
+                self._put('decisions', blocker)
             return 'closed' in ask
         if 'closed' in ask:
-            self._team_ask_close(card, f"Handled: {ask['closed'].strip().rstrip('.')}.", resolution='asker_closed')
+            self._team_ask_close(blocker, f"Handled: {ask['closed'].strip().rstrip('.')}.", resolution='asker_closed')
             return True
         context = ask_context(message['text'], ask)
-        card['_team_ask']['entry'] = message['entry']
+        blocker['_team_ask']['entry'] = message['entry']
         for name in LABELS:
-            card.pop(name, None)
-        card.update(**ask_labels(ask), title=ask['title'], explanation=card['explanation'].split('\n\n')[0]
-                    + (f'\n\n{context}' if context else ''), revision=card['revision'] + 1,
+            blocker.pop(name, None)
+        blocker.update(**ask_labels(ask), title=ask['title'], explanation=blocker['explanation'].split('\n\n')[0]
+                    + (f'\n\n{context}' if context else ''), revision=blocker['revision'] + 1,
                     options=ask_options(ask),
                     inbox_deferred_at=None, inbox_undo_until=None)
-        self._put('decisions', card)
-        self._event('decision.updated', self._public(card), card['bot_id'], card['task_id'])
+        self._put('decisions', blocker)
+        self._event('decision.updated', self._public(blocker), blocker['bot_id'], blocker['task_id'])
         return True
 
     def _team_asks_waiting(self, room_id: str, start: bool = False) -> bool:
-        """Each pass of the sync: try again the questions of the room that wait for their card. After the first read
+        """Each pass of the sync: try again the questions of the room that wait for their blocker. After the first read
         of the room to its end since a start (`start`), first add the stored questions of the last ASK_SECONDS for
-        this Mac's person without a card, for example one that came while the Mac had no Coconut chat or while the
-        service was down. _team_asks skips each one with an answer. A team-only Mac makes no card. False when the
+        this Mac's person without a blocker, for example one that came while the Mac had no Coconut chat or while the
+        service was down. _team_asks skips each one with an answer. A team-only Mac makes no blocker. False when the
         check of a start must run again: a failure, or an active room without this Mac's member."""
         store = self.team_store
         if store.answers or not (start or store.asked.get(room_id)):
@@ -279,18 +279,18 @@ class TeamAsks:
                                *members)).fetchone()
         return row[0] if row else None
 
-    def _team_ask_close(self, decision: dict, outcome: str, bump: bool = True, resolution: str = 'source_changed'
+    def _team_ask_close(self, blocker: dict, outcome: str, bump: bool = True, resolution: str = 'source_changed'
                         ) -> None:
-        """Close a card whose question ended. An answer of this Mac's person keeps the revision (`bump` false), so the
+        """Close a blocker whose question ended. An answer of this Mac's person keeps the revision (`bump` false), so the
         app still sends a retry of that answer. The caller holds the transaction."""
         from .service_base import now
-        decision.update(status='resolved', resolution=resolution, resolved_at=now(), outcome=outcome,
-                        revision=decision['revision'] + int(bump), inbox_undo_until=None)
-        self._put('decisions', decision)
-        self._event('decision.updated', self._public(decision), decision['bot_id'], decision['task_id'])
+        blocker.update(status='resolved', resolution=resolution, resolved_at=now(), outcome=outcome,
+                        revision=blocker['revision'] + int(bump), inbox_undo_until=None)
+        self._put('decisions', blocker)
+        self._event('decision.updated', self._public(blocker), blocker['bot_id'], blocker['task_id'])
 
     def answer_team_ask(self, decision_id: str, data: dict, device: str, key: str) -> dict:
-        """POST /v1/decisions/<id>/answer of a team card: "Chose: <option>" with `answer`, or the typed reply, as a
+        """POST /v1/decisions/<id>/answer of a team blocker: "Chose: <option>" with `answer`, or the typed reply, as a
         reply to the question, in the chat of the question. It writes to the relay, so it runs outside the service
         transaction."""
         with ANSWERING:
@@ -299,8 +299,8 @@ class TeamAsks:
             from .service_base import ServiceError, now
             from .team_pages import team_id
             with self.lock:
-                decision = self._get('decisions', decision_id)
-                ask = decision.get('_team_ask') or {}
+                blocker = self._get('decisions', decision_id)
+                ask = blocker.get('_team_ask') or {}
                 direct = 'bot' in ask
                 repeat = f'card:{decision_id}:{device}:{key}' if key else ''
                 # The entry ID of team_direct_send: a repeat finds the answer that reached the relay without an
@@ -308,42 +308,42 @@ class TeamAsks:
                 entry = hashlib.sha256(f'{ask["room"]}:direct:{repeat}'.encode()).hexdigest()[:32]
                 sent = self.team_store.entry(ask['room'], entry) if repeat and direct else None
                 sent_direct = self.team_store.direct(ask['room'], entry) if sent else None
-            if key and decision.get('_team_answer_key') == key:
-                return self._public(decision)
+            if key and blocker.get('_team_answer_key') == key:
+                return self._public(blocker)
             if not direct:
                 # A question of the Team chat (the form before 2026-12-01). The chat is gone, so nothing goes there: the
-                # card ends when its ASK_SECONDS pass.
+                # blocker ends when its ASK_SECONDS pass.
                 raise ServiceError(410, GONE_CHAT_ASK)
-            if decision['status'] != 'pending' and not sent:
-                raise ServiceError(409, closed_reason(decision, 'This decision is no longer pending.'))
-            if data.get('revision') != decision['revision'] and not sent:
+            if blocker['status'] != 'pending' and not sent:
+                raise ServiceError(409, closed_reason(blocker, 'This decision is no longer pending.'))
+            if data.get('revision') != blocker['revision'] and not sent:
                 raise ServiceError(409, 'This decision changed. Review it before answering.')
             if sent_direct and sent_direct['reply_to'] != ask['entry']:
                 # The reply that reached the relay answers an older question: the agent asked the key again since.
                 raise ServiceError(409, 'This decision changed. Review it before answering.')
             if sent:
                 # The reply that reached the relay decides, not the body of the retry.
-                text, label = self._team_ask_reply(decision, sent_direct)
+                text, label = self._team_ask_reply(blocker, sent_direct)
             else:
-                option = next((item for item in decision['options'] if item['id'] == data.get('option_id')), None)
+                option = next((item for item in blocker['options'] if item['id'] == data.get('option_id')), None)
                 if option is None and not (data.get('choice') == 'reply' and decision_correction(data).strip()):
                     raise ServiceError(400, 'Choose one of the options, or reply.')
                 text = CHOSE.format(label=option['label']) if option else decision_correction(data)
                 label = option and option['label']
                 if data.get('task_hash') is not None and data['task_hash'] != (option or {}).get('task_hash'):
-                    # The app showed another task than the card has: only the shown text can run.
+                    # The app showed another task than the blocker has: only the shown text can run.
                     raise ServiceError(409, 'This decision changed. Review it before answering.')
-                coconut = data.get('task_hash') and self._get('bots', decision['bot_id'])
+                coconut = data.get('task_hash') and self._get('bots', blocker['bot_id'])
                 if coconut and (coconut['archived'] or coconut.get('_deleted')):
                     raise ServiceError(409, 'Restore the Coconut chat first: it does the task of this choice.')
 
             def still_open():
-                # Under the room lock of the write: a reply that the sync took in the meantime closed the card, or the
-                # agent asked the key again, so the card shows another question.
+                # Under the room lock of the write: a reply that the sync took in the meantime closed the blocker, or the
+                # agent asked the key again, so the blocker shows another question.
                 current = self._get('decisions', decision_id)
                 if not sent and current['status'] != 'pending':
                     raise ServiceError(409, closed_reason(current, 'This decision is no longer pending.'))
-                if not sent and current['revision'] != decision['revision']:
+                if not sent and current['revision'] != blocker['revision']:
                     raise ServiceError(409, 'This decision changed. Review it before answering.')
             try:
                 # The answer goes into the conversation of the question, so the agent answers in that session.
@@ -355,15 +355,15 @@ class TeamAsks:
                                                answer=label, check=still_open)['message']['id']
             except ServiceError:
                 with self.transaction():
-                    decision = self._get('decisions', decision_id)
+                    blocker = self._get('decisions', decision_id)
                     room = self.team_store.room(ask['room'])
-                    # An ask again moved the card to its newest question: that one decides.
-                    newest = decision['_team_ask']['entry']
+                    # An ask again moved the blocker to its newest question: that one decides.
+                    newest = blocker['_team_ask']['entry']
                     question = self.team_store.direct(ask['room'], newest)
                     if self.team_store.member(ask['room'], ask['peer']) is None:
                         question = None
-                    if decision['status'] == 'pending' and (room is None or room['state'] != 'active' or question is None):
-                        self._team_ask_close(decision, GONE_DIRECT)
+                    if blocker['status'] == 'pending' and (room is None or room['state'] != 'active' or question is None):
+                        self._team_ask_close(blocker, GONE_DIRECT)
                 raise
             # The receipt follows the stored reply: a send returns the earlier write of a repeat.
             with self.lock:
@@ -373,46 +373,46 @@ class TeamAsks:
             # A new direct reply keeps the option of this request: its box is not stored, and a typed text can look
             # like "Chose: <option>".
             if row_direct and sent:
-                text, label = self._team_ask_reply(decision, row_direct)
-            option = next((item for item in decision['options'] if item['label'] == label), None)
+                text, label = self._team_ask_reply(blocker, row_direct)
+            option = next((item for item in blocker['options'] if item['label'] == label), None)
             with self.transaction():
-                decision = self._get('decisions', decision_id)
+                blocker = self._get('decisions', decision_id)
                 # A send that found its reply stored did not run still_open, and the sync can have asked the key again
                 # since the send: the answer is to the question of this request, also when its reply is gone.
-                if decision['_team_ask']['entry'] != ask['entry']:
+                if blocker['_team_ask']['entry'] != ask['entry']:
                     raise ServiceError(409, 'This decision changed. Review it before answering.')
-                decision.update(status='approved' if option else 'replied', resolution=None, decided_at=now(),
+                blocker.update(status='approved' if option else 'replied', resolution=None, decided_at=now(),
                                 decided_by=device, decided_by_name=self._actor_name(device), _team_answer_key=key,
                                 selected_option_id=option and option['id'],
                                 selected_option_label=option and option['label'],
                                 outcome='Your answer is in your chat with the agent.')
-                decision['_answers'].append(dict(choice='approve' if option else 'reply',
+                blocker['_answers'].append(dict(choice='approve' if option else 'reply',
                                                   option_id=option and option['id'],
                                                   correction=None if option else text, decided_by=device))
                 if option and option.get('task') and data.get('task_hash') == option['task_hash']:
                     # The tap approves the task that the app showed: one turn of the person's own agent, the Coconut
-                    # chat of the card. An app without the hash (Swift, older) answers as a plain option.
+                    # chat of the blocker. An app without the hash (Swift, older) answers as a plain option.
                     room = self.team_store.room(ask['room']) or {}
                     person = (self.team_store.member(ask['room'], room.get('member')) or {}).get('name') or 'The person'
-                    # Only the task goes into the turn: the hash covers it. The other text of the card comes from the
-                    # other Mac and stays on the card.
+                    # Only the task goes into the turn: the hash covers it. The other text of the blocker comes from the
+                    # other Mac and stays on the blocker.
                     turn = TASK_TURN.format(person=person, task=option['task'])
-                    started = self._get('tasks', self._send(self._get('bots', decision['bot_id']), {'text': turn},
+                    started = self._get('tasks', self._send(self._get('bots', blocker['bot_id']), {'text': turn},
                                                             human_authored=False, text_limit=None)['id'])
-                    # A card answer is a turn of the person's chat, as the continuation of a proposal is.
+                    # A blocker answer is a turn of the person's chat, as the continuation of a proposal is.
                     self.join_chat(started)
                     self._put('tasks', started)
-                    decision['agent_task_id'] = started['id']
+                    blocker['agent_task_id'] = started['id']
                     log.info('team card %s: the tap of option %s started task %s of the Coconut chat', decision_id,
-                             option['id'], decision['agent_task_id'])
-                self._put('decisions', decision)
-                self._event('decision.updated', self._public(decision), decision['bot_id'], decision['task_id'])
-            return self._public(decision)
+                             option['id'], blocker['agent_task_id'])
+                self._put('decisions', blocker)
+                self._event('decision.updated', self._public(blocker), blocker['bot_id'], blocker['task_id'])
+            return self._public(blocker)
 
     @staticmethod
-    def _team_ask_reply(decision: dict, direct: dict | None) -> tuple[str, str | None]:
-        """The text and the chosen option of a stored direct reply to a card. The box of the reply is not stored, so its
+    def _team_ask_reply(blocker: dict, direct: dict | None) -> tuple[str, str | None]:
+        """The text and the chosen option of a stored direct reply to a blocker. The box of the reply is not stored, so its
         option is the one whose "Chose: <option>" is the text."""
         text = direct['text'] if direct else ''
-        return text, next((item['label'] for item in decision['options']
+        return text, next((item['label'] for item in blocker['options']
                            if CHOSE.format(label=item['label']) == text), None)

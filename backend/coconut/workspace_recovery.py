@@ -188,7 +188,7 @@ class WorkspaceRecovery:
                 if receipt['request'] != data or receipt['device_id'] != device:
                     raise ServiceError(409, 'This recovery key belongs to another authorization.')
                 return self._workspace_recovery_receipt(receipt)
-            # A recovery moved the worktree of a card on the board, and Coconut has no board.
+            # A recovery moved the worktree of a blocker on the board, and Coconut has no board.
             raise ServiceError(409, 'Coconut has no board, so it has no native workspace to recover.')
 
     def _pending_workspace_recovery(self):

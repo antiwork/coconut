@@ -1,4 +1,4 @@
-"""Execution adapters. The service owns decisions, permissions, and file writes.
+"""Execution adapters. The service owns blockers, permissions, and file writes.
 
 FixtureProvider runs each turn of fixture mode with scripted answers. MoteProvider (mote_provider.py) is the provider
 of a service that runs its agents."""

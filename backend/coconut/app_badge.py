@@ -1,8 +1,8 @@
-"""The number on the app icon: pending cards, unread chats and the items of "Needs attention" on Home.
+"""The number on the app icon: pending blockers, unread chats and the items of "Needs attention" on Home.
 
 The iPhone gets it in each push (PushDelivery.badge_count), and the apps count the same things from their own state
-(AppStore.appBadgeCount, with HomeFeed and AttentionRules). A card that waits long is one card, so the attention part
-leaves out the rule for late cards. It also leaves out stale data, which only a phone can see.
+(AppStore.appBadgeCount, with HomeFeed and AttentionRules). A blocker that waits long is one blocker, so the attention part
+leaves out the rule for late blockers. It also leaves out stale data, which only a phone can see.
 """
 from __future__ import annotations
 
@@ -29,16 +29,16 @@ def shown_bots(service) -> dict[str, dict]:
 
 
 def pending_cards(service) -> int:
-    """The pending cards that the person can see: not hidden, and not of a removed agent."""
+    """The pending blockers that the person can see: not hidden, and not of a removed agent."""
     visible = {agent['id'] for agent in service._all('bots') if not agent.get('_deleted')}
     count = 0
     for (raw,) in service.db.execute("SELECT data FROM decisions WHERE json_extract(data,'$.status')='pending'"):
-        decision = json.loads(raw)
-        if decision.get('_hidden') or decision.get('_deleted'):
+        blocker = json.loads(raw)
+        if blocker.get('_hidden') or blocker.get('_deleted'):
             continue
-        if decision['bot_id'] not in visible:
+        if blocker['bot_id'] not in visible:
             continue
-        task = service._get('tasks', decision['task_id'])
+        task = service._get('tasks', blocker['task_id'])
         if task['bot_id'] in visible and task.get('conversation_bot_id', task['bot_id']) in visible:
             count += 1
     return count

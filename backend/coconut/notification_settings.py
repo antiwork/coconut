@@ -2,10 +2,10 @@
 
 One JSON object in the settings table, under `notifications`:
 
-- `paused_until`: a time in UTC, or null. Until then nothing notifies, except a card that needs attention now. What
+- `paused_until`: a time in UTC, or null. Until then nothing notifies, except a blocker that needs attention now. What
   arrives during a pause never notifies later.
 - `people`: `all` (each message of the team), `mentions` (direct messages, notices, mentions and keywords), `nothing`.
-- `agents`: `all` (cards and replies), `cards`, `urgent` (cards that need attention now).
+- `agents`: `all` (blockers and replies), `cards`, `urgent` (blockers that need attention now).
 - `keywords`: words that notified in a team chat as a mention did. A team has no chat of people since 2026-12-04,
   so the list is kept for an older app and decides nothing.
 - `github`: `all` (each unread notification of the GitHub inbox), `mentions` (mentions, review requests and
@@ -71,7 +71,7 @@ def paused(settings: dict, current: float | None = None) -> bool:
 
 
 def notifies(settings: dict, kind: str, urgent=False, current: float | None = None) -> bool:
-    """Whether the settings let an item of this kind notify (push.PushDelivery.record). A card that needs attention
+    """Whether the settings let an item of this kind notify (push.PushDelivery.record). A blocker that needs attention
     now always does."""
     if kind == 'decision' and urgent:
         return True

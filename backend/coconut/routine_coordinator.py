@@ -26,7 +26,7 @@ CREATION_DELIVERY = "SELECT data FROM deliveries WHERE json_extract(data,'$.rece
 # Open intake of a waiting occurrence. Any of these means that the occurrence still works or has input to take.
 OPEN_INTAKE = ('_steering', '_live_messages', '_blocked_followup', '_return_pending',
                '_resume_decision', '_background_completion', '_pr_review', '_work_resume', '_routine_pending_bot_result')
-# A waiting card without a harness event for this long was idle, and the board of an older build archived it.
+# A waiting blocker without a harness event for this long was idle, and the board of an older build archived it.
 IDLE_AGE = 7 * 86400
 # The harness outcomes of a run that ended without success. A completed run, or one that an archive reclaimed, is not one.
 # An archive reclaims only the current run, so an earlier reclaimed run comes from a restart.
@@ -37,7 +37,7 @@ FAILED_TURN_INPUT = ('_background_completion', '_pr_review')
 # rules alone. Only the routine code writes them, so an ordinary request never has one.
 ROUTINE_PROVENANCE = ('routine_id', 'routine_occurrence_id', '_native_job', '_native_job_finished', '_native_finish_unconfirmed',
                       '_native_job_completion_receipt', '_native_job_completion', '_native_occurrence')
-# The pending decisions of an agent. Their tasks lead to the source items that the cards ask about.
+# The pending blockers of an agent. Their tasks lead to the source items that the blockers ask about.
 PENDING_DECISIONS = ("SELECT json_extract(data,'$.task_id') FROM decisions WHERE json_extract(data,'$.status')='pending' "
                      "AND json_extract(data,'$.bot_id')=?")
 # A routine task that has not finished its native job. The partial index tasks_routine_open holds these tasks.
@@ -107,7 +107,7 @@ class NativeRoutines:
                         for m in task.get('_bot_messages', [])))
 
     def _continuation_turns(self, task, native_id=None):
-        """The turns that an authenticated coconut_continue_work delivery gave this task, on the card `native_id` if given."""
+        """The turns that an authenticated coconut_continue_work delivery gave this task, on the blocker `native_id` if given."""
         turns = set()
         for row in self.db.execute(ROUTINE_DELIVERIES, (task['id'],)):
             delivery = json.loads(row[0])
@@ -124,10 +124,10 @@ class NativeRoutines:
 
         The settle pass of an older build archived the waiting task of a failed request after a few minutes. A person's
         Stop cancels the request instead, and an old idle archive takes only a task that waited for IDLE_AGE. The harness
-        must have confirmed the failure of this exact job and owner, and the occurrence must hold no input, decision, or
+        must have confirmed the failure of this exact job and owner, and the occurrence must hold no input, blocker, or
         tool call. The archived task must be the one that Coconut created for this request, ended by the run of its
-        claim without success, with no run or worker left. completion() reads that card from the adapter. A continuation
-        that failed again has its successor archived the same way. That card is the successor of the claim's input.
+        claim without success, with no run or worker left. completion() reads that blocker from the adapter. A continuation
+        that failed again has its successor archived the same way. That blocker is the successor of the claim's input.
         Anything else stays final.
         """
         if not self._settled_failure(task, card):
@@ -143,21 +143,21 @@ class NativeRoutines:
                     and runs[-1].get('outcome') in FAILED_RUN_OUTCOMES and runs[-1].get('id') == claim.get('run_id'))
 
     def settled_scheduled_continuation(self, task, card, completion):
-        """Whether Coconut's settle pass archived the scheduled card of a continuation that a finished request still owns.
+        """Whether Coconut's settle pass archived the scheduled blocker of a continuation that a finished request still owns.
 
-        A continuation of a finished request runs in a successor card. Its worker can park that card with
-        kanban_schedule to check again later. The harness then ends the run as scheduled, nothing re-gates the card, the task
-        completes, and the settle pass archives the card a day later. The work is unfinished, though.
-        For a routine, the harness must have confirmed the success of this exact job and owner, and the original card of the
+        A continuation of a finished request runs in a successor blocker. Its worker can park that blocker with
+        kanban_schedule to check again later. The harness then ends the run as scheduled, nothing re-gates the blocker, the task
+        completes, and the settle pass archives the blocker a day later. The work is unfinished, though.
+        For a routine, the harness must have confirmed the success of this exact job and owner, and the original blocker of the
         occurrence stays as it is. An ordinary request has no routine record at all; its completed input proves nothing
-        more. Either way the archived card must be the successor that Board.sync made for an authenticated
+        more. Either way the archived blocker must be the successor that Board.sync made for an authenticated
         continuation of this task, holding the current input, also authenticated. The worker of an ordinary request
-        that another agent relayed can park the original card too, before any continuation. _settled_original_card proves
-        that card and its current input instead. Migration gives a retained Work item its own card, and a continuation
-        of that card reuses it until it is done or archived. _settled_migrated_card proves that card and its current
+        that another agent relayed can park the original blocker too, before any continuation. _settled_original_blocker proves
+        that blocker and its current input instead. Migration gives a retained Work item its own blocker, and a continuation
+        of that blocker reuses it until it is done or archived. _settled_migrated_blocker proves that blocker and its current
         input instead. Its last run must be the run of the claim of that input, ended as
         scheduled. No run may have completed, and no run or worker may be left. The guards of settled_failed_occurrence
-        hold too. completion() reads the card from the adapter. Anything else stays final.
+        hold too. completion() reads the blocker from the adapter. Anything else stays final.
         """
         claim = task.get('_kanban_claim') or {}
         turn = task.get('_native_turn_id')
@@ -175,8 +175,8 @@ class NativeRoutines:
                 or (task.get('_self_recovery') or {}).get('unknown_tools')
                 or not (self._settled_occurrence(task, card, success=True) if routine
                         else self._settled_request(task, card))
-                or not (self._settled_original_card(task, card) if original
-                        else self._settled_migrated_card(task, card) if migrated
+                or not (self._settled_original_blocker(task, card) if original
+                        else self._settled_migrated_blocker(task, card) if migrated
                         else {turn, key[len(prefix):]} <= self._continuation_turns(task))):
             return False
         native = completion()
@@ -195,7 +195,7 @@ class NativeRoutines:
         Before that archive, the owner or its requesting agent could continue the request. This keeps that continuation,
         and nothing else. The checks of _settled_request_failure hold. The harness must also report the same task: no run or
         worker left, no completed run, and the last run is the claim's run, ended without success. completion() reads
-        that card from the adapter. A continuation that failed again has its successor archived the same way, and that
+        that blocker from the adapter. A continuation that failed again has its successor archived the same way, and that
         successor continues the same way.
         """
         if not self._settled_request_failure(task, card):
@@ -213,42 +213,42 @@ class NativeRoutines:
                     and (runs[-1].get('outcome') == 'blocked' or not self._provider_successor(task, card)))
 
     @staticmethod
-    def _provider_successor(task, card):
-        """Whether the card is the successor that Board.sync made for the current input of a request without a retained
+    def _provider_successor(task, blocker):
+        """Whether the blocker is the successor that Board.sync made for the current input of a request without a retained
         native outcome, and the model provider stopped that input's turn for a while.
 
-        Board.sync gives new input to such a request a card under the key coconut:<id>:<input>. When the provider stops a
-        turn for a while (TRANSIENT_ERROR_CODES), the harness retries a card that Coconut owns (Board.finish). This card is
-        not owned, so the stop blocked it, the request failed, and the settle pass archived the card. Only that stop
-        continues. Any other failure of such a card stays final.
+        Board.sync gives new input to such a request a blocker under the key coconut:<id>:<input>. When the provider stops a
+        turn for a while (TRANSIENT_ERROR_CODES), the harness retries a blocker that Coconut owns (Board.finish). This blocker is
+        not owned, so the stop blocked it, the request failed, and the settle pass archived the blocker. Only that stop
+        continues. Any other failure of such a blocker stays final.
         """
         claim = task.get('_kanban_claim') or {}
         return bool(not task.get('_native_outcome_id') and claim.get('input') and task.get('error_code') in TRANSIENT_ERROR_CODES
-                    and card.get('idempotency_key') == 'coconut:' + task['id'] + ':' + claim['input'])
+                    and blocker.get('idempotency_key') == 'coconut:' + task['id'] + ':' + claim['input'])
 
-    def _settled_request_failure(self, task, card):
-        """The checks of settled_failed_request that read only Coconut's records and the snapshot card.
+    def _settled_request_failure(self, task, blocker):
+        """The checks of settled_failed_request that read only Coconut's records and the snapshot blocker.
 
         The request has no routine record, and no person stopped it. Coconut created the request once. Its claim names
         the archived task and the current input, and Coconut started the run of that claim. No tool call is unknown.
         Its only open input is the input that the failed turn never received, which the continuation hands to the
-        retry. The checks of _settled_card hold too, so an old idle archive is not it. The card is the request's
-        original card, the successor of its retained outcome for the claim's input, or the successor that a provider
+        retry. The checks of _settled_blocker hold too, so an old idle archive is not it. The blocker is the request's
+        original blocker, the successor of its retained outcome for the claim's input, or the successor that a provider
         stop ended (_provider_successor).
         """
         claim = task.get('_kanban_claim') or {}
         turn = task.get('_native_turn_id')
         keys = {'coconut:' + task['id']}
-        if task.get('_native_outcome_id') == card.get('id') and claim.get('input'):
+        if task.get('_native_outcome_id') == blocker.get('id') and claim.get('input'):
             keys.add('coconut-followup:' + task['id'] + ':' + claim['input'])
-        if self._provider_successor(task, card):
-            keys.add(card['idempotency_key'])
+        if self._provider_successor(task, blocker):
+            keys.add(blocker['idempotency_key'])
         if (task['status'] != 'failed' or any(field in task for field in ROUTINE_PROVENANCE)
-                or task.get('_native_outcome_id') not in (None, card.get('id')) or card.get('idempotency_key') not in keys
+                or task.get('_native_outcome_id') not in (None, blocker.get('id')) or blocker.get('idempotency_key') not in keys
                 or not turn or claim.get('input') != turn or type(claim.get('run_id')) is not int
                 or task.get('_kanban_started') != claim['run_id']
                 or (task.get('_self_recovery') or {}).get('unknown_tools')
-                or not self._settled_card(task, card, carried=FAILED_TURN_INPUT)):
+                or not self._settled_blocker(task, blocker, carried=FAILED_TURN_INPUT)):
             return False
         return self._created_once(task)
 
@@ -266,22 +266,22 @@ class NativeRoutines:
     def settled_closed_source(self, task, card, completion):
         """Whether the assignment pass ended this request because every source that it works on closed.
 
-        In an older build, the board's assignment pass picked an idle card, archived it with the comment STALE_NOTE,
+        In an older build, the board's assignment pass picked an idle blocker, archived it with the comment STALE_NOTE,
         and the reconciler then cancelled the request of the archived input. The request can still continue, but only
         when its owner or requesting agent asks for it explicitly (continue_work's continue_closed_source).
 
-        The checks read Coconut's records and the snapshot card first. The request has no routine record. The card is
-        its retained outcome, which is the only kind that the reconciler cancels. Its claim names the card, Coconut
-        started the run of that claim, and the card holds the request's current input. The Coconut card in its tenant
+        The checks read Coconut's records and the snapshot blocker first. The request has no routine record. The blocker is
+        its retained outcome, which is the only kind that the reconciler cancels. Its claim names the blocker, Coconut
+        started the run of that claim, and the blocker holds the request's current input. The Coconut blocker in its tenant
         has no run, worker, or open parent. The request has no worker, unknown tool call, or open input, no archive
-        closed any of its cards, and no person cancelled or dismissed its Work. The turn's PR or process check is the
-        only input that may stay, and the continuation replaces it. completion() then reads the card from the adapter:
-        the same card and input, no completed run, the claim's run last and ended without success, and STALE_NOTE as
+        closed any of its blockers, and no person cancelled or dismissed its Work. The turn's PR or process check is the
+        only input that may stay, and the continuation replaces it. completion() then reads the blocker from the adapter:
+        the same blocker and input, no completed run, the claim's run last and ended without success, and STALE_NOTE as
         the next event after the latest archive, with only comments after it. Coconut created the request once, no Stop
-        or routine touched it, and its last cancellation came after that archive. Every source that links the card or
-        the request is still closed, left before the archive, and has no open card. Anything else stays final.
+        or routine touched it, and its last cancellation came after that archive. Every source that links the blocker or
+        the request is still closed, left before the archive, and has no open blocker. Anything else stays final.
 
-        The worker can also park the card with kanban_schedule. The harness then ends the claim's run as scheduled and the
+        The worker can also park the blocker with kanban_schedule. The harness then ends the claim's run as scheduled and the
         request completes, so the reconciler has nothing to cancel after the archive. The work is unfinished, though
         (see settled_scheduled_continuation). That completed request continues the same way: its claim's run ended as
         scheduled, and no person or routine touched it, nothing cancelled it, and it completed before the archive.
@@ -365,11 +365,11 @@ class NativeRoutines:
             return False
         return before and created in ([task['bot_id']], [task.get('conversation_bot_id')])
 
-    def _sources_closed(self, task, card, archived_at):
-        """Whether every source item that links the card or the request is still closed and left before the archive.
+    def _sources_closed(self, task, blocker, archived_at):
+        """Whether every source item that links the blocker or the request is still closed and left before the archive.
 
         Each work source saves its links and the time each linked item left its open list (work_sources.source_left).
-        An item that opened again has no such time. At least one link must exist, and no card that it names may wait.
+        An item that opened again has no such time. At least one link must exist, and no blocker that it names may wait.
         """
         linked = False
         for (raw,) in self.db.execute(WORK_SOURCE_STATES):
@@ -378,32 +378,32 @@ class NativeRoutines:
             left = state.get('source_left') if isinstance(state, dict) else None
             for item, binding in (links.items() if isinstance(links, dict) else ()):
                 names = binding.get('task_ids') if isinstance(binding, dict) else None
-                if not isinstance(names, list) or not any(name in (card['id'], task['id']) for name in names):
+                if not isinstance(names, list) or not any(name in (blocker['id'], task['id']) for name in names):
                     continue
                 when = left.get(item) if isinstance(left, dict) else None
-                cards = binding.get('decision_ids', [])
-                if not isinstance(when, (int, float)) or int(when) > archived_at or not isinstance(cards, list):
+                blockers = binding.get('decision_ids', [])
+                if not isinstance(when, (int, float)) or int(when) > archived_at or not isinstance(blockers, list):
                     return False
-                for key in cards:
+                for key in blockers:
                     row = self.db.execute('SELECT data FROM decisions WHERE id=?', (key,)).fetchone() if isinstance(key, str) else None
                     if row and json.loads(row[0]).get('status') in ('pending', 'approved'):
                         return False
                 linked = True
         return linked
 
-    def _settled_failure(self, task, card):
-        """The checks of settled_failed_occurrence that read only Coconut's records and the snapshot card."""
+    def _settled_failure(self, task, blocker):
+        """The checks of settled_failed_occurrence that read only Coconut's records and the snapshot blocker."""
         claim = task.get('_kanban_claim') or {}
         keys = {'coconut:' + task['id']}
-        if task.get('_native_outcome_id') == card.get('id') and claim.get('input'):
+        if task.get('_native_outcome_id') == blocker.get('id') and claim.get('input'):
             keys.add('coconut-followup:' + task['id'] + ':' + claim['input'])
-        return (task.get('_native_outcome_id') in (None, card.get('id')) and card.get('idempotency_key') in keys
-                and self._settled_occurrence(task, card, success=False))
+        return (task.get('_native_outcome_id') in (None, blocker.get('id')) and blocker.get('idempotency_key') in keys
+                and self._settled_occurrence(task, blocker, success=False))
 
-    def _settled_occurrence(self, task, card, success):
-        """Whether the settle pass archived the card of this finished occurrence, from Coconut's records and the snapshot.
+    def _settled_occurrence(self, task, blocker, success):
+        """Whether the settle pass archived the blocker of this finished occurrence, from Coconut's records and the snapshot.
 
-        The harness confirmed the outcome of this job and owner, and no person stopped the occurrence. See _settled_card.
+        The harness confirmed the outcome of this job and owner, and no person stopped the occurrence. See _settled_blocker.
         """
         job = task.get('_native_job') or {}
         owner = (job.get('fire_claim') or {}).get('by')
@@ -411,7 +411,7 @@ class NativeRoutines:
                 or not task.get('_native_job_finished') or task.get('_native_finish_unconfirmed')
                 or task.get('routine_id') != str(uuid5(UUID(task['bot_id']), 'cron:' + job['id']))
                 or task.get('_native_job_completion_receipt') != dict(job_id=job['id'], owner=owner, success=success)
-                or not self._settled_card(task, card)):
+                or not self._settled_blocker(task, blocker)):
             return False
         triggered = False
         for kind, raw in self.db.execute(COMPLETION_EVENTS, (task['id'], task['bot_id'])):
@@ -424,27 +424,27 @@ class NativeRoutines:
                 return False
         return triggered
 
-    def _settled_request(self, task, card):
-        """Whether the settle pass archived the card of this completed ordinary request.
+    def _settled_request(self, task, blocker):
+        """Whether the settle pass archived the blocker of this completed ordinary request.
 
-        The request has no routine record, and no person ever stopped it. See _settled_card.
+        The request has no routine record, and no person ever stopped it. See _settled_blocker.
         """
-        if task['status'] != 'completed' or any(field in task for field in ROUTINE_PROVENANCE) or not self._settled_card(task, card):
+        if task['status'] != 'completed' or any(field in task for field in ROUTINE_PROVENANCE) or not self._settled_blocker(task, blocker):
             return False
         return not any(kind == 'routine.triggered' or (kind == 'task.updated' and json.loads(raw).get('status') == 'cancelled')
                        for kind, raw in self.db.execute(COMPLETION_EVENTS, (task['id'], task['bot_id'])))
 
-    def _settled_original_card(self, task, card):
-        """Whether the archived card is the original card of this relayed request, and its worker parked it on this input.
+    def _settled_original_blocker(self, task, blocker):
+        """Whether the archived blocker is the original blocker of this relayed request, and its worker parked it on this input.
 
-        Board.sync makes one card for a request, under the key coconut:<id>, and later input reuses that card until it is
+        Board.sync makes one blocker for a request, under the key coconut:<id>, and later input reuses that blocker until it is
         done or archived. The key proves nothing more, so Coconut's own records must prove the rest. Another agent sent the
         request with coconut_message_bot, or an earlier worker relayed it through its native envelope (then the task holds
         that bot's envelope). That bot's message comes first.
         Coconut created the task once, and its first delivery is that message, from the requesting task to this agent.
         A return callback is no such request. The current input has its own proof: in this turn, while the task worked,
-        the bridge saved a completed kanban_schedule call on this card, and the harness reported that the run of the claim
-        scheduled it. A card that someone else scheduled has no such receipt.
+        the bridge saved a completed kanban_schedule call on this blocker, and the harness reported that the run of the claim
+        scheduled it. A blocker that someone else scheduled has no such receipt.
         """
         source = task.get('source_task_id')
         relay = task.get('_native_relay') or {}
@@ -467,28 +467,28 @@ class NativeRoutines:
                 or receipt.get('task_id') != task['id'] or receipt.get('target_bot_id') != task['bot_id']
                 or not self._created_once(task)):
             return False
-        return self._scheduled_by_claim(task, card)
+        return self._scheduled_by_claim(task, blocker)
 
-    def _settled_migrated_card(self, task, card):
-        """Whether the archived card is the card that migration made for this request's Work, parked on this input.
+    def _settled_migrated_blocker(self, task, blocker):
+        """Whether the archived blocker is the blocker that migration made for this request's Work, parked on this input.
 
-        Board.promote makes that card under the key coconut-outcome:<Work id>, and the request and its Work item both
+        Board.promote makes that blocker under the key coconut-outcome:<Work id>, and the request and its Work item both
         name it. The Work item belongs to this request and agent, and no person hid, merged, cancelled, or dismissed it.
-        The key proves nothing more. The current input must come from an authenticated continuation of this card, and
-        the claim's run must have scheduled the card in that turn (_scheduled_by_claim).
+        The key proves nothing more. The current input must come from an authenticated continuation of this blocker, and
+        the claim's run must have scheduled the blocker in that turn (_scheduled_by_claim).
         """
         row = self.db.execute('SELECT data FROM artifacts WHERE id=?', (task['_work_context_id'],)).fetchone()
         item = json.loads(row[0]) if row else {}
         if (item.get('kind') != 'work' or item.get('task_id') != task['id'] or item.get('bot_id') != task['bot_id']
-                or item.get('_native_outcome_id') != card['id'] or item.get('status') == 'cancelled'
+                or item.get('_native_outcome_id') != blocker['id'] or item.get('status') == 'cancelled'
                 or item.get('_hidden') or item.get('_deleted') or item.get('_same_outcome_as')
                 or any(self._setting(prefix + self._work_identity(item)) for prefix in ('work.cancelled.', 'work.dismissed.'))
-                or task['_native_turn_id'] not in self._continuation_turns(task, card['id'])):
+                or task['_native_turn_id'] not in self._continuation_turns(task, blocker['id'])):
             return False
-        return self._scheduled_by_claim(task, card)
+        return self._scheduled_by_claim(task, blocker)
 
-    def _scheduled_by_claim(self, task, card):
-        """Whether the bridge saved a completed kanban_schedule call on the card in the current turn, made by the claim's run."""
+    def _scheduled_by_claim(self, task, blocker):
+        """Whether the bridge saved a completed kanban_schedule call on the blocker in the current turn, made by the claim's run."""
         run = task['_kanban_claim']['run_id']
         for record in self._native_task_receipts(task['id'], turn_id=task['_native_turn_id'], state='completed'):
             action = record.get('action') or {}
@@ -496,23 +496,23 @@ class NativeRoutines:
                 result = json.loads(record.get('result'))
             except (TypeError, ValueError):
                 continue
-            if (action.get('name') == 'kanban_schedule' and (action.get('arguments') or {}).get('task_id') == card['id']
-                    and isinstance(result, dict) and result.get('ok') is True and result.get('task_id') == card['id']
+            if (action.get('name') == 'kanban_schedule' and (action.get('arguments') or {}).get('task_id') == blocker['id']
+                    and isinstance(result, dict) and result.get('ok') is True and result.get('task_id') == blocker['id']
                     and result.get('status') == 'scheduled' and result.get('run_id') == run):
                 return True
         return False
 
     def pending_source_decision(self, task):
-        """Whether a decision about the work source item of this ordinary request is still pending.
+        """Whether a blocker about the work source item of this ordinary request is still pending.
 
         The work source audit records the item that it gives a task in _source_assignment. A later audit of the same
-        item runs in a separate execution, and its card about that item can wait while the request's own card is
-        archived. So can a card of a turn that carries out an answered proposal of that audit, or of a task that the
+        item runs in a separate execution, and its blocker about that item can wait while the request's own blocker is
+        archived. So can a blocker of a turn that carries out an answered proposal of that audit, or of a task that the
         audit assigned. Continuing the request then would judge the same item again before the person answers. So any
-        pending decision of this agent whose task leads to the same source and item holds it. The request and each card's
+        pending blocker of this agent whose task leads to the same source and item holds it. The request and each card's
         task resolve their item the same way, through work_sources.source_origin, and the nearest assignment wins.
-        A request with no source item has no such decision. A malformed source assignment of the request holds it.
-        A card whose item has no source, as in the oldest audit prompts, holds it when the item matches.
+        A request with no source item has no such blocker. A malformed source assignment of the request holds it.
+        A blocker whose item has no source, as in the oldest audit prompts, holds it when the item matches.
         Routine occurrences keep their own rules.
         """
         if any(field in task for field in ROUTINE_PROVENANCE):
@@ -543,21 +543,21 @@ class NativeRoutines:
                 return True
         return False
 
-    def _settled_card(self, task, card, carried=()):
+    def _settled_blocker(self, task, blocker, carried=()):
         """The checks of a settled archive that hold for every finished request.
 
-        The claim names the card, which Coconut created in this tenant, and which has no run or worker left. Its last
+        The claim names the blocker, which Coconut created in this tenant, and which has no run or worker left. Its last
         activity is within IDLE_AGE, so an old idle archive is not it. The request has no open input, worker,
-        or unknown tool call, and no idle archive closed any of its cards. `carried` names open input that the caller
+        or unknown tool call, and no idle archive closed any of its blockers. `carried` names open input that the caller
         hands to the continuation.
         """
         claim = task.get('_kanban_claim') or {}
-        last = card.get('last_activity_at')
-        if (claim.get('native_id') != card.get('id') or claim.get('external_id') != task['id']
+        last = blocker.get('last_activity_at')
+        if (claim.get('native_id') != blocker.get('id') or claim.get('external_id') != task['id']
                 or any(task.get(key) for key in OPEN_INTAKE if key not in carried)
-                or card.get('status') != 'archived' or card.get('tenant') != task['bot_id']
-                or card.get('created_by') != 'coconut'
-                or card.get('current_run_id') or card.get('worker_pid')
+                or blocker.get('status') != 'archived' or blocker.get('tenant') != task['bot_id']
+                or blocker.get('created_by') != 'coconut'
+                or blocker.get('current_run_id') or blocker.get('worker_pid')
                 or not isinstance(last, (int, float)) or time.time() - last >= IDLE_AGE):
             return False
         worker = self.running.get(task['id'])
@@ -758,7 +758,7 @@ class NativeRoutines:
         """The run of a routine as a turn of its chat on the harness of the agents: a chat turn (`_chat_session`)
         without a message of the person, whose text is `_routine_text` (gateway_chat.gateway_turn_text). It runs live in
         the app, a stop stops it, it may end in silence, and a message of the person runs first (work_capacity.
-        bot_input_turn). Its cards are checked and answered in the session of the chat. The caller holds the
+        bot_input_turn). Its blockers are checked and answered in the session of the chat. The caller holds the
         transaction."""
         from . import calendar_routines as calendar
         from .service import now

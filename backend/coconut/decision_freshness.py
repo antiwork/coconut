@@ -1,4 +1,4 @@
-"""Refresh pending cards through existing the harness context turns."""
+"""Refresh pending blockers through existing the harness context turns."""
 from datetime import datetime, timezone
 import contextlib
 import copy
@@ -10,7 +10,7 @@ import logging
 HUMAN_MESSAGE = "json_extract(data,'$._human_device_id') IS NOT NULL"
 RETRY_SECONDS = 300
 # A check that ends without recording a result is tried again with a doubling wait (5, 10, 20 and 40 minutes), and it stops after
-# this many failures against the same external evidence. On the mini, one card had 1,383 failed checks in five days: one model
+# this many failures against the same external evidence. On the mini, one blocker had 1,383 failed checks in five days: one model
 # turn every five minutes.
 REFRESH_MAX_FAILURES = 5
 _PROFILE_REVISION_UNSET = object()
@@ -37,7 +37,7 @@ REFRESH_INSTRUCTIONS = (
     'Do not create another card for this check. Return no chat message when nothing needs to change.'
 )
 
-# Each turn that continues a card gets the cards of its task, and the suggestions of its agent and chat, that closed
+# Each turn that continues a blocker gets the blockers of its task, and the suggestions of its agent and chat, that closed
 # for their source in the last CLOSED_CARDS_HOURS: at most CLOSED_CARDS_KEEP, each text cut to CLOSED_CARD_TEXT characters
 # (_closed_cards).
 CLOSED_CARDS_KEEP = 5
@@ -56,13 +56,13 @@ def age(value, current):
         return float('inf')
 
 
-# A card pass plans its writes on a snapshot without the service lock. When the service writes during the plan, the
+# A blocker pass plans its writes on a snapshot without the service lock. When the service writes during the plan, the
 # pass plans again. After this many tries, it plans and writes under the lock.
 PLAN_ATTEMPTS = 3
 
 
 class _DirectWrites:
-    """Write each change of a card pass at once. The caller holds the service lock."""
+    """Write each change of a blocker pass at once. The caller holds the service lock."""
 
     def __init__(self, service):
         self.service = service
@@ -86,7 +86,7 @@ class _DirectWrites:
 
 
 class _PlannedWrites:
-    """Keep the changes of a card pass that reads a snapshot. Write them later, only while the snapshot is current.
+    """Keep the changes of a blocker pass that reads a snapshot. Write them later, only while the snapshot is current.
 
     The snapshot is current while the service connection has changed no row since the view opened, and while each
     check still holds. Otherwise the changes are dropped and the pass plans again on a new snapshot. The count of
@@ -114,7 +114,7 @@ class _PlannedWrites:
         self.checks.append(condition)
 
     def current(self, service):
-        # Each service write goes through this connection, and the writer holds the lock. See _card_pass_view.
+        # Each service write goes through this connection, and the writer holds the lock. See _blocker_pass_view.
         return (service.db.total_changes == self.view._card_pass_changes
                 and all(condition(service) for condition in self.checks))
 
@@ -132,118 +132,118 @@ class _PlannedWrites:
 
 
 class DecisionFreshness:
-    def _close_card_for_source(self, decision, url, response, receipt_resolution, **fields):
-        """Close a pending card because its GitHub source at `url` changed. The caller holds the transaction.
+    def _close_blocker_for_source(self, blocker, url, response, receipt_resolution, **fields):
+        """Close a pending blocker because its GitHub source at `url` changed. The caller holds the transaction.
 
-        The person chose nothing. Each party that waits for the card learns it, as for a withdrawal: the tool call that
-        asked the card gets `response`, and a task that waits only for this card continues with _resume_decision. A task
-        that waits for another card too keeps waiting. A suggestion, an ended task and a cancelled task get no turn. A
-        later turn of the agent in this chat gets this card as data (_closed_cards). A check of the card stops.
-        `fields` holds the outcome that the person reads. No card of a waiting gateway question comes here: such a card
+        The person chose nothing. Each party that waits for the blocker learns it, as for a withdrawal: the tool call that
+        asked the blocker gets `response`, and a task that waits only for this blocker continues with _resume_decision. A task
+        that waits for another blocker too keeps waiting. A suggestion, an ended task and a cancelled task get no turn. A
+        later turn of the agent in this chat gets this blocker as data (_closed_cards). A check of the blocker stops.
+        `fields` holds the outcome that the person reads. No blocker of a waiting gateway question comes here: such a blocker
         is not native and has no GitHub link or merge PR.
         """
         from .service import now
-        task = self._get('tasks', decision['task_id'])
-        decision.update(status='resolved', resolved_at=now(), revision=decision['revision'] + 1, **fields)
-        decision.pop('_source_recheck', None)
-        self._put('decisions', decision)
-        if decision.get('_receipt_id'):
-            record = self._get('native_receipts', decision['_receipt_id'])
+        task = self._get('tasks', blocker['task_id'])
+        blocker.update(status='resolved', resolved_at=now(), revision=blocker['revision'] + 1, **fields)
+        blocker.pop('_source_recheck', None)
+        self._put('decisions', blocker)
+        if blocker.get('_receipt_id'):
+            record = self._get('native_receipts', blocker['_receipt_id'])
             if record['state'] == 'awaiting_answer':
                 record.update(state='completed', completed_at=now(),
                               result=json.dumps({'response': response, 'resolution': receipt_resolution, 'url': url}))
                 self._put('native_receipts', record)
         for row in self.db.execute("SELECT data FROM contexts WHERE json_extract(data,'$.decision_id')=?",
-                                   (decision['id'],)).fetchall():
+                                   (blocker['id'],)).fetchall():
             context = json.loads(row[0])
             if context.get('_decision_refresh') and context['status'] in ('queued', 'working'):
                 context['status'] = 'cancelled'
                 self._put('contexts', context)
                 if hasattr(self.provider, 'cancel_context'):
                     self.provider.cancel_context(task['id'], context['id'])
-                self._event('context.cancelled', {'id': context['id'], 'decision_id': decision['id']}, task['bot_id'], task['id'])
-        self._event('decision.updated', self._public(decision), task['bot_id'], task['id'])
-        if (decision.get('inbox_kind') != 'proposal' and task['status'] == 'needs_you'
-                and not any(d['id'] != decision['id'] and d.get('inbox_kind') != 'proposal' for d in (
+                self._event('context.cancelled', {'id': context['id'], 'decision_id': blocker['id']}, task['bot_id'], task['id'])
+        self._event('decision.updated', self._public(blocker), task['bot_id'], task['id'])
+        if (blocker.get('inbox_kind') != 'proposal' and task['status'] == 'needs_you'
+                and not any(d['id'] != blocker['id'] and d.get('inbox_kind') != 'proposal' for d in (
                     json.loads(row[0]) for row in self.db.execute(
                         "SELECT data FROM decisions WHERE json_extract(data,'$.task_id')=? "
                         "AND json_extract(data,'$.status')='pending'", (task['id'],))))):
-            task.update(status='queued', _resume_decision=decision['id'], updated_at=now())
+            task.update(status='queued', _resume_decision=blocker['id'], updated_at=now())
             self._put('tasks', task)
             self._event('task.updated', self._public(task), task['bot_id'], task['id'])
         self._refresh_bot(task['bot_id'])
 
     def _closed_cards(self, task, resumed_id=None):
-        """The cards that Coconut closed because their GitHub source ended, newest first, at most CLOSED_CARDS_KEEP,
-        without the card that the turn continues. A card that closed as "Already merged." counts too. The list has:
-        - the cards of this task, and
+        """The blockers that Coconut closed because their GitHub source ended, newest first, at most CLOSED_CARDS_KEEP,
+        without the blocker that the turn continues. A blocker that closed as "Already merged." counts too. The list has:
+        - the blockers of this task, and
         - the suggestions of the same agent in the same chat. The chat is `conversation_bot_id` of the
-          task of a card: the same key decides which cards a turn can see (decision_inbox._decision_visible_to_task).
-        A card that closed more than CLOSED_CARDS_HOURS before the turn is left out. Each turn derives the list again,
-        so a restart or an archived agent loses nothing. The list starts no turn: it is data in the record of the card
+          task of a blocker: the same key decides which blockers a turn can see (decision_inbox._blocker_visible_to_task).
+        A blocker that closed more than CLOSED_CARDS_HOURS before the turn is left out. Each turn derives the list again,
+        so a restart or an archived agent loses nothing. The list starts no turn: it is data in the record of the blocker
         that a turn continues (native_conversation.decision_context). A title and an outcome are cut to CLOSED_CARD_TEXT.
         """
         from datetime import datetime, timedelta, timezone
         since = (datetime.now(timezone.utc) - timedelta(hours=CLOSED_CARDS_HOURS)).isoformat()
         closed = ("AND json_extract(data,'$.status')='resolved' AND (json_extract(data,'$.resolution')='source_changed' "
                   "OR json_extract(data,'$.outcome')='Already merged.')")
-        cards = {card['id']: card for card in (json.loads(row[0]) for row in self.db.execute(
+        blockers = {blocker['id']: blocker for blocker in (json.loads(row[0]) for row in self.db.execute(
             "SELECT data FROM decisions WHERE json_extract(data,'$.task_id')=? " + closed, (task['id'],)))}
         for row in self.db.execute("SELECT data FROM decisions WHERE json_extract(data,'$.bot_id')=? "
                                    "AND json_extract(data,'$.inbox_kind')='proposal' " + closed, (task.get('bot_id'),)):
-            card = json.loads(row[0])
+            blocker = json.loads(row[0])
             owner = self.db.execute("SELECT json_extract(data,'$.conversation_bot_id') FROM tasks WHERE id=?",
-                                    (card.get('task_id'),)).fetchone()
+                                    (blocker.get('task_id'),)).fetchone()
             if owner and owner[0] == task.get('conversation_bot_id'):
-                cards.setdefault(card['id'], card)
-        recent = sorted((card for card in cards.values()
-                         if card['id'] != resumed_id and str(card.get('resolved_at') or '') >= since),
-                        key=lambda card: str(card.get('resolved_at') or ''), reverse=True)
+                blockers.setdefault(blocker['id'], blocker)
+        recent = sorted((blocker for blocker in blockers.values()
+                         if blocker['id'] != resumed_id and str(blocker.get('resolved_at') or '') >= since),
+                        key=lambda blocker: str(blocker.get('resolved_at') or ''), reverse=True)
 
         def text(value):
             return str(value or '')[:CLOSED_CARD_TEXT]
-        return [dict(title=text(card.get('title')), outcome=text(card.get('outcome'))) for card in recent[:CLOSED_CARDS_KEEP]]
+        return [dict(title=text(blocker.get('title')), outcome=text(blocker.get('outcome'))) for blocker in recent[:CLOSED_CARDS_KEEP]]
 
-    def _decision_reply_waits(self, decision):
-        """True while a reply of the person to this card waits for its turn or runs. That turn can answer the card, so
-        the source pass leaves the card until the turn ends."""
+    def _blocker_reply_waits(self, blocker):
+        """True while a reply of the person to this blocker waits for its turn or runs. That turn can answer the blocker, so
+        the source pass leaves the blocker until the turn ends."""
         return any(not context.get('_decision_refresh') and context['status'] in ('queued', 'working')
                    for context in (json.loads(row[0]) for row in self.db.execute(
-                       "SELECT data FROM contexts WHERE json_extract(data,'$.decision_id')=?", (decision['id'],))))
+                       "SELECT data FROM contexts WHERE json_extract(data,'$.decision_id')=?", (blocker['id'],))))
 
-    def _refresh_decision_sources(self, observations, *, decision_ids=None, read_cache=None, cancelled=None):
+    def _refresh_blocker_sources(self, observations, *, decision_ids=None, read_cache=None, cancelled=None):
         """Return the revision and links actually observed, including unchanged facts."""
         from .decision_sources import github_links, github_source, issue_facts, source_change
         from .native_conversation import SOURCE_CHANGED_TEXT
         with self.lock:
             if self.stopping.is_set() or (cancelled is not None and cancelled.is_set()):
                 return {}
-            decisions = [d for d in self._all('decisions') if d['status'] == 'pending'
+            blockers = [d for d in self._all('decisions') if d['status'] == 'pending'
                 and not d.get('_hidden') and not d.get('_deleted')
                 and not self._get('bots', d['bot_id']).get('_deleted')]
         issues, discussions, trackers = {}, {}, {}
         read = read_cache or (lambda key, load: load())
         completed = {}
-        for decision in decisions:
+        for blocker in blockers:
             if self.stopping.is_set() or (cancelled is not None and cancelled.is_set()):
                 return {}
-            links = github_links(decision)
-            if decision_ids is not None and decision['id'] not in decision_ids:
+            links = github_links(blocker)
+            if decision_ids is not None and blocker['id'] not in decision_ids:
                 continue
-            facts = {url: value for url, value in decision.get('_source_facts', {}).items() if url in links}
-            # The sources that changed after the card was made (source_change). The first one closes the card.
+            facts = {url: value for url, value in blocker.get('_source_facts', {}).items() if url in links}
+            # The sources that changed after the blocker was made (source_change). The first one closes the blocker.
             changes = []
             for url in links:
-                key = (decision['bot_id'], url.lower())
-                if decision['bot_id'] not in trackers:
-                    trackers[decision['bot_id']] = read(('tracker', decision['bot_id']), lambda: self._pr_tracker_for(decision['bot_id']))
-                tracker = trackers[decision['bot_id']]
+                key = (blocker['bot_id'], url.lower())
+                if blocker['bot_id'] not in trackers:
+                    trackers[blocker['bot_id']] = read(('tracker', blocker['bot_id']), lambda: self._pr_tracker_for(blocker['bot_id']))
+                tracker = trackers[blocker['bot_id']]
                 if github_source(url)[0] == 'pulls':
                     if key not in observations:
                         observations[key] = read(('pr', *key), lambda: tracker.observe(url))
                     value = observations[key]
                     if value.observed:
-                        changes.append((url, source_change(decision, url, state=value.pr_state,
+                        changes.append((url, source_change(blocker, url, state=value.pr_state,
                                                            ended_at=getattr(value, 'ended_at', None))))
                     current_facts = dict(facts.get(url, {}))
                     identity = {field: getattr(value, field, None) for field in ('head_sha', 'base_branch')}
@@ -274,29 +274,29 @@ class DecisionFreshness:
                         issues[key] = read(('issue', *key), lambda: tracker.observe_issue(url))
                     if issues[key] is not None:
                         facts[url] = issue_facts(issues[key])
-                        changes.append((url, source_change(decision, url, state=issues[key].get('state'),
+                        changes.append((url, source_change(blocker, url, state=issues[key].get('state'),
                                                            ended_at=issues[key].get('closed_at'))))
             with self.lock:
                 if self.stopping.is_set() or (cancelled is not None and cancelled.is_set()):
                     return {}
                 with self.transaction():
-                    # Read the card again under the lock: a person can answer, reply to or revise it during the reads.
+                    # Read the blocker again under the lock: a person can answer, reply to or revise it during the reads.
                     # The change holds only for the revision and the links that the pass read.
-                    current = self._get('decisions', decision['id'])
+                    current = self._get('decisions', blocker['id'])
                     change = next(((url, change) for url, change in changes if change), None)
                     if (change and current['status'] == 'pending' and current.get('_native')
                             and current.get('action_type') in ('question', 'draft_message')
-                            and current['revision'] == decision['revision'] and github_links(current) == links
-                            and not self._decision_reply_waits(current)):
+                            and current['revision'] == blocker['revision'] and github_links(current) == links
+                            and not self._blocker_reply_waits(current)):
                         url, change = change
-                        self._close_card_for_source(current, url, change + ' ' + SOURCE_CHANGED_TEXT, 'source_changed',
+                        self._close_blocker_for_source(current, url, change + ' ' + SOURCE_CHANGED_TEXT, 'source_changed',
                                                     resolution='source_changed', outcome=change)
                         continue
                     if current['status'] == 'pending' and current.pop('_source_recheck', None):
-                        # A service before this release locked a card whose PR ended. Nothing locks a card now.
+                        # A service before this release locked a blocker whose PR ended. Nothing locks a blocker now.
                         self._put('decisions', current)
                         self._event('decision.updated', self._public(current), current['bot_id'], current['task_id'])
-                    if (current['status'] == 'pending' and current['revision'] == decision['revision']
+                    if (current['status'] == 'pending' and current['revision'] == blocker['revision']
                             and github_links(current) == links):
                         if current.get('_source_facts', {}) != facts:
                             current['_source_facts'] = facts
@@ -305,11 +305,11 @@ class DecisionFreshness:
                             self._put('decisions', current)
                             if changed_assessment:
                                 self._event('decision.updated', self._public(current), current['bot_id'], current['task_id'])
-                        completed[decision['id']] = (decision['revision'], links)
+                        completed[blocker['id']] = (blocker['revision'], links)
         return completed
 
-    def _decision_outcome(self, task):
-        """Return the task IDs and threads of the outcome that owns a card: its task, assignment, and execution."""
+    def _blocker_outcome(self, task):
+        """Return the task IDs and threads of the outcome that owns a blocker: its task, assignment, and execution."""
         assignment = self._assignment(task)
         ids, threads = {task['id'], assignment['id']}, {task['thread_id'], assignment['thread_id']}
         sessions = {(owner['_execution_session_id'], owner['bot_id'])
@@ -319,17 +319,17 @@ class DecisionFreshness:
                        if (t.get('_execution_session_id'), t['bot_id']) in sessions)
         return ids, threads
 
-    def _decision_human_messages(self, task, decision):
-        """Return the human messages that can direct this card, with their provenance.
+    def _blocker_human_messages(self, task, blocker):
+        """Return the human messages that can direct this blocker, with their provenance.
 
-        A message counts when it answers this card, or when a person sent it in the card's own outcome without binding it
-        to another card or quoting another chat. Only `reply_to`, the message that the person chose to quote, scopes
+        A message counts when it answers this blocker, or when a person sent it in the card's own outcome without binding it
+        to another blocker or quoting another chat. Only `reply_to`, the message that the person chose to quote, scopes
         a message. `_visible_reply_context` is the bot's latest visible reply in any thread, frozen automatically at send
         time, so it never removes the person's direction from its own outcome. The agent audience, the time, and the text alone
-        never make a message relevant. A reply on another outcome's card cannot answer this one.
+        never make a message relevant. A reply on another outcome's blocker cannot answer this one.
         """
         assignment = self._assignment(task)
-        ids, threads = self._decision_outcome(task)
+        ids, threads = self._blocker_outcome(task)
         # Only messages with a device can count. A partial index finds them, so the check does not parse every message.
         with self.lock:
             rows = self.db.execute('SELECT rowid, data FROM messages INDEXED BY messages_human WHERE ' + HUMAN_MESSAGE).fetchall()
@@ -344,7 +344,7 @@ class DecisionFreshness:
                     or m['created_at'] < assignment['created_at'] or task['bot_id'] not in m.get('recipient_bot_ids', [])):
                 continue
             quoted = (m.get('reply_to') or {}).get('message_id')
-            if m.get('decision_id') == decision['id']:
+            if m.get('decision_id') == blocker['id']:
                 relation = 'decision'
             elif m.get('decision_id') or not own(m):
                 continue
@@ -353,8 +353,8 @@ class DecisionFreshness:
                     with self.lock:
                         row = self._read_one('SELECT data FROM messages WHERE id=?', (quoted,))
                     replied = json.loads(row[0]) if row else None
-                    # A chosen quote of another outcome or card is not direction for this card.
-                    if replied is None or not own(replied) or replied.get('decision_id') not in (None, decision['id']):
+                    # A chosen quote of another outcome or blocker is not direction for this blocker.
+                    if replied is None or not own(replied) or replied.get('decision_id') not in (None, blocker['id']):
                         continue
                 relation = 'outcome'
             relevant.append(dict(id=m['id'], text=m['text'], created_at=m['created_at'], task_id=m.get('task_id'),
@@ -362,8 +362,8 @@ class DecisionFreshness:
                                  relation=relation))
         return relevant
 
-    def _decision_scope(self, decision, tasks, records, artifacts):
-        task = tasks[decision['task_id']]
+    def _blocker_scope(self, blocker, tasks, records, artifacts):
+        task = tasks[blocker['task_id']]
         assignment = tasks.get(task.get('_assignment_task_id'), task)
         chain = self._work_chain(assignment, tasks, records, include_continuations=True)
         chain.update(self._work_chain(task, tasks, records, include_continuations=True))
@@ -371,7 +371,7 @@ class DecisionFreshness:
         work = [a for a in artifacts if not a.get('_hidden') and (a.get('task_id') in ids
                 or a.get('_review_task_id') in ids
                 or a['id'] in (task.get('_work_context_id'), assignment.get('_work_context_id'))
-                or (decision.get('merge_pr_url') and a.get('url') == decision['merge_pr_url']))]
+                or (blocker.get('merge_pr_url') and a.get('url') == blocker['merge_pr_url']))]
         for item in work:
             roots = [item.get(k) for k in ('task_id', '_work_origin_task_id', '_review_task_id', '_activity_task_id')]
             for identity in roots + item.get('_work_previous_task_ids', []):
@@ -379,9 +379,9 @@ class DecisionFreshness:
                     ids.update(self._work_chain(tasks[identity], tasks, records, include_continuations=True))
         return ids, work
 
-    def _decision_records(self, decision, tasks, artifacts):
+    def _blocker_records(self, blocker, tasks, artifacts):
         links = self._shared_pending_receipts()
-        identities, _ = self._decision_scope(decision, tasks, links, artifacts)
+        identities, _ = self._blocker_scope(blocker, tasks, links, artifacts)
         identities = sorted(identities)
         clauses = ["json_extract(data,'$.task_id') IN (" + ','.join('?' for _ in identities) + ')']
         values = list(identities)
@@ -392,29 +392,29 @@ class DecisionFreshness:
         return [json.loads(row[0]) for row in self.db.execute(
             'SELECT data FROM native_receipts WHERE ' + ' OR '.join(clauses) + ' ORDER BY rowid', values)]
 
-    def _decision_peers(self, decision, task, identities, decisions):
+    def _blocker_peers(self, blocker, task, identities, blockers):
         from .decision_sources import decision_source_keys
 
-        linked = decision_source_keys(decision)
-        return [d for d in decisions if d['status'] == 'pending'
+        linked = decision_source_keys(blocker)
+        return [d for d in blockers if d['status'] == 'pending'
                 and not d.get('_hidden') and not d.get('_deleted')
-                and (d['id'] == decision['id'] or self._decision_visible_to_task(d, task))
+                and (d['id'] == blocker['id'] or self._blocker_visible_to_task(d, task))
                 and (d['task_id'] in identities or bool(linked & decision_source_keys(d))
-                     or d.get('previous_decision_id') == decision['id']
-                     or decision.get('previous_decision_id') == d['id'])]
+                     or d.get('previous_decision_id') == blocker['id']
+                     or blocker.get('previous_decision_id') == d['id'])]
 
-    def _decision_evidence(self, decision, tasks, records, artifacts, *, profile_revision, ignore_context_id=None):
+    def _blocker_evidence(self, blocker, tasks, records, artifacts, *, profile_revision, ignore_context_id=None):
         from .service import digest, encoded
-        task = tasks[decision['task_id']]
-        ids, work = self._decision_scope(decision, tasks, records, artifacts)
+        task = tasks[blocker['task_id']]
+        ids, work = self._blocker_scope(blocker, tasks, records, artifacts)
         contexts = self._all_shared('contexts')
         refresh_turns = {c['id'] for c in contexts if c.get('_decision_refresh')}
-        # Chat visibility is broader than evidence for one decision.
-        peers = self._decision_peers(decision, task, ids, self._all_shared('decisions'))
+        # Chat visibility is broader than evidence for one blocker.
+        peers = self._blocker_peers(blocker, task, ids, self._all_shared('decisions'))
         visible = {d['id'] for d in peers}
         # The fingerprint keeps its earlier message fields. Provenance decides which messages count, not how they hash.
-        human_messages = [{k: m[k] for k in ('id', 'text', 'created_at')} for m in self._decision_human_messages(task, decision)]
-        facts = dict(revision=decision['revision'], source_facts=decision.get('_source_facts', {}), human_messages=human_messages,
+        human_messages = [{k: m[k] for k in ('id', 'text', 'created_at')} for m in self._blocker_human_messages(task, blocker)]
+        facts = dict(revision=blocker['revision'], source_facts=blocker.get('_source_facts', {}), human_messages=human_messages,
             profile_revision=profile_revision,
             questions=[(d['id'], d.get('revision'), d['status']) for d in peers],
             replies=[(c['id'], c['status']) for c in contexts
@@ -429,17 +429,17 @@ class DecisionFreshness:
                       and r.get('turn_id') not in refresh_turns])
         return digest(encoded(facts)), work
 
-    def _card_revision(self, decision):
-        """The revision of the instructions that a check of the card reads: of the agent folder, or of the home of the
-        harness that checks the card (runtimes.card_runtime, profiles.prompt_revision)."""
+    def _blocker_revision(self, blocker):
+        """The revision of the instructions that a check of the blocker reads: of the agent folder, or of the home of the
+        harness that checks the blocker (runtimes.card_runtime, profiles.prompt_revision)."""
         from .runtimes import card_runtime
-        return self.profiles.prompt_revision(self._get('bots', decision['bot_id']), card_runtime(self, decision))
+        return self.profiles.prompt_revision(self._get('bots', blocker['bot_id']), card_runtime(self, blocker))
 
-    def _initialize_decision_freshness(self, decision, *, profile_revision=_PROFILE_REVISION_UNSET):
+    def _initialize_blocker_freshness(self, decision, *, profile_revision=_PROFILE_REVISION_UNSET):
         if decision['action_type'] not in ('question', 'draft_message'):
             return
         artifacts = self._all('artifacts')
-        current_revision = self._card_revision(decision)
+        current_revision = self._blocker_revision(decision)
         if profile_revision is _PROFILE_REVISION_UNSET:
             # Direct local events certify their construction snapshot. The harness supplies its worker snapshot.
             profile_revision = current_revision
@@ -447,31 +447,31 @@ class DecisionFreshness:
         # only reads it.
         with self._shared_reads():
             tasks = self._task_map()
-            fingerprint, _ = self._decision_evidence(decision, tasks,
-                self._decision_records(decision, tasks, artifacts), artifacts, profile_revision=profile_revision or '')
+            fingerprint, _ = self._blocker_evidence(decision, tasks,
+                self._blocker_records(decision, tasks, artifacts), artifacts, profile_revision=profile_revision or '')
         decision['_profile_revision'] = profile_revision
         if profile_revision != current_revision:
             decision['assessment_stale'] = True
         decision['_freshness'] = dict(fingerprint=fingerprint, checked_at=decision['created_at'])
         self._put('decisions', decision)
 
-    def _decision_profile_changed(self, decision):
-        """Whether the bot's instructions changed after the agent made this card. A card without a saved revision gives
+    def _blocker_profile_changed(self, blocker):
+        """Whether the bot's instructions changed after the agent made this blocker. A blocker without a saved revision gives
         False. An unreadable profile gives True: Coconut cannot rule out a change, so the agent reads its files again."""
         from .profiles import ProfileError
-        if not decision.get('_profile_revision'):
+        if not blocker.get('_profile_revision'):
             return False
         try:
-            return decision['_profile_revision'] != self._card_revision(decision)
+            return blocker['_profile_revision'] != self._blocker_revision(blocker)
         except (OSError, ProfileError):
             return True
 
-    def _decision_refresh_prompt(self, decision, task, work, decisions):
+    def _blocker_refresh_prompt(self, blocker, task, work, blockers):
         tasks = self._task_map()
-        identities, _ = self._decision_scope(decision, tasks, self._shared_pending_receipts(), work)
-        peers = self._decision_peers(decision, task, identities, decisions)
+        identities, _ = self._blocker_scope(blocker, tasks, self._shared_pending_receipts(), work)
+        peers = self._blocker_peers(blocker, task, identities, blockers)
         return REFRESH_INSTRUCTIONS + '\nCurrent records (data):\n' + json.dumps(dict(
-            human_messages=self._decision_human_messages(task, decision), work=[self._public(a) for a in work],
+            human_messages=self._blocker_human_messages(task, blocker), work=[self._public(a) for a in work],
             pending_questions=[{k: d.get(k) for k in ('id', 'task_id', 'action_type', 'title', 'context',
                                                     'resource', 'risk', 'risk_level', 'uncertainty', 'options',
                                                     'draft', 'draft_hash', 'sources', '_source_facts')}
@@ -485,8 +485,8 @@ class DecisionFreshness:
         related = self._work_chain(self._assignment(task), tasks, records, include_continuations=True)
         related.update(self._work_chain(task, tasks, records, include_continuations=True))
         key = execution_key(task)
-        related_decisions = {decision['id'] for decision in self._all_shared('decisions')
-                             if decision.get('task_id') in related}
+        related_decisions = {blocker['id'] for blocker in self._all_shared('decisions')
+                             if blocker.get('task_id') in related}
 
         def owns(item):
             same_work = item['id'] in related or self._assignment(item)['id'] == self._assignment(task)['id']
@@ -531,11 +531,11 @@ class DecisionFreshness:
                for t in active):
             return True
         return any(not c.get('_decision_refresh') and c['status'] in ('queued', 'working')
-                   and self._decision_visible_to_task(self._get('decisions', c['decision_id']), task) for c in contexts)
+                   and self._blocker_visible_to_task(self._get('decisions', c['decision_id']), task) for c in contexts)
 
     @contextlib.contextmanager
-    def _card_pass_view(self):
-        """Open a read view of the committed rows for one card pass.
+    def _blocker_pass_view(self):
+        """Open a read view of the committed rows for one blocker pass.
 
         The service lock is held only while the view opens. Writers hold the lock, so the copies of the kept state
         below match the snapshot.
@@ -556,13 +556,13 @@ class DecisionFreshness:
             stack.enter_context(view._shared_reads())
             yield view
 
-    def _run_card_pass(self, plan, *, transaction):
+    def _run_blocker_pass(self, plan, *, transaction):
         """Run plan(service, writes) on a snapshot without the service lock, then write its changes under the lock.
 
-        A card pass reads every task, message and receipt. On the Mac mini, it held the lock for about 1.5 s.
+        A blocker pass reads every task, message and receipt. On the Mac mini, it held the lock for about 1.5 s.
         Now the lock is held only to open the snapshot and to write. A caller that holds the lock gets the direct
         pass, because it can have its own reads and writes in progress. The direct pass opens a transaction only
-        when `transaction` is true. The dispatcher checks the card checks under its lock without one.
+        when `transaction` is true. The dispatcher checks the blocker checks under its lock without one.
         """
         if self.lock._is_owned():
             with contextlib.ExitStack() as stack:
@@ -572,7 +572,7 @@ class DecisionFreshness:
                 plan(self, _DirectWrites(self))
             return
         for _ in range(PLAN_ATTEMPTS):
-            with self._card_pass_view() as view:
+            with self._blocker_pass_view() as view:
                 writes = _PlannedWrites(view)
                 plan(view, writes)
             if not writes.steps:
@@ -587,8 +587,8 @@ class DecisionFreshness:
             plan(self, _DirectWrites(self))
 
     def _profile_revisions_current(self, revisions):
-        """True when each agent profile still has the revision that a card pass read, by agent and runtime
-        (_plan_decision_refreshes). None stands for a failed read."""
+        """True when each agent profile still has the revision that a blocker pass read, by agent and runtime
+        (_plan_blocker_refreshes). None stands for a failed read."""
         from .profiles import ProfileError
         for (bot_id, runtime), revision in revisions.items():
             try:
@@ -600,18 +600,18 @@ class DecisionFreshness:
         return True
 
     def _refresh_admission_current(self, decision_id, admission):
-        """True while the sources of a card are not being read again. The service keeps this state in memory."""
+        """True while the sources of a blocker are not being read again. The service keeps this state in memory."""
         return (decision_id not in self._pending_decision_sources
                 and (self._ready_decision_sources is None
                      or self._ready_decision_sources.get(decision_id) == admission))
 
-    def _cancel_stale_decision_refreshes(self):
+    def _cancel_stale_blocker_refreshes(self):
         with self.lock:
             active = self.db.execute(
                 "SELECT 1 FROM contexts WHERE json_extract(data,'$.status') IN ('queued','working') "
                 "AND json_extract(data,'$._decision_refresh') LIMIT 1").fetchone()
         if active:
-            self._run_card_pass(lambda service, writes: service._plan_stale_refresh_cancels(writes), transaction=False)
+            self._run_blocker_pass(lambda service, writes: service._plan_stale_refresh_cancels(writes), transaction=False)
 
     def _plan_stale_refresh_cancels(self, writes):
         active = {row[0] for row in self.db.execute(
@@ -625,20 +625,20 @@ class DecisionFreshness:
             if context['id'] not in active:
                 continue
             task = self._get('tasks', context['task_id'])
-            decision = self._get('decisions', context['decision_id'])
-            if (decision['status'] == 'pending' and decision['revision'] == context['_decision_revision']
+            blocker = self._get('decisions', context['decision_id'])
+            if (blocker['status'] == 'pending' and blocker['revision'] == context['_decision_revision']
                     and task['status'] != 'cancelled' and not self._task_paused(task)
                     and not self._human_reply_pending(task, contexts)
                     and not self._refresh_has_queued_owner(task)
                     and not (context['status'] == 'queued' and self._refresh_session_busy(task))
-                    and context.get('_human_input_ids') == [m['id'] for m in self._decision_human_messages(task, decision)]
+                    and context.get('_human_input_ids') == [m['id'] for m in self._blocker_human_messages(task, blocker)]
                     and context.get('_conversation_epoch') == task.get('_conversation_epoch')):
                 continue
             context['status'] = 'cancelled'
             writes.put('contexts', context)
             writes.cancel_context(task['id'], context['id'])
             writes.refresh_bot(task['bot_id'])
-            writes.event('context.cancelled', {'id': context['id'], 'decision_id': decision['id']}, task['bot_id'], task['id'])
+            writes.event('context.cancelled', {'id': context['id'], 'decision_id': blocker['id']}, task['bot_id'], task['id'])
 
     def _refresh_recovery_records(self, source, contexts, records):
         origin = source.get('_refresh_origin_id', source.get('id'))
@@ -670,7 +670,7 @@ class DecisionFreshness:
 
     @staticmethod
     def _unrecorded_refresh_failures(chain_contexts):
-        """Return the newest checks of a card that failed without recording a result, newest first.
+        """Return the newest checks of a blocker that failed without recording a result, newest first.
 
         The list ends at the first check that recorded a result or is still running. A stale check was cancelled for its
         evidence, so it says nothing about the turn and is skipped.
@@ -684,10 +684,10 @@ class DecisionFreshness:
             failed.append(context)
         return failed
 
-    def _queue_decision_refreshes(self):
-        """Mark changed card assessments as stale, and queue at most one card check.
+    def _queue_blocker_refreshes(self):
+        """Mark changed blocker assessments as stale, and queue at most one blocker check.
 
-        The pass reads a snapshot without the service lock and holds the lock only to write. See _run_card_pass.
+        The pass reads a snapshot without the service lock and holds the lock only to write. See _run_blocker_pass.
         """
         with self.lock:
             if self.stopping.is_set() or self.restart_pending:
@@ -697,17 +697,17 @@ class DecisionFreshness:
                 "AND json_extract(data,'$.status') IN ('queued','working') LIMIT 1").fetchone()
             if not pending and not refresh:
                 return
-        self._cancel_stale_decision_refreshes()
-        self._run_card_pass(lambda service, writes: service._plan_decision_refreshes(writes), transaction=True)
+        self._cancel_stale_blocker_refreshes()
+        self._run_blocker_pass(lambda service, writes: service._plan_blocker_refreshes(writes), transaction=True)
 
-    def _plan_decision_refreshes(self, writes):
+    def _plan_blocker_refreshes(self, writes):
         from .service import now, uid
         from .decision_sources import github_links
         from .profiles import ProfileError
         if self.stopping.is_set() or self.restart_pending:
             return
-        decisions = self._all('decisions')
-        # These objects are shared and only read. The decisions above are changed and written.
+        blockers = self._all('decisions')
+        # These objects are shared and only read. The blockers above are changed and written.
         tasks, contexts, artifacts = self._task_map(), self._all_shared('contexts'), self._all_shared('artifacts')
         from .decision_inbox import has_assessment, invalidate_assessment
         profile_revisions = {}
@@ -716,10 +716,10 @@ class DecisionFreshness:
 
         from .runtimes import card_runtime
 
-        def read_profile(decision):
-            # One agent can have cards that the harness checks and cards that another harness checks, each against its own
+        def read_profile(blocker):
+            # One agent can have blockers that the harness checks and blockers that another harness checks, each against its own
             # instructions.
-            key = (decision['bot_id'], card_runtime(self, decision))
+            key = (blocker['bot_id'], card_runtime(self, blocker))
             if key not in profile_revisions:
                 try:
                     profile_revisions[key] = self.profiles.prompt_revision(self._get('bots', key[0]), key[1])
@@ -729,56 +729,56 @@ class DecisionFreshness:
             return profile_revisions[key]
 
         assessed = {}
-        for decision in decisions:
-            if (decision['status'] != 'pending' or not decision.get('_native')
-                    or decision.get('action_type') not in ('question', 'draft_message')
-                    or decision.get('assessment_stale') or not has_assessment(decision)):
+        for blocker in blockers:
+            if (blocker['status'] != 'pending' or not blocker.get('_native')
+                    or blocker.get('action_type') not in ('question', 'draft_message')
+                    or blocker.get('assessment_stale') or not has_assessment(blocker)):
                 continue
-            records = self._decision_records(decision, tasks, artifacts)
-            profile_revision = read_profile(decision)
+            records = self._blocker_records(blocker, tasks, artifacts)
+            profile_revision = read_profile(blocker)
             if profile_revision is None:
-                if invalidate_assessment(decision):
-                    writes.put('decisions', decision)
-                    writes.event('decision.updated', self._public(decision), decision['bot_id'], decision['task_id'])
+                if invalidate_assessment(blocker):
+                    writes.put('decisions', blocker)
+                    writes.event('decision.updated', self._public(blocker), blocker['bot_id'], blocker['task_id'])
                 continue
-            fingerprint, work = self._decision_evidence(decision, tasks, records, artifacts, profile_revision=profile_revision)
-            assessed[decision['id']] = (records, fingerprint, work, profile_revision)
-            if (decision.get('_freshness', {}).get('fingerprint') != fingerprint
-                    or decision.get('_profile_revision') != profile_revision):
-                invalidate_assessment(decision)
-                writes.put('decisions', decision)
-                writes.event('decision.updated', self._public(decision), decision['bot_id'], decision['task_id'])
+            fingerprint, work = self._blocker_evidence(blocker, tasks, records, artifacts, profile_revision=profile_revision)
+            assessed[blocker['id']] = (records, fingerprint, work, profile_revision)
+            if (blocker.get('_freshness', {}).get('fingerprint') != fingerprint
+                    or blocker.get('_profile_revision') != profile_revision):
+                invalidate_assessment(blocker)
+                writes.put('decisions', blocker)
+                writes.event('decision.updated', self._public(blocker), blocker['bot_id'], blocker['task_id'])
         if any(c.get('_decision_refresh') and c['status'] in ('queued', 'working') for c in contexts):
             return
         current = datetime.now(timezone.utc)
-        for decision in sorted(decisions, key=lambda d: d.get('_freshness', {}).get('queued_at', d['created_at'])):
-            task = tasks[decision['task_id']]
-            if (decision['status'] != 'pending' or decision['action_type'] not in ('question', 'draft_message')
-                    or decision['id'] in self._pending_decision_sources
+        for blocker in sorted(blockers, key=lambda d: d.get('_freshness', {}).get('queued_at', d['created_at'])):
+            task = tasks[blocker['task_id']]
+            if (blocker['status'] != 'pending' or blocker['action_type'] not in ('question', 'draft_message')
+                    or blocker['id'] in self._pending_decision_sources
                     or (self._ready_decision_sources is not None
-                        and self._ready_decision_sources.get(decision['id'])
-                        != (decision['revision'], github_links(decision)))
-                    or not decision.get('_native') or self._task_paused(task) or task['status'] == 'cancelled'
+                        and self._ready_decision_sources.get(blocker['id'])
+                        != (blocker['revision'], github_links(blocker)))
+                    or not blocker.get('_native') or self._task_paused(task) or task['status'] == 'cancelled'
                     or not self._process_observation_current(task, self._get('bots', task['bot_id']))
                     or self._human_reply_pending(task, contexts) or self._refresh_session_busy(task)
-                    or any(c['decision_id'] == decision['id'] and c['status'] in ('queued', 'working') for c in contexts)):
+                    or any(c['decision_id'] == blocker['id'] and c['status'] in ('queued', 'working') for c in contexts)):
                 continue
-            if decision['id'] in assessed:
-                records, fingerprint, work, profile_revision = assessed[decision['id']]
+            if blocker['id'] in assessed:
+                records, fingerprint, work, profile_revision = assessed[blocker['id']]
             else:
-                records = self._decision_records(decision, tasks, artifacts)
-                profile_revision = read_profile(decision)
+                records = self._blocker_records(blocker, tasks, artifacts)
+                profile_revision = read_profile(blocker)
                 if profile_revision is None:
                     continue
-                fingerprint, work = self._decision_evidence(decision, tasks, records, artifacts, profile_revision=profile_revision)
-            previous = decision.get('_freshness', {})
-            profile_changed = decision.get('_profile_revision') != profile_revision
+                fingerprint, work = self._blocker_evidence(blocker, tasks, records, artifacts, profile_revision=profile_revision)
+            previous = blocker.get('_freshness', {})
+            profile_changed = blocker.get('_profile_revision') != profile_revision
             if not profile_changed and age(previous.get('queued_at'), current) < RETRY_SECONDS:
                 continue
             changed = previous.get('fingerprint') != fingerprint or profile_changed
             prior = next((c for c in contexts if c['id'] == previous.get('context_id')), {})
             unfinished = prior and not prior.get('_refresh_recorded') and prior.get('status') in ('failed', 'cancelled', 'completed')
-            if not changed and not unfinished and not decision.get('assessment_stale'):
+            if not changed and not unfinished and not blocker.get('assessment_stale'):
                 continue
             origin = prior.get('_refresh_origin_id', prior.get('id'))
             chain_contexts = [c for c in contexts if c.get('_decision_refresh') and c.get('_refresh_origin_id', c['id']) == origin]
@@ -793,23 +793,23 @@ class DecisionFreshness:
                 waited = age(failed[0].get('_failed_at') or previous.get('queued_at'), current)
                 if failures and (failures >= REFRESH_MAX_FAILURES
                                  or waited < RETRY_SECONDS * 2 ** (failures - 1)):
-                    # New external evidence starts the count and the wait again. The card stays open for a person meanwhile.
+                    # New external evidence starts the count and the wait again. The blocker stays open for a person meanwhile.
                     continue
-            question = self._decision_refresh_prompt(decision, task, work, decisions)
-            context = dict(id=uid(), bot_id=task['bot_id'], task_id=task['id'], decision_id=decision['id'],
+            question = self._blocker_refresh_prompt(blocker, task, work, blockers)
+            context = dict(id=uid(), bot_id=task['bot_id'], task_id=task['id'], decision_id=blocker['id'],
                 question=question, status='queued', _decision_refresh=True, _evidence_fingerprint=fingerprint,
                 _external_fingerprint=fingerprint,
-                _decision_revision=decision['revision'], _conversation_epoch=task.get('_conversation_epoch'),
-                _preference_source_ids=[], _human_input_ids=[m['id'] for m in self._decision_human_messages(task, decision)])
+                _decision_revision=blocker['revision'], _conversation_epoch=task.get('_conversation_epoch'),
+                _preference_source_ids=[], _human_input_ids=[m['id'] for m in self._blocker_human_messages(task, blocker)])
             if origin:
                 context['_refresh_origin_id'] = origin
             self._set_refresh_recovery(context, prior, contexts, records)
-            admission = (decision['revision'], github_links(decision))
-            writes.check(lambda service, identity=decision['id']: service._refresh_admission_current(identity, admission))
+            admission = (blocker['revision'], github_links(blocker))
+            writes.check(lambda service, identity=blocker['id']: service._refresh_admission_current(identity, admission))
             writes.put('contexts', context)
-            decision['_freshness'] = dict(previous, queued_at=now(), context_id=context['id'])
-            writes.put('decisions', decision)
-            writes.event('context.queued', {'id': context['id'], 'decision_id': decision['id']}, task['bot_id'], task['id'])
+            blocker['_freshness'] = dict(previous, queued_at=now(), context_id=context['id'])
+            writes.put('decisions', blocker)
+            writes.event('context.queued', {'id': context['id'], 'decision_id': blocker['id']}, task['bot_id'], task['id'])
             return
 
     def refresh_decision(self, context_id, payload):
@@ -819,11 +819,11 @@ class DecisionFreshness:
             # again and built its work graph again. The lock hold was p50 16 s on the Mac mini.
             with self._shared_reads():
                 context = self._get('contexts', context_id)
-                decision = self._get('decisions', context['decision_id'])
+                blocker = self._get('decisions', context['decision_id'])
                 task = self._get('tasks', context['task_id'])
                 if (not context.get('_decision_refresh') or context['status'] != 'working'
-                        or decision['status'] != 'pending' or decision['action_type'] not in ('question', 'draft_message')
-                        or decision['revision'] != context['_decision_revision'] or task['status'] == 'cancelled'
+                        or blocker['status'] != 'pending' or blocker['action_type'] not in ('question', 'draft_message')
+                        or blocker['revision'] != context['_decision_revision'] or task['status'] == 'cancelled'
                         or self._task_paused(task) or self._human_reply_pending(task, self._all('contexts'))
                         or self._refresh_has_queued_owner(task)
                         or context.get('_conversation_epoch') != task.get('_conversation_epoch')
@@ -831,11 +831,11 @@ class DecisionFreshness:
                     raise ServiceError(409, 'This check no longer matches the pending question.')
                 tasks = self._task_map()
                 artifacts = self._all('artifacts')
-                records = self._decision_records(decision, tasks, artifacts)
-                profile_revision = self._card_revision(decision)
+                records = self._blocker_records(blocker, tasks, artifacts)
+                profile_revision = self._blocker_revision(blocker)
                 if payload.get('_worker_profile_revision', profile_revision) != profile_revision:
                     raise ServiceError(409, 'The native worker used different agent instructions. Stop this check; Coconut must check the current profile.')
-                fingerprint, _ = self._decision_evidence(decision, tasks, records, artifacts, ignore_context_id=context_id,
+                fingerprint, _ = self._blocker_evidence(blocker, tasks, records, artifacts, ignore_context_id=context_id,
                                                        profile_revision=profile_revision)
                 if context['_evidence_fingerprint'] != fingerprint:
                     raise ServiceError(409, 'The work changed during this check. Stop this check; a later check will read the current evidence.')
@@ -845,75 +845,75 @@ class DecisionFreshness:
                 revision = payload.get('revision')
                 if not isinstance(revision, dict):
                     raise ServiceError(400, 'Supply the complete revised question or draft assessment.')
-                # The card no longer has the content of the agent's last ask, so an ask again with it writes.
-                decision.pop('_card_hash', None)
-                if decision['action_type'] == 'draft_message':
+                # The blocker no longer has the content of the agent's last ask, so an ask again with it writes.
+                blocker.pop('_card_hash', None)
+                if blocker['action_type'] == 'draft_message':
                     from .decision_inbox import CARD_TEXT_LIMITS, decision_risk
                     if not revision or set(revision) - {'risk_level', 'risk', 'uncertainty'}:
                         raise ServiceError(400, 'A draft check can change only its risk and uncertainty.')
                     if ('risk_level' in revision) != ('risk' in revision):
                         raise ServiceError(400, 'Revise risk_level and risk together.')
                     # Like a current result, revise confirms unchanged assessment fields too.
-                    if 'risk' not in revision and decision.get('risk') and decision.get('risk_level') is None:
+                    if 'risk' not in revision and blocker.get('risk') and blocker.get('risk_level') is None:
                         # A draft saved before levels were required keeps its reason until a check revises the risk.
-                        assessment = dict(risk_level=None, risk=decision['risk'])
+                        assessment = dict(risk_level=None, risk=blocker['risk'])
                     else:
-                        assessment = decision_risk(dict(decision, **revision))
-                    uncertainty = revision.get('uncertainty', decision.get('uncertainty', ''))
+                        assessment = decision_risk(dict(blocker, **revision))
+                    uncertainty = revision.get('uncertainty', blocker.get('uncertainty', ''))
                     if not isinstance(uncertainty, str) or len(uncertainty) > CARD_TEXT_LIMITS['uncertainty']:
                         raise ServiceError(400, f"Shorten the uncertainty to at most {CARD_TEXT_LIMITS['uncertainty']} characters.")
-                    decision.pop('evidence', None)
-                    decision.update(**assessment, uncertainty=uncertainty, revision=decision['revision'] + 1)
-                    self._put('decisions', decision)
+                    blocker.pop('evidence', None)
+                    blocker.update(**assessment, uncertainty=uncertainty, revision=blocker['revision'] + 1)
+                    self._put('decisions', blocker)
                 else:
-                    self._revise_question(decision, task, revision, evidence)
+                    self._revise_question(blocker, task, revision, evidence)
             elif status == 'withdraw':
                 response = WITHDRAWAL_RESPONSE + evidence
-                decision.update(status='resolved', resolution='work_scope_changed', resolution_context=response,
-                                outcome=evidence, resolved_at=now(), revision=decision['revision'] + 1)
-                # The exact check that withdrew the card. A maintenance correction must name it (see withdrawal_corrections).
-                # It also keeps the source facts this check saw and the receipt IDs of every check of the card, because
+                blocker.update(status='resolved', resolution='work_scope_changed', resolution_context=response,
+                                outcome=evidence, resolved_at=now(), revision=blocker['revision'] + 1)
+                # The exact check that withdrew the blocker. A maintenance correction must name it (see withdrawal_corrections).
+                # It also keeps the source facts this check saw and the receipt IDs of every check of the blocker, because
                 # maintenance later shortens these contexts and deletes old receipts.
                 from .decision_sources import github_links
                 from copy import deepcopy
                 turns = [row[0] for row in self.db.execute(
-                    "SELECT id FROM contexts WHERE json_extract(data,'$.decision_id')=?", (decision['id'],))]
+                    "SELECT id FROM contexts WHERE json_extract(data,'$.decision_id')=?", (blocker['id'],))]
                 receipt_ids = {row[0] for row in self.db.execute(
                     "SELECT id FROM native_receipts WHERE json_extract(data,'$.turn_id') IN (SELECT value FROM json_each(?))",
                     (json.dumps(turns),))} | {r['id'] for r in context.get('_recovery_unknown_tools', [])}
-                decision['_withdrawal'] = dict(context_id=context_id, from_revision=context['_decision_revision'],
-                    revision=decision['revision'], conversation_epoch=context.get('_conversation_epoch'),
+                blocker['_withdrawal'] = dict(context_id=context_id, from_revision=context['_decision_revision'],
+                    revision=blocker['revision'], conversation_epoch=context.get('_conversation_epoch'),
                     evidence_fingerprint=fingerprint, human_input_ids=list(context.get('_human_input_ids', [])),
-                    resolved_at=decision['resolved_at'], receipt_ids=sorted(receipt_ids),
-                    source_facts={url: deepcopy(facts) for url, facts in decision.get('_source_facts', {}).items()
-                                  if url in github_links(decision)})
-                if decision.get('_receipt_id'):
-                    record = self._get('native_receipts', decision['_receipt_id'])
+                    resolved_at=blocker['resolved_at'], receipt_ids=sorted(receipt_ids),
+                    source_facts={url: deepcopy(facts) for url, facts in blocker.get('_source_facts', {}).items()
+                                  if url in github_links(blocker)})
+                if blocker.get('_receipt_id'):
+                    record = self._get('native_receipts', blocker['_receipt_id'])
                     if record['state'] == 'awaiting_answer':
                         record.update(state='completed', completed_at=now(), result=encoded({'response': response, 'resolution': 'withdrawn'}))
                         self._put('native_receipts', record)
-                if (decision['action_type'] == 'question' and decision.get('inbox_kind') != 'proposal' and task['status'] == 'needs_you'
-                        and not any(d['id'] != decision['id'] and d['task_id'] == task['id'] and d['status'] == 'pending' and d.get('inbox_kind') != 'proposal'
+                if (blocker['action_type'] == 'question' and blocker.get('inbox_kind') != 'proposal' and task['status'] == 'needs_you'
+                        and not any(d['id'] != blocker['id'] and d['task_id'] == task['id'] and d['status'] == 'pending' and d.get('inbox_kind') != 'proposal'
                                     for d in self._all('decisions'))):
-                    task.update(status='queued', _resume_decision=decision['id'], updated_at=now())
+                    task.update(status='queued', _resume_decision=blocker['id'], updated_at=now())
                     self._put('tasks', task)
                     self._event('task.updated', self._public(task), task['bot_id'], task['id'])
             elif status != 'current':
                 raise ServiceError(400, 'Choose current, revise, or withdraw. This check cannot grant approval.')
             with self._shared_reads():
-                fingerprint, _ = self._decision_evidence(decision, self._task_map(), records, artifacts,
+                fingerprint, _ = self._blocker_evidence(blocker, self._task_map(), records, artifacts,
                                                        profile_revision=profile_revision)
-            decision['assessment_stale'] = False
+            blocker['assessment_stale'] = False
             # Observed facts (including pre-upgrade terminal facts) are not a
             # completed check of the choices. Only this fenced result is one.
             from .decision_sources import github_links
-            decision['_source_check'] = dict(revision=decision['revision'], links=github_links(decision),
-                                            facts=decision.get('_source_facts', {}))
-            decision['_freshness'] = dict(decision.get('_freshness', {}), checked_at=now(), fingerprint=fingerprint, evidence=evidence)
-            decision['_profile_revision'] = profile_revision
-            self._put('decisions', decision)
-            self._event('decision.updated', self._public(decision), task['bot_id'], task['id'])
+            blocker['_source_check'] = dict(revision=blocker['revision'], links=github_links(blocker),
+                                            facts=blocker.get('_source_facts', {}))
+            blocker['_freshness'] = dict(blocker.get('_freshness', {}), checked_at=now(), fingerprint=fingerprint, evidence=evidence)
+            blocker['_profile_revision'] = profile_revision
+            self._put('decisions', blocker)
+            self._event('decision.updated', self._public(blocker), task['bot_id'], task['id'])
             context['_refresh_recorded'] = True
             self._put('contexts', context)
             self._refresh_bot(task['bot_id'])
-            return {'status': 'recorded', 'decision_id': decision['id']}
+            return {'status': 'recorded', 'decision_id': blocker['id']}

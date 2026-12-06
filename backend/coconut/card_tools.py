@@ -1,13 +1,13 @@
-"""The card tools, the wait tool, the card correction tool and the agent change tools of an agent turn: their schemas,
-and the rules for cards, merges and agent changes.
+"""The blocker tools, the wait tool, the blocker correction tool and the agent change tools of an agent turn: their schemas,
+and the rules for blockers, merges and agent changes.
 
 The coconut plugin of the agent runner offers the tools with these schemas. The
 plugin loads this file by its path, so it imports nothing.
 
-coconut_wait records that the work of a turn waits for another task or a card
-(work_progress.wait_for_task). A card that needs an answer (coconut_ask) ends the turn. The answer resumes the work in a later turn. An optional
-proposal (coconut_suggest) does not end the turn. coconut_resolve_reply records a typed answer to a pending card.
-coconut_refresh_decision records the result of an automatic check of a pending card. coconut_workspace gives a turn of
+coconut_wait records that the work of a turn waits for another task or a blocker
+(work_progress.wait_for_task). A blocker that needs an answer (coconut_ask) ends the turn. The answer resumes the work in a later turn. An optional
+proposal (coconut_suggest) does not end the turn. coconut_resolve_reply records a typed answer to a pending blocker.
+coconut_refresh_decision records the result of an automatic check of a pending blocker. coconut_workspace gives a turn of
 a work session its Git worktree.
 """
 
@@ -53,7 +53,7 @@ QUESTION_SCHEMA['parameters']['properties']['risk_level'] = {
 QUESTION_SCHEMA['parameters']['properties']['needs_attention_now'] = {
     'type': 'boolean',
     'description': 'Optional. Set true only when waiting for the person’s next work hours would cause harm or a missed deadline. Coconut decides when to notify for every other card. This is not risk_level and does not change the card or its approval.'}
-# A choice has the risk fields of the card. Their rules are on the card fields, so a choice names them only.
+# A choice has the risk fields of the blocker. Their rules are on the blocker fields, so a choice names them only.
 QUESTION_SCHEMA['parameters']['properties']['options']['items']['properties'].update({
     key: dict({k: v for k, v in QUESTION_SCHEMA['parameters']['properties'][key].items() if k != 'description'},
               description=f'The {key} of this choice, by the rules of the card field {key}.')
@@ -85,7 +85,7 @@ REPLY_SCHEMA = {
         'quote': {'type': 'string', 'description': 'Exact words from this human reply that give the instruction.'},
     }, 'required': ['choice', 'quote']},
 }
-# Only a new merge card declares that a wait ended. A proposal or a revision cannot (refresh_schema).
+# Only a new merge blocker declares that a wait ended. A proposal or a revision cannot (refresh_schema).
 QUESTION_SCHEMA['parameters']['properties']['fulfilled_wait'] = {
     'type': 'object', 'additionalProperties': False, 'required': ['option_id', 'result_message_id'],
     'description': ('Only for a merge card that follows previous_decision_id, a merge card of this task for the same PR '
@@ -95,7 +95,7 @@ QUESTION_SCHEMA['parameters']['properties']['fulfilled_wait'] = {
                     'Omit it otherwise: Leave open and every other answer keep the head closed.'),
     'properties': {'option_id': {'type': 'string'}, 'result_message_id': {'type': 'string'}}}
 
-# Only a new question has a key. A proposal has its own key, and a revision changes the card of its key.
+# Only a new question has a key. A proposal has its own key, and a revision changes the blocker of its key.
 QUESTION_SCHEMA['parameters']['properties']['key'] = {
     'type': 'string', 'minLength': 1, 'maxLength': 100,
     'description': ('Optional. A short name of the thing that the card is about, on one line, for example '
@@ -131,7 +131,7 @@ WAIT_SCHEMA = {'name': 'coconut_wait', 'description':
 GATEWAY_PROCESS_WAIT = ('Coconut has no record of the processes of this chat. Wait for a background process with the '
                         'native process tool: process(action="wait"), or notify_on_complete=true and finish the turn.')
 
-# Service maintenance: reopen a card that an automatic card check withdrew in error (withdrawal_corrections).
+# Service maintenance: reopen a blocker that an automatic blocker check withdrew in error (withdrawal_corrections).
 CORRECTION_SCHEMA = {
     'name': 'coconut_correct_withdrawal',
     'description': (
@@ -150,7 +150,7 @@ CORRECTION_SCHEMA = {
     }, 'required': ['decision_id', 'expected_revision', 'withdrawal_context_id', 'reason']},
 }
 
-# An automatic card check records its result (decision_freshness.refresh_decision).
+# An automatic blocker check records its result (decision_freshness.refresh_decision).
 REFRESH_SCHEMA = {
     'name': 'coconut_refresh_decision',
     'description': 'Record this automatic card check. This cannot approve an action or answer for the person.',
@@ -163,10 +163,10 @@ REFRESH_SCHEMA = {
 
 
 def refresh_schema(action_type=None):
-    """coconut_refresh_decision with the fields of `revision` that the service takes for a card of `action_type`.
+    """coconut_refresh_decision with the fields of `revision` that the service takes for a blocker of `action_type`.
 
-    The worker names the action type of the card that it checks. The plugin of the gateway registers one tool for each
-    card, so it passes None: `revision` is then a revised question or a revised draft assessment."""
+    The worker names the action type of the blocker that it checks. The plugin of the gateway registers one tool for each
+    blocker, so it passes None: `revision` is then a revised question or a revised draft assessment."""
     # The fields of a revised question follow the rules of the same fields of coconut_ask.
     question = bare(dict(QUESTION_SCHEMA['parameters'], properties={
         key: value for key, value in QUESTION_SCHEMA['parameters']['properties'].items()
@@ -217,13 +217,13 @@ CHAT_REPLY_SCHEMA = dict(REPLY_SCHEMA, parameters=dict(
                     source_message_id={'type': 'string', 'description': 'Required with decision_id. Use the supplied human message ID.'}),
     required=REPLY_SCHEMA['parameters']['required'] + ['decision_id', 'decision_revision', 'source_message_id']))
 
-# The refusal of a card whose recommended choice is not first (decision_inbox.require_recommended_first). Agents often
+# The refusal of a blocker whose recommended choice is not first (decision_inbox.require_recommended_first). Agents often
 # letter their choices and quote the letter in the text that a choice posts, so Coconut does not reorder the choices.
 RECOMMENDED_FIRST = ('List the recommended choice first. Move the option with id "{recommended}" to the start of options '
                      'and send the card again. If you letter or number the choices, letter them again in the new order, '
                      'also in the labels, explanations and any text that a choice posts.')
 
-# The field of coconut_ask in a chat of a team (team_turns.Reply.ask): the member who gets the card.
+# The field of coconut_ask in a chat of a team (team_turns.Reply.ask): the member who gets the blocker.
 TEAM_PERSON = {'type': 'string', 'description': (
     'In a team chat: the name of the one member who must answer. That member gets a card, and the whole team reads the '
     'question, the explanations of the choices and the answer. Without it, nobody gets a card.')}
@@ -241,7 +241,7 @@ TEAM_TASK = {'type': 'string', 'maxLength': 2000, 'description': (
     'agent needs, in plain words.')}
 
 
-# The rules for a merge card. Every turn gets them (pull_request_reviews).
+# The rules for a merge blocker. Every turn gets them (pull_request_reviews).
 PR_MERGE_INSTRUCTIONS = (
     'Before a merge decision or a merge, verify the PR as your skills for pull request review and merge say. '
     'Use the original human request and standing instructions in your native profile to determine merge permission. '
@@ -374,6 +374,6 @@ READ_AGENTS = {'name': 'coconut_read_agents', 'description': (
 
 
 def reply_schema():
-    """coconut_resolve_reply: a typed answer from chat names its card and message. A follow-up on one card does not."""
+    """coconut_resolve_reply: a typed answer from chat names its blocker and message. A follow-up on one blocker does not."""
     return dict(REPLY_SCHEMA, parameters=dict(CHAT_REPLY_SCHEMA['parameters'],
                                               required=REPLY_SCHEMA['parameters']['required']))

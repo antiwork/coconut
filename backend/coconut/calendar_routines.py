@@ -26,7 +26,7 @@ Known limit: a one-time time with a UTC offset becomes local time without the of
 end of daylight saving time it can start an hour early.
 
 Coconut runs a routine as a turn of its chat on the harness of the setting (NativeRoutines._start_calendar_routine):
-live in the app, stoppable, and its cards are checked and answered in the session of the chat.
+live in the app, stoppable, and its blockers are checked and answered in the session of the chat.
 """
 from __future__ import annotations
 

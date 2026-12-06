@@ -19,7 +19,7 @@ the main listener, with the token of `<data>/gateway/bridge.json`:
 - `POST /v1/gateway/files` keeps a photo that an agent saved on the Mac as an attachment of the agent
   (gateway_chat.gateway_file).
 
-A poll also returns the answers to the questions of the adapter's turns. A question is a decision card on the phone.
+A poll also returns the answers to the questions of the adapter's turns. A question is a blocker blocker on the phone.
 
 The service thread of the turn translates these events into the provider events of the worker path (TurnEvents), so
 the phone sees the same messages. A turn that no adapter takes in TAKE_SECONDS goes back to the service, which
@@ -67,13 +67,13 @@ KINDS = ('typing', 'send', 'edit', 'delete', 'done', 'delta', 'tool', 'tool_resu
 # (plain_chat_turn). A task with its own work session runs in the chat of that session (gateway_work_turn). A turn of the
 # bot's chat that owns a native outcome, which an older build made on its board, runs in the bot's chat
 # (chat_outcome_turn). A status question has its own chat (gateway_chat.run_gateway_status). Attachments,
-# reactions, pending cards, the saved task list of an assignment, its dependencies, a recovery context, a direct reply,
+# reactions, pending blockers, the saved task list of an assignment, its dependencies, a recovery context, a direct reply,
 # the agent exchange, GitHub source activity, a PR review, the receipts of earlier turns and the agent changes of a chat go
 # to the gateway as text of the turn (gateway_chat.gateway_turn_text, work_notes), and so do the worktrees of a work
 # session (gateway_chat.worktree_note).
 #
 # The inputs of a work session: the dispatcher gives it the work session, and an older build gave it the Kanban claim of
-# its card. A question about a Work item carries that item (`_work_context_id`, `_work_context`). An audit of a work
+# its blocker. A question about a Work item carries that item (`_work_context_id`, `_work_context`). An audit of a work
 # source carries its text and the steps for an answer to its source (`_source_audit_prompt`, `_source_answer_steps`). A
 # native outcome (`_native_outcome_id`) is the board work of an older build.
 WORK_SESSION_INPUTS = ('_execution_session_id', '_kanban_claim', '_work_context_id', '_work_context',
@@ -120,7 +120,7 @@ def chat_outcome_turn(task: dict) -> bool:
 def gateway_claim_turn(task: dict) -> bool:
     """Whether the gateway runs a task in the chat of its work: a task of a work session (gateway_work_turn) or a
     turn of the bot's chat that owns a native outcome (chat_outcome_turn). In an older build, the
-    Kanban claim of a card started both."""
+    Kanban claim of a blocker started both."""
     return gateway_work_turn(task) or chat_outcome_turn(task)
 
 
@@ -191,7 +191,7 @@ class _Turn:
         # A turn that may end in silence, such as a reaction or agent traffic, and whether it shows commentary
         # (TurnEvents).
         self.silent, self.commentary = False, True
-        # The context (a follow-up on a pending card) that this turn answers, or None (gateway_chat.run_gateway_context).
+        # The context (a follow-up on a pending blocker) that this turn answers, or None (gateway_chat.run_gateway_context).
         self.context_id = None
         # The monotonic time at which a turn of the team chat stops (team_turns.TURN_SECONDS), or None.
         self.deadline = None
@@ -374,7 +374,7 @@ class GatewayBridge:
         task stops it, also before an adapter takes it.
 
         With `silent`, the turn may end in silence. Without `commentary`, it shows no commentary (TurnEvents). With
-        `context_id`, the turn answers a follow-up on a pending card: the plugin blocks the card tools in it. With `own`, the turn's own text, the harness saves only `own`
+        `context_id`, the turn answers a follow-up on a pending blocker: the plugin blocks the blocker tools in it. With `own`, the turn's own text, the harness saves only `own`
         in the session, and the plugin gives the whole `text` to the model calls of this turn (hooks.add_turn_context).
         With `folder`, the terminal commands of the turn run in that folder, as in a worker of a native outcome
         (hooks.guard_tool). `records` are the
@@ -399,7 +399,7 @@ class GatewayBridge:
         turn.silent, turn.commentary = silent, commentary
         if context_id:
             turn.context_id = context_id
-            # `refresh` for an automatic check of the card: the plugin then allows only its check tool of Coconut.
+            # `refresh` for an automatic check of the blocker: the plugin then allows only its check tool of Coconut.
             turn.request['mode'] = mode or 'context'
         elif mode:
             # For example `status`: the plugin blocks every tool call of the turn (hooks.guard_tool).

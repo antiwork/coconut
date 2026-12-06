@@ -39,7 +39,7 @@ def show_card(service, task: dict, page: dict, created: bool):
 
 
 def remove_unasked_reports(service):
-    """Remove once the pages that Coconut kept from turns that no person asked for, with their chat cards.
+    """Remove once the pages that Coconut kept from turns that no person asked for, with their chat blockers.
 
     Coconut 0.1.0 (642) kept a page for every structured reply: agent exchanges, work intake and pull request gates
     each made one. A page that the agent saved itself stays, and so does a kept report that a person asked for. The
@@ -51,12 +51,12 @@ def remove_unasked_reports(service):
         # Only a page that Coconut kept. An agent can choose a key that starts with reply-, but not the hash of its title.
         if page['key'] != report_key(page['title']):
             continue
-        # The task of the latest save can be a later routine. The first card of the page names the task that made
-        # it, because each new page showed a card. A page without a card stays.
-        card = service.db.execute("SELECT data FROM messages WHERE json_extract(data,'$.kind')='document' AND "
+        # The task of the latest save can be a later routine. The first blocker of the page names the task that made
+        # it, because each new page showed a blocker. A page without a blocker stays.
+        blocker = service.db.execute("SELECT data FROM messages WHERE json_extract(data,'$.kind')='document' AND "
                                   "json_extract(data,'$.document_id')=? ORDER BY rowid LIMIT 1",
                                   (page['id'],)).fetchone()
-        creator = json.loads(card[0]).get('task_id') if card else None
+        creator = json.loads(blocker[0]).get('task_id') if blocker else None
         if creator is None:
             continue
         asked = any(message['role'] == 'user' and message.get('_human_source_kind') == 'chat'

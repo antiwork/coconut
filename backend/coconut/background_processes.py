@@ -1,6 +1,6 @@
 """Continue a task with the results of the waits that its turns registered (coconut_wait).
 
-A turn waits for another task of its exchange or for a card. Coconut records each wait as a receipt of the turn
+A turn waits for another task of its exchange or for a blocker. Coconut records each wait as a receipt of the turn
 (work_progress.wait_for_task). When the result exists, the task continues in a new turn with that result
 (_background_completion). The harness watches the background processes of a gateway turn itself, and delivers their results
 in a later turn of the chat.
@@ -33,7 +33,7 @@ class BackgroundProcesses:
     def _wait_settled(self, record):
         """True when the wait of a receipt has its answer and only the delivery is missing.
 
-        A task or decision wait is settled when its completion text exists.
+        A task or blocker wait is settled when its completion text exists.
         """
         from .service import ServiceError
         try:

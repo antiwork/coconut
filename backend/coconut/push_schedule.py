@@ -1,4 +1,4 @@
-"""Work-hours schedule for push timing. Code enforces it; an agent only marks a card that needs attention now."""
+"""Work-hours schedule for push timing. Code enforces it; an agent only marks a blocker that needs attention now."""
 from __future__ import annotations
 
 from datetime import datetime, time as clock, timedelta
@@ -6,7 +6,7 @@ import re
 from zoneinfo import ZoneInfo
 
 # The window is [start, end) in the zone's local time, on the chosen ISO weekdays (1 Monday ... 7 Sunday).
-# `outside` says what notifies outside the window: 'urgent' cards at once, or 'nothing' until the window opens. A schedule
+# `outside` says what notifies outside the window: 'urgent' blockers at once, or 'nothing' until the window opens. A schedule
 # that is not enabled has no outside: every time is work hours. Rows from before `outside` mean 'urgent'.
 DEFAULT_SCHEDULE = {'enabled': True, 'start': '09:00', 'end': '18:00', 'timezone': 'America/New_York',
                     'weekdays': [1, 2, 3, 4, 5, 6, 7], 'outside': 'urgent'}
@@ -15,7 +15,7 @@ OUTSIDE = ('urgent', 'nothing')
 RETIRED_FIELDS = ('honor_routine',)
 # Inside work hours, the first item after a quiet period waits SETTLE seconds, so a burst from one agent run becomes one
 # notification. After a notification, the phone waits INTERVAL seconds before the next one. Ten minutes keeps a busy
-# day to at most six notifications an hour; a card that needs attention now never waits.
+# day to at most six notifications an hour; a blocker that needs attention now never waits.
 SETTLE = {'every': 2, 'grouped': 30}
 INTERVAL = {'every': 0, 'grouped': 600}
 # A device with no stored schedule has not registered with an app that knows work hours.
@@ -83,7 +83,7 @@ def _local(schedule, at):
 
 
 def holds_urgent(schedule, at):
-    """Whether an urgent card that arrives at `at` waits for the window, because nothing notifies outside it."""
+    """Whether an urgent blocker that arrives at `at` waits for the window, because nothing notifies outside it."""
     return schedule['enabled'] and schedule['outside'] == 'nothing' and not in_window(schedule, at)
 
 

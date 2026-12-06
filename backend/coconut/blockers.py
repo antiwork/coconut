@@ -1,24 +1,24 @@
-"""The blockers of an agent show in the Inbox as cards.
+"""The blockers of an agent show in the Inbox as blockers.
 
-An agent keeps no to-do, no card, no ask and no board task, on each harness: it does the work, and what it cannot
+An agent keeps no to-do, no blocker, no ask and no board task, on each harness: it does the work, and what it cannot
 finish itself is one file in the folder `blockers` of its profile (folder_of). The folder is the whole list of what
 waits for the person, and each harness reads and writes the same files (RULE, in the instructions of each harness). This
-module shows each file as a card of the agent in the Inbox:
+module shows each file as a blocker of the agent in the Inbox:
 
-- A file that is new gets a card: the first heading is its title, the rest is its text. A file can end with a section
-  `## Options` (parse_options): each item is a choice of the card, and the card text is the file without the section.
-  Without the section, or with one that does not fit, the card has the one choice "Unblocked".
-- A file that changed gets a new revision of its card, with the new text and choices.
-- A file that is gone resolves its card: the agent deletes the file when the thing is done.
-- The person answers the card with a choice or with a typed reply. Coconut writes the answer at the end of the file and
-  sends it to the agent as the person's message in its chat, as a reply to the card. The card then leaves the Inbox as
-  answered. The mark of the file after the answer is the mark of the card, so only a change of the agent makes the card
+- A file that is new gets a blocker: the first heading is its title, the rest is its text. A file can end with a section
+  `## Options` (parse_options): each item is a choice of the blocker, and the blocker text is the file without the section.
+  Without the section, or with one that does not fit, the blocker has the one choice "Unblocked".
+- A file that changed gets a new revision of its blocker, with the new text and choices.
+- A file that is gone resolves its blocker: the agent deletes the file when the thing is done.
+- The person answers the blocker with a choice or with a typed reply. Coconut writes the answer at the end of the file and
+  sends it to the agent as the person's message in its chat, as a reply to the blocker. The blocker then leaves the Inbox as
+  answered. The mark of the file after the answer is the mark of the blocker, so only a change of the agent makes the blocker
   pending again.
 
 The dispatch thread of the service reads the folders (sync_blockers), at most once each SECONDS. The end of each turn of an agent
-also asks for a read at once (blocker_turn_ended), and a new file of that read is a card of the chat of the turn. A
-read that fails changes nothing. Each read first moves the open cards of the time before blockers into files
-(_move_cards): a card that an agent asked with coconut_ask or coconut_suggest becomes a file, and the file gets its card
+also asks for a read at once (blocker_turn_ended), and a new file of that read is a blocker of the chat of the turn. A
+read that fails changes nothing. Each read first moves the open blockers of the time before blockers into files
+(_move_cards): a blocker that an agent asked with coconut_ask or coconut_suggest becomes a file, and the file gets its blocker
 at once. On a service without the harness, each read also moves the open tasks that only the harness runs into files
 (_move_board_tasks).
 """
@@ -41,12 +41,12 @@ MAX_TEXT = 6000
 MAX_FILES = 50
 INDEX = ("CREATE INDEX IF NOT EXISTS decisions_blocker ON decisions (json_extract(data,'$._blocker.file')) "
          "WHERE json_extract(data,'$._blocker') IS NOT NULL")
-# The cards of the files that are still there: pending, dismissed, or answered while the agent works on the answer.
+# The blockers of the files that are still there: pending, dismissed, or answered while the agent works on the answer.
 ANSWERED = ('approved', 'replied')
 OPEN = ("SELECT data FROM decisions WHERE json_extract(data,'$._blocker') IS NOT NULL "
         "AND json_extract(data,'$.status') IN ('pending','dismissed','approved','replied')")
-# The open cards that are not a file yet. The card of the spend fuse (agent_fuse) and the question of a team agent
-# (team_asks) are not a card of an agent of this Mac: they stay.
+# The open blockers that are not a file yet. The blocker of the spend fuse (agent_fuse) and the question of a team agent
+# (team_asks) are not a blocker of an agent of this Mac: they stay.
 MOVE = ("SELECT data FROM decisions WHERE json_extract(data,'$.status')='pending' AND json_extract(data,'$._blocker') "
         "IS NULL AND json_extract(data,'$._agent_fuse_card') IS NULL AND json_extract(data,'$._team_ask') IS NULL")
 MOVED = 'Moved to the blocker file {name}.'
@@ -114,7 +114,7 @@ def answered(text: str) -> bool:
 
 
 def mark_of(raw: str) -> str:
-    """The mark of the whole text of a file. A card keeps the mark of the file that it shows."""
+    """The mark of the whole text of a file. A blocker keeps the mark of the file that it shows."""
     return hashlib.sha256(raw.encode('utf-8', errors='replace')).hexdigest()
 
 
@@ -122,11 +122,11 @@ def parse_options(text: str) -> tuple[str, list[dict] | None]:
     """The text of a file without its last section `## Options`, and the choices of that section. The section runs to
     the next heading or to the end. Each item is `- <label>` or `- <label>: <explanation>`. A label that ends with
     `(recommended)` is the recommended choice, and it comes first. An indented line `Your agent does: <task>` under an
-    item is the task of that choice, as on a team card (team_asks.ask_options), and the indented lines under it continue
+    item is the task of that choice, as on a team blocker (team_asks.ask_options), and the indented lines under it continue
     the task. Other indented lines continue the explanation. The id of a choice is its place in the file (`option-1`).
 
     (text, None) when the text has no such section, or one that does not fit: no item, more than MAX_OPTIONS, a line
-    that is not an item, an empty label or a label, explanation or task that is too long. The card then shows the whole
+    that is not an item, an empty label or a label, explanation or task that is too long. The blocker then shows the whole
     text and the one choice Unblocked."""
     from .decision_inbox import OPTION_EXPLANATION_LIMIT
     from .team_asks import ask_task
@@ -174,7 +174,7 @@ def parse_options(text: str) -> tuple[str, list[dict] | None]:
 
 
 def parse_blocker(raw: str, stem: str) -> dict:
-    """The card of the text of one file: title, text, choices (None for Unblocked), the id of the recommended choice and
+    """The blocker of the text of one file: title, text, choices (None for Unblocked), the id of the recommended choice and
     the mark of the text."""
     lines = raw.strip().splitlines()
     title = next((line.lstrip('# ').strip() for line in lines if line.strip()), '') or stem
@@ -185,7 +185,7 @@ def parse_blocker(raw: str, stem: str) -> dict:
 
 
 def read_blocker(path: Path) -> dict | None:
-    """The card of one file, or None when it is no blocker or cannot be read. A link is not read."""
+    """The blocker of one file, or None when it is no blocker or cannot be read. A link is not read."""
     if path.suffix != '.md' or path.name.lower() == 'readme.md' or path.is_symlink() or not path.is_file():
         return None
     # Bytes, not read_text: a read with newline translation would give another mark than the answer (answer_blocker).
@@ -193,7 +193,7 @@ def read_blocker(path: Path) -> dict | None:
 
 
 def read_blockers(folder) -> dict[str, dict] | None:
-    """The blockers of a folder: {file name: card (parse_blocker)}. None when the folder cannot be read, so a card never
+    """The blockers of a folder: {file name: blocker (parse_blocker)}. None when the folder cannot be read, so a blocker never
     closes because of a fault. README.md says what the folder is for and is no blocker. A link is not read."""
     folder = Path(folder)
     if folder.is_symlink():
@@ -213,8 +213,8 @@ def read_blockers(folder) -> dict[str, dict] | None:
 
 
 def card_fields(blocker: dict) -> dict:
-    """What a card shows of a blocker, in the shape of the choices of any card (decision_inbox.decision_options). A
-    choice with a task has `task` and `task_hash`, as on a team card: a tap sends the hash back."""
+    """What a blocker shows of a blocker, in the shape of the choices of any blocker (decision_inbox.decision_options). A
+    choice with a task has `task` and `task_hash`, as on a team blocker: a tap sends the hash back."""
     from .decision_inbox import decision_options
     options = blocker['options'] or [dict(id='unblocked', label=UNBLOCKED_LABEL, explanation=UNBLOCKED, task=None)]
     shaped = decision_options([{key: option[key] for key in ('id', 'label', 'explanation')} for option in options])
@@ -240,18 +240,18 @@ class Blockers:
         try:
             profile = Path(self.provider.catalog._profile_home(agent['id']))
             # Not folder_of: a mote home that cannot be read now is no reason to read the folder of the profile, whose
-            # empty list would resolve the cards of the files in the repository.
+            # empty list would resolve the blockers of the files in the repository.
             home = mote_repo.home(profile) if profile.is_dir() else None
         except Exception:
             return None
         if home is not None and not home.is_dir():
-            # The clone of the mote home is not there now: a read of it would close each card.
+            # The clone of the mote home is not there now: a read of it would close each blocker.
             return None
         return (home or profile) / FOLDER if profile.is_dir() else None
 
     def blocker_turn_ended(self, task_id) -> None:
         """The end of a turn of any harness (gateway_bridge.GatewayBridge.follow): the next pass of the dispatch thread
-        reads the blockers at once, and a new file of the home of the turn becomes a card of the chat of the turn."""
+        reads the blockers at once, and a new file of the home of the turn becomes a blocker of the chat of the turn."""
         with self.changed:
             row = self.db.execute('SELECT data FROM tasks WHERE id=?', (task_id,)).fetchone() \
                 if isinstance(task_id, str) else None
@@ -264,7 +264,7 @@ class Blockers:
             self.changed.notify_all()
 
     def sync_blockers(self, *, force: bool = False) -> None:
-        """Make, change and resolve the cards of the blocker files of every agent. Only the dispatch thread calls it,
+        """Make, change and resolve the blockers of the blocker files of every agent. Only the dispatch thread calls it,
         so two reads never run at once. The caller holds no transaction."""
         moment = time.monotonic()
         with self.lock:
@@ -298,12 +298,12 @@ class Blockers:
                     callback()
                 except Exception:
                     LOG.exception('Coconut could not stop the turn of a task that moved to a blocker file.')
-            # A card that moved is a file now: read its folder again, so the file has its card in this pass.
+            # A blocker that moved is a file now: read its folder again, so the file has its blocker in this pass.
             for bot_id in moved:
                 key, home = homes[bot_id]
                 found = read_blockers(home)
                 if found is not None:
-                    # The file of a moved card is a card of the chat of the old card.
+                    # The file of a moved blocker is a blocker of the chat of the old blocker.
                     files[key] = (bot_id, found, home)
             with self.transaction():
                 self._apply_blockers(agents, {bot_id: key for bot_id, (key, _) in homes.items()}, files)
@@ -311,25 +311,25 @@ class Blockers:
             LOG.exception('Coconut could not read the blockers of the agents.')
 
     def _move_cards(self, agents: dict) -> set:
-        """Write each open card of the time before blockers as a blocker file, and resolve the card. What waited for
-        the card ends as for a card that its agent closed (_end_waiting_card). The agents whose folder got a file."""
+        """Write each open blocker of the time before blockers as a blocker file, and resolve the blocker. What waited for
+        the blocker ends as for a blocker that its agent closed (_end_waiting_blocker). The agents whose folder got a file."""
         from .service_base import now as stamp
         moved = set()
         for row in self.db.execute(MOVE).fetchall():
-            card = json.loads(row[0])
-            agent = agents.get(card['bot_id'])
+            blocker = json.loads(row[0])
+            agent = agents.get(blocker['bot_id'])
             folder = self._blocker_home(agent) if agent else None
             if folder is None:
                 continue
-            words = re.sub(r'[^a-z0-9]+', '-', card['title'].lower()).strip('-')[:40].strip('-') or 'card'
-            name = f"{card['created_at'][:10]}-{words}-{card['id'][:6]}.md"
+            words = re.sub(r'[^a-z0-9]+', '-', blocker['title'].lower()).strip('-')[:40].strip('-') or 'card'
+            name = f"{blocker['created_at'][:10]}-{words}-{blocker['id'][:6]}.md"
             path = folder / name
-            choices = [option for option in card.get('options') or [] if option.get('label')]
+            choices = [option for option in blocker.get('options') or [] if option.get('label')]
             if 1 <= len(choices) <= MAX_OPTIONS:
-                # The section of choices that parse_options reads, so the card of the file has its buttons again.
+                # The section of choices that parse_options reads, so the blocker of the file has its buttons again.
                 options = '## Options\n\n' + '\n'.join(
                     '- ' + ' '.join(option['label'].split()).replace(': ', ' - ')
-                    + (' (recommended)' if option['id'] == card.get('recommended_option_id') else '')
+                    + (' (recommended)' if option['id'] == blocker.get('recommended_option_id') else '')
                     + (': ' + ' '.join(option['explanation'].split()) if option.get('explanation') else '')
                     for option in choices)
             else:
@@ -337,8 +337,8 @@ class Blockers:
                     f"- {option['label']}" + (f": {option['explanation']}" if option.get('explanation') else '')
                     for option in choices) if choices else ''
             text = '\n\n'.join(part for part in (
-                '# ' + ' '.join(card['title'].split()), (card.get('explanation') or '').strip(),
-                f"This was a card of Coconut from {card['created_at'][:10]}. Coconut made it a blocker file.",
+                '# ' + ' '.join(blocker['title'].split()), (blocker.get('explanation') or '').strip(),
+                f"This was a card of Coconut from {blocker['created_at'][:10]}. Coconut made it a blocker file.",
                 options) if part)
             try:
                 folder.mkdir(parents=True, exist_ok=True)
@@ -349,12 +349,12 @@ class Blockers:
             except OSError:
                 continue
             outcome = MOVED.format(name=name)
-            card.update(status='resolved', resolution='moved_to_blocker', resolved_at=stamp(), outcome=outcome,
-                        revision=card['revision'] + 1, inbox_undo_until=None)
-            self._end_waiting_card(card, self._get('tasks', card['task_id']), outcome,
+            blocker.update(status='resolved', resolution='moved_to_blocker', resolved_at=stamp(), outcome=outcome,
+                        revision=blocker['revision'] + 1, inbox_undo_until=None)
+            self._end_waiting_blocker(blocker, self._get('tasks', blocker['task_id']), outcome,
                                    MOVED_RESPONSE.format(path=path), 'moved_to_blocker')
-            self._put('decisions', card)
-            self._event('decision.updated', self._public(card), card['bot_id'], card['task_id'])
+            self._put('decisions', blocker)
+            self._event('decision.updated', self._public(blocker), blocker['bot_id'], blocker['task_id'])
             moved.add(agent['id'])
         return moved
 
@@ -364,7 +364,7 @@ class Blockers:
         of gateway_bridge.UNSERVED_WORK, such as a native outcome of the board of an older build, and a turn of the bot's
         chat that owns one. The file asks the person to start the work again in the chat or to drop it. The
         tasks of the chats and of the work sessions that run on mote (gateway_bridge.harness_work_turn), such as a
-        question about a Work item or a PR review, stay, unless the turn answers a card that only the harness continues
+        question about a Work item or a PR review, stay, unless the turn answers a blocker that only the harness continues
         (gateway_chat.card_route). The task ends as cancelled, so the next read does not see it. The agents whose folder
         got a file."""
         from .gateway_bridge import gateway_claim_turn, harness_work_turn
@@ -383,11 +383,11 @@ class Blockers:
             if task.get('_work_status_only') or task['id'] in self.running or not gateway_claim_turn(task):
                 continue
             if harness_work_turn(task):
-                # It runs on mote, unless it answers a card of the harness (gateway_chat.run_gateway_resume).
+                # It runs on mote, unless it answers a blocker of the harness (gateway_chat.run_gateway_resume).
                 found = self.db.execute('SELECT data FROM decisions WHERE id=?',
                                         (task.get('_resume_decision') or '',)).fetchone()
-                card = json.loads(found[0]) if found else None
-                if not card or card.get('status') == 'dismissed' or not self.card_route(task, card).get('adapter'):
+                blocker = json.loads(found[0]) if found else None
+                if not blocker or blocker.get('status') == 'dismissed' or not self.card_route(task, blocker).get('adapter'):
                     continue
             agent = agents.get(task['bot_id'])
             folder = self._blocker_home(agent) if agent else None
@@ -435,14 +435,14 @@ class Blockers:
 
     def _apply_blockers(self, agents: dict, homes: dict, files: dict) -> None:
         """`homes` is the home of each chat, `files` the files of each home that a read found, with the chat that gets
-        a new card. A card belongs to its home and its file: the chat of a card never changes."""
+        a new blocker. A blocker belongs to its home and its file: the chat of a blocker never changes."""
         from .service_base import now as stamp
-        cards = {}
+        blockers = {}
         for row in self.db.execute(OPEN).fetchall():
             card = json.loads(row[0])
             if card['bot_id'] in homes:
-                cards[(homes[card['bot_id']], card['_blocker']['file'])] = card
-        for (home, name), card in cards.items():
+                blockers[(homes[card['bot_id']], card['_blocker']['file'])] = card
+        for (home, name), card in blockers.items():
             if home not in files or name in files[home][1]:
                 continue
             # A read holds at most MAX_FILES files, so the file itself says whether it is gone.
@@ -468,17 +468,17 @@ class Blockers:
                 self._revise_blocker(card, blocker)
         for home, (owner, found, folder) in files.items():
             for name, blocker in found.items():
-                card = cards.get((home, name))
+                card = blockers.get((home, name))
                 if card is None:
                     fields = card_fields(blocker)
-                    self._lone_card(agents[owner], fields['title'], fields['explanation'], fields['options'],
+                    self._lone_blocker(agents[owner], fields['title'], fields['explanation'], fields['options'],
                                     {'type': 'blocker'}, recommended=fields['recommended_option_id'],
                                     _blocker=dict(file=name, mark=blocker['mark']))
                     continue
                 if card['_blocker'].get('mark') == blocker['mark']:
                     continue
                 # Read the file again under the lock: an answer of the person may have changed it after the read, and
-                # its own text must not bring its card back.
+                # its own text must not bring its blocker back.
                 try:
                     blocker = read_blocker(folder / name)
                 except OSError:
@@ -488,8 +488,8 @@ class Blockers:
                 self._revise_blocker(card, blocker)
 
     def _revise_blocker(self, card: dict, blocker: dict) -> None:
-        """The card of a file that changed gets a new revision, so an answer to the file before cannot land. An
-        answered card is pending again: the agent asks anew."""
+        """The blocker of a file that changed gets a new revision, so an answer to the file before cannot land. An
+        answered blocker is pending again: the agent asks anew."""
         card['_blocker']['mark'] = blocker['mark']
         card.update(card_fields(blocker), revision=card['revision'] + 1)
         if card['status'] in ANSWERED:
@@ -500,8 +500,8 @@ class Blockers:
         self._event('decision.updated', self._public(card), card['bot_id'], card['task_id'])
 
     def answer_blocker(self, decision: dict, data: dict, device: str) -> dict:
-        """POST /v1/decisions/<id>/answer for the card of a blocker: a choice of the card (`option_id`), or a typed
-        reply (`choice` reply with `correction`). The caller holds the transaction and checked that the card is
+        """POST /v1/decisions/<id>/answer for the blocker of a blocker: a choice of the blocker (`option_id`), or a typed
+        reply (`choice` reply with `correction`). The caller holds the transaction and checked that the blocker is
         pending."""
         from .service_base import ServiceError, now as stamp, require_text
         if data.get('revision') != decision['revision']:
@@ -532,14 +532,14 @@ class Blockers:
         moment = stamp()
         added = ANSWER.format(who=who, day=moment[:10], text=text)
         try:
-            # No link: the answer goes into the file of the card and nowhere else.
+            # No link: the answer goes into the file of the blocker and nowhere else.
             handle = os.open(folder / name, os.O_RDWR | os.O_APPEND | os.O_NOFOLLOW)
         except OSError:
             raise ServiceError(409, 'The agent removed this blocker. Nothing waits for you here.') from None
         with os.fdopen(handle, 'r+b') as stream:
             raw = stream.read().decode('utf-8', errors='replace')
             if mark_of(raw) != decision['_blocker'].get('mark'):
-                # The agent changed the file after the card showed: the person answers what the next read shows.
+                # The agent changed the file after the blocker showed: the person answers what the next read shows.
                 raise ServiceError(409, 'This blocker changed. Read it again before you answer.')
             stream.write(added.encode('utf-8'))
             stream.flush()
@@ -550,7 +550,7 @@ class Blockers:
             if not same:
                 # The agent replaced the file while Coconut wrote: the answer is not in the file that it reads.
                 raise ServiceError(409, 'This blocker changed. Read it again before you answer.')
-        # The card keeps the mark of the file with its answer, so the answer does not bring the card back.
+        # The blocker keeps the mark of the file with its answer, so the answer does not bring the blocker back.
         decision['_blocker']['mark'] = mark_of(raw + added)
         decision.setdefault('_answers', []).append(dict(
             choice='reply' if option is None else 'approve', option_id=option and option['id'],

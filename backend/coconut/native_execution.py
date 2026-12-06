@@ -1,4 +1,4 @@
-"""Persist native tool receipts and human decisions across turns and restarts."""
+"""Persist native tool receipts and human blockers across turns and restarts."""
 from __future__ import annotations
 
 import json
@@ -40,13 +40,13 @@ class NativeExecution:
                 raise ServiceError(409, 'This task cannot execute a tool now.')
             keyed = None
             if kind == 'native_question' and payload.get('key') is not None:
-                # One open card for each key of an agent: an ask again changes that card (decision_inbox._ask_again).
+                # One open blocker for each key of an agent: an ask again changes that blocker (decision_inbox._ask_again).
                 from .decision_inbox import card_key
                 keyed = dict(_card_key=card_key(payload['key']), _card_agent=self._agent_id(task['bot_id']),
                              _card_hash=digest(encoded({k: v for k, v in payload.items() if k != 'key'})))
-                card = self._open_card(keyed['_card_agent'], keyed['_card_key'])
-                if card:
-                    return self._ask_again(card, payload, keyed['_card_hash'])
+                blocker = self._open_blocker(keyed['_card_agent'], keyed['_card_key'])
+                if blocker:
+                    return self._ask_again(blocker, payload, keyed['_card_hash'])
             if kind == 'native_call' and not context:
                 self._refuse_technical_tool(task, {'name': payload['name'], 'arguments': payload['arguments']})
             if not context:
@@ -79,7 +79,7 @@ class NativeExecution:
                             and result.get('task_id') == identity and result.get('comment_id') is not None):
                         task['_source_native_ids'] = sorted(set(task.get('_source_native_ids', [])) | {identity})
                         self._put('tasks', task)
-                # Every tool result reaches this point. Read only this task's approved decisions through the task index.
+                # Every tool result reaches this point. Read only this task's approved blockers through the task index.
                 approved = (json.loads(row[0]) for row in self.db.execute(
                     "SELECT data FROM decisions WHERE json_extract(data,'$.task_id')=? "
                     "AND json_extract(data,'$.status')='approved' ORDER BY rowid", (task_id,)))
@@ -165,21 +165,21 @@ class NativeExecution:
                 decision['draft_hash'] = digest(encoded(draft))
             decision.update(self.decision_origin(task))
             if runtime:
-                # The runtime of the turn that made the card, which holds its chat. A check of the card runs
+                # The runtime of the turn that made the blocker, which holds its chat. A check of the blocker runs
                 # there (gateway_chat.run_gateway_context).
                 decision['_runtime'] = runtime
             if not approval:
                 # A resumed task can also prepare an unrelated draft. Require its explicit link.
                 decision.update(self.decision_followup(task, payload, allow_resume=draft is None))
             if not approval and draft is None:
-                decision['merge_pr_url'] = self._merge_decision_url(payload, task)
-                merged = self._merge_decision_artifact(decision['merge_pr_url'], task)
+                decision['merge_pr_url'] = self._merge_blocker_url(payload, task)
+                merged = self._merge_blocker_artifact(decision['merge_pr_url'], task)
                 decision['_merge_pr_head'] = merged.get('head_sha')
                 decision['merge_pr_diff'] = merged.get('diff')
                 fulfilled = self._fulfilled_wait(decision, task, payload)
                 if fulfilled:
                     decision['_fulfilled_wait'] = fulfilled
-                decision['_merge_request_at'] = self._validate_merge_decision(decision, task)
+                decision['_merge_request_at'] = self._validate_merge_blocker(decision, task)
                 from .decision_inbox import require_merge_risk
                 require_merge_risk(decision)
             freshness = {}
@@ -191,8 +191,8 @@ class NativeExecution:
             elif runtime:
                 # A turn on another harness read the instructions in its home: the SOUL.md, CLAUDE.md or AGENTS.md
                 # that Coconut built at the start of the turn
-                # (profiles.prompt_revision). If the setting changed during the turn, the card can be stale for its
-                # The harness check (_initialize_decision_freshness).
+                # (profiles.prompt_revision). If the setting changed during the turn, the blocker can be stale for its
+                # The harness check (_initialize_blocker_freshness).
                 from .profiles import ProfileError
                 try:
                     freshness['profile_revision'] = self.profiles.prompt_revision(self._get('bots', task['bot_id']), runtime)
@@ -200,13 +200,13 @@ class NativeExecution:
                     pass
             self._put('decisions', decision)
             if optional:
-                self._initialize_decision_freshness(decision, **freshness)
+                self._initialize_blocker_freshness(decision, **freshness)
                 self._message(task['bot_id'], decision['title'], task_id=task_id, kind='decision', decision_id=decision['id'])
                 self._event('decision.created', self._public(decision), task['bot_id'], task_id)
                 return {'status': 'recorded', 'decision_id': decision['id']}
             task.update(status='needs_you', summary=decision['title'])
             self._put('tasks', task)
-            self._initialize_decision_freshness(decision, **freshness)
+            self._initialize_blocker_freshness(decision, **freshness)
             self._message(task['bot_id'], decision['title'], task_id=task_id, kind='decision', decision_id=decision['id'])
             self._event('decision.created', self._public(decision), task['bot_id'], task_id)
             self._refresh_bot(task['bot_id'])
@@ -227,11 +227,11 @@ class NativeExecution:
         choice = option['answer'] if option else data.get('choice')
         if choice not in ('approve', 'reject', 'modify', 'reply') or (choice == 'approve' and not option):
             raise ServiceError(400, 'Choose one of the current options.')
-        # A change of the agent instructions does not block an answer. The person answers the card that the app shows, and
+        # A change of the agent instructions does not block an answer. The person answers the blocker that the app shows, and
         # the choice keeps its own scope. A continuing session keeps its first system prompt, so the turn that
         # continues gets a note to read the instructions again (native_conversation.INSTRUCTIONS_CHANGED).
         instructions_changed = (choice == 'approve' and decision['action_type'] in ('question', 'draft_message')
-                                and self._decision_profile_changed(decision))
+                                and self._blocker_profile_changed(decision))
         if decision.get('previews') and choice == 'approve' and data.get('previews_hash') != decision.get('previews_hash'):
             raise ServiceError(409, 'Review the images in the latest app before choosing this option.')
         if decision.get('draft') is not None and choice == 'approve' and data.get('draft_hash') != decision.get('draft_hash'):
@@ -251,7 +251,7 @@ class NativeExecution:
             decision['_answers'][-1]['instructions_changed'] = True
         if choice == 'reply':
             decision['outcome'] = 'Reply received. The agent will continue.'
-            reply_message_id = self._record_decision_correction(task, decision, correction)
+            reply_message_id = self._record_blocker_correction(task, decision, correction)
             self._put('tasks', task)
         if decision.get('draft') is not None and choice != 'reply':
             decision['outcome'] = 'Approved for sending.' if choice == 'approve' else 'Draft discarded. Nothing was sent.'
@@ -286,7 +286,7 @@ class NativeExecution:
             task['_direct_reply_message_id'] = reply_message_id
         task.update(status='queued', _resume_decision=decision['id'], updated_at=now())
         if correction.strip() and choice != 'reply':
-            self._record_decision_correction(task, decision, correction)
+            self._record_blocker_correction(task, decision, correction)
         self._put('tasks', task)
         self._event('decision.updated', self._public(decision), task['bot_id'], task['id'])
         self._event('task.updated', self._public(task), task['bot_id'], task['id'])

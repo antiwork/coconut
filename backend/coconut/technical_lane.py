@@ -1,4 +1,4 @@
-"""Continue already-authorized local technical work while one existing decision stays pending.
+"""Continue already-authorized local technical work while one existing blocker stays pending.
 
 A requester or owner opts in with the optional `independent_technical_work` object of coconut_continue_work.
 It names the exact pending question, its revision, and the already-authorized technical scopes. The lane keeps the
@@ -8,30 +8,30 @@ The lane does not sandbox local tools. Terminal, coding agents, file tools, and 
 as in any turn. Exact scope instructions tell the agent to stay local and not publish, push, mark ready, or merge.
 Coconut enforces only what its own boundaries can enforce. While the person has not answered the question, the
 service holds the native actions that would change this outcome's lifecycle, the board, other agents, routines, or
-decisions: Kanban writes other than notes on the owner's own task, agent messages, routines, new cards, decision
-answers, waits, continuations, and dependency changes. The harness approval requests are denied instead of creating a card.
+blockers: Kanban writes other than notes on the owner's own task, agent messages, routines, new blockers, blocker
+answers, waits, continuations, and dependency changes. The harness approval requests are denied instead of creating a blocker.
 A turn that ends while the question is pending returns the owner to it, so the native outcome stays in review.
 The lane binds its own turns. Its holds apply to every lane turn of the owner's own task until that turn ends, even
 when the question is answered, withdrawn, resolved, or deleted during the turn. A lane turn whose question ended cannot
 finish the outcome: it returns the owner to the question's resume. Before the next turn, the dispatcher moves the owner
-to a normal turn that resumes the question. That grants nothing: the normal task, decision, and pause rules apply.
+to a normal turn that resumes the question. That grants nothing: the normal task, blocker, and pause rules apply.
 
-A declined merge is a second, narrower gate. A person can decline a merge card, and its answer can pause the whole
-outcome. The requester then also names the card's exact merge_pr_url. The card must be a native merge question that a
+A declined merge is a second, narrower gate. A person can decline a merge blocker, and its answer can pause the whole
+outcome. The requester then also names the card's exact merge_pr_url. The blocker must be a native merge question that a
 person rejected without an option or text, and it must be the only pause of every Work item of the owner, with no new
 direction since. The owner must be finished and idle in native triage, blocked, or scheduled. The decline stays as it
 is, and so does the pause. The lane lifts the automatic pause only for its own turns, with the same holds as above. A
-finished lane turn returns the owner to its earlier status and parks the native card in scheduled, so nothing
+finished lane turn returns the owner to its earlier status and parks the native blocker in scheduled, so nothing
 completes, retries, or replays the decline. If the decline or the pause ends, the owner leaves the lane through a
-normal turn, which the normal pause rules hold. Nothing resumes the declined decision.
+normal turn, which the normal pause rules hold. Nothing resumes the declined blocker.
 
-A held merge is a third gate, for read-only diagnosis only. A person can answer a merge card with its canonical
+A held merge is a third gate, for read-only diagnosis only. A person can answer a merge blocker with its canonical
 "Leave #<number> open" option, and that answer can pause the outcome. The requester then names the card's exact
-merge_pr_url and that selected option. The card must be a native merge question that a person approved once with that
+merge_pr_url and that selected option. The blocker must be a native merge question that a person approved once with that
 exact option, without text, and that already executed. Its task belongs to this execution or is a direct return of it,
 and it must be the only pause of every Work item of the owner, with no new direction since. The scope is diagnosis
-alone: no tests, no fixes, and no authorization. The owner must be completed and idle, its native card done or parked
-in scheduled. A done card keeps its result: the harness gives the new input its linked successor, and the lane binds that
+alone: no tests, no fixes, and no authorization. The owner must be completed and idle, its native blocker done or parked
+in scheduled. A done blocker keeps its result: the harness gives the new input its linked successor, and the lane binds that
 successor before its turn starts. The lane turn runs and finishes like a declined-merge turn. The hold, its option,
 and the pause stay, and the instructions keep the PR unready and unmerged.
 """
@@ -42,7 +42,7 @@ SCOPES = ('diagnosis', 'tests', 'local_fixes')
 URL_LIMIT = 500
 # Actors that the service records for its own rejections, such as a task stop. They are not a person's decline.
 SYSTEM_DECIDERS = frozenset({'cancellation', 'archive', 'workflow_permission', 'local'})
-# The one option of a merge card that holds the PR open. Any other choice, label, or option ID fails closed.
+# The one option of a merge blocker that holds the PR open. Any other choice, label, or option ID fails closed.
 HELD_OPTION_ID = 'leave_open'
 PR_URL = re.compile(r'https://github\.com/[^/\s]+/[^/\s]+/pull/([1-9][0-9]*)')
 
@@ -132,7 +132,7 @@ def instructions(lane):
                 'Record verified findings with kanban_comment on your own task, then finish the turn. Coconut returns '
                 'this outcome to its hold.\n')
     if lane.get('declined_merge_pr_url'):
-        # The recorded card names what stays refused. Nothing in it is read as permission.
+        # The recorded blocker names what stays refused. Nothing in it is read as permission.
         held = ('The person declined this recorded decision, and its answer pauses this work: '
                 + json.dumps(lane.get('declined', {}), ensure_ascii=False) + ' The decline and the pause stay. Do not do '
                   'anything that it asked the person to approve, in any environment. ')
@@ -153,7 +153,7 @@ HELD_TOOLS = frozenset({'message_agent', 'cronjob_manage', 'clarify'})
 KANBAN_READS = frozenset({'kanban_show', 'kanban_list', 'kanban_attachments'})
 KANBAN_NOTES = frozenset({'kanban_comment', 'kanban_heartbeat'})
 PENDING_RECEIPT_STATES = ('executing', 'awaiting_approval', 'awaiting_answer')
-# Provider events that change decisions, ownership, routes, or other agents. Each needs a normal turn.
+# Provider events that change blockers, ownership, routes, or other agents. Each needs a normal turn.
 REFUSED_EVENTS = frozenset({'decision', 'artifact', 'bot_message', 'bot_delete',
                             'withdrawal_correction', 'work_wait', 'work_continue',
                             'block_pause', 'native_approval', 'native_question', 'native_proposal', 'decision_response'})
@@ -182,9 +182,9 @@ def requested(payload):
             or type(lane['decision_revision']) is not int
             or not isinstance(scope, list) or not scope or len(set(map(str, scope))) != len(scope)
             or any(item not in SCOPES for item in scope)):
-        raise ServiceError(400, 'Give independent_technical_work the exact pending decision ID, its revision, and a local '
+        raise ServiceError(400, 'Give independent_technical_work the exact pending blocker ID, its revision, and a local '
                                 'scope. local_fixes, and only local_fixes, needs authorization_decision_id. '
-                                'declined_merge_pr_url, if given, is the exact URL of the declined merge card. '
+                                'declined_merge_pr_url, if given, is the exact URL of the declined merge blocker. '
                                 'held_merge_pr_url and held_merge_option_id go together, only with the scope '
                                 '["diagnosis"] and without declined_merge_pr_url.')
     result = dict(decision_id=lane['decision_id'], decision_revision=lane['decision_revision'],
@@ -199,14 +199,14 @@ def requested(payload):
 
 
 def parked(lane):
-    """Whether the lane works under an answered merge card. Its turns park the card and never resume that answer."""
+    """Whether the lane works under an answered merge blocker. Its turns park the blocker and never resume that answer."""
     return bool(lane and (lane.get('declined_merge_pr_url') or lane.get('held_merge_pr_url')))
 
 
 def held_merge(decision, lane):
-    """The selected option if this record is a person's canonical hold of the exact merge card that the lane names.
+    """The selected option if this record is a person's canonical hold of the exact merge blocker that the lane names.
 
-    Only structured fields count. The card must be an executed native merge question with one human answer that
+    Only structured fields count. The blocker must be an executed native merge question with one human answer that
     approves the one option whose ID is leave_open and whose label is "Leave #<number> open" for the card's own PR.
     A merge choice, another label or option, a correction, a draft, an action, or a system actor fails closed.
     """
@@ -236,7 +236,7 @@ def held_merge(decision, lane):
 
 
 def declined_merge(decision, lane):
-    """Whether this record is the person's plain decline of the exact merge card that the lane names.
+    """Whether this record is the person's plain decline of the exact merge blocker that the lane names.
 
     Only structured fields count. A selected option, a correction, another answer, or a system actor fails closed.
     """
@@ -270,10 +270,10 @@ def held_action(action, native_task_id):
 
 class TechnicalLane:
     def _technical_gate(self, task):
-        """The lane and its decision while that exact decision is pending, or (None, None).
+        """The lane and its blocker while that exact blocker is pending, or (None, None).
 
         Only the owner's own task has the lane. A callback that names the owner as its assignment keeps its normal
-        route. An automated revision keeps the decision pending. An answer, a withdrawal, an automatic resolution, or a
+        route. An automated revision keeps the blocker pending. An answer, a withdrawal, an automatic resolution, or a
         deletion ends the lane without granting anything.
         """
         lane = task.get('_technical_lane')
@@ -281,23 +281,23 @@ class TechnicalLane:
             return None, None
         with self.lock:
             row = self.db.execute('SELECT data FROM decisions WHERE id=?', (lane['decision_id'],)).fetchone()
-        decision = json.loads(row[0]) if row else None
+        blocker = json.loads(row[0]) if row else None
         if lane.get('held_merge_pr_url'):
             # A held merge holds while the same canonical hold is the owner's whole pause, with no new direction.
-            if not decision or not held_merge(decision, lane) or not self._held_pause(task, decision):
+            if not blocker or not held_merge(blocker, lane) or not self._held_pause(task, blocker):
                 return None, None
-            return lane, decision
+            return lane, blocker
         if lane.get('declined_merge_pr_url'):
             # A declined merge holds while the same decline is the owner's whole pause, with no new direction.
-            if not decision or not declined_merge(decision, lane) or not self._declined_pause(task, decision['id']):
+            if not blocker or not declined_merge(blocker, lane) or not self._declined_pause(task, blocker['id']):
                 return None, None
-            return lane, decision
-        if not decision or decision['status'] != 'pending':
+            return lane, blocker
+        if not blocker or blocker['status'] != 'pending':
             return None, None
-        return lane, decision
+        return lane, blocker
 
     def _declined_pause(self, owner, decision_id):
-        """Whether this one answered decision pauses every Work item of the owner and nothing else pauses them."""
+        """Whether this one answered blocker pauses every Work item of the owner and nothing else pauses them."""
         items = self._task_work_items(owner)
         peers = [peer for item in items for peer in self._work_pause_peers(item, shared=True)]
         if not items or {peer.get('paused_by_decision_id') for peer in peers} - {None} != {decision_id}:
@@ -305,17 +305,17 @@ class TechnicalLane:
         return all((pause := self._work_pause(item)) and pause['id'] == decision_id
                    and not self._work_has_new_direction(owner, pause, item) for item in items)
 
-    def _held_pause(self, owner, decision):
+    def _held_pause(self, owner, blocker):
         """Whether the hold is the owner's whole pause with no new direction, here or in the execution that asked it.
 
         The asking execution is a return of the owner, below it, so the owner's own direction check does not read it.
         A person's message or answer there after the pause, or any refusal there, ends the hold for this lane. So does a
-        person's answer after the pause to any other card of the owner's lineage, whatever that card's status is now.
+        person's answer after the pause to any other blocker of the owner's lineage, whatever that card's status is now.
         """
         from .work_capacity import execution_key
-        if not self._declined_pause(owner, decision['id']):
+        if not self._declined_pause(owner, blocker['id']):
             return False
-        row = self._read_one('SELECT data FROM tasks WHERE id=?', (decision['task_id'],))
+        row = self._read_one('SELECT data FROM tasks WHERE id=?', (blocker['task_id'],))
         asker = json.loads(row[0]) if row else None
         if not asker:
             return False
@@ -323,25 +323,25 @@ class TechnicalLane:
             asked = {asker['id']} | {json.loads(r[0])['id'] for r in self.db.execute(
                 "SELECT data FROM tasks WHERE json_extract(data,'$._execution_session_id')=?", (execution_key(asker),))}
         peers = [peer for item in self._task_work_items(owner) for peer in self._work_pause_peers(item, shared=True)]
-        after = max((p.get('_work_pause_at', '') for p in peers), default='') or decision.get('decided_at') or decision['created_at']
+        after = max((p.get('_work_pause_at', '') for p in peers), default='') or blocker.get('decided_at') or blocker['created_at']
         roots, _ = self._direction_roots(owner)
-        return not (self._human_direction_after(asked, after, decision)
-                    or self._human_answer_after(asked | roots, after, decision)
+        return not (self._human_direction_after(asked, after, blocker)
+                    or self._human_answer_after(asked | roots, after, blocker)
                     or any(d['task_id'] in asked and d['status'] == 'rejected' for d in self._all_shared('decisions')))
 
     def _human_answer_after(self, task_ids, after, pause):
-        """Whether a person answered another card of these tasks after the pause, whatever the card's status is now.
+        """Whether a person answered another blocker of these tasks after the pause, whatever the card's status is now.
 
         An approved question becomes executed or failed when its turn ends, and the shared direction check reads only
         the current approved or modified status. The person's recorded answer is the provenance. A system actor is no
         answer. A native answer carries no time of its own, so the card's decided_at stands for it. That is the latest
         answer or a later system close, so an unclear time counts as new direction and fails closed.
         """
-        for card in self._all_shared('decisions'):
-            if card['task_id'] not in task_ids or card['id'] == pause['id']:
+        for blocker in self._all_shared('decisions'):
+            if blocker['task_id'] not in task_ids or blocker['id'] == pause['id']:
                 continue
-            answers = [a for a in card.get('_answers') or [] if a.get('decided_by') and a['decided_by'] not in SYSTEM_DECIDERS]
-            if any((a.get('decided_at') or card.get('decided_at') or '') > after for a in answers):
+            answers = [a for a in blocker.get('_answers') or [] if a.get('decided_by') and a['decided_by'] not in SYSTEM_DECIDERS]
+            if any((a.get('decided_at') or blocker.get('decided_at') or '') > after for a in answers):
                 return True
         return False
 
@@ -358,12 +358,12 @@ class TechnicalLane:
             return lane
         return None
 
-    def _technical_decision_exists(self, lane):
+    def _technical_blocker_exists(self, lane):
         with self.lock:
             return self.db.execute('SELECT 1 FROM decisions WHERE id=?', (lane['decision_id'],)).fetchone() is not None
 
     def _technical_checkpoint(self, owner, previous):
-        """The decision's own turn and its completed effects, which an answer resumes. Computed once per decision.
+        """The decision's own turn and its completed effects, which an answer resumes. Computed once per blocker.
 
         An owner that is still on a lane turn keeps the earlier checkpoint, for example when the lane is admitted again
         after a failed turn. The results of a lane turn are never the decision's effects.
@@ -389,12 +389,12 @@ class TechnicalLane:
         return any(r['state'] in PENDING_RECEIPT_STATES and r.get('turn_id') in turns
                    for r in self._native_task_receipts(task['id']))
 
-    def _technical_authorization(self, lane, decisions, gate):
+    def _technical_authorization(self, lane, blockers, gate):
         """The exact approved choice that local_fixes names, or a refusal. Provenance only; no text is interpreted."""
         from .service import ServiceError
         if 'local_fixes' not in lane['scope']:
             return None
-        approval = next((d for d in decisions if d['id'] == lane['authorization_decision_id']), None)
+        approval = next((d for d in blockers if d['id'] == lane['authorization_decision_id']), None)
         option = approval and next((o for o in approval.get('options') or [] if o.get('id') == approval.get('selected_option_id')), None)
         answer = approval and next((a for a in reversed(approval.get('_answers') or []) if a.get('decided_by')), None)
         if (not approval or approval['id'] == gate['id'] or approval['status'] not in ('approved', 'executed')
@@ -412,22 +412,22 @@ class TechnicalLane:
                     decided_at=approval.get('decided_at'))
 
     def _technical_lane_gate(self, owner, native, lane, related):
-        """Return the exact pending decision that the lane may leave pending, or refuse."""
+        """Return the exact pending blocker that the lane may leave pending, or refuse."""
         from .service import ServiceError
         ids = {t['id'] for t in related}
-        decisions = [d for d in self._all('decisions') if d['task_id'] in ids]
-        pending = [d for d in decisions if d['status'] == 'pending']
+        blockers = [d for d in self._all('decisions') if d['task_id'] in ids]
+        pending = [d for d in blockers if d['status'] == 'pending']
         gate = pending[0] if len(pending) == 1 else None
         if native.get('status') != 'review' or owner['status'] != 'needs_you':
-            raise ServiceError(409, 'Independent technical work continues only an owner that waits on its decision in native review.')
+            raise ServiceError(409, 'Independent technical work continues only an owner that waits on its blocker in native review.')
         if (not gate or gate['id'] != lane['decision_id'] or gate['revision'] != lane['decision_revision']):
-            raise ServiceError(409, 'The pending decision changed. Read it and retry with its exact ID and revision.')
+            raise ServiceError(409, 'The pending blocker changed. Read it and retry with its exact ID and revision.')
         if (gate.get('action_type') != 'question' or gate.get('inbox_kind', 'decision') != 'decision'
                 or gate.get('_receipt_id') or gate.get('merge_pr_url') or gate.get('draft') is not None
                 or gate.get('decided_by') or gate.get('selected_option_id')
                 or any(answer.get('decided_by') for answer in gate.get('_answers', []))):
-            raise ServiceError(409, 'This decision holds a tool, a merge, a draft, or a recorded answer. Wait for it.')
-        if any(d['status'] == 'rejected' for d in decisions):
+            raise ServiceError(409, 'This blocker holds a tool, a merge, a draft, or a recorded answer. Wait for it.')
+        if any(d['status'] == 'rejected' for d in blockers):
             raise ServiceError(409, 'A person declined part of this execution. Continue it in a normal turn.')
         if any(self._work_pause(item) for item in self._task_work_items(owner)) or self._automatic_work_is_paused(owner):
             raise ServiceError(409, 'This work is paused.')
@@ -435,29 +435,29 @@ class TechnicalLane:
                 or any(r['state'] in PENDING_RECEIPT_STATES for identity in ids for r in self._native_task_receipts(identity))):
             raise ServiceError(409, 'A tool of this execution has no confirmed result. Check it before continuing.')
         if any(c['task_id'] in ids and c['status'] in ('queued', 'working') for c in self._all('contexts')):
-            raise ServiceError(409, 'This decision has an active request. Wait for it.')
-        authorization = self._technical_authorization(lane, decisions, gate)
+            raise ServiceError(409, 'This blocker has an active request. Wait for it.')
+        authorization = self._technical_authorization(lane, blockers, gate)
         if authorization:
             lane['authorization'] = authorization
         return gate
 
     def _declined_merge_gate(self, owner, native, lane, related):
-        """Return the person's declined merge card that pauses this idle owner, or refuse. See the module docstring."""
+        """Return the person's declined merge blocker that pauses this idle owner, or refuse. See the module docstring."""
         from .service import ServiceError
         ids = {t['id'] for t in related}
-        decisions = [d for d in self._all('decisions') if d['task_id'] in ids]
-        declined = next((d for d in decisions if d['id'] == lane['decision_id']), None)
+        blockers = [d for d in self._all('decisions') if d['task_id'] in ids]
+        declined = next((d for d in blockers if d['id'] == lane['decision_id']), None)
         if (owner['status'] not in ('completed', 'failed') or native.get('status') not in ('triage', 'blocked', 'scheduled')
                 or native.get('current_run_id') or native.get('worker_pid')
                 or (self.running.get(owner['id']) and self.running[owner['id']].is_alive())):
             raise ServiceError(409, 'A declined merge continues only a finished owner whose native outcome waits idle.')
         if not declined or not declined_merge(declined, lane):
             raise ServiceError(409, 'The declined merge changed, or it is not a person’s plain decline of that exact '
-                                    'merge card. Read it and retry with its exact ID, revision, and merge URL.')
-        if any(d['status'] == 'rejected' and d['id'] != declined['id'] for d in decisions):
+                                    'merge blocker. Read it and retry with its exact ID, revision, and merge URL.')
+        if any(d['status'] == 'rejected' and d['id'] != declined['id'] for d in blockers):
             raise ServiceError(409, 'A person declined another part of this execution. Continue it in a normal turn.')
         if not self._declined_pause(owner, declined['id']):
-            raise ServiceError(409, 'This work is paused by another decision, has new direction, or is not paused by '
+            raise ServiceError(409, 'This work is paused by another blocker, has new direction, or is not paused by '
                                     'this declined merge.')
         if ((owner.get('_self_recovery') or {}).get('unknown_tools')
                 or any(r['state'] in PENDING_RECEIPT_STATES for identity in ids for r in self._native_task_receipts(identity))):
@@ -465,7 +465,7 @@ class TechnicalLane:
         if any(c['task_id'] in ids and c['status'] in ('queued', 'working') for c in self._all('contexts')):
             raise ServiceError(409, 'This execution has an active request. Wait for it.')
         # A decline never authorizes fixes. local_fixes still needs a separate approved question of this execution.
-        authorization = self._technical_authorization(lane, decisions, declined)
+        authorization = self._technical_authorization(lane, blockers, declined)
         if authorization:
             lane['authorization'] = authorization
         lane['declined'] = dict(decision_id=declined['id'], title=declined.get('title'),
@@ -474,9 +474,9 @@ class TechnicalLane:
         return declined
 
     def _held_merge_gate(self, owner, native, lane, related):
-        """Return the person's canonical hold of this owner's merge card, or refuse. See the module docstring.
+        """Return the person's canonical hold of this owner's merge blocker, or refuse. See the module docstring.
 
-        The card can belong to the owner's execution or to a direct return of it, such as the requester's callback
+        The blocker can belong to the owner's execution or to a direct return of it, such as the requester's callback
         that asked the person about the owner's PR. Both executions must be quiet.
         """
         from .service import ServiceError
@@ -485,47 +485,47 @@ class TechnicalLane:
         if (owner['status'] != 'completed' or native.get('status') not in ('done', 'scheduled')
                 or native.get('current_run_id') or native.get('worker_pid')
                 or (self.running.get(owner['id']) and self.running[owner['id']].is_alive())):
-            raise ServiceError(409, 'A held merge continues only a completed owner whose native card is done or parked.')
-        decision = self._read_one('SELECT data FROM decisions WHERE id=?', (lane['decision_id'],))
-        decision = json.loads(decision[0]) if decision else None
-        asker = self._read_one('SELECT data FROM tasks WHERE id=?', (decision['task_id'],)) if decision else None
+            raise ServiceError(409, 'A held merge continues only a completed owner whose native blocker is done or parked.')
+        blocker = self._read_one('SELECT data FROM decisions WHERE id=?', (lane['decision_id'],))
+        blocker = json.loads(blocker[0]) if blocker else None
+        asker = self._read_one('SELECT data FROM tasks WHERE id=?', (blocker['task_id'],)) if blocker else None
         asker = json.loads(asker[0]) if asker else None
         option = (asker and (asker['id'] in ids or asker.get('source_task_id') in ids)
-                  and held_merge(decision, lane))
+                  and held_merge(blocker, lane))
         items = self._task_work_items(owner)
-        if not option or not any(item['kind'] == 'pr' and (item.get('url') or '').lower() == decision['merge_pr_url'].lower()
+        if not option or not any(item['kind'] == 'pr' and (item.get('url') or '').lower() == blocker['merge_pr_url'].lower()
                                  for item in items):
             raise ServiceError(409, 'The held merge changed, or it is not a person’s "Leave #<number> open" answer to '
-                                    'the exact merge card of this work’s PR. Read it and retry with its exact ID, '
+                                    'the exact merge blocker of this work’s PR. Read it and retry with its exact ID, '
                                     'revision, merge URL, and selected option.')
         tasks = self._all('tasks')
         asked = {t['id'] for t in tasks if execution_key(t) == execution_key(asker)}
         scope = ids | asked
-        decisions = [d for d in self._all('decisions') if d['task_id'] in scope
-                     or (d.get('merge_pr_url') or '').lower() == decision['merge_pr_url'].lower()]
-        if any(d['status'] == 'pending' for d in decisions):
-            raise ServiceError(409, 'A decision about this work or its PR is pending. It must be answered first.')
-        if any(d['status'] == 'rejected' for d in decisions):
+        blockers = [d for d in self._all('decisions') if d['task_id'] in scope
+                     or (d.get('merge_pr_url') or '').lower() == blocker['merge_pr_url'].lower()]
+        if any(d['status'] == 'pending' for d in blockers):
+            raise ServiceError(409, 'A blocker about this work or its PR is pending. It must be answered first.')
+        if any(d['status'] == 'rejected' for d in blockers):
             raise ServiceError(409, 'A person declined part of this work or its PR. Continue it in a normal turn.')
         if any(t['id'] in asked and (t['status'] in self.ACTIVE or t.get('_waiting_on') or t.get('_return_pending'))
                for t in tasks):
-            raise ServiceError(409, 'The execution that asked this card is still active. Wait for it.')
-        if not self._held_pause(owner, decision):
-            raise ServiceError(409, 'This work is paused by another decision, has new direction, or is not paused by '
+            raise ServiceError(409, 'The execution that asked this blocker is still active. Wait for it.')
+        if not self._held_pause(owner, blocker):
+            raise ServiceError(409, 'This work is paused by another blocker, has new direction, or is not paused by '
                                     'this held merge.')
         if ((owner.get('_self_recovery') or {}).get('unknown_tools')
                 or any(r['state'] in PENDING_RECEIPT_STATES for identity in scope for r in self._native_task_receipts(identity))):
             raise ServiceError(409, 'A tool of this work has no confirmed result. Check it before continuing.')
         if any(c['task_id'] in scope and c['status'] in ('queued', 'working') for c in self._all('contexts')):
             raise ServiceError(409, 'This work has an active request. Wait for it.')
-        # The whole recorded card and its selected option, as data. The hold is never read as a merge or a fix permission.
-        lane['held'] = dict(decision_id=decision['id'], revision=decision['revision'], title=decision.get('title'),
-                            context=decision.get('context', ''), merge_pr_url=decision['merge_pr_url'],
+        # The whole recorded blocker and its selected option, as data. The hold is never read as a merge or a fix permission.
+        lane['held'] = dict(decision_id=blocker['id'], revision=blocker['revision'], title=blocker.get('title'),
+                            context=blocker.get('context', ''), merge_pr_url=blocker['merge_pr_url'],
                             selected_option={k: option.get(k) for k in ('id', 'label', 'answer', 'explanation')},
-                            options=[{k: o.get(k) for k in ('id', 'label', 'answer')} for o in decision['options']],
-                            decided_at=decision.get('decided_at'))
+                            options=[{k: o.get(k) for k in ('id', 'label', 'answer')} for o in blocker['options']],
+                            decided_at=blocker.get('decided_at'))
         lane['hold'] = dict(status=owner['status'], summary=owner.get('summary'))
-        return decision
+        return blocker
 
     def _refuse_technical_event(self, task_id, kind):
         from .service import ServiceError
@@ -536,8 +536,8 @@ class TechnicalLane:
         if self._technical_lane(task):
             # A refused question returns to the agent as a validation error, so the turn continues.
             raise ServiceError(400 if kind in ('native_question', 'native_proposal') else 403,
-                               'Independent technical work cannot answer or create decisions, contact other agents, '
-                               'or change work routes while its decision is pending.')
+                               'Independent technical work cannot answer or create blockers, contact other agents, '
+                               'or change work routes while its blocker is pending.')
 
     def _refuse_technical_tool(self, task, action):
         from .service import ServiceError
@@ -547,9 +547,9 @@ class TechnicalLane:
             raise ServiceError(403, 'Independent technical work holds this native action. ' + reason)
 
     def _finish_technical_lane(self, task, kind, summary):
-        """Return a finished lane turn to its pending decision, or to the pause of its declined merge.
+        """Return a finished lane turn to its pending blocker, or to the pause of its declined merge.
 
-        Its result route stays for the final result. A declined merge never resumes its decision.
+        Its result route stays for the final result. A declined merge never resumes its blocker.
         """
         from .service import now
         lane = self._technical_lane(task)
@@ -564,16 +564,16 @@ class TechnicalLane:
             task.update(status='queued', summary=('Continuing after the held decision or its pause changed.'
                         if lane.get('held_merge_pr_url') else 'Continuing after the declined decision or its pause changed.'
                         if declined else 'Resuming the changed decision.'), updated_at=now())
-            if not declined and self._technical_decision_exists(lane):
+            if not declined and self._technical_blocker_exists(lane):
                 task['_resume_decision'] = lane['decision_id']
             self._put('tasks', task)
             self._event('task.updated', self._public(task), task['bot_id'], task['id'])
             self._refresh_bot(task['bot_id'])
             return True
-        decision = self._technical_gate(task)[1]
+        blocker = self._technical_gate(task)[1]
         if kind == 'completed' and task.get('_steering') and not self._technical_unknown(task, lane):
             # The follow-up runs as the next lane turn of the same owner, at the same message boundary as a normal
-            # follow-up. The decision, its approved scope, and the result route stay as they are.
+            # follow-up. The blocker, its approved scope, and the result route stay as they are.
             self._advance_input(task)
             self._technical_turn_advanced(task)
             task.update(status='queued', summary='Applying your follow-up at the next safe turn.', updated_at=now())
@@ -582,11 +582,11 @@ class TechnicalLane:
             self._refresh_bot(task['bot_id'])
             return True
         if declined:
-            # The owner returns to its earlier status and the pause holds it. The native card parks in scheduled.
+            # The owner returns to its earlier status and the pause holds it. The native blocker parks in scheduled.
             hold = lane.get('hold') or {}
-            task.update(status=hold.get('status', 'completed'), summary=hold.get('summary') or decision['title'], updated_at=now())
+            task.update(status=hold.get('status', 'completed'), summary=hold.get('summary') or blocker['title'], updated_at=now())
         else:
-            task.update(status='needs_you', summary=decision['title'], updated_at=now())
+            task.update(status='needs_you', summary=blocker['title'], updated_at=now())
         if task.get('_steering'):
             # As in a normal failure, save the follow-up for the next continuation of this owner. A completed turn
             # with an unknown tool result saves it too, because the lane never leaves that turn.

@@ -3,12 +3,12 @@ import json
 import re
 import threading
 
-# How to review a PR, and when to merge without a card, is the person's workflow. It lives in the bot's own harness skills.
-# Coconut keeps the merge card contract and the permission rails (card_tools.PR_MERGE_INSTRUCTIONS).
+# How to review a PR, and when to merge without a blocker, is the person's workflow. It lives in the bot's own harness skills.
+# Coconut keeps the merge blocker contract and the permission rails (card_tools.PR_MERGE_INSTRUCTIONS).
 
-# The cards that name one PR as their merge. The index decisions_merge_url finds them.
+# The blockers that name one PR as their merge. The index decisions_merge_url finds them.
 MERGE_DECISIONS = "SELECT data FROM decisions WHERE lower(json_extract(data,'$.merge_pr_url'))=?"
-# The pending cards, in row order. The index decisions_status finds them.
+# The pending blockers, in row order. The index decisions_status finds them.
 PENDING_CARDS = "SELECT data FROM decisions WHERE json_extract(data,'$.status')='pending' ORDER BY rowid"
 PENDING_MERGE_CARDS = ("SELECT data FROM decisions WHERE json_extract(data,'$.status')='pending' "
                        "AND json_extract(data,'$.merge_pr_url') IS NOT NULL ORDER BY rowid")
@@ -21,7 +21,7 @@ PR_URL_INDEX = """
 CREATE INDEX IF NOT EXISTS artifacts_pr_url ON artifacts (lower(json_extract(data,'$.url'))) WHERE json_extract(data,'$.kind')='pr';
 """
 
-# The label of a merge card choice that defers the decision until named work ends: "Wait for <work>, then decide".
+# The label of a merge blocker choice that defers the blocker until named work ends: "Wait for <work>, then decide".
 # No other choice defers. Leave open, a decline, or any other label keeps the PR head closed.
 WAIT_THEN_DECIDE = re.compile(r'wait for \S.*?,? then decide\.?', re.IGNORECASE)
 
@@ -41,7 +41,7 @@ PR_REVIEW_INSTRUCTIONS = (
 
 
 class PullRequestReviews:
-    def _merge_decision_url(self, payload, task):
+    def _merge_blocker_url(self, payload, task):
         from .pr_tracking import parse_pr_url, PRTrackingError
         from .service import ServiceError
         value = payload.get('merge_pr_url')
@@ -54,38 +54,38 @@ class PullRequestReviews:
         url = f'https://github.com/{owner}/{repo}/pull/{number}'
         if not any(a['kind'] == 'pr' and a['bot_id'] == task['bot_id']
                    and a['url'].lower() == url.lower() for a in self._all('artifacts')):
-            raise ServiceError(400, 'Track this PR with coconut_track_pr before creating its merge decision.')
+            raise ServiceError(400, 'Track this PR with coconut_track_pr before creating its merge blocker.')
         return url
 
-    def _merge_decision_artifact(self, url, task):
+    def _merge_blocker_artifact(self, url, task):
         return next((a for a in self._all('artifacts')
                      if url and a['kind'] == 'pr' and a['bot_id'] == task['bot_id']
                      and a['url'].lower() == url.lower()), {})
 
     def _refresh_merge_diff(self, artifact):
-        """Keep the change size of this PR current on its pending merge cards. The size does not change the choice."""
+        """Keep the change size of this PR current on its pending merge blockers. The size does not change the choice."""
         import json
         rows = self.db.execute("SELECT data FROM decisions WHERE json_extract(data,'$.status')='pending' "
                                "AND lower(json_extract(data,'$.merge_pr_url'))=?", ((artifact.get('url') or '').lower(),))
-        for decision in [json.loads(row[0]) for row in rows]:
-            if decision.get('bot_id') == artifact['bot_id'] and decision.get('merge_pr_diff') != artifact.get('diff'):
-                decision['merge_pr_diff'] = artifact.get('diff')
-                self._put('decisions', decision)
-                self._event('decision.updated', self._public(decision), decision['bot_id'], decision['task_id'])
+        for blocker in [json.loads(row[0]) for row in rows]:
+            if blocker.get('bot_id') == artifact['bot_id'] and blocker.get('merge_pr_diff') != artifact.get('diff'):
+                blocker['merge_pr_diff'] = artifact.get('diff')
+                self._put('decisions', blocker)
+                self._event('decision.updated', self._public(blocker), blocker['bot_id'], blocker['task_id'])
 
-    def _validate_merge_decision(self, decision, task):
+    def _validate_merge_blocker(self, blocker, task):
         from .service import ServiceError
-        url = decision.get('merge_pr_url')
+        url = blocker.get('merge_pr_url')
         if not url:
             return
-        requested_at = decision.get('_merge_request_at') or ''
-        if decision.get('request_message_id'):
-            source = self._get('messages', decision['request_message_id'])
+        requested_at = blocker.get('_merge_request_at') or ''
+        if blocker.get('request_message_id'):
+            source = self._get('messages', blocker['request_message_id'])
             if (source.get('_human_device_id') and source.get('_human_source_kind') == 'chat'
                     and not source.get('reaction_event')):
                 requested_at = max(requested_at, source['created_at'])
-        if decision.get('previous_decision_id'):
-            previous = self._get('decisions', decision['previous_decision_id'])
+        if blocker.get('previous_decision_id'):
+            previous = self._get('decisions', blocker['previous_decision_id'])
             if (previous.get('merge_pr_url') or '').lower() == url.lower():
                 requested_at = max(requested_at, previous.get('_merge_request_at') or '')
                 if previous['status'] in ('replied', 'modified'):
@@ -96,15 +96,15 @@ class PullRequestReviews:
             except ServiceError:
                 continue
             requested_at = max(requested_at, source['created_at'])
-        # The executed cards of a chain of waits: each wait choice asked for the next card when its work ended.
-        # Coconut checked each link when it made the card that records it (_fulfilled_wait).
-        waited, link = set(), decision.get('_fulfilled_wait')
+        # The executed blockers of a chain of waits: each wait choice asked for the next blocker when its work ended.
+        # Coconut checked each link when it made the blocker that records it (_fulfilled_wait).
+        waited, link = set(), blocker.get('_fulfilled_wait')
         while link and link['previous_decision_id'] not in waited:
             waited.add(link['previous_decision_id'])
             row = self.db.execute('SELECT data FROM decisions WHERE id=?', (link['previous_decision_id'],)).fetchone()
             link = json.loads(row[0]).get('_fulfilled_wait') if row else None
         for existing in self._all('decisions'):
-            if (existing['id'] == decision['id'] or not existing.get('merge_pr_url')
+            if (existing['id'] == blocker['id'] or not existing.get('merge_pr_url')
                     or existing['merge_pr_url'].lower() != url.lower()):
                 continue
             if existing['id'] in waited and existing['status'] == 'executed':
@@ -114,8 +114,8 @@ class PullRequestReviews:
                 if (owner['status'] == 'cancelled' or any(self._get('bots', identity).get('_deleted')
                         for identity in (owner['bot_id'], owner['conversation_bot_id']))):
                     continue
-            same_head = bool(decision.get('_merge_pr_head')
-                             and decision['_merge_pr_head'] == existing.get('_merge_pr_head'))
+            same_head = bool(blocker.get('_merge_pr_head')
+                             and blocker['_merge_pr_head'] == existing.get('_merge_pr_head'))
             recorded_at = existing.get('decided_at') or existing.get('_inbox_dismissed_at')
             if not recorded_at and requested_at and existing['status'] == 'dismissed':
                 dismissal = self.db.execute("SELECT created_at FROM events WHERE type='decision.updated' "
@@ -129,17 +129,17 @@ class PullRequestReviews:
                 raise ServiceError(400, f"Merge decision {existing['id']} already exists ({existing['status']}). "
                     f"Task {existing['task_id']} owns its answer and follow-through. "
                     'Do not create another card or repeat its action. Reuse the recorded decision and its owner.')
-        # A review that still runs does not hold the card: when to offer a merge is the person's workflow in the bot's
+        # A review that still runs does not hold the blocker: when to offer a merge is the person's workflow in the bot's
         # skills. The card's context says that a review still runs. Coconut keeps the rails above: one card for each PR
         # and head, and the answer of the person before any merge.
         return requested_at
 
-    def _fulfilled_wait(self, decision, task, payload):
-        """The previous merge card whose wait choice has ended, for its one follow-up card of the same PR head.
+    def _fulfilled_wait(self, blocker, task, payload):
+        """The previous merge blocker whose wait choice has ended, for its one follow-up blocker of the same PR head.
 
-        A person who chose "Wait for <work>, then decide" asked to decide again when that work ends. The owner of the card
+        A person who chose "Wait for <work>, then decide" asked to decide again when that work ends. The owner of the blocker
         names the choice and the result that the work delivered to it. Coconut checks both against the record and
-        changes neither. Without this, the recorded choice keeps the head closed (_validate_merge_decision)."""
+        changes neither. Without this, the recorded choice keeps the head closed (_validate_merge_blocker)."""
         from .service import ServiceError
         claim = payload.get('fulfilled_wait')
         if claim is None:
@@ -147,17 +147,17 @@ class PullRequestReviews:
         if (not isinstance(claim, dict) or set(claim) != {'option_id', 'result_message_id'}
                 or not all(isinstance(value, str) and value.strip() for value in claim.values())):
             raise ServiceError(400, 'fulfilled_wait needs option_id and result_message_id.')
-        url, head = decision.get('merge_pr_url'), decision.get('_merge_pr_head')
-        row = self.db.execute('SELECT data FROM decisions WHERE id=?', (decision.get('previous_decision_id'),)).fetchone()
+        url, head = blocker.get('merge_pr_url'), blocker.get('_merge_pr_head')
+        row = self.db.execute('SELECT data FROM decisions WHERE id=?', (blocker.get('previous_decision_id'),)).fetchone()
         previous = json.loads(row[0]) if row else {}
         option = next((o for o in previous.get('options', []) if o['id'] == claim['option_id']), None)
-        # Revisions of the card before its answer (_revise_question) are not answers. The person's answer is the last entry.
+        # Revisions of the blocker before its answer (_revise_question) are not answers. The person's answer is the last entry.
         answers = previous.get('_answers') or [{}]
         answer = answers[-1]
         # Only the answer of a person on a paired device: not a cancellation, an archive, or another system answer.
         human = bool(previous.get('decided_by')) and self.db.execute(
             'SELECT 1 FROM devices WHERE id=?', (previous['decided_by'],)).fetchone() is not None
-        if not (decision['action_type'] == 'question' and decision.get('inbox_kind') == 'decision'
+        if not (blocker['action_type'] == 'question' and blocker.get('inbox_kind') == 'decision'
                 and url and head and previous.get('action_type') == 'question' and previous['status'] == 'executed'
                 and previous['bot_id'] == task['bot_id']
                 and previous['task_id'] in (task['id'], task.get('_assignment_task_id'), task.get('_execution_session_id'))
@@ -169,7 +169,7 @@ class PullRequestReviews:
                 and answer.get('option_id') == option['id'] and not answer.get('correction')
                 and answer.get('decided_by') == previous['decided_by'] and human):
             raise ServiceError(400, 'fulfilled_wait must name the Wait for ..., then decide choice that the person '
-                                    'selected on the linked merge card of this task, for this PR and head.')
+                                    'selected on the linked merge blocker of this task, for this PR and head.')
         row = self.db.execute('SELECT data FROM messages WHERE id=?', (claim['result_message_id'],)).fetchone()
         message = json.loads(row[0]) if row else {}
         row = self.db.execute('SELECT data FROM tasks WHERE id=?', (message.get('task_id'),)).fetchone()
@@ -189,7 +189,7 @@ class PullRequestReviews:
                                     'after the answer. That work must be finished and track this PR at this head.')
         for other in self._all('decisions'):
             recorded = other.get('_fulfilled_wait') or {}
-            if other['id'] != decision['id'] and (recorded.get('previous_decision_id') == previous['id']
+            if other['id'] != blocker['id'] and (recorded.get('previous_decision_id') == previous['id']
                                                   or recorded.get('result_message_id') == message['id']):
                 raise ServiceError(400, f"Decision {other['id']} already follows this wait. Reuse it and its owner.")
         return dict(previous_decision_id=previous['id'], option_id=option['id'], result_message_id=message['id'],
@@ -206,22 +206,22 @@ class PullRequestReviews:
             and other.get('source_bot_id') == work.get('source_bot_id') and other['created_at'] < decided_at
             for other in self._all('tasks'))
 
-    def _resolve_merged_pr_decisions(self):
+    def _resolve_merged_pr_blockers(self):
         with self.transaction():
-            decisions = [json.loads(row[0]) for row in self.db.execute(PENDING_MERGE_CARDS)]
+            blockers = [json.loads(row[0]) for row in self.db.execute(PENDING_MERGE_CARDS)]
             merged = set()
-            if decisions:
+            if blockers:
                 for bot_id, url, observed, error in (json.loads(row[0]) for row in self.db.execute(MERGED_PRS)):
                     if observed and not error:
                         merged.add((bot_id, url.lower()))
-            for decision in decisions:
-                url = decision.get('merge_pr_url')
-                if (not url or decision['status'] != 'pending' or decision['action_type'] != 'question'
-                        or (decision['bot_id'], url.lower()) not in merged):
+            for blocker in blockers:
+                url = blocker.get('merge_pr_url')
+                if (not url or blocker['status'] != 'pending' or blocker['action_type'] != 'question'
+                        or (blocker['bot_id'], url.lower()) not in merged):
                     continue
                 response = ('This PR has already merged. Coconut closed the merge question after verifying GitHub. '
                             'The person did not select an option. Do not merge again or treat this as approval for other work.')
-                self._close_card_for_source(decision, url, response, 'merged', outcome='Already merged.')
+                self._close_blocker_for_source(blocker, url, response, 'merged', outcome='Already merged.')
 
     def _migrate_pr_review_sources(self):
         for artifact in self._all('artifacts'):
@@ -260,7 +260,7 @@ class PullRequestReviews:
         agent = self._get('bots', task['bot_id'])
         origin = self._get('bots', task['conversation_bot_id'])
         assignment = self._assignment(task)
-        # A pending decision or archived agent keeps ownership. A reset or deletion ends it.
+        # A pending blocker or archived agent keeps ownership. A reset or deletion ends it.
         return (not agent.get('_deleted') and not origin.get('_deleted')
                 and task['status'] != 'cancelled' and assignment['status'] != 'cancelled'
                 and not self._get('exchanges', task['exchange_id']).get('cancelled')
@@ -369,17 +369,17 @@ class PullRequestReviews:
             heads.add(artifact['_reviewed_head'])
         return heads
 
-    def _pr_has_recorded_merge_decision(self, artifact, peers, decisions=None):
-        if decisions is None:
+    def _pr_has_recorded_merge_blocker(self, artifact, peers, blockers=None):
+        if blockers is None:
             with self.lock:
-                decisions = [json.loads(row[0]) for row in self.db.execute(MERGE_DECISIONS, (artifact['url'].lower(),))]
+                blockers = [json.loads(row[0]) for row in self.db.execute(MERGE_DECISIONS, (artifact['url'].lower(),))]
         recorded_check = max((a.get('_review_checked_at', '') for a in peers), default='')
         return any(d.get('merge_pr_url', '').lower() == artifact['url'].lower()
             and d['status'] in ('approved', 'rejected', 'executed', 'dismissed')
             and (d.get('_merge_pr_head') == artifact.get('head_sha')
                 or (not d.get('_merge_pr_head') and (not recorded_check
                     or (d.get('decided_at') or d['created_at']) >= recorded_check)))
-            for d in decisions if d.get('merge_pr_url'))
+            for d in blockers if d.get('merge_pr_url'))
 
     def _queue_pr_reviews(self, *, artifact_ids=None):
         from .service import now, uid
@@ -422,7 +422,7 @@ class PullRequestReviews:
                     agent = self._get('bots', bot_id)
                     # Read the PR rows once. This loop changes only the artifact that it reviews, and that object
                     # is also in its peer list, so later peers see the change. The pause and merge checks read
-                    # their few decisions through indexes.
+                    # their few blockers through indexes.
                     artifacts = [json.loads(row[0]) for row in self.db.execute(PR_ARTIFACTS)]
                     by_url = {}
                     for item in artifacts:
@@ -450,7 +450,7 @@ class PullRequestReviews:
                         owner = self._pr_review_owner(peers)
                         if not owner or owner['id'] != artifact['id']:
                             continue
-                        if not terminal and self._pr_has_recorded_merge_decision(artifact, peers):
+                        if not terminal and self._pr_has_recorded_merge_blocker(artifact, peers):
                             continue
                         review_key = f"{artifact['pr_state']}:{artifact['head_sha']}" if terminal else artifact['head_sha']
                         signal = json.dumps([artifact['head_sha'], artifact.get('checks_state'),

@@ -58,7 +58,7 @@ def source_origin(task_id, bot_id, task, executed_proposal):
 
 
 def answered_decisions(item, source, tasks, decisions, *, sole_source=False):
-    """List the answers to earlier cards for one source item, and the cards that the person dismissed, newest first."""
+    """List the answers to earlier blockers for one source item, and the blockers that the person dismissed, newest first."""
     continuations = {d['_execution_task_id']: d['task_id'] for d in decisions.values()
                      if d.get('_execution_task_id') and d.get('inbox_kind') == 'proposal'
                      and d.get('bot_id') == source['bot_id'] and d.get('status') in ANSWERED}
@@ -73,7 +73,7 @@ def answered_decisions(item, source, tasks, decisions, *, sole_source=False):
             if d.get('bot_id') == source['bot_id'] and matches(d.get('task_id'))
             and ((d.get('status') in ANSWERED and d.get('decided_at')) or dismissed(d))]
     rows.sort(key=lambda d: d.get('decided_at') or d['_inbox_dismissed_at'], reverse=True)
-    # A dismissed card has no answer. It shows as its own status, never as a rejection.
+    # A dismissed blocker has no answer. It shows as its own status, never as a rejection.
     return [dict(id=d['id'], title=d.get('title', ''), status='dismissed', dismissed_at=d['_inbox_dismissed_at'])
             if dismissed(d) else
             dict(id=d['id'], title=d.get('title', ''), answer=d.get('selected_option_label') or (d.get('correction') or '')[:300],
@@ -81,9 +81,9 @@ def answered_decisions(item, source, tasks, decisions, *, sole_source=False):
 
 
 def dismissed(decision):
-    """Tell whether the person dismissed the card. A dismissal records no answer.
+    """Tell whether the person dismissed the blocker. A dismissal records no answer.
 
-    In its Undo window the card is either dismissed or pending again, and both cover its source.
+    In its Undo window the blocker is either dismissed or pending again, and both cover its source.
     """
     return decision.get('status') == 'dismissed' and bool(decision.get('_inbox_dismissed_at'))
 
@@ -100,9 +100,9 @@ ANSWER_STEPS = ('After the person answers, deliver the answer to the source as y
 
 
 def card_answer_steps(task, decision):
-    """Return the answer steps of an audit task for a resumed card, or None.
+    """Return the answer steps of an audit task for a resumed blocker, or None.
 
-    Only a question card that links the source carries the person's answer. A tool approval or a card about
+    Only a question blocker that links the source carries the person's answer. A tool approval or a blocker about
     another source does not answer the source. An older task also saved the text of its steps. The current text
     replaces it, because the bot's skills now hold the policy that the old text carried.
     """
@@ -156,23 +156,23 @@ def _awaiting_batch(candidates, run):
 
 
 def source_cards(items, decisions):
-    """Map each item to the cards whose sources name it."""
+    """Map each item to the blockers whose sources name it."""
     from .decision_sources import github_links, github_source
     urls = {github_source(item['id'])[2].lower(): item['id'] for item in items if github_source(item['id'])}
-    cards = {identity: [] for identity in urls.values()}
+    blockers = {identity: [] for identity in urls.values()}
     if urls:
-        for decision in decisions.values():
-            for link in github_links(decision):
+        for blocker in decisions.values():
+            for link in github_links(blocker):
                 if link.lower() in urls:
-                    cards[urls[link.lower()]].append(decision)
-    return cards
+                    blockers[urls[link.lower()]].append(blocker)
+    return blockers
 
 
 LIVE_TASK_STATES = ('queued', 'working', 'waiting', 'needs_you', 'scheduled')
 
 
 def answer_state(decision, tasks):
-    """Tell whether the answer to a card reached its source: 'delivered', 'posting', or 'undelivered'.
+    """Tell whether the answer to a blocker reached its source: 'delivered', 'posting', or 'undelivered'.
 
     The task that carries out the answer posts it. A dismissal has nothing to post.
     """
@@ -185,39 +185,39 @@ def answer_state(decision, tasks):
 
 
 def recent_answers(item, binding, decisions, cards):
-    """Yield the cards about an item that are pending, or answered or dismissed after the item's latest change."""
+    """Yield the blockers about an item that are pending, or answered or dismissed after the item's latest change."""
     linked = list(cards.get(item['id'], [])) + [decisions[key] for key in binding.get('decision_ids', []) if key in decisions]
     changed = instant(item.get('updated_at'))
-    for decision in linked:
-        answered = instant(decision.get('decided_at') or decision.get('_inbox_dismissed_at'))
-        if decision.get('status') == 'pending' or (answered and changed and answered >= changed):
-            yield decision
+    for blocker in linked:
+        answered = instant(blocker.get('decided_at') or blocker.get('_inbox_dismissed_at'))
+        if blocker.get('status') == 'pending' or (answered and changed and answered >= changed):
+            yield blocker
 
 
 def dismissal_covers(item, cards):
-    """A card about the item that the person dismissed covers the item until the item changes after the dismissal.
+    """A blocker about the item that the person dismissed covers the item until the item changes after the dismissal.
 
     The dismissal records no answer, so nothing goes to the source. The change is the item's updated_at, the same
-    revision that starts a new audit: for example a new comment, label, assignee, or push. Then a new card may come.
+    revision that starts a new audit: for example a new comment, label, assignee, or push. Then a new blocker may come.
     """
     changed = instant(item.get('updated_at'))
-    for decision in cards.get(item['id'], []):
-        at = instant(decision['_inbox_dismissed_at']) if dismissed(decision) else None
+    for blocker in cards.get(item['id'], []):
+        at = instant(blocker['_inbox_dismissed_at']) if dismissed(blocker) else None
         if changed and at and at >= changed:
             return True
     return False
 
 
 def card_covers(item, binding, decisions, cards, tasks):
-    """An item that waits for the person needs a card. Agent work, a delegated check, or a recheck does not answer it.
+    """An item that waits for the person needs a blocker. Agent work, a delegated check, or a recheck does not answer it.
 
-    A pending card covers the item. An answer to a card that is not older than the item's latest change covers it
+    A pending blocker covers the item. An answer to a blocker that is not older than the item's latest change covers it
     while its task posts the answer and after that task completes. A dismissal covers it too (see dismissal_covers).
     An answer whose task failed does not, so the next audit posts it. Activity on the source after the answer is a
     new change.
     """
-    return any(decision.get('status') == 'pending' or answer_state(decision, tasks) != 'undelivered'
-               for decision in recent_answers(item, binding, decisions, cards))
+    return any(blocker.get('status') == 'pending' or answer_state(blocker, tasks) != 'undelivered'
+               for blocker in recent_answers(item, binding, decisions, cards))
 
 
 def undelivered_answers(item, binding, decisions, cards, tasks):
@@ -226,7 +226,7 @@ def undelivered_answers(item, binding, decisions, cards, tasks):
             if d.get('status') != 'pending' and answer_state(d, tasks) == 'undelivered']
 
 
-# An agent can record that an item needs no card (see record_no_card). The record holds for this long by default, and
+# An agent can record that an item needs no blocker (see record_no_card). The record holds for this long by default, and
 # for at most NO_CARD_MAX.
 NO_CARD_DEFAULT = 24 * 3600
 NO_CARD_MAX = 7 * 24 * 3600
@@ -239,7 +239,7 @@ NO_CARD_STEPS = ('When no card is needed now, for example because other work own
 
 
 def no_card_covers(item, record, tasks, current):
-    """An bot's record that the item needs no card covers it until next_check_at and while the item is unchanged.
+    """An bot's record that the item needs no blocker covers it until next_check_at and while the item is unchanged.
 
     A record that names an owner task covers the item only while that task is live.
     """
@@ -328,7 +328,7 @@ def pull_requests_to_track(items, bot_id, created, tasks, bindings, tracked, cur
     should review it: the audit of this pass, or else the newest audit or bound task of the same source item.
 
     A PR keeps its owner only while that owner is current (`current`, for example not from before a restart of the
-    agents) and this pass started no new audit for it. A PR that is already covered (a live audit, a pending card or a
+    agents) and this pass started no new audit for it. A PR that is already covered (a live audit, a pending blocker or a
     no-card record) gets its existing task, so it is tracked as well. A PR with no task yet waits for its first audit.
     """
     result = []
@@ -449,7 +449,7 @@ class WorkSources:
             self._refresh_bot(bot_id)
 
     def record_no_card(self, task, payload):
-        """Record the audit result that a source item needs no card now. See no_card_covers."""
+        """Record the audit result that a source item needs no blocker now. See no_card_covers."""
         from .service import ServiceError, require_text
         item = audit_item(self._assignment(task))
         if not item.get('source_id') or not item.get('id'):
@@ -481,7 +481,7 @@ class WorkSources:
         """Track a pull request that a source with `track_pull_requests` reports, for the agent of the source.
 
         The bot's audit task of the PR becomes its review owner. Coconut then resumes that agent when checks or reviews
-        change, and the agent decides about a merge card, as for a PR that it tracks itself with coconut_track_pr. No model
+        change, and the agent decides about a merge blocker, as for a PR that it tracks itself with coconut_track_pr. No model
         call has to remember the tracking. This reads GitHub, so it runs outside the service lock.
         """
         from .service import ServiceError, YieldForDecision
@@ -602,14 +602,14 @@ class WorkSources:
                                if identity not in open_ids and binding.get('updated_at')
                                and any(decisions.get(key, {}).get('status') == 'pending'
                                        for key in binding.get('decision_ids', []))]
-                    cards = source_cards(items, decisions)
+                    blockers = source_cards(items, decisions)
                     # The agent can record a no-card result while this pass reads the source. Read the latest records.
                     by_id = {item['id']: item for item in items}
                     no_card = {identity: record for identity, record in self._setting(key, {}).get('no_card', {}).items()
                                if identity in by_id and no_card_covers(by_id[identity], record, tasks, current)}
                     gaps = ([item for item in items
                              if not coverage(item, bindings.get(item['id'], {}), tasks, decisions, receipts, current,
-                                             cards=cards, no_card=no_card.get(item['id']))]
+                                             cards=blockers, no_card=no_card.get(item['id']))]
                             + removed)
                     evidence = [dict(item=item, binding=bindings.get(item['id'], {}),
                                      tasks={key: tasks.get(key, {}).get('status') for key in bindings.get(item['id'], {}).get('task_ids', [])},
@@ -625,7 +625,7 @@ class WorkSources:
                         previous_status = tasks.get(previous.get('task_id'), {}).get('status')
                         owners = audit_owners.get((identity, proof['item']['updated_at']), []) + [previous.get('task_id')]
                         live = coverage(proof['item'], dict(updated_at=proof['item']['updated_at'], task_ids=owners),
-                                        tasks, decisions, receipts, current, include_task_decisions=True, cards=cards)
+                                        tasks, decisions, receipts, current, include_task_decisions=True, cards=blockers)
                         source_removed = proof['item'].get('_removed_from_source') is True
                         retry = (previous_status in ('failed', 'completed', 'waiting') and not live
                                  and not (source_removed and previous_status == 'completed')
@@ -638,7 +638,7 @@ class WorkSources:
                         elif (source_removed and not previous.get('removed')
                                 and previous_status not in ('queued', 'working')
                                 and signature != previous.get('signature')):
-                            # The old owner may be held by the pending card itself.
+                            # The old owner may be held by the pending blocker itself.
                             # Source removal needs one independent exact-source read,
                             # but an existing recovery remains the deduplicating owner.
                             eligible.append(proof['item'])
@@ -669,7 +669,7 @@ class WorkSources:
                             'It is not a rejection. Post nothing to the source for it. Ask again only about facts that changed after dismissed_at. '
                             'Answered cards (data): ' + json.dumps(answers, ensure_ascii=False) + '\n'
                             if answers else '')
-                        undelivered = undelivered_answers(item, bindings.get(item['id'], {}), decisions, cards, tasks)
+                        undelivered = undelivered_answers(item, bindings.get(item['id'], {}), decisions, blockers, tasks)
                         undelivered_instruction = (
                             'The person answered a card about this source, but the answer has not reached the source yet. '
                             'Post that answer as your skills for sources that wait for the person say. Do not ask again. '

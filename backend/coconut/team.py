@@ -891,7 +891,7 @@ class Team(TeamSync, TeamSocket, TeamPages, TeamMessages, TeamDirects, TeamEpoch
             self._event(TEAM_EVENT, {'team': room_id})
             self.team_store.remove_room(room_id)
             if not self.team_store.answers:
-                # The questions of the room went, so their cards close (team_asks.py).
+                # The questions of the room went, so their blockers close (team_asks.py).
                 self._team_asks(room_id, [])
         team_keys.remove(self.root, room_id)
         for state in (self._team_failures, self._team_status, self._team_announced, self._team_locks,

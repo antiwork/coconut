@@ -172,29 +172,29 @@ class WorkProgress:
                 return self.record_no_card(task, payload)
             peers = self._exchange_peers(task)
             process_owners = peers | {task_id: task}
-            decisions = {d['id']: d for d in (json.loads(row[0]) for row in self.db.execute(
+            blockers = {d['id']: d for d in (json.loads(row[0]) for row in self.db.execute(
                 "SELECT data FROM decisions WHERE json_extract(data,'$.task_id') IN (SELECT value FROM json_each(?)) ORDER BY rowid",
                 (json.dumps(sorted(process_owners)),)))}
             if sum(bool(payload.get(key)) for key in ('task_id', 'decision_id')) > 1:
-                raise ServiceError(400, 'Choose one task or decision.')
+                raise ServiceError(400, 'Choose one task or blocker.')
             if payload.get('decision_id'):
                 identity = require_text(payload, 'decision_id', 100)
                 reason = require_text(payload, 'reason', 80)
-                if identity not in decisions or '\n' in reason:
-                    raise ServiceError(400, 'Choose a decision from this exchange and give one short reason.')
-                decision = decisions[identity]
-                if not self._decision_wait_pending(decision):
-                    return {'status': 'completed', 'decision_id': identity, 'result': self._decision_wait_result(decision)}
+                if identity not in blockers or '\n' in reason:
+                    raise ServiceError(400, 'Choose a blocker from this exchange and give one short reason.')
+                blocker = blockers[identity]
+                if not self._blocker_wait_pending(blocker):
+                    return {'status': 'completed', 'decision_id': identity, 'result': self._blocker_wait_result(blocker)}
                 receipt_id = digest(json.dumps([task_id, task.get('_native_turn_id'), 'decision', identity]))
                 if not self.db.execute('SELECT 1 FROM native_receipts WHERE id=?', (receipt_id,)).fetchone():
                     action = {'name': 'coconut_wait', 'arguments': {'decision_id': identity, 'reason': reason}}
                     self._put('native_receipts', dict(id=receipt_id, task_id=task_id, turn_id=task.get('_native_turn_id'),
                         action=action, action_hash=digest(encoded(action)), state='completed', result='{}',
                         created_at=now(), completed_at=now(), _wait_decision_id=identity,
-                        _wait_session_id=process_owners[decision['task_id']]['session_id']))
+                        _wait_session_id=process_owners[blocker['task_id']]['session_id']))
                 return {'status': 'waiting', 'decision_id': identity, 'reason': reason}
             if not payload.get('task_id'):
-                return {'decisions': [{k: d.get(k) for k in ('id', 'task_id', 'title', 'status')} for d in decisions.values()],
+                return {'decisions': [{k: d.get(k) for k in ('id', 'task_id', 'title', 'status')} for d in blockers.values()],
                         'tasks': [{k: t.get(k) for k in ('id', 'bot_id', 'title', 'status')} for t in peers.values()]}
             target_id = require_text(payload, 'task_id', 100)
             reason = require_text(payload, 'reason', 80)
@@ -230,15 +230,15 @@ class WorkProgress:
             return {'status': 'waiting', 'task_id': target_id, 'reason': reason}
 
     @staticmethod
-    def _decision_wait_pending(decision):
+    def _blocker_wait_pending(blocker):
         # Inbox finalizes a swipe before any worker can act on the dismissal.
-        return decision['status'] == 'pending' or (decision['status'] == 'dismissed' and bool(decision.get('inbox_undo_until')))
+        return blocker['status'] == 'pending' or (blocker['status'] == 'dismissed' and bool(blocker.get('inbox_undo_until')))
 
     @staticmethod
-    def _decision_wait_result(decision):
+    def _blocker_wait_result(blocker):
         return ('Existing decision changed. Apply only its recorded scope and selected option. '
                 'A dismissal or a request for changes does not approve publication.\n' + json.dumps(
-                    {key: decision.get(key) for key in ('id', 'title', 'status', 'selected_option_id',
+                    {key: blocker.get(key) for key in ('id', 'title', 'status', 'selected_option_id',
                                                        'selected_option_label', 'correction', 'context')}, ensure_ascii=False))
 
     def work_dependencies(self, task):
@@ -266,13 +266,13 @@ class WorkProgress:
                 or self._unfinished_work(target)):
             return None
         if target.get('_native_outcome_id'):
-            # Only its card on the board, which Coconut no longer has, showed that a native run accepted this result.
+            # Only its blocker on the board, which Coconut no longer has, showed that a native run accepted this result.
             return None
         return f"Task {target['id']} completed: {target['summary']}"
 
     def _wait_completion(self, record, task):
-        decision = self._get('decisions', record['_wait_decision_id']) if record.get('_wait_decision_id') else None
-        target = self._get('tasks', decision['task_id'] if decision else record['_wait_task_id'])
+        blocker = self._get('decisions', record['_wait_decision_id']) if record.get('_wait_decision_id') else None
+        target = self._get('tasks', blocker['task_id'] if blocker else record['_wait_task_id'])
         target_bot = self._get('bots', target['bot_id'])
         reset = (target_bot.get('_deleted') or target['session_id'] != target_bot['session_id']
                  or target['session_id'] != record['_wait_session_id']
@@ -280,8 +280,8 @@ class WorkProgress:
                      and target.get('_conversation_epoch') != task.get('_conversation_epoch')))
         if reset:
             return 'The task you waited for is no longer in the current chat.'
-        if decision:
-            return None if self._decision_wait_pending(decision) else self._decision_wait_result(decision)
+        if blocker:
+            return None if self._blocker_wait_pending(blocker) else self._blocker_wait_result(blocker)
         if target['status'] in ('failed', 'cancelled'):
             return f"Task {target['id']} {target['status']}: {target['summary']}"
         if target['status'] == 'completed' and not self._background_pending(target['id']) and not target.get('_waiting_on'):

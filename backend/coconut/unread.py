@@ -23,7 +23,7 @@ READ_AT = '_read_at'
 # The person, 2026-11-28: "Only mark unread once a turn is fully done." While a run of the chat works, its count stops at
 # this rowid, the newest message when the run started, so the chat does not go unread with the first words of a
 # streaming reply and again with each artifact. When no run works, the hold goes and the replies of the turn count at
-# once. A reply that was unread before the run, for example the one above a card that the person approved, still
+# once. A reply that was unread before the run, for example the one above a blocker that the person approved, still
 # counts. Service._refresh_bot sets and clears the hold.
 HOLD = '_unread_hold'
 

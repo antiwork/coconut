@@ -11,8 +11,8 @@ Mac (push.py, `_payload`): the alert with the name of the agent and the text, `t
 the Exact app opens the chat on a tap. With a relay route, the Mac seals the payload with `<data>/push/sender.key`
 (RelayTransport), and the payload has the badge: the count of unread chats of the member. A phone without a route
 gets no notification: the Mac does not send to Apple itself. An open question of the agent
-(card_kind `ask`, not its close) also names its card, the entry of the question, as `card` in `navigate`, as the
-cards of push.py do, so the app opens that question.
+(card_kind `ask`, not its close) also names its blocker, the entry of the question, as `card` in `navigate`, as the
+blockers of push.py do, so the app opens that question.
 
 The waiting messages live in memory: a restart in the 2 seconds before a send loses that notification. A send that
 fails for a time goes again, up to 5 times, with the same notification ID and the same sealed bytes and expiry, so the
@@ -93,7 +93,7 @@ class TeamPhonePush:
         return super().phone_request(method, path, data, place, repeat)
 
     def _phone_write(self, room, entry, writer, member, share, text, reply_to=None, thread=None, **card) -> None:
-        # `card` is the ask of a question or the answer of a card (team_phone_cards.py).
+        # `card` is the ask of a question or the answer of a blocker (team_phone_cards.py).
         super()._phone_write(room, entry, writer, member, share, text, reply_to, thread, **card)
         if writer != member:
             self._push_later(SETTLE, room, member, share, entry, None, 0)
@@ -101,14 +101,14 @@ class TeamPhonePush:
     def _team_say(self, room, bot, trigger, part, text, request=True, direct=None, **options) -> str:
         # A question for a member of the log notifies the phones linked to that member (team_phone_cards.py).
         ask = options.get('ask') or {}
-        fresh = self._card_is_new(room, reply_entry(room, trigger, bot, part), ask)
+        fresh = self._blocker_is_new(room, reply_entry(room, trigger, bot, part), ask)
         result = super()._team_say(room, bot, trigger, part, text, request, direct, **options)
         if result == SAID and fresh and direct:
-            # A key is open for one member at a time: the cards of the other members close (team_phone_cards.py).
+            # A key is open for one member at a time: the blockers of the other members close (team_phone_cards.py).
             try:
                 self._card_reassign(room, bot, reply_entry(room, trigger, bot, part), direct, ask)
             except Exception:
-                # The new question is written: a failure of the close must not hide that. The old card stays open.
+                # The new question is written: a failure of the close must not hide that. The old blocker stays open.
                 logging.getLogger(__name__).exception('coconut.team_phone_push room %s: a reassign failed.', room[:8])
         if result == SAID and direct and linked_card(ask) and self.team_phones:
             with self.lock:
@@ -189,7 +189,7 @@ class TeamPhonePush:
         if self.stopping.is_set() or not self._push_configured():
             return
         with self.lock:
-            # A card of the member of the log of a linked phone is in the chat of that member.
+            # A blocker of the member of the log of a linked phone is in the chat of that member.
             rows = self._phone_rows(room, member, share, 'AND d.entry=?', (entry,)) or self._phone_rows(
                 room, self._team_phone_of(room, member), share, 'AND d.entry=?', (entry,))
             found = self.team_store.room(room)
@@ -198,9 +198,9 @@ class TeamPhonePush:
             if (not rows or found is None or found['state'] != ACTIVE or share not in self._phone_names(found)
                     or rows[0]['member'] == member
                     and rows[0]['first'] <= self._phone_read_position(room, member, share, rows[0]['thread'] or '')
-                    # A question that the member answered before the notice is no longer a card.
+                    # A question that the member answered before the notice is no longer a blocker.
                     or card_kind(rows[0]) == 'ask' and entry not in {
-                        card['id'] for card in self._phone_cards(room, member)}):
+                        blocker['id'] for blocker in self._phone_cards(room, member)}):
                 return
             badge = sum(1 for chat in self._phone_room(found, member)['bot_directs'] if chat['unread'])
             devices = self.db.execute('''SELECT p.device_id, p.token, p.environment, p.updated, r.data

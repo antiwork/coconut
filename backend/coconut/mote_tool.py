@@ -28,7 +28,7 @@ import sys
 import urllib.error
 import urllib.request
 
-# The tools that no agent has now: an agent makes no card, no board task and no to-do. What it cannot finish is a
+# The tools that no agent has now: an agent makes no blocker, no board task and no to-do. What it cannot finish is a
 # blocker file (blockers.py). The plugin of the harness registers none of them either.
 BLOCKED = ('ask', 'close_card', 'suggest', 'todos', 'kanban_create', 'kanban_comment', 'kanban_list', 'kanban_show',
            'kanban_link', 'kanban_unblock', 'kanban_complete', 'kanban_block', 'kanban_schedule',
@@ -56,10 +56,10 @@ def _backend(name):
 
 def schemas() -> dict:
     """{tool: schema} of the Coconut tools of a turn."""
-    cards = _backend('card_tools')
-    found = (cards.reply_schema(), cards.refresh_schema(), cards.WAIT_SCHEMA, cards.CORRECTION_SCHEMA,
-             cards.BOT_DELETION_SCHEMA, cards.TRACK_PR, cards.MESSAGE_BOT, cards.TEAM_DIRECT,
-             cards.READ_USAGE, cards.READ_AGENTS, _backend('work_recovery').BLOCK_PAUSE_SCHEMA,
+    blockers = _backend('card_tools')
+    found = (blockers.reply_schema(), blockers.refresh_schema(), blockers.WAIT_SCHEMA, blockers.CORRECTION_SCHEMA,
+             blockers.BOT_DELETION_SCHEMA, blockers.TRACK_PR, blockers.MESSAGE_BOT, blockers.TEAM_DIRECT,
+             blockers.READ_USAGE, blockers.READ_AGENTS, _backend('work_recovery').BLOCK_PAUSE_SCHEMA,
              _backend('native_receipt_context').SCHEMA, _backend('technical_lane').CONTINUE_SCHEMA,
              _backend('tracked_work').TRACK_WORK_SCHEMA, _backend('documents').SAVE_SCHEMA,
              _backend('coconut_chat').SETTINGS_SCHEMA, _backend('documents').READ_SCHEMA,
@@ -82,7 +82,7 @@ def call(tool: str, arguments: dict) -> dict:
         with urllib.request.urlopen(request, timeout=REQUEST_SECONDS) as response:
             result = json.loads(response.read() or b'{}')
     except urllib.error.HTTPError as error:
-        # The service refused the call, for example a card without its fields. Its reason helps the model.
+        # The service refused the call, for example a blocker without its fields. Its reason helps the model.
         try:
             result = {'error': json.loads(error.read() or b'{}').get('error', str(error))}
         except ValueError:

@@ -23,7 +23,7 @@ NO_TASK = '{name} uses a phone of this Mac and has no agent of their own, so a c
 
 def pick(members: list[dict], person: str) -> list[dict]:
     """The members that `person` names: the member whose member ID it is, else each member with that name. A name
-    of one member of the log names only that member: a phone member with the same name gets a card by its member ID
+    of one member of the log names only that member: a phone member with the same name gets a blocker by its member ID
     only, or as a phone linked to that member (team_phone_cards.py)."""
     person = person.strip()
     found = [member for member in members if member['member'] == person] or [

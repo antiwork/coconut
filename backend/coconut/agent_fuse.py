@@ -14,10 +14,10 @@ new work between agents is not sent, and nothing waits. A held message could go 
 Stop, so the fuse keeps no queue and makes no task.
 A request or new input between own agents is refused, and the sending agent gets the reason. Results of earlier
 requests still return, so no agent waits forever.
-One card in the Coconut chat tells the person, at most once in 24 hours; a new card closes an older one. Continue opens
+One blocker in the Coconut chat tells the person, at most once in 24 hours; a new blocker closes an older one. Continue opens
 the fuse for 24 hours; Stop keeps it closed for 24 hours. Without an answer it opens again when the count falls. A typed
-reply on the card goes to the Coconut chat as the person's message, and the card stays open: the Coconut agent answers
-there, and coconut_settings "read" shows it the state of the fuse. Only a tap on the card chooses. An agent that could
+reply on the blocker goes to the Coconut chat as the person's message, and the blocker stays open: the Coconut agent answers
+there, and coconut_settings "read" shows it the state of the fuse. Only a tap on the blocker chooses. An agent that could
 choose for the person could be led by content that it reads, or act on a reply that a later tap overruled.
 
 The person's own messages, routines and turns that already run never wait. A team-only Mac has no person and no Inbox,
@@ -31,7 +31,7 @@ from datetime import datetime, timedelta, timezone
 from .service_base import instant
 
 FACTOR = 5
-# A day with few such turns never closes the fuse: a surprise costs one card.
+# A day with few such turns never closes the fuse: a surprise costs one blocker.
 FLOOR = 50
 WINDOW = timedelta(hours=24)
 # A delivery of coconut_message_bot has no `turn_id`. A delivery of coconut_continue_work has one, and counts only when it
@@ -91,7 +91,7 @@ class AgentFuse:
         return recent, (total - recent) / 7
 
     def _agent_fuse_chat(self) -> dict | None:
-        """The Coconut chat, where the fuse card goes. Without it nobody could answer, so the fuse never holds."""
+        """The Coconut chat, where the fuse blocker goes. Without it nobody could answer, so the fuse never holds."""
         return next((b for b in self._all('bots') if b.get('coconut_chat') and not b.get('_deleted')), None)
 
     def _agent_fuse_choice(self, now: datetime) -> tuple[str, str] | None:
@@ -105,7 +105,7 @@ class AgentFuse:
     def agent_fuse_gate(self) -> str | None:
         """None when agents may start one more turn for each other, 'hold' or 'stop' when not.
 
-        A hold makes the card, at most one in 24 hours. Nothing waits: the caller refuses or drops the work. The caller
+        A hold makes the blocker, at most one in 24 hours. Nothing waits: the caller refuses or drops the work. The caller
         holds the transaction.
         """
         now = datetime.now(timezone.utc)
@@ -128,8 +128,8 @@ class AgentFuse:
         from .decision_inbox import decision_options
         from .service_base import now as stamp
         moment = stamp()
-        # A new card replaces an older one, so an old answer cannot undo a newer one. A dismissed card counts too, because
-        # Undo can bring it back. `resolved` shows the outcome in the apps, as a card that its source closed.
+        # A new blocker replaces an older one, so an old answer cannot undo a newer one. A dismissed blocker counts too, because
+        # Undo can bring it back. `resolved` shows the outcome in the apps, as a blocker that its source closed.
         for row in self.db.execute("SELECT data FROM decisions WHERE json_extract(data,'$._agent_fuse_card') "
                                    "AND json_extract(data,'$.status') IN ('pending','dismissed')").fetchall():
             old = json.loads(row[0])
@@ -143,8 +143,8 @@ class AgentFuse:
         options = decision_options([dict(id='continue', label='Continue', explanation=CONTINUE),
                                     dict(id='stop', label='Stop', explanation=STOP)])
         options[1]['answer'] = 'reject'
-        # A typed reply quotes the card in the Coconut chat (_agent_fuse_reply).
-        self._lone_card(agent, title, text, options, {'type': 'agent_fuse'}, _agent_fuse_card=True)
+        # A typed reply quotes the blocker in the Coconut chat (_agent_fuse_reply).
+        self._lone_blocker(agent, title, text, options, {'type': 'agent_fuse'}, _agent_fuse_card=True)
 
     def agent_fuse_refusal(self, gate: str) -> str:
         """The answer that a sending agent gets when the fuse holds its request."""
@@ -163,7 +163,7 @@ class AgentFuse:
                 f'24 hours, and the fuse closes at {bound:.0f}')
 
     def answer_agent_fuse(self, decision: dict, data: dict, device: str) -> dict:
-        """POST /v1/decisions/<id>/answer for the fuse card. The caller holds the transaction.
+        """POST /v1/decisions/<id>/answer for the fuse blocker. The caller holds the transaction.
 
         A tap on Continue or Stop answers it. A typed reply goes to the Coconut chat (_agent_fuse_reply). Neither resumes
         refused work: an agent sends a request again when it still needs it.
@@ -193,17 +193,17 @@ class AgentFuse:
         self._refresh_bot(decision['bot_id'])
         return self._public(decision)
 
-    def _agent_fuse_reply(self, decision: dict, data: dict) -> dict:
-        """A typed reply on the card becomes the person's message in the Coconut chat, as a reply to the card, so the
-        Coconut agent answers it. The card stays open, and only a tap on it chooses."""
+    def _agent_fuse_reply(self, blocker: dict, data: dict) -> dict:
+        """A typed reply on the blocker becomes the person's message in the Coconut chat, as a reply to the blocker, so the
+        Coconut agent answers it. The blocker stays open, and only a tap on it chooses."""
         from .service_base import require_text
         text = require_text(data, 'correction', 20000)
-        agent = self._get('bots', decision['bot_id'])
+        agent = self._get('bots', blocker['bot_id'])
         self._bring_back(agent)
-        self._message_interaction = dict(reply_to=dict(message_id=decision.get('_message_id'), text=decision['title'],
+        self._message_interaction = dict(reply_to=dict(message_id=blocker.get('_message_id'), text=blocker['title'],
                                                        author=agent['name'], role='assistant', author_bot_id=None))
         try:
             self._send(agent, {'text': text, 'mode': 'queue'})
         finally:
             self._message_interaction = None
-        return self._public(decision)
+        return self._public(blocker)

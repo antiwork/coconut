@@ -1,4 +1,4 @@
-"""Keep the sources for a decision visible in chat and Inbox."""
+"""Keep the sources for a blocker visible in chat and Inbox."""
 from datetime import timezone
 import hashlib
 import json
@@ -14,7 +14,7 @@ def attach_sources(decision, payload):
         return
     raw = payload['sources']
     if not isinstance(raw, list) or len(raw) > 8:
-        raise ServiceError(400, 'Supply at most eight sources for this decision.')
+        raise ServiceError(400, 'Supply at most eight sources for this blocker.')
     sources = []
     for source in raw:
         if (not isinstance(source, dict) or source.get('kind') not in ('email', 'issue', 'pull_request', 'web')
@@ -94,21 +94,21 @@ def decision_source_keys(decision):
 
 
 def check_new_decision_sources(service, task_id, payload):
-    """Check the source version before storing a card or asking for attention.
+    """Check the source version before storing a blocker or asking for attention.
 
     Return the issue facts and the verified revision of each GitHub link.
     """
     from .service import ServiceError
 
-    decision = {'merge_pr_url': payload.get('merge_pr_url')}
-    attach_sources(decision, payload)
-    links = github_links(decision)
+    blocker = {'merge_pr_url': payload.get('merge_pr_url')}
+    attach_sources(blocker, payload)
+    links = github_links(blocker)
     if not links:
         return {}, {}
     revisions = payload.get('source_revisions', {})
     if not isinstance(revisions, dict) or any(not isinstance(revisions.get(url), str) for url in links):
-        raise ServiceError(400, 'No card was created. Read each linked GitHub issue or PR and its latest comments. '
-            'Check the original human request and standing permission. Continue without a card if the choice is already settled '
+        raise ServiceError(400, 'No blocker was created. Read each linked GitHub issue or PR and its latest comments. '
+            'Check the original human request and standing permission. Continue without a blocker if the choice is already settled '
             'or the work is already authorized. If human input remains necessary, retry with source_revisions: '
             'map each source URL to the exact updated_at from the GitHub issues API (also for PRs).')
     with service.lock:
@@ -133,34 +133,34 @@ def check_new_decision_sources(service, task_id, payload):
 
 
 def issue_facts(current):
-    """The issue facts that a card keeps. The time of the close only decides a close (source_change), so a card does
-    not keep it: a new fact would make the assessment of each card with an issue stale once."""
+    """The issue facts that a blocker keeps. The time of the close only decides a close (source_change), so a blocker does
+    not keep it: a new fact would make the assessment of each blocker with an issue stale once."""
     return {key: value for key, value in current.items() if key != 'closed_at'}
 
 
-# The time of a revision of a card comes from this Mac's clock, and the time of an end from GitHub's clock. A close needs
+# The time of a revision of a blocker comes from this Mac's clock, and the time of an end from GitHub's clock. A close needs
 # the end to be this many seconds after the revision.
 CLOCK_MARGIN_SECONDS = 120
 
 
 def source_change(decision, url, *, state, ended_at=None):
-    """Return the outcome of a card whose GitHub source ended after the card was made, or None.
+    """Return the outcome of a blocker whose GitHub source ended after the blocker was made, or None.
 
     A closed issue, and a merged or closed PR, count only when GitHub's time of the end is later than the time of the
-    card. That time is the later of two: the source revision that the agent read before Coconut made the card
-    (`_source_seen`, a GitHub time), and the newest revision of the card (`_revised_at`, else `created_at`, a time of
-    this Mac, with CLOCK_MARGIN_SECONDS). Each doubt keeps the card: a card that stays is answerable, and a card that
+    blocker. That time is the later of two: the source revision that the agent read before Coconut made the blocker
+    (`_source_seen`, a GitHub time), and the newest revision of the blocker (`_revised_at`, else `created_at`, a time of
+    this Mac, with CLOCK_MARGIN_SECONDS). Each doubt keeps the blocker: a blocker that stays is answerable, and a blocker that
     closes wrongly is lost. The caller gives only facts that GitHub returned.
     """
     from datetime import timedelta
     number = url.rstrip('/').rsplit('/', 1)[1]
     if state == 'merged' and (decision.get('merge_pr_url') or '').lower() == url.lower():
-        # _resolve_merged_pr_decisions closes this card with "Already merged.".
+        # _resolve_merged_pr_blockers closes this blocker with "Already merged.".
         return None
     if state not in ('closed', 'merged'):
         return None
     if not decision.get('_revised_at') and decision.get('revision', 1) != 1:
-        # A card of an older store that was revised at a time that the store does not have.
+        # A blocker of an older store that was revised at a time that the store does not have.
         return None
     end = instant(ended_at)
     revised = instant(decision.get('_revised_at') or decision.get('created_at'))
@@ -375,7 +375,7 @@ class ThreadRecords:
 
 
 # The decisions_task index uses the same expression. Keep the two the same.
-# The reader stops once it has enough links, so the newest decisions come first.
+# The reader stops once it has enough links, so the newest blockers come first.
 TASK_DECISIONS = ("SELECT data FROM decisions WHERE json_extract(data,'$.task_id') IN ({}) "
                   "AND COALESCE(json_extract(data,'$._hidden'), 0) = 0 "
                   "AND COALESCE(json_extract(data,'$._deleted'), 0) = 0 ORDER BY rowid DESC")
@@ -447,7 +447,7 @@ def read_source_activity(service, task_id, limit=3):
         identities = list(dict.fromkeys((task['id'], assignment['id'])))
         resumed = service._get('decisions', task['_resume_decision']) if task.get('_resume_decision') else None
     # Decode outside the lock and release it between bounded database pages.
-    decisions, distinct = [], set()
+    blockers, distinct = [], set()
     before = 9223372036854775807
     scanned = 0
     selection_limited = False
@@ -460,30 +460,30 @@ def read_source_activity(service, task_id, limit=3):
                                       (*identities, before)).fetchall()
         scanned += len(rows)
         for rowid, data in rows:
-            decision = json.loads(data)
-            if decision.get('_hidden') or decision.get('_deleted'):
+            blocker = json.loads(data)
+            if blocker.get('_hidden') or blocker.get('_deleted'):
                 continue
-            decisions.append(decision)
-            distinct |= {_issue_url(url).lower() for url in github_links(decision)}
+            blockers.append(blocker)
+            distinct |= {_issue_url(url).lower() for url in github_links(blocker)}
             if len(distinct) >= limit:
                 break
         if len(rows) < 100:
             break
         before = rows[-1][0]
     if resumed:
-        decisions = [resumed] + [d for d in decisions if d['id'] != resumed['id']]
+        blockers = [resumed] + [d for d in blockers if d['id'] != resumed['id']]
     # Each candidate is a link and a known revision. The prompt shows only activity after the latest revision.
     candidates = []
     for record in (task, assignment):
         source = record.get('_source_assignment')
         if isinstance(source, dict) and github_source(source.get('id')):
             candidates.append((source['id'], source.get('updated_at')))
-    for decision in decisions:
-        # Use the revision that the agent proved when Coconut stored the card.
-        # Do not use _source_facts. The background refresh changes it while the card waits.
-        seen = decision.get('_source_seen', {})
-        for url in github_links(decision):
-            candidates.append((url, seen.get(url) or decision.get('created_at')))
+    for blocker in blockers:
+        # Use the revision that the agent proved when Coconut stored the blocker.
+        # Do not use _source_facts. The background refresh changes it while the blocker waits.
+        seen = blocker.get('_source_seen', {})
+        for url in github_links(blocker):
+            candidates.append((url, seen.get(url) or blocker.get('created_at')))
     known, links = {}, {}
     for url, revision in candidates:
         key = _issue_url(url).lower()
@@ -511,7 +511,7 @@ def read_source_activity(service, task_id, limit=3):
     except Exception:
         tracker = None
     if isinstance(tracker, GitHubPRTracker) and not tracker._token:
-        # Without a gh login, GitHub allows 60 requests an hour for all readers. Keep them for card checks and PR refresh.
+        # Without a gh login, GitHub allows 60 requests an hour for all readers. Keep them for blocker checks and PR refresh.
         tracker = None
     records = service.__dict__.get('_thread_records')
     if records is None:

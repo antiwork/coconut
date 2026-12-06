@@ -13,7 +13,7 @@ The runner keeps these rules the same for each harness:
   session holds and the revision of the instructions that it saw. So the chat of each root resumes, a record
   goes to a session once, and the note about changed instructions goes once for each revision.
 - The process finds the command `coconut` (mote_tool.py) on its PATH. COCONUT_TURN and COCONUT_BRIDGE let the command
-  act for the turn. A card or a recorded wait writes the file COCONUT_PAUSE, and the runner then stops the turn.
+  act for the turn. A blocker or a recorded wait writes the file COCONUT_PAUSE, and the runner then stops the turn.
 - A stop of the chat from the bridge stops the turn. At the end of the turn the process gets the end of its input, and
   the runner kills a process that still runs STOP_SECONDS later.
 - A line of an answer that is one Markdown image of a file on the Mac, `![caption](/absolute/path.png)`, becomes a
@@ -158,7 +158,7 @@ class Draft:
     on, the chat shows it as one message that grows: the first state is a `send`, each later one an `edit` with the
     whole text so far, at most one each DRAFT_SECONDS. The complete message of the harness ends it, and a turn that fails
     without it takes the message back (Runner._turn). A text that may still be a silence marker does not show
-    (silent_responses.is_silence_reply), and no text grows after a card."""
+    (silent_responses.is_silence_reply), and no text grows after a blocker."""
 
     def __init__(self, turn_id: str, on: bool):
         self.turn_id, self.on = turn_id, on
@@ -193,7 +193,7 @@ def answer_parts(service, chat: str, text: str, running) -> list[str]:
     a message of its own, `![caption](coconut-file://<id>)`, with the bytes kept as an attachment of the agent
     (gateway_chat.keep_bot_file). The photos come first, in the order of the answer, and the rest of the text is the
     last message: the last message of a turn is its final reply, which the notification, the task result, the return
-    to an assigning agent and a card follow-up read, so it keeps the whole text. A path that is no photo file of at
+    to an assigning agent and a blocker follow-up read, so it keeps the whole text. A path that is no photo file of at
     most 4 MB, or that the harness would not deliver (media_path), stays in the text as written, and so does each line once
     `running()` says that the turn stopped: the bridge then takes no message of it, so no photo is kept. An answer keeps
     at most 10 photos, and a line of a path that is already a photo of it is dropped. An answer without such a line,
@@ -474,7 +474,7 @@ class Runner:
 
     def _process(self, home: Path, turn: dict, turn_id: str, chat: str) -> tuple[str, str | None]:
         # Each session root of a chat has its session (native_conversation.session_root). Restart agents gives the chat a
-        # new root, and the follow-up on an older card keeps the old one, so both chats resume. A turn without a
+        # new root, and the follow-up on an older blocker keeps the old one, so both chats resume. A turn without a
         # root keeps its session under the chat.
         root = turn.get('session_root') if isinstance(turn.get('session_root'), str) else None
         key = f'{chat} {root}' if root else chat
@@ -631,13 +631,13 @@ class Runner:
                         if not self._report(turn_id, 'tool', tool=event[2], args=event[3]):
                             stopped = self._stop_process(process, stopped)
                     elif kind == 'text':
-                        # After a card the service keeps the text of the turn as one message: no text grows then.
+                        # After a blocker the service keeps the text of the turn as one message: no text grows then.
                         shown = draft.add(event[1], lambda: not pause.exists())
                         if shown and not self._report(turn_id, shown, message_id=draft.id, text=draft.text):
                             stopped = self._stop_process(process, stopped)
                     elif kind == 'send' and event[1] not in said:
                         said.add(event[1])
-                        # An empty delta only asks the bridge whether the turn still runs. After a card the
+                        # An empty delta only asks the bridge whether the turn still runs. After a blocker the
                         # service keeps the text of the turn as one message (card_followup), so a line stays text.
                         running = lambda: not pause.exists() and self._report(turn_id, 'delta')
                         parts = answer_parts(self.service, chat, event[2], running)
@@ -659,7 +659,7 @@ class Runner:
                         # The runner looks for the pause only at the end of a step, as for mote. A shell command that
                         # still runs after `coconut ask` delays the stop until its step ends. That is rare.
                         if not paused and pause.exists():
-                            # A card or a recorded wait ended the turn (mote_tool.py).
+                            # A blocker or a recorded wait ended the turn (mote_tool.py).
                             paused, stopped = True, self._stop_process(process, stopped)
                         if event[1]:
                             outcome = 'success' if paused else event[1]

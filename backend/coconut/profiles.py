@@ -169,7 +169,7 @@ class AgentProfiles:
         if runtime in MODULES:
             # Each harness reads the copy in its file of instructions (runtimes.write_instructions). Known
             # limit: the reader allows MAX_PROMPT_FILE_BYTES (1 MiB) for each file, and that file holds SOUL.md and the
-            # memory together, so a profile of more than about 1 MiB in all fails when a card is made.
+            # memory together, so a profile of more than about 1 MiB in all fails when a blocker is made.
             module = harness(runtime)
             # A harness can keep its home elsewhere in the profile, as mote in a git repository (mote_runtime.home_of).
             place = getattr(module, 'home_of', None)

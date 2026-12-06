@@ -101,7 +101,7 @@ class WorkStatus:
         return self._human_direction_after(roots, after, pause)
 
     def _human_direction_after(self, task_ids, after, pause):
-        # A person's message or approval after the pause is new direction, unless it answers the pausing card.
+        # A person's message or approval after the pause is new direction, unless it answers the pausing blocker.
         return (any(m.get('_human_device_id') and m['role'] == 'user'
                     and m.get('decision_id') != pause['id'] and m['created_at'] > after
                     for identity in task_ids for row in self.db.execute(
@@ -143,11 +143,11 @@ class WorkStatus:
             if state != 'blocked' and pause and self._work_has_new_direction(task, pause, item):
                 self._save_work_pause(item, None)
             return
-        decision = self._get('decisions', require_text(payload, 'paused_by_decision_id', 100))
+        blocker = self._get('decisions', require_text(payload, 'paused_by_decision_id', 100))
         tasks = {t['id']: t for t in self._all('tasks')}
         roots = {task['id'], task.get('_assignment_task_id'), item.get('task_id'),
                  item.get('_review_task_id'), item.get('_work_origin_task_id'), *item.get('_work_previous_task_ids', [])}
-        # Recovery replaces the owner. Follow its recorded parents to retain decisions made by a delegate.
+        # Recovery replaces the owner. Follow its recorded parents to retain blockers made by a delegate.
         pending = list(roots)
         while pending:
             previous = tasks.get(pending.pop(), {})
@@ -160,11 +160,11 @@ class WorkStatus:
         for identity in list(roots):
             if identity in tasks:
                 roots.update(self._work_chain(tasks[identity], tasks, records, include_continuations=True))
-        if (state != 'blocked' or not decision.get('decided_by')
-                or decision['status'] not in PAUSE_DECISION_STATES
-                or decision['task_id'] not in roots):
-            raise ServiceError(409, 'Link an answered human decision from this Work item before pausing it.')
-        self._save_work_pause(item, decision['id'])
+        if (state != 'blocked' or not blocker.get('decided_by')
+                or blocker['status'] not in PAUSE_DECISION_STATES
+                or blocker['task_id'] not in roots):
+            raise ServiceError(409, 'Link an answered human blocker from this Work item before pausing it.')
+        self._save_work_pause(item, blocker['id'])
 
     def _set_work_activity(self, artifact, task, payload):
         from .service import ServiceError, now, require_text
@@ -338,7 +338,7 @@ class WorkStatus:
         return {False: (plain, plain_waits), True: (linked, explicit_waits)}
 
     # The work graph builders read these tables: _work_task_link_pairs reads tasks, _work_record_links reads receipts,
-    # _proposal_work_links reads decisions, and _link_external_work reads artifacts. A write to one of them drops the
+    # _proposal_work_links reads blockers, and _link_external_work reads artifacts. A write to one of them drops the
     # shared graphs.
     GRAPH_TABLES = frozenset(('tasks', 'native_receipts', 'decisions', 'artifacts'))
 
@@ -348,7 +348,7 @@ class WorkStatus:
             # A read scope sets _work_graphs. It does not write, so its graphs stay current.
             return getattr(self, '_work_graphs', None)
         # Inside _shared_reads, each _put drops these graphs. The shared receipt list repeats for the whole pass.
-        # A card's own receipt list repeats only while Coconut checks that card, so one slot holds its graphs.
+        # A card's own receipt list repeats only while Coconut checks that blocker, so one slot holds its graphs.
         if records is not None and records is not shared.get('pending receipts'):
             latest = shared.get('latest graphs')
             if latest is None or latest[0] is not records:
@@ -357,13 +357,13 @@ class WorkStatus:
         return shared.setdefault('graphs', {})
 
     @staticmethod
-    def _proposal_execution(decision, source, target):
+    def _proposal_execution(blocker, source, target):
         """Whether a person's answer to this proposal of the source task started the target task."""
-        return bool(source and target and decision.get('inbox_kind') == 'proposal'
-                    and decision.get('task_id') == source['id'] and decision.get('_execution_task_id') == target['id']
-                    and decision.get('decided_by')
-                    and decision.get('status') in ('approved', 'modified', 'replied', 'executed', 'failed')
-                    and decision.get('bot_id') == source['bot_id'] and target.get('parent_task_id') == source['id']
+        return bool(source and target and blocker.get('inbox_kind') == 'proposal'
+                    and blocker.get('task_id') == source['id'] and blocker.get('_execution_task_id') == target['id']
+                    and blocker.get('decided_by')
+                    and blocker.get('status') in ('approved', 'modified', 'replied', 'executed', 'failed')
+                    and blocker.get('bot_id') == source['bot_id'] and target.get('parent_task_id') == source['id']
                     and all(source.get(k) == target.get(k) for k in ('bot_id', 'conversation_bot_id', 'session_id', 'thread_id')))
 
     def _proposal_work_links(self, tasks):
@@ -373,15 +373,15 @@ class WorkStatus:
         if graphs is not None and key in graphs:
             return graphs[key][1]
         direct = {}
-        # Card checks and work status build this graph often. The partial index reads the few executed proposals, not
-        # every card. On the Mac mini, under memory pressure, the scan of every card read the disk under the service
+        # Blocker checks and work status build this graph often. The partial index reads the few executed proposals, not
+        # every blocker. On the Mac mini, under memory pressure, the scan of every blocker read the disk under the service
         # lock.
         rows = self.db.execute('SELECT data FROM decisions INDEXED BY decisions_proposal_execution WHERE ' + PROPOSAL_EXECUTION)
         for row in rows:
-            decision = json.loads(row[0])
-            source = tasks.get(decision.get('task_id'))
-            target = tasks.get(decision.get('_execution_task_id'))
-            if not self._proposal_execution(decision, source, target):
+            blocker = json.loads(row[0])
+            source = tasks.get(blocker.get('task_id'))
+            target = tasks.get(blocker.get('_execution_task_id'))
+            if not self._proposal_execution(blocker, source, target):
                 continue
             direct.setdefault(source['id'], set()).add(target['id'])
         linked = {source: set(targets) for source, targets in direct.items()}

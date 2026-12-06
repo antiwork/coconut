@@ -6,7 +6,7 @@ MODEL_REFRESH_SECONDS = 300
 
 
 def work_items(cards):
-    """Group the Work cards of one item: the copies of a Work item or of a pull request.
+    """Group the Work blockers of one item: the copies of a Work item or of a pull request.
 
     The key is the Work outcome, or the URL of a pull request.
     """
@@ -17,21 +17,21 @@ def work_items(cards):
             key = parent[key]
         return key
     keys = {}
-    for card in cards:
-        outcome = card.get('work_outcome_id')
-        keys[card['id']] = (['work:' + (outcome or card['id'])] if card['kind'] == 'work' or outcome else []) + (
-            [card['url'].lower()] if card.get('url') else []) or [card['id']]
-        for key in keys[card['id']][1:]:
-            parent[root(key)] = root(keys[card['id']][0])
+    for blocker in cards:
+        outcome = blocker.get('work_outcome_id')
+        keys[blocker['id']] = (['work:' + (outcome or blocker['id'])] if blocker['kind'] == 'work' or outcome else []) + (
+            [blocker['url'].lower()] if blocker.get('url') else []) or [blocker['id']]
+        for key in keys[blocker['id']][1:]:
+            parent[root(key)] = root(keys[blocker['id']][0])
     items = {}
-    for card in cards:
-        items.setdefault(root(keys[card['id']][0]), []).append(card)
+    for blocker in cards:
+        items.setdefault(root(keys[blocker['id']][0]), []).append(blocker)
     return list(items.values())
 
 
 def finished(item):
-    """Return True when every card of a Work item finished."""
-    return all(card.get('work_state') in ('completed', 'cancelled') for card in item)
+    """Return True when every blocker of a Work item finished."""
+    return all(blocker.get('work_state') in ('completed', 'cancelled') for blocker in item)
 
 
 # An exchange row can appear in the chat of its sender and of each recipient, besides its own agent.
@@ -119,10 +119,10 @@ class StateSync:
         return {row[0] for row in self.db.execute(query, values)}
 
     def _current_work(self, artifacts, messages):
-        """Leave out finished Work, except the cards that the messages show."""
+        """Leave out finished Work, except the blockers that the messages show."""
         shown = {m.get('artifact_id') for m in messages}
-        left_out = {card['id'] for item in work_items([a for a in artifacts if a['kind'] in ('work', 'pr')])
-                    if finished(item) and not any(c['id'] in shown for c in item) for card in item}
+        left_out = {blocker['id'] for item in work_items([a for a in artifacts if a['kind'] in ('work', 'pr')])
+                    if finished(item) and not any(c['id'] in shown for c in item) for blocker in item}
         return [a for a in artifacts if a['id'] not in left_out]
 
     def _recent_messages(self, visible, limit=60):
@@ -135,10 +135,10 @@ class StateSync:
         pending = [row[0] for row in self.db.execute(
             "SELECT id FROM decisions WHERE json_extract(data,'$.status')='pending' "
             "AND NOT coalesce(json_extract(data,'$._hidden'),0) AND NOT coalesce(json_extract(data,'$._deleted'),0)")]
-        messages.update((m['id'], m) for m in self._card_messages(pending, visible))
+        messages.update((m['id'], m) for m in self._blocker_messages(pending, visible))
         return sorted(messages.values(), key=lambda m: (m['created_at'], m['id'])), before
 
-    def _card_messages(self, identities, visible):
+    def _blocker_messages(self, identities, visible):
         import json
         if not identities:
             return []
@@ -156,7 +156,7 @@ class StateSync:
         agent = self._get('bots', bot_id)
         if agent.get('_deleted'):
             raise ServiceError(404, 'This agent was removed.')
-        # Decision rows stay in their stored chat. Exchange rows can appear for both agents.
+        # Blocker rows stay in their stored chat. Exchange rows can appear for both agents.
         # Row IDs give pagination a stable boundary when timestamps are equal.
         # The bot's own rows come from the messages_chat index, and its exchange rows from message_exchange_audience.
         # Both are in rowid order for one agent, so each part stops at the newest limit + 1 rows without a sort.
@@ -175,16 +175,16 @@ class StateSync:
         return {'messages': [self._public(row[1]) for row in reversed(page)],
                 'before': page[-1][0] if len(rows) > limit else None}
 
-    def _page_decisions(self, messages, *, pending=False):
+    def _page_blockers(self, messages, *, pending=False):
         import json
         identities = sorted({m['decision_id'] for m in messages if m.get('decision_id')})
         rows = [json.loads(row[0]) for row in self.db.execute(
             "SELECT data FROM decisions WHERE id IN (SELECT value FROM json_each(?)) "
             "OR (? AND json_extract(data,'$.status')='pending') ORDER BY rowid", (json.dumps(identities), pending))]
-        # Keep the recorded earlier choice available without loading unrelated cards.
+        # Keep the recorded earlier choice available without loading unrelated blockers.
         selected = {d['id']: d for d in rows}
-        for decision in rows:
-            previous = decision.get('previous_decision_id')
+        for blocker in rows:
+            previous = blocker.get('previous_decision_id')
             if previous and previous not in selected:
                 row = self._read_one('SELECT data FROM decisions WHERE id=?', (previous,))
                 if row:
@@ -267,7 +267,7 @@ class StateSync:
             document.created document.updated document.deleted team.updated team_messages.updated
             team_directs.updated team_bot_directs.updated team_typing.updated activity.updated business.updated""".split())
         # The state holds no page, because the phone reads the Library with GET /v1/documents. A page event
-        # sends only its task. The save of a turn also adds the message of its card, which has its own event.
+        # sends only its task. The save of a turn also adds the message of its blocker, which has its own event.
         if (after > cursor or len(rows) > 1000 or len(rows) != cursor - after
                 or any(row[0] != after + index + 1 for index, row in enumerate(rows))
                 or any(r[1] not in known for r in rows)):
@@ -361,7 +361,7 @@ class StateSync:
             if any(m.get('client_request_id') for m in messages):
                 receipts = self.db.execute(CONFIRMED_REQUESTS).fetchone()
                 result['confirmed_request_ids'] = json.loads(receipts[0])
-        # A page event, a team event or a change on GitHub or in Gmail changes no Work row and no card.
+        # A page event, a team event or a change on GitHub or in Gmail changes no Work row and no blocker.
         structural = not rows or new_interval or any(r[1] not in (
             'message.created', 'message.updated', 'bot.read', 'bot.updated', 'document.created', 'document.updated',
             'document.deleted', 'team.updated', 'team_messages.updated', 'team_directs.updated',
@@ -398,34 +398,34 @@ class StateSync:
                 replying = {c['decision_id'] for c in (json.loads(row[0]) for row in self.db.execute(
                     "SELECT data FROM contexts WHERE json_extract(data,'$.status') IN ('queued','working')"))
                     if not c.get('_decision_refresh')}
-                decisions, removed_decisions = [], set(decision_ids)
+                blockers, removed_decisions = [], set(decision_ids)
                 stored_decisions = self._all('decisions') if not collection_deltas else [json.loads(row[0]) for row in self.db.execute(
                     "SELECT data FROM decisions WHERE id IN (SELECT value FROM json_each(?)) "
                     "OR json_extract(data,'$.task_id') IN (SELECT value FROM json_each(?)) ORDER BY rowid",
                     (json.dumps(list(decision_ids)), json.dumps(list(task_ids))))]
-                for decision in stored_decisions:
-                    if not visible_owned(decision):
-                        removed_decisions.add(decision['id'])
+                for blocker in stored_decisions:
+                    if not visible_owned(blocker):
+                        removed_decisions.add(blocker['id'])
                         continue
-                    removed_decisions.discard(decision['id'])
-                    decision = self._public(decision)
-                    decision['reply_pending'] = decision['id'] in replying
-                    if not decision.get('request_text') and decision.get('task_id'):
-                        decision.update(self.decision_origin(stored_task(decision['task_id'])))
-                    decisions.append(decision)
-                included = {d['id'] for d in decisions}
-                for earlier in self._page_decisions([{'decision_id': identity} for identity in included]):
+                    removed_decisions.discard(blocker['id'])
+                    blocker = self._public(blocker)
+                    blocker['reply_pending'] = blocker['id'] in replying
+                    if not blocker.get('request_text') and blocker.get('task_id'):
+                        blocker.update(self.decision_origin(stored_task(blocker['task_id'])))
+                    blockers.append(blocker)
+                included = {d['id'] for d in blockers}
+                for earlier in self._page_blockers([{'decision_id': identity} for identity in included]):
                     if earlier['id'] in included or not visible_owned(earlier):
                         continue
                     previous = self._public(earlier)
                     previous['reply_pending'] = earlier['id'] in replying
                     previous.update(self.decision_origin(stored_task(earlier['task_id'])))
-                    decisions.append(previous)
+                    blockers.append(previous)
                     included.add(earlier['id'])
                     removed_decisions.discard(earlier['id'])
                     if not any(t['id'] == earlier['task_id'] for t in result['tasks']):
                         result['tasks'].append(self._public(stored_task(earlier['task_id'])))
-                result['decisions'] = decisions
+                result['decisions'] = blockers
                 if collection_deltas:
                     result['removed_decisions'] = sorted(removed_decisions)
         return result

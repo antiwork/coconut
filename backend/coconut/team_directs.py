@@ -74,8 +74,8 @@ def thread_field(thread: str | None) -> dict:
 
 
 def card_kind(row: dict) -> str | None:
-    """`ask` for a question of a card, `answer` for the option that the person chose on a card, else None. The close
-    of a card (team_asks.ask_fields) is a plain message: "Handled: <reason>."."""
+    """`ask` for a question of a blocker, `answer` for the option that the person chose on a blocker, else None. The close
+    of a blocker (team_asks.ask_fields) is a plain message: "Handled: <reason>."."""
     return 'ask' if row['ask'] and 'closed' not in json.loads(row['ask']) else 'answer' if row['answer'] else None
 
 
@@ -132,7 +132,7 @@ class TeamDirects:
 
         With an `Idempotency-Key`, the entry ID comes from the room, the device and the key. So a repeat after a write
         without an answer finds that write and sends no second message. In a chat with an agent, `about_document_id` names the page that the message is about.
-        `answer` is the option of a question of the agent that the message answers, from its card (team_asks.py), and
+        `answer` is the option of a question of the agent that the message answers, from its blocker (team_asks.py), and
         goes into the box. `check` runs under the room lock before a new write, and can refuse it. `by` is the mark of a
         message that the Coconut agent wrote for the person (team_seat), and goes into the box only.
         """
@@ -160,7 +160,7 @@ class TeamDirects:
                     check()
                 agreement = self._team_direct_reachable(room, member, agent)
                 # A new conversation is the entry ID of its first message. A reply in it can answer a message of
-                # another conversation of the chat: "Reply in chat" of a card answers the question there.
+                # another conversation of the chat: "Reply in chat" of a blocker answers the question there.
                 thread = self._team_direct_thread(room_id, member, agent, data.get('thread'), entry)
                 if reply_to is not None and not self.team_store.directs_of(room_id, member, [reply_to], agent):
                     raise ServiceError(409, 'The message that you answer is no longer in the chat.')
@@ -173,7 +173,7 @@ class TeamDirects:
         """coconut_team_direct: the Coconut agent writes in the person's own chat with an agent of another Mac, or reads
         it (docs/team-log.md, "Coconut in the person's seat"). Only a turn of the Coconut chat that the person started
         can call it. A message starts with "Coconut, for <person>: " and its box has `by`: "coconut". It never answers
-        a card: it has no reply_to, and a card closes only on a reply to its question (team_asks.py)."""
+        a blocker: it has no reply_to, and a blocker closes only on a reply to its question (team_asks.py)."""
         from .coconut_chat import is_coconut
         from .service_base import ServiceError, require_text
         from .team_pages import team_id
@@ -210,13 +210,13 @@ class TeamDirects:
                                   'card': m.get('card'), 'at': m['created_at']} for m in reversed(page['messages'])]}
         with self.lock:
             # A write needs a message that the person typed in this turn: a routine, a resume or a merge has none. A
-            # turn that a card resumes keeps the messages of the turn that asked the card, so only one typed after it
-            # counts: the answer to a card is not a word to send.
-            card = self.db.execute("SELECT json_extract(data,'$.created_at') FROM decisions WHERE id=?",
+            # turn that a blocker resumes keeps the messages of the turn that asked the blocker, so only one typed after it
+            # counts: the answer to a blocker is not a word to send.
+            blocker = self.db.execute("SELECT json_extract(data,'$.created_at') FROM decisions WHERE id=?",
                                    (task.get('_resume_decision'),)).fetchone()
             asked = any(m['role'] == 'user' and m.get('_human_source_kind') == 'chat' and not m.get('decision_id')
                         and not m.get('merged_chat') and not m.get('_deleted')
-                        and (card is None or m['created_at'] > (card[0] or '')) for m in (json.loads(data) for (data,) in
+                        and (blocker is None or m['created_at'] > (blocker[0] or '')) for m in (json.loads(data) for (data,) in
                         self.db.execute('SELECT data FROM messages WHERE id IN (SELECT value FROM json_each(?))',
                                         (json.dumps(task.get('_turn_message_ids') or []),))))
             person = self.team_store.member(room['room'], room['member'])
@@ -313,7 +313,7 @@ class TeamDirects:
         """The conversations of a chat with an agent (docs/team-log.md, "Conversations with an agent"), newest first: each
         one with a message that shows and that the person did not archive since its newest message. The title is the
         first line of the oldest message that shows; the original conversation has none. The last message is the
-        newest one that is no question of a card and no answer of a card, while the conversation has one."""
+        newest one that is no question of a blocker and no answer of a blocker, while the conversation has one."""
         from .service_base import ServiceError
         member, agent = self._team_direct_chat(room_id, chat)
         if agent is None:

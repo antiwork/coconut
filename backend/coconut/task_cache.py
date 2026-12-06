@@ -1,14 +1,14 @@
 """Keep the parsed task table between service operations. Read again only the rows that changed.
 
 The task table holds every task the service ever ran (17,000 rows and 83 MB on the Mac mini). A full read and parse
-took about 0.37 s, and the card checks did it on each pass while they held the service lock. SQLite triggers write
+took about 0.37 s, and the blocker checks did it on each pass while they held the service lock. SQLite triggers write
 the ID of each changed row to `task_changes` with a rising number, so a later read applies only those rows.
 The triggers commit and roll back with the write, and a rollback also drops this cache. They use an upsert, because
 the conflict rule of the outer statement overrides INSERT OR REPLACE inside a trigger.
 
 Read views and the writer share the committed task states (TaskStates). A state is the parsed table at one change
 number. Nobody changes a state: a newer state copies the two maps and replaces the changed rows, so the states share
-every unchanged task object. Before, the writer, each card pass and each read view kept or parsed a copy of their own,
+every unchanged task object. Before, the writer, each blocker pass and each read view kept or parsed a copy of their own,
 about 270 MB each on a copy of the Mac mini data.
 
 Set COCONUT_VERIFY_TASK_CACHE=1 to compare the kept tasks with the table on every read.

@@ -618,7 +618,7 @@ class GitHubPRTracker:
     def observe_issue(self, url: str) -> dict | None:
         """Read issue facts without a model call. Failure keeps the last observation.
 
-        The facts include `closed_at`, the time of the latest close. A card does not keep it (decision_sources.issue_facts).
+        The facts include `closed_at`, the time of the latest close. A blocker does not keep it (decision_sources.issue_facts).
         """
         from .decision_sources import github_source
         source = github_source(url)

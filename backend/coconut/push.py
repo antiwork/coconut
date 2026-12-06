@@ -5,7 +5,7 @@ member in a team chat (`record_team`) or in a direct chat (`record_direct`). A t
 in `team` and the entry ID in `message_id`, and no agent, task or turn. Their kind tells them apart: `team` or `direct`.
 The other member of a direct chat comes from the row of the message. A notification of GitHub or Gmail
 (`record_source`, kinds `github` and `mail`) keeps what it shows and opens in `data`. Coconut decides when items notify
-(`push_schedule.due`) and writes one `push_outbox` row per notification: one urgent card, or one group of the items
+(`push_schedule.due`) and writes one `push_outbox` row per notification: one urgent blocker, or one group of the items
 that waited. The row ID is fixed, and a sealed envelope is kept, so a retry never sends a second notification."""
 from __future__ import annotations
 
@@ -30,7 +30,7 @@ from .push_schedule import (LEGACY_SCHEDULE, OUTSIDE, due, holds_urgent, merge a
 from .notification_settings import DEFAULTS as NOTIFICATION_DEFAULTS, SOURCE_KINDS, notifies
 
 LEVELS = ('every', 'grouped', 'urgent_only')
-# A phone that never sent its preferences keeps the old categories: cards, failed and finished tasks, no messages.
+# A phone that never sent its preferences keeps the old categories: blockers, failed and finished tasks, no messages.
 LEGACY_PREFERENCES = {'level': 'grouped', 'messages': False}
 # An item that waits longer than this, for example through a long weekend outside work hours, stays only in Inbox.
 ITEM_LIFETIME = 7 * 86400
@@ -103,7 +103,7 @@ def preview_line(report):
 def preferences(data):
     """Normalized {level, messages}, or None when the values are unusable.
 
-    Apps before the levels send {decisions, messages}. Decisions off becomes Only urgent; everything else is Grouped."""
+    Apps before the levels send {blockers, messages}. Blockers off becomes Only urgent; everything else is Grouped."""
     if not isinstance(data, dict) or type(data.get('messages')) is not bool:
         return None
     if set(data) == {'level', 'messages'}:
@@ -142,7 +142,7 @@ class PushDelivery:
         CREATE TABLE IF NOT EXISTS push_previews (
             device_id TEXT PRIMARY KEY, data TEXT NOT NULL, reported REAL NOT NULL);
         ''')
-        # The urgent summary of the settings screen counts the cards of the last week and lists the last urgent cards.
+        # The urgent summary of the settings screen counts the blockers of the last week and lists the last urgent blockers.
         if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='decisions'").fetchone():
             db.execute("CREATE INDEX IF NOT EXISTS decisions_created ON decisions (json_extract(data,'$.created_at'))")
             db.execute(f"CREATE INDEX IF NOT EXISTS decisions_urgent ON decisions (json_extract(data,'$.created_at')) WHERE {URGENT_DECISION}")
@@ -315,7 +315,7 @@ class PushDelivery:
                 'urgent': self.urgent_summary(time.time())}
 
     def urgent_summary(self, current, examples=3):
-        """How many cards of the last week were urgent, and the last urgent cards, for "What counts as urgent?"."""
+        """How many blockers of the last week were urgent, and the last urgent blockers, for "What counts as urgent?"."""
         db = self.service.db
         week = iso(current - 7 * 86400)
         # Each read uses an index (decisions_created, decisions_urgent), so the settings screen does not scan the history.
@@ -343,7 +343,7 @@ class PushDelivery:
             self.note(device_id, 'NotRefreshed')
 
     def allows(self, device_id, kind, urgent=False):
-        """Whether the settings let this item notify. A card that needs attention now always may.
+        """Whether the settings let this item notify. A blocker that needs attention now always may.
 
         After their first change, the notification settings of the Mac decide (notification_settings.notifies): the
         pause, and what of people and of agents notifies. They replace the level and the switch for replies of each
@@ -399,7 +399,7 @@ class PushDelivery:
                 return
             bot_id = message['bot_id']
         agent = self.service._get('bots', bot_id)
-        # A muted chat notifies only its cards: a card asks the person, as a mention does in a muted team chat.
+        # A muted chat notifies only its blockers: a blocker asks the person, as a mention does in a muted team chat.
         if (not agent.get('notifications', True) and kind != 'decision') or agent.get('archived') or agent.get('_deleted'):
             return
         if kind == 'completed' and task.get('_silent_completion'):
@@ -470,7 +470,7 @@ class PushDelivery:
         return (message['member'], message['bot']) if message else None
 
     def relevant(self, item):
-        """Whether the item still describes something the person has not seen: an open card, a visible message,
+        """Whether the item still describes something the person has not seen: an open blocker, a visible message,
         or a task that is still failed or finished in the same turn."""
         service = self.service
         if item['kind'] == 'direct':
@@ -485,15 +485,15 @@ class PushDelivery:
         task = service._get('tasks', item['task_id'])
         agent = service._get('bots', item['bot_id'])
         chat = service._get('bots', task.get('conversation_bot_id', agent['id']))
-        # A muted chat still notifies its cards (record).
+        # A muted chat still notifies its blockers (record).
         muted = not agent.get('notifications', True) or not chat.get('notifications', True)
         if (agent.get('_deleted') or agent.get('archived') or chat.get('_deleted') or chat.get('archived')
                 or (muted and not item['decision_id'])
                 or not self.allows(item['device_id'], item['kind'], item['urgent'])):
             return False
         if item['decision_id']:
-            decision = service._get('decisions', item['decision_id'])
-            return decision['status'] == 'pending' and not decision.get('_hidden', False)
+            blocker = service._get('decisions', item['decision_id'])
+            return blocker['status'] == 'pending' and not blocker.get('_hidden', False)
         if item['message_id']:
             # A reply that the person read on another device, for example in the chat open on the Mac, notifies no
             # more, as a team message before the read position of its chat.
@@ -503,7 +503,7 @@ class PushDelivery:
         return task['status'] == item['kind'] and turn == item['turn_id']
 
     def badge_count(self):
-        """The number on the app icon: pending cards, unread chats and the items of "Needs attention" (app_badge)."""
+        """The number on the app icon: pending blockers, unread chats and the items of "Needs attention" (app_badge)."""
         return app_badge.badge_count(self.service)
 
     def start(self):
@@ -549,19 +549,19 @@ class PushDelivery:
             device = db.execute('SELECT enabled FROM push_devices WHERE device_id=?', (device_id,)).fetchone()
             items = self._items("device_id=? AND status='waiting'", (device_id,))
             schedule = self.schedule(device_id)
-            # With Nothing outside work hours, an urgent card waits while work hours are closed, and also when it arrived
+            # With Nothing outside work hours, an urgent blocker waits while work hours are closed, and also when it arrived
             # outside them. It then joins the count and follows the timing of the other waiting items.
             quiet = holds_urgent(schedule, current)
             for item in items:
                 item['held'] = bool(item['urgent']) and (quiet or holds_urgent(schedule, item['created']))
             alone = lambda item: item['urgent'] and not item['held']
             waiting = [item for item in items if not alone(item)]
-            # Only urgent has no timing of its own: its held urgent cards wait as One summary at a time.
-            # Each item notifies on its own, at once: one notification per message, card or task, never a count.
+            # Only urgent has no timing of its own: its held urgent blockers wait as One summary at a time.
+            # Each item notifies on its own, at once: one notification per message, blocker or task, never a count.
             # Work hours still hold items until they open.
             timing = 'every'
             # The gap counts from the last delivered notification. With Grouped, new items also wait while a group retries.
-            # Every card has no gap, so a retrying group does not hold its new items.
+            # Every blocker has no gap, so a retrying group does not hold its new items.
             last = db.execute("SELECT MAX(sent) FROM push_outbox WHERE device_id=? AND status='accepted'", (device_id,)).fetchone()[0]
             pending = timing == 'grouped' and db.execute(
                 "SELECT 1 FROM push_outbox WHERE device_id=? AND status='queued' AND event_key LIKE 'group:%'", (device_id,)).fetchone()
@@ -601,7 +601,7 @@ class PushDelivery:
                                 'thread-id': direct_thread(room, member)},
                         'coconut': {'version': 1, 'device_id': device_id, 'kind': 'group', 'count': len(items),
                                     'direct': direct_target(room, member)}}, None
-            # Apps before groups need an agent, task, and card to open a notification. They open the first card in Inbox.
+            # Apps before groups need an agent, task, and blocker to open a notification. They open the first blocker in Inbox.
             # A direct item has none, so they come from another item. A group of such items only has
             # none.
             first = next((item for item in items if item['decision_id']), None) or next(
@@ -638,7 +638,7 @@ class PushDelivery:
         task = service._get('tasks', item['task_id'])
         agent = service._get('bots', item['bot_id'])
         chat = service._get('bots', task.get('conversation_bot_id', agent['id']))
-        decision = service._get('decisions', item['decision_id']) if item['decision_id'] else None
+        blocker = service._get('decisions', item['decision_id']) if item['decision_id'] else None
         # A tap opens the chat at the message that the notification shows. A finished task shows its newest reply, so it
         # names that reply: before, the tap opened the chat at its end, which can be far below the reply.
         message_id = item['message_id']
@@ -647,12 +647,12 @@ class PushDelivery:
             replies = turn_replies(service, task, agent)
             message_id = replies[0]['id'] if replies else None
         # The real text, also when the Mac sends to Apple itself with its own key: no relay reads it there.
-        payload = {'aps': {'alert': notification_alert(service, item, agent, task, decision), 'sound': 'default',
+        payload = {'aps': {'alert': notification_alert(service, item, agent, task, blocker), 'sound': 'default',
                            'thread-id': task.get('thread_id', task['id'])},
                    'coconut': {'version': 1, 'device_id': device_id, 'bot_id': task['bot_id'] if task.get('source_bot_id') else chat['id'],
                                'task_id': task['id'], 'decision_id': item['decision_id'], 'message_id': message_id, 'kind': item['kind']}}
         # The Exact app reads this one key (docs/reference.md of Exact, "navigate"): a tap opens the chat at the
-        # card of a decision, or at the reply. A sealed payload carries it too: the notification service of the Exact app
+        # blocker of a blocker, or at the reply. A sealed payload carries it too: the notification service of the Exact app
         # puts the opened payload in place of the relay's.
         payload['navigate'] = chat_location(payload['coconut']['bot_id'], card=item['decision_id'],
                                             row=None if item['decision_id'] else message_id)

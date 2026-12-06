@@ -104,7 +104,7 @@ def direct_target(room, chat):
 
 def chat_location(chat, **params):
     """The `navigate` of a payload for the Exact app: its chat screen `/chat/<id>` with the chat ID of exact/app.ts, and
-    `from=push`, `card` and `row`, which the app reads to mark the chat read and show the card or reply of the tap."""
+    `from=push`, `card` and `row`, which the app reads to mark the chat read and show the blocker or reply of the tap."""
     return '/chat/' + quote(chat, safe='') + '?' + urlencode({'from': 'push', **{k: v for k, v in params.items() if v}})
 
 
@@ -158,7 +158,7 @@ def subject(task, body=''):
 
 
 def decision_text(decision):
-    """A card in full: its question, why, its risk, and the choices, so the person can decide from the lock screen."""
+    """A blocker in full: its question, why, its risk, and the choices, so the person can decide from the lock screen."""
     parts = [decision['title']]
     for field in ('context', 'explanation'):
         if decision.get(field):
@@ -270,7 +270,7 @@ def group_lines(lines, total):
 
 
 def group_text(items):
-    """The count of a group, for example "3 cards and 1 message are waiting". It names no agent and no content."""
+    """The count of a group, for example "3 blockers and 1 message are waiting". It names no agent and no content."""
     counts = {kind: sum(item['kind'] == kind for item in items) for kind, _, _ in GROUP_NOUNS}
     parts = [f'{counts[kind]} {one if counts[kind] == 1 else many}' for kind, one, many in GROUP_NOUNS if counts[kind]]
     text = parts[0] if len(parts) == 1 else ', '.join(parts[:-1]) + ' and ' + parts[-1]

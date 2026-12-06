@@ -1,19 +1,19 @@
-"""Text that a gateway turn writes after its card. Callers hold the service transaction.
+"""Text that a gateway turn writes after its blocker. Callers hold the service transaction.
 
-A card of coconut_ask ends the turn, and the task waits for the answer. The harness can still write
-text after the card. Mostly it only points to the card ("I asked you on a card."), and that stays out of the chat. But
-an agent can also answer the person after its card, and that answer was lost. So the text is kept while the turn ends,
+A blocker of coconut_ask ends the turn, and the task waits for the answer. The harness can still write
+text after the blocker. Mostly it only points to the blocker ("I asked you on a blocker."), and that stays out of the chat. But
+an agent can also answer the person after its blocker, and that answer was lost. So the text is kept while the turn ends,
 and a longer text shows as a message when the turn finishes.
 """
 from .silent_responses import is_silent_response
 
 TEXT_KINDS = ('text_delta', 'interim_message', 'interim_seal')
-# Longer than a pointer to the card.
+# Longer than a pointer to the blocker.
 MIN_ANSWER = 160
 
 
 def add(task, kind, payload):
-    """Keep the text of an event that comes after the card."""
+    """Keep the text of an event that comes after the blocker."""
     text = str(payload.get('text', payload.get('delta', '')) or '')
     if kind == 'text_delta' and payload.get('replace') is True:
         # A replacement replaces the text of the current segment, which follows the earlier complete segments.
@@ -29,7 +29,7 @@ def add(task, kind, payload):
 
 
 def show(service, task):
-    """At the end of the turn, show the text after the card when it is an answer, not a pointer to the card."""
+    """At the end of the turn, show the text after the blocker when it is an answer, not a pointer to the blocker."""
     text = task.pop('_after_card', '').strip()
     task.pop('_after_card_sealed', None)
     if len(text) > MIN_ANSWER and not is_silent_response(text):

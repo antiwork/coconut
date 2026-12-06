@@ -29,7 +29,7 @@ EVENT_RETENTION_DAYS = 2
 # The newest events stay at any age. MAX(seq) is the sync cursor, so the log never becomes empty.
 EVENT_MINIMUM_ROWS = 10000
 # Lookups read these old events: NativeRoutines.native_routine_completion_input reads the history of a routine task,
-# and PullRequestReviews reads the swipe that dismissed a merge card. The newest task.updated and
+# and PullRequestReviews reads the swipe that dismissed a merge blocker. The newest task.updated and
 # bot_message.delivered of each task also stay (see _prune_events).
 # The events of a task stay only until the task is retired (see HISTORY_DAYS). The task readers above read the events
 # of a task that runs, waits, or is queued, and a retired task does none of these.
@@ -64,8 +64,8 @@ KEPT_ROUTINE_CALLS = ('run', 'run_now', 'trigger')
 KEPT_RECEIPT = ("(json_extract(data,'$.action.name')='kanban_create' OR (json_extract(data,'$.action.name')='cronjob_manage' "
                 "AND lower(trim(COALESCE(json_extract(data,'$.action.arguments.action'),''))) IN "
                 "(SELECT value FROM json_each(:routine_calls))))")
-# A context that ended keeps its question and its recovery text for a pending decision, because a recovery reads them.
-# For a settled decision nothing reads them, and they made up 58 of the 67 MB of the contexts of a live store.
+# A context that ended keeps its question and its recovery text for a pending blocker, because a recovery reads them.
+# For a settled blocker nothing reads them, and they made up 58 of the 67 MB of the contexts of a live store.
 # The question keeps this many characters, to name the context.
 CONTEXT_QUESTION_CHARACTERS = 200
 # A task that ended keeps the context text of its last claim. A new claim writes it again. Every pass that reads the
@@ -237,9 +237,9 @@ class DatabaseMaintenance:
         a lookup still reads:
         - an executing receipt;
         - the receipts of a task with a pending wait (PENDING_COMPLETIONS), because the task resumes;
-        - a receipt that a decision (_receipt_id) or a task (_continuation_receipt_ids) names, because _get fails
+        - a receipt that a blocker (_receipt_id) or a task (_continuation_receipt_ids) names, because _get fails
           without it;
-        - the receipts of a task in the scope of a pending decision, because its freshness fingerprint lists them;
+        - the receipts of a task in the scope of a pending blocker, because its freshness fingerprint lists them;
         - the receipts of a task with a queued or working context;
         - kanban_create receipts and the cronjob_manage calls in KEPT_ROUTINE_CALLS (KEPT_RECEIPT).
 
@@ -260,22 +260,22 @@ class DatabaseMaintenance:
                 return (changed is not None and changed < before and task['status'] in FINISHED and task['id'] not in waiting
                         and not (self.running.get(task['id']) and self.running[task['id']].is_alive()))
             idle = {key for key, members in groups.items() if all(ended(t, cutoff) for t in members)}
-            decisions = self._all_shared('decisions')
+            blockers = self._all_shared('decisions')
             artifacts = self._all_shared('artifacts')
             held = {c['task_id'] for c in self._all_shared('contexts') if c['status'] in ('queued', 'working')}
             scoped = set()
-            for decision in decisions:
-                if decision['status'] == 'pending' and decision['task_id'] in tasks:
-                    scoped.add(decision['id'])
-                    held.add(decision['task_id'])
-                    held.update(self._decision_scope(decision, tasks, pending, artifacts)[0])
+            for blocker in blockers:
+                if blocker['status'] == 'pending' and blocker['task_id'] in tasks:
+                    scoped.add(blocker['id'])
+                    held.add(blocker['task_id'])
+                    held.update(self._blocker_scope(blocker, tasks, pending, artifacts)[0])
             # A candidate of an idle outcome names its outcome. A retired task of a busy outcome names none, so only its
             # own state keeps it.
             candidates = {t['id']: execution_key(t) for t in tasks.values() if execution_key(t) in idle and t['id'] not in held}
             if retire:
                 candidates.update({t['id']: None for t in tasks.values()
                                    if t['id'] not in candidates and t['id'] not in held and ended(t, history)})
-            named = ({d['_receipt_id'] for d in decisions if d.get('_receipt_id')}
+            named = ({d['_receipt_id'] for d in blockers if d.get('_receipt_id')}
                      | {i for t in tasks.values() for i in t.get('_continuation_receipt_ids', [])})
         if not candidates:
             return 0
@@ -289,11 +289,11 @@ class DatabaseMaintenance:
             if self._maintenance_stopped():
                 break
             with self.transaction():
-                # A turn, a context, a wait, or a decision can start between batches. Indexes find them quickly.
-                decisions = self.db.execute("SELECT id, json_extract(data,'$.task_id'), json_extract(data,'$.status'), "
+                # A turn, a context, a wait, or a blocker can start between batches. Indexes find them quickly.
+                blockers = self.db.execute("SELECT id, json_extract(data,'$.task_id'), json_extract(data,'$.status'), "
                                             "json_extract(data,'$._receipt_id') FROM decisions").fetchall()
-                if any(status == 'pending' and identity not in scoped for identity, _, status, _ in decisions):
-                    # A new pending decision has a scope that this pass did not compute. The next pass computes it.
+                if any(status == 'pending' and identity not in scoped for identity, _, status, _ in blockers):
+                    # A new pending blocker has a scope that this pass did not compute. The next pass computes it.
                     break
                 live = [json.loads(row[0]) for row in self.db.execute(
                     "SELECT data FROM tasks WHERE json_extract(data,'$.status') IN (SELECT value FROM json_each(?))",
@@ -304,10 +304,10 @@ class DatabaseMaintenance:
                 excluded.update(t['id'] for t in live)
                 excluded.update(row[0] for row in self.db.execute(
                     "SELECT json_extract(data,'$.task_id') FROM contexts WHERE json_extract(data,'$.status') IN ('queued','working')"))
-                excluded.update(task_id for _, task_id, status, _ in decisions if status == 'pending')
+                excluded.update(task_id for _, task_id, status, _ in blockers if status == 'pending')
                 excluded.update(r['task_id'] for r in pending)
                 names = (named | {i for t in live for i in t.get('_continuation_receipt_ids', [])}
-                         | {receipt for *_, receipt in decisions if receipt})
+                         | {receipt for *_, receipt in blockers if receipt})
                 deleted += self._delete_rows('native_receipts',
                     'rowid IN (SELECT value FROM json_each(?)) '
                     "AND json_extract(data,'$.state')='completed' AND NOT (" + PENDING_COMPLETIONS + ') '
@@ -319,7 +319,7 @@ class DatabaseMaintenance:
         return deleted
 
     def _prune_contexts(self):
-        """Shorten the question and drop the recovery text of the contexts that ended for a settled decision.
+        """Shorten the question and drop the recovery text of the contexts that ended for a settled blocker.
 
         The recovery count goes with the text: `_start_context` reads the text whenever the count is set, and a copy of
         an ended context keeps both fields, so the two must never part.
@@ -329,7 +329,7 @@ class DatabaseMaintenance:
         its contexts. After the window, finish_inbox_swipes clears the mark, and the proposal cannot return.
 
         A recovery reads `question`, `_context_recovery`, and `_recovery_unknown_tools` of a context only for a
-        pending decision (WorkRecovery._queue_context_recoveries and DecisionFreshness._refresh_recovery_records).
+        pending blocker (WorkRecovery._queue_context_recoveries and DecisionFreshness._refresh_recovery_records).
         Every pass that reads the whole table decodes this text. The rows stay, with their status and links.
         """
         shortened = 0

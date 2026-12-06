@@ -77,9 +77,9 @@ class WorkRecovery:
                     continue
                 task = self._get('tasks', old['task_id'])
                 agent = self._get('bots', task['bot_id'])
-                decision = self._get('decisions', old['decision_id'])
+                blocker = self._get('decisions', old['decision_id'])
                 if (not self._process_observation_current(task, agent) or self._task_paused(task)
-                        or decision['status'] != 'pending' or old.get('_decision_revision') != decision['revision']
+                        or blocker['status'] != 'pending' or old.get('_decision_revision') != blocker['revision']
                         or old.get('_conversation_epoch') != task.get('_conversation_epoch')
                         or any(c['decision_id'] == old['decision_id'] and c['id'] != old['id']
                                and not c.get('_decision_refresh')
@@ -98,4 +98,4 @@ class WorkRecovery:
                 old['_recovery_context_id'] = context['id']
                 self._put('contexts', old)
                 self._put('contexts', context)
-                self._event('context.queued', {'id': context['id'], 'decision_id': decision['id']}, task['bot_id'], task['id'])
+                self._event('context.queued', {'id': context['id'], 'decision_id': blocker['id']}, task['bot_id'], task['id'])

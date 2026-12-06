@@ -645,7 +645,7 @@ def direct_fields(plaintext, to: str, page: bool = False) -> dict | None:
     ignores `page` in a box without `bot` and in a message of the Mac of the agent, so a person's Mac reads it only in
     an own message. `preview` is the link preview of preview_fields, or None. `ask` is the question of an agent for
     the person of the chat (team_asks.py), only in a box with `bot`, or None. `thread` is the conversation of a message
-    with `bot` (an entry ID), and `answer` the option of a card that a message of the person answers, or None. `by` is
+    with `bot` (an entry ID), and `answer` the option of a blocker that a message of the person answers, or None. `by` is
     "coconut" in a box with `bot` that the Coconut agent of the writer's Mac wrote for its person (team_seat), or None.
     """
     fields = box_fields(plaintext, to)
@@ -848,7 +848,7 @@ class TeamStore:
         self.answers = False
         self.triggered: set[str] = set()
         # On a person's Mac: the new questions of team agents that name this Mac's person, by room (_note_ask). TeamSync
-        # makes their cards and empties the list.
+        # makes their blockers and empties the list.
         self.asked: dict[str, list[str]] = {}
         # The direct chats that `accept` changed, as (room, other member), and the fresh direct messages of the other
         # members by room (_note_direct_fresh). TeamSync tells the phone and empties both.
@@ -1208,7 +1208,7 @@ class TeamStore:
             if other:
                 self.touched.add(room['room'])
         # The last step, so a failure of an earlier step leaves no note of an entry that the savepoint takes back.
-        # A question for this Mac's person rings the phone as its card, not as a message.
+        # A question for this Mac's person rings the phone as its blocker, not as a message.
         if existing is None and fields['kind'] == 'direct' and fields['rev'] == 1 and other and opened.get('direct') \
                 and not (not self.answers and self._note_ask(room, entry, opened['direct'])):
             self._note_direct_fresh(room, entry)
@@ -1707,7 +1707,7 @@ class TeamStore:
     # The triggers of the agents of a team-only Mac
 
     def _note_ask(self, room: dict, entry: dict, message: dict) -> bool:
-        """Keep a question of a team agent for a card when it is for this Mac's person, is under ASK_SECONDS old and
+        """Keep a question of a team agent for a blocker when it is for this Mac's person, is under ASK_SECONDS old and
         its member is in the list. True when it does (team_asks.py). A `direct` message of an agent is for the person:
         its box opened for this Mac."""
         own = self.member(room['room'], room['member'])
@@ -1944,7 +1944,7 @@ class TeamStore:
             self._show_reaction(room, entry, direct['reaction'])
         else:
             self._direct_changed(room, self._show_direct(room, entry, entry['rev'], direct))
-            # A question of an agent still makes its card (team_asks.py).
+            # A question of an agent still makes its blocker (team_asks.py).
             row = self.room(room)
             if direct and not self.answers and entry['rev'] == 1 and row and entry['member'] != row['member']:
                 self._note_ask(row, entry, direct)
@@ -2069,7 +2069,7 @@ class TeamStore:
 
     def direct_thread_unread(self, room: str, member: str, bot: str, thread: str) -> int:
         """How many messages of the agent are after the read position of a conversation, up to MAX_UNREAD. A question
-        of the agent does not count: its card counts in Inbox."""
+        of the agent does not count: its blocker counts in Inbox."""
         return self.db.execute(f'''SELECT COUNT(*) FROM (SELECT 1 FROM team_directs d WHERE d.room=? AND d.member=?
             AND d.bot=? AND d.writer=? AND COALESCE({THREAD_OF}, '')=? AND d.ask IS NULL AND d.first>? AND {SHOWN_DIRECT}
             LIMIT {MAX_UNREAD})''', (room, member, bot, member, thread,

@@ -1,4 +1,4 @@
-"""Exact, editable message drafts use the shared decision record."""
+"""Exact, editable message drafts use the shared blocker record."""
 from __future__ import annotations
 
 from .card_tools import DRAFT_SCHEMA

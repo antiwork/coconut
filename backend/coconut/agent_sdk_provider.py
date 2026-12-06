@@ -4,7 +4,7 @@ Nothing uses this provider by default: `--provider agent-sdk` starts the service
 (cloud/Dockerfile). The SDK runs the agent loop of Claude Code in a subprocess, with Claude on Amazon Bedrock. Each chat
 keeps one SDK session.
 
-The agent has read-only tools and no Coconut tool. It makes no card: an agent with a home writes a blocker file for
+The agent has read-only tools and no Coconut tool. It makes no blocker: an agent with a home writes a blocker file for
 what waits on a person (docs/blockers.md), and this one cannot write a file, so it says in its reply what waits.
 """
 from __future__ import annotations
@@ -43,7 +43,7 @@ class AgentSDKProvider(FixtureProvider):
         self._lock = threading.Lock()
         self._running: dict[str, tuple] = {}
 
-    # Each chat keeps the ID of its SDK session, so a later turn, or the answer to a card saved before, continues it.
+    # Each chat keeps the ID of its SDK session, so a later turn, or the answer to a blocker saved before, continues it.
     def _session(self, bot_id):
         with self._lock:
             try:
@@ -67,7 +67,7 @@ class AgentSDKProvider(FixtureProvider):
                        if m.get('role') == 'user' and m.get('task_id') == task['id']), task.get('title', ''))
         self._turn(task, bot, prompt, emit)
 
-    # A card this provider saved before it stopped making cards still waits in an old data folder. Its answer
+    # A blocker this provider saved before it stopped making blockers still waits in an old data folder. Its answer
     # continues the same SDK session.
     def resume_task(self, task, bot, history, decision, emit):
         if decision.get('status') == 'dismissed':

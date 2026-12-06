@@ -46,7 +46,7 @@ ENV_FILE = 'claude.env'
 # Claude Code signs in by itself.
 KEYS = ()
 INSTRUCTIONS = 'CLAUDE.md'
-# Coconut writes CLAUDE.md from the profile before each turn, and its hash is the instruction revision of the cards.
+# Coconut writes CLAUDE.md from the profile before each turn, and its hash is the instruction revision of the blockers.
 # What it can do (runtimes.OWN_CAPABILITIES): no message reaches a running turn, and every command runs without approval.
 CAPABILITIES = {'steer': False, 'resume': True, 'usage': True, 'stop': True, 'approvals': False, 'plugin': False}
 PROMPT_FILES = (INSTRUCTIONS,)
