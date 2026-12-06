@@ -412,7 +412,7 @@ def record(service, usage: dict, model: str, started: float, agent: str = DECIDE
                 'output_tokens, cache_read_tokens, cache_write_tokens, reasoning_tokens, cost_usd, started_at, '
                 "ended_at, starter) VALUES (?, ?, ?, ?, ?, '', ?, ?, ?, ?, ?, NULL, ?, ?, 'system')",
                 (f'{agent}:{token_hex(8)}', agent, agent, agent, model, *tokens, started, time.time()))
-        service.__dict__.pop('_usage_cache', None)
+        service.usage_wrote()
     except Exception as fault:
         # Also a closed service while the call ran: one line, never a trace.
         LOG.warning('%s: the usage of a call was not kept (%s).', agent, type(fault).__name__)

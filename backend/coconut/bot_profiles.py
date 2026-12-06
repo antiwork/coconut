@@ -195,6 +195,13 @@ class BotProfiles:
         if method == 'POST' and len(parts) == 4 and parts[3] == 'usage':
             return self.record_outside_run(parts[2], data)
         if method == 'GET' and parts == ['v1', 'agents', 'usage']:
+            context_id = self.gateway_bridge.context_of(turn) if task_id is not None else None
+            if context_id is not None:
+                # A check or a follow-up of a blocker reads no spend, as for coconut_read_usage (_gateway_tool).
+                with self.lock:
+                    check = bool(self._get('contexts', context_id).get('_decision_refresh'))
+                raise ServiceError(409, 'Record the check with coconut_refresh_decision. The blocker stays as it is.'
+                                   if check else 'Answer the current question. Its pending blocker stays open.')
             return self.usage_summary(data.get('days'))
         raise ServiceError(404, 'This route was not found.')
 

@@ -534,14 +534,18 @@ class UsageRecord:
                      time.time() if ended_at is None else ended_at,
                      spent.get('session'), totals, starter)).rowcount == 1
             if wrote:
-                # The next report reads the new row. A report that read before it stores no cache (_usage_state).
-                with self.lock:
-                    self._usage_writes = getattr(self, '_usage_writes', 0) + 1
-                    self.__dict__.pop('_usage_cache', None)
+                self.usage_wrote()
             return wrote
         except Exception:
             LOG.exception('The usage of a %s turn was not kept.', harness)
             return False
+
+    def usage_wrote(self) -> None:
+        """A row of turn_usage was written: the next report reads it, and a report that read before it stores no
+        cache (_usage_state)."""
+        with self.lock:
+            self._usage_writes = getattr(self, '_usage_writes', 0) + 1
+            self.__dict__.pop('_usage_cache', None)
 
     def record_gateway_usage(self, turn_id: str, chat_id: str, starter: str, data, started_at: float) -> None:
         """The `usage` of a `done` event of the gateway (gateway_bridge.GatewayBridge.event), with the fields of
