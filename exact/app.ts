@@ -1919,19 +1919,21 @@ const budgetError = (words: string, files: PickedFile[], photos: string[]): stri
   }
   return '';
 };
-// `ids` keeps the files that the Mac took, so a retry of the same send does not upload them again.
+// `ids` keeps the files that the Mac took, so a retry of the same send does not fit or upload them again, and they take
+// none of the bytes of its answer.
 const upload = async (storage: Storage, words: string, files: PickedFile[], photos: string[], post: Post, ids: string[] = []): Promise<string[]> => {
   const fits: Array<{ path: string; name: string; size: number }> = [];
   try {
     let left = ANSWER_BYTES - SPARE_BYTES - REQUEST_BYTES - bodyBytes(utf8(words).length * 2 + 512);
     for (const [n, file] of files.entries()) {
+      if (n < ids.length) continue;
       const fit = await fitted(storage, file, photos.includes(file.path), n, left);
-      fits.push(fit);
+      fits[n] = fit;
       left -= uploadBytes(fit.name, fit.size);
       if (left < 0) throw new Error(TOO_MUCH);
     }
     for (const [n, fit] of fits.entries()) {
-      if (n < ids.length) continue;
+      if (!fit) continue;
       const bytes = new Uint8Array(await storage.fs.readFile(fit.path));
       if (bytes.length < 1 || bytes.length > LARGEST) throw new Error(SIZE_TEXT);
       const id = await post(fit, bytes, files[n]);
@@ -1941,7 +1943,7 @@ const upload = async (storage: Storage, words: string, files: PickedFile[], phot
     return ids;
   } finally {
     for (const [n, fit] of fits.entries()) {
-      if (fit.path !== files[n].path) await storage.fs.rm(fit.path).catch(() => undefined);
+      if (fit && fit.path !== files[n].path) await storage.fs.rm(fit.path).catch(() => undefined);
     }
   }
 };
