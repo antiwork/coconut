@@ -1349,11 +1349,12 @@ component Coconut
   action pastePhoto(e: ClipboardEvent)
     if e.files.length > 0
       preventDefault()
-      send pastedNow = pastePhotos(e.files)
+      send pastedNow = pastePhotos(e.files, attachPlace)
+  // The copy takes a moment: the pictures go only to the place that got the paste, and drop if the person left it.
   action tookPaste
     match pastedNow
       case some(p)
-        if p.files.length > 0
+        if p.files.length > 0 and p.place == attachPlace
           pickedPhotos(p.files)
       case none
   action detach(path: string)

@@ -3931,7 +3931,7 @@ const sources: Sources = {
   // The pictures of a paste (`files` of its ClipboardEvent: `doc:` files, a copied picture as `image.png`), each copied
   // into UPLOADS as a picked photo, so the field shows it and Send fits it as it fits a photo of the library. Other
   // files and a picture that does not copy stay out.
-  pastePhotos: async ([paths], _store, storage): Promise<{ files: PickedFile[] }> => {
+  pastePhotos: async ([paths, place], _store, storage): Promise<{ files: PickedFile[]; place: string }> => {
     const files: PickedFile[] = [];
     await makeFolder(storage, UPLOADS).catch(() => undefined);
     for (const from of paths.filter((p) => IMAGE_NAME.test(p))) {
@@ -3943,7 +3943,7 @@ const sources: Sources = {
         files.push({ path, name, type: `image/${ext === 'jpg' ? 'jpeg' : ext}`, size: (await storage.fs.stat(path)).size, width: null, height: null, duration: null });
       } catch { /* not a file this launch can read */ }
     }
-    return { files };
+    return { files, place };
   },
 
   // A tap on a photo that did not load: it counts as missing again, so the open chat asks the Mac for it once more.
