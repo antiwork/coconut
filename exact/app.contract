@@ -148,8 +148,6 @@ component Coconut
   // The files of the one bar's words on their way: taken at Send, so files picked after it belong to the next words.
   state barFiles: Picked[] = []
   state barPhotos: string[] = []
-  // The place of the newest paste. Send of that place waits while the paste copies (pasteHere).
-  state pasteAt = ""
   // Why pictures of the newest paste in a chat did not come, under its field. The bar says it in its note.
   state pasteMiss = ""
   // The draft blocker that the sheet of Edit draft changes (MessageDraftEditor), its revision when the sheet opened, the
@@ -365,9 +363,8 @@ component Coconut
   derive agentName = barAgent.name != "" ? barAgent.name : "your agent"
   // The field in use with no words: the pins show above it.
   derive barOpen = barFocus and tellDraft.trim() == ""
-  derive barCanSend = (tellDraft.trim() != "" or attached.length > 0) and not pasteHere
-  // A paste in this field still copies: Send waits for it, so the picture goes with the words.
-  derive pasteHere = pending(pastedNow) and pasteAt == attachPlace
+  // Send of every field waits while a paste copies, so a pasted picture goes with the words.
+  derive barCanSend = (tellDraft.trim() != "" or attached.length > 0) and not pending(pastedNow)
   derive onBlocker = top(nav).name == "card"
   // What the words of the one bar are about while its field has focus: the blocker of its page, or the page shown.
   // Its x (`aboutOffAt`) makes the words of that visit of the screen generic, as from Home; a new visit brings it back.
@@ -468,7 +465,7 @@ component Coconut
 
   derive chatHasText = chatDraft.trim() != ""
   // Send waits while the draft holds more files than the chat takes (`chat.files`): the line under the files says so.
-  derive canSend = (chatHasText or attached.length > 0) and attached.length <= chat.files and not pasteHere
+  derive canSend = (chatHasText or attached.length > 0) and attached.length <= chat.files and not pending(pastedNow)
   // A reply quotes a message of the chat that shows: another chat, or a message that went, drops it.
   derive replying = replyMsg != "" and chat.messages.filter(x => x.id == replyMsg).length > 0
   derive sending = pending(queued) or pending(sent)
@@ -1357,7 +1354,6 @@ component Coconut
     // The names of IMAGE_NAME in app.ts: a paste of other files (a PDF with its name) pastes its text.
     if e.files.map(f => [".png", ".jpg", ".jpeg", ".gif", ".webp", ".heic", ".heif"].map(x => f.toLowerCase().endsWith(x)).includes(true)).includes(true)
       preventDefault()
-      pasteAt = attachPlace
       pasteMiss = ""
       send pastedNow = pastePhotos(e.files, attachPlace)
   // The copy takes a moment: the pictures go only to the place that got the paste, and drop if the person left it.
@@ -1846,7 +1842,7 @@ component Coconut
                         FileChip(name=n.name, remove=detach(n.path), still=still)
                   if attached.length > chat.files
                     text (chat.files == 0 ? "This chat takes no files. Remove them to send." : `This chat takes at most ${chat.files} ${chat.files == 1 ? "file" : "files"}. Remove ${attached.length - chat.files} to send.`) font="-exact-footnote" color="-exact-secondary-label" padding="4px 12px 0px" testId="attach-limit"
-                  if pasteMiss != "" and pasteAt == attachPlace
+                  if pasteMiss != "" and (match pastedNow { case some(p) => p.place == attachPlace, case none => false })
                     text pasteMiss font="-exact-footnote" color="-exact-secondary-label" padding="4px 12px 0px" testId="paste-miss"
         // A page of the Library (DocumentPage): Back, and the page in a web view, which shows its own title and date and
         // draws no menu or bar of its own. Its scripts run in a sandbox with no network (page_index.py). Under the page
