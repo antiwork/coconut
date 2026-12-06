@@ -985,21 +985,8 @@ const settled = (s: State, c: ChatState): boolean => {
 // False while no read of the spaces ended. A read ends only after all its requests, so a read that failed, or that a new
 // round let go, leaves the spaces as they were; the next round then reads them again, also with no space change.
 let spacesRead = false;
-// The Mac answered 404 to `…/threads` in this read: it has no chats of agents, so the read asks no more.
-let noThreads = false;
-// The chat that the person has open (loadChat): a read of the spaces reads it first (readOpen).
-let openChatId = '';
-const readOpen = async (mac: Tunnel): Promise<boolean> => {
-  const d = liveSpaces.flatMap((t) => t.directs).find((x) => x.id === openChatId);
-  if (!d) return false;
-  const page = await mac.request('GET', `/v1/team/rooms/${encodeURIComponent(d.space)}/directs/${encodeURIComponent(d.other)}/messages?limit=${SPACE_PAGE}${d.thread === '' ? '' : `&thread=${encodeURIComponent(d.thread)}`}`, headers('GET'));
-  if (page.status !== 200) return false;
-  d.messages = ((await jsonOf(page)) as { messages?: LvDirectMessage[] }).messages ?? [];
-  return true;
-};
 const readSpaces = async (mac: Tunnel): Promise<void> => {
   spacesRead = false;
-  noThreads = false;
   const from = pairing;
   // `X-Coconut-Team: direct` asks for the direct chats.
   const reply = await mac.request('GET', '/v1/team/rooms', headers('GET', { 'X-Coconut-Team': 'direct' }));
@@ -1043,9 +1030,8 @@ const directsOf = async (mac: Tunnel, r: LvRoom): Promise<LiveDirect[]> => {
     };
     // A space agent on a Mac with chats: each one that the list of the Mac has. An older Mac and a Mac without
     // chats of agents answer 404, and the chat stays one chat for this read; the next read asks again.
-    const listed = noThreads ? null : await mac.request('GET', `${base}/threads`, headers('GET'));
-    noThreads = listed?.status === 404 || noThreads;
-    if (!listed || listed.status !== 200) {
+    const listed = await mac.request('GET', `${base}/threads`, headers('GET'));
+    if (listed.status !== 200) {
       d.messages = await read('');
       continue;
     }
@@ -3549,11 +3535,6 @@ const sources: Sources = {
       // runs with the read of the spaces: neither one needs the other.
       const at = next ? parse(next.server_time) : settingsAt;
       const settingsRead = next && (spaceHas().main_agent || spaceHas().work_hours) && (!macCatalog || page?.settings_changed || page?.reset || at - settingsAt >= MINUTE) ? readSettings(mac, at) : undefined;
-      // The open chat shows its new messages before the other chats are read.
-      if (next && spacesChanged && await readOpen(mac).catch(() => false) && pairing === started) {
-        liveState = fromSnapshot(next);
-        version += 1;
-      }
       if (next && spacesChanged) await readSpaces(mac).catch(() => undefined);
       if (next && (!page || page.reset || page.cursor !== page.after || spacesChanged)) {
         liveState = fromSnapshot(next);
@@ -3854,7 +3835,6 @@ const sources: Sources = {
 
   loadChat: ([zero, id, live, _version, offset, opened, _media]): Chat => {
     useLive = live;
-    openChatId = id;
     launchAt = zero;
     const s = ensure();
     const chat = s.chats.get(id);
