@@ -2107,6 +2107,10 @@ const readCache = async (storage: Storage, route: string): Promise<Snapshot | nu
 const saveCache = async (storage: Storage, route: string, snap: Snapshot): Promise<void> => {
   try {
     await pause();
+    // Of the chats with space agents, the 30 with the newest messages keep their messages, so the string stays small.
+    const newest = (d: LiveDirect): number => Math.max(0, ...d.messages.map((m) => parse(m.created_at)));
+    const kept = new Set((snap.spaces ?? []).flatMap((t) => t.directs).sort((a, b) => newest(b) - newest(a)).slice(0, 30));
+    snap = { ...snap, spaces: snap.spaces?.map((t) => ({ ...t, directs: t.directs.map((d) => (kept.has(d) ? d : { ...d, messages: [] })) })) };
     // SQLite takes at most 16 MiB in one value, and a character of JSON is at most 3 bytes: a state over the bound keeps
     // no chats of space agents.
     const whole = JSON.stringify(snap);
