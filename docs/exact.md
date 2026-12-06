@@ -183,7 +183,7 @@ the other side; an agent's row stands 12 points under its own row and 20 under t
 message and the long one read as one text. Rows are 16 points from the edges. A blocker keeps its own surface. A code
 block shows as a page shows it: a quiet surface round at 10 that scrolls sideways; a code line never wraps. A table
 (GitHub's form) has no box: a 13 gray header, a hairline above each row, and each column as wide as its longest cell (72
-to 200 points, `Cell.w`); a short table shares out what it lacks of 330 points, and `Cells.span` is the whole width. A table that is wider than the screen scrolls sideways to the
+to 200 points, `Cell.w`); a short table shares out what it lacks of 330 points among its columns, `Cells.span` is the width of its columns, and its rows are as wide as the text, so the hairlines end at its right edge. A table that is wider than the screen scrolls sideways to the
 screen edge, so the next column shows cut at the edge; a long cell wraps in its column and a row is as high as its
 tallest cell. The demo's Gumclaw chat holds three of them. A small
 gray time in the middle opens a group, with the day on the first row of each day (`DayPill`) and the time alone

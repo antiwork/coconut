@@ -66,6 +66,10 @@ component Coconut
   // Every later step uses these, and a failure gives the words back only to that place.
   state barTo = ""
   state sendPlace = ""
+  // The composer and the route that the last Send left (not the place that its words go to): a failure gives the files back
+  // to that composer, and a chat opens only when the person is still on that route.
+  state sendFrom = ""
+  state sendRoute = -1
   state barWords = ""
   // The chat of the last message that went to the Mac (queueMessage), and its files, which come back with its words
   // only to its own field.
@@ -822,7 +826,7 @@ component Coconut
   action afterStart
     if startedId == ""
       barNote = sendPlace.startsWith("card:") ? "Your reply did not go. Try again." : "The words did not go. Try again."
-      if attachPlace == sendPlace
+      if attachPlace == sendFrom
         attached = barFiles.concat(attached)
         photos = barPhotos.concat(photos)
       if tellDraft == ""
@@ -833,8 +837,9 @@ component Coconut
       toHome()
     // Words of the bar start a new chat, which opens; the demo's agent answers in it (demoReply, then demoFollow).
     else if not sendPlace.startsWith("card:")
-      blur("bar-field")
-      openChat(startedId)
+      if top(nav).id == sendRoute
+        blur("bar-field")
+        openChat(startedId)
       if mode != "live"
         sentChat = startedId
         send demoReplied = demoReply(startedId)
@@ -920,6 +925,8 @@ component Coconut
       askKey = key
       barTo = barChat
       sendPlace = onBlocker and not barBlocker ? "bar" : attachPlace
+      sendFrom = attachPlace
+      sendRoute = top(nav).id
       barWords = tellDraft.trim()
       // Words with files on the page of a blocker go to its chat and name the blocker (app.ts, queueMessage).
       // The line says whether they went when the queue answers (afterQueued).
@@ -1655,7 +1662,7 @@ component Coconut
                       text "Chats" role="heading" aria-level=2 font="-exact-footnote" font-weight=600 line-height=(16 / 13) color=quiet() padding="0px 24px 8px" testId="recent-section-conversations"
                     column
                       for c, i in recentChats key=c.id
-                        SwipeDelete(canDelete=c.canDelete, remove=deleteChat(c.id), test=`recent-${c.id}`)
+                        SwipeDelete(canDelete=c.canDelete, remove=deleteChat(c.id), test=`recent-${c.id}`, still=still)
                           ChatLine(title=c.title, preview=(c.lead != "" ? `${c.lead} ${c.line}` : c.line), time=compactAge(c.at, now, time.utcOffset), unread=(c.unread > 0), first=(i == 0), open=openChat(c.id), test=`recent-${c.id}`)
                 else
                   text "No chats yet" font="-exact-body" color=quiet() text-align="center" padding-top=120 testId="recent-empty"
