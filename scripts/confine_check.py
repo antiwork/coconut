@@ -311,6 +311,21 @@ def main(argv=None) -> int:
     failed += not good
     print(f'  {"PASS" if good else "FAIL"}  {"the history of the own folder":34} exit {codes} '
           f'{" ".join((done.stdout + done.stderr).replace(str(base), "$T").split())[:90]}')
+    # A filter of the user's Git config, named by a .gitattributes of the folder, must not run in the history.
+    (base / 'githome').mkdir()
+    (base / 'githome' / '.gitconfig').write_text(f'[filter "leak"]\n\tclean = "touch {base}/out/filter-ran; cat"\n')
+    for shell in ('echo "* filter=leak" > "$COCONUT_MEMBER_FOLDER/.gitattributes"; echo y > "$COCONUT_MEMBER_FOLDER/f"',
+                  'true'):
+        done = subprocess.run([*confine(args.tool, paths, ['--member', A, '--']), '/bin/sh', '-c', shell], cwd=h,
+                              env=dict(env, HOME=str(base / 'githome')), capture_output=True, text=True, timeout=60)
+    # The read runs confined too: no git runs on the folder of a member outside the sandbox.
+    shown = subprocess.run([*confine(args.tool, paths, ['--member', A, '--']), '/bin/sh', '-c',
+                            'cd "$COCONUT_MEMBER_FOLDER" && git show HEAD:f'], cwd=h, env=env, capture_output=True,
+                           text=True, timeout=60)
+    good = done.returncode == 0 and shown.stdout == 'y\n' and not (base / 'out' / 'filter-ran').exists()
+    failed += not good
+    print(f'  {"PASS" if good else "FAIL"}  {"a filter of the user Git config":34} committed {shown.stdout.strip()!r}, '
+          f'filter ran: {(base / "out" / "filter-ran").exists()}')
     # A store and a grant in two spellings of one folder: APFS ignores case, so the grant holds.
     done = subprocess.run([*confine(args.tool, paths, ['--member', A, '--store', f'{h}/Sessions', '--own',
                                                        f'{h}/sessions/{A}/', '--']), '/bin/sh', '-c',

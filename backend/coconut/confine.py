@@ -61,15 +61,20 @@ USAGE = ('Usage: coconut confine [--member <member ID>] [--store <folder>]... [-
 SPECIAL = re.compile(r'([.\[\]()*+?{}|^$\\])')
 # The history of the folder of the member ($1), inside the sandbox, then the command. A fault of git never stops the
 # run: without git, or with the stub /usr/bin/git and no developer tools (it would ask to install them), it skips.
-# The subshell clears each GIT_ variable, so no variable of the caller sends the files elsewhere; the command keeps
-# them. No hook, no fsmonitor and no external diff runs, and no signing key is asked for. `exec --` keeps a command
-# that starts with `-` a command.
+# The subshell clears each GIT_ variable and reads no user or system config, so no setting of the caller (a filter, a
+# shared object folder) sends the files elsewhere; the command keeps its environment. No hook, no fsmonitor, no
+# attributes file and no external diff runs, and no signing key is asked for. A `.git` that is not a real folder, or
+# with a merge, a rebase or a cherry-pick in progress, gets no commit. bash, not sh: /bin/sh can be another shell, and
+# `exec --` keeps a command that starts with `-` a command.
 HISTORY = r'''(
   unset $(env | sed -n 's/^\(GIT_[A-Za-z0-9_]*\)=.*/\1/p')
-  g() { git -c core.hooksPath=/dev/null -c core.fsmonitor=false "$@"; }
+  export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
+  g() { git -c core.hooksPath=/dev/null -c core.fsmonitor=false -c core.attributesFile=/dev/null "$@"; }
   command -v git && { [ "$(command -v git)" != /usr/bin/git ] || xcode-select -p; } && cd "$1" &&
-  { [ -d .git ] || g init -q; } && g add -A && { g diff --cached --quiet --no-ext-diff || g -c commit.gpgsign=false \
-    -c user.name=Coconut -c user.email=coconut@localhost commit -q --no-verify -m "$(date -u +%Y-%m-%dT%H:%M:%SZ)"; }
+  { [ -e .git ] || [ -L .git ] || g init -q; } && [ -d .git ] && [ ! -L .git ] && [ ! -e .git/MERGE_HEAD ] &&
+  [ ! -e .git/CHERRY_PICK_HEAD ] && [ ! -d .git/rebase-merge ] && [ ! -d .git/rebase-apply ] && g add -A &&
+  { g diff --cached --quiet --no-ext-diff || g -c commit.gpgsign=false -c user.name=Coconut \
+    -c user.email=coconut@localhost commit -q --no-verify -m "$(date -u +%Y-%m-%dT%H:%M:%SZ)"; }
 ) </dev/null >/dev/null 2>&1
 shift
 exec -- "$@"
@@ -271,7 +276,7 @@ def main(argv: list[str]) -> int:
         env = dict(os.environ)
         if 'MEMBER' in params:
             env['COCONUT_MEMBER_FOLDER'] = params['MEMBER']
-            command = ['/bin/sh', '-c', HISTORY, 'coconut-confine', params['MEMBER'], *command]
+            command = ['/bin/bash', '-c', HISTORY, 'coconut-confine', params['MEMBER'], *command]
         # A descriptor that the caller left open would read a file without an open call that the sandbox checks.
         for fd in [int(name) for name in os.listdir('/dev/fd') if int(name) > 2]:
             with suppress(OSError):  # the descriptor of the listing itself is closed already
