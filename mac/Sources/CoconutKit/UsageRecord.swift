@@ -12,6 +12,8 @@ public struct UsageRun: Equatable, Sendable {
     public var agent = ""
     /// The days of `coconut usage read`, or nil for `coconut usage record`.
     public var days: Int?
+    /// The most days of `coconut usage read`: USAGE_DAYS // 2 of backend/coconut/team_usage.py.
+    public static let maxDays = 42
     public var fields: [String: String] = [:]
     public var json = false
 
@@ -27,7 +29,7 @@ public struct UsageRun: Equatable, Sendable {
         if arguments.first == "read" {
             let days = arguments.count == 1 ? 7
                 : arguments.count == 3 && arguments[1] == "--days" ? Int(arguments[2]) : nil
-            guard let days, days > 0 else { throw TeamFailure(lines: [usage], status: 64) }
+            guard let days, (1...maxDays).contains(days) else { throw TeamFailure(lines: [usage], status: 64) }
             return UsageRun(days: days)
         }
         guard arguments.first == "record" else { throw TeamFailure(lines: [usage], status: 64) }

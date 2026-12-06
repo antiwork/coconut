@@ -485,8 +485,7 @@ def checked_usage(data, known: set) -> dict:
 
 class UsageRecord:
     """The rows of turn_usage: `record_turn_usage`, `record_gateway_usage` and `record_outside_run`. A team-only
-    service (team_only.py) has only this part: with no `usage_report`, it keeps no row for a model call of Coconut
-    (decide.record)."""
+    service (team_only.py) keeps no row for a model call of Coconut (decide.record)."""
 
     def record_turn_usage(self, turn_id: str, chat_id: str, harness: str, spent: dict, started_at: float,
                           ended_at: float | None = None, starter: str = '') -> bool:
@@ -525,7 +524,7 @@ class UsageRecord:
                          if model['cost_usd'] or any(model[field] for field in TOKEN_FIELDS)}
                 model = max(added, default=spent.get('model') or '', key=lambda name: (
                     added[name]['cost_usd'] or 0, sum(added[name][field] for field in TOKEN_FIELDS)))
-                return self.db.execute(
+                wrote = self.db.execute(
                     'INSERT OR IGNORE INTO turn_usage (turn_id, bot_id, chat_id, harness, model, provider, '
                     + ', '.join(TOKEN_FIELDS) + ', cost_usd, started_at, ended_at, session, totals, starter) VALUES ('
                     + ','.join('?' * 17) + ')',
@@ -534,6 +533,11 @@ class UsageRecord:
                      None if part['cost_usd'] is None else float(part['cost_usd']), started_at,
                      time.time() if ended_at is None else ended_at,
                      spent.get('session'), totals, starter)).rowcount == 1
+            if wrote:
+                # The next summary reads the new row, so its total and its starters come from one state.
+                with self.lock:
+                    self.__dict__.pop('_usage_cache', None)
+            return wrote
         except Exception:
             LOG.exception('The usage of a %s turn was not kept.', harness)
             return False
@@ -619,8 +623,6 @@ class UsageRecord:
                                   dict(tokens, model=model, provider=data.get('provider') or '',
                                        session=data.get('session'), total=data.get('total', False)),
                                   float(times[0]), float(times[1])):
-            with self.lock:
-                self.__dict__.pop('_usage_cache', None)
             return dict(recorded=True, run=run, agent=bot_id, name=agent)
         with self.lock:
             row = self.db.execute('SELECT bot_id, model, provider, started_at, ended_at, harness, session, totals, '

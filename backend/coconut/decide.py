@@ -396,8 +396,8 @@ def _call(request: Request, deadline: float, timeout: float = TIMEOUT):
 
 def record(service, usage: dict, model: str, started: float, agent: str = DECIDE) -> None:
     """One row of turn_usage (usage.py) for the call, under the agent `agent` (`decide`, or `title` of agent_chats.py),
-    so the Spend page counts it. The team-only service has no usage record, so it keeps nothing of a call."""
-    if not callable(getattr(service, 'usage_report', None)):
+    so the Spend page counts it. The team-only service keeps nothing of a call."""
+    if getattr(service, 'team_only', False) or not callable(getattr(service, 'usage_report', None)):
         return
     try:
         # A malformed usage block loses the usage row, never the model result.

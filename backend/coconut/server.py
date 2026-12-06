@@ -273,6 +273,11 @@ class Handler(BaseHTTPRequestHandler):
         elif usage:
             self._json(200, service.record_outside_run(parts[2], self._body()))
         elif read:
+            # The spend and the names of every space of this Mac: for the operator and timed work, never for a turn
+            # that answers a member of one space.
+            if self.headers.get('X-Coconut-Turn'):
+                raise ServiceError(403, 'A turn does not read the spend of this Mac. Run coconut usage read outside a '
+                                        'turn.')
             self._json(200, service.usage_summary(parse_qs(url.query).get('days', [None])[-1]))
         else:
             self._team(service, method, url)
