@@ -1836,7 +1836,8 @@ const jpegName = (name: string): string => `${name.replace(/\.[^./]*$/, '') || '
 const fitted = async (storage: Storage, file: PickedFile, photo: boolean, n: number, left: number): Promise<{ path: string; name: string; size: number }> => {
   const type = file.type.toLowerCase();
   const heif = /^image\/hei[cf]/.test(type) || /\.hei[cf]$/i.test(file.name);
-  const longest = Math.max(file.width ?? 0, file.height ?? 0);
+  // Unknown sizes (a pasted picture) must be fitted.
+  const longest = file.width === null || file.height === null ? Infinity : Math.max(file.width, file.height);
   const fits = Math.min(LARGEST, bytesFor(file.name, left));
   const keep = !photo || !type.startsWith('image/') || type === 'image/gif' || (!heif && longest <= LONGEST_SIDE && file.size <= fits);
   if (keep) {
