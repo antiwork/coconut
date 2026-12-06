@@ -63,18 +63,19 @@ SPECIAL = re.compile(r'([.\[\]()*+?{}|^$\\])')
 # run: without git, or with the stub /usr/bin/git and no developer tools (it would ask to install them), it skips.
 # The subshell clears each GIT_ variable and reads no user or system config, so no setting of the caller (a filter, a
 # shared object folder) sends the files elsewhere; the command keeps its environment. No hook, no fsmonitor, no
-# attributes file and no external diff runs, and no signing key is asked for. A `.git` that is not a real folder, or
+# attributes or excludes file and no external diff runs, and no signing key is asked for. A `.git` that is not a real folder, or
 # with a merge, a rebase, a cherry-pick or a revert in progress or unmerged files, gets no commit. bash -p, not sh:
 # /bin/sh can be another shell, BASH_ENV and SHELLOPTS of the caller do not apply, and `exec --` keeps a command that
 # starts with `-` a command. Only builtins clear the GIT_ variables.
 HISTORY = r'''(
   unset $(compgen -v GIT_)
   export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
-  g() { git -c core.hooksPath=/dev/null -c core.fsmonitor=false -c core.attributesFile=/dev/null "$@"; }
+  g() { git -c core.hooksPath=/dev/null -c core.fsmonitor=false -c core.attributesFile=/dev/null \
+    -c core.excludesFile=/dev/null "$@"; }
   command -v git && { [ "$(command -v git)" != /usr/bin/git ] || xcode-select -p; } && cd "$1" &&
   { [ -e .git ] || [ -L .git ] || g init -q; } && [ -d .git ] && [ ! -L .git ] && [ ! -e .git/MERGE_HEAD ] &&
   [ ! -e .git/CHERRY_PICK_HEAD ] && [ ! -e .git/REVERT_HEAD ] && [ ! -d .git/rebase-merge ] &&
-  [ ! -d .git/rebase-apply ] && [ -z "$(g ls-files -u)" ] && g add -A &&
+  [ ! -d .git/rebase-apply ] && [ ! -e .git/sequencer ] && [ -z "$(g ls-files -u)" ] && g add -A &&
   { g diff --cached --quiet --no-ext-diff || g -c commit.gpgsign=false -c user.name=Coconut \
     -c user.email=coconut@localhost commit -q --no-verify -m "$(date -u +%Y-%m-%dT%H:%M:%SZ)"; }
 ) </dev/null >/dev/null 2>&1

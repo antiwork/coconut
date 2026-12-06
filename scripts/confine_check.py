@@ -286,6 +286,16 @@ def main(argv=None) -> int:
         failed += not good
         print(f'  {"PASS" if good else "FAIL"}  {label:34} exit {done.returncode}: '
               f'{(done.stdout + done.stderr).strip()[:90]}')
+    # A program whose name starts with a dash runs by that name under --member: `exec --` keeps the name.
+    (base / 'dashbin').mkdir()
+    (base / 'dashbin' / '-dash').write_text('#!/bin/sh\necho "DASH-RAN $1"\nexit 7\n')
+    (base / 'dashbin' / '-dash').chmod(0o755)
+    done = subprocess.run([*confine(args.tool, paths, ['--member', A, '--']), '-dash', 'arg'], cwd=h, capture_output=True,
+                          env=dict(env, PATH=f'{base}/dashbin:{env["PATH"]}'), text=True, timeout=60)
+    good = done.stdout == 'DASH-RAN arg\n' and done.returncode == 7
+    failed += not good
+    print(f'  {"PASS" if good else "FAIL"}  {"a program named -dash, --member":34} exit {done.returncode}: '
+          f'{(done.stdout + done.stderr).strip()[:90]}')
     # A run that starts in the private folder of its member, which the profile grants.
     done = subprocess.run([*confine(args.tool, paths, ['--member', A, '--']), '/bin/cat', 'note.txt'],
                           cwd=f'{data}/members/{A}', env=env, capture_output=True, text=True, timeout=60)
