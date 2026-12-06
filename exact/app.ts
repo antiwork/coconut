@@ -403,7 +403,8 @@ const IMAGE_NAME = /\.(png|jpe?g|gif|webp|heic)$/i;
 // The title of a chat that opened with files and no words: Photo for pictures, else the name of the first file.
 const filesTitle = (files: Array<{ name: string; type: string }>): string =>
   files.length === 0 ? '' : files.every((f) => f.type.toLowerCase().startsWith('image/') || IMAGE_NAME.test(f.name)) ? 'Photo' : files[0].name;
-// The title of each chat with a space agent that opened with files, kept once its first message was loaded (directsOf).
+// The title of each chat with a space agent that opened with files, kept once its first message was loaded (directsOf),
+// and with the cache of the state (`titles`), as a later launch loads only the newest page of messages.
 const openedTitle = new Map<string, string>();
 // TranscriptPresentation.photo: a message that is one Markdown image line, `![caption](address)`, with a web address or
 // a file of the Mac (`coconut-file://<id>`); or the older form, an image address with an optional caption line above.
@@ -866,7 +867,7 @@ interface LvDecision extends RawDecision {
   inbox_swipe_id?: string | null;
 }
 interface LvArtifact { id: string; title: string; preview: string; kind?: string; status?: string; url?: string | null }
-interface Snapshot { server_time: string; cursor: number; model: string | null; bots: LvBot[]; messages: LvMessage[]; tasks: LvTask[]; decisions: LvDecision[]; artifacts: LvArtifact[]; has?: Has; space_name?: string }
+interface Snapshot { server_time: string; cursor: number; model: string | null; bots: LvBot[]; messages: LvMessage[]; tasks: LvTask[]; decisions: LvDecision[]; artifacts: LvArtifact[]; has?: Has; space_name?: string; titles?: Record<string, string> }
 // An answer of `GET /v1/updates` (X-Coconut-Updates 4): the changes after `after` up to `cursor`, or
 // a whole state in `reset` when the Mac cannot list them.
 interface Page {
@@ -1464,10 +1465,12 @@ const fromSnapshot = (snap: Snapshot): State => {
   }
   for (const d of directs) {
     // A chat that its first message opened with files and no words has no title on the Mac: the files name it.
-    // The title is kept once the whole chat was loaded: later the newest page no longer holds its first message.
+    // The title is kept once the whole chat was loaded: later the newest page no longer holds its first message, and
+    // the oldest message of that page names nothing.
+    const whole = d.messages.length > 0 && d.messages.length < SPACE_PAGE;
     const opener = [...d.messages].sort((a, b) => a.first - b.first)[0];
-    const opened = openedTitle.get(d.id) ?? (d.thread !== '' && d.thread !== 'main' ? filesTitle((opener?.files ?? []).map((f) => ({ name: f.name, type: f.type ?? '' }))) : '');
-    if (!openedTitle.has(d.id) && d.messages.length > 0 && d.messages.length < SPACE_PAGE) openedTitle.set(d.id, opened);
+    const opened = openedTitle.get(d.id) ?? (whole && d.thread !== '' && d.thread !== 'main' ? filesTitle((opener?.files ?? []).map((f) => ({ name: f.name, type: f.type ?? '' }))) : '');
+    if (!openedTitle.has(d.id) && whole) openedTitle.set(d.id, opened);
     const label = d.title || opened || d.name;
     outgoing.set(d.id, (outgoing.get(d.id) ?? []).filter((o) => !o.went || !d.messages.some((m) => m.id === o.id)));
     // A space agent of another Mac works while its typing sign shows (`typing`: the seconds left of the sign).
@@ -1532,6 +1535,7 @@ const forget = (store: Store, storage: Storage): void => {
   cached = false;
   macCatalog = null;
   macModels.clear();
+  openedTitle.clear();
   outgoing.clear();
   unsent.clear();
   pageList = [];
@@ -2089,6 +2093,7 @@ const openKept = async (store: Store, storage: Storage): Promise<void> => {
     cacheTries = 3;
     // A `forget` during the read made the snapshot one of another pairing: it shows nothing.
     if (snap && pairing === paired && !liveState && !latest) {
+      for (const [id, title] of Object.entries(snap.titles ?? {})) if (!openedTitle.has(id)) openedTitle.set(id, title);
       takeHas(snap);
       liveState = fromSnapshot(snap);
       cached = true;
@@ -3504,7 +3509,7 @@ const sources: Sources = {
       if (next && paired && unsaved && (at - cachedAt >= CACHE_EVERY || (page !== null && page.cursor === page.after))) {
         unsaved = false;
         cachedAt = at;
-        await saveCache(storage, paired.route, next);
+        await saveCache(storage, paired.route, { ...next, titles: Object.fromEntries(openedTitle) });
       }
       await settingsRead;
       reads += 1;
