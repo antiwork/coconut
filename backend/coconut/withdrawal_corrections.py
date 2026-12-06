@@ -2,11 +2,11 @@
 
 A blocker check can withdraw a pending blocker as obsolete (`refresh_decision`). When later maintenance shows that the check read
 the wrong evidence, the outcome that owns the blocker can reopen the same blocker for the person. The correction is service
-maintenance. It never answers, approves, sends, or discards, and it keeps the withdrawal in the card's history.
+maintenance. It never answers, approves, sends, or discards, and it keeps the withdrawal in the blocker's history.
 
 Who may call: a turn of the execution that owns the blocker, or a turn of an execution that the owner genuinely delegated
 to (not a return, progress reply, or callback). Coconut reads both from service records, never from tool arguments or names.
-A later human message in the card's outcome refuses the correction on purpose; see `_withdrawn_blocker`.
+A later human message in the blocker's outcome refuses the correction on purpose; see `_withdrawn_blocker`.
 """
 import json
 
@@ -297,7 +297,7 @@ class WithdrawalCorrections:
 
     @staticmethod
     def _unresolved_effect(record, contexts):
-        """Whether a receipt of this card's checks leaves an effect or result unknown. A missing receipt counts as unknown."""
+        """Whether a receipt of this blocker's checks leaves an effect or result unknown. A missing receipt counts as unknown."""
         if not record or record.get('state') != 'completed':
             return True
         delivery = record.get('_process_delivery')
@@ -353,7 +353,7 @@ class WithdrawalCorrections:
                               reason=request['reason'],
                               source_revisions={url: facts['updated_at'] for url, facts in blocker['expected'].items()},
                               draft_hash=decision.get('draft_hash'), corrected_at=now(), withdrawn=withdrawn)
-            # Keep the withdrawal in the card's history. Human fields and inbox holds stay as they are.
+            # Keep the withdrawal in the blocker's history. Human fields and inbox holds stay as they are.
             decision.setdefault('_withdrawal_corrections', []).append(correction)
             for key in ('resolution', 'resolution_context', 'resolved_at', '_withdrawal', '_source_check'):
                 decision.pop(key, None)

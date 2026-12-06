@@ -322,7 +322,7 @@ class WorkStatus:
                     link(owner['id'], task['id'], continuation=True)
                     explicit_waits.setdefault(owner['id'], set()).add(task['id'])
             if task.get('source_task_id'):
-                # The intake of another bot's message: a message of coconut_message_bot (_native_intake), or the
+                # The intake of another agent's message: a message of coconut_message_bot (_native_intake), or the
                 # native relay of an earlier worker.
                 if (task.get('_native_relay') or task.get('_native_intake')) and not task.get('_is_return'):
                     link(task['source_task_id'], task['id'])
@@ -348,7 +348,7 @@ class WorkStatus:
             # A read scope sets _work_graphs. It does not write, so its graphs stay current.
             return getattr(self, '_work_graphs', None)
         # Inside _shared_reads, each _put drops these graphs. The shared receipt list repeats for the whole pass.
-        # A card's own receipt list repeats only while Coconut checks that blocker, so one slot holds its graphs.
+        # A blocker's own receipt list repeats only while Coconut checks that blocker, so one slot holds its graphs.
         if records is not None and records is not shared.get('pending receipts'):
             latest = shared.get('latest graphs')
             if latest is None or latest[0] is not records:

@@ -28,7 +28,7 @@ import sys
 import urllib.error
 import urllib.request
 
-# The tools that no agent has now: an agent makes no blocker, no board task and no to-do. What it cannot finish is a
+# The tools that no agent has now: an agent makes no card, no board task and no to-do. What it cannot finish is a
 # blocker file (blockers.py). The plugin of the harness registers none of them either.
 BLOCKED = ('ask', 'close_card', 'suggest', 'todos', 'kanban_create', 'kanban_comment', 'kanban_list', 'kanban_show',
            'kanban_link', 'kanban_unblock', 'kanban_complete', 'kanban_block', 'kanban_schedule',

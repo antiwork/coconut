@@ -587,7 +587,7 @@ class GitHubPRTracker:
 
     @classmethod
     def for_profile(cls, profile, *, review_check_names=REVIEW_CHECK_NAMES):
-        """Use the gh login that this bot's terminal uses: its own folder from its .env, or the Mac account's login."""
+        """Use the gh login that this agent's terminal uses: its own folder from its .env, or the Mac account's login."""
         from .runtime_environment import LOGIN_FOLDERS, login_folders, profile_environment
         environment = dict(os.environ, **profile_environment(profile))
         for key in ('GH_TOKEN', 'GITHUB_TOKEN', 'GH_ENTERPRISE_TOKEN', 'GITHUB_ENTERPRISE_TOKEN', *LOGIN_FOLDERS):

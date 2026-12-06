@@ -1,6 +1,6 @@
 """Coconut for a team only: a service for a Mac that runs a harness agent with no person at it (docs/team-log.md, "Mac").
 
-`python3 -m coconut --team-only` (or COCONUT_MODE=space) runs this service object in server.py in place of Service. It
+`python3 -m coconut --team-only` (or COCONUT_MODE=team) runs this service object in server.py in place of Service. It
 does four things:
 
 1. It keeps the space spaces of this Mac in step with the relay: the store, the sync thread, the socket watcher and the
@@ -17,7 +17,7 @@ under an agent folder, starts no gateway, loads no plugin, copies no key, runs n
 opens no tunnel listener, pairs no phone and sends no push notification. Its only child process is the space helper.
 The setting `team-phones` (team_phones.SETTING) is the exception: with it, the service pairs the phone of a member of
 a space, serves it on the tunnel listener (team_phones.py) and notifies it (team_phone_push.py).
-Only the operator's command `coconut space connect-chat` adds the plugin to the agent folder of an agent
+Only the operator's command `coconut team connect-chat` adds the plugin to the agent folder of an agent
 (scripts/team_chat.py), in a process of its own. It sets `plugin` on the record of the agent before the first change
 of the home, and `chat` after the last one.
 The one exception is the setting `pages_in_files` (page_files.py): with it, the pages of an agent are files in
@@ -36,7 +36,7 @@ Routes, each with the token of the bridge file:
   the agents that answer in their direct chats, and the spaces in short form.
 - `GET /v1/team/bots`, `POST /v1/team/bots` with `{name, avatar, color, home}`,
   `PATCH /v1/team/bots/<bot>` with `{name, avatar, color, chat, plugin}`, `DELETE /v1/team/bots/<bot>`. `plugin` is
-  true while the agent folder of the agent has, or may have, the changes of `coconut space connect-chat`. Each agent in `GET`
+  true while the agent folder of the agent has, or may have, the changes of `coconut team connect-chat`. Each agent in `GET`
   also has `adapter`: whether the adapter of its agent runner polls now.
 
 `chat` says that the agent answers in the team chat. A declared agent starts with false. The step that connects the agent
@@ -268,7 +268,7 @@ class TeamOnlyService(TeamPhonePush, TeamPhoneFiles, TeamPhoneCards, TeamPhonePa
         return super()._team_route(method, path, data, repeat, device, direct)
 
     def team_rooms(self, direct: bool = False) -> dict:
-        """As on a full Mac, with the mode, so `coconut space add-agent` can say how to declare a missing agent. No person
+        """As on a full Mac, with the mode, so `coconut team add-agent` can say how to declare a missing agent. No person
         is at this Mac, so `direct` is always false here (Team._team_direct_asked)."""
         return dict(super().team_rooms(direct), mode=MODE)
 
@@ -314,7 +314,7 @@ class TeamOnlyService(TeamPhonePush, TeamPhoneFiles, TeamPhoneCards, TeamPhonePa
 
     def team_change_bot(self, bot_id: str, data: dict) -> dict:
         """Change the name, the avatar, the color or `chat` of an agent. The next pass writes its `bot` entry in each
-        space. Only `coconut space connect-chat` sets `chat` true, and `disconnect-chat` sets it false before it takes
+        space. Only `coconut team connect-chat` sets `chat` true, and `disconnect-chat` sets it false before it takes
         the plugin away. An agent whose chat goes off stops its running turns and queues no new trigger."""
         if 'home' in data:
             raise ServiceError(400, 'An agent keeps its agent folder. Remove the agent, then declare it again with the new '

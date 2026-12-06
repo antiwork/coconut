@@ -270,7 +270,7 @@ class NativeExecution:
                 stored = self._get('tasks', continuation['id'])
                 stored['_resume_decision'] = decision['id']
                 if task.get('_chat_session'):
-                    # With the gateway, a proposal of the bot's chat continues there.
+                    # With the gateway, a proposal of the agent's chat continues there.
                     self.join_chat(stored)
                 if choice == 'reply':
                     stored['_direct_reply_message_id'] = reply_message_id

@@ -155,7 +155,7 @@ def source_change(decision, url, *, state, ended_at=None):
     from datetime import timedelta
     number = url.rstrip('/').rsplit('/', 1)[1]
     if state == 'merged' and (decision.get('merge_pr_url') or '').lower() == url.lower():
-        # _resolve_merged_pr_blockers closes this blocker with "Already merged.".
+        # _resolve_merged_pr_decisions closes this blocker with "Already merged.".
         return None
     if state not in ('closed', 'merged'):
         return None

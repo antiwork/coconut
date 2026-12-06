@@ -10,7 +10,7 @@ Coconut also writes index.html, the page for a browser (page_index.py). It is de
 not a version, and the stamp ignores it. A save, an adopted edit and `--move` write it, a read writes it again when it is
 missing or older than the kit, and `--back` and a delete remove it. A team-only Mac writes none.
 
-The agent folder is the agent folder of the agent (profiles.home) on a full Mac. On a Mac that runs Coconut for a space
+The agent folder is the agent folder of the agent (profiles.home) on a full Mac. On a Mac that runs Coconut for a team
 only (team_only.py), it is `bot['folder']`, the folder of the space that owns the agent, which a person sets
 (`PATCH /v1/team/bots/<bot>`, or `--folder` of the move) and Coconut never derives. One folder has one agent. An agent
 without it keeps its pages under its home, where an older Coconut put them. A folder changes only after a read of the

@@ -1,4 +1,4 @@
-"""Keep the bot's silence control out of messages shown to the user."""
+"""Keep the agent's silence control out of messages shown to the user."""
 
 
 def is_silent_response(text):

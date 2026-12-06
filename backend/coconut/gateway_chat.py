@@ -1,12 +1,12 @@
 """The agent runner that runs the chat turns of the agents.
 
 A chat turn (gateway_bridge.plain_chat_turn) always goes to the `coconut` platform of the agent runner. When no
-adapter of the bot's profile is connected, for example while the supervised gateway starts again, the turn waits for
+adapter of the agent's profile is connected, for example while the supervised gateway starts again, the turn waits for
 one, at most GATEWAY_WAIT_SECONDS, and the task says so. Then the task fails with the reason. A turn continues the
 native conversation of its chat. A service without an agent folder (fixture mode) has no
 gateway, and its provider runs every turn.
 
-The harness also runs an bot's chat by itself, for example when a background process of an earlier turn finishes. The adapter
+The harness also runs an agent's chat by itself, for example when a background process of an earlier turn finishes. The adapter
 asks for a Coconut turn for such a run so its messages go to the chat and the coconut tools act
 for it. A send that still comes outside any turn (gateway_message) becomes a message of the agent in a finished task of its chat.
 
@@ -44,10 +44,10 @@ LOG = logging.getLogger(__name__)
 # Messages outside a turn that arrive this close together share one task, for example a Kanban notice and the reply of
 # the harness turn that it woke.
 OUTSIDE_GROUP_SECONDS = 10 * 60
-# A cron delivery repeats the answer of its run. A run in an bot's profile is a routine task in its chat (gateway_cron),
+# A cron delivery repeats the answer of its run. A run in an agent's profile is a routine task in its chat (gateway_cron),
 # so the delivery of a job with such a task in this time shows nothing new.
 CRON_DELIVERY_SECONDS = 24 * 3600
-# A chat turn waits this long for an adapter of the bot's profile, for example while the gateway starts again.
+# A chat turn waits this long for an adapter of the agent's profile, for example while the gateway starts again.
 GATEWAY_WAIT_SECONDS = 5 * 60
 # A recorded wait ends its turn (gateway_wait). The plugin blocks each further tool call of the turn.
 WAIT_FINISH = ('This wait is recorded. Call no other tool. End this turn now with one short sentence. Coconut '
@@ -233,7 +233,7 @@ UNSUPPORTED = ('Coconut no longer runs this kind of turn: it needed Coconut\'s w
 
 
 def gateway_context_turn(task: dict) -> bool:
-    """Whether the gateway answers a follow-up on a blocker of this task: a task of the bot's chat or a task that
+    """Whether the gateway answers a follow-up on a blocker of this task: a task of the agent's chat or a task that
     a Kanban claim starts (run_gateway_context)."""
     return plain_chat_turn(task) or gateway_claim_turn(task)
 
@@ -251,8 +251,8 @@ def gateway_resume(task: dict, decision: dict, cron_session: str = '') -> bool:
     return chat and decision.get('action_type') != 'native_approval' and not decision.get('_receipt_id')
 
 
-# The chat of a task with its own work session, or of a status question, is not the bot's chat. The harness gives each chat
-# its own session, so such a turn runs beside the bot's chat, and later turns of the same work continue it.
+# The chat of a task with its own work session, or of a status question, is not the agent's chat. The harness gives each chat
+# its own session, so such a turn runs beside the agent's chat, and later turns of the same work continue it.
 WORK_CHAT = ':work:'
 STATUS_CHAT = ':status:'
 STATUS_TEXT = ('Answer a work status question from saved evidence. Report verified progress, the current step or '
@@ -287,8 +287,8 @@ LANE_EVENTS = {'ask': 'native_question', 'close_card': 'native_question', 'sugge
                'resolve_reply': 'decision_response',
                'wait': 'work_wait', 'correct_withdrawal': 'withdrawal_correction',
                'delete_bot': 'bot_delete', 'continue_work': 'work_continue', 'track_work': 'artifact'}
-# coconut_track_work tracks the work of a work session. A turn of the bot's chat does the work, or writes a blocker file
-# (blockers.py), and a native outcome of an older build reports its progress on its blocker.
+# coconut_track_work tracks the work of a work session. A turn of the agent's chat does the work, or writes a blocker file
+# (blockers.py), and a native outcome of an older build reports its progress on its card.
 TRACK_WORK_CHAT = ('coconut_track_work tracks the work of a work session. In the agent\'s chat, do the work. When you '
                    'cannot finish it yourself, write one blocker file (your instructions say where and how) and go on.')
 TRACK_WORK_OUTCOME = ('A native outcome reports its progress on its card with coconut_kanban_heartbeat, and its PRs with '
@@ -326,7 +326,7 @@ class GatewayChat:
         return on_mote(self)
 
     def join_chat(self, task: dict) -> None:
-        """Make the continuation of a proposal that the person accepted a turn of the bot's chat. The caller
+        """Make the continuation of a proposal that the person accepted a turn of the agent's chat. The caller
         holds the transaction and saves the task.
 
         The person's chat gets only the turns that the person starts: messages, blocker answers and their follow-ups. Agent
@@ -350,7 +350,7 @@ class GatewayChat:
     def run_gateway_chat(self, task: dict, bot: dict, history: list, emit) -> bool:
         """Run a turn through the gateway. False: the gateway does not run this turn (gateway_unsupported).
 
-        A chat turn runs in the bot's chat. A task with its own work session runs in the chat of that work session
+        A chat turn runs in the agent's chat. A task with its own work session runs in the chat of that work session
         (work_chat). A status question runs without tools in a chat of its own (run_gateway_status).
         """
         if not self.gateway_enabled():
@@ -375,7 +375,7 @@ class GatewayChat:
         text = self.resumed_note(task) + text
         with self.lock:
             text += self.cards_note(task)
-        # No person waits on agent traffic, so it may end in silence, for example when the bot's own rules ask for silence
+        # No person waits on agent traffic, so it may end in silence, for example when the agent's own rules ask for silence
         # when nothing needs the person. A message or steering of the person in the turn needs a reply.
         unattended = bot_input_turn(task) and not current_messages(request) and not task.get('_steering')
         if work:
@@ -483,7 +483,7 @@ class GatewayChat:
     def _run_work_turn(self, task: dict, bot: dict, text: str, emit, own: str | None = None,
                        silent: bool = False, **route) -> bool:
         """Run a turn in the chat of its work (gateway_claim_turn): a turn of a work session in its own chat, or a
-        turn of the bot's chat that owns a native outcome in the bot's chat. In an older build, the Kanban claim
+        turn of the agent's chat that owns a native outcome in the agent's chat. In an older build, the Kanban claim
         held a placeholder process for the turn, and the turn stopped when the harness ended it (_watch_claim). With
         `silent`, the turn may end in silence. An answer of the person to a blocker always needs a reply
         (run_gateway_resume). `route` goes to _run_in_gateway: the input of a mail turn on another harness (`mail`), or
@@ -516,7 +516,7 @@ class GatewayChat:
     def run_gateway_status(self, task: dict, bot: dict, emit) -> bool:
         """Answer a status question about a Work item from its saved context, without tools, as the worker does.
 
-        The turn runs in a chat of its own, so the answer does not enter the bot's chat. The plugin blocks
+        The turn runs in a chat of its own, so the answer does not enter the agent's chat. The plugin blocks
         every tool call of the turn (hooks.guard_tool, mode `status`)."""
         from .native_conversation import session_root
         identity = 'status:' + task['id']
@@ -610,7 +610,7 @@ class GatewayChat:
         if gateway_work_turn(task):
             chat, root = self.work_chat(bot, task)
         # A check reads the chat that made the blocker. A blocker of a turn on another harness, such as mote, in the
-        # bot's chat has its check in the session of that chat on that harness, while that harness is the setting.
+        # agent's chat has its check in the session of that chat on that harness, while that harness is the setting.
         # A follow-up of a person on a blocker of a work session goes to the harness that made the blocker (card_route).
         from .runtimes import capable, card_runtime
         with self.lock:
@@ -633,9 +633,9 @@ class GatewayChat:
                         folder: str | None = None, images: list | None = None,
                         check_runtime: str | None = None, adapter: bool = False, mail: dict | None = None,
                         handoff=None) -> bool:
-        """Give a turn to the adapter of the bot's profile. Wait for one, at most GATEWAY_WAIT_SECONDS.
+        """Give a turn to the adapter of the agent's profile. Wait for one, at most GATEWAY_WAIT_SECONDS.
 
-        The turn joins the bot's chat, or the session `session`, for example of a cron run
+        The turn joins the agent's chat, or the session `session`, for example of a cron run
         (hooks.join_conversation finds a session by its ID when no chat has that root). `mail` is the input of
         a mail turn on another harness (harness_mail). `handoff` makes the record of the chat so far
         (native_conversation.handoff_record), which a harness without the Coconut plugin reads in the first session of
@@ -646,7 +646,7 @@ class GatewayChat:
         home = profile = self.profiles.home(bot)
         if on_mote(self):
             # Each turn runs on mote. These have no runner here: the work of gateway_bridge.UNSERVED_WORK, a native
-            # outcome in the bot's chat, a turn with a mode of its own and an answer to a blocker of an earlier runner.
+            # outcome in the agent's chat, a turn with a mode of its own and an answer to a blocker of an earlier runner.
             if adapter or (mode is not None and not check_runtime) or (gateway_claim_turn(task) and not harness_work_turn(task)):
                 raise RuntimeError(NO_RUNNER)
             from .runtimes import runner
@@ -712,7 +712,7 @@ class GatewayChat:
                 if self.gateway_bridge.connected(home):
                     self._gateway_wait_summary(task['id'], None)
                     try:
-                        # The session of an bot's chat resumes from this root (hooks.join_conversation).
+                        # The session of an agent's chat resumes from this root (hooks.join_conversation).
                         self.gateway_bridge.run_turn(
                             task['id'], home, chat or bot['id'], text, emit,
                             chat_name=named(self, bot, dict(bot)).get('name') or 'Coconut',
@@ -748,7 +748,7 @@ class GatewayChat:
             self._gateway_wait_summary(task['id'], None)
 
     def _instructions_record(self, agent: dict, own: str, runtime: str = OWN) -> list[dict]:
-        """The record of the bot's SOUL.md, as a list of one record, or none without a readable SOUL.md. A continuing
+        """The record of the agent's SOUL.md, as a list of one record, or none without a readable SOUL.md. A continuing
         The harness session keeps its first system prompt, which holds SOUL.md. The plugin gives a running session the note
         once for each change of `revision` (hooks.add_records). A session without a revision on record gets it only
         when it started before `changed_at`. The harness freezes the memory of a session by design, so memory gives no note.
@@ -832,7 +832,7 @@ class GatewayChat:
             # The plugin of an older install still reports the todo list of the harness. Nothing keeps it.
             return {'status': 'ignored'}
         if data.get('tool') in BLOCKED:
-            # No agent makes a blocker, a board task or a to-do now: it writes a blocker file (blockers.py). An older
+            # No agent makes a card, a board task or a to-do now: it writes a blocker file (blockers.py). An older
             # plugin still offers the board tools.
             raise ServiceError(410, NO_CARD.format(name='coconut_' + data['tool']))
         try:
@@ -884,7 +884,7 @@ class GatewayChat:
         if tool == 'read_receipts':
             return self.gateway_read_receipts(task_id, arguments)
         if tool == 'delete_bot':
-            return self._delete_agent_from_chat(task_id, arguments)
+            return self._delete_bot_from_chat(task_id, arguments)
         if tool == 'correct_withdrawal':
             # The service refuses a blocker outside the turn's execution, and a blocker that a person handled.
             return self.correct_withdrawal(task_id, arguments)
@@ -1014,7 +1014,7 @@ class GatewayChat:
     def gateway_document(self, data: dict) -> dict:
         """POST /v1/gateway/document: a page that the tooling of this Mac keeps for an agent, without a turn.
 
-        The tooling names the agent folder of the bot's profile and the page. The page follows the rules of a page
+        The tooling names the agent folder of the agent's profile and the page. The page follows the rules of a page
         that an agent saves, and the Library shows it as such, but no turn asked for it, so it shows no blocker in the
         chat and a save that changes nothing writes nothing.
         """
@@ -1023,7 +1023,7 @@ class GatewayChat:
     def gateway_document_delete(self, data: dict) -> dict:
         """DELETE /v1/gateway/document: the tooling of this Mac deletes a page of an agent, without a turn.
 
-        The tooling names the agent folder of the bot's profile and the key of the page (Documents.unpublish_page).
+        The tooling names the agent folder of the agent's profile and the key of the page (Documents.unpublish_page).
         """
         return self.unpublish_page(self._gateway_home_agent(data), data)
 
@@ -1119,7 +1119,7 @@ class GatewayChat:
             raise ServiceError(400, 'Send a send, an edit or a delete with a text.')
         home = os.path.realpath(require_text(data, 'home', 4096))
         chat_id, message_id = require_text(data, 'chat_id', 200), require_text(data, 'message_id', 200)
-        # The chat of a work session or of a status question belongs to its agent. The message goes to the bot's chat.
+        # The chat of a work session or of a status question belongs to its agent. The message goes to the agent's chat.
         # The harness chat stays on the message, so a message ID belongs to one harness chat.
         turn_chat, chat_id = chat_id, chat_bot(chat_id)
         if not self._gateway_serves(home, chat_id):
@@ -1158,7 +1158,7 @@ class GatewayChat:
         return bool(row) and row.get('state') == 'active' and os.path.realpath(row['home']) == home
 
     def _gateway_profile(self, home: str, chat_id: str | None = None) -> dict | None:
-        """The active profile row of an agent folder (a real path), or None for a home that is not an bot's profile.
+        """The active profile row of an agent folder (a real path), or None for a home that is not an agent's profile.
 
         Every chat runs on one profile, so a home has the rows of many agents. `chat_id` picks the row of that chat, for
         example the origin of a cron job. Without a match, the oldest agent answers for the home, as for its routines
@@ -1171,7 +1171,7 @@ class GatewayChat:
         return next((row for row in rows if chat_id and row['bot_id'] == chat_id), rows[0])
 
     def _change_gateway_message(self, agent: dict, message: dict, kind: str, text: str) -> dict:
-        """Edit or delete a message outside a turn, and keep the bot's preview and unread count true. The caller holds
+        """Edit or delete a message outside a turn, and keep the agent's preview and unread count true. The caller holds
         the transaction.
 
         The newest visible message that is not a reaction gives the preview (Service._message). The refresh of the agent
@@ -1201,7 +1201,7 @@ class GatewayChat:
         return {'recorded': True, 'task_id': message['task_id']}
 
     def _gateway_outside_task(self, agent: dict, text: str) -> dict:
-        """The finished task in the bot's chat for a message outside a turn. The caller holds the transaction.
+        """The finished task in the agent's chat for a message outside a turn. The caller holds the transaction.
 
         The newest task of the agent takes the message when it holds a message outside a turn from a short time ago.
         Otherwise a new task starts. It has no request of the person and no run.

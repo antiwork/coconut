@@ -103,7 +103,7 @@ def preview_line(report):
 def preferences(data):
     """Normalized {level, messages}, or None when the values are unusable.
 
-    Apps before the levels send {blockers, messages}. Blockers off becomes Only urgent; everything else is Grouped."""
+    Apps before the levels send {decisions, messages}. Decisions off becomes Only urgent; everything else is Grouped."""
     if not isinstance(data, dict) or type(data.get('messages')) is not bool:
         return None
     if set(data) == {'level', 'messages'}:
@@ -464,7 +464,7 @@ class PushDelivery:
             item['team'], message['member'], message['bot'], thread_key(message))
 
     def direct_chat(self, item):
-        """The direct chat of an item as (other member, agent entry or None), or None when the chat no longer shows its
+        """The direct chat of an item as (other member, bot entry or None), or None when the chat no longer shows its
         message."""
         message = self.service.team_store.direct(item['team'], item['message_id'])
         return (message['member'], message['bot']) if message else None

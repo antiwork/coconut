@@ -44,7 +44,7 @@ class PlainTurns(NativeOutcomes):
                 continue
             held.add(execution_key(task))
             if task.pop('_kanban_claim', None):
-                self._put('tasks', task)  # The claim of a blocker of an older build, which had a board.
+                self._put('tasks', task)  # The claim of a card of an older build, which had a board.
             def run(identity=task['id']):
                 try:
                     self._run_task(identity)

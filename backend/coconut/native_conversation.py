@@ -159,7 +159,7 @@ def decision_context(request, decision):
 
 WORK_RESUME = ('Continue the unfinished assignment from its saved task list. Do not repeat verified work. '
                'Record a real dependency or decision if blocked.\n')
-# The person answered a blocker after the bot's instructions changed (native_execution.answer_native). The answer stands,
+# The person answered a blocker after the agent's instructions changed (native_execution.answer_native). The answer stands,
 # and the agent checks it against its current instructions. A continuing session keeps its first system prompt,
 # so the note tells the agent to read the files again.
 INSTRUCTIONS_CHANGED = ('Your instructions or your saved memory changed after you made this card. This conversation can '
@@ -428,7 +428,7 @@ def lean_work_item(item, bot_id):
 
 
 # The fields of a pending blocker that name it in a turn without a human message that can answer it: the blocker and its
-# revision, its kind, the task that asked it, the PR or resource that it is about, and the bot's own key.
+# revision, its kind, the task that asked it, the PR or resource that it is about, and the agent's own key.
 CARD_NAME_FIELDS = ('id', 'title', 'action_type', 'revision', 'task_id', 'merge_pr_url', 'resource', 'key')
 
 
@@ -544,7 +544,7 @@ def pending_decisions_context(task):
     """The pending blockers of the chat and the human messages that can answer them. Empty without blockers.
 
     Without a human message that can answer a blocker (decision_inbox.decision_chat_input), the turn cannot answer one.
-    The text then names each blocker in a short form. The bot's own keyed blocker names its key, so that the agent asks again
+    The text then names each blocker in a short form. The agent's own keyed blocker names its key, so that the agent asks again
     or closes it by that key."""
     if not task.get('_pending_decisions'):
         return ''

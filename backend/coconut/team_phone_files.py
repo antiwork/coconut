@@ -1,4 +1,4 @@
-"""Photos and files in the chat of a phone member of a team-only Mac (docs/team-log.md, "Phones of a Mac for a space
+"""Photos and files in the chat of a phone member of a team-only Mac (docs/team-log.md, "Phones of a Mac for a team
 only").
 
 A phone member is not in the log, so a file of its chat never goes to the relay. The file is a copy on this Mac only:

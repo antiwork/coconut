@@ -1,4 +1,4 @@
-"""The agents of a team-only Mac answer in a direct chat (docs/team-log.md, "An agent answers" and "The Mac for a space
+"""The agents of a team-only Mac answer in a direct chat (docs/team-log.md, "An agent answers" and "The Mac for a team
 only").
 
 A person of the space writes to an agent in a direct chat: a `direct` entry with `bot` of a member of the log, or a message
@@ -16,7 +16,7 @@ there.
   A row with `started` at a start of the service is a turn that a stop cut off: the agent posts UNFINISHED and the
   trigger does not run again. A second run could repeat a tool action.
 - The turn gives the harness the text, the sender, the space as a group chat, and the messages of the same conversation
-  since the bot's last message there as quoted context (`team` of GatewayBridge.run_turn).
+  since the agent's last message there as quoted context (`team` of GatewayBridge.run_turn).
 - Each conversation of a direct chat is its own session in the harness (chat_id). Each message of the reply carries the
   conversation.
 - An approval of a command is denied: nobody can approve in a direct chat. A clarify question goes into the chat, and
@@ -49,7 +49,7 @@ from .team_typing import BotTyping
 
 log = logging.getLogger(__name__)
 
-# A turn waits this long, from its start, until the adapter of the bot's agent runner takes it. The bridge counts an
+# A turn waits this long, from its start, until the adapter of the agent's agent runner takes it. The bridge counts an
 # adapter as there for 60 seconds after its last poll, and a turn that no adapter takes in 30 seconds goes back
 # (gateway_bridge.ADAPTER_SECONDS, TAKE_SECONDS). So a stopped gateway looks there for up to a minute. Each of these
 # waits ends only at this time: a restart of the gateway takes seconds and gets the turn, and a gateway that is gone
@@ -62,7 +62,7 @@ TURN_SECONDS = 1800
 # At most this many turns of one agent run at the same time, each in another chat (team_store.TRIGGER_CHAT), so a Mac
 # does not start a run for each waiting chat at once. The other chats wait in the order of arrival.
 BOT_TURNS = 4
-# The turn gets at most this many messages since the bot's last message.
+# The turn gets at most this many messages since the agent's last message.
 CONTEXT_MESSAGES = 20
 # What the chat shows when a turn fails. The agent writes it as its own message.
 UNAVAILABLE = 'The agent on this Mac does not answer now, so I cannot answer. Write again later.'
@@ -154,7 +154,7 @@ def member_rules(root: Path, member: str, home: str, direct: bool) -> str:
 
 def chat_id(room: str, bot: str, direct: str, thread: str | None = None) -> str:
     """The chat of an agent in one conversation of a direct chat of a space, so two agents of this Mac and two conversations
-    never share a session: `<bot>:space:<room>:direct:<member>` for the direct chat with the person `direct` (a member
+    never share a session: `<bot>:team:<room>:direct:<member>` for the direct chat with the person `direct` (a member
     ID), and that ID with `:<thread>` for a conversation that the person started in it (docs/team-log.md,
     "Conversations with an agent")."""
     return f'{bot}:team:{room}:direct:{direct}' + (f':{thread}' if thread else '')
@@ -162,8 +162,8 @@ def chat_id(room: str, bot: str, direct: str, thread: str | None = None) -> str:
 
 def parse_chat(chat) -> tuple[str, str, str | None, str | None, str | None] | None:
     """The space, the agent, the named chat, the person of a direct chat and the conversation of a direct chat (None for
-    the original one) of a chat ID of a space, or None. A harness can still name the Team chat (`<bot>:space:<room>`, the
-    third value None and no person) or a named chat (`<bot>:space:<room>:<chat>`) from a session of before 2026-12-04.
+    the original one) of a chat ID of a space, or None. A harness can still name the Team chat (`<bot>:team:<room>`, the
+    third value None and no person) or a named chat (`<bot>:team:<room>:<chat>`) from a session of before 2026-12-04.
     Such a chat has no person, so a send there goes nowhere (team_only.NO_PERSON)."""
     agent, separator, rest = str(chat).partition(':team:')
     space, _, place = rest.partition(':')

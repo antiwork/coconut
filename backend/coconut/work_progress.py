@@ -176,12 +176,12 @@ class WorkProgress:
                 "SELECT data FROM decisions WHERE json_extract(data,'$.task_id') IN (SELECT value FROM json_each(?)) ORDER BY rowid",
                 (json.dumps(sorted(process_owners)),)))}
             if sum(bool(payload.get(key)) for key in ('task_id', 'decision_id')) > 1:
-                raise ServiceError(400, 'Choose one task or blocker.')
+                raise ServiceError(400, 'Choose one task or decision.')
             if payload.get('decision_id'):
                 identity = require_text(payload, 'decision_id', 100)
                 reason = require_text(payload, 'reason', 80)
                 if identity not in blockers or '\n' in reason:
-                    raise ServiceError(400, 'Choose a blocker from this exchange and give one short reason.')
+                    raise ServiceError(400, 'Choose a decision from this exchange and give one short reason.')
                 blocker = blockers[identity]
                 if not self._blocker_wait_pending(blocker):
                     return {'status': 'completed', 'decision_id': identity, 'result': self._blocker_wait_result(blocker)}
@@ -266,7 +266,7 @@ class WorkProgress:
                 or self._unfinished_work(target)):
             return None
         if target.get('_native_outcome_id'):
-            # Only its blocker on the board, which Coconut no longer has, showed that a native run accepted this result.
+            # Only its card on the board, which Coconut no longer has, showed that a native run accepted this result.
             return None
         return f"Task {target['id']} completed: {target['summary']}"
 

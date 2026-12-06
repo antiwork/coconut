@@ -8,7 +8,7 @@ The lane does not sandbox local tools. Terminal, coding agents, file tools, and 
 as in any turn. Exact scope instructions tell the agent to stay local and not publish, push, mark ready, or merge.
 Coconut enforces only what its own boundaries can enforce. While the person has not answered the question, the
 service holds the native actions that would change this outcome's lifecycle, the board, other agents, routines, or
-blockers: Kanban writes other than notes on the owner's own task, agent messages, routines, new blockers, blocker
+decisions: Kanban writes other than notes on the owner's own task, agent messages, routines, new cards, decision
 answers, waits, continuations, and dependency changes. The harness approval requests are denied instead of creating a blocker.
 A turn that ends while the question is pending returns the owner to it, so the native outcome stays in review.
 The lane binds its own turns. Its holds apply to every lane turn of the owner's own task until that turn ends, even
@@ -17,20 +17,20 @@ finish the outcome: it returns the owner to the question's resume. Before the ne
 to a normal turn that resumes the question. That grants nothing: the normal task, blocker, and pause rules apply.
 
 A declined merge is a second, narrower gate. A person can decline a merge blocker, and its answer can pause the whole
-outcome. The requester then also names the card's exact merge_pr_url. The blocker must be a native merge question that a
+outcome. The requester then also names the blocker's exact merge_pr_url. The blocker must be a native merge question that a
 person rejected without an option or text, and it must be the only pause of every Work item of the owner, with no new
 direction since. The owner must be finished and idle in native triage, blocked, or scheduled. The decline stays as it
 is, and so does the pause. The lane lifts the automatic pause only for its own turns, with the same holds as above. A
-finished lane turn returns the owner to its earlier status and parks the native blocker in scheduled, so nothing
+finished lane turn returns the owner to its earlier status and parks the native card in scheduled, so nothing
 completes, retries, or replays the decline. If the decline or the pause ends, the owner leaves the lane through a
 normal turn, which the normal pause rules hold. Nothing resumes the declined blocker.
 
 A held merge is a third gate, for read-only diagnosis only. A person can answer a merge blocker with its canonical
-"Leave #<number> open" option, and that answer can pause the outcome. The requester then names the card's exact
+"Leave #<number> open" option, and that answer can pause the outcome. The requester then names the blocker's exact
 merge_pr_url and that selected option. The blocker must be a native merge question that a person approved once with that
 exact option, without text, and that already executed. Its task belongs to this execution or is a direct return of it,
 and it must be the only pause of every Work item of the owner, with no new direction since. The scope is diagnosis
-alone: no tests, no fixes, and no authorization. The owner must be completed and idle, its native blocker done or parked
+alone: no tests, no fixes, and no authorization. The owner must be completed and idle, its native card done or parked
 in scheduled. A done blocker keeps its result: the harness gives the new input its linked successor, and the lane binds that
 successor before its turn starts. The lane turn runs and finishes like a declined-merge turn. The hold, its option,
 and the pause stay, and the instructions keep the PR unready and unmerged.
@@ -182,7 +182,7 @@ def requested(payload):
             or type(lane['decision_revision']) is not int
             or not isinstance(scope, list) or not scope or len(set(map(str, scope))) != len(scope)
             or any(item not in SCOPES for item in scope)):
-        raise ServiceError(400, 'Give independent_technical_work the exact pending blocker ID, its revision, and a local '
+        raise ServiceError(400, 'Give independent_technical_work the exact pending decision ID, its revision, and a local '
                                 'scope. local_fixes, and only local_fixes, needs authorization_decision_id. '
                                 'declined_merge_pr_url, if given, is the exact URL of the declined merge blocker. '
                                 'held_merge_pr_url and held_merge_option_id go together, only with the scope '
@@ -207,7 +207,7 @@ def held_merge(decision, lane):
     """The selected option if this record is a person's canonical hold of the exact merge blocker that the lane names.
 
     Only structured fields count. The blocker must be an executed native merge question with one human answer that
-    approves the one option whose ID is leave_open and whose label is "Leave #<number> open" for the card's own PR.
+    approves the one option whose ID is leave_open and whose label is "Leave #<number> open" for the blocker's own PR.
     A merge choice, another label or option, a correction, a draft, an action, or a system actor fails closed.
     """
     url = decision.get('merge_pr_url')
@@ -310,7 +310,7 @@ class TechnicalLane:
 
         The asking execution is a return of the owner, below it, so the owner's own direction check does not read it.
         A person's message or answer there after the pause, or any refusal there, ends the hold for this lane. So does a
-        person's answer after the pause to any other blocker of the owner's lineage, whatever that card's status is now.
+        person's answer after the pause to any other blocker of the owner's lineage, whatever that blocker's status is now.
         """
         from .work_capacity import execution_key
         if not self._declined_pause(owner, blocker['id']):
@@ -330,11 +330,11 @@ class TechnicalLane:
                     or any(d['task_id'] in asked and d['status'] == 'rejected' for d in self._all_shared('decisions')))
 
     def _human_answer_after(self, task_ids, after, pause):
-        """Whether a person answered another blocker of these tasks after the pause, whatever the card's status is now.
+        """Whether a person answered another blocker of these tasks after the pause, whatever the blocker's status is now.
 
         An approved question becomes executed or failed when its turn ends, and the shared direction check reads only
         the current approved or modified status. The person's recorded answer is the provenance. A system actor is no
-        answer. A native answer carries no time of its own, so the card's decided_at stands for it. That is the latest
+        answer. A native answer carries no time of its own, so the blocker's decided_at stands for it. That is the latest
         answer or a later system close, so an unclear time counts as new direction and fails closed.
         """
         for blocker in self._all_shared('decisions'):
@@ -363,10 +363,10 @@ class TechnicalLane:
             return self.db.execute('SELECT 1 FROM decisions WHERE id=?', (lane['decision_id'],)).fetchone() is not None
 
     def _technical_checkpoint(self, owner, previous):
-        """The decision's own turn and its completed effects, which an answer resumes. Computed once per blocker.
+        """The blocker's own turn and its completed effects, which an answer resumes. Computed once per blocker.
 
         An owner that is still on a lane turn keeps the earlier checkpoint, for example when the lane is admitted again
-        after a failed turn. The results of a lane turn are never the decision's effects.
+        after a failed turn. The results of a lane turn are never the blocker's effects.
         """
         turn = owner.get('_native_turn_id')
         if previous and turn in (previous.get('turn_ids') or [previous.get('turn_id')]):
@@ -485,7 +485,7 @@ class TechnicalLane:
         if (owner['status'] != 'completed' or native.get('status') not in ('done', 'scheduled')
                 or native.get('current_run_id') or native.get('worker_pid')
                 or (self.running.get(owner['id']) and self.running[owner['id']].is_alive())):
-            raise ServiceError(409, 'A held merge continues only a completed owner whose native blocker is done or parked.')
+            raise ServiceError(409, 'A held merge continues only a completed owner whose native card is done or parked.')
         blocker = self._read_one('SELECT data FROM decisions WHERE id=?', (lane['decision_id'],))
         blocker = json.loads(blocker[0]) if blocker else None
         asker = self._read_one('SELECT data FROM tasks WHERE id=?', (blocker['task_id'],)) if blocker else None
@@ -582,7 +582,7 @@ class TechnicalLane:
             self._refresh_bot(task['bot_id'])
             return True
         if declined:
-            # The owner returns to its earlier status and the pause holds it. The native blocker parks in scheduled.
+            # The owner returns to its earlier status and the pause holds it. The native card parks in scheduled.
             hold = lane.get('hold') or {}
             task.update(status=hold.get('status', 'completed'), summary=hold.get('summary') or blocker['title'], updated_at=now())
         else:

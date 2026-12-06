@@ -859,7 +859,7 @@ class TeamStore:
         # The fresh notices of the other members by space (_note_notice_fresh). TeamSync gives them to the push code.
         self.fresh_notices: dict[str, list[str]] = {}
         # The typing sign of an agent in a direct chat with the person of this Mac: for each (space, member of the agent,
-        # agent entry) the time of the end on the clock below. `typed` has the spaces whose signs changed, and TeamSync
+        # bot entry) the time of the end on the clock below. `typed` has the spaces whose signs changed, and TeamSync
         # tells the phone. Nothing of this goes to the database.
         self.direct_typing: dict[tuple[str, str, str], float] = {}
         self.typed: set[str] = set()
@@ -1719,7 +1719,7 @@ class TeamStore:
         return True
 
     def _queue_direct_trigger(self, space: dict, entry: dict, direct: dict) -> None:
-        """Queue a turn for the agent of this Mac that a direct message names (docs/team-log.md, "The Mac for a space
+        """Queue a turn for the agent of this Mac that a direct message names (docs/team-log.md, "The Mac for a team
         only", rule 3). The box opened for this Mac, so `to` names it. The message is under TRIGGER_SECONDS old, its
         member is in the member list, and its `bot` is the `bot` entry of an agent of this Mac that answers in the space.
         A direct message names an agent by its `bot` entry only."""
@@ -2100,7 +2100,7 @@ class TeamStore:
         """The space pages that this Mac shows, without the pages past their end, and the space agents.
 
         A page shows only while its `bot` entry is valid and belongs to the member of the page, and while that
-        member is in the member list. So a `delete` over the agent entry or over the `member` entry hides the page.
+        member is in the member list. So a `delete` over the bot entry or over the `member` entry hides the page.
         The Library shows a space only while it is active on this Mac, and never the own entries of this Mac.
         """
         # An agent shares some pages for a screen of the app, not for the Library: an agent's copy of each support

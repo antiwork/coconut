@@ -1,24 +1,24 @@
-"""The blockers of an agent show in the Inbox as blockers.
+"""The blockers of an agent show in the Inbox as cards.
 
-An agent keeps no to-do, no blocker, no ask and no board task, on each harness: it does the work, and what it cannot
+An agent keeps no to-do, no card, no ask and no board task, on each harness: it does the work, and what it cannot
 finish itself is one file in the folder `blockers` of its profile (folder_of). The folder is the whole list of what
 waits for the person, and each harness reads and writes the same files (RULE, in the instructions of each harness). This
-module shows each file as a blocker of the agent in the Inbox:
+module shows each file as a card of the agent in the Inbox:
 
-- A file that is new gets a blocker: the first heading is its title, the rest is its text. A file can end with a section
-  `## Options` (parse_options): each item is a choice of the blocker, and the blocker text is the file without the section.
-  Without the section, or with one that does not fit, the blocker has the one choice "Unblocked".
-- A file that changed gets a new revision of its blocker, with the new text and choices.
-- A file that is gone resolves its blocker: the agent deletes the file when the thing is done.
-- The person answers the blocker with a choice or with a typed reply. Coconut writes the answer at the end of the file and
-  sends it to the agent as the person's message in its chat, as a reply to the blocker. The blocker then leaves the Inbox as
-  answered. The mark of the file after the answer is the mark of the blocker, so only a change of the agent makes the blocker
+- A file that is new gets a card: the first heading is its title, the rest is its text. A file can end with a section
+  `## Options` (parse_options): each item is a choice of the card, and the card text is the file without the section.
+  Without the section, or with one that does not fit, the card has the one choice "Unblocked".
+- A file that changed gets a new revision of its card, with the new text and choices.
+- A file that is gone resolves its card: the agent deletes the file when the thing is done.
+- The person answers the card with a choice or with a typed reply. Coconut writes the answer at the end of the file and
+  sends it to the agent as the person's message in its chat, as a reply to the card. The card then leaves the Inbox as
+  answered. The mark of the file after the answer is the mark of the card, so only a change of the agent makes the card
   pending again.
 
 The dispatch thread of the service reads the folders (sync_blockers), at most once each SECONDS. The end of each turn of an agent
-also asks for a read at once (blocker_turn_ended), and a new file of that read is a blocker of the chat of the turn. A
-read that fails changes nothing. Each read first moves the open blockers of the time before blockers into files
-(_move_cards): a blocker that an agent asked with coconut_ask or coconut_suggest becomes a file, and the file gets its blocker
+also asks for a read at once (blocker_turn_ended), and a new file of that read is a card of the chat of the turn. A
+read that fails changes nothing. Each read first moves the open cards of the time before blockers into files
+(_move_cards): a card that an agent asked with coconut_ask or coconut_suggest becomes a file, and the file gets its card
 at once. On a service without the harness, each read also moves the open tasks that only the harness runs into files
 (_move_board_tasks).
 """
@@ -41,12 +41,12 @@ MAX_TEXT = 6000
 MAX_FILES = 50
 INDEX = ("CREATE INDEX IF NOT EXISTS decisions_blocker ON decisions (json_extract(data,'$._blocker.file')) "
          "WHERE json_extract(data,'$._blocker') IS NOT NULL")
-# The blockers of the files that are still there: pending, dismissed, or answered while the agent works on the answer.
+# The cards of the files that are still there: pending, dismissed, or answered while the agent works on the answer.
 ANSWERED = ('approved', 'replied')
 OPEN = ("SELECT data FROM decisions WHERE json_extract(data,'$._blocker') IS NOT NULL "
         "AND json_extract(data,'$.status') IN ('pending','dismissed','approved','replied')")
-# The open blockers that are not a file yet. The blocker of the spend fuse (agent_fuse) and the question of a space agent
-# (team_asks) are not a blocker of an agent of this Mac: they stay.
+# The open cards that are not a file yet. The card of the spend fuse (agent_fuse) and the question of a space agent
+# (team_asks) are not a card of an agent of this Mac: they stay.
 MOVE = ("SELECT data FROM decisions WHERE json_extract(data,'$.status')='pending' AND json_extract(data,'$._blocker') "
         "IS NULL AND json_extract(data,'$._agent_fuse_card') IS NULL AND json_extract(data,'$._team_ask') IS NULL")
 MOVED = 'Moved to the blocker file {name}.'
@@ -361,7 +361,7 @@ class Blockers:
     def _move_board_tasks(self, agents: dict, callbacks: list) -> set:
         """On a service without the harness, write each open task that only the harness runs as a blocker file, and end the
         task. Such a task (gateway_chat._run_in_gateway raises NO_RUNNER for its turn) has no runner on mote: the work
-        of gateway_bridge.UNSERVED_WORK, such as a native outcome of the board of an older build, and a turn of the bot's
+        of gateway_bridge.UNSERVED_WORK, such as a native outcome of the board of an older build, and a turn of the agent's
         chat that owns one. The file asks the person to start the work again in the chat or to drop it. The
         tasks of the chats and of the work sessions that run on mote (gateway_bridge.harness_work_turn), such as a
         question about a Work item or a PR review, stay, unless the turn answers a blocker that only the harness continues

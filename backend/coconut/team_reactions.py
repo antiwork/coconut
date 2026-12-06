@@ -7,7 +7,7 @@ nothing. The app takes the reaction back when the person picks the same emoji ag
 
 A reaction is a `direct` entry with a box, as a direct message, so the other members do not learn who talks with whom.
 A Mac derives the entry ID from the message, so a change of the reaction is the next `rev` of the same entry. A
-reaction changes no unread count and no read position, notifies nothing, and starts no turn of an agent. A Mac for a space
+reaction changes no unread count and no read position, notifies nothing, and starts no turn of an agent. A Mac for a team
 only has no person, so it answers 409. A `reaction` entry of an older Mac, on a message of the Team chat, shows nowhere.
 """
 from __future__ import annotations
@@ -47,8 +47,8 @@ class TeamReactions:
     """The routes of the reactions. Team mixes this class in."""
 
     def team_direct_react(self, room_id: str, chat: str, entry: str, data: dict) -> dict:
-        """Set the reaction of this Mac's person on a message of a direct chat, and answer `{space, member, message}`,
-        or `{space, agent, message}` for a chat with an agent. The box goes to the other member of the chat, so a write needs
+        """Set the reaction of this Mac's person on a message of a direct chat, and answer `{room, member, message}`,
+        or `{room, bot, message}` for a chat with an agent. The box goes to the other member of the chat, so a write needs
         the rules of a direct message: a member or an agent that can no longer get one answers 409. The same emoji again
         writes nothing, also then."""
         from .service_base import ServiceError

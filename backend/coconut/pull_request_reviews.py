@@ -3,7 +3,7 @@ import json
 import re
 import threading
 
-# How to review a PR, and when to merge without a blocker, is the person's workflow. It lives in the bot's own harness skills.
+# How to review a PR, and when to merge without a blocker, is the person's workflow. It lives in the agent's own harness skills.
 # Coconut keeps the merge blocker contract and the permission rails (card_tools.PR_MERGE_INSTRUCTIONS).
 
 # The blockers that name one PR as their merge. The index decisions_merge_url finds them.
@@ -129,8 +129,8 @@ class PullRequestReviews:
                 raise ServiceError(400, f"Merge decision {existing['id']} already exists ({existing['status']}). "
                     f"Task {existing['task_id']} owns its answer and follow-through. "
                     'Do not create another card or repeat its action. Reuse the recorded decision and its owner.')
-        # A review that still runs does not hold the blocker: when to offer a merge is the person's workflow in the bot's
-        # skills. The card's context says that a review still runs. Coconut keeps the rails above: one card for each PR
+        # A review that still runs does not hold the blocker: when to offer a merge is the person's workflow in the agent's
+        # skills. The blocker's context says that a review still runs. Coconut keeps the rails above: one card for each PR
         # and head, and the answer of the person before any merge.
         return requested_at
 
@@ -174,8 +174,8 @@ class PullRequestReviews:
         message = json.loads(row[0]) if row else {}
         row = self.db.execute('SELECT data FROM tasks WHERE id=?', (message.get('task_id'),)).fetchone()
         work = json.loads(row[0]) if row else {}
-        # The waited work: a task that the card's agent requested from another agent, started before the answer and
-        # finished since. It delivered this result to the card's agent after the answer, and it tracks this PR at this head.
+        # The waited work: a task that the blocker's agent requested from another agent, started before the answer and
+        # finished since. It delivered this result to the blocker's agent after the answer, and it tracks this PR at this head.
         if not (work and message.get('role') == 'assistant' and message.get('kind') == 'text'
                 and not message.get('_interim') and not message.get('streaming')
                 and message.get('sender_bot_id') == work['bot_id'] != previous['bot_id']
@@ -197,7 +197,7 @@ class PullRequestReviews:
 
     def _wait_started_before(self, work, decided_at):
         """Whether the waited work began before the answer. A continuation of that work counts: a task of the same exchange
-        and agent, that the card's agent requested, may start after the answer when the first task already ended."""
+        and agent, that the blocker's agent requested, may start after the answer when the first task already ended."""
         if work['created_at'] < decided_at:
             return True
         exchange = work.get('exchange_id')
@@ -206,7 +206,7 @@ class PullRequestReviews:
             and other.get('source_bot_id') == work.get('source_bot_id') and other['created_at'] < decided_at
             for other in self._all('tasks'))
 
-    def _resolve_merged_pr_blockers(self):
+    def _resolve_merged_pr_decisions(self):
         with self.transaction():
             blockers = [json.loads(row[0]) for row in self.db.execute(PENDING_MERGE_CARDS)]
             merged = set()

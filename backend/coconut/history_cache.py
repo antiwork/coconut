@@ -81,7 +81,7 @@ class HistoryCache:
         return [dict(message) for message in state[2]]
 
     def _read_history(self, bot_id, seq):
-        # The audience index finds the bot's messages, as _history reads them.
+        # The audience index finds the agent's messages, as _history reads them.
         rows = self.db.execute(
             "SELECT m.rowid, m.data FROM message_audience a JOIN messages m ON m.id=a.message_id WHERE a.bot_id=? "
             "AND COALESCE(json_extract(m.data, '$._hidden'),0)=0 AND COALESCE(json_extract(m.data, '$._deleted'),0)=0 "

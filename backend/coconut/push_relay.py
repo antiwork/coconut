@@ -270,7 +270,7 @@ def group_lines(lines, total):
 
 
 def group_text(items):
-    """The count of a group, for example "3 blockers and 1 message are waiting". It names no agent and no content."""
+    """The count of a group, for example "3 cards and 1 message are waiting". It names no agent and no content."""
     counts = {kind: sum(item['kind'] == kind for item in items) for kind, _, _ in GROUP_NOUNS}
     parts = [f'{counts[kind]} {one if counts[kind] == 1 else many}' for kind, one, many in GROUP_NOUNS if counts[kind]]
     text = parts[0] if len(parts) == 1 else ', '.join(parts[:-1]) + ' and ' + parts[-1]

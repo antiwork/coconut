@@ -26,7 +26,7 @@ CREATION_DELIVERY = "SELECT data FROM deliveries WHERE json_extract(data,'$.rece
 # Open intake of a waiting occurrence. Any of these means that the occurrence still works or has input to take.
 OPEN_INTAKE = ('_steering', '_live_messages', '_blocked_followup', '_return_pending',
                '_resume_decision', '_background_completion', '_pr_review', '_work_resume', '_routine_pending_bot_result')
-# A waiting blocker without a harness event for this long was idle, and the board of an older build archived it.
+# A waiting card without a harness event for this long was idle, and the board of an older build archived it.
 IDLE_AGE = 7 * 86400
 # The harness outcomes of a run that ended without success. A completed run, or one that an archive reclaimed, is not one.
 # An archive reclaims only the current run, so an earlier reclaimed run comes from a restart.
@@ -150,7 +150,7 @@ class NativeRoutines:
         completes, and the settle pass archives the blocker a day later. The work is unfinished, though.
         For a routine, the harness must have confirmed the success of this exact job and owner, and the original blocker of the
         occurrence stays as it is. An ordinary request has no routine record at all; its completed input proves nothing
-        more. Either way the archived blocker must be the successor that Board.sync made for an authenticated
+        more. Either way the archived card must be the successor that Board.sync made for an authenticated
         continuation of this task, holding the current input, also authenticated. The worker of an ordinary request
         that another agent relayed can park the original blocker too, before any continuation. _settled_original_blocker proves
         that blocker and its current input instead. Migration gives a retained Work item its own blocker, and a continuation
@@ -214,11 +214,11 @@ class NativeRoutines:
 
     @staticmethod
     def _provider_successor(task, blocker):
-        """Whether the blocker is the successor that Board.sync made for the current input of a request without a retained
+        """Whether the card is the successor that Board.sync made for the current input of a request without a retained
         native outcome, and the model provider stopped that input's turn for a while.
 
-        Board.sync gives new input to such a request a blocker under the key coconut:<id>:<input>. When the provider stops a
-        turn for a while (TRANSIENT_ERROR_CODES), the harness retries a blocker that Coconut owns (Board.finish). This blocker is
+        Board.sync gives new input to such a request a card under the key coconut:<id>:<input>. When the provider stops a
+        turn for a while (TRANSIENT_ERROR_CODES), the harness retries a card that Coconut owns (Board.finish). This card is
         not owned, so the stop blocked it, the request failed, and the settle pass archived the blocker. Only that stop
         continues. Any other failure of such a blocker stays final.
         """
@@ -266,7 +266,7 @@ class NativeRoutines:
     def settled_closed_source(self, task, card, completion):
         """Whether the assignment pass ended this request because every source that it works on closed.
 
-        In an older build, the board's assignment pass picked an idle blocker, archived it with the comment STALE_NOTE,
+        In an older build, the board's assignment pass picked an idle card, archived it with the comment STALE_NOTE,
         and the reconciler then cancelled the request of the archived input. The request can still continue, but only
         when its owner or requesting agent asks for it explicitly (continue_work's continue_closed_source).
 
@@ -276,7 +276,7 @@ class NativeRoutines:
         has no run, worker, or open parent. The request has no worker, unknown tool call, or open input, no archive
         closed any of its blockers, and no person cancelled or dismissed its Work. The turn's PR or process check is the
         only input that may stay, and the continuation replaces it. completion() then reads the blocker from the adapter:
-        the same blocker and input, no completed run, the claim's run last and ended without success, and STALE_NOTE as
+        the same card and input, no completed run, the claim's run last and ended without success, and STALE_NOTE as
         the next event after the latest archive, with only comments after it. Coconut created the request once, no Stop
         or routine touched it, and its last cancellation came after that archive. Every source that links the blocker or
         the request is still closed, left before the archive, and has no open blocker. Anything else stays final.
@@ -437,10 +437,10 @@ class NativeRoutines:
     def _settled_original_blocker(self, task, blocker):
         """Whether the archived blocker is the original blocker of this relayed request, and its worker parked it on this input.
 
-        Board.sync makes one blocker for a request, under the key coconut:<id>, and later input reuses that blocker until it is
+        Board.sync makes one card for a request, under the key coconut:<id>, and later input reuses that card until it is
         done or archived. The key proves nothing more, so Coconut's own records must prove the rest. Another agent sent the
         request with coconut_message_bot, or an earlier worker relayed it through its native envelope (then the task holds
-        that bot's envelope). That bot's message comes first.
+        that agent's envelope). That agent's message comes first.
         Coconut created the task once, and its first delivery is that message, from the requesting task to this agent.
         A return callback is no such request. The current input has its own proof: in this turn, while the task worked,
         the bridge saved a completed kanban_schedule call on this blocker, and the harness reported that the run of the claim
@@ -472,7 +472,7 @@ class NativeRoutines:
     def _settled_migrated_blocker(self, task, blocker):
         """Whether the archived blocker is the blocker that migration made for this request's Work, parked on this input.
 
-        Board.promote makes that blocker under the key coconut-outcome:<Work id>, and the request and its Work item both
+        Board.promote makes that card under the key coconut-outcome:<Work id>, and the request and its Work item both
         name it. The Work item belongs to this request and agent, and no person hid, merged, cancelled, or dismissed it.
         The key proves nothing more. The current input must come from an authenticated continuation of this blocker, and
         the claim's run must have scheduled the blocker in that turn (_scheduled_by_claim).
@@ -509,7 +509,7 @@ class NativeRoutines:
         item runs in a separate execution, and its blocker about that item can wait while the request's own blocker is
         archived. So can a blocker of a turn that carries out an answered proposal of that audit, or of a task that the
         audit assigned. Continuing the request then would judge the same item again before the person answers. So any
-        pending blocker of this agent whose task leads to the same source and item holds it. The request and each card's
+        pending blocker of this agent whose task leads to the same source and item holds it. The request and each blocker's
         task resolve their item the same way, through work_sources.source_origin, and the nearest assignment wins.
         A request with no source item has no such blocker. A malformed source assignment of the request holds it.
         A blocker whose item has no source, as in the oldest audit prompts, holds it when the item matches.

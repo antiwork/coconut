@@ -6,7 +6,7 @@ message is for can open: the pair key of the two Macs seals it a second time. Th
 show nothing. Each Mac keeps its direct chats in `team_directs` (team_store.py), apart from the Team chat. A message of
 a chat with an agent names the `bot` entry of the agent in its box, and the member is the Mac that runs the agent. The routes
 are for the app of the person, and only a paired device reaches them on a person's Mac (team.tool_route). `<chat>` is
-the member ID of the other person, or the space agent ID of an agent (`t-<room ID>-<entry ID of the agent entry>`):
+the member ID of the other person, or the space agent ID of an agent (`t-<room ID>-<entry ID of the bot entry>`):
 
 - `GET /v1/team/rooms/<room>/directs/<chat>/messages?before=<first>&limit=<n>`: one page of the chat, newest first.
 - `POST /v1/team/rooms/<room>/directs/<chat>/messages` with `{text, reply_to?, preview?}`: send a direct message. A

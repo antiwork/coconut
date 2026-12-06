@@ -132,7 +132,7 @@ MOVED_NAME = re.compile(r'.+-\d{16,20}')
 
 
 def empty_moved(parent):
-    """Delete the entries that Coconut moved to the trash folder of parent. An bot's own files in it stay."""
+    """Delete the entries that Coconut moved to the trash folder of parent. An agent's own files in it stay."""
     trash = parent / work_workspace.SCRATCH_TRASH
     if trash.is_symlink() or not trash.is_dir():
         return
@@ -490,7 +490,7 @@ class WorktreeRetirement:
 
         Nothing else removes them, and an agent often clones a repository or builds there. The folder stays, empty, because
         a later turn of the outcome uses it as its working directory. A folder that no task names goes after
-        DISCARD_IDLE_SECONDS without changes. An bot's own workspace and a folder that a process uses stay.
+        DISCARD_IDLE_SECONDS without changes. An agent's own workspace and a folder that a process uses stay.
         The cleanup of build folders in registered worktrees (free_rebuildable) is unaffected.
         """
         if not self.lock.acquire(timeout=SERVICE_WAIT_SECONDS):
@@ -552,7 +552,7 @@ class WorktreeRetirement:
         """Delete the empty scratch workspaces (workspaces/<outcome>) that nothing changed for EMPTY_SCRATCH_SECONDS.
 
         _clear_idle_scratch leaves an empty folder, and nothing removed it. A folder of an outcome with an active task
-        stays, and so do an bot's own folder and a folder that a binding names. A turn creates its scratch
+        stays, and so do an agent's own folder and a folder that a binding names. A turn creates its scratch
         workspace again (providers.py). rmdir deletes only an empty folder, so a file written since the check keeps it.
         """
         # A binding path and each folder above it stay. Compare both spellings, because a path can hold a link.

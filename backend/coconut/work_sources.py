@@ -93,7 +93,7 @@ AWAITING_LABELS = ()
 AWAITING_BATCH = 50
 
 
-# What the agent does with the person's answer is the person's workflow, so it lives in the bot's own harness skills:
+# What the agent does with the person's answer is the person's workflow, so it lives in the agent's own harness skills:
 # for example how to post the answer, and whether to close the source after it.
 ANSWER_STEPS = ('After the person answers, deliver the answer to the source as your skills for sources that wait '
                 'for the person say. ')
@@ -104,7 +104,7 @@ def card_answer_steps(task, decision):
 
     Only a question blocker that links the source carries the person's answer. A tool approval or a blocker about
     another source does not answer the source. An older task also saved the text of its steps. The current text
-    replaces it, because the bot's skills now hold the policy that the old text carried.
+    replaces it, because the agent's skills now hold the policy that the old text carried.
     """
     from .decision_sources import github_links
     steps = task.get('_source_answer_steps')
@@ -117,7 +117,7 @@ def card_answer_steps(task, decision):
 def awaiting_user(items, labels, run):
     """Map the IDs of labeled items whose latest comment is not by the GitHub account that reads them to their GitHub type.
 
-    The type is 'Issue' or 'PullRequest'. The source asked the person a question and nobody answered it yet. run(args) runs one command in the bot's
+    The type is 'Issue' or 'PullRequest'. The source asked the person a question and nobody answered it yet. run(args) runs one command in the agent's
     environment. Each GraphQL request reads up to AWAITING_BATCH candidates. A failed read returns no items from
     its batch, so those items keep the earlier rules.
     """
@@ -239,7 +239,7 @@ NO_CARD_STEPS = ('When no card is needed now, for example because other work own
 
 
 def no_card_covers(item, record, tasks, current):
-    """An bot's record that the item needs no blocker covers it until next_check_at and while the item is unchanged.
+    """An agent's record that the item needs no blocker covers it until next_check_at and while the item is unchanged.
 
     A record that names an owner task covers the item only while that task is live.
     """
@@ -358,7 +358,7 @@ def retry_delay(attempts, source):
     return min(RETRY_MAX, max(600, source.get('interval_seconds', 600)) * 2 ** min(attempts - 1, 10))
 
 
-# A provider rate limit holds an bot's automatic work until the reset time that the provider sent, or for
+# A provider rate limit holds an agent's automatic work until the reset time that the provider sent, or for
 # PROVIDER_LIMIT_DEFAULT when it sent none. A reset time is at most PROVIDER_LIMIT_MAX away.
 PROVIDER_LIMIT_DEFAULT = 15 * 60
 PROVIDER_LIMIT_MAX = 7 * 24 * 3600
@@ -381,12 +381,12 @@ def failure_detail(error):
 
 class WorkSources:
     def provider_limit(self, bot_id):
-        """Return the current rate limit of an bot's provider, or None."""
+        """Return the current rate limit of an agent's provider, or None."""
         limit = self._setting('provider-limit:' + bot_id)
         return limit if limit and limit.get('resets_at', 0) > time.time() else None
 
     def automatic_work_held(self, task):
-        """Hold an bot's audits, routine runs, and messages from other agents while its provider limit lasts."""
+        """Hold an agent's audits, routine runs, and messages from other agents while its provider limit lasts."""
         return (bool(task.get('_source_audit_prompt') or task.get('_native_intake') or task.get('_native_job'))
                 and self.provider_limit(task['bot_id']) is not None)
 
@@ -480,7 +480,7 @@ class WorkSources:
     def _track_source_pr(self, bot_id, url, task_id):
         """Track a pull request that a source with `track_pull_requests` reports, for the agent of the source.
 
-        The bot's audit task of the PR becomes its review owner. Coconut then resumes that agent when checks or reviews
+        The agent's audit task of the PR becomes its review owner. Coconut then resumes that agent when checks or reviews
         change, and the agent decides about a merge blocker, as for a PR that it tracks itself with coconut_track_pr. No model
         call has to remember the tracking. This reads GitHub, so it runs outside the service lock.
         """
@@ -644,7 +644,7 @@ class WorkSources:
                             eligible.append(proof['item'])
                             signatures[identity] = signature
                     if self.provider_limit(agent['id']):
-                        # The provider refuses this bot's turns until its limit resets. An audit now only fails.
+                        # The provider refuses this agent's turns until its limit resets. An audit now only fails.
                         eligible = []
                     # Deduplicate each assignment independently. A waiting recovery must
                     # not prevent the next assignment from receiving attention.

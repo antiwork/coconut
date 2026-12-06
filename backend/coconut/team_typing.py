@@ -64,8 +64,8 @@ class BotTyping:
     the agent for the same person writes the same entry, so `on` false waits until no writer of the entry runs
     (WRITERS)."""
 
-    def __init__(self, service, space: str, agent: str, started, direct: str):
-        self.service, self.room, self.bot, self.started, self.direct = service, space, agent, started, direct
+    def __init__(self, service, room: str, bot: str, started, direct: str):
+        self.service, self.room, self.bot, self.started, self.direct = service, room, bot, started, direct
         self.done = threading.Event()
         self.thread = threading.Thread(target=self.run, name='coconut-team-typing', daemon=True)
 

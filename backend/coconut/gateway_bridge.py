@@ -10,7 +10,7 @@ the main listener, with the token of `<data>/gateway/bridge.json`:
 - `POST /v1/gateway/events` reports what the gateway does with a turn: `typing`, `send`, `edit`, `delete`, `question`
   and `done`.
 - `POST /v1/gateway/tools` runs a Coconut tool of the `coconut` toolset for the task of a running turn (gateway_chat).
-- `POST /v1/gateway/wake` opens a turn for a run that the harness starts in an bot's chat by itself, for example after a
+- `POST /v1/gateway/wake` opens a turn for a run that the harness starts in an agent's chat by itself, for example after a
   background process (the runner).
 - `POST /v1/gateway/cron` opens a turn for a cron run of the gateway (gateway_chat.gateway_cron). The plugin reports
   its events like those of a chat turn.
@@ -63,9 +63,9 @@ MAX_TEXT = 200_000
 # (turn_activity.py), and `tool` also sets the phase of the turn.
 KINDS = ('typing', 'send', 'edit', 'delete', 'done', 'delta', 'tool', 'tool_result', 'subagent')
 
-# The chat of a turn (gateway_chat.run_gateway_chat). A turn of the bot's chat runs in the bot's chat
+# The chat of a turn (gateway_chat.run_gateway_chat). A turn of the agent's chat runs in the agent's chat
 # (plain_chat_turn). A task with its own work session runs in the chat of that session (gateway_work_turn). A turn of the
-# bot's chat that owns a native outcome, which an older build made on its board, runs in the bot's chat
+# agent's chat that owns a native outcome, which an older build made on its board, runs in the agent's chat
 # (chat_outcome_turn). A status question has its own chat (gateway_chat.run_gateway_status). Attachments,
 # reactions, pending blockers, the saved task list of an assignment, its dependencies, a recovery context, a direct reply,
 # the agent exchange, GitHub source activity, a PR review, the receipts of earlier turns and the agent changes of a chat go
@@ -99,7 +99,7 @@ WORK_MESSAGE_FIELDS = ('work_context',)
 def gateway_work_turn(task: dict) -> bool:
     """Whether a task with its own work session runs in the gateway, in a separate chat (gateway_chat.work_chat).
 
-    Such a task is not a turn of the bot's chat (`_chat_session`), for example a scheduled message, a question
+    Such a task is not a turn of the agent's chat (`_chat_session`), for example a scheduled message, a question
     about a Work item or the audit of a work source. A native outcome of an older build runs here too, and so does its
     technical lane, with the holds of the lane (gateway_chat.LANE_EVENTS).
     """
@@ -108,9 +108,9 @@ def gateway_work_turn(task: dict) -> bool:
 
 
 def chat_outcome_turn(task: dict) -> bool:
-    """Whether a turn of the bot's chat (`_chat_session`) that owns a native outcome runs in the gateway.
+    """Whether a turn of the agent's chat (`_chat_session`) that owns a native outcome runs in the gateway.
 
-    An older build made such outcomes on its board. Such a turn has no work session, so it runs in the bot's chat, and
+    An older build made such outcomes on its board. Such a turn has no work session, so it runs in the agent's chat, and
     it has no worktree (gateway_chat.gateway_workspace).
     """
     return (bool(task.get('_chat_session')) and bool(task.get('_native_outcome_id'))
@@ -119,8 +119,8 @@ def chat_outcome_turn(task: dict) -> bool:
 
 def gateway_claim_turn(task: dict) -> bool:
     """Whether the gateway runs a task in the chat of its work: a task of a work session (gateway_work_turn) or a
-    turn of the bot's chat that owns a native outcome (chat_outcome_turn). In an older build, the
-    Kanban claim of a blocker started both."""
+    turn of the agent's chat that owns a native outcome (chat_outcome_turn). In an older build, the
+    Kanban claim of a card started both."""
     return gateway_work_turn(task) or chat_outcome_turn(task)
 
 
@@ -138,11 +138,11 @@ def harness_work_turn(task: dict) -> bool:
 
 
 def plain_chat_turn(task: dict) -> bool:
-    """Whether a turn runs in the bot's chat: a turn of the bot's chat (`_chat_session`) without the inputs of a
+    """Whether a turn runs in the agent's chat: a turn of the agent's chat (`_chat_session`) without the inputs of a
     work session.
 
     A message of another agent, the return of a delegated task and the continuation of an accepted proposal are turns of
-    the bot's chat too (gateway_chat.join_chat).
+    the agent's chat too (gateway_chat.join_chat).
     """
     return bool(task.get('_chat_session')) and not any(task.get(key) for key in OTHER_PATHS + WORK_SESSION_INPUTS)
 

@@ -384,7 +384,7 @@ class DecisionInbox:
         return task['bot_id'] == owner or blocker['id'] in self._history_blocker_ids(task['bot_id'])
 
     def _history_blocker_ids(self, bot_id):
-        """Return the IDs of the blockers that messages in the bot's history name. This is the _history filter.
+        """Return the IDs of the blockers that messages in the agent's history name. This is the _history filter.
 
         Inside _shared_reads, Coconut reads each agent once, and a write to messages drops the answer.
         """

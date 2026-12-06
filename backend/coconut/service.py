@@ -713,7 +713,7 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
         agents = {task['bot_id'], task['conversation_bot_id']}
         return agents | {agent.get('chat_of') for agent in self._all('bots') if agent['id'] in agents} - {None}
 
-    def _delete_agent_from_chat(self, task_id: str, payload: dict) -> dict:
+    def _delete_bot_from_chat(self, task_id: str, payload: dict) -> dict:
         if not isinstance(payload, dict) or set(payload) != {'source_message_id', 'target_bot_id', 'expected_name'}:
             raise ServiceError(400, 'Send only source_message_id, target_bot_id, and expected_name to delete an agent.')
         source_id = require_text(payload, 'source_message_id', 100)
@@ -1623,7 +1623,7 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
                     continue
                 self._queue_routine(routine, scheduled, current)
 
-    def _deliver_agent_message(self, source_task_id: str, payload: dict, *, returning: bool = False, record_message: bool = True) -> dict:
+    def _deliver_bot_message(self, source_task_id: str, payload: dict, *, returning: bool = False, record_message: bool = True) -> dict:
         with self.transaction():
             return self._store_bot_message(source_task_id, payload, returning=returning, record_message=record_message)
 
@@ -1634,7 +1634,7 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
         owners = (previous, self._assignment(previous), tasks.get(execution_key(previous), previous))
         native = any(owner.get(key) for owner in owners
                      for key in ('_chat_session', '_native_outcome_id', '_native_job', 'routine_id'))
-        # A failed turn of the bot's gateway chat has no work session to continue. After the same checks as
+        # A failed turn of the agent's gateway chat has no work session to continue. After the same checks as
         # for a worker task, the message joins that chat as a new turn (join_chat), which has the
         # earlier turns in its history.
         gateway_task = (self.gateway_enabled() and previous.get('_chat_session') and not previous.get('_execution_session_id')
@@ -1674,7 +1674,7 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
         return previous
 
     def _continued_context(self, previous):
-        """The context of a failed turn of the bot's chat that an agent asks to continue.
+        """The context of a failed turn of the agent's chat that an agent asks to continue.
 
         Such a turn ran in the person's chat, in the session of that chat. Its retry is agent traffic and runs in a
         work session of the agent, which has none of that history. So the retry gets the request of the person, the last
@@ -1934,7 +1934,7 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
 
     def _prepare_return(self, task: dict, text: str, result_status: str, finishing: dict | None = None):
         if task.get('_native_outcome_id') and result_status == 'completed':
-            # An older build returned this result when the blocker of the outcome on its board was done. Coconut has no
+            # An older build returned this result when the card of the outcome on its board was done. Coconut has no
             # board now, so the result does not return.
             return
         if result_status == 'failed':
@@ -2279,7 +2279,7 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
         self._refresh_bot(agent['id'])
         return self._public(task)
 
-    def _release_followups_after_blocker(self, task_id):
+    def _release_followups_after_card(self, task_id):
         """Messages that the person typed in a chat while a turn ran do not wait for the blocker that ended the turn.
 
         They joined the turn as steering. When the turn ends in a blocker, the task waits for its answer, and the messages
@@ -2288,7 +2288,7 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
         """
         with self.transaction():
             task = self._get('tasks', task_id)
-            # Only a chat that the person types in. Other turns keep their follow-up for the card's answer.
+            # Only a chat that the person types in. Other turns keep their follow-up for the blocker's answer.
             if (task['status'] != 'needs_you' or not task.get('_steering') or not task.get('_chat_session')
                     or task.get('source_bot_id') or task.get('_native_job') or task.get('_work_status_only')):
                 return
@@ -2304,7 +2304,7 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
             followup = self._get('tasks', created['id'])
             followup['_shared_message_ids'] = [m['id'] for m in waiting]
             followup['_preference_source_ids'] = [m['id'] for m in waiting if m.get('_human_device_id')]
-            # The files that came with the messages go with them. The files of the card's turn stay with the blocker.
+            # The files that came with the messages go with them. The files of the blocker's turn stay with the blocker.
             files = [a for a in task.get('_attachment_ids', []) if a not in task.get('_turn_attachment_ids', [])]
             followup['_attachment_ids'] = list(dict.fromkeys(followup.get('_attachment_ids', []) + files))
             self._put('tasks', followup)
@@ -2988,7 +2988,7 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
             return
         try:
             self._refresh_pull_requests()
-            self._resolve_merged_pr_blockers()
+            self._resolve_merged_pr_decisions()
             self._queue_pr_reviews()
         finally:
             self.pr_refresh_lock.release()
@@ -3046,7 +3046,7 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
                 except Empty:
                     continue
                 try:
-                    result = self._refresh_blocker_sources(known, decision_ids={identity},
+                    result = self._refresh_decision_sources(known, decision_ids={identity},
                         read_cache=read_source, cancelled=finished)
                 except Exception as error:
                     result = error
@@ -3137,7 +3137,7 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
                             quiet = {key for key in before.keys() | public.keys()
                                      if before.get(key) != public.get(key)} <= {'checked_at', 'observed_at'}
                             self._event('artifact.observed' if quiet else 'artifact.updated', public, current['bot_id'], current['task_id'])
-                self._resolve_merged_pr_blockers()
+                self._resolve_merged_pr_decisions()
                 self._queue_pr_reviews(artifact_ids={item['id'] for item in grouped[key]})
         finally:
             with self.lock:
@@ -3313,7 +3313,7 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
             self.db.execute("INSERT INTO settings VALUES ('message_audience_indexed','true')")
 
     def _history(self, bot_id: str, *, task_id=None, shared_message_ids=()) -> list[dict]:
-        # Threads organize Inbox blockers. They never restrict an bot's own recall.
+        # Threads organize Inbox blockers. They never restrict an agent's own recall.
         if task_id is None:
             # Each turn reads the whole history of its agent. The kept history reads only the changed messages.
             kept = self._kept_history(bot_id)
@@ -3482,7 +3482,7 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
                     blocker = self._get('decisions', task['_resume_decision']) if task.get('_resume_decision') else None
                     started = (task.get('_resume_decision'), task['_native_turn_id'])
                 if blocker and blocker['status'] == 'approved' and not blocker.get('_native'):
-                    self._execute_blocker(blocker['id'])
+                    self._execute_decision(blocker['id'])
                     with self.lock:
                         blocker = self._get('decisions', blocker['id'])
                 with self.lock:
@@ -3646,7 +3646,7 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
                 self._record_source_seen(task_id, source_seen, source_activity)
                 if pause.decision_id:
                     self._ack_reaction_feedback(task['bot_id'], task_id, reaction_feedback)
-                self._release_followups_after_blocker(task_id)
+                self._release_followups_after_card(task_id)
             except Exception as error:
                 if not self.stopping.is_set() and self._retry_stopped_turn(task_id, error):
                     return
@@ -3774,9 +3774,9 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
         if kind in ('native_call', 'native_result', 'native_approval', 'native_question', 'native_proposal'):
             return self.native_event(task_id, kind, payload)
         if kind == 'bot_delete':
-            return self._delete_agent_from_chat(task_id, payload)
+            return self._delete_bot_from_chat(task_id, payload)
         if kind == 'bot_message':
-            return self._deliver_agent_message(task_id, payload)
+            return self._deliver_bot_message(task_id, payload)
         if kind == 'artifact' and payload.get('kind') == 'work':
             return self._register_work(task_id, payload)
         if kind == 'artifact' and payload.get('kind') == 'pr':
@@ -3979,7 +3979,7 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
         if pending:
             raise YieldForDecision('The service persisted the decision.', decision_id=blocker['id'])
 
-    def _execute_blocker(self, decision_id: str):
+    def _execute_decision(self, decision_id: str):
         with self.transaction():
             blocker = self._get('decisions', decision_id)
             task = self._get('tasks', blocker['task_id'])
@@ -4217,7 +4217,7 @@ class Service(TaskCache, HistoryCache, NativeFallbackUpdates, PlainTurns, StateS
                     continue
                 if uncertain:
                     if recovery := task.get('_self_recovery'):
-                        # A service interruption does not consume an bot's recovery attempt.
+                        # A service interruption does not consume an agent's recovery attempt.
                         task['_self_recovery'] = dict(recovery, attempt=max(0, recovery.get('attempt', 0) - 1))
                     self._finish_assignment_turn(task, 'Task failed: ' + task['summary'], 'failed')
                     if not task.get('_native_outcome_id'):

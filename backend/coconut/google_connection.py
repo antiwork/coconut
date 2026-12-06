@@ -1,4 +1,4 @@
-"""Phone OAuth with native gog token storage, and the Google access of each bot's managed shell initializer."""
+"""Phone OAuth with native gog token storage, and the Google access of each agent's managed shell initializer."""
 from contextlib import contextmanager
 from datetime import datetime, timezone
 import base64

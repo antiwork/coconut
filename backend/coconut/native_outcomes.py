@@ -1,4 +1,4 @@
-"""The outcome of work, kept apart from chat turns: a task with no blocker, or a blocker of an older build's board."""
+"""The outcome of work, kept apart from chat turns: a task with no card, or a card of an older build's board."""
 import json
 from uuid import UUID, uuid5
 
@@ -102,7 +102,7 @@ class NativeOutcomes:
             return False
         claim = caller.get('_kanban_claim') or {}
         blocker = snapshots.get(caller['id'], {})
-        # Mail runs with no blocker. A blocker of mail in the snapshot is one of an older build.
+        # Mail runs with no card. A card of mail in the snapshot is one of an older build.
         if not claim and (mail_turn(caller) or not (blocker or caller.get('_native_outcome_id'))):
             worker = self.running.get(caller['id'])
             return bool(worker and worker.is_alive()) and not chat_turn(caller)
@@ -251,7 +251,7 @@ class NativeOutcomes:
                     and d.get('receipt', {}).get('thread_id') == successor['thread_id']
                     and d.get('receipt', {}).get('status') == 'queued' for d in get_deliveries())):
             return False
-        # The blocker of mail that an older build archived and unbound is history, not a binding.
+        # The card of mail that an older build archived and unbound is history, not a binding.
         card_of = lambda t: {} if not (t.get('_kanban_claim') or t.get('_native_outcome_id')) and snapshots.get(
             t['id'], {}).get('status') == 'archived' else snapshots.get(t['id'], {})
         for task in (previous, successor):
@@ -423,7 +423,7 @@ class NativeOutcomes:
                        and result.get('parent_id') == arguments.get('parent_id') and result['parent_id'] in runs}
             if not parents:
                 return False
-            # An unlink removed the edge from the board, so only the Work's current blocker proved the edge. Coconut has no
+            # An unlink removed the edge from the board, so only the Work's current card proved the edge. Coconut has no
             # board to read it from, so snapshot_missing refuses (continue_native_work).
             if snapshot_missing:
                 snapshot_missing([work['id'], source['id']])
@@ -715,7 +715,7 @@ class NativeOutcomes:
                                or self._task_paused(t) or self._get('exchanges', t['exchange_id']).get('cancelled')
                                or (self._background_pending(t['id'], finishing_task_id=own_turn) if t['id'] == own_turn
                                    else self._background_pending(t['id']))
-                               # The to-dos of a failed task with no blocker stay pending after its successor finished.
+                               # The to-dos of a failed task with no card stay pending after its successor finished.
                                or (self._unfinished_work(t) and (t['id'] not in historical or t.get('_kanban_claim')))
                                or (t['id'] != foreground and self.running.get(t['id']) and self.running[t['id']].is_alive())
                                or (t['id'] not in historical and running_tool(t))
@@ -754,7 +754,7 @@ class NativeOutcomes:
             blockers = snapshots if snapshots is not None else {}
             if (owner.get('_kanban_claim') or owner.get('_native_outcome_id') or owner.get('_work_status_only')
                     or chat_turn(owner) or blockers.get(identity, {}).get('status', 'archived') != 'archived'):
-                # An archived blocker no longer runs this task: mail of an older build runs as a plain turn (_start_contexts).
+                # An archived card no longer runs this task: mail of an older build runs as a plain turn (_start_contexts).
                 if owner.get('_kanban_claim') or owner.get('_native_outcome_id'):
                     raise ServiceError(409, NO_BOARD)
                 raise ServiceError(409, NOT_WORK)
@@ -764,7 +764,7 @@ class NativeOutcomes:
                 raise ServiceError(409, 'This work continues in a later task. Continue that task.')
             status = {'completed': 'done', 'failed': 'blocked', 'waiting': 'scheduled'}[owner['status']]
             return owner, dict(id=owner['id'], status=status)
-        # Only a task is an outcome now: Coconut has no board whose blocker could name one.
+        # Only a task is an outcome now: Coconut has no board whose card could name one.
         raise ServiceError(409, NO_TASK)
 
     def _native_continuation_item(self, task):
@@ -839,11 +839,11 @@ class NativeOutcomes:
             invocation = (source.get('_native_turn_id'), source.get('_kanban_claim'))
 
         def snapshot_missing(identities):
-            # Only the blocker of an older build's board had a snapshot to read.
+            # Only the card of an older build's board had a snapshot to read.
             if identities:
                 raise ServiceError(409, NO_BOARD)
 
-        # Coconut has no board, so no blocker is cached and no blocker has a completion.
+        # Coconut has no board, so no card is cached and no card has a completion.
         return self._continue_native_work(source_id, payload, snapshot_missing, {}, invocation, lambda identity: {})
 
     def _execution_tasks(self, key):
@@ -887,7 +887,7 @@ class NativeOutcomes:
             # A task with no blocker is its own outcome. It has no native merge question or review for a technical lane.
             plain = identity == owner['id']
             if plain and lane:
-                raise ServiceError(409, 'Independent technical work continues only an outcome with a native blocker.')
+                raise ServiceError(409, 'Independent technical work continues only an outcome with a native card.')
             worker = self.running.get(source_id)
             if plain and not (self._live_turn(source) and worker and worker.is_alive()
                               and owner.get('_conversation_epoch') == source.get('_conversation_epoch')):
@@ -916,7 +916,7 @@ class NativeOutcomes:
                 raise ServiceError(409, 'This work is paused, cancelled, or belongs to an earlier chat.')
             scheduled = native.get('status') == 'scheduled'
             review = native.get('status') == 'review'
-            # The board of an older build kept a scheduled blocker for a queued owner while Coconut held its dispatch.
+            # The board of an older build kept a scheduled card for a queued owner while Coconut held its dispatch.
             queued = native.get('status') in ('ready', 'scheduled') and owner['status'] == 'queued'
             # The assignment pass ends idle work whose sources closed, and that stays the rule. Only the owner or its
             # requesting agent can still ask for that same work, and only explicitly. Its archive comes first, so no
@@ -1410,7 +1410,7 @@ class NativeOutcomes:
         identity = item['_native_outcome_id']
         if owners is None:
             owners = {identity: {t['id'] for t in tasks.values() if t.get('_native_outcome_id') == identity}}
-        native = None  # The blocker of the outcome. Coconut has no board, so it has none.
+        native = None  # The card of the outcome. Coconut has no board, so it has none.
         owner = tasks.get(item.get('task_id'), {})
         peers = peers or [item]
         owners = set(owners.get(identity, ()))

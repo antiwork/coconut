@@ -90,7 +90,7 @@ class _PlannedWrites:
 
     The snapshot is current while the service connection has changed no row since the view opened, and while each
     check still holds. Otherwise the changes are dropped and the pass plans again on a new snapshot. The count of
-    changed rows covers every table that a card's evidence reads, such as a PR that gets a new commit.
+    changed rows covers every table that a blocker's evidence reads, such as a PR that gets a new commit.
     """
 
     def __init__(self, view):
@@ -211,7 +211,7 @@ class DecisionFreshness:
                    for context in (json.loads(row[0]) for row in self.db.execute(
                        "SELECT data FROM contexts WHERE json_extract(data,'$.decision_id')=?", (blocker['id'],))))
 
-    def _refresh_blocker_sources(self, observations, *, decision_ids=None, read_cache=None, cancelled=None):
+    def _refresh_decision_sources(self, observations, *, decision_ids=None, read_cache=None, cancelled=None):
         """Return the revision and links actually observed, including unchanged facts."""
         from .decision_sources import github_links, github_source, issue_facts, source_change
         from .native_conversation import SOURCE_CHANGED_TEXT
@@ -322,9 +322,9 @@ class DecisionFreshness:
     def _blocker_human_messages(self, task, blocker):
         """Return the human messages that can direct this blocker, with their provenance.
 
-        A message counts when it answers this blocker, or when a person sent it in the card's own outcome without binding it
+        A message counts when it answers this blocker, or when a person sent it in the blocker's own outcome without binding it
         to another blocker or quoting another chat. Only `reply_to`, the message that the person chose to quote, scopes
-        a message. `_visible_reply_context` is the bot's latest visible reply in any thread, frozen automatically at send
+        a message. `_visible_reply_context` is the agent's latest visible reply in any thread, frozen automatically at send
         time, so it never removes the person's direction from its own outcome. The agent audience, the time, and the text alone
         never make a message relevant. A reply on another outcome's blocker cannot answer this one.
         """
@@ -456,7 +456,7 @@ class DecisionFreshness:
         self._put('decisions', decision)
 
     def _blocker_profile_changed(self, blocker):
-        """Whether the bot's instructions changed after the agent made this blocker. A blocker without a saved revision gives
+        """Whether the agent's instructions changed after the agent made this blocker. A blocker without a saved revision gives
         False. An unreadable profile gives True: Coconut cannot rule out a change, so the agent reads its files again."""
         from .profiles import ProfileError
         if not blocker.get('_profile_revision'):
@@ -556,7 +556,7 @@ class DecisionFreshness:
             stack.enter_context(view._shared_reads())
             yield view
 
-    def _run_blocker_pass(self, plan, *, transaction):
+    def _run_card_pass(self, plan, *, transaction):
         """Run plan(service, writes) on a snapshot without the service lock, then write its changes under the lock.
 
         A blocker pass reads every task, message and receipt. On the Mac mini, it held the lock for about 1.5 s.
@@ -611,7 +611,7 @@ class DecisionFreshness:
                 "SELECT 1 FROM contexts WHERE json_extract(data,'$.status') IN ('queued','working') "
                 "AND json_extract(data,'$._decision_refresh') LIMIT 1").fetchone()
         if active:
-            self._run_blocker_pass(lambda service, writes: service._plan_stale_refresh_cancels(writes), transaction=False)
+            self._run_card_pass(lambda service, writes: service._plan_stale_refresh_cancels(writes), transaction=False)
 
     def _plan_stale_refresh_cancels(self, writes):
         active = {row[0] for row in self.db.execute(
@@ -687,7 +687,7 @@ class DecisionFreshness:
     def _queue_blocker_refreshes(self):
         """Mark changed blocker assessments as stale, and queue at most one blocker check.
 
-        The pass reads a snapshot without the service lock and holds the lock only to write. See _run_blocker_pass.
+        The pass reads a snapshot without the service lock and holds the lock only to write. See _run_card_pass.
         """
         with self.lock:
             if self.stopping.is_set() or self.restart_pending:
@@ -698,7 +698,7 @@ class DecisionFreshness:
             if not pending and not refresh:
                 return
         self._cancel_stale_blocker_refreshes()
-        self._run_blocker_pass(lambda service, writes: service._plan_blocker_refreshes(writes), transaction=True)
+        self._run_card_pass(lambda service, writes: service._plan_blocker_refreshes(writes), transaction=True)
 
     def _plan_blocker_refreshes(self, writes):
         from .service import now, uid

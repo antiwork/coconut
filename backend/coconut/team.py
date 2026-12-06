@@ -342,7 +342,7 @@ class Team(TeamSync, TeamSocket, TeamPages, TeamMessages, TeamDirects, TeamEpoch
         the paired device of the request, or empty for a tool of this Mac. `direct` is the header of team_request."""
         from .service_base import ServiceError
         parts = path.strip('/').split('/')[2:]
-        # The check uses the parts that choose the route, so no form of the path passes around it. A Mac for a space
+        # The check uses the parts that choose the route, so no form of the path passes around it. A Mac for a team
         # only has no person, so there the token keeps each route.
         if not device and self.library_reader and not tool_route(method, parts):
             raise ServiceError(403, PERSON_ONLY)
@@ -383,7 +383,7 @@ class Team(TeamSync, TeamSocket, TeamPages, TeamMessages, TeamDirects, TeamEpoch
 
     def team_rooms(self, direct: bool = False) -> dict:
         """The spaces, `helper`, and `mac_bots`: the agents of this Mac that a space can take, so a tool can find an agent by
-        its name (`coconut space add-agent`). An archived or deleted agent is not in that list. With `direct`, each member
+        its name (`coconut team add-agent`). An archived or deleted agent is not in that list. With `direct`, each member
         and each agent has `direct`, and each space has `directs` and `bot_directs` (TeamDirects)."""
         with self.lock:
             spaces = [self._team_view(space, direct) for space in self.team_store.rooms()]

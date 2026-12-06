@@ -13,7 +13,7 @@ none of its tables. `coconut settings team-phones on|off` of the Mac app writes 
   (`member`). A device without a member of `team_phones` gets 401 on each route.
 - The chat of a phone member with an agent is the direct chat of today: rows of `team_directs` with `member` the member
   ID and `bot` the `bot` entry of the agent. A message of the member starts the same trigger and the same turn as a
-  `direct` entry of a member with a Mac (team_turns.py), with the session `<bot>:space:<room>:direct:<member>`. The rows
+  `direct` entry of a member with a Mac (team_turns.py), with the session `<bot>:team:<room>:direct:<member>`. The rows
   never go into the log: the other members and their Macs do not see that the chat exists.
 - Each route reads and writes only the chat of the member of the device. A route names the agent, never the member.
 
@@ -507,7 +507,7 @@ class TeamPhones:
         about_card, page = data.get('about_card_id'), team_ids(data.get('about_document_id'))
         if (about_card is not None and not entry_id(about_card) or about_card is not None and page
                 or data.get('about_document_id') is not None and (page is None or page[0] != space)):
-            raise ServiceError(400, 'Name one page or one blocker of this chat that the message is about.')
+            raise ServiceError(400, 'Name one page or one card of this chat that the message is about.')
         about = about_card or (page and page[1])
         entry = digest(f'{space}:phone:{member}:{repeat}')[:32] if repeat else token_hex(16)
         named, asked = False, data.get('thread')

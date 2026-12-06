@@ -68,10 +68,10 @@ class TeamWatcher:
     `connected`.
     """
 
-    def __init__(self, root, spaces, seq, refused, stopping: threading.Event):
+    def __init__(self, root, rooms, seq, refused, stopping: threading.Event):
         self.root = Path(root)
-        # spaces() is the list of {space, relay, token} to watch. seq(space, n) and refused(space) get the events.
-        self._rooms, self._seq, self._refused = spaces, seq, refused
+        # rooms() is the list of {room, relay, token} to watch. seq(room, n) and refused(room) get the events.
+        self._rooms, self._seq, self._refused = rooms, seq, refused
         self._stopping = stopping
         self._wake = threading.Event()
         self._lock = threading.Lock()

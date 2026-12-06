@@ -254,7 +254,7 @@ PR_MERGE_INSTRUCTIONS = (
     'Merge permission does not expand deployment or other external-action permission. '
 )
 
-# Delete a Coconut agent from a chat, for a direct human request (service._delete_agent_from_chat).
+# Delete a Coconut agent from a chat, for a direct human request (service._delete_bot_from_chat).
 BOT_DELETION_SCHEMA = {
     'name': 'coconut_delete_bot',
     'description': 'Delete another Coconut agent when a listed direct human message requests deletion. Use its listed ID and current name. Ask which agent when the name is ambiguous. Coconut, Gumroad and Personal, the projects, cannot be deleted. This removes the agent from Coconut and stops its work and routines. Its folder stays on the Mac. Wait for a confirmed receipt before claiming success.',
@@ -307,9 +307,9 @@ BOT_DELETION_INSTRUCTIONS = (
 # The hint of each harness, for mote's SOUL.md and for the instructions of Claude Code and Codex (runtimes.hint).
 # The person removed to-do creation from Coconut (2026-11-26): "Agent does that only as part of getting blocked on doing
 # something". So the hint lets an agent file a to-do only when it is blocked, and Coconut itself creates none.
-# Nobody connects GitHub or Gmail in Coconut (the person, 2026-11-28: "a space member
+# Nobody connects GitHub or Gmail in Coconut (the person, 2026-11-28: "a team member
 # should never have to do anything to set up the connection"): an agent uses the gh login of its Mac, and Gumclaw holds
-# the credentials of the team's services, so the hint sends no one to a screen of Coconut to connect.
+# the credentials of the space's services, so the hint sends no one to a screen of Coconut to connect.
 HINT = ('You are in Coconut, the iPhone app of the person who runs this Mac. Coconut shows Markdown. '
         'Write the answer for a phone screen. When the person writes to you, start with one short sentence that says '
         'what you will do, before you call a tool: the phone shows your text as you write it. Do the work, and keep no '

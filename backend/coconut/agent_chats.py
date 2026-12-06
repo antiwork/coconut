@@ -1,6 +1,6 @@
 """An agent can have more than one chat. Each chat starts fresh on the same agent folder.
 
-A chat is an agent of its own with `chat_of`, the ID of its agent: a project, or any other agent of this Mac. It has a new
+A chat is a bot of its own with `chat_of`, the ID of its agent: a project, or any other agent of this Mac. It has a new
 ID and a new session, so the harness starts a new chat, and it has a row in the `profiles` table with the name and
 the folder of the agent's profile (profile_registry). Coconut creates no profile for it and copies no file. The Library
 is that of the agent too (`_agent_id`).
@@ -17,7 +17,7 @@ is the setting auto_archive_hours: 14 hours until the person picks another time,
 in the Coconut chat. A chat that still has something to do or to show stays. A message of the person brings an archived
 chat back (_bring_back), so an old chat continues where it was.
 
-The person merges two chats of one project by pinching their blockers together in the grid of the iPhone (merge_chat). One
+The person merges two chats of one project by pinching their cards together in the grid of the iPhone (merge_chat). One
 chat goes into the other: its agent stops, it goes to Archived, and the agent of the other chat gets its transcript and
 takes over its work.
 """
@@ -157,12 +157,12 @@ def merge_transcript(messages: list[dict], cards: list[dict]) -> str:
 
 class AgentChats:
     def _agent_id(self, bot_id: str) -> str:
-        """The agent of an agent: the agent itself, or the agent of a chat."""
+        """The agent of a bot: the bot itself, or the agent of a chat."""
         return self._get('bots', bot_id).get('chat_of') or bot_id
 
     def _same_agent(self, first: str, second: str) -> bool:
-        """Whether two agents are one agent: the same agent, two chats of one agent, or an agent and one of its chats. A
-        agent that is not on the Mac is no agent."""
+        """Whether two bots are one agent: the same bot, two chats of one agent, or an agent and one of its chats. A
+        bot that is not on the Mac is no agent."""
         from .service_base import ServiceError
         if first == second:
             return True
@@ -185,7 +185,7 @@ class AgentChats:
                 raise ServiceError(400, 'chat_title must contain 1 to 160 characters.')
 
     def _new_chat(self, bot: dict) -> dict:
-        """Start a new chat with the agent of this agent. The caller holds the transaction."""
+        """Start a new chat with the agent of this bot. The caller holds the transaction."""
         from .service_base import ServiceError, now, uid
         agent = self._get('bots', bot.get('chat_of') or bot['id'])
         if agent.get('_deleted'):
@@ -193,7 +193,7 @@ class AgentChats:
         if agent['archived']:
             raise ServiceError(409, 'Restore this agent before starting a new chat.')
         # Any agent of this Mac takes new chats, not only a project: the Exact app lists every agent (`chats` in the
-        # agent view, Service._agent_view).
+        # bot view, Service._agent_view).
         row = self.profiles.rows.get(agent['id'])
         if row is None or row['state'] != 'active':
             raise ServiceError(409, 'This agent has no agent folder to chat with.')
@@ -319,7 +319,7 @@ class AgentChats:
                 and agent.get('status', 'idle') in ('idle', 'failed'))
 
     def _busy_chats(self) -> set:
-        """The agents that still wait for something. The caller holds the transaction.
+        """The bots that still wait for something. The caller holds the transaction.
 
         An archived chat runs no task, takes no result of a wait or of another agent, fires no routine and sends no
         notification, not even for a blocker. So each of these keeps its chat out of Archived: a task that is queued,
@@ -383,20 +383,20 @@ class AgentChats:
             self._publish_archive(agent)
 
     def _publish_archive(self, agent: dict) -> None:
-        """Store an archive or a restore of an agent and tell the apps, as a PATCH of `archived` does. The caller holds
+        """Store an archive or a restore of a bot and tell the apps, as a PATCH of `archived` does. The caller holds
         the transaction."""
         from .service_base import encoded
         self._sync_profile(agent)
         self._put('bots', agent)
         if self.team_store.shared(agent['id']):
-            # The space sync writes the `bot` entry again, or deletes it for an archived agent (team_pages.py).
+            # The space sync writes the `bot` entry again, or deletes it for an archived bot (team_pages.py).
             self.team_wake()
         self._event('bot.updated', self._public(agent), agent['id'])
         self._note_published(agent['id'], encoded(self._public(agent)))
         self._event('settings.updated', {'bot_id': agent['id']}, agent['id'])
 
     def merge_chat(self, into: dict, data, callbacks: list) -> dict:
-        """POST /v1/bots/<id>/merge: the person pinched two blockers of the grid together (ChatGridView in the apps), and
+        """POST /v1/bots/<id>/merge: the person pinched two cards of the grid together (ChatGridView in the apps), and
         the chat of `chat_id` goes into this one. Its agent stops, maybe in the middle of a step, and it goes to
         Archived, where it stays readable. A message of the person here carries its transcript and its open blockers, so
         the agent of this chat takes over its work (native_conversation.message_content). Both are chats of one

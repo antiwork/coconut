@@ -1,5 +1,5 @@
 """`coconut confine`: run one command of an agent run in a macOS sandbox, so that the run cannot directly read what
-other members own (docs/install-and-update.md, "Confined runs of a space agent").
+other members own (docs/install-and-update.md, "Confined runs of a team agent").
 
     coconut confine [--member <member ID>] [--store <folder>]... [--own <path>]... [--read-only <path>]...
                     -- <command> [<argument>]...

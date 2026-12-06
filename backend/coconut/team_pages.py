@@ -7,7 +7,7 @@ A Mac has two ways to share, one for each kind of Mac:
   needs an author entry in the space: its share row comes with the first shared page of the agent there and goes with the
   last one (TeamStore.share_page and stop_page). An agent cannot share: a save that names an audience gets an error
   (Documents._page_audience).
-- A Mac that runs Coconut for a team only (team_only.py): its agents are the team's. A tool shares an agent with a space
+- A Mac that runs Coconut for a team only (team_only.py): its agents are the space's. A tool shares an agent with a space
   (`POST /v1/team/rooms/<room>/bots`), and each page of the agent with the audience "team" goes to each space of the agent.
 
 The Mac keeps one kept `bot` entry for each agent in the log of the space, and one kept `page` entry for each shared
@@ -43,7 +43,7 @@ TEAM_ID = re.compile(r't-([a-f0-9]{64})-([a-f0-9]{32})')
 # The longest agent ID or page ID that a share takes, so a long value does not reach SQLite. Each is a UUID.
 MAX_BOT_ID = 200
 # The answer of the routes of an agent share on a person's Mac. An app of today still shows "Add one of your bots", and
-# `coconut space add-agent` prints the same text.
+# `coconut team add-agent` prints the same text.
 PERSONAL_BOTS = ('The agents of this Mac stay yours, so a team does not get them. To share a page with the team, open it '
                  'in the Library of the Coconut app.')
 NO_PAGE_SHARE = ('This Mac runs Coconut for a team only, so each page of an agent goes to the teams of the agent. Save the '

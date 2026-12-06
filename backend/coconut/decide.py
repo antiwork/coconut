@@ -1,4 +1,4 @@
-"""`POST /v1/decide`: the Blockers call of the one bar of the app (docs/exact.md, "The Blockers call").
+"""`POST /v1/decide`: the Decisions call of the one bar of the app (docs/exact.md, "The Decisions call").
 
 The app sends one sentence of the person and its own context: the screen, the open blocker with its options, and the
 person's pins, pages and chats. One fast model call answers several questions at once (the intent, the option of the
@@ -330,7 +330,7 @@ def _request(data: dict) -> tuple[str, dict]:
     """The sentence and the context of a request, or 400."""
     fields = ('sentence', 'screen', 'card', 'options', 'go')
     if any(not isinstance(data.get(name, ''), str) for name in fields) or not isinstance(data.get('peek', False), bool):
-        raise ServiceError(400, 'Send sentence, screen, blocker, options and go as strings, and peek as true or false.')
+        raise ServiceError(400, 'Send sentence, screen, card, options and go as strings, and peek as true or false.')
     sentence = data.get('sentence', '').strip()
     if not 0 < len(sentence) <= MAX_SENTENCE:
         raise ServiceError(400, f'Send a sentence of 1 to {MAX_SENTENCE} characters.')

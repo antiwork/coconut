@@ -158,7 +158,7 @@ class StateSync:
             raise ServiceError(404, 'This agent was removed.')
         # Blocker rows stay in their stored chat. Exchange rows can appear for both agents.
         # Row IDs give pagination a stable boundary when timestamps are equal.
-        # The bot's own rows come from the messages_chat index, and its exchange rows from message_exchange_audience.
+        # The agent's own rows come from the messages_chat index, and its exchange rows from message_exchange_audience.
         # Both are in rowid order for one agent, so each part stops at the newest limit + 1 rows without a sort.
         visible = "AND NOT COALESCE(json_extract(m.data,'$._hidden'),0) AND NOT COALESCE(json_extract(m.data,'$._deleted'),0) "
         row = self.db.execute("SELECT json_group_array(json_array(position,json(data))) FROM (SELECT rowid AS position,data "
