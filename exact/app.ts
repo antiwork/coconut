@@ -400,6 +400,9 @@ const FULL_SIDE = 2400;
 
 // FileRules.isImageName: the files that the chat shows as photos.
 const IMAGE_NAME = /\.(png|jpe?g|gif|webp|heic)$/i;
+// The title of a chat that opened with files and no words: Photo for pictures, else the name of the first file.
+const filesTitle = (files: Array<{ name: string; type: string }>): string =>
+  files.length === 0 ? '' : files.every((f) => f.type.toLowerCase().startsWith('image/') || IMAGE_NAME.test(f.name)) ? 'Photo' : files[0].name;
 // TranscriptPresentation.photo: a message that is one Markdown image line, `![caption](address)`, with a web address or
 // a file of the Mac (`coconut-file://<id>`); or the older form, an image address with an optional caption line above.
 const photoIn = (text: string): { address: string; caption: string } | null => {
@@ -1432,7 +1435,9 @@ const fromSnapshot = (snap: Snapshot): State => {
     if (d.typing && (!was || newestOf(d) > newestOf(was))) typingIn.set(d.other, d);
   }
   for (const d of directs) {
-    const label = d.title || d.name;
+    // A chat that its first message opened with files and no words has no title on the Mac: the files name it.
+    const opener = [...d.messages].sort((a, b) => a.first - b.first)[0];
+    const label = d.title || (d.thread !== '' && d.thread !== 'main' ? filesTitle((opener?.files ?? []).map((f) => ({ name: f.name, type: f.type ?? '' }))) : '') || d.name;
     outgoing.set(d.id, (outgoing.get(d.id) ?? []).filter((o) => !o.went || !d.messages.some((m) => m.id === o.id)));
     // A space agent of another Mac works while its typing sign shows (`typing`: the seconds left of the sign).
     const newest = [...d.messages].sort((a, b) => b.first - a.first)[0];
@@ -2904,6 +2909,17 @@ const tidyPages = async (storage: Storage, id: string, keep: string): Promise<vo
 // the chat takes the place of the new chat. A Mac without chats gets the words in the one chat
 // with the agent, with no error shown, as a Mac that takes no new chat of an agent of its own. Reply in chat of a blocker
 // of the agent (`ref`) starts it as the answer to the ask (`reply_to`), and the Mac closes the blocker.
+// The send of a new chat that no answer ended: its key and its uploaded files, kept for the retry (startThread).
+// The empty chat that a send of the bar made on the Mac before its upload or message failed, for the retry (startChat).
+let madeChat: { sig: string; id: string } | null = null;
+let startAgain: { sig: string; key: string; ids: string[] | null } | null = null;
+// Whether the Mac of a space agent takes chats of it. An older Mac answers 404 to the list of them.
+const takesThreads = async (d: LiveDirect): Promise<boolean> => {
+  if (d.thread !== '') return true;
+  if (!connected()) throw new Error(lastError || 'Your Mac is not connected.');
+  const path = `/v1/team/rooms/${encodeURIComponent(d.space)}/directs/${encodeURIComponent(d.other)}/threads`;
+  return (await (tunnel as Tunnel).request('GET', path, headers('GET'))).status === 200;
+};
 const startThread = async (s: State, main: ChatState, words: string, at: number, ref: string, store: Store, storage: Storage, native: NativeModule | null | undefined, files: PickedFile[], photos: string[], heading: string): Promise<{ id: string }> => {
   const directAgent = main.directAgent ?? main.id.slice(3);
   const held = ref === '' ? null : blockerIn(s, ref)?.blocker ?? (blockerRows.get(ref) ? blockerOf(blockerRows.get(ref) as LvDecision, blockerRows) : null);
@@ -2914,7 +2930,8 @@ const startThread = async (s: State, main: ChatState, words: string, at: number,
   if (useLive) {
     const direct = directOf(main.id);
     if (!direct) return { id: '' };
-    if (direct.thread === '') {
+    // A space agent with no chat yet has no thread in the list, so the Mac says whether it takes chats (GET .../threads).
+    if (direct.thread === '' && !(await takesThreads(direct).catch(() => true))) {
       // Reply in chat of a blocker answers its ask in the one chat, so the Mac closes the blocker there too.
       // The entry goes as `reply_to` also when the phone does not hold the ask.
       const asking = askedEntry ? main.messages.find((m) => m.entry === askedEntry)?.id ?? '' : '';
@@ -2927,14 +2944,22 @@ const startThread = async (s: State, main: ChatState, words: string, at: number,
     if (files.length > 0 && direct.files !== true) return { id: '' };
     try {
       const spaceBase = `/v1/team/rooms/${encodeURIComponent(direct.space)}`;
-      const ids = files.length === 0 ? [] : await upload(storage, words, files, photos, spaceFile(spaceBase));
+      // A retry of the same send, after an answer that was lost, keeps its key and its uploaded files, so the Mac
+      // starts one chat and one run (a key of the Mac saves its reply).
+      const sig = `${direct.space}|${directAgent}|${ref}|${words}|${files.map((f) => f.path).join(',')}`;
+      const again = startAgain?.sig === sig ? startAgain : { sig, key: crypto.randomUUID(), ids: null as string[] | null };
+      again.ids ??= files.length === 0 ? [] : await upload(storage, words, files, photos, spaceFile(spaceBase));
+      startAgain = again;
+      const ids = again.ids;
       const made = (await write('POST', `${spaceBase}/directs/${encodeURIComponent(directAgent)}/messages`, {
         text: words, thread: 'new', ...(askedEntry ? { reply_to: askedEntry } : {}), ...(ids.length > 0 ? { files: ids } : {}),
-      })) as { thread?: string };
+      }, again.key)) as { thread?: string };
       if (!made.thread) return { id: '' };
       thread = made.thread;
+      startAgain = null;
     } catch (error) {
       lastError = failed(error);
+      if (!cut(error)) startAgain = null;
       return { id: '' };
     }
     // The Mac has the message: a read that fails now is no failure of the send.
@@ -2951,8 +2976,8 @@ const startThread = async (s: State, main: ChatState, words: string, at: number,
     state.chats.set(id, named({
       ...main, id, title: heading, label: heading,
       messages: [...(words === '' ? [] : [message(`${id}-1`, 'text', true, sentAt, words, { reads: true, entry: thread, ...quote })]), ...fileRows(`${id}-f`, sentAt, files)],
-      // The demo's agent answers (demoReply), so its sign shows from the first message.
-      run: useLive ? null : { startedAt: sentAt, phase: PHASES.working, detail: '' }, unread: 0, readMark: '',
+      // The demo's agent answers (demoReply) a send of the bar, so its sign shows from the first message. A reply to a blocker has no answer.
+      run: useLive || ref !== '' ? null : { startedAt: sentAt, phase: PHASES.working, detail: '' }, unread: 0, readMark: '',
       archived: false, directAgent, thread,
     }));
   }
@@ -3961,18 +3986,32 @@ const sources: Sources = {
   startChat: async ([agentId, said, at, blocker, files, photos, title, key], store, storage, native) => {
     const s = ensure();
     const words = title === '' ? said : `${said}\n\n${aboutLine('page', title, key, '')}`;
-    const heading = said.split('\n')[0].trim() || (files.length === 0 ? '' : files.every((f) => f.type.toLowerCase().startsWith('image/') || IMAGE_NAME.test(f.name)) ? 'Photo' : files[0].name);
+    const heading = said.split('\n')[0].trim() || filesTitle(files);
     const agentMain = s.chats.get(agentId);
     if (agentMain && isAgentMain(agentMain)) return startThread(s, agentMain, words, at, blocker, store, storage, native, files, photos, heading);
-    const agent = s.agents.find((p) => p.id === agentId) ?? s.agents[0];
+    // Exactly the agent that the bar named at Send: one that is gone since then gets no words that were for another.
+    const agent = s.agents.find((p) => p.id === agentId);
     if (!agent) return { id: '' };
     s.counter += 1;
     let id = `chat-${s.counter}`;
     if (useLive) {
+      // The limits of a message come before the chat exists, so a refused message leaves no empty chat.
+      if (files.length > MOST_FILES) {
+        lastError = `A message takes at most ${MOST_FILES} files.`;
+        return { id: '' };
+      }
+      const odd = files.find((f) => !photos.includes(f.path) && (f.size < 1 || f.size > LARGEST));
+      if (odd) {
+        lastError = SIZE_TEXT;
+        return { id: '' };
+      }
       let made: { id?: string } = {};
+      // A retry after a failed upload goes into the chat that the first try made.
+      const sig = `${agent.id}|${words}|${files.map((f) => f.path).join(',')}`;
       try {
         // A Mac that takes no new chat of this agent (an older service, for an agent that is no agent) answers 4xx.
-        made = newChats.has(agent.id) ? (await write('POST', `/v1/bots/${agent.id}/chats`, { todo: false })) as { id?: string } : {};
+        made = madeChat?.sig === sig ? { id: madeChat.id } : newChats.has(agent.id) ? (await write('POST', `/v1/bots/${agent.id}/chats`, { todo: false })) as { id?: string } : {};
+        if (made.id) madeChat = { sig, id: made.id };
       } catch (error) {
         const status = (error as { status?: number }).status ?? 0;
         if (status < 400 || status >= 500) {
@@ -3989,6 +4028,7 @@ const sources: Sources = {
         id = made.id;
         const ids = files.length === 0 ? [] : await upload(storage, words, files, photos, botFile(storage, id));
         await write('POST', `/v1/bots/${id}/messages`, { text: words || ATTACHMENT_ONLY, mode: 'auto', attachment_ids: ids, recipient_bot_ids: [] });
+        madeChat = null;
       } catch (error) {
         lastError = failed(error);
         return { id: '' };
