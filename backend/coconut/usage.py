@@ -534,8 +534,9 @@ class UsageRecord:
                      time.time() if ended_at is None else ended_at,
                      spent.get('session'), totals, starter)).rowcount == 1
             if wrote:
-                # The next summary reads the new row, so its total and its starters come from one state.
+                # The next report reads the new row. A report that read before it stores no cache (_usage_state).
                 with self.lock:
+                    self._usage_writes = getattr(self, '_usage_writes', 0) + 1
                     self.__dict__.pop('_usage_cache', None)
             return wrote
         except Exception:
@@ -664,6 +665,7 @@ class Usage(UsageRecord):
             cached = getattr(self, '_usage_cache', None)
             if cached and cached[0] == days and now is None and current - cached[1] < CACHE_SECONDS:
                 return cached[2:]
+            writes = getattr(self, '_usage_writes', 0)
             # The list of the agents comes from a read view, so the read of the stores holds no service lock.
             with self._read_view() as view, view._read_transaction():
                 # A project has the usage of its chats.
@@ -710,8 +712,9 @@ class Usage(UsageRecord):
                     agents[call] = {key: value for key, value in read_usage(self.root, days, current, runs=runs)
                                     .items() if key not in ('turns', 'total')}
             report = dict(days=days, today=date.fromtimestamp(current).isoformat(), agents=agents)
-            if now is None:
-                self._usage_cache = (days, current, report, rows)
+            with self.lock:
+                if now is None and getattr(self, '_usage_writes', 0) == writes:
+                    self._usage_cache = (days, current, report, rows)
             return report, rows
 
     def usage_summary(self, days=7) -> dict:

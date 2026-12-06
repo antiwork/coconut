@@ -269,8 +269,8 @@ files of the agent in its profile folder and everything between turns.
 - `coconut_read_usage` (`usage.usage_summary`) gives an agent a short summary of that report for a Spend page: the
   last N days against the N days before, by agent, model, day and starter, with the name of each member
   (`skills/coconut/references/spend-page.md`). An agent that Coconut does not run reads the same summary with
-  `coconut usage read` (`GET /v1/agents/usage`, with the token of the bridge file). It refuses a turn of mail and a
-  turn that ended. On a Mac of a space, an agent that answers a member can read the spend of the Mac, so each member
+  `coconut usage read` (`GET /v1/agents/usage`, with the token of the bridge file). On a Mac where Coconut runs the
+  agents, it refuses a turn of mail and a turn that ended. On a Mac of a space, an agent that answers a member can read the spend of the Mac, so each member
   of each space of that Mac can see it: this is the owner's decision (2026-12-06). An agent without a store that
   Coconut reads counts its rows of the usage record. A run of `coconut usage record` has the starter `system`.
 - `coconut_read_agents` (`bot_profiles.agents_summary`) gives an agent the map of this Mac for a People and agents
