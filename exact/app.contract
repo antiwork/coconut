@@ -825,12 +825,16 @@ component Coconut
   // A reply from the page of a blocker to a space agent starts the answer to its ask (afterDecide).
   action afterStart
     if startedId == ""
-      barNote = sendPlace.startsWith("card:") ? "Your reply did not go. Try again." : "The words did not go. Try again."
-      if attachPlace == sendFrom
-        attached = barFiles.concat(attached)
-        photos = barPhotos.concat(photos)
-      if tellDraft == ""
+      // The words and the files come back together, only to the composer that they left and only when it is empty. A newer
+      // draft stays as it is, and the line says that the earlier words did not go.
+      if attachPlace == sendFrom and tellDraft == "" and attached.length == 0
+        barNote = sendPlace.startsWith("card:") ? "Your reply did not go. Try again." : "The words did not go. Try again."
         tellDraft = barWords
+        attached = barFiles
+        photos = barPhotos
+        attachedAt = attachPlace
+      else
+        barNote = "Your earlier words did not go."
     else if onBlocker and sendPlace == `card:${top(nav).params.id}`
       barAnswer = barWords
       barAnswerRef = decideRef
