@@ -4105,9 +4105,11 @@ const sources: Sources = {
         return { id: '' };
       }
     }
-    const firstAt = localAt(s, at);
+    // A sync during the uploads can replace the state: the chat goes into the state of now.
+    const state = ensure();
+    const firstAt = localAt(state, at);
     const shown = heading.length > 48 ? `${heading.slice(0, 47).trimEnd()}…` : heading;
-    s.chats.set(id, {
+    state.chats.set(id, {
       id, kind: 'agent', agentId: agent.id, agentName: agent.name, title: `${agent.name} · ${shown}`, label: shown,
       messages: [...(words === '' ? [] : [message(`${id}-1`, 'text', true, firstAt, words)]), ...fileRows(`${id}-f`, firstAt, files)],
       run: { startedAt: firstAt, phase: PHASES.thinking, detail: '' }, unread: 0, readMark: '', queue: [], coconut: false, renamable: true,
