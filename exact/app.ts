@@ -1470,12 +1470,12 @@ const fromSnapshot = (snap: Snapshot): State => {
   }
   for (const d of directs) {
     // A chat that its first message opened with files and no words has no title on the Mac: the files name it.
-    // The title is kept once the whole chat was loaded: later the newest page no longer holds its first message, and
-    // the oldest message of that page names nothing. The Mac names a chat by the ID of its first message.
+    // The title comes from the first message while the whole chat is loaded, and the last such title is kept for a newest
+    // page that no longer holds the first message. The Mac names a chat by the ID of its first message.
     const opener = [...d.messages].sort((a, b) => a.first - b.first)[0];
     const whole = d.messages.length > 0 && (d.messages.length < SPACE_PAGE || opener.id === d.thread);
-    const opened = openedTitle.get(d.id) ?? (whole && d.thread !== '' && d.thread !== 'main' ? filesTitle((opener?.files ?? []).map((f) => ({ name: f.name, type: f.type ?? '' }))) : '');
-    if (!openedTitle.has(d.id) && whole) openedTitle.set(d.id, opened);
+    const opened = !whole ? openedTitle.get(d.id) ?? '' : d.thread !== '' && d.thread !== 'main' ? filesTitle((opener?.files ?? []).map((f) => ({ name: f.name, type: f.type ?? '' }))) : '';
+    if (whole) openedTitle.set(d.id, opened);
     const label = d.title || opened || d.name;
     outgoing.set(d.id, (outgoing.get(d.id) ?? []).filter((o) => !o.went || !d.messages.some((m) => m.id === o.id)));
     // A space agent of another Mac works while its typing sign shows (`typing`: the seconds left of the sign).
